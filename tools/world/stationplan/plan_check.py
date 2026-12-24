@@ -213,6 +213,24 @@ def lanes(d, P, bad):
         for w, j in hit.items(): bad.append(f"gate on {f} at {m[0]:.1f},{m[1]:.1f}: {w} stands before lane {', '.join(map(str, sorted(j)))} of {g['lanes']}")
 
 
+def crossing(d, bad):
+    """Flights (to the street too) that run through each other's sides: over or under one another they need a head's height."""
+    Q = []
+    for k, q in [(f"flight {q['from']}>{q['to']}", q) for q in d["stairs"]] + [(f"exit {q['no']}", q) for q in d["exits"]]:
+        for a, b in zip(q["path"], q["path"][1:]):
+            if math.dist(a[:2], b[:2]) > .05: Q.append((k, q, a, b, LineString([a[:2], b[:2]]).buffer(q["w"] / 2 - .05, cap_style=2)))
+    def y(a, b, p):
+        v = np.array(b[:2]) - np.array(a[:2]); return a[2] + (b[2] - a[2]) * float(np.clip((np.array(p) - np.array(a[:2])) @ v / (v @ v), 0, 1))
+    seen = set()
+    for i, (k, q, a, b, u) in enumerate(Q):
+        for k2, q2, a2, b2, u2 in Q[i + 1:]:
+            if q2 is q or (id(q), id(q2)) in seen: continue
+            c = u.intersection(u2)
+            if c.area < .1: continue
+            h = min((abs(y(a, b, p) - y(a2, b2, p)), p) for p in (c.exterior.coords if c.geom_type == "Polygon" else [c.representative_point().coords[0]]))
+            if h[0] < HEAD + .1: seen.add((id(q), id(q2))); bad.append(f"{k} and {k2} run into each other at {h[1][0]:.0f},{h[1][1]:.0f}: {h[0]:.1f} m apart in height")
+
+
 def check(path, osm=None, paths=False):
     d = json.load(open(path)); bad = []; note = []; fl = {f["id"]: f for f in d["floors"]}
     P = {}
@@ -228,15 +246,17 @@ def check(path, osm=None, paths=False):
             if not Polygon(h).is_valid: bad.append(f"{f['id']}: paid ring crosses itself")
     tracks(d, fl, P, bad, note)
     ids = list(P)
-    for i, a in enumerate(ids):  # floors over each other
+    for i, a in enumerate(ids):  # floors over each other: the game digs both, so where they lie over each other the lower needs its height and the slab
         for b in ids[i + 1:]:
             c = P[a].intersection(P[b])
             if c.area < .5: continue
-            low = 1e9
-            for g in ([c] if c.geom_type == "Polygon" else [g for g in c.geoms if g.geom_type == "Polygon"]):
-                for q in [*g.exterior.coords, (g.representative_point().x, g.representative_point().y)]:
+            for g in ([c] if c.geom_type == "Polygon" else [g for g in c.geoms if g.geom_type == "Polygon" and g.area > .3]):
+                r = g.representative_point(); low, at = 1e9, (r.x, r.y)
+                if g.buffer(-.1).is_empty and abs(y_at(fl[a], at) - y_at(fl[b], at)) < .05: continue  # the seam of two floors that go on into each other
+                for q in [*g.exterior.coords, (r.x, r.y)]:
                     ya, yb = y_at(fl[a], q[:2]), y_at(fl[b], q[:2]); lo = fl[a] if ya < yb else fl[b]; low = min(low, abs(ya - yb) - SLAB + .1 - lo["clear"])
-            if low < 0: (note if any({q["from"], q["to"]} == {a, b} for q in d["stairs"]) and c.area < 90 else bad).append(f"{a} and {b} meet: {c.area:.0f} m2 in common, {low:+.2f} m of room")
+                if low < 0: bad.append(f"{a} and {b} cut into each other at {at[0]:.0f},{at[1]:.0f}: {g.area:.1f} m2 in common, {low:+.2f} m of room")
+    crossing(d, bad)
     for k, q in [(f"flight {q['from']}>{q['to']}", q) for q in d["stairs"]] + [(f"exit {q['no']}", {**q, "from": q["floor"], "to": None}) for q in d["exits"]]:
         a, b = q["path"][0], q["path"][-1]
         if P[q["from"]].buffer(.4).distance(Point(a[:2])) > 0: bad.append(f"{k}: foot off its floor")

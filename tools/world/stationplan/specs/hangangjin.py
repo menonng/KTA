@@ -1,6 +1,6 @@
 # 한강진, line 6 (map 2632 of the operator's site)
 {
-"name": "한강진", "lines": [6], "map": "2632", "img": "2632.jpg", "photos": 11,
+"name": "한강진", "lines": [6], "map": "data.go.kr 15004974 22.-6호선-한강진역.jpg", "img": "2632.jpg", "photos": 11,
 "frames": {
  # s to the south (이태원) between the two tracks, 0 at the platforms' middle; t to the west (towards the reader)
  "P": {"px": [(871,2495),(2675,2335)], "cross": (.7,1), "world": [(6742.6,1783),(6735.6,1853),(6729.6,1912.7),(6728.9,1931.5),(6723.5,2057.6)], "s0": -139.7, "S": [(890,-82),(2690,82)], "T": [(-54,-13),(0,0),(52,13)]},

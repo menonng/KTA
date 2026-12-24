@@ -296,6 +296,11 @@ impl WorldBoot {
         bad
     }
 
+    /// `set_stations` for the check programs (`station_shape::plans_for_check`).
+    pub fn plans_for_check(&mut self, tiles_dir: &str) {
+        station_shape::lay_for_check(&mut self.map, tiles_dir);
+    }
+
     /// The buildings' real uses (crate::realuse, rows of x, z, class), before the stages run.
     /// Returns how many buildings got one.
     pub fn set_real_uses(&mut self, flat: &[f32]) -> usize {

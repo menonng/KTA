@@ -760,6 +760,10 @@ pub fn well_depth(s: &Space) -> f32 {
     }
 }
 
+/// The same for a planned station's flights, whatever they rise: the slab over a flight ends where
+/// there is no more headroom under it, as over a real one.
+pub(crate) const PLAN_WELL: f32 = 3.0;
+
 /// Nodes of one name within this many metres are one station (시청's Line 1 and 2 nodes
 /// stand 316 m apart, joined by a long transfer passage); farther, two stations.
 const SAME_STATION: f32 = 350.0;
@@ -3038,6 +3042,11 @@ impl Underground {
         self.tags.get(i).is_some_and(|t| t.usage == links::USE_TRANSFER || t.form == crate::station_shape::FORM_PLAN)
     }
 
+    /// How far below the floor at its top flight i (`s`) opens into it.
+    pub(crate) fn flight_well(&self, i: usize, s: &Space) -> f32 {
+        if self.planned(i) { PLAN_WELL } else { well_depth(s) }
+    }
+
     /// `in_hole`, looking only at the spaces near space i (a flight holding p overlaps it).
     fn in_hole_near(&self, near: &[Vec<usize>], i: usize, p: P2) -> bool {
         let s = &self.spaces[i];
@@ -3055,15 +3064,16 @@ impl Underground {
                 return false;
             }
             let f = h.floor(p);
-            let well = well_depth(h);
+            let well = self.flight_well(hi, h);
             if (h.y1 - y).abs() < 0.4 {
                 return f < y - 0.3 && f > y - well;
             }
+            // (at a planned one as far as its sides are walls: past that people walk beneath it)
             // (a planned flight may go on through a floor between its two)
             if s.outline.is_some() && h.y0 < y - 0.4 && h.y1 > y + 0.4 {
                 return f < y + s.clear && f > y - THROUGH_HEAD;
             }
-            (h.y0 - y).abs() < 0.4 && (well.is_infinite() || f < y + s.clear)
+            (h.y0 - y).abs() < 0.4 && if s.outline.is_some() { f < y + FLIGHT_HEAD.min(s.clear) } else { well.is_infinite() || f < y + s.clear }
         })
     }
 
@@ -3117,21 +3127,25 @@ impl Underground {
                 return false;
             }
             let f = h.floor(p);
-            let well = well_depth(h);
+            let well = self.flight_well(hi, h);
             if (h.y1 - y).abs() < 0.4 {
                 return f < y - 0.3 && f > y - well;
             }
             // (a well's whole flight stands in the hall at its foot, as a one-storey stair on
             // its platform; a tunnel only up to that hall's ceiling)
+            // (at a planned one as far as its sides are walls: past that people walk beneath it)
             // (a planned flight may go on through a floor between its two)
             if s.outline.is_some() && h.y0 < y - 0.4 && h.y1 > y + 0.4 {
                 return f < y + s.clear && f > y - THROUGH_HEAD;
             }
-            (h.y0 - y).abs() < 0.4 && (well.is_infinite() || f < y + s.clear)
+            (h.y0 - y).abs() < 0.4 && if s.outline.is_some() { f < y + FLIGHT_HEAD.min(s.clear) } else { well.is_infinite() || f < y + s.clear }
         })
     }
 
     fn build_walls(&mut self) {
+        // (all the spaces are there: what is asked of them from here on goes by place)
+        self.index = SpaceIndex::new(&self.spaces);
+        let clock = std::env::var_os("KTA_CLOCK").map(|_| std::time::Instant::now());
         let mut segs: [Vec<[P2; 2]>; 2] = [Vec::new(), Vec::new()];
         let mut bands: [Vec<[f32; 2]>; 2] = [Vec::new(), Vec::new()];
         let mut walls = Vec::new();
@@ -3243,13 +3257,13 @@ impl Underground {
                         (false, None) => run = Some(if k == 0 { 0.0 } else { (reach(cross(t, last_t), -1.0) - ov).max(0.0) }),
                         (true, Some(t0)) => {
                             let t1 = (reach(cross(last_t, t), 1.0) + ov).min(1.0);
-                            push_wall(&mut walls, &mut segs, &mut bands, s, at(t0), at(t1));
+                            push_wall(&mut walls, &mut segs, &mut bands, s, at(t0), at(t1), self.flight_well(i, s));
                             run = None;
                         }
                         (true, None) if k > 0 => {
                             if let Some(m) = slot(last_t, t) {
                                 let (t0, t1) = ((cross(m, last_t) - ov).max(0.0), (cross(m, t) + ov).min(1.0));
-                                push_wall(&mut walls, &mut segs, &mut bands, s, at(t0), at(t1));
+                                push_wall(&mut walls, &mut segs, &mut bands, s, at(t0), at(t1), self.flight_well(i, s));
                                 slots += 1;
                             }
                         }
@@ -3258,7 +3272,7 @@ impl Underground {
                     last_t = t;
                 }
                 if let Some(t0) = run {
-                    push_wall(&mut walls, &mut segs, &mut bands, s, at(t0), b);
+                    push_wall(&mut walls, &mut segs, &mut bands, s, at(t0), b, self.flight_well(i, s));
                 }
             }
         }
@@ -3273,10 +3287,10 @@ impl Underground {
         for (i, s) in self.spaces.iter().enumerate().filter(|x| x.1.kind == PLAT_STAIR) {
             let cs = s.corners();
             for (a, b) in [(cs[1], cs[2]), (cs[3], cs[0])] {
-                rail(&mut segs[1], &mut bands[1], s, a, b);
+                rail(&mut segs[1], &mut bands[1], s, a, b, self.flight_well(i, s));
             }
             // The low end of the opening is a railing upstairs (the way out downstairs).
-            let t = (well_depth(s) / (s.y1 - s.y0).abs()).min(1.0);
+            let t = (self.flight_well(i, s) / (s.y1 - s.y0).abs()).min(1.0);
             let lz = s.hz - 2.0 * s.hz * t;
             // (a planned flight up to a landing has no floor over its foot, and no opening in one)
             let beyond = s.world([0.0, lz - 0.2]);
@@ -3339,7 +3353,7 @@ impl Underground {
                 let q: Vec<P2> = q.iter().map(|p| [p[0] - az[0] * run * 0.5, p[1] - az[1] * run * 0.5]).collect();
                 let e = Space { c: [x, z], yaw, hx: 1.15, hz: run * 0.5, y0: f[2], y1: f[2] + rise, clear: 3.0, kind: PLAT_STAIR, level: 1, open_start: false, outline: None };
                 for k in 0..4 {
-                    rail(&mut segs[1], &mut bands[1], &e, q[k], q[(k + 1) % 4]);
+                    rail(&mut segs[1], &mut bands[1], &e, q[k], q[(k + 1) % 4], well_depth(&e));
                 }
             }
         }
@@ -4084,7 +4098,8 @@ fn cut_of(a: &Space, b: &Space) -> Option<(usize, f32, P2)> {
     for ix in 0..nx {
         for iz in 0..nz {
             let p = s.world([s.hx * ((ix as f32 + 0.5) / nx as f32 * 2.0 - 1.0), s.hz * ((iz as f32 + 0.5) / nz as f32 * 2.0 - 1.0)]);
-            if !o.contains(p, -0.05) {
+            // (a floor with an outline fills only part of its rectangle)
+            if !o.contains(p, -0.05) || (s.outline.is_some() && !s.contains(p, -0.05)) {
                 continue;
             }
             let (fs, fo) = (s.floor(p), o.floor(p));
@@ -4162,14 +4177,14 @@ fn dug_clash(a: &Space, b: &Space, halls: bool) -> bool {
     p.0 < q.1 && q.0 < p.1
 }
 
-fn push_wall(walls: &mut Vec<f32>, segs: &mut [Vec<[P2; 2]>; 2], bands: &mut [Vec<[f32; 2]>; 2], s: &Space, a: P2, b: P2) {
+fn push_wall(walls: &mut Vec<f32>, segs: &mut [Vec<[P2; 2]>; 2], bands: &mut [Vec<[f32; 2]>; 2], s: &Space, a: P2, b: P2, well: f32) {
     if dist2(a, b) < 0.01 {
         return;
     }
     walls.extend_from_slice(&[a[0], a[1], b[0], b[1], s.floor(a), s.floor(b), s.clear, s.level as f32]);
     let lv = (s.level as usize).min(1);
     if s.kind == PLAT_STAIR {
-        rail(&mut segs[1], &mut bands[1], s, a, b);
+        rail(&mut segs[1], &mut bands[1], s, a, b, well);
         return;
     }
     if s.kind == EXIT_STAIR || s.y0 != s.y1 {
@@ -4195,9 +4210,9 @@ fn push_wall(walls: &mut Vec<f32>, segs: &mut [Vec<[P2; 2]>; 2], bands: &mut [Ve
 /// the opening at its top. A well's walls stand its whole height; a tunnel's, in pieces of at
 /// most a metre, each from its own steps to its own ceiling (or the balustrade where it meets
 /// the opening), so the floors it passes under keep their walls to themselves.
-fn rail(segs: &mut Vec<[P2; 2]>, bands: &mut Vec<[f32; 2]>, s: &Space, a: P2, b: P2) {
+fn rail(segs: &mut Vec<[P2; 2]>, bands: &mut Vec<[f32; 2]>, s: &Space, a: P2, b: P2, well: f32) {
     let (lo, hi) = (s.y0.min(s.y1), s.y0.max(s.y1));
-    if well_depth(s).is_infinite() {
+    if well.is_infinite() {
         segs.push([a, b]);
         bands.push([lo - 0.05, hi + 1.2]);
         return;
@@ -4209,7 +4224,9 @@ fn rail(segs: &mut Vec<[P2; 2]>, bands: &mut Vec<[f32; 2]>, s: &Space, a: P2, b:
         let q = [a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1];
         let (fp, fq) = (s.floor(p), s.floor(q));
         segs.push([p, q]);
-        bands.push([fp.min(fq) - 0.05, (fp.max(fq) + s.clear).min(hi + 1.2)]);
+        // (along a planned flight's opening the balustrade starts where the opening does)
+        let open = well == PLAN_WELL && fp.max(fq) > hi - well;
+        bands.push([fp.min(fq) - 0.05, if open { hi + 1.2 } else { (fp.max(fq) + s.clear).min(hi + 1.2) }]);
     }
 }
 

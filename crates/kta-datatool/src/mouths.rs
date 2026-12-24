@@ -13,7 +13,9 @@
 //!
 //! `--plans web/public/data/stations`: the same for the exits of the stations built from plans (those
 //! marked `ready` in its index). These stand where the official map has them, so nothing is moved:
-//! only canopies are taken out and low buildings cut; exits under a tower are listed (`still shut`).
+//! only canopies are taken out and low buildings cut (over the whole flight of one that climbs);
+//! exits under a tower are listed (`still shut`). examples/exitsites finds better places first.
+//! `--all`: of every plan, ready or not.
 //!
 //! Run it after the passes that add or cut buildings (`--patch-buildings`, `--patch-roadclear`,
 //! `--patch-passages`). Running it again changes nothing.
@@ -52,6 +54,8 @@ struct Mouth {
     o: P2,
     d: P2,
     raised: bool,
+    /// How far in the way goes on straight (m): the whole flight of one that climbs.
+    run: f32,
     /// Half the opening's width.
     half: f32,
     /// Whether a station's plan has it.
@@ -76,7 +80,7 @@ fn mouths(w: &World) -> Vec<Mouth> {
             let mid = [p[0][0] + d[0] * ENT_OPEN_LEN * 0.5, p[0][1] + d[1] * ENT_OPEN_LEN * 0.5];
             let e = (0..w.map.entrances.len()).map(|i| (i, dist2([w.map.entrances[i].x, w.map.entrances[i].z], mid))).min_by(|a, b| a.1.total_cmp(&b.1));
             let e = e.filter(|e| e.1 < 4.0).map(|e| e.0);
-            Mouth { o: p[0], d, raised: r[4] > 0.0, half: e.map_or(ENT_HALF_W, |e| w.map.exit_half(e)), planned: e.is_some_and(|e| w.map.plans.as_ref().is_some_and(|p| p.exits.iter().any(|x| x.0 == e))) }
+            Mouth { o: p[0], d, raised: r[4] > 0.0, run: l, half: e.map_or(ENT_HALF_W, |e| w.map.exit_half(e)), planned: e.is_some_and(|e| w.map.plans.as_ref().is_some_and(|p| p.exits.iter().any(|x| x.0 == e))) }
         })
         .collect()
 }
@@ -168,12 +172,21 @@ pub fn patch_mouths(args: &[String]) {
         }
     }
 
+    // (`--canopies`: no more than that, for places to be looked for: examples/exitsites)
+    if args.iter().any(|a| a == "--canopies") {
+        eprintln!("{gone} canopies taken out");
+        if !args.iter().any(|a| a == "--dry") {
+            write_tiles(dir, &man_path, &man_txt, &tiles, t);
+        }
+        return;
+    }
+
     // 2. and 3. What still stands in the way (again: a cut can bare the next wall).
     let (mut cut, mut moved) = (0, 0);
     for round in 0..4 {
         let w = world(&tiles, t, &plans);
         let ms = mouths(&w);
-        let shut: Vec<usize> = (0..ms.len()).filter(|&i| if plans.is_empty() { !w.exit_opens(i) } else { walled(&tiles, &ms[i]) }).collect();
+        let shut: Vec<usize> = (0..ms.len()).filter(|&i| if plans.is_empty() || ms[i].planned && ms[i].raised { !w.exit_opens(i) } else { walled(&tiles, &ms[i]) }).collect();
         if shut.is_empty() {
             break;
         }
@@ -201,7 +214,8 @@ pub fn patch_mouths(args: &[String]) {
             let way = ways.iter().filter_map(|&(dir, turn)| out(from, dir).map(|s| (s + turn, s, dir))).min_by(|a, b| a.0.total_cmp(&b.0));
             let mut bands = Bands::new(std::iter::empty());
             // (the opening itself too, where it lies in the building)
-            bands.add(m.at(if inside(m.at(ENT_OPEN_LEN * 0.5, 0.0)) { ENT_OPEN_LEN } else { 0.0 }, 0.0), from, half);
+            let deep = if m.planned && m.raised { m.run } else { ENT_OPEN_LEN };
+            bands.add(m.at(if inside(m.at(deep * 0.5, 0.0)) { deep } else { 0.0 }, 0.0), from, half);
             if let Some((_, s, dir)) = way {
                 bands.add(from, [from[0] + dir[0] * (s + 0.6), from[1] + dir[1] * (s + 0.6)], half);
             }
@@ -247,7 +261,7 @@ pub fn patch_mouths(args: &[String]) {
         }
     }
     let w = world(&tiles, t, &plans);
-    let left: Vec<String> = mouths(&w).iter().enumerate().filter(|(i, m)| if plans.is_empty() { !w.exit_opens(*i) || !w.exit_lands(*i) } else { walled(&tiles, m) }).map(|(_, m)| format!("({:.0}, {:.0})", m.o[0], m.o[1])).collect();
+    let left: Vec<String> = mouths(&w).iter().enumerate().filter(|(i, m)| if plans.is_empty() { !w.exit_opens(*i) || !w.exit_lands(*i) } else { walled(&tiles, m) || m.planned && !w.exit_opens(*i) }).map(|(_, m)| format!("({:.0}, {:.0})", m.o[0], m.o[1])).collect();
     eprintln!("{gone} canopies taken out, {cut} buildings cut, {moved} exits moved; still shut: {} {}", left.len(), left.join(" "));
     if !args.iter().any(|a| a == "--dry") {
         write_tiles(dir, &man_path, &man_txt, &tiles, t);

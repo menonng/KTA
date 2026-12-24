@@ -1,6 +1,6 @@
 # 마포, line 5 (map 2529 of the operator's site, 4600 px; the same drawing is dl/maps/m137.jpg)
 {
-"name": "마포", "lines": [5], "map": "2529", "img": "2529.jpg", "photos": 10,
+"name": "마포", "lines": [5], "map": "data.go.kr 15004974 528 마포.jpg", "img": "2529.jpg", "photos": 10,
 "frames": {
  # s along the tracks to the south-west, 0 at OSM's stop; t to the north-west (towards the reader of the map). B1's plane
  "M": {"px": [(1478,2214),(3057,2020)], "cross": (1,.585), "world": [(1897,1873.3),(1808,1953.8),(1727.4,2028.6)], "s0": -120,

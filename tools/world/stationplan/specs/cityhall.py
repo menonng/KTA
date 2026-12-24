@@ -1,6 +1,6 @@
 # 시청 (map m009 of the operator's site, 3376 px; m012 is the same drawing in line 2's hall)
 {
-"name": "시청", "lines": [1, 2], "map": "132", "img": "m009.jpg", "photos": 5,
+"name": "시청", "lines": [1, 2], "map": "OA-11984 1호선/132 시청.jpg", "img": "m009.jpg", "photos": 5,
 "frames": {
  # line 1, heading south, t > 0 = west: the curve of OSM's platforms, 2 m nearer to STATION_PLAN's line; s 0 = STATION_PLAN's centre; anchors = feet of the west stairs
  "L1": {"px": [(400,2025),(1200,1685)], "cross": (1,.45), "world": [(4562.5,-1057),(4560.3,-1010),(4558,-970),(4556,-942),(4555.6,-896),(4554.7,-848),(4553.6,-828),(4551,-795)], "s0": -137.3,

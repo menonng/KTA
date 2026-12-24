@@ -1,6 +1,6 @@
 # 신도림 (1, 2; map m047 = 0234 of the operator's site, seen from the north-west). Frame: s runs south-east along line 2, t to its right (west)
 {
-"name": "신도림", "lines": [1,2], "map": "m047", "img": "m047.jpg", "photos": 15,
+"name": "신도림", "lines": [1,2], "map": "OA-11984 2호선/234 신도림.jpg", "img": "m047.jpg", "photos": 15,
 "frames": {
  "P": {"px": [(1433,2515),(2793,2205)], "cross": (1,.33), "s0": -100, "world": [(-3063.23,5289.82),(-2971.97,5467.78)],
        "S": [(1438,-94.8),(1610,-65),(1945,-35.4),(2022,-26),(2224,-1.35),(2328,16.45),(2425,35),(2515,45),(2698,63.9),(2817,94.8)],

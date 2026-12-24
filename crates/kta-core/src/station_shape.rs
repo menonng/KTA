@@ -346,6 +346,11 @@ impl Form {
         f
     }
 
+    /// Whether there are steps in it (not only escalators or a ramp).
+    pub fn has_stair(&self) -> bool {
+        !self.ramp && (self.parts.is_empty() || self.parts.contains(&0))
+    }
+
     /// Where each part lies across a flight w wide, + to the right going up: from, to, part.
     fn across(&self, w: f32) -> Vec<(f32, f32, i8)> {
         let rides = self.parts.iter().filter(|p| **p != 0).count() as f32;
@@ -945,13 +950,38 @@ pub fn set_plans(m: &mut MapData, mut list: Vec<Plan>) -> (usize, usize, usize) 
             m.up_exits.push(crate::data::UpExit { i, yaw: m.entrances[i].yaw, y, turn: 0.0 });
         }
     }
-    let high: Vec<&Vec<P2>> = list.iter().flat_map(|q| &q.floors).filter(|f| f.y > 1.0).map(|f| &f.outline).collect();
+    // (nor where their stairs come down: the map has those covered stairs as buildings too)
+    let mut high: Vec<Vec<P2>> = list.iter().flat_map(|q| &q.floors).filter(|f| f.y > 1.0).map(|f| f.outline.clone()).collect();
+    for x in list.iter().flat_map(|q| &q.exits).filter(|x| x.path[0][2] > 1.0) {
+        for w in x.path.windows(2) {
+            let r = rect_between([w[0][0], w[0][1]], [w[1][0], w[1][1]], x.w * 0.5 + 1.0, 0.0, EXIT_STAIR, 0, 0.0);
+            high.push(r.corners().to_vec());
+        }
+    }
     if !high.is_empty() {
+        let boxed: Vec<([f32; 4], Vec<P2>)> = high.into_iter().map(|r| (r.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]), r)).collect();
         m.buildings.retain(|b| {
-            let n = b.pts.len().max(1) as f32;
-            let on = |p: P2| high.iter().any(|r| in_ring(r, p));
-            let mid = [b.pts.iter().map(|p| p[0]).sum::<f32>() / n, b.pts.iter().map(|p| p[1]).sum::<f32>() / n];
-            !(on(mid) && b.pts.iter().filter(|p| on(**p)).count() as f32 >= n * 0.4)
+            let bb = b.pts.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]);
+            let near: Vec<&Vec<P2>> = boxed.iter().filter(|(r, _)| r[0] < bb[2] && bb[0] < r[2] && r[1] < bb[3] && bb[1] < r[3]).map(|r| &r.1).collect();
+            if near.is_empty() || b.pts.len() < 3 {
+                return true;
+            }
+            let (mut all, mut on) = (0, 0);
+            let step = ((bb[2] - bb[0]).max(bb[3] - bb[1]) / 40.0).max(0.5);
+            for i in 0..((bb[2] - bb[0]) / step) as usize + 1 {
+                for j in 0..((bb[3] - bb[1]) / step) as usize + 1 {
+                    let p = [bb[0] + (i as f32 + 0.5) * step, bb[1] + (j as f32 + 0.5) * step];
+                    if in_ring(&b.pts, p) {
+                        all += 1;
+                        on += near.iter().any(|r| in_ring(r, p)) as u32;
+                    }
+                }
+            }
+            let out = on as f32 >= all as f32 * 0.4;
+            if std::env::var_os("KTA_DEBUG_SLOTS").is_some() {
+                eprintln!("building at {:.0?}, {:.1} m high: {:.2} of it under a planned station{}", b.pts[0], b.height, on as f32 / all.max(1) as f32, if out { ", taken out" } else { "" });
+            }
+            !out
         });
     }
     m.plans = Some(Arc::new(Plans { list, exits }));
@@ -1697,7 +1727,7 @@ impl Underground {
         if s.kind != PLAT_STAIR {
             return None;
         }
-        let t = (well_depth(s) / (s.y1 - s.y0).abs().max(1e-3)).min(1.0);
+        let t = (self.flight_well(i, s) / (s.y1 - s.y0).abs().max(1e-3)).min(1.0);
         Some(part(s, s.hz - 2.0 * s.hz * t, s.hz))
     }
 

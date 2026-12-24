@@ -1,6 +1,6 @@
 # 영등포시장, line 5 (the operator's map, dl/maps/m133.jpg)
 {
-"name": "영등포시장", "lines": [5], "map": "m133", "img": "m133.jpg", "photos": 14,
+"name": "영등포시장", "lines": [5], "map": "OA-11984 5호선/524 영등포시장(3차수정).jpg", "img": "m133.jpg", "photos": 14,
 "frames": {
  # s to the east between the two tracks, 0 at the crossing (OSM's stop); t to the south (towards the reader). px is the southern platform's outer edge
  "M": {"px": [(945,2410),(2275,2585)], "cross": (1,-.67), "world": [(-1890,3808.3),(-1797,3825.2),(-1611.2,3858.7)], "s0": -94.5,
