@@ -1519,6 +1519,22 @@ export class Game {
         return v1;
     }
     /**
+     * Stations at ground level (kta_core::surface_station), for render/surfacestation.ts: JSON.
+     * @returns {string}
+     */
+    surface_stations() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.game_surface_stations(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
      * Footprints near (x, z) that can be stood on (kta_core::climb): per surface [kind, tag,
      * top, n, x0, z0, ..].
      * @param {number} x
