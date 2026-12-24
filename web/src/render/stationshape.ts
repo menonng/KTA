@@ -576,6 +576,16 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
     for (let i = 1; i < w.pts.length; i++) if (segDist(x, z, [w.pts[i - 1].x, w.pts[i - 1].z], [w.pts[i].x, w.pts[i].z]) < 0.2) return true;
     return false;
   });
+  /** The floor a stair starts from (its steps wear one stone from foot to head). */
+  const feet = new Map<number, Lvl | null>();
+  const footOf = (stair: number) => {
+    let v = feet.get(stair);
+    if (v === undefined) {
+      const q = S.flights.filter((k) => k.stair === stair).reduce((p, k) => (k.a[1] < p.a[1] || (k.a[1] === p.a[1] && k.piece < p.piece) ? k : p)), L = Math.hypot(q.b[0] - q.a[0], q.b[2] - q.a[2]) || 1;
+      feet.set(stair, (v = levelAt(q.a[0] - ((q.b[0] - q.a[0]) / L) * 0.4, q.a[1], q.a[2] - ((q.b[2] - q.a[2]) / L) * 0.4)));
+    }
+    return v;
+  };
   for (const q of S.flights) {
     if (late()) yield;
     const [a, b] = [q.a, q.b], run = Math.hypot(b[0] - a[0], b[2] - a[2]), rise = b[1] - a[1];
@@ -583,7 +593,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
     const dx = (b[0] - a[0]) / run, dz = (b[2] - a[2]) / run, yaw = Math.atan2(dx, dz);
     // (u to the right going up; the box frames' own x is to the left)
     const at = (u: number, s: number): P2 => [a[0] - dz * u + dx * s, a[2] + dx * u + dz * s];
-    const base = levelAt(a[0] - dx * 0.4, a[1], a[2] - dz * 0.4) ?? levelAt(b[0] + dx * 0.4, b[1], b[2] + dz * 0.4) ?? [...levels.values()][0];
+    const base = levelAt(a[0] - dx * 0.4, a[1], a[2] - dz * 0.4) ?? footOf(q.stair) ?? levelAt(b[0] + dx * 0.4, b[1], b[2] + dz * 0.4) ?? [...levels.values()][0];
     const fk = base.floor === 'setts' ? 'granite' : base.floor, BF = floorB(fk, base.ceil), wall = fin(base.look.stair ?? base.look.wall, '');
     const steel = !!base.pass?.steel;
     if (q.form & 32) {
@@ -668,7 +678,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
     yield;
   }
   for (const l of S.landings) {
-    const base = [...levels.values()][0], area = area2(l.poly), P = area < 0 ? l.poly : [...l.poly].reverse();
+    const base = footOf(l.stair) ?? [...levels.values()][0], area = area2(l.poly), P = area < 0 ? l.poly : [...l.poly].reverse();
     const tri = THREE.ShapeUtils.triangulateShape(P.map((p) => new THREE.Vector2(p[0], p[1])), []);
     for (const t of tri) {
       const Q = t.map((i) => P[i]);
@@ -676,6 +686,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
       lay(plaster(), Q, false, () => l.y - 0.3, (p) => [p[0] / T, p[1] / T], null);
     }
   }
+  const DOWNN = [0, -1, 0];
   for (const c of S.covers) {
     const fl = S.flights.filter((q) => q.stair === c.stair), v = [...levels.values()].find((q) => q.role === 0) ?? [...levels.values()][0], BC = ceilB(v.ceil), t = c.tris;
     for (let i = 0; i + 8 < t.length; i += 9) {
@@ -715,6 +726,16 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
         W[1].unshift({ x: l[0], z: l[1], y0: T0, y1: h });
       }
       const M2 = plaster();
+      // (the opening begins a little before the higher ceiling does: a level lid between)
+      const s0 = Math.max(0, ((T0 - 2.4 - q.a[1]) * run) / (q.b[1] - q.a[1]));
+      if (foot > s0 + 0.02) {
+        const r = pt(q.w / 2, s0), l = pt(-q.w / 2, s0), h = W[0][0].y1, r1 = W[0][0], l1 = W[1][W[1].length - 1];
+        const V = [[l[0], h, l[1]], [l1.x, h, l1.z], [r1.x, h, r1.z], [r[0], h, r[1]]], U = V.map((_, k) => [k > 1 ? q.w / T : 0, k % 3 ? (foot - s0) / T : 0]);
+        BC.quad(V[0], V[1], V[2], V[3], U[0], U[1], U[2], U[3], undefined, [DOWNN, DOWNN, DOWNN, DOWNN]);
+        BC.quad(V[3], V[2], V[1], V[0], U[3], U[2], U[1], U[0], undefined, [DOWNN, DOWNN, DOWNN, DOWNN]);
+        W[0].unshift({ x: r[0], z: r[1], y0: T0, y1: h });
+        W[1].push({ x: l[0], z: l[1], y0: T0, y1: h });
+      }
       for (const w of W) if (w.length > 1) clad(M2, w, false, T0, null);
       if (foot >= 0) { const r = W[0][0], l = W[1][W[1].length - 1]; clad(M2, [l, r], false, T0, null); }
     }
@@ -831,6 +852,8 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
       if (top > y + 3.25) {
         clad(fin(lk.upper, v.color), over, false, y, v);
         for (let k = 0; k < n; k++) bar(B.slab, 0, k, (y + 3.2 + top) / 2, 0.1, top - y - 3.2);
+        // (backs the seam between the straight pieces and the ceiling's curved edge)
+        for (let k = 0; k < n; k++) bar(B.slab, 0.1, k, top + 0.06, 0.7, 0.1);
       }
       // (the ends of the edge the modules do not fill: plain metal)
       if (lead > 0.05) for (const [q, r] of [[pos(0), at(0, 0)], [at(0, n), pos(len)]]) B.steel.box((q[0] + r[0]) / 2, y + 1.6, (q[1] + r[1]) / 2, Math.atan2(r[0] - q[0], r[1] - q[1]), 0.12, 3.2, Math.hypot(r[0] - q[0], r[1] - q[1]) + 0.05, 0.7);
