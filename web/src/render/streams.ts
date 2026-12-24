@@ -1,4 +1,4 @@
-// The streams: 도림천, 불광천, 홍제천, 안양천 (kta_core::channel, data/<region>.streams.json from
+// The streams: 도림천, 불광천, 홍제천, 안양천, 여의도 샛강 (kta_core::channel, data/<region>.streams.json from
 // tools/world/streams_geo.py). The core decides every height and everything solid; this draws it:
 //
 //   the channel   retaining walls or slopes, the pitched low bank, the terraces with their walks,
@@ -6,7 +6,8 @@
 //   what is over  the streets' slabs where they overhang (도림천 at Daerim) with their columns,
 //                 bridges' slabs, beams and columns, footbridges
 //   the edge      concrete parapets with a light steel railing, stairs down, stepping stones
-//   plants        reed, silver grass, shrubs and weeds as crossed cards, boulders at the water
+//   plants        reed, silver grass, shrubs and weeds as crossed cards, boulders at the water; the
+//                 willows of a wide valley (streamtrees.ts); the planted verge outside the parapet
 //
 // Pieces of about 84 m are built near the camera in slices (STEP_MS a frame) and let go when far.
 // The street is cut open over a piece only while it is there (overpass.ts draws the cut mask with
@@ -19,6 +20,7 @@ import { SURFACE } from './surface';
 import { rippleTexture } from './hantex';
 import { VEG, VEG_HEAD, WORLD_VARYING, vegGround } from './seasonveg';
 import { L, LAYERS, RELIEF, TILE } from './streampaint';
+import { cardWood, nearWood, woodKit, type WoodTree } from './streamtrees';
 import { balusterTexture, plantTexture, streamArray } from './streamtex';
 
 const STEP_MS = 1.5;
@@ -41,9 +43,11 @@ const DECK = -1.0;
 interface Stream { form: number; n: number; c: Float32Array; s: Float32Array; path: number }
 interface Deck { stream: number; kind: number; l: number; r: number; pts: number[] }
 interface Stair { stream: number; s: number; side: number; dir: number }
+/** A planted strip outside the parapet: from s0 along the stream, its width every 3 m. */
+interface Verge { side: number; s0: number; w: number[] }
 interface Piece {
   k: number; a: number; b: number; x: number; z: number; r: number;
-  rails: { style: number; p: number[] }[]; cols: number[][]; decks: { d: Deck; i: number }[]; stairs: Stair[]; stones: number[];
+  rails: { style: number; p: number[] }[]; cols: number[][]; decks: { d: Deck; i: number }[]; stairs: Stair[]; stones: number[]; trees: WoodTree[]; verges: Verge[]; far: THREE.Mesh | null;
   loft: THREE.Group | null; near: THREE.Group | null;
 }
 
@@ -213,7 +217,7 @@ export class Streams {
     this.streams.forEach((st, k) => {
       for (let a = 0; a + 1 < st.n; a += PIECE) {
         const b = Math.min(st.n - 1, a + PIECE), m = (a + b) >> 1;
-        const p: Piece = { k, a, b, x: st.c[m * 13], z: st.c[m * 13 + 1], r: 0, rails: [], cols: [], decks: [], stairs: [], stones: [], loft: null, near: null };
+        const p: Piece = { k, a, b, x: st.c[m * 13], z: st.c[m * 13 + 1], r: 0, rails: [], cols: [], decks: [], stairs: [], stones: [], trees: [], verges: [], far: null, loft: null, near: null };
         for (let i = a; i <= b; i++) p.r = Math.max(p.r, Math.hypot(st.c[i * 13] - p.x, st.c[i * 13 + 1] - p.z) + Math.max(st.c[i * 13 + 6], st.c[i * 13 + 7]));
         this.pieces.push(p);
         for (let i = a; i < b; i++) {
@@ -224,10 +228,10 @@ export class Streams {
         }
       }
     });
-    const owner = (x: number, z: number) => {
+    const owner = (x: number, z: number, m = 1) => {
       let best: Piece | null = null, d = 1e9;
-      for (let i = -1; i <= 1; i++)
-        for (let j = -1; j <= 1; j++)
+      for (let i = -m; i <= m; i++)
+        for (let j = -m; j <= m; j++)
           for (const e of grid.get(key(x + i * 64, z + j * 64)) ?? []) {
             const q = Math.hypot(e[0] - x, e[1] - z);
             if (q < d) [d, best] = [q, e[3]];
@@ -244,6 +248,21 @@ export class Streams {
     for (let i = 0; i < nt; i++, at += 4) pieceOf(f[at], f[at + 1])?.stairs.push({ stream: f[at], s: f[at + 1], side: f[at + 2] & 1, dir: f[at + 3] });
     const no = f[at++];
     for (let i = 0; i < no; i++, at += 2) pieceOf(f[at], f[at + 1])?.stones.push(f[at + 1]);
+    at += 1 + f[at] * 3; // (the buildings taken out: the core's)
+    // verges: stream, side, start, count, widths (cm) every 3 m; a stretch for each piece
+    const nv = f[at++] ?? 0;
+    for (let i = 0; i < nv; i++) {
+      const [k, side, s0, n] = [f[at], f[at + 1], f[at + 2], f[at + 3]];
+      const w = f.slice(at + 4, at + 4 + n).map((v) => v / 100);
+      for (let a = 0; a + 1 < n; ) {
+        const p = pieceOf(k, s0 + a * 3);
+        let b = a + 1;
+        while (b + 1 < n && s0 + b * 3 < this.streams[k].s[p.b]) b++;
+        p.verges.push({ side, s0: s0 + a * 3, w: w.slice(a, b + 1) });
+        a = b;
+      }
+      at += 4 + n;
+    }
     for (const d of decks)
       for (let i = 0; i + 3 < d.pts.length; i += 2) {
         const p = owner((d.pts[i] + d.pts[i + 2]) / 2, (d.pts[i + 1] + d.pts[i + 3]) / 2);
@@ -260,6 +279,8 @@ export class Streams {
       }
       i += 2 + n * 2;
     }
+    const tr = this.game.stream_trees();
+    for (let i = 0; i < tr.length; i += 5) owner(tr[i], tr[i + 1], 3)?.trees.push({ x: tr[i], y: NaN, z: tr[i + 1], h: tr[i + 2], kind: tr[i + 3], r: tr[i + 4] });
     const rp = this.game.rail_piers();
     for (let i = 0; i < rp.length; i += 6) for (const k of rp[i + 4] > 7 ? [-4.5, 4.5] : [0]) this.railCols.push(rp[i] + rp[i + 3] * k, rp[i + 1] - rp[i + 2] * k);
     const cl = this.game.stream_columns();
@@ -476,6 +497,33 @@ export class Streams {
       this.deck(B, d, i);
       yield;
     }
+    // the ends: a headwall across, where the brook comes out from under the street
+    for (const i of [p.a === 0 ? 0 : -1, p.b === st.n - 1 ? rows.length - 1 : -1]) {
+      if (i < 0) continue;
+      const r = rows[i], last = i > 0;
+      for (let k = 0; k < 2; k++)
+        for (let j = 0; j + 1 < N; j++) {
+          const A = [r.x[k][j], r.y[k][j] - 0.3, r.z[k][j]], C = [r.x[k][j + 1], r.y[k][j + 1] - 0.3, r.z[k][j + 1]], sg = k ? 1 : -1;
+          if (Math.min(A[1], C[1]) > -0.35) continue;
+          const f = [...A, ...C, C[0], 0.05, C[2], A[0], 0.05, A[2]], u = [r.d[k][j] * sg, A[1], r.d[k][j + 1] * sg, C[1], r.d[k][j + 1] * sg, 0, r.d[k][j] * sg, 0];
+          if ((k === 1) !== last) B.quad(f, u, L.WALL, 0.92);
+          else B.quad([3, 2, 1, 0].flatMap((q) => f.slice(q * 3, q * 3 + 3)), [3, 2, 1, 0].flatMap((q) => u.slice(q * 2, q * 2 + 2)), L.WALL, 0.92);
+        }
+      yield;
+    }
+    // the verges outside the parapets: earth and grass behind a kerb
+    for (const v of p.verges) {
+      for (let i = 0; i + 1 < v.w.length; i++) {
+        const sg = v.side ? 1 : -1, a = this.at(p.k, v.s0 + i * 3, 0, v.side), b = this.at(p.k, v.s0 + i * 3 + 3, 0, v.side);
+        const Q = (q: typeof a, d: number, y: number) => [q.x + q.nx * (q.o + d) * sg, y, q.z + q.nz * (q.o + d) * sg];
+        const s0 = v.s0 + i * 3, s1 = s0 + 3, wa = 0.33 + v.w[i], wb = 0.33 + v.w[i + 1], KW = 0.12, Y = 0.11;
+        const quad = (f: number[], u: number[], l: number, c = 1) => (v.side ? B.quad([3, 2, 1, 0].flatMap((q) => f.slice(q * 3, q * 3 + 3)), [3, 2, 1, 0].flatMap((q) => u.slice(q * 2, q * 2 + 2)), l, c) : B.quad(f, u, l, c));
+        quad([...Q(a, wa - KW, Y - 0.02), ...Q(b, wb - KW, Y - 0.02), ...Q(b, 0.3, Y - 0.02), ...Q(a, 0.3, Y - 0.02)].slice(), [wa, s0, wb, s1, 0.3, s1, 0.3, s0], L.GRASS);
+        quad([...Q(a, wa, Y), ...Q(b, wb, Y), ...Q(b, wb - KW, Y), ...Q(a, wa - KW, Y)], [0, s0, 0, s1, KW, s1, KW, s0], L.COPE);
+        quad([...Q(a, wa, -0.05), ...Q(b, wb, -0.05), ...Q(b, wb, Y), ...Q(a, wa, Y)], [s0, 0, s1, 0, s1, 0.16, s0, 0.16], L.COPE, 0.9);
+      }
+      yield;
+    }
     // columns
     for (const [x, z, yaw, hx, hz, top, kind] of p.cols) {
       const y = g.stream_heights(new Float32Array([x, z]), false)[0];
@@ -490,7 +538,7 @@ export class Streams {
     yield;
     // parapets: a concrete upstand (the railing on it with the near things)
     for (const r of p.rails) {
-      const low = r.style === 0 && st.form === 1;
+      const low = r.style === 0 && st.form > 0;
       for (let i = 0; i + 3 < r.p.length; i += 2) {
         const [x0, z0, x1, z1] = [r.p[i], r.p[i + 1], r.p[i + 2], r.p[i + 3]], l = Math.hypot(x1 - x0, z1 - z0);
         if (l < 0.02) continue;
@@ -506,6 +554,16 @@ export class Streams {
     w.receiveShadow = true;
     w.renderOrder = 1;
     grp.add(m, w);
+    if (p.trees.length) {
+      if (Number.isNaN(p.trees[0].y)) {
+        const h = g.stream_heights(new Float32Array(p.trees.flatMap((t) => [t.x, t.z])), false);
+        p.trees.forEach((t, i) => (t.y = Number.isFinite(h[i]) ? h[i] : -6));
+      }
+      yield;
+      p.far = cardWood(p.trees, true);
+      if (p.far) grp.add(p.far);
+      yield;
+    }
     grp.visible = false; // (until the street is open: `update`)
     this.finish(grp);
     p.loft = grp;
@@ -550,7 +608,7 @@ export class Streams {
     const g = this.game, st = this.streams[p.k], B = new Buf(), R = new Sheet(), V = new Sheet();
     for (const r of p.rails) {
       let u = 0;
-      const y0 = r.style === 0 && st.form === 1 ? 0.16 : 0.42;
+      const y0 = r.style === 0 && st.form > 0 ? 0.16 : 0.42;
       for (let i = 0; i + 3 < r.p.length; i += 2) {
         const [x0, z0, x1, z1] = [r.p[i], r.p[i + 1], r.p[i + 2], r.p[i + 3]], l = Math.hypot(x1 - x0, z1 - z0);
         if (l < 0.02) continue;
@@ -610,7 +668,7 @@ export class Streams {
       for (let i = 0; i < nS; i++) {
         const sm = s0 + ((i + 0.5) * (s1 - s0)) / nS;
         const d2 = D(sm, 4), d3 = D(sm, 6), d4 = D(sm, 8), d5 = D(sm, 10), d7 = D(sm, 14), wk = [D(sm, 16), D(sm, 17)];
-        const half = st.form === 1;
+        const half = st.form > 0;
         const end = half ? d7 - 0.6 : d5 + 0.4;
         const o = this.at(p.k, sm, 1, k).o;
         const line: number[] = [];
@@ -637,6 +695,19 @@ export class Streams {
         if (i % 2) yield;
       }
     }
+    // the verges: a clipped hedge, weeds before it
+    for (const v of p.verges) {
+      const sg = v.side ? 1 : -1;
+      for (let i = 0; i < (v.w.length - 1) * 5; i++) {
+        const s = v.s0 + (i + 0.5) * 0.6, w = v.w[Math.min(v.w.length - 1, Math.round(i / 5))], j = Math.round(s * 10);
+        for (let q = 0; q < (w > 1.3 ? 2 : 1); q++) {
+          const h = H(j, p.a + q, 41 + v.side), a = this.at(p.k, s, 0, v.side), d = (a.o + 0.33 + w * (q ? 0.7 : 0.32) + (h - 0.5) * 0.2) * sg;
+          if (H(j, p.a, 47 + q) < 0.12) continue;
+          this.plant(V, a.x + a.nx * d, 0.1, a.z + a.nz * d, q || w < 0.7 ? 3 : 2, h, true, q || w < 0.7 ? 0.62 : 0.72);
+        }
+      }
+      yield;
+    }
     const grp = new THREE.Group();
     if (B.idx.length) {
       const m = new THREE.Mesh(yield* B.build(), this.solid);
@@ -651,15 +722,23 @@ export class Streams {
       grp.add(m);
     }
     yield;
+    // (from close by the willows have trunks and curtains; the poplars stay cards)
+    if (p.trees.length && Q.id !== 'low') {
+      for (const o of nearWood(p.trees)) grp.add(o);
+      const c = cardWood(p.trees, false);
+      if (c) grp.add(c);
+      yield;
+    }
     grp.visible = !!p.loft?.visible;
+    if (p.far && Q.id !== 'low') p.far.visible = !grp.visible;
     this.finish(grp);
     p.near = grp;
     this.stats.near++;
   }
 
-  private plant(V: Sheet, x: number, y: number, z: number, c: number, r: number, open: boolean) {
+  private plant(V: Sheet, x: number, y: number, z: number, c: number, r: number, open: boolean, k0 = 1) {
     if (!open && r > 0.35) return;
-    const h = [2.3, 1.75, 1.15, 0.62][c] * (0.62 + 0.62 * ((r * 7.13) % 1)), w = [1.5, 1.9, 1.5, 1.0][c] * (0.8 + 0.4 * r) * 0.5;
+    const h = [2.3, 1.75, 1.15, 0.62][c] * (0.62 + 0.62 * ((r * 7.13) % 1)) * k0, w = [1.5, 1.9, 1.5, 1.0][c] * (0.8 + 0.4 * r) * 0.5;
     const a = r * 6.28, e = 0.004;
     for (let k = 0; k < 2; k++) {
       const s = Math.sin(a + k * 1.57) * w, q = Math.cos(a + k * 1.57) * w;
@@ -791,7 +870,8 @@ export class Streams {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
       this.stats.tris -= (m.geometry.index?.count ?? 0) / 3;
-      m.geometry.dispose();
+      if ((m as THREE.InstancedMesh).isInstancedMesh) (m as THREE.InstancedMesh).dispose(); // (the geometry is shared)
+      else m.geometry.dispose();
     });
   }
 
@@ -825,6 +905,7 @@ export class Streams {
         for (let i = p.a; i < p.b; i++) on.push((p.k << 16) | i);
         p.loft.visible = true;
         if (p.near) p.near.visible = true;
+        if (p.far && Q.id !== 'low') p.far.visible = !p.near;
       }
       this.on = Uint32Array.from(on);
       this.redraw?.();
@@ -833,7 +914,7 @@ export class Streams {
         if (p.loft) this.drop(p.loft);
         if (p.near) this.stats.near--;
         this.stats.built--;
-        p.near = p.loft = null;
+        p.near = p.loft = p.far = null;
       }
       this.doomed = [];
     }
@@ -858,6 +939,7 @@ export class Streams {
       if (p.near && d > FAR) {
         this.drop(p.near);
         p.near = null;
+        if (p.far) p.far.visible = true;
         this.stats.near--;
       }
       if (!p.loft && d < BUILD && d < bd) [best, bd, near] = [p, d, false];
@@ -894,6 +976,8 @@ export class Streams {
       yield;
     }
     this.tex = null;
+    const wood = this.streams.some((s) => s.form === 2);
+    if (wood) yield* woodKit();
     // programs ready before anything is shown
     if (this.compile) {
       const g = new THREE.Group(), geo = new Buf();
@@ -905,6 +989,8 @@ export class Streams {
         o.castShadow = m === this.solid;
         g.add(o);
       }
+      const t: WoodTree[] = wood ? [{ x: 0, y: 0, z: 0, h: 1, kind: 0, r: 0 }, { x: 0, y: 0, z: 0, h: 1, kind: 1, r: 0 }] : [];
+      for (const o of [...nearWood(t), cardWood(t, false)]) if (o) g.add(o);
       let done = false;
       void Promise.resolve(this.compile(g)).then(() => (done = true), () => (done = true));
       while (!done) {

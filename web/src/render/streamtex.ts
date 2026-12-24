@@ -51,7 +51,7 @@ export function* streamArray(size: number): Generator<boolean, THREE.DataArrayTe
 }
 
 /** Colour under the clear parts of a card (else the mips grow dark rims). */
-function cardTexture(w: number, h: number, bg: [number, number, number], draw: (g: CanvasRenderingContext2D) => void) {
+export function cardTexture(w: number, h: number, bg: [number, number, number], draw: (g: CanvasRenderingContext2D) => void) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
