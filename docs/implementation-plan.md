@@ -5378,6 +5378,7 @@ COMPLEXES=web/public/data/seoul.complexes.json PARKOBS=<obs.txt> cargo run --rel
 
 - 사용자가 대림역의 지리가 틀렸다고 했습니다. 실제 2호선 대림역은 도림천 위에 있는데(OSM way 877773357, 역 설명 문서) 게임에는 넓은 맨 보도가 있었습니다. 이제 네 하천의 물길 17.8 km가 거리보다 낮게 파여 있습니다.
 - **자료**: `tools/world/streams_geo.py`가 OSM 물길과 조사한 단면을 12 m 간격 단면으로 만들어 `web/public/data/seoul.streams.json`에 넣습니다. **타일을 다시 만들면 `examples/stream_dump` → `streams_geo.py`를 다시 돌리고 `examples/streamcheck`로 봅니다**(물길 안 건물 0이어야 함).
+- **역 출구와 갱도**: 물길 안에 내려가는 출구가 있으면(불광천 2곳, 안양천 2곳) 열린 폭을 출구 앞에서 멈추고, 올라가는 출구(구로디지털단지 2곳)는 길에서 이어지는 난간 달린 바닥판 위에 세웁니다. 대림역 2호선에서 7호선으로 내려가는 갱도는 물길 안에서 콘크리트 상자로 둘러쌉니다(코어 `Channels::add_shafts`). 가벼운 지도(`tc=-3,7`)에는 이 환승 통로가 지어지지 않아 갱도가 보이지 않습니다. `examples/levelwalk`는 물길을 넣기 전과 같습니다(에스컬레이터 2건은 원래 있던 것)
 - **코어**(`channel.rs`, `GameBoot.set_streams`): 물길 안의 보도·나무·건물·소품·주차 차량을 비우고, 옹벽·기둥·난간을 세우고, 둔치 산책로와 계단을 걸을 수 있게 합니다. 난간을 넘으면 떨어지고, 물에서는 느려집니다. 물길 옆 지하차도(모래내로)가 있는 곳은 옹벽을 그 앞에서 멈춥니다. 도로와 철길은 거리 높이의 다리로 건넙니다.
 - **화면**(`render/streams.ts`, `streamtex.ts`, `streampaint.ts`): 84 m 조각을 가까이 갈 때 프레임당 1.5 ms씩 짓고 멀어지면 내려놓습니다. 거리 바닥은 입체교차의 마스크로 오려 냅니다(1 m 창과 4 m 창). 텍스처 배열은 작업자(worker)에서 칠합니다. 조각마다 그리기 호출은 가까이 4번, 멀리 2번입니다. 끄기 `?nostreams`, 디버그 `__kta.streams.stats/buildNow`.
 - **검사**(물길 끔 → 켬): drivecheck 0.074 → 0.077회/km(간선 0.021로 같음, 늘어난 것은 골목 주차 차량 자리와 담), lanecheck 간선 막힘 같음, stairwalk 0, stationcuts 0, 코어 시험 116개 통과. 계단 138곳 가운데 1곳(-3581, 4827)은 내려간 뒤 다시 오르지 못합니다.
