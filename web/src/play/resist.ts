@@ -18,6 +18,7 @@ import { resist_role } from '../wasm/kta_wasm';
 import type { People, Walker } from '../render/humans';
 import type { Play } from './play';
 import type { Victim } from './victims';
+import { level } from './level';
 import type { WeaponId } from './arsenal';
 
 export const ROLE_NAME = ['flee', 'freeze', 'film', 'call', 'fight', 'tackle'] as const;
@@ -238,10 +239,7 @@ export class Resist {
       if (v.keep) [v.x, v.z] = v.keep(v.x, v.z);
       return;
     }
-    const r = this.d.game.resolve_circle(v.x + dx, v.z + dz, 0.3);
-    v.x = r[0];
-    v.z = r[1];
-    v.y = this.d.game.ground_y(v.x, v.z);
+    [v.x, v.z, v.y] = level.put(v.x + dx, v.z + dz, v.y, 0.3);
   }
 
   private turnTo(v: Victim, yaw: number, dt: number, rate = 8) {

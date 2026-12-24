@@ -38,6 +38,7 @@ import { padGeometry, padOf } from './terrain';
 import { markSurface } from './viewcull';
 import { dongAt, loadDongs } from '../sim/dongs';
 import { districtAt } from '../world/areas';
+import { BLD_HEAD, storeysAt } from './storey';
 
 /** Site codes (crates/kta-core/examples/uses_geo.rs `code`). */
 export const CODE = { CHURCH_ROOF: 1, CHURCH: 2, CATHOLIC: 3, HOSPITAL: 4, CLINIC: 5, GU: 6, DONG: 7, POST: 8, LIBRARY: 9, HOTEL: 10, MOTEL: 11 } as const;
@@ -772,6 +773,9 @@ interface Bld {
   h: number;
   roof: number;
   levels: number;
+  /** Its storeys (render/storey.ts), m. */
+  ground: number;
+  storey: number;
 }
 
 /** The name on a public office's board and on the maps. */
@@ -909,11 +913,11 @@ export class Uses {
           list = [];
           const d = this.d.game.facade_cell(i, k);
           for (let o = 0; o < d.length; ) {
-            const id = d[o], n = d[o + 1], h = d[o + 2], roof = d[o + 5], levels = d[o + 6];
-            o += 7;
+            const id = d[o], n = d[o + 1], h = d[o + 2], roof = d[o + 5], levels = d[o + 6], { ground, storey } = storeysAt(d, o);
+            o += BLD_HEAD;
             const pts: number[] = [];
             for (let j = 0; j < n; j++, o += 3) pts.push(d[o], d[o + 1]);
-            list.push({ id, pts, h, roof, levels });
+            list.push({ id, pts, h, roof, levels, ground, storey });
           }
           this.cells.set(key, list);
           yield;
@@ -1178,7 +1182,7 @@ export class Uses {
         const floors = Math.min(Math.max(2, b.levels || Math.round(H / 3.3)), 7);
         const w = Math.min(L * 0.62, 7);
         for (let k = 1; k < floors; k++) {
-          const y = k * 3.3 + 0.7;
+          const y = b.ground + (k - 1) * b.storey + 0.7;
           if (y + 0.9 > H) break;
           box(P.obj, f, 0, 0.08, y - 0.05, w + 0.1, 1.0, 0.16, tileUV(A.SIGNBACK));
           board(P.clinic, f, 0, 0.165, y, w, 0.9, clinicUV((s.v + k * 5) % CLINICS.length));

@@ -22,6 +22,7 @@ import { extraModel } from '../render/heldextra';
 import { canvasTexture } from '../render/bmtex';
 import { WEAPONS, type ThrownId, type WeaponId } from './arsenal';
 import { DURABLE } from './durable';
+import { level } from './level';
 
 export interface ThrowDeps {
   game: Game;
@@ -128,7 +129,8 @@ export class Throws {
   }
 
   private floorAt(x: number, z: number, under: boolean, py: number) {
-    return under ? py : this.d.game.ground_y(x, z);
+    // (the floor of the level it was thrown on; over the edge of a deck or a roof, the one below)
+    return level.floorAt(x, z, under ? py : Math.max(py, 0));
   }
 
   /** Cars that could be in the way near (x, z). */
@@ -281,7 +283,7 @@ export class Throws {
     const { game, play } = this.d;
     const p = s.p;
     this.d.glassSound('glass_break_small', p.x, p.y, p.z, 0.8);
-    game.scare_pedestrians(p.x, p.z, 9, 4);
+    if (p.y > -1) game.scare_pedestrians(p.x, p.z, 9, 4);
     if (s.w === 'molotov') {
       // the pool runs down to the floor below the point it broke on
       const fx = wall ? p.x - Math.sin(Math.atan2(s.v.x, s.v.z)) * 0.6 : p.x, fz = wall ? p.z - Math.cos(Math.atan2(s.v.x, s.v.z)) * 0.6 : p.z;
@@ -666,7 +668,7 @@ export class Pickups {
     let best: Loose | null = null, bd = r;
     for (const l of this.near) {
       const d = Math.hypot(l.x - x, l.z - z);
-      if (d < bd) [bd, best] = [d, l];
+      if (d < bd && level.with(l.y, 1.5)) [bd, best] = [d, l];
     }
     return best;
   }

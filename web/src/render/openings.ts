@@ -1,6 +1,7 @@
 // Openings in the façades: the glazed fronts of the shops, stores and lobbies one can walk into
-// (play/walkin.ts, render/storefront.ts, play/towers.ts). The façade shader (world.ts) leaves the
-// wall undrawn there, so the room built behind it shows through the hole like any other thing in
+// (play/walkin.ts, render/storefront.ts, play/towers.ts). The façade shader (world.ts) and the
+// foundation walls' (plinths.ts: the building may stand up to OFF over the ground) leave the wall
+// undrawn there, so the room built behind it shows through the hole like any other thing in
 // the world: whatever stands in front (people, cars, another building, a hill) hides it.
 //
 // (Before, a quad over the front reset the depth buffer there whatever stood before it, so a
@@ -12,7 +13,7 @@ const MAX = 12;
 /** Fragments this far off the front's plane still belong to the wall (m). */
 const THICK = 0.3;
 
-/** Shared by every façade material. */
+/** Shared by the façade and the foundation wall materials. */
 export const OPENINGS = {
   /** Circle over all of them: x, z, radius squared, and how many there are. */
   uOpenC: { value: new THREE.Vector4(0, 0, 0, 0) },
@@ -22,12 +23,13 @@ export const OPENINGS = {
   uOpenB: { value: Array.from({ length: MAX }, () => new THREE.Vector4()) },
 };
 
-/** GLSL: is the wall at p (local frame, lifted by `lift` on the screen) in an opening? */
+/** GLSL: is the wall at p (local frame, lifted by `lift` on the screen, facing n) in an opening?
+ * Only a wall along the front counts: one square to it, at a corner, passes within THICK too. */
 export const OPENINGS_HEAD = /* glsl */ `
 uniform vec4 uOpenC;
 uniform vec4 uOpenA[${MAX}];
 uniform vec4 uOpenB[${MAX}];
-bool kOpening(vec3 p, float lift) {
+bool kOpening(vec3 p, float lift, vec3 n) {
   vec2 c = p.xz - uOpenC.xy;
   if (uOpenC.w < 0.5 || dot(c, c) > uOpenC.z) return false;
   bool hit = false;
@@ -35,9 +37,10 @@ bool kOpening(vec3 p, float lift) {
     if (float(i) >= uOpenC.w) break;
     vec4 a = uOpenA[i], b = uOpenB[i];
     vec2 d = p.xz - a.xy;
-    float u = dot(d, a.zw), v = abs(d.x * a.w - d.y * a.z) * b.w * b.w;
+    float u = dot(d, a.zw), v = abs(d.x * a.w - d.y * a.z) * b.w; // (a.zw is 1 / b.w long)
+    float side = abs(dot(n.xz, a.zw)) * b.w;
     float y = p.y + lift - b.x - b.y * u;
-    if (abs(u) < 1.0 && v < ${THICK.toFixed(2)} && y > 0.0 && y < b.z) hit = true;
+    if (abs(u) < 1.0 && side < 0.5 && v < ${THICK.toFixed(2)} && y > 0.0 && y < b.z) hit = true;
   }
   return hit;
 }

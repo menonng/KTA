@@ -23,6 +23,7 @@
 // being hit first counts for nothing, as it so often does in Korea). If anyone filmed it, a little
 // later the clip turns up on the phone — and it starts right at the player's punch.
 import * as THREE from 'three';
+import { level } from './level';
 import type { Play } from './play';
 import type { People, Walker } from '../render/humans';
 import type { Victim } from './victims';
@@ -664,10 +665,10 @@ export class Provocations {
       return;
     }
     // On the street: slid along walls like everyone else.
-    const r = this.d.game.resolve_circle(w.x + dx, w.z + dz, 0.3);
+    const r = level.put(w.x + dx, w.z + dz, w.y, 0.3);
     w.x = r[0];
     w.z = r[1];
-    w.y = this.d.game.ground_y(w.x, w.z);
+    w.y = r[2];
   }
 
   // ------------------------------------------------------------------ bystanders
@@ -738,7 +739,7 @@ export class Provocations {
     const q = this.d.game.resolve_circle(x + Math.sin(a) * r, z + Math.cos(a) * r, 0.3);
     v.x = q[0];
     v.z = q[1];
-    v.y = this.d.game.ground_y(v.x, v.z);
+    v.y = level.floorAt(v.x, v.z, v.y);
   }
 
   /** The phone state of a filmer (made on first use: one in three films one-handed). */

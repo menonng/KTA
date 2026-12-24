@@ -756,10 +756,10 @@ export class Nav {
    * Follow the player: progress along the route, arrival, a new route when off it. `inside`:
    * underground or riding a train (no re-routing, the subway leg carries on).
    */
-  update(x: number, z: number, driving: boolean, hx: number, hz: number, inside: boolean) {
+  update(x: number, z: number, driving: boolean, hx: number, hz: number, inside: boolean, onLevel = true) {
     const t = this.dest;
     if (!t) return;
-    if (Math.hypot(t.x - x, t.z - z) < (driving ? 22 : 12)) {
+    if (onLevel && Math.hypot(t.x - x, t.z - z) < (driving ? 22 : 12)) {
       if (!this.arrived) {
         this.arrived = true;
         this.route = null;

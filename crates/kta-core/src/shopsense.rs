@@ -284,13 +284,21 @@ pub fn sites(m: &mut MapData, complexes: &[f32], uses: &[f32], campus: &[f32]) -
     for r in rows {
         let p = [r[0], r[1]];
         // (the first building not yet taken, as World::set_uses goes about it)
+        let mut found = false;
         for bi in ix.buildings([p[0] - 0.5, p[1] - 0.5], [p[0] + 0.5, p[1] + 0.5]) {
             let b = &m.buildings[bi as usize];
             if b.kind != kind::APARTMENT && !taken.contains(&bi) && point_in_polygon(p, &b.pts) {
+                if found {
+                    // (a second outline over a church's: its walls stand in the same place)
+                    if r[3] as u32 & 1 != 0 && out[bi as usize] == site::FREE {
+                        out[bi as usize] = site::BARE;
+                    }
+                    continue;
+                }
+                found = true;
                 taken.insert(bi);
                 // (a hospital or hotel with no shop under it: nothing of the map's)
                 out[bi as usize] = if r[3] as u32 & 1 != 0 || !b.shop { site::BARE } else { site::GROUND };
-                break;
             }
         }
     }
