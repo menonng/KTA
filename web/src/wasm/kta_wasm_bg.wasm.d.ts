@@ -6,6 +6,7 @@ export const __wbg_gameboot_free: (a: number, b: number) => void;
 export const car_nearest_slot: (a: number, b: number, c: number, d: number, e: number) => number;
 export const car_pick_slot: (a: number, b: number, c: number, d: number) => number;
 export const car_slots: () => [number, number];
+export const game_add_decks: (a: number, b: number, c: number) => void;
 export const game_add_obstacles: (a: number, b: number, c: number) => void;
 export const game_add_under_bays: (a: number, b: number, c: number) => void;
 export const game_add_under_boxes: (a: number, b: number, c: number) => void;

@@ -7,7 +7,7 @@
 // on top. Name boards are drawn on canvases at the models' `sign:` anchors, collision boxes come
 // from each model's sidecar JSON, and at night the old buildings are floodlit, as the real ones
 // are.
-import { padTree } from './terrain';
+import { padTree, terrainT } from './terrain';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { dropTreeAfterUpload } from './lean';
@@ -19,7 +19,7 @@ import { buildPlazas } from './plazas';
 import { buildCheonggye, loadDowntown } from './cheonggye';
 import { buildDeoksu } from './deoksu';
 import { buildGyeongbok, gwhMaterial, gwhPad, gwhSurfaces } from './gyeongbok';
-import type { Surface } from '../play/climb';
+import { polySurface, type Surface } from '../play/climb';
 import { buildElevated } from './elevated';
 import { AQ, aqColliders, aqTrees } from './aqsite';
 import type { AqBuilt } from './aqtower';
@@ -36,6 +36,22 @@ export interface Landmark {
 const SHOW = 900;
 /** A landmark's model is fetched within this far (m), ahead of SHOW, and let go beyond DROP. */
 const LOAD = 1500, DROP = 2600;
+
+/** Landmarks built after the same form share one model. */
+const MODEL_OF: Record<string, string> = { heungnyemun: 'geunjeongmun', yeongchumun: 'geonchunmun', sinmumun: 'geonchunmun' };
+const modelOf = (id: string) => MODEL_OF[id] ?? id;
+/** Name tablets: hanja, and what is drawn without a font for it. */
+const PLAQUES: Record<string, [string, string]> = {
+  sungnyemun: ['崇禮門', '숭례문'],
+  gwanghwamun: ['光化門', '광화문'],
+  daehanmun: ['大漢門', '대한문'],
+  geunjeongjeon: ['勤政殿', '근정전'],
+  geunjeongmun: ['勤政門', '근정문'],
+  heungnyemun: ['興禮門', '흥례문'],
+  geonchunmun: ['建春門', '건춘문'],
+  yeongchumun: ['迎秋門', '영추문'],
+  sinmumun: ['神武門', '신무문'],
+};
 
 /** True when the browser has a font with these characters (hanja on a name tablet). */
 function canDraw(text: string) {
@@ -75,7 +91,9 @@ export class Landmarks {
   private plazas = new THREE.Group();
   trees: ModelInst[] = [];
   /** What one stands on at the landmarks (the terrace of 광화문), for play/climb.ts. */
-  private surf: Surface[] = [];
+  private surf: { x: number; z: number; r: number; s: Surface[] }[] = [];
+  /** Landmarks standing at a height of their own rather than the lowest land under them. */
+  private pads = new Map<string, number>();
   /** Called with a model that has just been fetched, before it goes into the scene. */
   onModel?: (m: THREE.Object3D) => Promise<unknown>;
 
@@ -249,7 +267,7 @@ export class Landmarks {
       // upright (read top to bottom), the others lie flat (read right to left); 광화문's letters
       // are gilt since 2023.
       const upright = h > w;
-      const [hanja, hangul] = id === 'sungnyemun' ? ['崇禮門', '숭례문'] : id === 'gwanghwamun' ? ['光化門', '광화문'] : ['大漢門', '대한문'];
+      const [hanja, hangul] = PLAQUES[id] ?? ['', ''];
       const text = canDraw(hanja) ? hanja : hangul;
       return new THREE.MeshStandardMaterial({
         map: canvasTexture(upright ? 256 : 640, upright ? 560 : 240, (g) => {
@@ -261,7 +279,7 @@ export class Landmarks {
           g.strokeRect(9, 9, W - 18, H - 18);
           g.fillStyle = '#16130f';
           g.fillRect(24, 24, W - 48, H - 48);
-          g.fillStyle = id === 'gwanghwamun' ? '#e3b758' : '#f1ede2';
+          g.fillStyle = id === 'gwanghwamun' || id === 'geunjeongjeon' ? '#e3b758' : '#f1ede2';
           g.textAlign = 'center';
           g.textBaseline = 'middle';
           const chars = [...text];
@@ -300,7 +318,7 @@ export class Landmarks {
     // 13 MB each, all of them 4 km and more from the start) is fetched when the
     // player comes within LOAD m and let go beyond DROP m (`update`).
     const sides = await Promise.all(
-      raw.landmarks.map((l) => fetch(`models/lm_${l.id}.json`).then((r) => r.json() as Promise<{ colliders: number[][] }>).catch(() => ({ colliders: [] as number[][] }))),
+      raw.landmarks.map((l) => fetch(`models/lm_${modelOf(l.id)}.json`).then((r) => r.json() as Promise<{ colliders: number[][]; surfaces?: number[][] }>).catch(() => ({ colliders: [] as number[][], surfaces: undefined }))),
     );
     raw.landmarks.forEach((l, i) => {
       const g = new THREE.Group();
@@ -317,6 +335,7 @@ export class Landmarks {
         const lx = x, lz = -y;
         obstacles.push(l.x + lx * cs + lz * sn, l.z - lx * sn + lz * cs, l.yaw + yaw, hx, hy, h);
       }
+      this.decks(l, sides[i].surfaces);
     });
     const plazas = buildPlazas(region, this.plazas, (x, z, r) => this.free(x, z, r), this.game.crosswalks());
     this.group.add(this.plazas);
@@ -343,12 +362,28 @@ export class Landmarks {
     return this.list;
   }
 
+  /** What one stands on at a landmark: its terraces and steps, for the player (play/climb.ts) and the people of the core. */
+  private decks(l: Landmark, boxes: number[][] | undefined) {
+    let s: Surface[];
+    if (l.id === 'gwanghwamun') {
+      this.pads.set(l.id, gwhPad(l));
+      s = gwhSurfaces(l);
+    } else if (boxes?.length) {
+      const c = Math.cos(l.yaw), n = Math.sin(l.yaw), at = (x: number, y: number) => [l.x + x * c - y * n, l.z - x * n - y * c];
+      const ring = ([x0, x1, y0, y1]: number[]) => [...at(x0, y0), ...at(x1, y0), ...at(x1, y1), ...at(x0, y1)];
+      // level with the middle of the land under its lowest step
+      const f = ring(boxes[0]), pad = (terrainT(f[0], f[1]) + terrainT(f[2], f[3]) + terrainT(f[4], f[5]) + terrainT(f[6], f[7])) / 4;
+      this.pads.set(l.id, pad);
+      s = boxes.map((b) => polySurface('prop', new Float32Array(ring(b)), b[4], { pad, ...(b[4] > 0.6 ? { solid: b[4] + 0.6 } : {}) }));
+    } else return;
+    this.surf.push({ x: l.x, z: l.z, r: Math.max(...s.flatMap((q) => [Math.abs(q.x0 - l.x), Math.abs(q.x1 - l.x), Math.abs(q.z0 - l.z), Math.abs(q.z1 - l.z)])) + 25, s });
+    this.game.add_decks(new Float32Array(s.flatMap((q) => [...q.pts, q.pad! + q.top])));
+  }
+
   /** Surfaces to stand on near (x, z) (a provider of play/climb.ts). */
   surfaces(x: number, z: number): readonly Surface[] {
-    const l = this.list.find((s) => s.id === 'gwanghwamun');
-    if (!l || Math.abs(x - l.x) > 90 || Math.abs(z - l.z) > 110) return [];
-    if (!this.surf.length) this.surf = gwhSurfaces(l);
-    return this.surf;
+    for (const g of this.surf) if (Math.abs(x - g.x) < g.r && Math.abs(z - g.z) < g.r) return g.s;
+    return [];
   }
 
   /** Is a circle clear of carriageways (by 1 m) and of the map's walls and obstacles? */
@@ -455,7 +490,7 @@ export class Landmarks {
     s.state = 1;
     if (s.proc) return this.buildProc(s);
     try {
-      const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`models/lm_${s.id}.glb`);
+      const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`models/lm_${modelOf(s.id)}.glb`);
       const m = gltf.scene;
       const anchors: THREE.Object3D[] = [];
       m.traverse((o) => {
@@ -478,7 +513,7 @@ export class Landmarks {
         }
       }
       // one lift for all of it on the land's heights (render/terrain.ts)
-      padTree(m, s.g, s.id === 'gwanghwamun' ? gwhPad(this.list.find((l) => l.id === s.id)!) : undefined);
+      padTree(m, s.g, this.pads.get(s.id));
       // Its shader programs first (main.ts: every light combination), so showing it compiles nothing.
       if (this.onModel) await this.onModel(m);
       s.g.add(m);

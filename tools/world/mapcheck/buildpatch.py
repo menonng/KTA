@@ -18,9 +18,9 @@ PUBLISHED={'w429077773':5,'w429077772':6,'w429077776':5,'w429077777':5,'w8803213
 ON_STREET={'w711239221','w357314806','w1233757246','w777471564','w777471565','w1421988193','w1275790942','w1275790939','w1275790941'}
 # Outlines inside the open channels of seoul.streams.json (most of their area): they would stand in the water. Whether they stand on a deck is not known.
 IN_CHANNEL={'w1566778289','w1534254537','w586055802','w946002861','w1461530278','w1461530277','w1456843145','w1133136533'}
-# Set by hand: what stood in the tiles where the model of 광화문 goes (near a landmark nothing is taken out or put in by rule), and the guard house east of it.
-OWN_REMOVE=[[19.5,4540.0,-2073.0],[6.6,4509.0,-2072.9],[6.6,4570.5,-2074.0],[13.8,4530.0,-2060.0]]
-OWN_ADD=[dict(id='w301276781@1',d='2026-11-23',h=7.2,k=0,e=1,g=0,p=[4564.3,-2078.7,4563.9,-2069.4,4557.2,-2069.7,4557.6,-2079.0])]
+# Set by hand: what stood in the tiles where the model of 광화문 goes (near a landmark nothing is taken out or put in by rule), and the halls, gates and booths of the palace behind (render/palace.ts and landmark models stand there).
+OWN_REMOVE=[[19.5,4540.0,-2073.0],[6.6,4509.0,-2072.9],[6.6,4570.5,-2074.0],[13.8,4530.0,-2060.0],[13.9,4364.0,-2133.0],[6.6,4572.8,-2111.3],[6.6,4573.9,-2117.8],[6.6,4574.4,-2123.9],[6.6,4512.3,-2112.2],[6.6,4623.3,-2093.8],[6.6,4575.1,-2129.3],[9.9,4758.2,-2081.2],[7.2,4535.3,-2174.1],[10.5,4586.2,-2103.6],[10.5,4476.7,-2127.2],[7.2,4500.2,-2080.6],[7.2,4605.7,-2067.4],[7.2,4619.2,-2067.6],[5.0,4591.6,-2123.6],[3.9,4685.6,-2162.1],[7.2,4560.8,-2074.2]]
+OWN_ADD=[]
 
 def metres(kd,n):
     """Height of n storeys. Housing by the register's own measured blocks (median: villas of 3-6 storeys 2.9-3.2 m a storey, flats of 7-25 storeys 2.8-2.9 m); the build's 3.3 m a storey made a 15-storey block 7 m too tall. Same rule as `storey` below."""
@@ -72,7 +72,7 @@ def main():
     U=lambda f: (lambda u:(shapely.prepare(u),u)[1])(shapely.union_all([p for p,r in zip(lg,LU) if f(r)]))
     mil=U(lambda r:r['subtype']=='military'); stad=U(lambda r:r['class'] in('stadium',)); con=U(lambda r:r['class'] in('construction','brownfield','greenfield'))
     J=lambda n: json.load(open(WT+'web/public/data/seoul.'+n+'.json'))
-    lm=[shapely.Point(l['x'],l['z']).buffer(60) for l in J('landmarks')['landmarks']]+[shapely.box(60,-95,190,60)]  # models; aqtower.ts
+    lm=[shapely.Point(l['x'],l['z']).buffer(60) for l in J('landmarks')['landmarks']]+[shapely.box(60,-95,190,60),shapely.Polygon(J('palace')['park'])]  # models; aqtower.ts; palace.ts
     f=J('campus')['flat']; i=1
     for _ in range(int(f[0])): i+=2+2*int(f[i+1])
     lm+=[shapely.Point(f[i+1+2*k],f[i+2+2*k]).buffer(18) for k in range(int(f[i]))]
