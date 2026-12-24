@@ -378,7 +378,7 @@ export class Landmarks {
       // level with the middle of the land under its lowest step
       const f = ring(boxes[0]), pad = (terrainT(f[0], f[1]) + terrainT(f[2], f[3]) + terrainT(f[4], f[5]) + terrainT(f[6], f[7])) / 4;
       this.pads.set(l.id, pad);
-      s = boxes.map((b) => polySurface('prop', new Float32Array(ring(b)), b[4], { pad, ...(b[4] > 0.6 && !b[5] ? { solid: b[4] + 0.6 } : {}) }));
+      s = boxes.map((b) => polySurface('prop', new Float32Array(ring(b)), b[4], { pad, ...(b[4] > 0.6 && !b[5] ? { solid: b[4] + 0.6, stand: true } : {}) }));
     } else return;
     this.surf.push({ x: l.x, z: l.z, r: Math.max(...s.flatMap((q) => [Math.abs(q.x0 - l.x), Math.abs(q.x1 - l.x), Math.abs(q.z0 - l.z), Math.abs(q.z1 - l.z)])) + 25, s });
     // (not a deck a street passes under: the core would lift the people below onto it)
