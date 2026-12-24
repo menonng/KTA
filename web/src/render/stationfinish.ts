@@ -161,8 +161,8 @@ export function ceilMaterial(kind: CeilKind): THREE.MeshStandardMaterial {
   // the lamps shine down: the trays between them only get what the floor throws back
   m.color.setScalar(kind === 'open' ? 1 : 0.85);
   // (a ceiling with no lamps of its own is lit by those along its foot)
-  if (!s.lamp && kind !== 'open') m.emissive.setRGB(0.3, 0.3, 0.3);
-  return stationCeiling(m, { pu: t.pu, pv: t.pv, lamp: s.lamp, frame: s.frame, rough: s.rough });
+  if (!s.lamp && kind !== 'open' && !s.gloss) m.emissive.setRGB(0.3, 0.3, 0.3);
+  return stationCeiling(m, { pu: t.pu, pv: t.pv, lamp: s.lamp, frame: s.frame, rough: s.rough, gloss: s.gloss });
 }
 
 /** Tubes of the hanging light lines under an open ceiling. */

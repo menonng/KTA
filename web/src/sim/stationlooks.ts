@@ -63,6 +63,8 @@ export const WALLS = {
   mosaic: { w: 0.05, h: 0.05, tone: '#b7bdb2', joint: '#74796f', jw: 4, vary: 0.16, grain: 'glaze', rough: 0.26, bevel: 3, tilt: 0.014 },
   /** 공덕's passage between Lines 5 and 6: butter-yellow squares, wide black joints. */
   tileButter: { w: 0.2, h: 0.2, tone: '#d9cba0', joint: '#2f2b22', jw: 8, vary: 0.05, grain: 'glaze', rough: 0.2, bevel: 5, tilt: 0.008 },
+  /** 종로3가's passage: small, nearly black-red bricks with dull joints. */
+  brickDeep: { w: 0.2, h: 0.075, tone: '#4d2923', joint: '#2b211d', jw: 9, bond: 0.5, vary: 0.2, grain: 'matt', amount: 1.6, rough: 0.62, bevel: 4, tilt: 0.02, mix: [[0.2, '#3d211e'], [0.12, '#5d342a']] },
   // ---- enamelled and painted metal
   /** 삼각지's walkway passages: grey enamel plates set upright. */
   enamelGrey: { w: 0.8, h: 1.1, tone: '#b3b5b6', joint: '#3c3e40', jw: 8, vary: 0.02, grain: 'enamel', rough: 0.2, bevel: 9, tilt: 0.003 },
@@ -127,6 +129,8 @@ export const FLOORS = {
   beige: { w: 0.8, h: 0.8, tone: '#bdb3a0', joint: '#6b614e', jw: 3, vary: 0.04, grain: 'terrazzo', rough: 0.15, bevel: 1, tilt: 0.002, sheen: 1 },
   /** Line 5: pink speckled granite. */
   pink: { w: 0.6, h: 0.6, tone: '#c9b2a8', joint: '#76625a', jw: 3, vary: 0.05, grain: 'granite', rough: 0.14, bevel: 1, tilt: 0.002, sheen: 1 },
+  /** 홍대입구's passage: charcoal stoneware, 60 x 30. */
+  slateTile: { w: 0.6, h: 0.3, tone: '#55575a', joint: '#2e2f31', jw: 5, bond: 0.5, vary: 0.08, grain: 'slate', amount: 0.55, rough: 0.34, bevel: 1.5, tilt: 0.004, sheen: 0.5 },
   /** 삼각지: rose, grey and straw granite mixed. */
   graniteMix: { w: 0.5, h: 0.5, tone: '#b8b0a8', joint: '#5f5953', jw: 3, vary: 0.05, grain: 'granite', rough: 0.15, bevel: 1, tilt: 0.002, sheen: 0.9, mix: [[0.24, '#a89a90'], [0.18, '#c3b39d']] },
   /** 을지로3가: grey and beige planks mixed. */
@@ -148,7 +152,7 @@ export type FloorKind = keyof typeof FLOORS | 'setts';
  * floors mirror them there): `lamp` = [width, length of a fitting, metres from one to the next,
  * brightness], all m; a length of the full pitch is one continuous line.
  */
-export interface CeilSpec extends PieceSpec { lamp?: [number, number, number, number]; frame?: string; sheen: number; pool: number }
+export interface CeilSpec extends PieceSpec { lamp?: [number, number, number, number]; frame?: string; sheen: number; pool: number; /** Mirrors the tubes along its foot (u: metres from them). */ gloss?: number }
 export const CEILS = {
   /** Metal slats, continuous lines (the box of no photograph). */
   slat: { w: 2.4, h: 0.15, tone: '#b9bbbc', joint: '#6e7071', jw: 14, vary: 0.02, grain: 'enamel', rough: 0.45, metal: 0.2, bevel: 10, tilt: 0.004, lamp: [0.18, 2.4, 2.4, 2.3], frame: '#8a8d8f', sheen: 1, pool: 0.75 },
@@ -175,8 +179,10 @@ export const CEILS = {
   crossWhite: { w: 0.6, h: 0.6, tone: '#d2d3d0', joint: '#76787a', jw: 9, vary: 0.02, grain: 'matt', amount: 0.5, rough: 0.65, bevel: 4, tilt: 0.004, lamp: [1.3, 0.14, 2.4, 3.0], frame: '#9a9d9e', sheen: 0.4, pool: 1 },
   /** 디지털미디어시티, 서울역 passages: short square fittings. */
   squares: { w: 0.6, h: 1.2, tone: '#c9cac8', joint: '#6e7071', jw: 8, vary: 0.02, grain: 'enamel', rough: 0.42, metal: 0.15, bevel: 6, tilt: 0.004, lamp: [0.6, 0.34, 2.4, 3.0], frame: '#a9abab', sheen: 0.5, pool: 1 },
-  /** 종로3가's passage: a low vault of gilt and silver strips, tubes along its springing. */
-  gilt: { w: 0.15, h: 1.2, tone: '#ab8f58', joint: '#4a3c22', jw: 7, vary: 0.1, grain: 'enamel', rough: 0.3, metal: 0.4, bevel: 6, tilt: 0.008, mix: [[0.3, '#b7b5ad'], [0.16, '#8c7344']], sheen: 0.35, pool: 0.9 },
+  /** 종로3가's passage: brushed gilt sheet bent over the way in one piece, thin ribs across it. */
+  gilt: { w: 2.4, h: 0.3, tone: '#7d5e2c', joint: '#241b0c', jw: 9, vary: 0.05, grain: 'brush', amount: 1.6, rough: 0.24, metal: 0.45, bevel: 7, tilt: 0.01, sheen: 0.35, pool: 0.9, gloss: 1 },
+  /** 종로3가 Line 5: a pitched roof of cream boards between the column rows, a fitting up each slope. */
+  gable: { w: 0.6, h: 2.4, tone: '#cfc6b4', joint: '#6e6656', jw: 8, vary: 0.015, grain: 'enamel', rough: 0.4, metal: 0.1, bevel: 6, tilt: 0.003, lamp: [1.35, 0.15, 2.4, 3.0], frame: '#b9b3a4', sheen: 0.45, pool: 0.95 },
   /** 신길's long escalators and passage: a white plastered vault. */
   plasterVault: { w: 2.4, h: 1.8, tone: '#dedfd6', joint: '#a3a49a', jw: 6, vary: 0.02, grain: 'matt', amount: 0.6, rough: 0.6, bevel: 3, tilt: 0.003, sheen: 0.4, pool: 0.9 },
   /** 서울역, 종로3가 Line 1: bare dark slab with ducts, hung tubes. */
@@ -188,7 +194,7 @@ export const CEILS = {
 } satisfies Record<string, CeilSpec>;
 export type CeilKind = keyof typeof CEILS;
 /** Ceilings that arch over the middle of an island platform. */
-export const VAULTED = (k: CeilKind) => k === 'vault' || k === 'bore';
+export const VAULTED = (k: CeilKind) => k === 'vault' || k === 'bore' || k === 'gable';
 
 export interface ColumnLook {
   round: boolean;
@@ -200,7 +206,7 @@ export interface ColumnLook {
   /** A band of darker tiles near the top. */
   cap?: boolean;
   /** The line's colour (and the other lines' of a transfer station) as rings above head height. */
-  bands?: boolean;
+  bands?: boolean | number[];
   /** Every fourth column wears this instead. */
   accent?: Finish;
 }
@@ -315,6 +321,7 @@ const LOOKS: Record<string, Partial<Look>> = {
   '이촌|4': { wall: 'tileSmall', pwall: 'tileRed', col: square(0.7, 'enamel'), ceil: 'slat', floor: 'granite', src: '사진 15장: 적갈색 잔타일에 검은 굽은 테를 두른 벽(테는 싣지 않음), 하늘색 띠와 둥근 역명판(430), 금속 살 천장과 매단 등, 밝은 바닥' },
   // ---------------------------------------------------------------- Line 5
   '광화문|5': { wall: 'stoneBeige', pwall: 'enamelTeal', col: round(1.4, 'enamel'), ccol: round(1.0, 'enamel'), ceil: 'panel', pceil: 'jade', floor: 'pink', src: '사진 12장: 굵은 흰 법랑 원기둥, 승강장 옥색 금속 천장과 이어진 형광등 줄, 분홍빛 화강석 바닥, 흰 머리띠의 보라 줄, 보라 역명판, 선로 건너 청록 휜 금속 판 벽, 대합실 베이지 석재' },
+  '종로3가|5': { wall: 'tileColumn', pwall: 'tileColumn', col: round(1.1, 'tileColumn', { bands: [1, 3] }), ceil: 'cream', pceil: 'gable', floor: 'pink', src: '사진 4장과 환승 조사: 맞배지붕처럼 솟은 크림색 판 천장과 비탈마다 놓인 형광등, 흰 작은 타일 원기둥 위 남색·주황 환승 띠, 분홍빛 화강석 바닥, 흰 머리띠의 보라 줄, 가운데 긴 나무 의자' },
   '서대문|5': { col: round(1.2, 'tileColumn'), pwall: 'plankGrey', src: '사진 4장: 검은 줄눈의 흰 세로 타일 원기둥, 크림색 금속 천장, 분홍 화강석 바닥, 선로 건너 회색 가로 판 벽과 보라 띠, 나무 의자' },
   '충정로|5': { wall: 'tileUp', pwall: 'plankLime', col: round(1.1, 'tileColumn', { bands: true }), ceil: 'lime', floor: 'pink', src: '사진 6장: 흰 세로 타일 원기둥의 초록 환승 띠, 연두빛 천장 판과 선로 건너 연두 가로 판 벽, 보라 띠와 빗금 날개 역명판(531), 분홍 화강석 바닥' },
   '공덕|5': { wall: 'tileCream20', pwall: 'plankLime', col: round(1.1, 'tileColumn', { bands: true }), ceil: 'lime', floor: 'graniteGrey', border: true, src: '사진 8장: 흰 세로 타일 원기둥의 주황 환승 띠, 연두빛 천장, 선로 건너 노란 연두 가로 판 벽, 회색 바닥의 짙은 테두리 돌, 보라 역명판, 나무 의자' },
@@ -406,20 +413,24 @@ export interface PassLook {
   arches?: boolean;
   /** Escalators and walkways with sides of polished steel (the older ones) instead of glass. */
   steel?: boolean;
+  /** Shallow piers of the wall's brick every so many metres, a lit ledge over them. */
+  piers?: number;
+  /** One long printed mural on the wall behind the walkway, and along the walkway's side. */
+  mural?: boolean;
   /** Printed strips on the floor in the colours of the lines ahead. */
   prints?: boolean;
   src: string;
 }
 /** `역명|선-선` (smaller code first). The photographs are the transfer survey's: few for each passage, two at most. */
 const PASSAGES: Record<string, PassLook> = {
-  '홍대입구|2-31': { wall: 'fibre', floor: 'slate', ceil: 'crossGrey', guide: 'yellow', ads: 18, prints: true, src: '사진 3장: 회색 큰 판 벽, 짙은 회색 석재 바닥, 가로로 놓인 형광등, 가운데 노란 선형블록, 무빙워크의 초록빛 유리와 흰 기둥' },
+  '홍대입구|2-31': { wall: 'fibre', floor: 'slateTile', ceil: 'crossGrey', guide: 'yellow', ads: 0, mural: true, prints: true, src: '사진 5장: 무빙워크 뒤 긴 벽 광고, 스테인리스 설비함과 소화전함, 회색 큰 판 벽, 짙은 회색 석재 바닥, 가로로 놓인 형광등, 가운데 노란 선형블록, 무빙워크의 초록빛 유리와 흰 기둥' },
   '디지털미디어시티|6-31': { wall: 'fibrePale', floor: 'slate', ceil: 'squares', guide: 'yellow', ads: 24, src: '사진 2장: 밝은 회색 판 벽, 짙은 회색 바닥, 짧은 네모 등, 노란 선형블록, 초록빛 유리의 무빙워크' },
   '공덕|5-6': { wall: 'tileButter', floor: 'granite', ceil: 'panel', belt: true, inlay: true, ads: 0, src: '사진 1장: 크림색 타일과 굵은 검은 줄눈, 주황 띠, 회색 화강석에 검은 줄' },
   '공덕|6-31': { wall: 'slateStripe', floor: 'granite', ceil: 'grey', guide: 'yellow', ads: 20, src: '사진 1장: 짙은 회색과 옅은 회색 세로 줄무늬 벽, 분홍빛 도는 회색 화강석' },
   '충정로|2-5': { wall: 'gres', floor: 'plankMix', ceil: 'panel', belt: true, rail: true, guide: 'stone', ads: 0, src: '사진 1장: 옅은 회색 판 벽, 한쪽 보라·한쪽 초록 띠와 갈아타는 곳 글자, 스테인리스 손잡이, 밝은 돌 선형블록' },
   '삼각지|4-6': { wall: 'enamelGrey', floor: 'granite', ceil: 'crossWhite', belt: true, guide: 'yellow', steel: true, ads: 0, src: '사진 2장: 회색 법랑 판, 왼쪽 하늘색·오른쪽 주황 띠, 가로 형광등, 노란 선형블록, 스테인리스 옆판의 무빙워크' },
-  '종로3가|1-3': { wall: 'brickDark', floor: 'tileSmall', ceil: 'gilt', vault: true, belt: true, rail: true, ads: 0, src: '사진 2장: 짙은 적벽돌, 금빛·은빛 띠의 둥근 금속 천장과 양쪽 형광등, 주황·남색 띠, 밝은 작은 타일 바닥, 손잡이' },
-  '종로3가|3-5': { wall: 'brickDark', floor: 'tileSmall', ceil: 'gilt', vault: true, belt: true, rail: true, ads: 0, src: '1·3호선 통로 사진을 따름' },
+  '종로3가|1-3': { wall: 'brickDeep', floor: 'tileSmall', ceil: 'gilt', vault: true, belt: true, piers: 2.4, ads: 0, src: '사진 3장: 거의 검붉은 작은 벽돌과 얕은 기둥, 이음매만 가는 금빛 금속 천장(양 어깨가 둥긂)과 선반 위 형광등, 주황·남색 띠, 밝은 작은 타일 바닥' },
+  '종로3가|3-5': { wall: 'brickDeep', floor: 'tileSmall', ceil: 'gilt', vault: true, belt: true, piers: 2.4, ads: 0, src: '1·3호선 통로 사진을 따름' },
   '시청|1-2': { wall: 'brickRed', floor: 'setts', ceil: 'crossWhite', guide: 'yellow', runner: true, arches: true, ads: 0, src: '사진 1장: 적벽돌 벽과 얕은 아치, 부채꼴 돌 포장과 가운데 화강석 줄, 노란 선형블록, 가로 형광등' },
   '을지로3가|2-3': { wall: 'tile20blue', floor: 'granite', ceil: 'crossWhite', belt: true, guide: 'yellow', ads: 0, src: '사진 1장: 파란 타일이 섞인 흰 타일, 한쪽 주황·한쪽 초록 띠, 회색 바닥의 노란 선형블록(사진의 바둑판 무늬 벽은 섞인 타일로 줄임)' },
   '서울역|1-4': { wall: 'fibrePale', floor: 'granite', ceil: 'squares', guide: 'yellow', prints: true, ads: 0, src: '사진 3장(공항철도·새 환승 통로 쪽을 따름): 옅은 회색 판 벽, 윤나는 회색 화강석, 네모 등, 노란 선형블록, 모퉁이의 노선 색 큰 판과 바닥 띠' },
