@@ -543,6 +543,8 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   const stretches: { v: Lvl; a: P2; b: P2; n: P2; len: number; used: [number, number][] }[] = [];
   const nearLift = (w: ShapeWall) => S.lifts.some((l) => w.pts.every((p) => Math.hypot(p.x - l.x, p.z - l.z) < 2));
   const mark = (line: number, other: number) => { const L = LINES[line]; return { color: L.color, badge: L.badge, to: line >= 30 ? L.ko : `${L.badge}호선`, en: `Line ${L.badge}`, ends: L.ends, other }; };
+  /** The flights whose head is an exit's street end. */
+  const toStreet = new Set(S.flights.filter((q) => S.exits.some((e) => Math.hypot(e.top[0] - q.b[0], e.top[1] - q.b[2]) < 1.5)).map((q) => q.stair));
   for (const w of S.walls) {
     if (late()) yield;
     const P = w.pts, last = P[P.length - 1], closed = Math.hypot(P[0].x - last.x, P[0].z - last.z) < 0.01;
@@ -554,11 +556,14 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
       for (let i = 1; i < P.length; i++) {
         const [a, b] = [P[i - 1], P[i]], L = Math.hypot(b.x - a.x, b.z - a.z), nx = ((b.z - a.z) / (L || 1)) * 0.06, nz = (-(b.x - a.x) / (L || 1)) * 0.06;
         const well = wellRings.filter((r) => r.y > Math.min(a.y0, b.y0) - 0.1 && r.y < Math.max(a.y1, b.y1) && r.P.some((p) => Math.hypot(p[0] - a.x, p[1] - a.z) < 30));
-        const n = well.length ? Math.max(1, Math.ceil(L / 0.25)) : 1;
+        // (an exit's ends at the street: the entrance's own parapet and glass stand above it, render/entrance.ts)
+        const street = toStreet.has(w.f) && Math.max(a.y1, b.y1) > 0 && Math.min(a.y0, b.y0) < 0.3;
+        const n = well.length || street ? Math.max(1, Math.ceil(L / 0.25)) : 1;
         for (let k = i > 1 ? 1 : 0; k <= n; k++) {
           const t = k / n, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, y0 = a.y0 + (b.y0 - a.y0) * t;
           let y1 = a.y1 + (b.y1 - a.y1) * t;
           for (const r of well) if (r.y < y1 && inRing(r.P, x + nx, z + nz)) y1 = Math.max(y0 - 0.21, r.y);
+          if (street) y1 = Math.min(y1, Math.max(y0 - 0.21, 0));
           R.push({ x, z, y0: y0 - 0.22, y1 });
         }
       }
