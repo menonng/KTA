@@ -13,6 +13,9 @@ import { level } from '../play/level';
 
 const CONCOURSE = 0, CORRIDOR = 1, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4;
 
+/** How far beside a platform stair people go round it (its escalators stand there). */
+const WELL_WAY = 2.4;
+
 /** Share of those getting off at an interchange who change to another of its lines. */
 const CHANGE = 0.4;
 
@@ -141,7 +144,7 @@ export class Commuters {
     }
     this.sp.forEach((s, i) => {
       if (s.kind === PLATFORM) this.plats.push(i);
-      if (s.kind === PLAT_STAIR) this.wells.push({ ...s, hx: s.hx + 2.4, hz: s.hz + 0.3 });
+      if (s.kind === PLAT_STAIR) this.wells.push({ ...s, hx: s.hx + WELL_WAY, hz: s.hz + 0.3 });
     });
     // Street stairs by the platform they lead to (some end at another station's shutter): the
     // flight that opens onto the pavement (a deep exit's further flights are underground).
@@ -260,11 +263,16 @@ export class Commuters {
     const pts: Pt[] = [];
     let px = x, pz = z;
     const leg = (qx: number, qz: number, s: number) => {
-      if (this.sp[s].kind === CONCOURSE || this.paid[s]) for (const p of this.detour(px, pz, qx, qz, s)) pts.push(p);
-      if ((this.sp[s].kind === CONCOURSE || this.sp[s].kind === CORRIDOR) && this.gateLines.length) for (const p of this.throughGates(px, pz, qx, qz, s)) pts.push(p);
-      pts.push({ x: qx, z: qz, s });
-      px = qx;
-      pz = qz;
+      // (the gates first, then round the wells on each side of them: the corner of a well just inside
+      // the gates is not reached past the end of the gate line)
+      const S = this.sp[s];
+      const stops = (S.kind === CONCOURSE || S.kind === CORRIDOR) && this.gateLines.length ? this.throughGates(px, pz, qx, qz, s) : [];
+      for (const q of [...stops, { x: qx, z: qz, s }]) {
+        if (S.kind === CONCOURSE || this.paid[s]) for (const p of this.detour(px, pz, q.x, q.z, s)) pts.push(p);
+        pts.push(q);
+        px = q.x;
+        pz = q.z;
+      }
     };
     for (const l of way) leg(l.x, l.z, l.a);
     leg(tx, tz, b);
@@ -308,14 +316,32 @@ export class Commuters {
       let hit = false;
       for (let t = 0.05; t < 0.96 && !hit; t += 0.05) if (inside(w, px + (qx - px) * t, pz + (qz - pz) * t)) hit = true;
       if (!hit) continue;
-      const [la] = local(w, px, pz), [lb] = local(w, qx, qz);
-      const side = la + lb >= 0 ? 1 : -1;
-      const [, lza] = local(w, px, pz);
+      const [la, lza] = local(w, px, pz), [lb, lzb] = local(w, qx, qz);
+      // (on a landing, into this flight or out of it on the side it opens to: straight in line with
+      // it, not across the corner of the escalator beside it)
+      if (!hall) {
+        const step = (lx: number, lz: number, oz: number): Pt[] | null => {
+          const e = Math.sign(lz);
+          if (Math.abs(lx) > w.hx - WELL_WAY || Math.abs(lz) < w.hz - 0.8 || oz * e < w.hz) return null;
+          const [x, z] = world(w, lx, e * (w.hz + 0.6));
+          return inside(this.sp[s], x, z, -0.3) ? [{ x, z, s }] : null;
+        };
+        const mouth = step(lb, lzb, lza) ?? step(la, lza, lzb);
+        if (mouth) return mouth;
+      }
+      const near = la + lb >= 0 ? 1 : -1;
       const ends = lza > 0 ? [1, -1] : [-1, 1];
-      return ends.map((e) => {
-        const [x, z] = world(w, side * (w.hx + 0.7), e * (w.hz + 0.7));
-        return { x, z, s };
-      });
+      // (kept half a metre off the hall's own walls; the other side where the well stands too near one)
+      const round = (side: number) =>
+        ends.map((e) => {
+          const [lx, lz] = local(this.sp[s], ...world(w, side * (w.hx + 0.7), e * (w.hz + 0.7)));
+          const S = this.sp[s], mx = S.hx - 0.5, mz = S.hz - 0.5;
+          const [x, z] = world(S, Math.max(-mx, Math.min(mx, lx)), Math.max(-mz, Math.min(mz, lz)));
+          return { x, z, s };
+        });
+      const clear = (q: Pt[]) => q.every((c) => Math.abs(local(w, c.x, c.z)[0]) > w.hx - WELL_WAY + 0.35);
+      const way = round(near);
+      return clear(way) ? way : round(-near);
     }
     return [];
   }

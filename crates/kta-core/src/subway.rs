@@ -849,11 +849,14 @@ struct BoxPlan {
     wells: Vec<(f32, f32, f32)>,
     /// Between these two places along the axis there is no hall (it is in two halves).
     gap: Option<[f32; 2]>,
+    /// How much further out than the generator's the flights stand (towards -z, +z), where they
+    /// come down by landings.
+    out: [f32; 2],
 }
 
 impl BoxPlan {
     fn generic(half_len: f32) -> BoxPlan {
-        BoxPlan { half_len, gz: [GATE_Z; 2], hz: [62.0; 2], wells: Vec::new(), gap: None }
+        BoxPlan { half_len, gz: [GATE_Z; 2], hz: [62.0; 2], wells: Vec::new(), gap: None, out: [0.0; 2] }
     }
     /// The concourse rectangle's middle along the axis and half length.
     fn hall_mid(&self) -> (f32, f32) {
@@ -1015,6 +1018,7 @@ fn plan_for(name: &str, line: u8, r: &Route, side: bool, base: (P2, f32, f32)) -
     if !row.wells.is_empty() {
         bp.wells = row.wells.to_vec();
     }
+    bp.out = row.out;
     if row.gap != [0.0; 2] {
         bp.gap = Some(row.gap);
     }
@@ -2475,7 +2479,9 @@ impl Underground {
             self.split(at, f, bp.gap);
             return r.climb();
         }
-        for sgn in [-1.0f32, 1.0] {
+        let inner = cs;
+        for (sgn, more) in [(-1.0f32, bp.out[0]), (1.0, bp.out[1])] {
+            let cs: Vec<f32> = inner.iter().map(|c| c + more.min((half_len - 4.0 - (far - shift)).max(0.0))).collect();
             for k in 0..n {
                 let out = k % 2 == 0;
                 let zc = (cs[k] + cs[k + 1]) * 0.5 * sgn;
@@ -3035,14 +3041,15 @@ impl Underground {
                 let ov = 0.08 / len.max(1e-3);
                 // At a shallow crossing the outward probe finds the opening early; walk the wall
                 // on along the edge (up to 0.6 m) until the edge itself is inside the other floor.
-                // (2 mm to spare: two pieces laid end to end share this very line, and rounding at
-                // its corner left 0.6 m of wall across the mouth of an escalator.)
+                // (2 cm to spare: two pieces laid end to end share this very line, but the ways are
+                // stored to the centimetre, which turns one against the other by a few millimetres at
+                // the corner and left 0.6 m of wall across the mouth of an escalator.)
                 let inside = |t: f32| {
                     let p = at(t);
                     let y = s.floor(p);
                     near[i].iter().any(|&j| {
                         let o = &self.spaces[j];
-                        j != i && (o.level == s.level || o.kind == PLAT_STAIR || s.kind == PLAT_STAIR || self.is_link(j) || self.is_link(i)) && o.contains(p, 0.002) && (o.floor(p) - y).abs() < 0.4
+                        j != i && (o.level == s.level || o.kind == PLAT_STAIR || s.kind == PLAT_STAIR || self.is_link(j) || self.is_link(i)) && o.contains(p, 0.02) && (o.floor(p) - y).abs() < 0.4
                     }) || self.stair_through_near(&near, i, p)
                 };
                 let reach = |t: f32, dir: f32| {

@@ -171,6 +171,8 @@ pub struct BoxRow {
     pub wells: &'static [(f32, f32, f32)],
     /// The hall is in two halves: nothing between these two places along the axis (0, 0: whole).
     pub gap: [f32; 2],
+    /// Flights by landings: how much further out than usual, towards -z and +z.
+    pub out: [f32; 2],
     /// Its floors, top to platform: depth and use (as station_route.rs: 0 outside the gates, 1 a
     /// hall inside them, 2 the gates, 3 a landing, 4 the platform), and the floor transfers leave
     /// from; empty: station_route.rs's.
@@ -182,7 +184,7 @@ pub struct BoxRow {
     pub moving: [f32; 3],
 }
 
-pub const BOX: BoxRow = BoxRow { line: 0, at: None, half: 0.0, side: None, gz: [0.0; 2], hz: [0.0; 2], wells: &[], gap: [0.0; 2], levels: &[], transfer: 0, guest: 0, moving: [0.0; 3] };
+pub const BOX: BoxRow = BoxRow { line: 0, at: None, half: 0.0, side: None, gz: [0.0; 2], hz: [0.0; 2], wells: &[], gap: [0.0; 2], out: [0.0; 2], levels: &[], transfer: 0, guest: 0, moving: [0.0; 3] };
 pub const LINK: LinkRow = LinkRow { a: 0, b: 0, kind: Kind::Passage, paid: true, pa: Port::Hall, pb: Port::Hall, len: 0.0, walk: 0.0, hw: 3.5, esc: false, moving: 0.0, gates: false, spur: false, mid: 0.0, first: false, source: "" };
 
 pub struct StationRow {
@@ -308,7 +310,7 @@ pub const STATION_LINKS: &[StationRow] = &[
         name: "종로3가",
         boxes: &[
             BoxRow { line: 3, at: Some([5865.8, -1540.5, 0.2527]), gz: [68.9, 37.0], hz: [106.0, 55.0], wells: &[(-59.3, 0.0, 1.0), (-35.4, 0.0, -1.0), (24.0, 0.0, 1.0)], levels: &[(12.05, 2), (16.0, 1), (20.25, 4)], transfer: 1, moving: [7.4, -20.0, 40.0], ..BOX },
-            BoxRow { line: 5, side: Some(false), half: 82.0, levels: &[(9.7, 2), (20.7, 1), (25.67, 3), (30.2, 4)], transfer: 1, ..BOX },
+            BoxRow { line: 5, side: Some(false), half: 82.0, gz: [44.0, 64.0], hz: [62.0, 82.0], out: [0.0, 45.0], levels: &[(9.7, 2), (20.7, 1), (25.67, 3), (30.2, 4)], transfer: 1, ..BOX },
         ],
         nodes: &[(5, 5717.0, -1680.0, 1.5708)],
         links: &[
