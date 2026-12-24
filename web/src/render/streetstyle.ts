@@ -297,23 +297,21 @@ vec3 kPave(vec2 p, vec2 pw, int st, float ac, float aw) {
     return c;
   }
   if (st == 6) {
-    // 광화문광장: 600 x 1200 light slabs, long side north-south; dark rough oval discs on a
-    // jittered 7 m grid.
-    vec3 j = kBond(p.yx, pw.yx, vec2(1.2, 0.6), 0.008, bi);
-    vec3 c = vec3(0.42, 0.42, 0.41) * (0.92 + 0.12 * mix(0.5, kH2(bi + 13.0), j.y));
+    // 광화문광장: big light slabs in straight courses, most with one oval cut into them, a shade
+    // off the slab with a thin pale rim (street photographs; the sizes are estimates).
+    vec2 q = p / vec2(1.8, 1.2), w = pw / vec2(1.8, 1.2);
+    vec2 g = floor(q);
+    float far = smoothstep(0.3, 0.9, max(w.x, w.y));
+    vec3 c = vec3(0.42, 0.42, 0.41) * (0.92 + 0.12 * mix(kH2(g + 13.0), 0.5, far));
     c = kSpeck(c, p, pw) * (0.93 + 0.08 * kN(p * 0.06 + 4.0));
-    c = mix(c, c * 0.62, j.x);
-    vec2 g = floor(p / 7.0);
-    vec2 o = (vec2(kH2(g + 3.0), kH2(g + 9.0)) - 0.5) * 3.0;
-    vec2 d = p - (g + 0.5) * 7.0 - o;
-    float a = kH2(g + 17.0) * 3.14159;
-    d = mat2(cos(a), -sin(a), sin(a), cos(a)) * d;
-    float e = length(d / vec2(1.25, 0.8));
-    float ew = max(pw.x, pw.y) / 0.8;
-    float disc = 1.0 - smoothstep(1.0 - ew, 1.0 + ew, e);
-    disc *= step(0.25, kH2(g + 23.0));
-    vec3 rough = vec3(0.15, 0.15, 0.155) * (0.8 + 0.4 * kN(p * 9.0));
-    return mix(c, kSpeck(rough, p, pw), disc);
+    float e = length((q - g - 0.5) * vec2(1.8, 1.2) / vec2(0.7, 0.47));
+    float ew = max(pw.x, pw.y) / 0.47;
+    float has = smoothstep(0.42, 0.5, kN(p * 0.045 + 21.0)) * (1.0 - far); // (in fields, the rest is plain)
+    float tone = mix(0.78, 1.08, kH2(g + 23.0));
+    c *= mix(1.0, tone, has * (1.0 - smoothstep(1.0 - ew, 1.0 + ew, e)));
+    c *= 1.0 + 0.16 * has * (1.0 - smoothstep(0.02, 0.05 + ew, abs(e - 1.0))) * min(1.0, 0.04 / ew);
+    float jt = max(kPulse(q.x, 0.0, 0.008 / 1.8, w.x), kPulse(q.y, 0.0, 0.008 / 1.2, w.y));
+    return mix(c, c * 0.62, jt);
   }
   if (st == 7) {
     // 마사토: beige decomposed granite, fine grit and a few pebbles, faint raking marks.

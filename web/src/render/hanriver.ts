@@ -38,6 +38,7 @@ import { SURFACE } from './surface';
 import { setRiverField } from './riverground';
 import { RailLevels } from './raillevel';
 import { dropAfterUpload, instancedByCell, splitByCell } from './lean';
+import { cutTris } from './mouth';
 import { leanAt, type RiverDecks } from './riverdecks';
 import { vegTint, willowTint } from './seasonveg';
 import { ballastTexture, concreteTexture, railingTexture, revetmentTexture, rippleTexture, steelTexture, streakTexture, willowTexture } from './hantex';
@@ -541,6 +542,12 @@ export class HanRiver {
   readonly piers: PierBox[] = [];
   /** Boat landings (DOCK_SITES), placed on the bank by build(). */
   readonly docks: Dock[] = [];
+  /** Height of a stream's channel (NaN outside every one), set before `build` (main.ts). */
+  streamAt: ((x: number, z: number) => number) | null = null;
+  /** The banks where a stream opens into the river: whole, and cut out where the stream's channel is
+   *  the deeper (`openMouths`). */
+  private mouths: { shut: THREE.Group; open: THREE.Group } | null = null;
+  private mouthBox = [1e9, 1e9, -1e9, -1e9];
   /** The low islands' outlines with their bounds (islandFloor). */
   private isles: { ring: P[]; x0: number; z0: number; x1: number; z1: number }[] = [];
   stats: HanStats = { ms: 0, banks: 0, bankVerts: 0, decks: 0, piers: 0, obstacles: 0, streaks: 0, islands: 0, trees: 0, floating: 0, bridges: {} };
@@ -592,6 +599,19 @@ export class HanRiver {
 
   sdf(x: number, z: number) {
     return this.field.sdf(x, z);
+  }
+
+  /** The floor of a stream's channel at its mouth (NaN elsewhere). */
+  mouthFloor(x: number, z: number) {
+    const b = this.mouthBox;
+    return x < b[0] || z < b[1] || x > b[2] || z > b[3] || !this.streamAt ? NaN : this.streamAt(x, z);
+  }
+
+  /** The streams' channels stand (or no longer) at their mouths: the bank lets them through. */
+  openMouths(on: boolean) {
+    if (!this.mouths) return;
+    this.mouths.open.visible = on;
+    this.mouths.shut.visible = !on;
   }
 
   /** Is (x, z) on a bridge deck (within `pad` m of its edge)? `at`: only on one at about that
@@ -821,7 +841,7 @@ export class HanRiver {
     this.findDecks(roads, rails, new RailLevels(tracks), river);
     this.placeDocks();
     await idle();
-    this.buildBanks();
+    await this.buildBanks();
     await idle();
     this.buildWater();
     await idle();
@@ -1028,7 +1048,22 @@ export class HanRiver {
   // -------------------------------------------------------------------------------------------
   // Banks
 
-  private buildBanks() {
+  private async buildBanks() {
+    const atMouth = (L: Line, i: number) => {
+      if (!this.streamAt) return false;
+      const [ax, az] = L.c[i], [bx, bz] = L.c[i + 1], n = Math.ceil((L.s[i + 1] - L.s[i]) / 4);
+      let is = false;
+      for (let k = 0; k <= n; k++)
+        for (const d of [-0.5, 8, 18]) {
+          const x = ax + ((bx - ax) * k) / n + L.n[i][0] * d, z = az + ((bz - az) * k) / n + L.n[i][1] * d;
+          if (Number.isNaN(this.streamAt(x, z))) continue;
+          is = true;
+          const b = this.mouthBox;
+          this.mouthBox = [Math.min(b[0], x - 60), Math.min(b[1], z - 60), Math.max(b[2], x + 60), Math.max(b[3], z + 60)];
+        }
+      return is;
+    };
+    let mouth: [Geo, Geo, Geo, Geo, Geo] | null = null;
     const low = Q.id === 'low';
     const conc = triMat(concreteTexture(), 0xd6d3cb, 0.25);
     const revet = triMat(revetmentTexture(), 0xffffff, 0.5);
@@ -1075,8 +1110,10 @@ export class HanRiver {
       let i0 = 0;
       while (i0 < L.c.length - 1) {
         let i1 = i0 + 1;
-        while (i1 < L.c.length - 1 && L.s[i1] - L.s[i0] < 400) i1++;
-        const [gC, gS, gW, gR, gH] = cur.geo;
+        const own = atMouth(L, i0);
+        while (i1 < L.c.length - 1 && L.s[i1] - L.s[i0] < 400 && atMouth(L, i1) === own) i1++;
+        if (own) mouth ??= [new Geo(), new Geo(), new Geo(), new Geo(), new Geo()];
+        const [gC, gS, gW, gR, gH] = own ? mouth! : cur.geo;
         sweep(gC, L, () => coping, false, true, 0.5, 0.5, i0, i1);
         sweep(gS, L, () => slope, false, true, 0.5, 0.5, i0, i1);
         sweep(gW, L, () => walk, false, true, 0.5, 0.5, i0, i1);
@@ -1111,17 +1148,44 @@ export class HanRiver {
           run.push(i);
         }
         flushRun();
-        cur.n += i1 - i0;
+        if (!own) cur.n += i1 - i0;
         if (cur.n > 600) flush();
         i0 = i1;
       }
     }
     flush();
+    const mats = [conc, revet, walkM, rail, handM];
+    const group = (geo: Geo[]) => {
+      const g = new THREE.Group();
+      geo.forEach((q, k) => q.idx.length && g.add(new THREE.Mesh(q.build(), mats[k])));
+      g.children.forEach((m) => ((m as THREE.Mesh).receiveShadow = true));
+      return g;
+    };
+    if (mouth) {
+      const shut = group(mouth), at = this.streamAt!;
+      const sky = (x: number, y: number, z: number) => {
+        const h = at(x, z);
+        return (Number.isNaN(h) ? 5 : h) - y;
+      };
+      const b = this.mouthBox, far = (x: number, z: number, l: number) => (x < b[0] + 40 - l || z < b[1] + 40 - l || x > b[2] - 40 + l || z > b[3] - 40 + l ? 1 : 0);
+      for (const g of mouth as Geo[]) {
+        const job = cutTris([[g.pos, 3], [g.nrm, 3], [g.uv, 2]], g.idx, sky, far, 2);
+        for (let n = 0; ; n++) {
+          const r = job.next();
+          if (r.done) {
+            g.idx = r.value;
+            break;
+          }
+          if (n % 8 === 7) await idle();
+        }
+      }
+      this.mouths = { shut, open: group(mouth) };
+      this.mouths.open.visible = false;
+      this.group.add(shut, this.mouths.open);
+    }
     for (const c of chunks) {
       const [gC, gS, gW, gR, gH] = c.geo;
-      const g = new THREE.Group();
-      g.add(new THREE.Mesh(gC.build(), conc), new THREE.Mesh(gS.build(), revet), new THREE.Mesh(gW.build(), walkM), new THREE.Mesh(gR.build(), rail), new THREE.Mesh(gH.build(), handM));
-      g.children.forEach((m) => ((m as THREE.Mesh).receiveShadow = true));
+      const g = group(c.geo);
       this.stats.bankVerts += gC.count + gS.count + gW.count + gR.count + gH.count;
       this.group.add(g);
     }
@@ -1142,7 +1206,7 @@ export class HanRiver {
     for (let k = 0; k <= n; k++) {
       const t = k / n;
       const px = ax + (bx - ax) * t, pz = az + (bz - az) * t;
-      const free = !this.onDeck(px, pz, 0.2, undefined, 0) && !this.driveAt(px, pz, 0.6);
+      const free = !this.onDeck(px, pz, 0.2, undefined, 0) && !this.driveAt(px, pz, 0.6) && !(this.mouthFloor(px, pz) < 0.02);
       if (free && s0 < 0) s0 = t;
       if ((!free || k === n) && s0 >= 0) {
         emit(s0, free ? t : Math.max(s0, t - 1 / n));
@@ -1160,7 +1224,7 @@ export class HanRiver {
     const [bx0, bz0, bx1, bz1] = this.doc.box;
     const nx = Math.ceil((bx1 - bx0) / SQ), nz = Math.ceil((bz1 - bz0) / SQ);
     const chunks = new Map<string, Geo>();
-    const step = f.cell;
+    const step = f.cell, mouth = new Geo();
     for (let j = 0; j < nz; j++)
       for (let i = 0; i < nx; i++) {
         const x0 = bx0 + i * SQ, z0 = bz0 + j * SQ;
@@ -1170,6 +1234,8 @@ export class HanRiver {
         const key = `${Math.floor(x0 / 1000)},${Math.floor(z0 / 1000)}`;
         let g = chunks.get(key);
         if (!g) chunks.set(key, (g = new Geo()));
+        // (at a stream's mouth its own water goes on where the river's ends)
+        if ([0, 0.5, 1].some((u) => [0, 0.5, 1].some((v) => !Number.isNaN(this.mouthFloor(x0 + SQ * u, z0 + SQ * v))))) g = mouth;
         const a = g.vert(x0, Y_WATER, z0, 0, 1, 0, x0, z0);
         const b = g.vert(x0 + SQ, Y_WATER, z0, 0, 1, 0, x0 + SQ, z0);
         const c = g.vert(x0, Y_WATER, z0 + SQ, 0, 1, 0, x0, z0 + SQ);
@@ -1177,7 +1243,17 @@ export class HanRiver {
         g.quad(a, b, c, d, [0, 1, 0]);
       }
     const m = waterMat(f, this.tex, this.doc.box);
+    if (mouth.count) {
+      const job = cutTris([[mouth.pos, 3], [mouth.nrm, 3], [mouth.uv, 2]], mouth.idx, (x, _y, z) => f.sdf(x, z) + 1, (x, z, l) => (f.sdf(x, z) > l ? 1 : f.sdf(x, z) < -2 - l ? -1 : 0), 6);
+      for (let r = job.next(); ; r = job.next())
+        if (r.done) {
+          mouth.idx = r.value;
+          break;
+        }
+      chunks.set('mouth', mouth);
+    }
     for (const g of chunks.values()) {
+      if (!g.count) continue;
       const mesh = new THREE.Mesh(g.build(), m);
       // after the ground: what it hides is rejected by depth before the water shader runs
       mesh.renderOrder = 2;

@@ -18,6 +18,7 @@ import type { Game } from '../wasm/kta_wasm';
 import { Q } from '../settings';
 import { SURFACE } from './surface';
 import { rippleSteps } from './hantex';
+import { cutTris, type RiverShape } from './mouth';
 import type { SkyUniforms } from './world';
 import { VEG, VEG_HEAD, WORLD_VARYING, vegGround } from './seasonveg';
 import { L, LAYERS, RELIEF, TILE } from './streampaint';
@@ -41,7 +42,8 @@ const SEC = 45;
 const SLAB = -0.9;
 const DECK = -1.0;
 
-interface Stream { form: number; n: number; c: Float32Array; s: Float32Array; path: number; bank: number }
+/** `mouth`: metres along it where it opens into the Han. */
+interface Stream { mouth?: number; form: number; n: number; c: Float32Array; s: Float32Array; path: number; bank: number }
 interface Deck { stream: number; kind: number; l: number; r: number; pts: number[] }
 interface Stair { stream: number; s: number; side: number; dir: number }
 /** A planted strip outside the parapet: from s0 along the stream, its width every 3 m. */
@@ -126,6 +128,10 @@ class Buf {
       if (i < n) this.idx.push(b + i * 2, b + i * 2 + 2, b + i * 2 + 3, b + i * 2, b + i * 2 + 3, b + i * 2 + 1);
     }
   }
+  /** Leaves out what stands over the river's bank and bed: the river is the deeper there. */
+  *cut(r: RiverShape): Generator<void, void> {
+    this.idx = yield* cutTris([[this.pos, 3], [this.nrm, 3], [this.uv, 2], [this.col, 3], [this.lay, 1]], this.idx, (x, y, z) => r.floor(x, z) - y, (x, z, l) => (r.sdf(x, z) < -1 - l ? 1 : 0), 2);
+  }
   *build(): Generator<void, THREE.BufferGeometry> {
     const g = new THREE.BufferGeometry();
     for (const [n, a, k] of [['position', this.pos, 3], ['normal', this.nrm, 3], ['uv', this.uv, 2], ['color', this.col, 3], ['aLayer', this.lay, 1]] as [string, number[], number][]) {
@@ -141,7 +147,9 @@ class Buf {
 
 /** The brook's surface: ripples of two sizes drifting with the flow (uv: across and along, 5 m a
  *  tile), the sky and the banks mirrored in it the more the flatter one looks, and the bed through
- *  it from above. The vertex colour is how much sky is over the water (little under a bridge). */
+ *  it from above. The vertex colour: how much sky is over the water (little under a bridge), and
+ *  in green the same times how much of this water there is (it thins out into the river's), in
+ *  blue the same times how far it has turned into the river's own (deep, dark: hanriver.ts). */
 function waterMaterial(ripple: THREE.Texture, sky: SkyUniforms) {
   const m = new THREE.MeshStandardMaterial({ color: 0x4a4b36, roughness: 0.09, metalness: 0, normalMap: ripple, transparent: true, opacity: 0.8, vertexColors: true });
   m.onBeforeCompile = (s) => {
@@ -162,6 +170,7 @@ function waterMaterial(ripple: THREE.Texture, sky: SkyUniforms) {
         normal = normalize(tbn * vec3(kG * 0.42, 1.0));`,
       )
       // (the room's own mirror image is given below: the sky's map has the dark ground in it)
+      .replace('#include <color_fragment>', 'float kHan = clamp(vColor.b / max(vColor.r, 0.01), 0.0, 1.0);\ndiffuseColor = mix(vec4(diffuseColor.rgb * vColor.r, diffuseColor.a), vec4(0.034, 0.042, 0.034, 1.0), kHan);')
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular )\nradiance *= 0.0;\n#endif')
       .replace(
         '#include <opaque_fragment>',
@@ -173,8 +182,9 @@ function waterMaterial(ripple: THREE.Texture, sky: SkyUniforms) {
           // the reeds and trees of the far bank stand in the lowest rays, broken up by the ripples
           float kBank = 0.7 * (1.0 - smoothstep(0.06, 0.3, kUp + kLane.y * 0.35));
           kSky = mix(kSky, uHorizon * vec3(0.32, 0.31, 0.17), kBank);
+          kF *= 1.0 - 0.82 * kHan;
           outgoingLight = mix(outgoingLight, kSky * 0.72 * vColor.r, kF);
-          diffuseColor.a = mix(diffuseColor.a, 1.0, kF);
+          diffuseColor.a = mix(diffuseColor.a, 1.0, kF) * clamp(vColor.g / max(vColor.r, 0.01), 0.0, 1.0);
         }
         #include <opaque_fragment>`,
       );
@@ -232,6 +242,11 @@ export class Streams {
   private tex: Generator<boolean, THREE.DataArrayTexture> | null = null;
   private ready = false;
   private railCols: number[] = [];
+  /** The Han, once it is there, and the pieces of the streams that open into it. */
+  private river: RiverShape | null = null;
+  private mouth: Piece[] = [];
+  /** Told whether the channels at the mouths stand (render/hanriver.ts `openMouths`). */
+  onMouth: ((open: boolean) => void) | null = null;
 
   constructor(private game: Game, flat: number[], names: string[], private sky: SkyUniforms, private compile?: (o: THREE.Object3D) => unknown) {
     this.group.name = 'streams';
@@ -310,6 +325,12 @@ export class Streams {
       }
       at += 4 + n;
     }
+    const nm = f[at++] ?? 0;
+    for (let i = 0; i < nm; i++, at += 3) {
+      const st = this.streams[f[at]];
+      st.mouth = Math.min(f[at + 1], f[at + 2]);
+      this.mouth.push(...this.pieces.filter((p) => p.k === f[at] && st.s[p.b] > st.mouth! - 30));
+    }
     for (const d of decks)
       for (let i = 0; i + 3 < d.pts.length; i += 2) {
         const p = owner((d.pts[i] + d.pts[i + 2]) / 2, (d.pts[i + 1] + d.pts[i + 3]) / 2);
@@ -338,6 +359,16 @@ export class Streams {
       owner(c[0], c[1])?.cols.push(c);
     }
     this.stats.pieces = this.pieces.length;
+  }
+
+  /** The Han stands: the channels that open into it are cut to it (built again if they were there). */
+  setRiver(r: RiverShape) {
+    this.river = r;
+    for (const p of this.mouth)
+      if (p.loft && !this.doomed.includes(p)) {
+        this.doomed.push(p);
+        this.dirty = true;
+      }
   }
 
   /** Each stream's water for the maps: x, z and width at every section. */
@@ -379,12 +410,21 @@ export class Streams {
           '#include <map_fragment>',
           `vec4 kTx = texture(tStream, vec3(vLuv, vLay));
           int kL = int(vLay + 0.5);
+          vec2 kGu = vVegW.xz * vec2(${(1 / TILE[L.GRASS][0]).toFixed(4)}, ${(1 / TILE[L.GRASS][1]).toFixed(4)}), kGx = dFdx(kGu), kGy = dFdy(kGu);
+          float kTurf = 0.0;
+          if (kL == ${L.STONE}) {
+            // the turf over the pitching's upper edge: a ragged line, tufts first in the joints
+            float kIn = vLuv.x * ${TILE[L.STONE][0].toFixed(4)};
+            float kEdge = 0.15 + 2.1 * kVegN(vVegW.xz * 0.55) * kVegN(vVegW.zx * 0.21 + 7.0) + 0.7 * kVegN(vVegW.xz * 2.7);
+            kTurf = 1.0 - smoothstep(-0.12, 0.2, kIn - kEdge + (kTx.a - 0.5) * 0.35);
+            kTx = mix(kTx, textureGrad(tStream, vec3(kGu, ${L.GRASS}.0), kGx, kGy), kTurf);
+          }
           diffuseColor.rgb *= kTx.rgb;
           // broad patches, so the tiles do not read as tiles
           float kBig = kVegN(vVegW.xz * 0.11 + vVegW.y * 0.23) * 0.6 + kVegN(vVegW.xz * 0.43 + vVegW.y * 0.61) * 0.4;
           diffuseColor.rgb *= 0.82 + 0.36 * kBig;
           if (kL == ${L.GRASS} || kL == ${L.BLOCK} || kL == ${L.STONE}) {
-            float gr = kL == ${L.GRASS} ? 1.0 : smoothstep(0.02, 0.09, kTx.r - kTx.b);
+            float gr = kL == ${L.GRASS} ? 1.0 : max(kTurf, smoothstep(0.02, 0.09, kTx.r - kTx.b));
             diffuseColor.rgb = mix(diffuseColor.rgb, kVegGrass(diffuseColor.rgb, vec2(1.0, 0.25)), gr);
           }`,
         )
@@ -511,6 +551,11 @@ export class Streams {
           } else {
             const la = Math.hypot(a.d[k][j + 1] - a.d[k][j], a.y[k][j + 1] - a.y[k][j]), d0 = a.d[k][j] * (k ? 1 : -1);
             uv = [d0, a.s, d0, b.s, d0 + la, b.s, d0 + la, a.s];
+            // (stone pitching: metres below its upper edge, where the turf creeps over it; none on the bed's)
+            if (layer === L.STONE) {
+              const lb = Math.hypot(b.d[k][j + 1] - b.d[k][j], b.y[k][j + 1] - b.y[k][j]), up = j === 3 ? 0 : 50;
+              uv = [up + la, a.s, up + lb, b.s, up, b.s, up, a.s];
+            }
           }
           const ao = [a.ao[k][j], b.ao[k][j], b.ao[k][j + 1], a.ao[k][j + 1]];
           if (!k) B.quad([...A, ...Bq, ...C, ...Dq].slice(), uv, layer, 1, ao);
@@ -537,7 +582,10 @@ export class Streams {
         const u = [0, a.s / T, 0, b.s / T, (db * sg) / T, b.s / T, (da * sg) / T, a.s / T];
         if (!k) W.quad(w, u, [0, 1, 0]);
         else W.quad([...w.slice(9), ...w.slice(6, 9), ...w.slice(3, 6), ...w.slice(0, 3)], [...u.slice(6), ...u.slice(4, 6), ...u.slice(2, 4), ...u.slice(0, 2)], [0, 1, 0]);
-        for (const r of [a, b, b, a]) W.col.push(r.sky, r.sky, r.sky);
+        for (const r of [a, b, b, a]) {
+          const e = st.mouth === undefined ? 0 : Math.max(0, Math.min(1, (r.s - st.mouth) / 450 + 1));
+          W.col.push(r.sky, r.sky, r.sky * e * e * (3 - 2 * e));
+        }
       }
       if (i % 2) yield;
     }
@@ -546,8 +594,8 @@ export class Streams {
       this.deck(B, d, i);
       yield;
     }
-    // the ends: a headwall across, where the brook comes out from under the street
-    for (const i of [p.a === 0 ? 0 : -1, p.b === st.n - 1 ? rows.length - 1 : -1]) {
+    // the ends: a headwall across, where the brook comes out from under the street (none at the Han)
+    for (const i of [p.a === 0 ? 0 : -1, p.b === st.n - 1 && st.mouth === undefined ? rows.length - 1 : -1]) {
       if (i < 0) continue;
       const r = rows[i], last = i > 0;
       for (let k = 0; k < 2; k++)
@@ -592,6 +640,20 @@ export class Streams {
         const [x0, z0, x1, z1] = [r.p[i], r.p[i + 1], r.p[i + 2], r.p[i + 3]], l = Math.hypot(x1 - x0, z1 - z0);
         if (l < 0.02) continue;
         B.box((x0 + x1) / 2, (z0 + z1) / 2, Math.atan2(x1 - x0, z1 - z0), 0.17, l / 2 + 0.03, low ? -0.3 : SLAB + 0.02, low ? 0.16 : 0.42, L.COPE, 1);
+      }
+      yield;
+    }
+    const river = this.mouth.includes(p) ? this.river : null;
+    if (river) {
+      yield* B.cut(river);
+      yield;
+      // the water thins out over the river's own, a hand over it: to the stream's end and its sides
+      W.idx = yield* cutTris([[W.pos, 3], [W.nrm, 3], [W.uv, 2], [W.col, 3]], W.idx, () => 1, (x, z, l) => (river.sdf(x, z) < -4 - l ? 1 : 0), 5);
+      const end = st.s[st.n - 1], half = st.c[(st.n - 1) * 13 + 11], on = (v: number) => (v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v));
+      for (let i = 0; i < W.pos.length / 3; i++) {
+        const d = river.sdf(W.pos[i * 3], W.pos[i * 3 + 2]), side = Math.abs(W.uv[i * 2]) * 5, s = W.uv[i * 2 + 1] * 5;
+        W.pos[i * 3 + 1] += 0.05 * on((d + 4) / 3);
+        W.col[i * 3 + 1] = W.col[i * 3] * mix(1, on((end - s) / 110) * on((half - side) / 30), on((d + 1) / 24));
       }
       yield;
     }
@@ -692,6 +754,8 @@ export class Streams {
       return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
     };
     const s0 = st.s[p.a], s1 = st.s[p.b];
+    const river = this.mouth.includes(p) ? this.river : null;
+    const drowned = (x: number, y: number, z: number) => !!river && river.floor(x, z) < y - 0.15;
     const wide = Q.id === 'low' ? 2.4 : Q.id === 'ultra' ? 1.05 : 1.45;
     for (let k = 0; k < 2; k++) {
       const sg = k ? 1 : -1;
@@ -709,7 +773,7 @@ export class Streams {
         if (H(Math.floor(s / 6), k, 29) < 0.42 && H(i, p.a, 31 + k) < 0.85) continue;
         const size = 0.1 + H(i, p.a, 5 + k) ** 3 * 0.42, d = D(s, 4) - 0.35 + (H(i, p.a, 7 + k) - 0.5) * 1.5;
         const a = this.at(p.k, s, d * sg), y = g.stream_heights(new Float32Array([a.x, a.z]), false)[0];
-        if (Number.isFinite(y)) this.rock(B, a.x, y + size * 0.25, a.z, size, H(i, p.a, 9 + k));
+        if (Number.isFinite(y) && !drowned(a.x, y, a.z)) this.rock(B, a.x, y + size * 0.25, a.z, size, H(i, p.a, 9 + k));
         if (i % 8 === 7) yield;
       }
       // bands: reed at the water, grasses over the low ground, weeds and shrubs on the terrace's edges
@@ -740,7 +804,7 @@ export class Streams {
         }
         if (line.length) {
           const h = g.stream_heights(new Float32Array(line), true);
-          for (let j = 0; j < h.length; j++) if (Number.isFinite(h[j])) this.plant(V, line[j * 2], h[j], line[j * 2 + 1], kind[j * 2], kind[j * 2 + 1], g.stream_void(line[j * 2], line[j * 2 + 1]));
+          for (let j = 0; j < h.length; j++) if (Number.isFinite(h[j]) && !drowned(line[j * 2], h[j], line[j * 2 + 1])) this.plant(V, line[j * 2], h[j], line[j * 2 + 1], kind[j * 2], kind[j * 2 + 1], g.stream_void(line[j * 2], line[j * 2 + 1]));
         }
         if (i % 2) yield;
       }
@@ -964,6 +1028,7 @@ export class Streams {
         p.near = p.loft = p.far = null;
       }
       this.doomed = [];
+      if (this.mouth.length) this.onMouth?.(!!this.river && this.mouth.every((p) => p.loft?.visible));
     }
   }
   /** Channels built since the street was last opened, and when that was. */

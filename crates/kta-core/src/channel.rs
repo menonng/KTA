@@ -99,6 +99,9 @@ pub struct Channels {
     pub stairs: Vec<Stair>,
     pub stones: Vec<(usize, f32)>,
     drop: Vec<[f32; 3]>,
+    /// Streams that open into the big river: stream, distance along it where either edge meets the
+    /// river's bank (no parapet beyond, no wall across the end).
+    mouths: Vec<(usize, [f32; 2])>,
     landings: Vec<P2>,
     grid: FastMap<(i32, i32), Vec<(u16, u16)>>,
     dgrid: FastMap<(i32, i32), Vec<(u16, u16)>>,
@@ -183,7 +186,7 @@ fn cells(lo: P2, hi: P2) -> impl Iterator<Item = (i32, i32)> {
 impl Channels {
     /// Decode the flat numbers of <region>.streams.json: [streams, (form, sections, 13 each)..,
     /// decks, (stream, kind, left, right, points, x z ..).., stairs, 4 each, stones, 2 each,
-    /// buildings to drop, 3 each].
+    /// buildings to drop, 3 each, verges, mouths, 3 each].
     pub fn new(f: &[f32], land: Option<&crate::terrain::Terrain>) -> Option<Channels> {
         let mut at = 0usize;
         let mut take = |n: usize| -> Option<&[f32]> {
@@ -239,6 +242,15 @@ impl Channels {
         for _ in 0..take(1)?[0] as usize {
             let h = take(3)?;
             o.drop.push([h[0], h[1], h[2]]);
+        }
+        // (the verges are the renderer's)
+        for _ in 0..take(1).map_or(0, |v| v[0] as usize) {
+            let n = take(4)?[3] as usize;
+            take(n)?;
+        }
+        for _ in 0..take(1).map_or(0, |v| v[0] as usize) {
+            let h = take(3)?;
+            o.mouths.push((h[0] as usize, [h[1], h[2]]));
         }
         for j in 0..o.stairs.len() {
             let q = o.stairs[j];
@@ -802,7 +814,8 @@ impl Channels {
                         segs.push([self.point(k, s0, sg * w), self.point(k, s1, sg * w1)]);
                     }
                 }
-                for e in [&st.secs[0], &st.secs[st.secs.len() - 1]] {
+                let mouth = self.mouths.iter().find(|q| q.0 == k).map(|q| q.1[side]);
+                for e in [&st.secs[0], &st.secs[st.secs.len() - 1]].iter().take(if mouth.is_some() { 1 } else { 2 }) {
                     segs.push([e.c, [e.c[0] + e.n[0] * e.w[side] * sg, e.c[1] + e.n[1] * e.w[side] * sg]]);
                 }
                 // the parapet along the opening, broken at decks and stairs
@@ -813,7 +826,7 @@ impl Channels {
                     let (o, _) = self.open_at(k, s, side);
                     let p = self.point(k, s, sg * (o + 0.16));
                     let gap = self.stairs.iter().any(|q| q.stream == k && q.side == side && (q.s - s).abs() < if st.form == 0 { LANDING } else { SLOPE_STAIR });
-                    if o < 1.0 || gap || on_road(p) || self.deck_at(p, 0.1).is_some() {
+                    if o < 1.0 || gap || mouth.is_some_and(|m| s > m) || on_road(p) || self.deck_at(p, 0.1).is_some() {
                         if cur.len() > 1 {
                             parapets.push((0u8, std::mem::take(&mut cur)));
                         }

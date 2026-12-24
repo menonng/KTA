@@ -409,6 +409,13 @@ else if (fFen > 0.5 && fFen < 1.5) colW = 1.3 + kHs(fSeed, 21u) * 0.6;
 // Schools: classrooms in regular bays. Campus halls (lecture rooms, studios): wider bays.
 if (fZone > 6.5) { colW = 2.8 + kHs(fSeed, 21u) * 1.4; }
 else if (fZone > 5.5) { colW = 3.0 + kHs(fSeed, 21u) * 0.5; }
+// A public building (office of state, court, police, station, hospital, museum ..) with punched
+// windows: the wide bays of offices, in one of four forms (kta_core::realuse::form, the kit's
+// look().form): 0 wide windows, 1 near-continuous between thin piers, 2 glazed strips up the wall, 3 large
+// blank slabs with a tall window here and there.
+bool fPub = fTab < 0.5 && fZone > 4.5 && fZone < 5.5 && fFen < 0.5 && fKind != 5.0;
+float fForm = fPub ? floor(kHs(fSeed, 837u) * 4.0) : 0.0;
+if (fPub) colW = 2.8 + kHs(fSeed, 21u) * 0.9;
 // Apartment blocks (kta_core::complex): the era rides in the
 // top two bits of the seed's low byte (0 1970s-80s slab, 1 1990s-2000s, 2 2010s tower, 3 corridor
 // access), the same for every block of a complex. Bit 3 of the kind marks a gable end (fAptGab).
@@ -816,14 +823,14 @@ if (fRoof > 0.5) {
   // storey, two on the tallest, faced in dark or light granite round tall glazing (1), or all
   // glass between slim stone piers (3). Surveyed buildings say which, and how many storeys.
   float podK = fTab > 0.5 ? floor(fP0.g * 255.0 + 0.5)
-             : ((fZone > 2.5 && fZone < 3.5) || fKind == 6.0 || fFen > 1.5) && (fH > 20.0 || fFen > 2.5) && fKind != 5.0 && fZone < 5.5 ? (kHs(fSeed, 359u) < 0.3 ? 3.0 : 1.0) : 0.0;
+             : ((fZone > 2.5 && fZone < 3.5) || fKind == 6.0 || fFen > (fZone > 4.5 ? 2.5 : 1.5)) && (fH > 20.0 || fFen > 2.5) && fKind != 5.0 && fZone < 5.5 ? (kHs(fSeed, 359u) < 0.3 ? 3.0 : 1.0) : 0.0;
   float podH = podK > 0.5 ? floorH * (fP3.a > 0.0 ? floor(fP3.a * 255.0 + 0.5) : fH > 60.0 && kHs(fSeed, 353u) < 0.5 ? 2.0 : 1.0) + fOff : 0.0;
   // (apartment blocks have flats on the ground floor too)
   float fBase = fKind == 5.0 ? 0.0 : max(fGr, podH);
   bool lobby = !shop && fV < podH;
   bool gfl = fV < fGr && fGfC > 0.5 && !lobby && fTab < 0.5 && fFen < 2.5;
   float frR = kH1(fSeed * 47.1);
-  vec3 frameC = (fZone > 2.5 && fZone < 3.5) || fMat > 5.5 || fFen > 0.5 ? (frR < 0.6 ? vec3(0.05, 0.055, 0.06) : vec3(0.42, 0.44, 0.46))
+  vec3 frameC = (fZone > 2.5 && fZone < 3.5) || fMat > 5.5 || fFen > 0.5 || fPub ? (frR < 0.6 ? vec3(0.05, 0.055, 0.06) : vec3(0.42, 0.44, 0.46))
               : frR < 0.55 ? vec3(0.8, 0.8, 0.79) : frR < 0.85 ? vec3(0.55, 0.57, 0.6) : vec3(0.07, 0.07, 0.075); // white PVC, silver, black
   if (fTab > 0.5 && fP3.r + fP3.g + fP3.b > 0.0) frameC = pow(fP3.rgb, vec3(2.2));
   // [glass damage] What each branch below knows of its pane (glass share, place on the glass plane,
@@ -1097,13 +1104,13 @@ if (fRoof > 0.5) {
     // (render/kit/facade.ts): fade the painted ones out under them.
     float kitK = uKitRing.y > 0.0 && fFen < 0.5 ? 1.0 - smoothstep(uKitRing.x, uKitRing.y, distance(vWP, kCamB)) : 0.0;
     // (a tall building's entrance floor stays painted: render/groundfloor.ts KIT_MAX)
-    if (gfl && fH > 17.2) kitK = 0.0;
+    if (gfl && fH > 17.2 && (fZone < 4.5 || fZone > 5.5)) kitK = 0.0;
     float winW = 0.40 + kHs(fSeed, 43u) * 0.32;
     float winH = 0.42 + kHs(fSeed, 59u) * 0.2;
     // Housing alleys: smaller windows, 15-30 % of the wall in glass.
-    if (fZone < 1.5) { winW = 0.36 + kHs(fSeed, 43u) * 0.26; winH = 0.4 + kHs(fSeed, 59u) * 0.16; }
+    if (fZone < 1.5 && fKind != 6.0) { winW = 0.36 + kHs(fSeed, 43u) * 0.26; winH = 0.4 + kHs(fSeed, 59u) * 0.16; }
     // Shopping streets and offices: wide bands of glazing. Workshops: small windows.
-    if (fZone > 1.5 && fZone < 3.5) { winW = min(0.92, winW + 0.26); winH += 0.08; }
+    if (fZone < 3.5 && (fZone > 1.5 || fKind == 6.0)) { winW = min(0.92, winW + 0.26); winH += 0.08; }
     else if (fZone > 3.5 && fZone < 4.5) { winW *= 0.8; winH *= 0.85; }
     // Classrooms: wide windows filling each bay. Campus: big lecture-room and studio glazing.
     else if (fZone > 5.5 && fZone < 6.5) { winW = 0.86; winH = 0.5; }
@@ -1128,6 +1135,13 @@ if (fRoof > 0.5) {
     if (fFen > 0.5 && fFen < 1.5) { winW = 0.975; winH = 0.5 + 0.14 * kHs(fSeed, 59u); }
     else if (fFen > 1.5) { winW = 0.56 + 0.16 * kHs(fSeed, 43u); winH = 0.66; }
     else if (fMat > 6.5 && fZone > 1.5 && fKind != 5.0) { winW = 0.42 + 0.22 * kHs(fSeed, 43u) + (fH > 30.0 ? 0.12 : 0.0); winH = 0.48 + 0.14 * kHs(fSeed, 59u) + (fH > 30.0 ? 0.06 : 0.0); }
+    if (fPub) {
+      float p43 = kHs(fSeed, 43u), p59 = kHs(fSeed, 59u);
+      if (fForm < 0.5) { winW = 0.62 + 0.16 * p43; winH = 0.5 + 0.08 * p59; }
+      else if (fForm < 1.5) { winW = 0.93; winH = 0.46 + 0.08 * p59; }
+      else if (fForm < 2.5) { winW = 0.5 + 0.12 * p43; winH = 0.64; }
+      else { winW = 0.34 + 0.1 * p43; winH = 0.6; }
+    }
     if (fP2.b > 0.0) winW = fP2.b;
     if (fP2.a > 0.0) winH = fP2.a;
     // The stair of a walk-up shows on the front: the first bay has a tall narrow window at
@@ -1137,6 +1151,7 @@ if (fRoof > 0.5) {
     float fCh = floorH; // the height of the cell
     float gfD = 99.0;   // from the entrance (m along the wall; the bay's middle)
     bool gfLob = false;
+    bool fBigL = fZone > 4.5 && fZone < 5.5 && fH > 7.0; // the front hall of a public building
     if (gfl) {
       // The ground floor of a wall with no shop: the same choices as render/groundfloor.ts
       // groundWin and plinth (kept in step with it).
@@ -1150,7 +1165,7 @@ if (fRoof > 0.5) {
       if (gfDoor) gfD = (mod(gk - fGfK + 16.0, 32.0) - 16.0) * colW;
       float wm = 0.0, ws = 0.0, hm = 0.0;
       bool civ = (fZone > 2.5 && fZone < 3.5 && !fHome) || fZone > 4.5 || fKind == 6.0 || fKind == 3.0;
-      if (civ) { if (hk < (st ? 0.85 : 0.6)) { wm = winW * colW; ws = 0.9; hm = 1.6; } }
+      if (civ) { if (hk < (fForm > 2.5 ? 0.3 : st ? 0.85 : 0.6)) { wm = winW * colW; ws = 0.9; hm = 1.6; } }
       else if (fZone > 3.5 || fKind == 7.0) { if (hk < 0.5) { wm = 1.4; ws = fGr - 1.3; hm = 0.7; } }
       else if (fH <= fGr + 0.3 * floorH + 0.9) { if (hk < (st ? 0.8 : 0.5)) { wm = 1.3; ws = 0.95; hm = 1.15; } }
       else if (fZone > 1.5) {
@@ -1163,7 +1178,7 @@ if (fRoof > 0.5) {
       hm = min(hm, min(fGr - 0.25, fH - 0.95) - ws);
       if (hm < 0.3) wm = 0.0;
       if (lobW) {
-        if (abs(gfD) < 2.2) { gfLob = true; wm = 0.94 * colW; ws = 0.04; hm = min(fGr - 0.45, 2.9) - 0.04; }
+        if (abs(gfD) < (fBigL ? max((fH > 20.0 ? 2.2 : 1.2) * colW, 3.4) : 2.2)) { gfLob = true; wm = 0.94 * colW; ws = 0.04; hm = min(fGr - 0.45, fBigL ? 3.4 : 2.9) - 0.04; }
       } else if (gfDoor) {
         if (abs(gfD) < 1.0 + wm * 0.5) wm = 0.0;
         if (fGfG > 0.5 && abs(gfD - (fGfG < 1.5 ? 2.0 : -2.0) * colW) < 1.65 + wm * 0.5) wm = 0.0;
@@ -1186,6 +1201,7 @@ if (fRoof > 0.5) {
         fCol = mix(fCol, vec3(0.5, 0.5, 0.49) * (vr < 0.065 ? 0.35 : 1.0), (1.0 - smoothstep(0.085, 0.085 + fVw, vr)) * (1.0 - farF));
       }
     }
+    if (fForm > 2.5 && !gfl && kHc(fSeed, vec2(floor(gp.x), 0.0), 839u) < 0.6) winW = 0.0;
     float frost = 0.0; // the bathroom's obscured glass
     if (fHome && !gfl && stairB < 0.5) {
       // The windows of the flats, bay by bay and the same on every storey: kit/facade.ts homeWin
@@ -1209,7 +1225,7 @@ if (fRoof > 0.5) {
     // reaches the glass plane shifted, and where the shift leaves the opening it meets the
     // reveal: the soffit (dark), the sill (lit from above) or a side jamb.
     float roomF = K_ROOM_FADE(max(gw.x, gw.y));
-    float revD = (fFen > 1.5 ? 0.4 + 0.25 * kH1(fSeed * 14.3) : fFen > 0.5 ? 0.06 + 0.08 * kH1(fSeed * 14.3) : fMat > 6.5 ? 0.2 + 0.15 * kH1(fSeed * 14.3) : 0.12 + 0.16 * kH1(fSeed * 14.3)) * (1.0 - farF);
+    float revD = (fFen > 1.5 || fForm > 1.5 ? 0.4 + 0.25 * kH1(fSeed * 14.3) : fFen > 0.5 ? 0.06 + 0.08 * kH1(fSeed * 14.3) : fMat > 6.5 ? 0.2 + 0.15 * kH1(fSeed * 14.3) : 0.12 + 0.16 * kH1(fSeed * 14.3)) * (1.0 - farF);
     vec2 gpG = gp + rT.xy * (revD / max(rT.z, 0.12)) / vec2(colW, fCh);
     // (edges of the reveal filtered over the pixel footprint like the opening itself)
     vec2 c0 = floor(gp);
@@ -1327,7 +1343,7 @@ if (fRoof > 0.5) {
       // sliding sashes: the meeting stile down the middle, a transom on the taller windows
       float mull = kPulse(gpG.x, 0.5 - 0.02 / colW, 0.5 + 0.02 / colW, gw.x) + (winH > 0.5 ? kPulse(fract(gpG.y), wS + winH * 0.7, wS + winH * 0.7 + 0.012, gw.y) : 0.0);
       float mm = clamp(mull, 0.0, 1.0) * glassA * (1.0 - farF);
-      fCol = mix(fCol, vec3(0.78, 0.79, 0.8), mm);
+      fCol = mix(fCol, fPub ? frameC : vec3(0.78, 0.79, 0.8), mm);
       fEmis *= 1.0 - mm;
       glG *= 1.0 - mm;
     }
@@ -1339,14 +1355,14 @@ if (fRoof > 0.5) {
       float du = (gp.x - floor(gp.x) - 0.5) * colW + gfD;
       if (fGfG > 2.5) {
         // a lobby: the leaves' stiles and head in the glazing, a deep dark canopy over it
-        float lt = min(fGr - 0.45, 2.9);
+        float lt = min(fGr - 0.45, fBigL ? 3.4 : 2.9);
         float fr = max(kBand(abs(du), 0.92, 1.0, px), kBand(abs(du), -1.0, 0.03, px)) * kBand(fV, 0.0, 2.2, fVw);
         fr = max(fr, kBand(abs(du), -1.0, 1.0, px) * kBand(fV, 2.16, 2.26, fVw)) * step(fV, lt);
         fCol = mix(fCol, frameC, fr);
         fEmis *= 1.0 - fr;
         glG *= 1.0 - fr;
-        float can = kBand(abs(du), -1.0, 2.4, px) * (1.0 - kitK);
-        fCol = mix(fCol, vec3(0.07, 0.072, 0.078), can * kBand(fV, lt + 0.02, lt + 0.27, fVw));
+        float can = kBand(abs(du), -1.0, fBigL ? (floor(max((fH > 20.0 ? 2.2 : 1.2) * colW, 3.4) / colW) + 0.5) * colW + 0.2 : 2.4, px) * (1.0 - kitK);
+        fCol = mix(fCol, vec3(0.07, 0.072, 0.078), can * kBand(fV, lt + 0.02, lt + (fBigL ? 0.4 : 0.27), fVw));
       } else {
         bool glz = fZone < 1.5 && fKind < 1.5 && fH >= 6.5;
         float dc = kHs(fSeed, 807u);
@@ -1386,7 +1402,7 @@ if (fRoof > 0.5) {
       fEmis = mix(fEmis, vec3(1.0, 0.86, 0.6) * uNight * 0.3 * door, cov);
       fRough = mix(fRough, 0.9, cov);
     }
-    if (fFen > 1.5) {
+    if (fFen > 1.5 || (fPub && !gfl && fForm > 1.5 && winW > 0.0)) {
       // Between the storeys of each glazing strip: a dark spandrel panel set back with the glass,
       // so a strip reads as one tall slot between two fins.
       float sx = kPulse(gp.x, 0.5 - winW * 0.5, 0.5 + winW * 0.5, gw.x) * (1.0 - cov) * step(fBase, fV) * step(0.9, fH - fV);

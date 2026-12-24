@@ -38,6 +38,8 @@ const LEGS: Leg[] = [
   { id: 'sejong', name: 'up to the six columns', way: [[0, -8], [0, 4]], top: 1.2 },
   { id: 'sejong', name: 'the broad stair, the deck, along the side columns', way: [[-50, 3], [-50, 30], [-39, 30], [-34, 30]], top: 5.6 },
   { id: 'sejong', name: 'along the front of the smaller hall', way: [[-104, -5], [-60, -5]], top: null },
+  { id: 'kyobo', name: 'into the loggia, under the board', way: [[-15.5, -8], [-15.5, 5.5]], top: null },
+  { id: 'jongno', name: 'up to the door', way: [[-32, -16], [-24, -9]], top: null },
   { id: 'assembly', name: 'front steps', way: [[5, -101], [5, -60]], top: 5 },
   { id: 'assembly', name: 'side steps', way: [[112, 3], [78, 3]], top: 5 },
   { id: 'assembly', name: 'to the back door', way: [[7, 97], [7, 72]], top: 0 },
