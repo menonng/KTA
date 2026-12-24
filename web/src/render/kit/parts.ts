@@ -1454,8 +1454,8 @@ function edgeProfile(lod: number) {
  * +x to the next one, stretched to the instance's width. Parts: 1 the post, 2 head and sill rails,
  * 3 the panel under the glass, 4 a transom bar, 5 small panes, 6 a glazed door leaf with its pull,
  * closer rail and threshold, 7 a mat before it, 8 a strip of light under the head (size z: its
- * colour, layer.ts), 9 a box of plants on the sill. The frame is the instance's layer offset over
- * L.PAINT, tinted. Bit 16 (32768): left out where the shop is a real room (layer.ts FRONT_BIT).
+ * colour, layer.ts), 9 a box of plants on the sill, 10 the door's metal. The frame is the
+ * instance's layer offset over L.PAINT, tinted; 7, 9 and 10 go in an instance of their own colour. Bit 16 (32768): left out where the shop is a real room (layer.ts FRONT_BIT).
  */
 function shopFront(lod: number) {
   const k = new KB().s({ layer: L.PAINT, mode: 10, part: 1, ao: 1 });
@@ -1479,22 +1479,22 @@ function shopFront(lod: number) {
   k.s({ part: 6 });
   k.box([0.07, 0.03, 0.01], [0.13, 2.1, 0.06], { skip: 'z' }).box([-0.13, 0.03, 0.01], [-0.07, 2.1, 0.06], { a0: B, a1: B, skip: 'z' });
   run(2.02, 2.1, 0.06, 0.13, -0.13, 0.01);
-  k.s({ layer: L.HAIRLINE, mode: 0 });
+  k.s({ layer: L.HAIRLINE, mode: 0, part: 10 });
   run(0.03, 0.36, 0.062, 0.13, -0.13, 0.01);
   k.tube([[-0.2, 0.72, 0.115], [-0.2, 1.62, 0.115]], 0.016, 8, { a: [B, B] });
   for (const y of [0.8, 1.54]) k.box([-0.21, y, 0.05], [-0.19, y + 0.02, 0.115], { a0: B, a1: B, skip: 'zZ' });
   k.s({ layer: L.STAINLESS });
   k.box([0.05, 0, 0], [-0.05, 0.025, 0.16], { a0: A, a1: B, skip: 'zy' });
   k.s({ layer: L.RUBBER, part: 7 });
-  k.box([0.12, 0.0, 0.24], [-0.12, 0.022, 0.86], { a0: A, a1: B, skip: 'y' });
+  k.box([-0.42, 0.0, 0.24], [0.42, 0.018, 0.8], { a0: [0.5, 0, 0], a1: [0.5, 0, 0], skip: 'y' });
   k.s({ layer: L.LENS, mode: 3, part: 8 });
   k.plane([[0.06, 2.655, 0.03], [-0.06, 2.655, 0.03], [-0.06, 2.63, 0.095], [0.06, 2.63, 0.095]].reverse() as V3[], [0, -0.93, 0.36], [[0, 1], [1, 1], [1, 0], [0, 0]], true, [A, B, B, A]);
   // plants: a trough on brackets, leaves in two rows
   k.s({ layer: L.WOOD, mode: 0, part: 9 });
   k.box([0.12, 0.16, 0.08], [-0.12, 0.38, 0.27], { a0: A, a1: B, skip: 'Y', aoBottom: 0.6 });
   k.s({ layer: L.SOIL }).plane([[0.13, 0.35, 0.26], [-0.13, 0.35, 0.26], [-0.13, 0.35, 0.09], [0.13, 0.35, 0.09]], [0, 1, 0], [[0, 0], [1, 0], [1, 0.2], [0, 0.2]], false, [A, B, B, A]);
-  k.s({ layer: L.LEAF, mode: 1 });
-  for (const [z, h, u] of [[0.21, 0.3, 0], [0.13, 0.42, 0.37]] as const) k.plane([[0.1, 0.32, z], [-0.1, 0.32, z], [-0.1, 0.32 + h, z + 0.03], [0.1, 0.32 + h, z + 0.03]], [0, 0.5, 0.86], [[u, 0], [u + 3, 0], [u + 3, 1], [u, 1]], true, [A, B, B, A]);
+  k.s({ layer: L.LEAF, mode: 1, ao: 0.8 });
+  for (const [z, h, u] of [[0.22, 0.24, 0], [0.17, 0.33, 0.6], [0.12, 0.42, 0.37]] as const) k.plane([[0.1, 0.32, z], [-0.1, 0.32, z], [-0.1, 0.32 + h, z + 0.03], [0.1, 0.32 + h, z + 0.03]], [0, 0.6, 0.8], [[u, 0], [u + 3, 0], [u + 3, 1], [u, 1]], false, [A, B, B, A]);
   return k.build();
 }
 

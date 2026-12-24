@@ -197,7 +197,9 @@ function pot(lod: number) {
   const n = lod ? 2 : 4;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI, c = Math.cos(a) * 0.44, s = Math.sin(a) * 0.44;
-    k.plane([[-c, 0.4, s], [c, 0.4, -s], [c, 1.36, -s], [-c, 1.36, s]], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], true);
+    k.plane([[-c, 0.4, s], [c, 0.4, -s], [c, 1.36, -s], [-c, 1.36, s]], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    // (the back with the same upward normal: a card facing away from the sun is not black)
+    k.plane([[c, 0.4, -s], [-c, 0.4, s], [-c, 1.36, s], [c, 1.36, -s]], [0, 1, 0], [[1, 0], [0, 0], [0, 1], [1, 1]]);
   }
   return k.build();
 }

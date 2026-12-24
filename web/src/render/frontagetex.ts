@@ -414,13 +414,18 @@ const PAINT: Painter[] = [
       g.quadraticCurveTo(128 + (r() - 0.5) * 60, 150, 128 + (r() - 0.5) * 190, 20 + r() * 90);
       g.stroke();
     }
+    // sprays of leaves about a dozen twig ends: an uneven outline with sky showing through
+    const tips = Array.from({ length: 15 }, () => {
+      const a = r() * 6.28, d = Math.sqrt(r()) * 78;
+      return [128 + Math.cos(a) * d, 100 + Math.sin(a) * d, 20 + r() * 26] as const;
+    });
     for (let i = 0; i < 1500; i++) {
-      const a = r() * 6.28, d = Math.sqrt(r()) * 112;
-      const x = 128 + Math.cos(a) * d, y = 112 + Math.sin(a) * d * 0.98;
+      const [tx, ty, tr] = pick(r, tips), a = r() * 6.28, d = Math.sqrt(r()) * tr;
+      const x = tx + Math.cos(a) * d, y = ty + Math.sin(a) * d;
       const v = r();
-      g.fillStyle = `rgb(${50 + v * 58 - (y / U) * 22},${70 + v * 62 - (y / U) * 26},${42 + v * 44 - (y / U) * 14})`;
+      g.fillStyle = `rgb(${62 + v * 60 - (y / U) * 22},${78 + v * 60 - (y / U) * 26},${52 + v * 46 - (y / U) * 14})`;
       g.beginPath();
-      g.ellipse(x, y, 5.6, 2, r() * 3.14, 0, 7);
+      g.ellipse(x, y, 5.2, 1.9, r() * 3.14, 0, 7);
       g.fill();
     }
     rough(0.72);

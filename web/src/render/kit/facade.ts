@@ -294,12 +294,12 @@ function put(p: Plan, t: number, x: number, y: number, z: number, yaw: number, p
 /** The makes of shop-front joinery: share (running total), layer, tint, how many have small panes
  * and plants on the sill. After the photographs of 어울마당로 and its side streets: dark steel first. */
 const FRONTS: { to: number; layer: number; c: [number, number, number]; panes: number; plants: number }[] = [
-  { to: 0.42, layer: L.PAINT, c: [0.16, 0.165, 0.175], panes: 0.25, plants: 0.2 },
-  { to: 0.64, layer: L.WOOD, c: [0.62, 0.46, 0.34], panes: 0.55, plants: 0.45 },
+  { to: 0.42, layer: L.SASH, c: [0.13, 0.135, 0.145], panes: 0.25, plants: 0.2 },
+  { to: 0.64, layer: L.SASH, c: [0.44, 0.27, 0.165], panes: 0.55, plants: 0.45 },
   { to: 0.8, layer: L.SASH, c: [1.0, 1.0, 1.0], panes: 0, plants: 0.05 },
-  { to: 0.9, layer: L.PAINT, c: [1.15, 1.14, 1.1], panes: 0.35, plants: 0.4 },
-  { to: 0.96, layer: L.PAINT, c: [0.2, 0.31, 0.26], panes: 0.5, plants: 0.4 },
-  { to: 2, layer: L.PAINT, c: [0.42, 0.15, 0.13], panes: 0.4, plants: 0.15 },
+  { to: 0.9, layer: L.SASH, c: [1.4, 1.38, 1.3], panes: 0.35, plants: 0.4 },
+  { to: 0.96, layer: L.SASH, c: [0.15, 0.25, 0.2], panes: 0.5, plants: 0.4 },
+  { to: 2, layer: L.SASH, c: [0.36, 0.1, 0.085], panes: 0.4, plants: 0.15 },
 ];
 
 const GRID = 32;
@@ -745,19 +745,20 @@ export class FacadeKit {
           if (u - 0.05 < w.u0 || u + 0.05 > w.u1) continue;
           const [x, z] = at(w, u);
           const t = 0.9 + 0.2 * h(1);
-          let mask = 1 | FRONT_BIT, glow = 0;
+          let mask = 1 | FRONT_BIT, own = 0, glow = 0;
           if (k <= k1) {
             const n = k - shop * lk.nB, door = n === (h(2) < 0.5 ? Math.floor(lk.nB / 2) : h(3) < 0.5 ? 0 : lk.nB - 1);
             mask |= 2 | 8 | (door ? 32 : 4);
             if (!door && h(4) < M.panes) mask |= 16;
-            if (door && h(5) < 0.55) mask |= 64;
+            if (door) own |= 512 | (h(5) < 0.55 ? 64 : 0);
             if (h(6) < 0.5) {
               mask |= 128;
               glow = h(7) < 0.62 ? 1 : 2;
             }
-            if (!door && h(8) < M.plants && pave(...at(w, u + lk.mw / 2).map((v, i) => v + (i ? w.nz : w.nx) * 0.3) as [number, number])) mask |= 256;
+            if (!door && h(8) < M.plants && pave(...at(w, u + lk.mw / 2).map((v, i) => v + (i ? w.nz : w.nx) * 0.3) as [number, number])) own |= 256;
           }
           put(p, T.FRONT, x, 0, z, yawOf(w), 0, 0, k <= k1 ? lk.mw : 0.1, 0, glow, mask, M.c[0] * t, M.c[1] * t, M.c[2] * t, M.layer - L.PAINT);
+          if (own) put(p, T.FRONT, x, 0, z, yawOf(w), 0, 0, lk.mw, 0, 0, own | FRONT_BIT, 0.74, 0.76, 0.7, 0);
         }
         yield;
       }
