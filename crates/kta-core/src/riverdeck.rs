@@ -266,7 +266,7 @@ pub fn lay(lines: &[Line], cross: &[Cross], land: &Terrain, was: &Before) -> Vec
         nb[b].push((a as u32, 5.0));
     }
     // Where it crosses a viaduct along the bank and comes out level with it, it stays so.
-    string(&mut y, &floor, &held, &nb);
+    string(&mut y, &floor, &held, &nb, 0.005);
     for &(l, s, t, _, o) in was.crossed {
         if !deck[l] || o >= lines.len() || laid[o] || !car(&lines[o]) {
             continue;
@@ -340,7 +340,7 @@ pub fn lay(lines: &[Line], cross: &[Cross], land: &Terrain, was: &Before) -> Vec
         nb[a].extend([(i as u32, w * u), (b as u32, -w * u * t)]);
         nb[b].extend([(i as u32, w * t), (a as u32, -w * u * t)]);
     }
-    string(&mut y, &floor, &held, &nb);
+    string(&mut y, &floor, &held, &nb, 0.001);
     let mut out = Vec::new();
     // the carriageways' levels by 32 m cell, for what runs beside them
     let mut near: FastMap<(i32, i32), Vec<([P2; 2], [f32; 2], f32)>> = FastMap::default();
@@ -522,7 +522,7 @@ pub fn lay(lines: &[Line], cross: &[Cross], land: &Terrain, was: &Before) -> Vec
 }
 
 /// The string, over-relaxed: every free height the mean of its neighbours', not below its floor.
-fn string(y: &mut [f32], floor: &[f32], held: &[bool], nb: &[Vec<(u32, f32)>]) {
+fn string(y: &mut [f32], floor: &[f32], held: &[bool], nb: &[Vec<(u32, f32)>], tol: f32) {
     for _ in 0..4000 {
         let mut most = 0.0f32;
         for i in 0..y.len() {
@@ -538,7 +538,7 @@ fn string(y: &mut [f32], floor: &[f32], held: &[bool], nb: &[Vec<(u32, f32)>]) {
             most = most.max((v - y[i]).abs());
             y[i] = v;
         }
-        if most < 0.0005 {
+        if most < tol {
             break;
         }
     }

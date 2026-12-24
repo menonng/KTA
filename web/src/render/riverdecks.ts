@@ -17,24 +17,24 @@ export function leanAt(cx: number, cz: number, x: number, z: number, h: number) 
 export interface RiverDecks {
   /** By road index: the points and heights of its profile. */
   ways: Map<number, { pts: [number, number][]; y: number[] }>;
+  /** The same for the other roads off the ground (approach viaducts, drawn by overpass.ts). */
+  others: RiverDecks['ways'];
   /** Game.river_piers(): x, z, direction x, z, deck half width, deck height. */
   piers: Float32Array;
 }
 
 /** `levels` Game.road_levels(), `ids` Game.river_decks(), `piers` Game.river_piers(). */
 export function riverDecks(levels: Float32Array, ids: ArrayLike<number>, piers: Float32Array): RiverDecks {
-  const want = new Set(Array.from(ids)), ways: RiverDecks['ways'] = new Map();
+  const want = new Set(Array.from(ids)), ways: RiverDecks['ways'] = new Map(), others: RiverDecks['ways'] = new Map();
   for (let i = 0; i < levels.length; ) {
     const n = levels[i + 2];
-    if (want.has(levels[i])) {
-      const pts: [number, number][] = [], y: number[] = [];
-      for (let k = 0; k < n; k++) {
-        pts.push([levels[i + 3 + k * 3], levels[i + 5 + k * 3]]);
-        y.push(levels[i + 4 + k * 3]);
-      }
-      ways.set(levels[i], { pts, y });
+    const pts: [number, number][] = [], y: number[] = [];
+    for (let k = 0; k < n; k++) {
+      pts.push([levels[i + 3 + k * 3], levels[i + 5 + k * 3]]);
+      y.push(levels[i + 4 + k * 3]);
     }
+    (want.has(levels[i]) ? ways : others).set(levels[i], { pts, y });
     i += 3 + n * 3;
   }
-  return { ways, piers };
+  return { ways, others, piers };
 }

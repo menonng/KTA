@@ -550,6 +550,9 @@ export class HanRiver {
   private roadGrid = new Map<number, number[]>();
   /** Carriageways only (half the road's width): rails and parapets give way to them. */
   private driveSegs: number[] = [];
+  /** Those off the ground: x, z, height at both ends, half width. */
+  private highSegs: number[] = [];
+  private highGrid = new Map<number, number[]>();
   private driveGrid = new Map<number, number[]>();
 
   private constructor(readonly field: RiverField, readonly doc: BankDoc, readonly tex: THREE.Texture, readonly region = '') {
@@ -729,6 +732,34 @@ export class HanRiver {
     return false;
   }
 
+  /** Carriageways up on a bridge or viaduct, for the edges of the decks beside them. */
+  private addHigh(pts: P[], y: number[], hw: number) {
+    for (let i = 0; i + 1 < pts.length; i++) {
+      if (Math.max(y[i], y[i + 1]) < 0.3) continue;
+      const [ax, az] = pts[i], [bx, bz] = pts[i + 1], keys = new Set<number>();
+      const m = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 8)), e = hw + 1;
+      for (let k = 0; k <= m; k++) for (const dx of [-e, e]) for (const dz of [-e, e]) keys.add(this.key(ax + ((bx - ax) * k) / m + dx, az + ((bz - az) * k) / m + dz));
+      const id = this.highSegs.length;
+      this.highSegs.push(ax, az, y[i], bx, bz, y[i + 1], hw);
+      for (const key of keys) {
+        const list = this.highGrid.get(key);
+        if (list) list.push(id);
+        else this.highGrid.set(key, [id]);
+      }
+    }
+  }
+
+  /** On a carriageway off the ground at about height `at`? */
+  private highAt(x: number, z: number, at: number) {
+    const R = this.highSegs;
+    for (const id of this.highGrid.get(this.key(x, z)) ?? []) {
+      const ax = R[id], az = R[id + 1], dx = R[id + 3] - ax, dz = R[id + 4] - az;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      if (Math.hypot(x - ax - dx * t, z - az - dz * t) < R[id + 6] + 0.3 && Math.abs(R[id + 2] + (R[id + 5] - R[id + 2]) * t - at) < 1.5) return true;
+    }
+    return false;
+  }
+
   /** On any road (by its width with pavements)? */
   private roadAt(x: number, z: number) {
     const R = this.roadSegs;
@@ -827,6 +858,8 @@ export class HanRiver {
       if (own) for (const r of this.upRuns(own.pts, own.y)) cand.push({ ...r, hw, rail: false, line: 0, pave: pav ? w / 2 : undefined });
       else for (const run of this.wetRuns(pts)) cand.push({ pts: run, hw, rail: false, line: 0 });
       this.addRoad(pts, hw);
+      const high = own ?? river.others.get(ri);
+      if (high && kind !== 6 && kind !== 7) this.addHigh(high.pts, high.y, w / 2);
       // (motor roads: primary .. service and links, 1-5 and 8)
       if (!((kind >= 1 && kind <= 5) || kind === 8)) continue;
       if (!own) this.addRoad(pts, w / 2, this.driveSegs, this.driveGrid, 1);
@@ -1350,7 +1383,7 @@ export class HanRiver {
             // another road's carriageway crossing the parapet line (a ramp joining, a road
             // under the approach span: the core's walls have no height, so it was a wall there)
             const [ex, ez] = t < 0 ? outside(i - 1, 1 + t, 0) : outside(i, t, 0);
-            if (!(up1 && up1[i] >= STOREY) && this.driveAt(ex, ez, 0.3)) {
+            if ((!(up1 && up1[i] >= STOREY) && this.driveAt(ex, ez, 0.3)) || (up1 && (this.highAt(ex, ez, up1[i]) || (deck.pave && this.highAt(...(outside(i, 0, -2.2) as P), up1[i]))))) {
               other = true;
               break;
             }

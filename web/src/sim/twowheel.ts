@@ -147,6 +147,8 @@ export class AlleyBikes {
       if (this.mine.length >= MAX) break;
       if (this.keys.has(s.key)) continue;
       this.stats.tried++;
+      // (not on a path or street a bridge carries: they stand on the ground)
+      if (!Number.isNaN(this.game.level_y(s.x, s.z, 8, 7.7))) continue;
       const q = this.game.resolve_circle(s.x, s.z, 0.55);
       if (Math.hypot(q[0] - s.x, q[1] - s.z) > 0.02) continue;
       if (parked.some((o) => Math.abs(o.x - s.x) < 2.5 && Math.abs(o.z - s.z) < 2.5)) continue;
