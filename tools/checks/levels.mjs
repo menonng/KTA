@@ -76,24 +76,29 @@ function tools() {
       play.stars = 0;
       return ends[0];
     },
+    /** The floor a waypoint is on (its space's, sloped along its flight). */
+    floorOf: (q) => {
+      const s = k.commuters.sp[q.s], lz = (q.x - s.cx) * Math.sin(s.yaw) + (q.z - s.cz) * Math.cos(s.yaw);
+      return s.y0 + (s.y1 - s.y0) * Math.min(1, Math.max(0, (lz + s.hz) / (2 * s.hz)));
+    },
     /** Round the corners of a hall from where he stands to `q` (a lattice over the core's floors and walls): points a metre or so apart. */
     round: (q) => {
-      const G = 0.3, [x0, y0, z0] = T.pv(), key = (i, j) => i * 100003 + j;
-      const seen = new Map([[key(0, 0), null]]);
+      const G = 0.3, [x0, y0, z0] = T.pv(), key = (i, j, y) => `${i},${j},${Math.round(y / 2)}`, h = T.floorOf(q);
+      const seen = new Map([[key(0, 0, y0), null]]);
       let line = [{ i: 0, j: 0, y: y0, from: null }], near = Infinity, end = null;
-      for (let n = 0; line.length && n < 60000; ) {
+      for (let n = 0; line.length && n < 90000; ) {
         const next = [];
         for (const c of line) {
           n++;
-          const d = Math.hypot(x0 + c.i * G - q.x, z0 + c.j * G - q.z);
+          const d = Math.hypot(x0 + c.i * G - q.x, z0 + c.j * G - q.z) + Math.max(0, Math.abs(c.y - h) - 0.6) * 5;
           if (d < near) (near = d), (end = c);
           if (d < 0.6) break;
           for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
             const i = c.i + a, j = c.j + b, x = x0 + i * G, z = z0 + j * G;
-            if (seen.has(key(i, j))) continue;
+            if (seen.has(key(i, j, c.y))) continue;
             const r = game.under_point(x, z, c.y, 0.29);
             if (!(Math.abs(r[2] - c.y) < 0.5) || Math.hypot(r[0] - x, r[1] - z) > 0.03) continue;
-            seen.set(key(i, j), 1);
+            seen.set(key(i, j, c.y), 1);
             next.push({ i, j, y: r[2], from: c });
           }
         }
@@ -115,7 +120,7 @@ function tools() {
           let still = 0, tries = 0;
           for (;;) {
             const v = T.pv(), d = Math.hypot(q.x - v[0], q.z - v[2]);
-            if (d < (q === goal ? 0.9 : 0.5)) break;
+            if (d < (q === goal ? 0.9 : 0.5) && (q !== goal || Math.abs(v[1] - T.floorOf(goal)) < 1 || d < 0.2)) break;
             // (held up by a bin or a cabinet: a few steps to one side, then further to the other)
             if (still > 5) {
               still = 0;
@@ -170,6 +175,8 @@ const scenes = {
       if (m > 45 && (!best || m < best.m)) best = { r, m, sx, sz };
     }
     if (!best) return [['walk: down an exit', null, 'no route on this map']];
+    // (to the foot of the platform's stair: the platform's middle may be the tracks)
+    best.r.pop();
     k.teleport(best.sx, best.sz);
     await T.frames(3);
     const y = T.pv()[1], w = await T.walk(best.r, 100000);

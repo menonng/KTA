@@ -278,11 +278,21 @@ export class Commuters {
       for (let t = 0.05; t < 0.96 && !hit; t += 0.05) if (inside(w, px + (qx - px) * t, pz + (qz - pz) * t)) hit = true;
       if (!hit) continue;
       const [la] = local(w, px, pz), [lb] = local(w, qx, qz);
-      const side = la + lb >= 0 ? 1 : -1;
+      const near = la + lb >= 0 ? 1 : -1;
       const [, lza] = local(w, px, pz);
       const ends = lza > 0 ? [1, -1] : [-1, 1];
-      return ends.map((e) => {
+      const round = (side: number) => ends.map((e) => {
         const [x, z] = world(w, side * (w.hx + 0.7), e * (w.hz + 0.7));
+        return { x, z, s };
+      });
+      // (on the side with the hall's floor: a well can stand against its wall)
+      const S = this.sp[s], ok = (r: Pt[]) => r.every((q) => inside(S, q.x, q.z, -0.4));
+      const a = round(near), b = round(-near);
+      if (ok(a)) return a;
+      if (ok(b)) return b;
+      // (little room on either: along the wall)
+      return a.map((q) => {
+        const [lx, lz] = local(S, q.x, q.z), [x, z] = world(S, Math.max(-S.hx + 0.5, Math.min(S.hx - 0.5, lx)), Math.max(-S.hz + 0.5, Math.min(S.hz - 0.5, lz)));
         return { x, z, s };
       });
     }
