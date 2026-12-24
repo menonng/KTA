@@ -17,6 +17,10 @@ pub struct MeshBuf {
     pub nrm: Vec<i8>,
     /// Per vertex: u (cm along facade), v (cm up / roof coord), seed, kindflags.
     pub attr: Vec<u16>,
+    /// Per vertex: the building's ground floor and its storeys (crate::storey, mm).
+    pub storey: Vec<u16>,
+    /// What `push` writes there.
+    pub st: crate::storey::Storeys,
     pub idx: Vec<u16>,
     /// Bounding sphere: cx, cy, cz, r.
     pub bounds: [f32; 4],
@@ -37,6 +41,7 @@ impl MeshBuf {
         self.pos.extend_from_slice(&p);
         self.nrm.extend_from_slice(&n);
         self.attr.extend_from_slice(&a);
+        self.storey.extend_from_slice(&self.st);
         i
     }
     #[allow(dead_code)]
@@ -390,6 +395,7 @@ pub fn build_chunk(m: &MapData, zs: &[u8], st: &[u8], lows: &[u8], plan: &ChunkP
         // The seed carries the zone (top three bits) and the facade type to the facade shader.
         let low = lows.get(bi).copied().unwrap_or((b.seed & 0xff) as u8);
         let seed = crate::facade::pack_low(low, zs[bi], st[bi]);
+        mb.st = crate::storey::storeys(b, zs[bi], seed);
         let style = if far { roof::FLAT } else { roof_style(b) };
         let gab = if b.kind == crate::data::kind::APARTMENT && !b.shop { crate::complex::gable_walls(b) } else { Vec::new() };
         if style == roof::GABLE {

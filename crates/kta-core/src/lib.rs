@@ -19,16 +19,22 @@ pub mod passage;
 pub mod roadclear;
 pub mod roadlevel;
 pub mod lanes;
+pub mod level;
 pub mod raillevel;
 pub mod railway;
 pub mod roadside;
 pub mod setback;
 pub mod props;
 pub mod prof;
+pub mod shopsense;
 pub mod sim;
 pub mod station_depth;
+pub mod station_link_paths;
+pub mod station_linkplan;
+pub mod station_links;
 pub mod station_plan;
 pub mod station_route;
+pub mod storey;
 pub mod stream;
 pub mod streets;
 pub mod streetwall;
@@ -106,6 +112,8 @@ pub struct World {
     pub levels: Levelled,
     /// The player walks a road off the ground (a ramp, a deck, a cutting).
     pub on_level: bool,
+    /// What the player drives set his height this frame (`carry_player`): the step leaves it.
+    carried: bool,
     /// Low byte of every building's facade seed (crate::complex: an apartment block's carries its
     /// complex's era and paint).
     pub lows: Vec<u8>,
@@ -139,6 +147,9 @@ pub struct World {
     /// Counts the calls that changed buildings' looks after loading (`set_uses`, `set_complexes`,
     /// `set_campus`): a layer that read `facade_cell` before reads it again when this moves.
     pub looks_rev: u32,
+    /// What the sign layer may do on each building an overlay changes later (shopsense::site,
+    /// `settle_signs`). Empty until then.
+    pub sign_site: Vec<u8>,
     /// Colour guide-line decals by site (crate::guide::SITES), laid on the first request.
     guide: Vec<std::cell::OnceCell<Vec<f32>>>,
 }
@@ -274,6 +285,10 @@ impl WorldBoot {
                 self.zones = mesh::zones(&self.map);
                 self.styles = facade::styles(&self.map, &self.zones);
                 drop(s);
+                // (after the zones and styles, which go by the shops as they were counted)
+                let s = prof::span("0 made-up shops");
+                shopsense::tame(&mut self.map, &self.zones);
+                drop(s);
                 let _s = prof::span("0 lows+crowd");
                 // Apartment blocks: era and paint from their shape and the square they stand in,
                 // until the complexes come (`World::set_complexes`).
@@ -375,6 +390,7 @@ impl WorldBoot {
             barriers: self.barriers,
             levels: self.levels,
             on_level: false,
+            carried: false,
             map: self.map,
             lifted: self.lifted,
             passage_parts,
@@ -417,6 +433,7 @@ impl WorldBoot {
             uses_set: false,
             used: Vec::new(),
             looks_rev: 0,
+            sign_site: Vec::new(),
             guide: guide::SITES.iter().map(|_| std::cell::OnceCell::new()).collect(),
         }
     }
@@ -591,7 +608,8 @@ impl World {
 
     /// The facade kit's view of the buildings of streaming cell (cx, cz) (render/kit/facade.ts):
     /// per building [index, corners, height, seed (zone in the top three bits, as the facade
-    /// shader gets it), kind, roof style, levels], then per corner x, z and 1 where the wall from
+    /// shader gets it), kind, roof style, levels, ground floor and storeys over it in mm
+    /// (crate::storey)], then per corner x, z and 1 where the wall from
     /// it is a shop front, 2 an apartment block's gable end, 3 a street wall with no shop front on
     /// a main road and 4 one on a back street (crate::streetwall; not for apartment blocks and
     /// buildings a use site restyled), 0 otherwise. Gabled houses list their corners from the
@@ -601,9 +619,17 @@ impl World {
         self.facade_walls(cx, cz, None)
     }
 
+    /// Before the first frame: the lists `set_complexes`, `set_uses` and `set_campus` get later.
+    /// The signs of the buildings they change come off the map now, and `wall_roads` says what the
+    /// sign layer may add there (crate::shopsense), so no wall changes its signs in view.
+    pub fn settle_signs(&mut self, complexes: &[f32], uses: &[f32], campus: &[f32]) {
+        self.sign_site = shopsense::sites(&mut self.map, complexes, uses, campus);
+    }
+
     /// The street each wall `facade_cell` lists faces, in the same order, one byte a wall:
     /// crate::streetwall::MAIN, MINOR, or 0 (not a street wall). Unlike facade_cell's flags this
     /// covers the shop fronts too (the sign fill sets a main road's shops thicker, docs (75)).
+    /// Bits 3-4: the building's shopsense::site (`settle_signs`).
     pub fn wall_roads(&self, cx: i32, cz: i32) -> Vec<u8> {
         let mut r = Vec::new();
         self.facade_walls(cx, cz, Some(&mut r));
@@ -625,7 +651,8 @@ impl World {
             }
             let style = mesh::roof_style(b);
             let seed = facade::pack_low(self.lows[bi as usize], self.zones[bi as usize], self.styles[bi as usize]);
-            o.extend_from_slice(&[bi as f32, n as f32, b.height.max(3.0), seed as f32, b.kind as f32, style as f32, b.levels as f32]);
+            let st = storey::storeys(b, self.zones[bi as usize], seed);
+            o.extend_from_slice(&[bi as f32, n as f32, b.height.max(3.0), seed as f32, b.kind as f32, style as f32, b.levels as f32, st[0] as f32, st[1] as f32]);
             // an apartment block's gable ends: 2 (no windows, no balconies; the number goes there)
             let gab = if b.kind == data::kind::APARTMENT && !b.shop { complex::gable_walls(b) } else { Vec::new() };
             let k = if style == mesh::roof::GABLE && n == 4 {
@@ -642,7 +669,7 @@ impl World {
                 let gable = gab.get(j).copied().unwrap_or(false);
                 let road = if street && (faces.is_some() || (plain && !gable)) { roads().faces(p, b.pts[(j + 1) % n]) } else { 0 };
                 if let Some(f) = faces.as_deref_mut() {
-                    f.push(road);
+                    f.push(road | self.sign_site.get(bi as usize).copied().unwrap_or(0) << 3);
                     continue;
                 }
                 let flag = if gable {
@@ -746,6 +773,7 @@ impl World {
             }
             let seed = part.map_or(0, |b| facade::pack_low(self.lows[b], self.zones[b], self.styles[b]));
             over.push((self.chunk_buf.pos.len() / 3, pi));
+            self.chunk_buf.st = part.map_or([3300, 3300], |b| storey::storeys(&self.map.buildings[b], self.zones[b], seed));
             let soffit = self.passage_soffit(pi as usize);
             passage::mesh(&mut self.chunk_buf, &self.map.passages[pi as usize], soffit, seed, far);
         }
@@ -1108,7 +1136,12 @@ impl World {
             }
         }
         let c = &self.crowd.out;
+        let y = self.player.state[1];
         for i in 0..c.len() / 4 {
+            // (people on another level, under the roof or the deck he is on, are not in his way)
+            if (self.ped_y[i] - y).abs() > 1.6 {
+                continue;
+            }
             let d = [p[0] - c[i * 4], p[1] - c[i * 4 + 1]];
             let l2 = d[0] * d[0] + d[1] * d[1];
             let r = R + 0.24;
@@ -1118,13 +1151,19 @@ impl World {
             }
         }
         // (walls under the feet of a player up on a roof or over a jump do not push him)
-        self.grid.resolve_above(&mut p, R, if self.player.lift > 0.05 { self.player.lift } else { f32::NEG_INFINITY });
+        if self.on_level {
+            self.levels.grid(y).resolve(&mut p, R);
+        } else {
+            self.grid.resolve_above(&mut p, R, if self.player.lift > 0.05 { self.player.lift } else { f32::NEG_INFINITY });
+        }
         self.player.state[0] = p[0];
         self.player.state[2] = p[1];
     }
 
+    /// Put the player on the street at (x, z) (`spawn_at`: on the level at a height).
     pub fn spawn(&mut self, x: f32, z: f32) {
         self.underground = false;
+        self.on_level = false;
         self.player.state[1] = self.ground_height([x, z]);
         self.player.state[0] = x;
         self.player.state[2] = z;
@@ -1139,6 +1178,9 @@ impl World {
     pub fn camera_clear(&self, target: [f32; 3], cam: [f32; 3]) -> f32 {
         if self.underground {
             self.under.grid(self.player.state[1]).raycast(target, cam).min(self.under.raycast_gates(target, cam))
+        } else if self.on_level && self.player.state[1] < -1.0 {
+            // (down in a cutting or a tunnel: not the things on the street over it)
+            self.levels.grid(self.player.state[1]).raycast(target, cam)
         } else {
             self.grid.raycast(target, cam)
         }
@@ -1171,11 +1213,10 @@ impl World {
                 }
             }
             if self.under_enabled {
-                if let Some(f) = self.under.stair_entry(q) {
-                    if f > -0.5 {
-                        self.underground = true;
-                        return [q[0], q[1], f, 1.0];
-                    }
+                if let Some(f) = self.under.stair_entry(q, y) {
+                    self.underground = true;
+                    self.on_level = false;
+                    return [q[0], q[1], f, 1.0];
                 }
             }
             return [q[0], q[1], self.ground_height(q), 0.0];
@@ -1184,7 +1225,7 @@ impl World {
         self.under.grid(y).resolve(&mut q, r.min(0.95));
         match self.under.floor(q, y) {
             Some(f) => [q[0], q[1], f, 1.0],
-            None if y > -0.45 => {
+            None if y.abs() < 0.6 => {
                 self.underground = false;
                 self.grid.resolve(&mut q, r);
                 [q[0], q[1], self.ground_height(q), 0.0]
@@ -1257,6 +1298,11 @@ impl World {
             if self.underground {
                 let prev = [self.player.state[0], self.player.state[2]];
                 let y = self.player.state[1];
+                // (carried along by the escalator or walkway he stands on, not in the air over it)
+                if let Some(v) = self.under.carry(prev, y).filter(|_| self.player.lift < 0.05) {
+                    self.player.state[0] += v[0] * h;
+                    self.player.state[2] += v[1] * h;
+                }
                 self.player.step(self.under.grid(y), y, h, bits, fwd);
                 // closed fare-gate flaps (passed over in a jump or vault)
                 let mut p = [self.player.state[0], self.player.state[2]];
@@ -1266,7 +1312,7 @@ impl World {
                 self.player.state[2] = p[1];
                 match self.under.floor(p, y) {
                     Some(f) => self.player.state[1] = f,
-                    None if y > -0.45 => {
+                    None if y.abs() < 0.6 => {
                         // Out of the open end of a street stair: back on the street.
                         self.underground = false;
                         let mut q = p;
@@ -1304,34 +1350,40 @@ impl World {
                 if self.floor < 0.5 && self.level_y(p, self.player.state[1], 0.45).is_some_and(|s| s.abs() > 0.14) {
                     self.on_level = true;
                 }
-                if let Some(f) = self.under.stair_entry([self.player.state[0], self.player.state[2]]).filter(|_| self.under_enabled && self.floor < 0.5) {
-                    if f > -0.5 {
-                        self.underground = true;
-                    }
+            }
+            // On to a street stair (or over an open one, where there is no street): in the station.
+            if !self.underground && self.under_enabled && self.floor < 0.5 && self.player.state[1].abs() < 1.2 {
+                if let Some(f) = self.under.stair_entry([self.player.state[0], self.player.state[2]], self.player.state[1]) {
+                    self.underground = true;
+                    self.on_level = false;
+                    self.player.state[1] = f;
                 }
             }
             left -= h;
         }
-        if !self.underground && !self.driving && !self.on_level {
+        if !self.underground && !self.driving {
             self.push_out_of_movers();
         }
         // The camera stands a few metres behind the player, looking the way they go.
         let pp = [self.player.state[0], self.player.state[2]];
         self.crowd.set_view([pp[0] - fwd[0] * 4.0, pp[1] - fwd[1] * 4.0], fwd);
-        if self.underground {
-            self.crowd.forget_player(); // (nobody up in the street jumps aside for him)
+        // (nobody in the street makes way for him, or jumps aside, when he is over or under them)
+        self.crowd.player_off = !self.among_street();
+        if self.crowd.player_off {
+            self.crowd.forget_player();
         }
         self.crowd.step(dt.min(0.25), Some(pp));
         self.crowd.seat_people(&self.grid);
         // Feet follow kerbs and ramps; ease so a kerb step reads as a step, not a pop.
         let k = 1.0 - (-dt.min(0.25) * 18.0).exp();
-        if !self.underground {
+        if !self.underground && !self.carried {
             self.player.state[1] += self.floor - self.floor_was;
             let p = [self.player.state[0], self.player.state[2]];
             let lv = if self.on_level { self.level_y(p, self.player.state[1] - self.floor, 1.0) } else { None };
             let gy = lv.unwrap_or_else(|| self.ground_height(p)) + self.floor;
             self.player.state[1] += (gy - self.player.state[1]) * k;
         }
+        self.carried = false;
         self.floor_was = self.floor;
         self.ground.trim(pp, GROUND_KEEP);
         let mut ped_y = std::mem::take(&mut self.ped_y);

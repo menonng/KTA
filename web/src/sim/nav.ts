@@ -73,6 +73,8 @@ export interface NavDeps {
   lanes: () => readonly Lane[];
   stops: () => readonly NavStop[];
   entrances: readonly { x: number; z: number; no: number }[];
+  /** The walk from platform to platform between two lines of a station (m; 0: not known). */
+  transferWalk?: (name: string, a: number, b: number) => number;
 }
 
 const WALK_V = 1.3;
@@ -83,7 +85,9 @@ const BUS_WAIT = 300;
 /** Finding a car when on foot (auto mode weighs this against the other ways). */
 const CAR_GET = 60;
 const STOP_S = 120;
+/** Changing lines where the walk is not known, and the wait for the next train in it. */
 const CHANGE_S = 240;
+const CHANGE_WAIT = 90;
 const MOTORROAD = 8;
 const KIND_BUS = 10;
 
@@ -435,6 +439,12 @@ export class Nav {
     return out.sort((a, b) => a.d - b.d);
   }
 
+  /** Seconds to change between two lines at a station: the walk from platform to platform and the wait. */
+  private change(name: string, a: number, b: number) {
+    const m = this.d.transferWalk?.(name, a, b) ?? 0;
+    return m > 0 ? m / WALK_V + CHANGE_WAIT : CHANGE_S;
+  }
+
   /** Fewest-time ride between two stations over LINE_SEQ: legs of [line, from, to, stops, toward]. */
   private ride(from: string, to: string) {
     // nodes "line|name"; edges along each run, changes between lines at one name
@@ -459,7 +469,7 @@ export class Nav {
           add(id, `${ln}|${seq[i - 1]}`, STOP_S);
         }
       }
-    for (const ids of byName.values()) for (const a of ids) for (const b of ids) if (a !== b) add(a, b, CHANGE_S);
+    for (const ids of byName.values()) for (const a of ids) for (const b of ids) if (a !== b) add(a, b, this.change(a.slice(a.indexOf('|') + 1), parseInt(a), parseInt(b)));
     const starts = byName.get(from) ?? [], ends = new Set(byName.get(to) ?? []);
     if (!starts.length || !ends.size) return null;
     const dist = new Map<string, number>(), prev = new Map<string, string>();
@@ -746,10 +756,10 @@ export class Nav {
    * Follow the player: progress along the route, arrival, a new route when off it. `inside`:
    * underground or riding a train (no re-routing, the subway leg carries on).
    */
-  update(x: number, z: number, driving: boolean, hx: number, hz: number, inside: boolean) {
+  update(x: number, z: number, driving: boolean, hx: number, hz: number, inside: boolean, onLevel = true) {
     const t = this.dest;
     if (!t) return;
-    if (Math.hypot(t.x - x, t.z - z) < (driving ? 22 : 12)) {
+    if (onLevel && Math.hypot(t.x - x, t.z - z) < (driving ? 22 : 12)) {
       if (!this.arrived) {
         this.arrived = true;
         this.route = null;

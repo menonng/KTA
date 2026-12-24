@@ -99,6 +99,7 @@ impl Game {
             ptr(&c.idx), c.idx.len() as u32,
             c.buildings,
             ptr(&c.pad), c.pad.len() as u32,
+            ptr(&c.storey), c.storey.len() as u32,
         ]
     }
 
@@ -327,6 +328,51 @@ impl Game {
             .collect()
     }
 
+    /// Whose each space is (same order as under_spaces), 7 floats each: line, the other line of a
+    /// transfer (0: none), use (0 the line's own box, 1 street exit, 2 transfer), form of a
+    /// transfer piece (0 flat, 1 ramp, 2 stair, 3 flat with a moving walkway, 4 platforms that
+    /// cross), 1 inside the fare gates, link number + 1 (0: none), station name index + 1.
+    pub fn under_space_tags(&self) -> Vec<f32> {
+        let u = &self.w.under;
+        (0..u.spaces.len())
+            .map(|i| u.tags.get(i).copied().unwrap_or_default())
+            .flat_map(|t| [t.line as f32, t.to as f32, t.usage as f32, t.form as f32, t.paid as u8 as f32, t.link as f32, t.name as f32])
+            .collect()
+    }
+
+    /// Where the transfer signs hang, 8 floats each: x, floor y, z, yaw (the walker who reads it
+    /// goes along it), the line it points to, the line he comes from, place (0 way in, 1 along
+    /// the passage, 2 at a bend or flight), link number + 1.
+    pub fn under_transfer_signs(&self) -> Vec<f32> {
+        let u = &self.w.under;
+        u.signs
+            .iter()
+            .flat_map(|s| {
+                let from = u.links.get(s.link as usize - 1).map_or(0, |l| if l.a == s.to { l.b } else { l.a });
+                [s.p[0], s.y, s.p[1], s.yaw, s.to as f32, from as f32, s.place as f32, s.link as f32]
+            })
+            .collect()
+    }
+
+    /// The belts that carry a walker (escalators and walkways of the transfers), 8 floats each:
+    /// x, z, yaw, half width, half length, floor at -local z, floor at +local z, speed along
+    /// local z (over the plan, m/s).
+    pub fn under_belts(&self) -> Vec<f32> {
+        self.w.under.belts.iter().flat_map(|b| [b.c[0], b.c[1], b.yaw, b.hx, b.hz, b.y0, b.y1, b.v]).collect()
+    }
+
+    /// The links between lines, 8 floats each: station name index, line, line, 1 inside the
+    /// gates, length of the passage, walk from platform to platform (0: not measured), the real
+    /// walk (0: not known), number of points of its way (under_link_paths).
+    pub fn under_links(&self) -> Vec<f32> {
+        self.w.under.links.iter().flat_map(|l| [l.name as f32, l.a as f32, l.b as f32, l.paid as u8 as f32, l.len, l.walk, l.real_walk, l.path.len() as f32]).collect()
+    }
+
+    /// The ways of the links one after the other: x, floor y, z per point.
+    pub fn under_link_paths(&self) -> Vec<f32> {
+        self.w.under.links.iter().flat_map(|l| l.path.iter().flat_map(|p| [p[0], p[2], p[1]])).collect()
+    }
+
     /// Station wall pieces: x0, z0, x1, z1, floor y0, floor y1, clear height, level.
     pub fn under_walls(&self) -> Vec<f32> {
         self.w.under.walls.clone()
@@ -499,6 +545,7 @@ impl Game {
         match self.w.under.floor([x, z], y) {
             Some(f) => {
                 self.w.underground = true;
+                self.w.on_level = false;
                 self.w.player.state[0] = x;
                 self.w.player.state[1] = f;
                 self.w.player.state[2] = z;
@@ -528,8 +575,15 @@ impl Game {
         self.w.looks_rev
     }
 
-    /// The street each wall of `facade_cell` faces (3 main road, 4 back street, 0 none; see
-    /// World::wall_roads).
+    /// The lists set_complexes, set_uses and set_campus get later, before the signs are read
+    /// (World::settle_signs).
+    pub fn settle_signs(&mut self, complexes: &[f32], uses: &[f32], campus: &[f32]) {
+        self.w.settle_signs(complexes, uses, campus);
+    }
+
+    /// The street each wall of `facade_cell` faces (3 main road, 4 back street, 0 none), and in
+    /// bits 3-4 what may hang on its building (0 free, 1 nothing, 2 the map's ground-floor signs;
+    /// see World::wall_roads).
     pub fn wall_roads(&self, cx: i32, cz: i32) -> Vec<u8> {
         self.w.wall_roads(cx, cz)
     }
@@ -746,6 +800,33 @@ impl Game {
 
     pub fn spawn(&mut self, x: f32, z: f32) {
         self.w.spawn(x, z);
+    }
+
+    /// Put the player on the floor under height `y` at (x, z), on its level (kta_core::level): 0 the
+    /// street, 1 a station, 2 a road off the ground. Returns the level.
+    pub fn spawn_at(&mut self, x: f32, z: f32, y: f32) -> u8 {
+        self.w.spawn_at(x, z, y)
+    }
+
+    /// The level the player is on (see spawn_at).
+    pub fn player_level(&self) -> u8 {
+        self.w.player_level()
+    }
+
+    /// The player carried by what he drives, at its height (instead of place_player).
+    pub fn carry_player(&mut self, x: f32, z: f32, y: f32, yaw: f32, speed: f32) {
+        self.w.carry_player(x, z, y, yaw, speed);
+    }
+
+    /// A body of radius r with its feet at y: [x, z, floor, level], out of its own level's walls.
+    pub fn stand(&self, x: f32, z: f32, y: f32, r: f32) -> Vec<f32> {
+        let (p, f, k) = self.w.stand([x, z], y, r);
+        vec![p[0], p[1], f, k as f32]
+    }
+
+    /// The floor something at height y over (x, z) stands on or lands on.
+    pub fn floor_under(&self, x: f32, z: f32, y: f32) -> f32 {
+        self.w.floor_under([x, z], y).0
     }
 
     /// Driving: the core stops moving the player itself (see place_player).

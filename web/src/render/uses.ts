@@ -31,12 +31,14 @@
 // a generic word. Every object has its own procedural texture, drawn the first time a site is
 // built. Sites are thrown away again once the player is far: nothing here covers the whole map.
 import * as THREE from 'three';
+import { atOnce, slice } from './slices';
 import type { Game } from '../wasm/kta_wasm.js';
 import { lazyCanvasTexture } from './bmtex';
 import { padGeometry, padOf } from './terrain';
 import { markSurface } from './viewcull';
 import { dongAt, loadDongs } from '../sim/dongs';
 import { districtAt } from '../world/areas';
+import { BLD_HEAD, storeysAt } from './storey';
 
 /** Site codes (crates/kta-core/examples/uses_geo.rs `code`). */
 export const CODE = { CHURCH_ROOF: 1, CHURCH: 2, CATHOLIC: 3, HOSPITAL: 4, CLINIC: 5, GU: 6, DONG: 7, POST: 8, LIBRARY: 9, HOTEL: 10, MOTEL: 11 } as const;
@@ -771,6 +773,9 @@ interface Bld {
   h: number;
   roof: number;
   levels: number;
+  /** Its storeys (render/storey.ts), m. */
+  ground: number;
+  storey: number;
 }
 
 /** The name on a public office's board and on the maps. */
@@ -826,12 +831,21 @@ export class Uses {
     return u;
   }
 
+  /** The site or arcade being built, a slice a frame. */
+  private job: Generator<void, void> | null = null;
+
   update(dt: number, px: number, pz: number, night: number) {
     if (Math.abs(night - this.night) > 0.02 && shared) {
       this.night = night;
       for (const l of shared.lit) l.m.emissiveIntensity = l.day + (l.night - l.day) * night;
     }
     this.t += dt;
+    if (this.job) {
+      const t0 = performance.now();
+      if (slice(this.job)) this.job = null;
+      this.lastMs = performance.now() - t0;
+      return;
+    }
     if (this.t < this.wait) return;
     this.wait = this.t + 0.35;
     for (const s of this.sites) if (s.group && Math.hypot(s.x - px, s.z - pz) > DROP) this.drop(s);
@@ -849,11 +863,8 @@ export class Uses {
       const d = arcDist(a, px, pz);
       if (d < ba) (ba = d), (bestA = a);
     }
-    const t0 = performance.now();
-    if (bestA && (!best || ba < bd)) this.buildArc(bestA);
-    else if (best) this.build(best);
-    else return;
-    this.lastMs = performance.now() - t0;
+    if (bestA && (!best || ba < bd)) this.job = this.arcSteps(bestA);
+    else if (best) this.job = this.siteSteps(best);
   }
 
   private show(g: THREE.Group) {
@@ -890,7 +901,7 @@ export class Uses {
   }
 
   /** The building holding (x, z), from the core's facade lists (cached per 512 m cell). */
-  private building(x: number, z: number): Bld | null {
+  private *building(x: number, z: number): Generator<void, Bld | null> {
     const cs = this.d.game.ground_cell_size();
     const cx = Math.floor(x / cs), cz = Math.floor(z / cs);
     if (this.cells.size > 24) this.cells.clear();
@@ -902,27 +913,34 @@ export class Uses {
           list = [];
           const d = this.d.game.facade_cell(i, k);
           for (let o = 0; o < d.length; ) {
-            const id = d[o], n = d[o + 1], h = d[o + 2], roof = d[o + 5], levels = d[o + 6];
-            o += 7;
+            const id = d[o], n = d[o + 1], h = d[o + 2], roof = d[o + 5], levels = d[o + 6], { ground, storey } = storeysAt(d, o);
+            o += BLD_HEAD;
             const pts: number[] = [];
             for (let j = 0; j < n; j++, o += 3) pts.push(d[o], d[o + 1]);
-            list.push({ id, pts, h, roof, levels });
+            list.push({ id, pts, h, roof, levels, ground, storey });
           }
           this.cells.set(key, list);
+          yield;
         }
         for (const b of list) if (inPoly(b.pts, x, z)) return b;
       }
     return null;
   }
 
-  /** Dress one site. */
+  /** Dress one site now. */
   build(s: Site) {
-    const b = this.building(s.x, s.z);
+    atOnce(this.siteSteps(s));
+  }
+
+  /** Dress one site, yielding between its parts (it goes into the scene in the last one). */
+  private *siteSteps(s: Site): Generator<void, void> {
+    const b = yield* this.building(s.x, s.z);
     if (!b) {
       s.skip = true;
       return;
     }
     const M = mats();
+    yield;
     const L = Math.hypot(s.bx - s.ax, s.bz - s.az);
     const ux = (s.bx - s.ax) / (L || 1), uz = (s.bz - s.az) / (L || 1);
     let nx = uz, nz = -ux;
@@ -1164,7 +1182,7 @@ export class Uses {
         const floors = Math.min(Math.max(2, b.levels || Math.round(H / 3.3)), 7);
         const w = Math.min(L * 0.62, 7);
         for (let k = 1; k < floors; k++) {
-          const y = k * 3.3 + 0.7;
+          const y = b.ground + (k - 1) * b.storey + 0.7;
           if (y + 0.9 > H) break;
           box(P.obj, f, 0, 0.08, y - 0.05, w + 0.1, 1.0, 0.16, tileUV(A.SIGNBACK));
           board(P.clinic, f, 0, 0.165, y, w, 0.9, clinicUV((s.v + k * 5) % CLINICS.length));
@@ -1270,26 +1288,29 @@ export class Uses {
       }
     }
 
+    yield;
     // ------------------------------------------------ meshes
     const g = new THREE.Group();
     g.name = `surface:uses ${KIND_NAME[s.code] ?? ''}`;
-    const add = (geo: Geo, mat: THREE.Material, cast: boolean, padded: boolean) => {
-      if (!geo.empty) g.add(geo.mesh(mat, cast, padded ? pad : null));
+    const add = function* (geo: Geo, mat: THREE.Material, cast: boolean, padded: boolean) {
+      if (geo.empty) return;
+      g.add(geo.mesh(mat, cast, padded ? pad : null));
+      yield;
     };
-    add(P.obj, M.atlas, true, true);
-    add(P.brick, M.brick, true, true);
-    add(P.seams, M.seams, true, true);
-    add(P.steel, M.steel, true, true);
-    add(P.lattice, M.lattice, false, true);
-    add(P.curtain, M.curtain, false, true);
-    add(P.signs, M.signs, false, true);
-    add(P.vert, M.vert, false, true);
-    add(P.clinic, M.clinic, false, true);
-    add(P.neon, M.neon, false, true);
-    add(G.obj, M.atlas, true, false);
-    add(G.steel, M.steel, true, false);
-    add(G.flags, M.flags, true, false);
-    add(G.signs, M.signs, false, false);
+    yield* add(P.obj, M.atlas, true, true);
+    yield* add(P.brick, M.brick, true, true);
+    yield* add(P.seams, M.seams, true, true);
+    yield* add(P.steel, M.steel, true, true);
+    yield* add(P.lattice, M.lattice, false, true);
+    yield* add(P.curtain, M.curtain, false, true);
+    yield* add(P.signs, M.signs, false, true);
+    yield* add(P.vert, M.vert, false, true);
+    yield* add(P.clinic, M.clinic, false, true);
+    yield* add(P.neon, M.neon, false, true);
+    yield* add(G.obj, M.atlas, true, false);
+    yield* add(G.steel, M.steel, true, false);
+    yield* add(G.flags, M.flags, true, false);
+    yield* add(G.signs, M.signs, false, false);
     for (const m of extra) g.add(m);
     s.own = own;
     if (!g.children.length) {
@@ -1306,9 +1327,15 @@ export class Uses {
     s.solid = true;
   }
 
-  /** Lay the arcade roof over one market alley, its end boards and the stalls along it. */
+  /** Lay one arcade now. */
   buildArc(a: Arcade) {
+    atOnce(this.arcSteps(a));
+  }
+
+  /** Lay the arcade roof over one market alley, its end boards and the stalls along it, yielding between the parts. */
+  private *arcSteps(a: Arcade): Generator<void, void> {
     const M = mats();
+    yield;
     const pts = a.pts, n = pts.length / 2;
     const half = a.strip ? a.hw - 0.15 : a.hw + 0.5;
     const W = half + 0.6, hp = 5.2, rise = Math.min(2.4, W * 0.32);
@@ -1348,6 +1375,7 @@ export class Uses {
         box(steel, f, 0, 0, 0, 0.2, hp + 0.05, 0.2, 1);
         solid.push(x, z, f.yaw, 0.12, 0.12, hp);
       }
+      yield;
     }
     // the roof between the ribs and the side beams
     for (let i = 0; i + 1 < n; i++) {
@@ -1365,6 +1393,7 @@ export class Uses {
         box(steel, ff, l / 2, 0, hp - 0.3, l, 0.3, 0.18, 1, true, true);
       }
     }
+    yield;
     // name boards over both ends
     for (const i of [0, n - 1]) {
       const [x, , z] = at(i, 0, 0);
@@ -1397,14 +1426,18 @@ export class Uses {
             if ((acc + side) % 3 === 0) box(stall, f, 0.2, -0.1, 0.96, 0.9, 0.22, 0.5, tileUV(A.CRATES));
             solid.push(x, z, f.yaw, 0.85, 0.43, 1.0);
           }
+          yield;
         }
       }
     }
     const g = new THREE.Group();
     g.name = 'surface:uses 시장 아케이드';
+    yield;
     if (!steel.empty) g.add(steel.mesh(M.steel, true));
+    yield;
     if (!poly.empty) g.add(poly.mesh(M.poly, false));
     if (!signs.empty) g.add(signs.mesh(M.signs, false));
+    yield;
     if (!stall.empty) g.add(stall.mesh(M.atlas, true));
     a.group = g;
     this.show(g);
@@ -1415,6 +1448,8 @@ export class Uses {
 
   /** Build everything within r of (x, z) now (debug, screenshots). */
   buildNear(x: number, z: number, r = BUILD) {
+    if (this.job) atOnce(this.job);
+    this.job = null;
     let k = 0;
     for (const s of this.sites) if (!s.group && !s.skip && Math.hypot(s.x - x, s.z - z) < r) this.build(s), k++;
     for (const a of this.arcades) if (!a.group && arcDist(a, x, z) < r) this.buildArc(a), k++;
@@ -1466,7 +1501,7 @@ export class Uses {
     // Look at the 4k nearest, keep the k that can be seen from furthest away (wider streets).
     const list = this.sites.filter((s) => s.code === code && !s.skip).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)).slice(0, k * 4);
     const out = list.map((s) => {
-      const b = this.building(s.x, s.z);
+      const b = atOnce(this.building(s.x, s.z));
       const L = Math.hypot(s.bx - s.ax, s.bz - s.az) || 1;
       let nx = (s.bz - s.az) / L, nz = -(s.bx - s.ax) / L;
       const mx = (s.ax + s.bx) / 2, mz = (s.az + s.bz) / 2;
