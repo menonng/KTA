@@ -45,6 +45,12 @@ impl GameBoot {
         }
     }
 
+    /// The buildings' real uses (`flat` of data/<region>.realuse.json: x, z, class), before the
+    /// first stage (kta_core::realuse). Returns how many buildings got one.
+    pub fn set_real_uses(&mut self, flat: &[f32]) -> u32 {
+        self.b.set_real_uses(flat) as u32
+    }
+
     /// The streams' channels (`flat` of data/<region>.streams.json), after `set_land` and before
     /// the first stage (kta_core::channel). Returns footways cut, trees and buildings taken out.
     pub fn set_streams(&mut self, flat: &[f32]) -> Vec<u32> {

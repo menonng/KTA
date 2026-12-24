@@ -178,6 +178,7 @@ export const gameboot_done: (a: number) => number;
 export const gameboot_finish: (a: number) => number;
 export const gameboot_new: (a: number, b: number, c: number, d: number) => [number, number, number];
 export const gameboot_set_land: (a: number, b: number, c: number, d: number, e: number) => void;
+export const gameboot_set_real_uses: (a: number, b: number, c: number) => number;
 export const gameboot_set_streams: (a: number, b: number, c: number) => [number, number];
 export const gameboot_stages: (a: number) => number;
 export const gameboot_step: (a: number) => number;

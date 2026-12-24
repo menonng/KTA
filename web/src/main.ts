@@ -251,6 +251,8 @@ async function boot() {
 
   // What changes buildings after loading (complexes, uses, campuses) and the surveyed facades: the
   // signs are settled for them before the first frame (the files are the ones those layers read).
+  // what the buildings really are, before anything reads their shops (kta_core::realuse)
+  const realP = params.has('nouses') ? Promise.resolve(null) : fetch(`data/${here.id}.realuse.json`).then((r) => (r.ok ? (r.json() as Promise<{ flat: number[] }>) : null)).catch(() => null);
   const overlayP = Promise.all(['complexes', 'uses', 'campus', 'facades'].map((f) => fetch(`data/${here.id}.${f}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
   const terrainP = loadTerrain(`data/${here.id}.terrain.bin`); // the lie of the land (render/terrain.ts)
   // the streams' channels (kta_core::channel, render/streams.ts; ?nostreams: as before them)
@@ -274,6 +276,8 @@ async function boot() {
     if (land) gb.set_land(...terrainForCore(land));
     const s = await streamsP;
     if (s) gb.set_streams(new Float32Array(s.flat));
+    const u = await realP;
+    if (u) gb.set_real_uses(new Float32Array(u.flat));
   }
   for (;;) {
     if (loadEl) loadEl.textContent = `${regionName} 짓는 중… ${gb.done()}/${gb.stages()}`;

@@ -714,6 +714,11 @@ export class GameBoot {
      */
     set_land(head: Float32Array | number[], t: Float32Array | number[]): void;
     /**
+     * The buildings' real uses (`flat` of data/<region>.realuse.json: x, z, class), before the
+     * first stage (kta_core::realuse). Returns how many buildings got one.
+     */
+    set_real_uses(flat: Float32Array | number[]): number;
+    /**
      * The streams' channels (`flat` of data/<region>.streams.json), after `set_land` and before
      * the first stage (kta_core::channel). Returns footways cut, trees and buildings taken out.
      */
@@ -929,6 +934,7 @@ export interface InitOutput {
     readonly gameboot_finish: (a: number) => number;
     readonly gameboot_new: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly gameboot_set_land: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly gameboot_set_real_uses: (a: number, b: number, c: number) => number;
     readonly gameboot_set_streams: (a: number, b: number, c: number) => [number, number];
     readonly gameboot_stages: (a: number) => number;
     readonly gameboot_step: (a: number) => number;

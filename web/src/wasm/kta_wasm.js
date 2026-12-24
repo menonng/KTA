@@ -1884,6 +1884,18 @@ export class GameBoot {
         wasm.gameboot_set_land(this.__wbg_ptr, ptr0, len0, ptr1, len1);
     }
     /**
+     * The buildings' real uses (`flat` of data/<region>.realuse.json: x, z, class), before the
+     * first stage (kta_core::realuse). Returns how many buildings got one.
+     * @param {Float32Array | number[]} flat
+     * @returns {number}
+     */
+    set_real_uses(flat) {
+        const ptr0 = passArrayF32ToWasm0(flat, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.gameboot_set_real_uses(this.__wbg_ptr, ptr0, len0);
+        return ret >>> 0;
+    }
+    /**
      * The streams' channels (`flat` of data/<region>.streams.json), after `set_land` and before
      * the first stage (kta_core::channel). Returns footways cut, trees and buildings taken out.
      * @param {Float32Array | number[]} flat

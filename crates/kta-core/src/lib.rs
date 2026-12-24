@@ -17,6 +17,7 @@ pub mod marks;
 pub mod mesh;
 pub mod overroad;
 pub mod passage;
+pub mod realuse;
 pub mod roadclear;
 pub mod roadlevel;
 pub mod lanes;
@@ -278,6 +279,12 @@ impl WorldBoot {
         self.map.land = Some(std::sync::Arc::new(t));
     }
 
+    /// The buildings' real uses (crate::realuse, rows of x, z, class), before the stages run.
+    /// Returns how many buildings got one.
+    pub fn set_real_uses(&mut self, flat: &[f32]) -> usize {
+        realuse::apply(&mut self.map, flat)
+    }
+
     /// The streams' channels (crate::channel), before the stages run and after `set_land`: what
     /// stands in them at street level leaves the map first. Returns footways cut, trees and
     /// buildings taken out.
@@ -492,13 +499,16 @@ impl World {
 
     /// The World for the check programs in examples/, as the game builds it: on the land's heights
     /// and with the streams' channels (<region>.streams.json beside the tiles directory;
-    /// `STREAMS=off` leaves them out, `LAND` as `Terrain::for_check`).
+    /// `STREAMS=off` leaves them out, `REAL=off` the buildings' real uses, `LAND` as `Terrain::for_check`).
     pub fn for_check(bytes: &[u8], seed: u32, crowd: usize, tiles_dir: &str, region: &str) -> Result<World, data::ParseError> {
         let mut b = WorldBoot::new(bytes, seed, crowd)?;
         if let Some(t) = terrain::Terrain::for_check(tiles_dir, region) {
             b.set_land(t);
         }
         let f = std::path::Path::new(tiles_dir.trim_end_matches('/')).parent().unwrap_or(std::path::Path::new("")).join(format!("{region}.streams.json"));
+        if std::env::var("REAL").as_deref() != Ok("off") {
+            b.set_real_uses(&realuse::for_check(tiles_dir, region));
+        }
         if std::env::var("STREAMS").as_deref() != Ok("off") {
             if let Ok(s) = std::fs::read_to_string(&f) {
                 eprintln!("streams: {:?} taken out", b.set_streams(&channel::Channels::flat_from_json(&s)));
