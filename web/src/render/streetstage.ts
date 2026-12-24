@@ -189,7 +189,7 @@ function paint() {
     const [x, y, w] = R.prices;
     fill('prices', '#f3efe2', 0.06);
     g.fillStyle = '#33291f';
-    g.font = 'bold 17px "Noto Sans KR", sans-serif';
+    g.font = 'bold 15.5px "Noto Sans KR", sans-serif';
     g.textAlign = 'left';
     g.textBaseline = 'alphabetic';
     ['씨앗호떡 2,500', '꿀호떡 2,000', '어묵 1,500', '계좌이체 됩니다'].forEach((s, k) => g.fillText(s, x + 8, y + 28 + k * 28, w - 14));
@@ -252,8 +252,8 @@ function buskGear(): Part[] {
   for (let k = 0; k < 3; k++) p.push([rod(0.009, [X, 0.42, Z], [X + Math.sin(k * 2.1) * 0.27, 0.01, Z + Math.cos(k * 2.1) * 0.27]), 'metal']);
   const face = (g: THREE.BufferGeometry) => g.rotateX(-0.45).rotateY(Math.PI + 0.75).translate(X, 1.08, Z);
   p.push([face(box(0.27, 0.2, 0.014, 0, 0, 0)), 'vinyl'], [face(new THREE.PlaneGeometry(0.255, 0.185).translate(0, 0, 0.0085)), 'screen']);
-  // The open case before them: a tray and its lid laid back, waist and headstock narrower.
-  const c = (g: THREE.BufferGeometry) => g.rotateY(1.35).translate(-0.25, 0, 1.25);
+  // The open case before them: a tray, its lid up on the singer's side, waist and headstock narrower.
+  const c = (g: THREE.BufferGeometry) => g.rotateY(1.35 - Math.PI).translate(-0.25, 0, 1.25);
   for (const [w, l, z] of [[0.42, 0.46, -0.32], [0.32, 0.34, 0.06], [0.17, 0.42, 0.42]]) {
     p.push([c(box(w, 0.1, l, 0, 0.05, z)), 'vinyl'], [c(new THREE.PlaneGeometry(w - 0.04, l - 0.03).rotateX(-Math.PI / 2).translate(0, 0.102, z)), 'notes']);
     p.push([c(box(w, 0.05, l, 0, 0, 0).rotateZ(1.95).translate(-0.29 - w * 0.13, 0.06 + w * 0.46, z)), 'vinyl']);
