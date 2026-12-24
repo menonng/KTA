@@ -101,13 +101,13 @@ function newel(M: PassageMats, side: BuilderLike, at: At, yaw: number, u: number
   side.extra.push(d.rotateZ(Math.PI / 2).rotateY(turn).translate(x, y, z));
 }
 
-/** A pair of moving walkways, belts either side of the middle: `a` long, the pair 3 m wide; sides of glass, or of steel (`solid`). */
-export function walkway(M: PassageMats, at: At, y: number, yaw: number, a: number, solid: boolean, b = 3) {
-  // (side by side, or one at each wall of a passage `b` wide)
-  const L = a / 2, out = Math.max(0, b / 2 - 1.5);
-  for (const e of [-1, 1]) {
-    // (the belt left of the middle, on local x < 0, runs towards +z)
-    const mid = e * (0.75 + out), u0 = mid - 0.52, u1 = u0 + 1.04, V = (v: number) => (-e * v) / PALLET, Y = y + 0.03;
+/** Moving walkways `a` long, sides of glass, or of steel (`solid`): a pair side by side, or one at each wall of a passage `b` wide; or `lanes`: each belt's middle across and its way (+1: towards +z). */
+export function walkway(M: PassageMats, at: At, y: number, yaw: number, a: number, solid: boolean, b = 3, lanes?: [number, number][]) {
+  // (of a pair the belt on local x < 0 runs towards +z)
+  const L = a / 2, off = Math.max(1.5, b / 2) - 0.75, belts = lanes ?? [[-off, 1], [off, -1]];
+  const rails = belts.flatMap(([m]) => [m - 0.75, m + 0.75]).filter((u, i, r) => r.findIndex((q) => Math.abs(q - u) < 0.02) === i);
+  for (const [mid, way] of belts) {
+    const u0 = mid - 0.52, u1 = u0 + 1.04, V = (v: number) => (way * v) / PALLET, Y = y + 0.03;
     const p = (u: number, v: number) => { const [x, z] = at(u, v); return [x, Y, z]; };
     const n = Math.ceil(a / 8);
     for (let i = 0; i < n; i++) {
@@ -122,7 +122,7 @@ export function walkway(M: PassageMats, at: At, y: number, yaw: number, a: numbe
       M.tread.box(cx, y + 0.036, cz, yaw, 1.04, 0.012, 0.12, 6);
     }
   }
-  for (const u of out > 0.01 ? [-b / 2, 1.5 - b / 2, b / 2 - 1.5, b / 2] : [-1.5, 0, 1.5]) {
+  for (const u of rails) {
     const [x, z] = at(u, 0), R = 0.33, yc = y + 0.62;
     // skirting and deck, panel, handrail; round ends
     M.steel.box(x, y + 0.13, z, yaw, 0.36, 0.26, a + 0.5, 0.7);

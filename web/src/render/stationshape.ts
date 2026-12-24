@@ -10,7 +10,7 @@
 //
 // A generator: `late()` is asked between small pieces, as in the box halls (station.ts).
 import * as THREE from 'three';
-import type { Builder } from './station';
+import { Builder } from './station';
 import { TEX, objTex } from './objtex';
 import { CEILS, WALLS, lookOf, passLook, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look, type PassLook } from '../sim/stationlooks';
 import { LINES, stationDef } from '../sim/stations';
@@ -40,6 +40,8 @@ export interface Shape {
   platforms: { line: number; side: boolean; cx: number; cz: number; yaw: number; half: number; edge: number; y: number; floors: number[] }[];
   exits: { no: number; sub: number; top: P2; yaw: number; foot: P3 }[];
   covers: { stair: number; tris: Float32Array }[];
+  /** Moving walkways, a single belt each. */
+  belts: { a: P3; b: P3; w: number }[];
 }
 /** What the drawing reads from the station's own file besides (public/data/stations/<key>.json), by the same floor numbers. */
 export interface PlanFile {
@@ -47,6 +49,8 @@ export interface PlanFile {
   /** Its fare gates' pieces (Game.under_gate_pieces, those of this station). */
   pieces?: ArrayLike<number>;
   floors: { id: string; line: number; role: string; axis?: P2; spine?: P2[]; /** A floor that falls: [x, z, y] at two places, level across and beyond. */ grade?: [P3, P3]; wall?: string; floor?: string; ceil?: string; lines?: [number, number] }[];
+  /** Moving walkways: +1 from a to b. */
+  moving?: { way: number }[];
 }
 
 const pairs = (a: ArrayLike<number>, from: number, to: number) => {
@@ -55,12 +59,21 @@ const pairs = (a: ArrayLike<number>, from: number, to: number) => {
   return out;
 };
 
+/** The floors' numbers from `i` on (the corners of the platform's axis follow them). */
+const ids = (d: Float32Array, i: number, n: number) => {
+  const out: number[] = [];
+  for (; i < d.length && Number.isInteger(d[i]) && d[i] >= 0 && d[i] < n; i++) out.push(d[i]);
+  return out;
+};
+
 /** The core's chunks [type, n, ...n floats] as objects. Unknown types are passed over. */
 export function readShape(C: Float32Array): Shape {
-  const S: Shape = { floors: new Map(), ceils: [], walls: [], flights: [], landings: [], gates: [], lifts: [], rooms: [], columns: [], platforms: [], exits: [], covers: [] };
+  const S: Shape = { floors: new Map(), ceils: [], walls: [], flights: [], landings: [], gates: [], lifts: [], rooms: [], columns: [], platforms: [], exits: [], covers: [], belts: [] };
+  let floors = 0;
   for (let i = 0; i + 1 < C.length; i += 2 + C[i + 1]) {
     const n = C[i + 1], d = C.subarray(i + 2, i + 2 + n);
     switch (C[i]) {
+      case 1: floors = d[5]; break;
       case 2: S.floors.set(d[0], { line: d[1], role: d[2], y: d[3], clear: d[4], tris: d.subarray(5) }); break;
       case 3: S.ceils.push({ f: d[0], form: d[1], rise: d[2], y: d[3], tris: d.subarray(4) }); break;
       case 4: {
@@ -83,9 +96,10 @@ export function readShape(C: Float32Array): Shape {
       case 8: S.lifts.push({ x: d[0], z: d[1], yaw: d[2], y0: d[3], y1: d[4], ys: [...d.subarray(5)] }); break;
       case 9: S.rooms.push({ f: d[0], kind: d[1], door: [d[2], d[3]], clear: d[4], poly: pairs(d, 5, n) }); break;
       case 10: S.columns.push({ f: d[0], x: d[1], z: d[2], round: d[3] === 0, size: d[4], y0: d[5], y1: d[6] }); break;
-      case 11: S.platforms.push({ line: d[0], side: d[1] === 1, cx: d[2], cz: d[3], yaw: d[4], half: d[5], edge: d[6], y: d[7], floors: whole(d, 8, S.nf) }); break;
+      case 11: S.platforms.push({ line: d[0], side: d[1] === 1, cx: d[2], cz: d[3], yaw: d[4], half: d[5], edge: d[6], y: d[7], floors: ids(d, 8, floors) }); break;
       case 12: S.exits.push({ no: d[0], sub: d[1], top: [d[2], d[3]], yaw: d[4], foot: [d[5], d[7], d[6]] }); break;
       case 14: S.covers.push({ stair: d[0], tris: d.subarray(1) }); break;
+      case 15: S.belts.push({ a: [d[1], d[3], d[2]], b: [d[4], d[6], d[5]], w: d[7] }); break;
     }
   }
   return S;
@@ -582,6 +596,21 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
         }
       }
     }
+  }
+  for (const [i, q] of S.belts.entries()) {
+    // laid level, then tilted with the floor
+    const [a, b] = [q.a, q.b], len = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, dx = (b[0] - a[0]) / len, dz = (b[2] - a[2]) / len, k = (b[1] - a[1]) / len, mx = (a[0] + b[0]) / 2, mz = (a[2] + b[2]) / 2;
+    const T = { ...M } as PassageMats, own = Object.keys(M) as (keyof PassageMats)[], tmp = own.map(() => new Builder());
+    own.forEach((n, j) => { T[n] = tmp[j]; });
+    walkway(T, (u, s) => [mx + dz * u + dx * s, mz - dx * u + dz * s], (a[1] + b[1]) / 2, Math.atan2(dx, dz), Math.max(2, len - 2), !!levelAt(mx, (a[1] + b[1]) / 2, mz)?.pass?.steel, 3, [[0, plan.moving?.[i]?.way ?? 1]]);
+    own.forEach((n, j) => {
+      for (const g of tmp[j].parts()) {
+        const p = g.getAttribute('position');
+        for (let e = 0; e < p.count; e++) p.setY(e, p.getY(e) + k * ((p.getX(e) - mx) * dx + (p.getZ(e) - mz) * dz));
+        (M[n] as Builder).extra.push(g);
+      }
+    });
+    yield;
   }
   for (const l of S.landings) {
     const base = [...levels.values()][0], area = area2(l.poly), P = area < 0 ? l.poly : [...l.poly].reverse();
