@@ -40,6 +40,7 @@ pub mod streets;
 pub mod streetwall;
 pub mod subway;
 pub mod terrain;
+pub mod groundfloor;
 pub mod hill;
 
 use data::MapData;
@@ -609,8 +610,10 @@ impl World {
     /// The facade kit's view of the buildings of streaming cell (cx, cz) (render/kit/facade.ts):
     /// per building [index, corners, height, seed (zone in the top three bits, as the facade
     /// shader gets it), kind, roof style, levels, ground floor and storeys over it in mm
-    /// (crate::storey)], then per corner x, z and 1 where the wall from
-    /// it is a shop front, 2 an apartment block's gable end, 3 a street wall with no shop front on
+    /// (crate::storey), then the ground floor's plan (crate::groundfloor): 1 when it has one
+    /// (2: under a use site's own canopy), the street walls (bits), the entrance's wall (-1 none)
+    /// and bay, the garage or lobby], then per corner x, z and 1 where the wall from it is a shop
+    /// front, 2 an apartment block's gable end, 3 a street wall with no shop front on
     /// a main road and 4 one on a back street (crate::streetwall; not for apartment blocks and
     /// buildings a use site restyled), 0 otherwise. Gabled houses list their corners from the
     /// first eave, the order their walls are meshed in (`mesh::build_chunk`), so the walls run
@@ -652,15 +655,12 @@ impl World {
             let style = mesh::roof_style(b);
             let seed = facade::pack_low(self.lows[bi as usize], self.zones[bi as usize], self.styles[bi as usize]);
             let st = storey::storeys(b, self.zones[bi as usize], seed);
+            let k = if style == mesh::roof::GABLE { mesh::eave(&b.pts) } else { 0 };
+            let gf = groundfloor::plan(b, self.zones[bi as usize], seed, k, self.used.get(bi as usize).copied().unwrap_or(false));
             o.extend_from_slice(&[bi as f32, n as f32, b.height.max(3.0), seed as f32, b.kind as f32, style as f32, b.levels as f32, st[0] as f32, st[1] as f32]);
+            o.extend_from_slice(&[if !gf.on { 0.0 } else if self.used.get(bi as usize).copied().unwrap_or(false) { 2.0 } else { 1.0 }, gf.street as f32, gf.wall as f32, gf.bay as f32, gf.garage as f32]);
             // an apartment block's gable ends: 2 (no windows, no balconies; the number goes there)
             let gab = if b.kind == data::kind::APARTMENT && !b.shop { complex::gable_walls(b) } else { Vec::new() };
-            let k = if style == mesh::roof::GABLE && n == 4 {
-                let d = |i: usize, j: usize| (b.pts[i][0] - b.pts[j][0]).hypot(b.pts[i][1] - b.pts[j][1]);
-                if d(0, 1) >= d(1, 2) { 0 } else { 1 }
-            } else {
-                0
-            };
             let plain = !b.shop && b.kind != data::kind::APARTMENT && !self.used.get(bi as usize).copied().unwrap_or(false);
             for i in 0..n {
                 let j = (i + k) % n;
@@ -762,7 +762,7 @@ impl World {
             }
             p => p,
         };
-        self.chunk_buf = mesh::build_chunk(&self.map, &self.zones, &self.styles, &self.lows, plan, far);
+        self.chunk_buf = mesh::build_chunk(&self.map, &self.zones, &self.styles, &self.lows, &self.used, plan, far);
         // The storeys over a street, in the look of the building they belong to.
         let own = self.chunk_buf.pos.len() / 3;
         let mut over = Vec::with_capacity(plan.over.len());
@@ -773,7 +773,8 @@ impl World {
             }
             let seed = part.map_or(0, |b| facade::pack_low(self.lows[b], self.zones[b], self.styles[b]));
             over.push((self.chunk_buf.pos.len() / 3, pi));
-            self.chunk_buf.st = part.map_or([3300, 3300], |b| storey::storeys(&self.map.buildings[b], self.zones[b], seed));
+            let st = part.map_or([3300, 3300], |b| storey::storeys(&self.map.buildings[b], self.zones[b], seed));
+            self.chunk_buf.st = groundfloor::OFF.pack(st, groundfloor::NONE);
             let soffit = self.passage_soffit(pi as usize);
             passage::mesh(&mut self.chunk_buf, &self.map.passages[pi as usize], soffit, seed, far);
         }
