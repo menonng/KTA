@@ -210,6 +210,7 @@ export async function run(e: Env): Promise<number> {
     }
     return out;
   };
+  const LIST = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.LIST;
   // ---- the ground floors themselves: every entrance and shutter whole in its wall, nothing over another
   const gt = new Map<string, number[]>(); // buildings with a plan, entrance, lobby, shutter, windows, bare street walls, street walls
   for (const b of houses) {
@@ -230,6 +231,11 @@ export async function run(e: Env): Promise<number> {
         }
       }
       if (c === 3 && fromDoor(b.gf, b.gf.bay) !== 0) F.plan++;
+      // LIST=<part of a class name>: the walls with an entrance, for a picture of one
+      if (c === 3 && LIST && b.cls.includes(LIST)) {
+        const m = (b.gf.bay + 0.5) * b.lk.colW, x = w.ax + ((w.bx - w.ax) * m) / w.len, z = w.az + ((w.bz - w.az) * m) / w.len;
+        console.log(`entrance ${b.cls}: door ${x.toFixed(1)}, ${z.toFixed(1)} facing ${w.nx.toFixed(2)}, ${w.nz.toFixed(2)} wall ${w.len.toFixed(1)} m, h ${b.h.toFixed(1)}, ${isLobby(b.gf) ? 'lobby' : garageStep(b.gf) ? 'shutter' : 'door'}, road ${b.road[w.i]}`);
+      }
     }
   }
   let total = 0;
