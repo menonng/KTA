@@ -1,6 +1,6 @@
 # 여의도 (lines 5 and 9), from map m135 of 서울교통공사
 {
-"name": "여의도", "lines": [5, 9], "map": "OA-11984 5호선/526 여의도(2차수정)-01.jpg", "img": "m135.jpg", "photos": 15,
+"name": "여의도", "lines": [5, 9], "map": "135", "img": "m135.jpg", "photos": 15,
 "frames": {
  # line 5, heading north-east, t > 0 = south-east. Line 9 crosses at s -8 at a right angle, its track along t. Origin: the middle lines of OSM's track pairs meet at s -8, t 0
  "L5": {"px": [(695.5,2263.8),(2170.4,2454.5)], "cross": (-9.3,4.95), "world": [(-183.7,3997.7),(37.8,3826.3)], "s0": -100, "S": [(695.5,-110.8),(2170.4,65)], "T": [(-93,-10),(93,10)]},
@@ -64,7 +64,7 @@
  {"from":"9-E","to":"B1","a":(1455,2000,2,17),"b":(1357,1821,2,28.6),"w":3,"form":"stair","land":1},
  {"from":"9-E","to":"B1","a":(1320,2071,2,45.4),"b":(1321,1850,2,33.8),"w":3,"form":"stair","land":1},
  {"from":"9-W","to":"B1","a":("m",-16,-47),"b":(1829,1487,-16,-35.4),"w":3,"form":"stair","land":1},
- {"from":"9-E","to":"B1","a":("m",0.2,-47),"b":(1914,1500,0.2,-35.4),"w":2.4,"form":"stair","land":1},
+ {"from":"9-E","to":"B1","a":("m",-0.8,-47),"b":(1914,1500,-0.8,-35.4),"w":3,"form":"stair","land":1},
 ],
 "exits": [
  {"no":"1","osm":3396415979,"floor":"B1","foot":(1575,1525,-30.2,-19.3),"top":(-155.2,3955.3),"w":4,"form":"stair","land":1},
@@ -86,7 +86,7 @@
  {"at":(1073,2393,-51.8,12.6),"on":"5-S","floors":["5-S","B1"]},
  {"at":(2070,2366,39.5,-12.4),"on":"5-N","floors":["5-N","B1"]},
  {"at":(1836,1464,-20.5,-39.5),"on":"B1","floors":["9-W","B1"]},
- {"at":(1946,1482,-2.7,-39.5),"on":"B1","floors":["9-E","B1"]},
+ {"at":(1946,1482,-2.5,-39.5),"on":"B1","floors":["9-E","B1"]},
  {"at":(1621,1500,-31.6,-29.4),"on":"B1","floors":["B1","street"]},
  {"at":(2029,1550,15,-30.8),"on":"B1","floors":["B1","street"]},
 ],
@@ -103,7 +103,6 @@
 "guess": [
  "OSM draws the two tracks of each line 10 to 11 m apart; the map shows side platforms with both tracks close together, as laid here about the middle",
  "line 9's platforms: the map shows only their south-east end; 159 m long (eight cars), so the north-west end is a guess, and their width of 10 m",
- "line 9's south-east stair (2.4 m, 1 m further from the track) and the lift beside it: drawn apart, on the map they touch",
  "height of B3 (22.8): halfway between the two published levels; the map's lift gives the same",
  "the round information desk in the hall's middle (9 m across) has no place in the format",
  "exit 3: the passage before its stair is 56 m longer than drawn, to reach OSM's top; its moving walkways to the shopping centre are left out; exit 2 is 15 m longer",

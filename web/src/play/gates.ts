@@ -15,9 +15,6 @@
 // top-up), and anyone found inside the paid area without an entry on the card (a debug teleport,
 // a ride, respawning, being moved below ground) is treated as tapped in at that station.
 //
-// Transfer gates (홍대입구, 공덕, ... : a passage between two operators) lie inside the paid area: the
-// same lanes, a tap that costs nothing (TapKind 'gate-through').
-//
 // Commuters: their routes go through lane ends (sim/commuters.ts gateLines) and the flaps open for
 // whoever is in a lane close to them.
 //
@@ -25,12 +22,11 @@
 // the top-up panel; number keys put ₩1,000 / 5,000 / 10,000 / 50,000 of cash on the card.
 import type { Game } from '../wasm/kta_wasm.js';
 import type { Station } from '../render/station';
-import { stationDef } from '../sim/stations';
 import type { Commuters } from '../sim/commuters';
 import { FLAPS_IDLE_OPEN, laneDirs, readPieces, type GatePiece } from '../render/faregates';
 import { FARE, type TapAt, type TCard } from './tcard';
 
-const F_GATES = 1, F_MACHINES = 2, CONCOURSE = 0;
+const F_GATES = 1, F_MACHINES = 2;
 const GP_LANE = 2, GP_WIDE = 3;
 /** Cabinet width (subway.rs GATE_CAB_W) and half length. */
 const CAB_W = 0.28, HALF_L = 0.75;
@@ -45,12 +41,8 @@ interface Line {
   yaw: number;
   a: number;
   paid: number;
-  /** Transfer gates across a passage: paid either side, a tap and no fare. */
-  transfer: boolean;
   /** The other line of its box (-1: none). */
   pair: number;
-  /** Of a station from a plan (its number in the core, -1: none): its paid ground is what the plan says. */
-  plan: number;
   station: string;
   line: string;
   lanes: Lane[];
@@ -108,7 +100,7 @@ export class Gates {
   /** The top-up panel is open (main sends it the keys). */
   panelOpen = false;
   /** Counters (debug, the report): taps through, refusals, evasions, fines. */
-  stats = { in: 0, out: 0, through: 0, refused: 0, evaded: 0, fined: 0, topups: 0, npcOpen: 0 };
+  stats = { in: 0, out: 0, refused: 0, evaded: 0, fined: 0, topups: 0, npcOpen: 0 };
   /** The last evasion (debug). */
   lastEvasion: { x: number; z: number; into: boolean; seen: number; fine: number } | null = null;
 
@@ -144,49 +136,26 @@ export class Gates {
     const lines: Line[] = [];
     const machines: Machine[] = [];
     for (let i = 0; i + 6 < F.length; i += 7) {
-      if (F[i] === F_GATES) lines.push({ x: F[i + 1], y: F[i + 2], z: F[i + 3], yaw: F[i + 4], a: F[i + 5], paid: -Math.sign(F[i + 6] || 1), transfer: Math.abs(F[i + 6]) > 1.5, pair: -1, plan: -1, station: '', line: '', lanes: [] });
+      if (F[i] === F_GATES) lines.push({ x: F[i + 1], y: F[i + 2], z: F[i + 3], yaw: F[i + 4], a: F[i + 5], paid: -(F[i + 6] || 1), pair: -1, station: '', line: '', lanes: [] });
       else if (F[i] === F_MACHINES) machines.push({ x: F[i + 1], y: F[i + 2], z: F[i + 3], yaw: F[i + 4], n: Math.round(F[i + 5]) });
     }
-    // the lines of the stations from a plan: whose they are, the plan says
-    const named = (k: number) => stationDef(game.map_name(station.shapes[k].name)).name;
-    station.shapes.forEach((S, k) => {
-      for (const g of S.gates) {
-        const x = (g.a[0] + g.b[0]) / 2, z = (g.a[1] + g.b[1]) / 2;
-        const L = lines.find((l) => l.plan < 0 && Math.abs(l.y - g.y) < 0.2 && Math.hypot(l.x - x, l.z - z) < 0.1);
-        if (L) Object.assign(L, { plan: k, station: named(k), line: String(g.line) });
-      }
-    });
     // a box's two lines are pushed one after the other (subway.rs gates())
-    const boxed = lines.map((_, k) => k).filter((k) => !lines[k].transfer && lines[k].plan < 0);
-    for (let j = 0; j + 1 < boxed.length; j++) {
-      const k = boxed[j], A = lines[k], k1 = boxed[j + 1], B = lines[k1];
+    for (let k = 0; k + 1 < lines.length; k += 2) {
+      const A = lines[k], B = lines[k + 1];
       if (Math.abs(A.y - B.y) < 0.05 && Math.abs(Math.sin(A.yaw - B.yaw)) < 0.01 && A.paid !== B.paid) {
-        A.pair = k1;
+        A.pair = k + 1;
         B.pair = k;
-        j++;
       }
     }
-    // The station and line each gate line belongs to: the box whose floor it stands on says which
-    // line it was built for; the stop is that line's nearest. (Without a box, the platform nearest
-    // the gates' middle; of two in one stack the one the stairs go down to.)
-    const S = game.under_spaces(), T = game.under_space_tags();
-    const boxLine = (x: number, y: number, z: number): number | null => {
-      for (let i = 0, k = 0; i + 10 < S.length; i += 11, k += 7) {
-        if (S[i] !== CONCOURSE || T[k + 2] !== 0 || Math.abs(S[i + 6] - y) > 0.1) continue;
-        const [u, v] = sideOf({ x: S[i + 1], z: S[i + 2], yaw: S[i + 3] }, x, z);
-        if (Math.abs(u) <= S[i + 4] && Math.abs(v) <= S[i + 5]) return T[k];
-      }
-      return null;
-    };
-    for (const L of lines) {
-      if (L.plan >= 0) continue;
+    // the station each line belongs to: the stop whose platform is nearest the box's middle
+    for (const [k, L] of lines.entries()) {
       const P = L.pair >= 0 ? lines[L.pair] : L;
       const cx = (L.x + P.x) / 2, cz = (L.z + P.z) / 2;
-      const line = boxLine(L.x, L.y, L.z);
       let best = null as Station['stops'][number] | null, bd = Infinity;
       for (const s of station.stops) {
+        // (of two platforms in one stack the one its stairs go down to)
         const down = L.y - s.platform.y;
-        const d = Math.hypot(s.platform.x - cx, s.platform.z - cz) + (down < 0 ? 30 : down * 0.5) + (line !== null && Number(s.line) !== line ? 200 : 0);
+        const d = Math.hypot(s.platform.x - cx, s.platform.z - cz) + (down < 0 ? 30 : down * 0.5);
         if (d < bd) {
           bd = d;
           best = s;
@@ -196,6 +165,7 @@ export class Gates {
         L.station = best.name;
         L.line = String(best.line);
       }
+      void k;
     }
     const pieces: GatePiece[] = readPieces(game.under_gate_pieces());
     const lanes: Lane[] = [];
@@ -211,14 +181,13 @@ export class Gates {
           L = l;
         }
       }
-      const lane: Lane = { i: p.lane, x: p.x, y: p.y, z: p.z, yaw: p.yaw, w: p.w, paid: p.paid, line: L, u: sideOf(L, p.x, p.z)[0], open: IDLE_OPEN ? 1 : 0, coreOpen: false, player: null, tried: false, errT: 0, npc: false, dirs: p.transfer ? 3 : laneDirs(p.kind, p.k, p.n), bar: false };
+      const lane: Lane = { i: p.lane, x: p.x, y: p.y, z: p.z, yaw: p.yaw, w: p.w, paid: p.paid, line: L, u: sideOf(L, p.x, p.z)[0], open: IDLE_OPEN ? 1 : 0, coreOpen: false, player: null, tried: false, errT: 0, npc: false, dirs: laneDirs(p.kind, p.k, p.n), bar: false };
       L.lanes.push(lane);
       lanes.push(lane);
     }
     this.lines = lines;
     this.lanes = lanes;
     this.machines = machines;
-    this.d.commuters.setPlans(station.shapes, game);
     this.d.commuters.gateLines = lines.map((l) => ({ x: l.x, y: l.y, z: l.z, yaw: l.yaw, a: l.a, paid: l.paid, lanes: l.lanes.map((q) => ({ u: q.u, dirs: q.dirs })) }));
   }
 
@@ -232,15 +201,7 @@ export class Gates {
   }
 
   /** Is (x, y, z) inside a box's paid area? Returns the line it belongs to, or null. */
-  paidLine(x: number, y: number, z: number): { station: string; line: string } | null {
-    if (this.nearLines.some((k) => this.lines[k].plan >= 0)) {
-      const n = this.d.game.under_paid_at(x, y, z), k = n < 0 ? -1 : this.d.game.under_plan_at(x, y, z);
-      if (k >= 0) {
-        // (the platform's own line, which a gate line of the station need not have)
-        const L = this.nearLines.map((i) => this.lines[i]).find((l) => l.plan === k);
-        if (L) return { station: L.station, line: String(n) };
-      }
-    }
+  paidLine(x: number, y: number, z: number): Line | null {
     for (const k of this.nearLines) {
       const L = this.lines[k];
       if (L.pair < 0) continue;
@@ -350,11 +311,10 @@ export class Gates {
         card.show('진입 금지', into ? '나오는 통로입니다' : '들어가는 통로입니다', '초록 화살표가 켜진 통로로', true, 2000);
         continue;
       }
-      const r = card.tap(L.line.transfer ? 'gate-through' : into ? 'gate-in' : 'gate-out', at, { station: L.line.station, line: L.line.line });
+      const r = card.tap(into ? 'gate-in' : 'gate-out', at, { station: L.line.station, line: L.line.line });
       if (r.ok) {
         L.player = { dir, t: 6 };
-        if (L.line.transfer) this.stats.through++;
-        else if (into) this.stats.in++;
+        if (into) this.stats.in++;
         else this.stats.out++;
         card.sound('gate_flap', at, 0.6);
       } else {
@@ -387,13 +347,6 @@ export class Gates {
       const lane = Ln.lanes.find((q) => Math.abs(u - q.u) < q.w / 2 + 0.05);
       if (lane && lane.player && lane.player.dir === dir) {
         lane.player.t = Math.min(lane.player.t, 1.2);
-        continue;
-      }
-      if (Ln.transfer) {
-        // round the reader inside the paid area: the alarm, no fare lost
-        card.sound('tcard_alarm', { x: px, y: py + 1, z: pz }, 0.7);
-        if (lane) lane.errT = 2;
-        card.show('환승 게이트', '카드를 대고 지나갑니다', '', true, 1800);
         continue;
       }
       this.evasion(Ln, lane ?? null, px, py, pz, into);

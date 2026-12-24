@@ -1,6 +1,6 @@
 # 역촌, line 6 (map 2612 of the operator's site)
 {
-"name": "역촌", "lines": [6], "map": "data.go.kr 15004974 2.-6호선-역촌역.jpg", "img": "2612.jpg", "photos": 14,
+"name": "역촌", "lines": [6], "map": "2612", "img": "2612.jpg", "photos": 14,
 "frames": {
  # the single track of the Eungam loop: s to the south-west (응암), 0 at the platform's middle on OSM's stop; t to the north-west (towards the reader), 0 on the track
  "P": {"px": [(410,2443),(2930,2443)], "cross": (1,-.79), "world": [(-159.1,-5532.3),(-185.1,-5506),(-237.3,-5391.7),(-302,-5234)], "s0": -162.6, "S": [(410,-81),(2930,81)], "T": [(0,0),(29,-1.7),(159,-7.5)]},

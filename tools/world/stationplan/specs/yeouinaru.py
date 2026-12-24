@@ -1,6 +1,6 @@
 # 여의나루, line 5 (map 2528 of the operator's site, 4600 px; the same drawing is dl/maps/m136.jpg)
 {
-"name": "여의나루", "lines": [5], "map": "data.go.kr 15004974 527 여의나루.jpg", "img": "2528.jpg", "photos": 15,
+"name": "여의나루", "lines": [5], "map": "2528", "img": "2528.jpg", "photos": 15,
 "frames": {
  # s along the platform to the south-west, 0 at OSM's stop under the crossing; t to the north-west (towards the reader of the map). B1's plane
  "M": {"px": [(1600,2550),(2775,2405)], "cross": (1,.567), "world": [(717.8,3278),(599.8,3385)], "s0": -130.6,

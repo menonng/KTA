@@ -16,10 +16,8 @@
 //            At night the lamps on the bridges lay long flickering streaks on it.
 //   islands  밤섬 and the other low islands as wooded mounds just above the water (willows).
 //   bridges  every road and railway of the map that crosses the water becomes a bridge where it
-//            crosses. A road bridge carries its own height from bank to bank, over the riverside
-//            parks too (kta_core::riverdeck: on piers there, its walls the core's); the viaducts
-//            along the banks are kept at the road's level, a raised metro line's at the level of
-//            its viaducts on the banks (render/raillevel.ts): the deck slab and edge beams, girders
+//            crosses, its deck kept at the road's level (a raised metro line's at the level of
+//            its viaducts on the banks: render/raillevel.ts): the deck slab and edge beams, girders
 //            (concrete box, steel plate girders, haunched girders), piers standing in the water at
 //            the span the bridge has (twin round columns with a cap beam, T piers, V piers, wall
 //            piers, oval caissons), parapets with a guard rail; rail bridges carry ballast and rails,
@@ -38,8 +36,6 @@ import { SURFACE } from './surface';
 import { setRiverField } from './riverground';
 import { RailLevels } from './raillevel';
 import { dropAfterUpload, instancedByCell, splitByCell } from './lean';
-import { cutTris } from './mouth';
-import { leanAt, type RiverDecks } from './riverdecks';
 import { vegTint, willowTint } from './seasonveg';
 import { ballastTexture, concreteTexture, railingTexture, revetmentTexture, rippleTexture, steelTexture, streakTexture, willowTexture } from './hantex';
 
@@ -49,10 +45,6 @@ const BED = -12;
 /** Deck slab top: just under the road surface the core draws (5-8 cm up), clear of its depth. */
 const DECK_TOP = -0.1;
 const ONEWAY = 128;
-/** Decks and rails further apart in height than this are not on one level (m). */
-const STOREY = 1.6;
-/** A deck's edge higher than this is a wall of the core's (kta_core::roadlevel::EDGE). */
-const CORE_WALL = 1.0;
 const idle = () => new Promise<void>((r) => setTimeout(r, 0));
 
 /** The bank's section (buildBanks): coping, 1:2 slope, riverside walk, steps (a ramp on 낮음). */
@@ -510,10 +502,6 @@ interface Deck {
   /** Rail level over the street where the line comes over the river on viaducts (당산철교), per
    *  metre along the deck: the deck stands so much higher and nobody walks on it. */
   up?: (s: number) => number;
-  /** Half the carriageway of a road with pavements. */
-  pave?: number;
-  /** A road bridge with a height of its own (kta_core::riverdeck): over the land, at each sample. */
-  lift?: number[];
   piers: number[];
   name: string;
 }
@@ -542,12 +530,6 @@ export class HanRiver {
   readonly piers: PierBox[] = [];
   /** Boat landings (DOCK_SITES), placed on the bank by build(). */
   readonly docks: Dock[] = [];
-  /** Height of a stream's channel (NaN outside every one), set before `build` (main.ts). */
-  streamAt: ((x: number, z: number) => number) | null = null;
-  /** The banks where a stream opens into the river: whole, and cut out where the stream's channel is
-   *  the deeper (`openMouths`). */
-  private mouths: { shut: THREE.Group; open: THREE.Group } | null = null;
-  private mouthBox = [1e9, 1e9, -1e9, -1e9];
   /** The low islands' outlines with their bounds (islandFloor). */
   private isles: { ring: P[]; x0: number; z0: number; x1: number; z1: number }[] = [];
   stats: HanStats = { ms: 0, banks: 0, bankVerts: 0, decks: 0, piers: 0, obstacles: 0, streaks: 0, islands: 0, trees: 0, floating: 0, bridges: {} };
@@ -557,9 +539,6 @@ export class HanRiver {
   private roadGrid = new Map<number, number[]>();
   /** Carriageways only (half the road's width): rails and parapets give way to them. */
   private driveSegs: number[] = [];
-  /** Those off the ground: x, z, height at both ends, half width. */
-  private highSegs: number[] = [];
-  private highGrid = new Map<number, number[]>();
   private driveGrid = new Map<number, number[]>();
 
   private constructor(readonly field: RiverField, readonly doc: BankDoc, readonly tex: THREE.Texture, readonly region = '') {
@@ -601,48 +580,19 @@ export class HanRiver {
     return this.field.sdf(x, z);
   }
 
-  /** The floor of a stream's channel at its mouth (NaN elsewhere). */
-  mouthFloor(x: number, z: number) {
-    const b = this.mouthBox;
-    return x < b[0] || z < b[1] || x > b[2] || z > b[3] || !this.streamAt ? NaN : this.streamAt(x, z);
-  }
-
-  /** The streams' channels stand (or no longer) at their mouths: the bank lets them through. */
-  openMouths(on: boolean) {
-    if (!this.mouths) return;
-    this.mouths.open.visible = on;
-    this.mouths.shut.visible = !on;
-  }
-
-  /** Is (x, z) on a bridge deck (within `pad` m of its edge)? `at`: only on one at about that
-   *  height over the land (feet on it, or a rail at street level it does not pass over). */
-  onDeck(x: number, z: number, pad = 0, except?: Deck, at?: number) {
-    return !!this.deckAt(x, z, pad, except, at);
-  }
-
-  private deckAt(x: number, z: number, pad = 0, except?: Deck, at?: number, within = false): Deck | null {
+  /** Is (x, z) on a bridge deck (within `pad` m of its edge)? */
+  onDeck(x: number, z: number, pad = 0, except?: Deck) {
     const ids = this.grid.get(this.key(x, z));
-    if (!ids) return null;
+    if (!ids) return false;
     for (const k of ids) {
       const d = this.decks[k >> 12], i = k & 4095;
       if (d === except) continue;
       const [ax, az] = d.L.c[i], [bx, bz] = d.L.c[i + 1];
       const dx = bx - ax, dz = bz - az;
-      const u = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1);
-      if (within) {
-        const m = d.L.c.length - 1, past = (e: number, o: number) => {
-          const [ex, ez] = d.L.c[e], [fx, fz] = d.L.c[o];
-          return Math.hypot(x - ex, z - ez) < d.hw + 2 && (x - ex) * (ex - fx) + (z - ez) * (ez - fz) > 0;
-        };
-        if (past(0, 1) || past(m, m - 1)) continue;
-      }
-      const t = Math.max(0, Math.min(1, u));
-      if (Math.hypot(x - ax - dx * t, z - az - dz * t) >= d.hw + pad) continue;
-      if (at === undefined) return d;
-      const h = d.lift ? d.lift[i] + (d.lift[i + 1] - d.lift[i]) * t : 0;
-      if (Math.abs(h + (d.lift ? leanAt(ax + dx * t, az + dz * t, x, z, h) : 0) - at) < STOREY) return d;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      if (Math.hypot(x - ax - dx * t, z - az - dz * t) < d.hw + pad) return true;
     }
-    return null;
+    return false;
   }
 
   /**
@@ -752,34 +702,6 @@ export class HanRiver {
     return false;
   }
 
-  /** Carriageways up on a bridge or viaduct, for the edges of the decks beside them. */
-  private addHigh(pts: P[], y: number[], hw: number) {
-    for (let i = 0; i + 1 < pts.length; i++) {
-      if (Math.max(y[i], y[i + 1]) < 0.3) continue;
-      const [ax, az] = pts[i], [bx, bz] = pts[i + 1], keys = new Set<number>();
-      const m = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 8)), e = hw + 1;
-      for (let k = 0; k <= m; k++) for (const dx of [-e, e]) for (const dz of [-e, e]) keys.add(this.key(ax + ((bx - ax) * k) / m + dx, az + ((bz - az) * k) / m + dz));
-      const id = this.highSegs.length;
-      this.highSegs.push(ax, az, y[i], bx, bz, y[i + 1], hw);
-      for (const key of keys) {
-        const list = this.highGrid.get(key);
-        if (list) list.push(id);
-        else this.highGrid.set(key, [id]);
-      }
-    }
-  }
-
-  /** On a carriageway off the ground at about height `at`? */
-  private highAt(x: number, z: number, at: number) {
-    const R = this.highSegs;
-    for (const id of this.highGrid.get(this.key(x, z)) ?? []) {
-      const ax = R[id], az = R[id + 1], dx = R[id + 3] - ax, dz = R[id + 4] - az;
-      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-      if (Math.hypot(x - ax - dx * t, z - az - dz * t) < R[id + 6] + 0.3 && Math.abs(R[id + 2] + (R[id + 5] - R[id + 2]) * t - at) < 1.5) return true;
-    }
-    return false;
-  }
-
   /** On any road (by its width with pavements)? */
   private roadAt(x: number, z: number) {
     const R = this.roadSegs;
@@ -834,18 +756,18 @@ export class HanRiver {
    * Build everything (a stage at a time, yielding between them). `roads` and `buildings` are the
    * minimap arrays (n, kind, width, points... / n, points...), `rails` Game.rails(), `tracks`
    * Game.rail_tracks() (the levels of the viaducts the rail decks carry on), `lamps`
-   * Game.lamps() (x, z, r), `river` the road bridges with a height of their own (riverdecks.ts).
+   * Game.lamps() (x, z, r).
    */
-  async build(scene: THREE.Scene, roads: Float32Array, rails: Float32Array, buildings: Float32Array, lamps: Float32Array, night: { value: number }, tracks: Float32Array, river: RiverDecks) {
+  async build(scene: THREE.Scene, roads: Float32Array, rails: Float32Array, buildings: Float32Array, lamps: Float32Array, night: { value: number }, tracks: Float32Array) {
     const t0 = performance.now();
-    this.findDecks(roads, rails, new RailLevels(tracks), river);
+    this.findDecks(roads, rails, new RailLevels(tracks));
     this.placeDocks();
     await idle();
-    await this.buildBanks();
+    this.buildBanks();
     await idle();
     this.buildWater();
     await idle();
-    this.buildBridges(river.piers);
+    this.buildBridges();
     await idle();
     this.buildIslands();
     this.buildFloating(buildings);
@@ -863,10 +785,9 @@ export class HanRiver {
   // -------------------------------------------------------------------------------------------
   // Decks: the parts of roads and railways over the river.
 
-  private findDecks(roads: Float32Array, rails: Float32Array, levels: RailLevels, river: RiverDecks) {
-    const cand: { pts: P[]; hw: number; rail: boolean; line: number; tracks?: number[]; lift?: number[]; pave?: number }[] = [];
-    for (let i = 0, ri = -1; i < roads.length; ) {
-      ri++;
+  private findDecks(roads: Float32Array, rails: Float32Array, levels: RailLevels) {
+    const cand: { pts: P[]; hw: number; rail: boolean; line: number; tracks?: number[] }[] = [];
+    for (let i = 0; i < roads.length; ) {
       const n = roads[i], k = roads[i + 1], w = roads[i + 2];
       const pts: P[] = [];
       for (let j = 0; j < n; j++) pts.push([roads[i + 3 + j * 2], roads[i + 4 + j * 2]]);
@@ -874,17 +795,11 @@ export class HanRiver {
       const kind = k & ~ONEWAY;
       const pav = kind === 1 ? 4.0 : kind === 2 ? 3.2 : kind === 3 ? 2.6 : 0;
       const hw = w / 2 + pav + (kind === 7 || kind === 6 ? 0.6 : 0.7);
-      const own = river.ways.get(ri);
-      if (own) for (const r of this.upRuns(own.pts, own.y)) cand.push({ ...r, hw, rail: false, line: 0, pave: pav ? w / 2 : undefined });
-      else for (const run of this.wetRuns(pts)) cand.push({ pts: run, hw, rail: false, line: 0 });
+      const runs = this.wetRuns(pts);
+      for (const run of runs) cand.push({ pts: run, hw, rail: false, line: 0 });
       this.addRoad(pts, hw);
-      const high = own ?? river.others.get(ri);
-      if (high && kind !== 6 && kind !== 7) this.addHigh(high.pts, high.y, w / 2);
       // (motor roads: primary .. service and links, 1-5 and 8)
-      if (!((kind >= 1 && kind <= 5) || kind === 8)) continue;
-      if (!own) this.addRoad(pts, w / 2, this.driveSegs, this.driveGrid, 1);
-      // (what passes over a rail is no road through it)
-      else for (let k = 0; k + 1 < own.y.length; k++) if (Math.min(own.y[k], own.y[k + 1]) < STOREY) this.addRoad([own.pts[k], own.pts[k + 1]], w / 2, this.driveSegs, this.driveGrid, 1);
+      if ((kind >= 1 && kind <= 5) || kind === 8) this.addRoad(pts, w / 2, this.driveSegs, this.driveGrid, 1);
     }
     for (let i = 0; i < rails.length; ) {
       const line = rails[i], n = rails[i + 1];
@@ -922,78 +837,32 @@ export class HanRiver {
     // Widest first; a deck lying mostly on a wider one already placed (a footway along a road,
     // the bus lane between two carriageways) is part of it.
     merged.sort((a, b) => b.hw - a.hw);
-    // (a river bridge's: only the stretches that are, a footway comes down beyond the bank)
-    const own = (c: (typeof cand)[number]): typeof cand => {
-      const { pts, lift } = c;
-      if (!lift) return [c];
-      const out: typeof cand = [];
-      // (beside it, not past its end: the next way starts where that one stops)
-      const free = pts.map(([x, z], i) => !this.deckAt(x, z, -0.3, undefined, lift[i], true));
-      if (free.every((f) => f)) return [c];
-      for (let i = 0; i < pts.length; i++) {
-        if (!free[i]) continue;
-        let j = i;
-        while (j + 1 < pts.length && free[j + 1]) j++;
-        const a = Math.max(0, i - 1), b = Math.min(pts.length, j + 2);
-        if (b - a > 1) out.push({ ...c, pts: pts.slice(a, b), lift: lift.slice(a, b) });
-        i = j;
-      }
-      return out;
-    };
-    for (const c0 of merged) for (const c of own(c0)) {
-      // (each end a little into the next piece: at a bend a joint would open like a fan)
-      const over = (p: P, q: P): P => {
-        const l = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1;
-        return [p[0] + ((p[0] - q[0]) / l) * 0.4, p[1] + ((p[1] - q[1]) / l) * 0.4];
-      };
-      const m = c.pts.length - 1;
-      const L = lineOf(c.lift ? c.pts.map((p, i) => (i === 0 ? over(p, c.pts[1]) : i === m ? over(p, c.pts[m - 1]) : p)) : densify(c.pts, 6), false, 2);
+    for (const c of merged) {
+      const L = lineOf(densify(c.pts, 6), false, 2);
       const lv = c.rail ? L.c.map(([x, z]) => levels.over(x, z)) : [];
       const up = c.rail && lv.some((y) => y > 1.5) ? liftOf(L, lv) : undefined;
       let inside = 0, total = 0;
-      for (let i = 0; !up && !c.lift && i < L.c.length; i++) {
+      for (let i = 0; !up && i < L.c.length; i++) {
         total++;
-        if (this.onDeck(L.c[i][0], L.c[i][1], -0.3, undefined, 0)) inside++;
+        if (this.onDeck(L.c[i][0], L.c[i][1], -0.3)) inside++;
       }
       if (total && inside / total > 0.6) continue;
       const mid = L.c[L.c.length >> 1];
-      const style = c.rail ? (STYLES.find((s) => s.rail === c.line) ?? GENERIC_RAIL) : this.styleAt(mid, L, !!c.lift);
-      const d: Deck = { L, hw: c.hw, style, rail: c.rail, tracks: c.tracks ?? [], up, lift: c.lift, pave: c.pave, piers: [], name: style.name };
+      const style = c.rail ? (STYLES.find((s) => s.rail === c.line) ?? GENERIC_RAIL) : this.styleAt(mid, L);
+      const d: Deck = { L, hw: c.hw, style, rail: c.rail, tracks: c.tracks ?? [], up, piers: [], name: style.name };
       this.decks.push(d);
       if (!up) this.index(this.decks.length - 1);
       this.stats.bridges[style.name] = (this.stats.bridges[style.name] ?? 0) + 1;
     }
   }
 
-  private styleAt(mid: P, L: Line, across = false): Style {
+  private styleAt(mid: P, L: Line): Style {
     for (const s of STYLES) if (s.at && !s.rail && Math.hypot(mid[0] - s.at[0], mid[1] - s.at[1]) < (s.r ?? 500)) return s;
     // Along a bank rather than across the river: a riverside expressway's viaduct.
     let maxd = 0;
     for (const p of L.c) maxd = Math.max(maxd, this.sdf(p[0], p[1]));
     const len = L.s[L.s.length - 1];
-    return !across && maxd < 90 && len > 120 ? VIADUCT : GENERIC;
-  }
-
-  /** The stretches of a river bridge's profile that are off the ground or over the water. */
-  private upRuns(pts: P[], y: number[]): { pts: P[]; lift: number[] }[] {
-    const n = pts.length, on = y.map((h, i) => h > 0.1 || this.sdf(pts[i][0], pts[i][1]) > 0);
-    const out: { pts: P[]; lift: number[] }[] = [];
-    for (let i = 0; i < n; i++) {
-      if (!on[i]) continue;
-      let j = i;
-      while (j + 1 < n && on[j + 1]) j++;
-      const a = Math.max(0, i - 1), b = Math.min(n - 1, j + 1);
-      // (points closer than half a metre would turn the section round)
-      const keep: number[] = [];
-      for (let k = a; k <= b; k++) {
-        const q = keep.length ? pts[keep[keep.length - 1]] : null;
-        if (!q || Math.hypot(pts[k][0] - q[0], pts[k][1] - q[1]) > 0.5) keep.push(k);
-        else if (k === b && keep.length > 1) keep[keep.length - 1] = k;
-      }
-      if (keep.length > 1) out.push({ pts: keep.map((k) => pts[k]), lift: keep.map((k) => y[k]) });
-      i = j;
-    }
-    return out;
+    return maxd < 90 && len > 120 ? VIADUCT : GENERIC;
   }
 
   /** Runs of a polyline over the river, joined across short gaps and carried onto the land. */
@@ -1048,22 +917,7 @@ export class HanRiver {
   // -------------------------------------------------------------------------------------------
   // Banks
 
-  private async buildBanks() {
-    const atMouth = (L: Line, i: number) => {
-      if (!this.streamAt) return false;
-      const [ax, az] = L.c[i], [bx, bz] = L.c[i + 1], n = Math.ceil((L.s[i + 1] - L.s[i]) / 4);
-      let is = false;
-      for (let k = 0; k <= n; k++)
-        for (const d of [-0.5, 8, 18]) {
-          const x = ax + ((bx - ax) * k) / n + L.n[i][0] * d, z = az + ((bz - az) * k) / n + L.n[i][1] * d;
-          if (Number.isNaN(this.streamAt(x, z))) continue;
-          is = true;
-          const b = this.mouthBox;
-          this.mouthBox = [Math.min(b[0], x - 60), Math.min(b[1], z - 60), Math.max(b[2], x + 60), Math.max(b[3], z + 60)];
-        }
-      return is;
-    };
-    let mouth: [Geo, Geo, Geo, Geo, Geo] | null = null;
+  private buildBanks() {
     const low = Q.id === 'low';
     const conc = triMat(concreteTexture(), 0xd6d3cb, 0.25);
     const revet = triMat(revetmentTexture(), 0xffffff, 0.5);
@@ -1110,10 +964,8 @@ export class HanRiver {
       let i0 = 0;
       while (i0 < L.c.length - 1) {
         let i1 = i0 + 1;
-        const own = atMouth(L, i0);
-        while (i1 < L.c.length - 1 && L.s[i1] - L.s[i0] < 400 && atMouth(L, i1) === own) i1++;
-        if (own) mouth ??= [new Geo(), new Geo(), new Geo(), new Geo(), new Geo()];
-        const [gC, gS, gW, gR, gH] = own ? mouth! : cur.geo;
+        while (i1 < L.c.length - 1 && L.s[i1] - L.s[i0] < 400) i1++;
+        const [gC, gS, gW, gR, gH] = cur.geo;
         sweep(gC, L, () => coping, false, true, 0.5, 0.5, i0, i1);
         sweep(gS, L, () => slope, false, true, 0.5, 0.5, i0, i1);
         sweep(gW, L, () => walk, false, true, 0.5, 0.5, i0, i1);
@@ -1134,7 +986,7 @@ export class HanRiver {
           const x = cx + nx * RAIL_D, z = cz + nz * RAIL_D;
           // (and where a road runs down over the bank: a ramp to the riverside; a rail across it
           // was a wall in the lane; and a landing's open bank)
-          if (this.onDeck(x, z, 0.4, undefined, 0) || this.dockGap(x, z) || this.driveAt(x, z, 0.6)) {
+          if (this.onDeck(x, z, 0.4) || this.dockGap(x, z) || this.driveAt(x, z, 0.6)) {
             flushRun();
             continue;
           }
@@ -1148,44 +1000,17 @@ export class HanRiver {
           run.push(i);
         }
         flushRun();
-        if (!own) cur.n += i1 - i0;
+        cur.n += i1 - i0;
         if (cur.n > 600) flush();
         i0 = i1;
       }
     }
     flush();
-    const mats = [conc, revet, walkM, rail, handM];
-    const group = (geo: Geo[]) => {
-      const g = new THREE.Group();
-      geo.forEach((q, k) => q.idx.length && g.add(new THREE.Mesh(q.build(), mats[k])));
-      g.children.forEach((m) => ((m as THREE.Mesh).receiveShadow = true));
-      return g;
-    };
-    if (mouth) {
-      const shut = group(mouth), at = this.streamAt!;
-      const sky = (x: number, y: number, z: number) => {
-        const h = at(x, z);
-        return (Number.isNaN(h) ? 5 : h) - y;
-      };
-      const b = this.mouthBox, far = (x: number, z: number, l: number) => (x < b[0] + 40 - l || z < b[1] + 40 - l || x > b[2] - 40 + l || z > b[3] - 40 + l ? 1 : 0);
-      for (const g of mouth as Geo[]) {
-        const job = cutTris([[g.pos, 3], [g.nrm, 3], [g.uv, 2]], g.idx, sky, far, 2);
-        for (let n = 0; ; n++) {
-          const r = job.next();
-          if (r.done) {
-            g.idx = r.value;
-            break;
-          }
-          if (n % 8 === 7) await idle();
-        }
-      }
-      this.mouths = { shut, open: group(mouth) };
-      this.mouths.open.visible = false;
-      this.group.add(shut, this.mouths.open);
-    }
     for (const c of chunks) {
       const [gC, gS, gW, gR, gH] = c.geo;
-      const g = group(c.geo);
+      const g = new THREE.Group();
+      g.add(new THREE.Mesh(gC.build(), conc), new THREE.Mesh(gS.build(), revet), new THREE.Mesh(gW.build(), walkM), new THREE.Mesh(gR.build(), rail), new THREE.Mesh(gH.build(), handM));
+      g.children.forEach((m) => ((m as THREE.Mesh).receiveShadow = true));
       this.stats.bankVerts += gC.count + gS.count + gW.count + gR.count + gH.count;
       this.group.add(g);
     }
@@ -1206,7 +1031,7 @@ export class HanRiver {
     for (let k = 0; k <= n; k++) {
       const t = k / n;
       const px = ax + (bx - ax) * t, pz = az + (bz - az) * t;
-      const free = !this.onDeck(px, pz, 0.2, undefined, 0) && !this.driveAt(px, pz, 0.6) && !(this.mouthFloor(px, pz) < 0.02);
+      const free = !this.onDeck(px, pz, 0.2) && !this.driveAt(px, pz, 0.6);
       if (free && s0 < 0) s0 = t;
       if ((!free || k === n) && s0 >= 0) {
         emit(s0, free ? t : Math.max(s0, t - 1 / n));
@@ -1224,7 +1049,7 @@ export class HanRiver {
     const [bx0, bz0, bx1, bz1] = this.doc.box;
     const nx = Math.ceil((bx1 - bx0) / SQ), nz = Math.ceil((bz1 - bz0) / SQ);
     const chunks = new Map<string, Geo>();
-    const step = f.cell, mouth = new Geo();
+    const step = f.cell;
     for (let j = 0; j < nz; j++)
       for (let i = 0; i < nx; i++) {
         const x0 = bx0 + i * SQ, z0 = bz0 + j * SQ;
@@ -1234,8 +1059,6 @@ export class HanRiver {
         const key = `${Math.floor(x0 / 1000)},${Math.floor(z0 / 1000)}`;
         let g = chunks.get(key);
         if (!g) chunks.set(key, (g = new Geo()));
-        // (at a stream's mouth its own water goes on where the river's ends)
-        if ([0, 0.5, 1].some((u) => [0, 0.5, 1].some((v) => !Number.isNaN(this.mouthFloor(x0 + SQ * u, z0 + SQ * v))))) g = mouth;
         const a = g.vert(x0, Y_WATER, z0, 0, 1, 0, x0, z0);
         const b = g.vert(x0 + SQ, Y_WATER, z0, 0, 1, 0, x0 + SQ, z0);
         const c = g.vert(x0, Y_WATER, z0 + SQ, 0, 1, 0, x0, z0 + SQ);
@@ -1243,17 +1066,7 @@ export class HanRiver {
         g.quad(a, b, c, d, [0, 1, 0]);
       }
     const m = waterMat(f, this.tex, this.doc.box);
-    if (mouth.count) {
-      const job = cutTris([[mouth.pos, 3], [mouth.nrm, 3], [mouth.uv, 2]], mouth.idx, (x, _y, z) => f.sdf(x, z) + 1, (x, z, l) => (f.sdf(x, z) > l ? 1 : f.sdf(x, z) < -2 - l ? -1 : 0), 6);
-      for (let r = job.next(); ; r = job.next())
-        if (r.done) {
-          mouth.idx = r.value;
-          break;
-        }
-      chunks.set('mouth', mouth);
-    }
     for (const g of chunks.values()) {
-      if (!g.count) continue;
       const mesh = new THREE.Mesh(g.build(), m);
       // after the ground: what it hides is rejected by depth before the water shader runs
       mesh.renderOrder = 2;
@@ -1282,9 +1095,8 @@ export class HanRiver {
   // -------------------------------------------------------------------------------------------
   // Bridges
 
-  private buildBridges(parkPiers: Float32Array) {
+  private buildBridges() {
     const concM = triMat(concreteTexture(), 0xcfcac0, 0.22);
-    const paveM = triMat(concreteTexture(), 0xb9b5ab, 0.5);
     const steelMats = new Map<number, THREE.MeshStandardMaterial>();
     const steelOf = (c: number) => {
       let m = steelMats.get(c);
@@ -1347,29 +1159,9 @@ export class HanRiver {
       const edgeH = deck.rail ? 0.9 : 0.75;
       const slab: [number, number][] = [[-hw, -edgeH], [hw, -edgeH], [hw, DECK_TOP], [-hw, DECK_TOP]];
       // (a raised rail deck: the whole section so much higher)
-      // (a road bridge: so much higher at every sample, level across whatever the land does)
-      const up1 = deck.lift, sample = new Map(up1 ? S.map((s, i) => [s, i]) : []);
-      const lift =
-        deck.up ??
-        (up1
-          ? (s: number) => {
-              let i = 0;
-              while (i + 2 < n && S[i + 1] < s) i++;
-              return up1[i] + ((up1[i + 1] - up1[i]) * Math.max(0, Math.min(1, (s - S[i]) / (S[i + 1] - S[i] || 1))));
-            }
-          : () => 0);
-      const at0 = (s: number, sec: [number, number][]): [number, number][] => {
-        if (deck.up) return sec.map(([o, y]) => [o, y + lift(s)]);
-        if (!up1) return sec;
-        const i = sample.get(s)!, h = up1[i], [cx, cz] = L.c[i], [nx, nz] = L.n[i];
-        return sec.map(([o, y]) => [o, y + h + leanAt(cx, cz, cx + nx * o, cz + nz * o, h)]);
-      };
+      const lift = deck.up ?? (() => 0);
+      const at0 = (s: number, sec: [number, number][]) => (deck.up ? sec.map(([o, y]): [number, number] => [o, y + lift(s)]) : sec);
       sweep(G(concM), L, (i) => at0(S[i], slab), true, false, 0.25, 0.25);
-      // (where the deck comes down on land the girder ends in it: it does not hang into a cutting beside)
-      const girderAt = (i: number) => {
-        const D = depthAt(S[i]);
-        return up1 && this.sdf(L.c[i][0], L.c[i][1]) < -1 ? Math.min(D, Math.max(edgeH + 0.02, up1[i] + 0.3)) : D;
-      };
       const steel = style.paint !== undefined ? steelOf(style.paint) : null;
       const gm = steel ?? concM;
       if (style.girder === 'plate') {
@@ -1377,7 +1169,7 @@ export class HanRiver {
         for (let k = 0; k < ng; k++) {
           const o = -hw + 1.0 + ((hw * 2 - 2) * k) / (ng - 1);
           sweep(G(gm), L, (i) => {
-            const D = girderAt(i);
+            const D = depthAt(S[i]);
             return at0(S[i], [[o - 0.25, -D], [o + 0.25, -D], [o + 0.25, -edgeH], [o - 0.25, -edgeH]]);
           }, true, false, 0.2, 0.2);
         }
@@ -1387,7 +1179,7 @@ export class HanRiver {
         const bw = hw > 9 ? hw * 0.3 : hw * 0.55;
         for (const o of boxes)
           sweep(G(gm), L, (i) => {
-            const D = girderAt(i);
+            const D = depthAt(S[i]);
             return at0(S[i], [[o - bw * 0.78, -D], [o + bw * 0.78, -D], [o + bw, -edgeH], [o - bw, -edgeH]]);
           }, true, false, 0.2, 0.2);
       }
@@ -1398,13 +1190,12 @@ export class HanRiver {
         const [cx, cz] = L.c[i], [nx, nz] = L.n[i];
         // the next way of the same road goes on from here (a joint mid-river): no end, no barrier
         const ox = cx - nz * dir * 2, oz = cz + nx * dir * 2;
-        const h = up1 ? up1[i] : 0;
-        if (this.onDeck(ox, oz, 0, deck, h)) continue;
+        if (this.onDeck(ox, oz, 0, deck)) continue;
         const goesOn = !deck.rail && this.roadAt(ox, oz);
         const s = this.sdf(cx, cz);
-        if (s > -1 || h > 0.3) cap(G(concM), L, i, at0(S[i], slab), dir);
+        if (s > -1) cap(G(concM), L, i, slab, dir);
         // a barrier only where the deck stops well out over the water; by the bank the road runs on
-        if (s > 3 && !goesOn && h < CORE_WALL) this.obstacles.push(...boxAlong(cx - nx * hw, cz - nz * hw, cx + nx * hw, cz + nz * hw, 0.3, 1.6));
+        if (s > 3 && !goesOn) this.obstacles.push(...boxAlong(cx - nx * hw, cz - nz * hw, cx + nx * hw, cz + nz * hw, 0.3, 1.6));
       }
       // parapets: a concrete upstand and a guard rail on both edges, over the water and the bank
       const g = guardOf(style.guard);
@@ -1416,20 +1207,8 @@ export class HanRiver {
             const sub: Line = { c: run.map((k) => L.c[k]), n: run.map((k) => L.n[k]), s: run.map((k) => S[k]) };
             sweep(G(concM), sub, (i) => at0(sub.s[i], [[o - 0.2, DECK_TOP], [o + 0.2, DECK_TOP], [o + 0.2, 0.5], [o - 0.2, 0.5]]), true, false, 0.5, 0.5);
             sweep(G(g), sub, (i) => at0(sub.s[i], [[o + 0.1 * side, 0.5], [o + 0.1 * side, 1.25]]), false, true, 0.5, 1 / 0.75);
-            // the pavement, where the street's own (kta_core::kerb) stays below
-            if (up1 && deck.pave)
-              for (let a = 0; a < run.length; a++) {
-                if (up1[run[a]] <= 0.3) continue;
-                let b = a;
-                while (b + 1 < run.length && up1[run[b + 1]] > 0.3) b++;
-                const e0 = side * deck.pave, e1 = side * (hw - 0.3);
-                if (b > a) sweep(G(paveM), sub, (i) => at0(sub.s[i], side > 0 ? [[e0, DECK_TOP], [e1, DECK_TOP], [e1, 0.12], [e0, 0.12]] : [[e1, DECK_TOP], [e0, DECK_TOP], [e0, 0.12], [e1, 0.12]]), true, false, 0.5, 0.5, a, b);
-                a = b;
-              }
             for (let k = 0; !deck.up && k + 1 < run.length; k++) {
               const a = run[k], b = run[k + 1];
-              // (higher up the edge is the core's wall)
-              if (up1 && Math.min(up1[a], up1[b]) > CORE_WALL) continue;
               this.obstacles.push(...boxAlong(L.c[a][0] + L.n[a][0] * o, L.c[a][1] + L.n[a][1] * o, L.c[b][0] + L.n[b][0] * o, L.c[b][1] + L.n[b][1] * o, 0.22, 1.3));
             }
           }
@@ -1452,19 +1231,19 @@ export class HanRiver {
           for (const t of [-0.5, -0.25, 0, 0.25, 0.5]) {
             if ((t < 0 && i === 0) || (t > 0 && i === n - 1)) continue;
             const [x, z] = t < 0 ? outside(i - 1, 1 + t) : outside(i, t);
-            if (this.onDeck(x, z, 0, deck, up1 ? up1[i] : 0)) {
+            if (this.onDeck(x, z, 0, deck)) {
               other = true;
               break;
             }
             // another road's carriageway crossing the parapet line (a ramp joining, a road
             // under the approach span: the core's walls have no height, so it was a wall there)
             const [ex, ez] = t < 0 ? outside(i - 1, 1 + t, 0) : outside(i, t, 0);
-            if ((!(up1 && up1[i] >= STOREY) && this.driveAt(ex, ez, 0.3)) || (up1 && (this.highAt(ex, ez, up1[i]) || (deck.pave && this.highAt(...(outside(i, 0, -2.2) as P), up1[i]))))) {
+            if (this.driveAt(ex, ez, 0.3)) {
               other = true;
               break;
             }
           }
-          if (other || (!(up1 && up1[i] > 0.3) && this.sdf(L.c[i][0] + L.n[i][0] * o, L.c[i][1] + L.n[i][1] * o) < -1.5)) {
+          if (other || this.sdf(L.c[i][0] + L.n[i][0] * o, L.c[i][1] + L.n[i][1] * o) < -1.5) {
             flushRun();
             continue;
           }
@@ -1544,23 +1323,6 @@ export class HanRiver {
         }
         this.stats.piers++;
       }
-    }
-    // The piers on the land, where the core has their feet (Levels::piers): a cap beam under the
-    // girders and one column, or two under a wide deck.
-    for (let i = 0; i + 5 < parkPiers.length; i += 6) {
-      const [x, z, dx, dz, half, h] = [0, 1, 2, 3, 4, 5].map((k) => parkPiers[i + k]);
-      if (this.sdf(x, z) > -1.5) continue;
-      const d = this.deckAt(x, z, 0, undefined, h);
-      const top = h - (d ? d.style.depth : 1.4);
-      if (top < 1.5) continue;
-      const nx = dz, nz = -dx, yaw = Math.atan2(dx, dz);
-      q.setFromAxisAngle(up, yaw);
-      box.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, top - 0.6, z), q, new THREE.Vector3(half * 1.75, 1.2, 2.2)) });
-      for (const f of half > 7 ? [-0.5, 0.5] : [0]) {
-        put(cyl, x + nx * half * f, -0.4, top - 1.1, z + nz * half * f, 0.9, 0.9, 0);
-        put(cyl, x + nx * half * f, -0.4, 0.25, z + nz * half * f, 1.2, 1.2, 0);
-      }
-      this.stats.piers++;
     }
     // In pieces by map cell (render/lean.ts): every deck of the river as one mesh, and every pier
     // as one instanced mesh, were drawn whole in every frame and shadow pass from anywhere.

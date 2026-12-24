@@ -51,12 +51,6 @@ class Level {
     return !this.inTrain && Math.abs(y - this.y) <= tol;
   }
 
-  /** A deck, a station or a passage is over his head: no rain or snow falls on him there. */
-  get covered() {
-    const p = this.pv();
-    return !!this.core && this.floorAt(p[0], p[2], p[1] + 40) > p[1] + 2.2;
-  }
-
   /** Two heights belong to one level. */
   same(a = 0, b = 0, tol = TOL) {
     return Math.abs(a - b) <= tol;

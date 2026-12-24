@@ -1,6 +1,6 @@
 # 구산, line 6 (the operator's map, dl/maps/m210.jpg; the newer drawing with the lift is 2616)
 {
-"name": "구산", "lines": [6], "map": "OA-11984 6호선/6.-구산.jpg", "img": "m210.jpg", "also": "data.go.kr 15004974 6.-6호선-구산역.jpg of 2026-08: the street lift, the lift B1 to B4, exit 3's two escalators", "photos": 15,
+"name": "구산", "lines": [6], "map": "m210", "img": "m210.jpg", "photos": 15,
 "frames": {
  # s to the north along the single track, 0 at the platform's middle; t to the east, 0 on the track. px runs along the platform's back wall
  "M": {"px": [(492,2085),(1000,2083),(1500,2068),(2000,2045),(2500,1991),(3020,1902)], "cross": (1,.5), "world": [(-820.5,-5753.8),(-758.3,-5873.9),(-740.4,-5943.0),(-732.1,-5978.6),(-713,-6090),(-700,-6166)], "s0": -228.2,

@@ -1,7 +1,7 @@
 # 녹사평, line 6 (map 2630 of the operator's site; the same drawing is dl/maps/m187.jpg)
 # the round hall: circles drawn as ellipses, one frame a storey (the drawing is in perspective); written by a small script, circles in 12 degree steps
 {
-"name": "녹사평", "lines": [6], "map": "data.go.kr 15004974 20.-6호선-녹사평역.jpg", "img": "2630.jpg", "photos": 15,
+"name": "녹사평", "lines": [6], "map": "2630", "img": "2630.jpg", "photos": 15,
 "frames": {
  # s to the east, 0 at the platform's middle; t to the south (towards the reader). B5's plane
  "M": {"px": [(1146,2561),(1500,2442),(1798,2351),(2068,2282),(2300,2234)], "cross": (.96,1),

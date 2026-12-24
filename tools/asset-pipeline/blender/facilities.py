@@ -31,7 +31,6 @@ TILE = {
     'paint_blue': 2.0,
     'stone_block_wall': 2.6, 'granite_wall': 2.4, 'slate': 2.0, 'plaster': 3.0, 'wood_red': 1.6, 'wood_green': 1.6,
     'wood_dark': 1.6, 'copper': 2.0, 'brick_dark': 2.0, 'dancheong': 1.0, 'curtain': 7.8, 'giwa': 2.0,
-    'gwh_stone': 2.4, 'gwh_old': 2.4, 'gwh_sand': 3.0, 'gwh_floor': 2.4, 'wood_coral': 1.6,
 }
 MATS = {}
 
@@ -48,9 +47,8 @@ def reset():
     MATS.clear()
 
 
-def finish_mesh(ob, m, chamfer=0.03, wound=False):
-    """Apply transforms, chamfer the hard edges, box-project UVs in metres, set the material.
-    `wound`: the faces already look the right way (open sheets, which a guess could turn)."""
+def finish_mesh(ob, m, chamfer=0.03):
+    """Apply transforms, chamfer the hard edges, box-project UVs in metres, set the material."""
     me = ob.data
     me.transform(ob.matrix_world)
     ob.matrix_world = Matrix.Identity(4)
@@ -60,10 +58,7 @@ def finish_mesh(ob, m, chamfer=0.03, wound=False):
         edges = [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > math.radians(50)]
         if edges:
             bmesh.ops.bevel(bm, geom=edges, offset=chamfer, segments=1, affect='EDGES', profile=0.5)
-    if wound:
-        bm.normal_update()
-    else:
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     uv = bm.loops.layers.uv.verify()
     t = TILE.get(m, 1.0)
     for f in bm.faces:
@@ -149,20 +144,14 @@ def glass_door(w, h, loc, leaves=2):
     return parts
 
 
-def export(name, extra=(), split=1.1, ground=120, samples=48, cull=0.0, level=-0.005, floor=None, keep=()):
+def export(name, extra=(), split=1.1, ground=120, samples=48, cull=0.0):
     """Join the meshes, refine for vertex AO, bake it, export with the sign anchors. cull > 0
     drops the faces the bake found wholly covered (boxes butted against each other): nobody can
-    see them, and on a large building they are a third of the mesh. level: the height of the
-    ground the shade is baked on. floor(polygon, material name) -> the least shade a face may have
-    (a flat wall whose corners touch a neighbour goes black in streaks), or None. keep: materials whose covered faces stay (a panel stands before
-    their corners, not before their middles)."""
+    see them, and on a large building they are a third of the mesh."""
     sc = bpy.context.scene
     meshes = [o for o in sc.objects if o.type == 'MESH']
     for o in sc.objects:
         o.select_set(o.type == 'MESH')
-    for o in meshes:  # one name for all: layers of two names are joined as two sets, half of each empty
-        if o.data.uv_layers:
-            o.data.uv_layers[0].name = 'UVMap'
     bpy.context.view_layer.objects.active = meshes[0]
     bpy.ops.object.join()
     ob = bpy.context.active_object
@@ -188,7 +177,7 @@ def export(name, extra=(), split=1.1, ground=120, samples=48, cull=0.0, level=-0
     col = me.color_attributes.new('Col', 'BYTE_COLOR', 'CORNER')
     me.color_attributes.active_color = col
     me.color_attributes.render_color_index = 0
-    bpy.ops.mesh.primitive_plane_add(size=ground, location=(0, 0, level))
+    bpy.ops.mesh.primitive_plane_add(size=ground, location=(0, 0, -0.005))
     ground_ob = bpy.context.active_object
     sc.render.engine = 'CYCLES'
     sc.cycles.device = 'CPU'
@@ -206,22 +195,14 @@ def export(name, extra=(), split=1.1, ground=120, samples=48, cull=0.0, level=-0
         lay = bm.loops.layers.color.get('Col')
         # Not the glass: a pane runs behind a whole wall, so a triangle of it can have all three
         # corners behind piers and still show in the window between them.
-        keep = {i for i, s in enumerate(me.materials) if s.name in ('glass', 'giwa', *keep)}  # roof: its vertices lie under the tile ribs
-        shown = bm.faces.layers.int.get('shown')  # faces marked to stay whatever the bake says (the boards under an eave)
-        dead = [f for f in bm.faces if f.material_index not in keep and not (shown and f[shown]) and all(max(l[lay][0], l[lay][1], l[lay][2]) <= cull for l in f.loops)]
+        keep = {i for i, s in enumerate(me.materials) if s.name in ('glass', 'giwa')}  # roof: its vertices lie under the tile ribs
+        dead = [f for f in bm.faces if f.material_index not in keep and all(max(l[lay][0], l[lay][1], l[lay][2]) <= cull for l in f.loops)]
         bmesh.ops.delete(bm, geom=dead, context='FACES')
         bm.to_mesh(me)
         bm.free()
         me.validate()
         col = me.color_attributes['Col']
         print(f'{name}: {len(dead)} covered faces dropped')
-    if floor:
-        for poly in me.polygons:
-            lo = floor(poly, me.materials[poly.material_index].name)
-            if lo:
-                for li in poly.loop_indices:
-                    c = col.data[li].color
-                    col.data[li].color = (max(lo, c[0]), max(lo, c[1]), max(lo, c[2]), 1)
     # Per-part tints (landmarks.Bat): multiplied into the baked shade, warmer as they darken.
     ta = me.attributes.get('tint')
     if ta is not None and ta.domain == 'FACE':
