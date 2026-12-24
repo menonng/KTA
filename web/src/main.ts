@@ -2801,6 +2801,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
 
   let campus: import('./render/campus').Campuses | null = null;
   let palace: import('./render/palace').Palace | null = null;
+  let assembly: import('./render/assembly').AssemblyGrounds | null = null;
   void framesDrawn.then(async () => {
     // These go in one after another (each looks at what the one before changed), but their code and
     // data are asked for at once: waiting for them in turn kept the campuses off the map longest.
@@ -2855,6 +2856,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       mapLayers.addYards(palace.outlines(), 'roofs');
       mapLayers.labels.push(...palace.doc.names.map(([x, z, name]) => ({ name, x, z, r: 8 })));
     }
+    // the National Assembly's wall, walks, fountain and lions (render/assembly.ts; ?noassembly: off).
+    const { AssemblyGrounds } = await import('./render/assembly');
+    if (!params.has('noassembly')) assembly = await AssemblyGrounds.load(here.id, { game, scene, compile: lms.onModel });
+    Object.assign(api, { assembly });
     // Parks and green areas all over the map (render/parks.ts).
     const { Parks } = await import('./render/parks');
     parks = await Parks.load(here.id, { game, scene, models, compile: lms.onModel });
@@ -3434,6 +3439,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     hillside?.update(dt, px, pz);
     campus?.update(dt, px, pz, env.night.value);
     palace?.update(px, pz, env.night.value);
+    assembly?.update(px, pz, env.night.value);
     sub('sites.campus');
     lms.update(px, pz, env.night.value);
     mark('sites');
