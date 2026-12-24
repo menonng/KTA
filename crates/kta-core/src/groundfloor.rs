@@ -85,7 +85,7 @@ pub fn plan(b: &Building, z: u8, seed: u16, first: usize, dressed: bool) -> Grou
     // walls: number, facade u at both ends
     let mut u = 0.0f32;
     let mut best: Option<(usize, f32, f32, f32)> = None;
-    let lobby = dressed || (z == zone::OFFICE && !home) || z >= zone::PUBLIC || b.kind == 6 || b.kind == kind::PUBLIC;
+    let lobby = dressed || (z == zone::OFFICE && !home) || z >= zone::PUBLIC || b.kind == 6 || b.kind == kind::PUBLIC || b.real == crate::realuse::class::HOTEL;
     let stair = !lobby && z <= zone::COMMERCIAL && b.height <= 24.0 && b.kind <= 4 && fen == 0 && khs(s, 217) <= 0.7;
     for i in 0..n {
         let j = (i + first) % n;

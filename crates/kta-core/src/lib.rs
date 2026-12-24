@@ -17,6 +17,7 @@ pub mod marks;
 pub mod mesh;
 pub mod overroad;
 pub mod passage;
+pub mod realuse;
 pub mod roadclear;
 pub mod roadlevel;
 pub mod lanes;
@@ -35,6 +36,7 @@ pub mod station_linkplan;
 pub mod station_links;
 pub mod station_plan;
 pub mod station_route;
+pub mod station_shape;
 pub mod storey;
 pub mod stream;
 pub mod streets;
@@ -280,6 +282,20 @@ impl WorldBoot {
         self.map.land = Some(std::sync::Arc::new(t));
     }
 
+    /// The stations with a plan of their real shape (crate::station_shape), before the stages run.
+    /// Returns what was wrong with those that could not be read.
+    pub fn set_stations(&mut self, text: &str) -> Vec<String> {
+        let (list, bad) = station_shape::read_good(text);
+        station_shape::set_plans(&mut self.map, list);
+        bad
+    }
+
+    /// The buildings' real uses (crate::realuse, rows of x, z, class), before the stages run.
+    /// Returns how many buildings got one.
+    pub fn set_real_uses(&mut self, flat: &[f32]) -> usize {
+        realuse::apply(&mut self.map, flat)
+    }
+
     /// The streams' channels (crate::channel), before the stages run and after `set_land`: what
     /// stands in them at street level leaves the map first. Returns footways cut, trees and
     /// buildings taken out.
@@ -494,14 +510,19 @@ impl World {
     }
 
     /// The World for the check programs in examples/, as the game builds it: on the land's heights
-    /// and with the streams' channels (<region>.streams.json beside the tiles directory;
-    /// `STREAMS=off` leaves them out, `LAND` as `Terrain::for_check`).
+    /// with the stations' plans (`station_shape::plans_for_check`) and with the streams' channels
+    /// (<region>.streams.json beside the tiles directory; `STREAMS=off` leaves them out, `REAL=off`
+    /// the buildings' real uses, `LAND` as `Terrain::for_check`).
     pub fn for_check(bytes: &[u8], seed: u32, crowd: usize, tiles_dir: &str, region: &str) -> Result<World, data::ParseError> {
         let mut b = WorldBoot::new(bytes, seed, crowd)?;
         if let Some(t) = terrain::Terrain::for_check(tiles_dir, region) {
             b.set_land(t);
         }
+        station_shape::lay_for_check(&mut b.map, tiles_dir);
         let f = std::path::Path::new(tiles_dir.trim_end_matches('/')).parent().unwrap_or(std::path::Path::new("")).join(format!("{region}.streams.json"));
+        if std::env::var("REAL").as_deref() != Ok("off") {
+            b.set_real_uses(&realuse::for_check(tiles_dir, region));
+        }
         if std::env::var("STREAMS").as_deref() != Ok("off") {
             if let Ok(s) = std::fs::read_to_string(&f) {
                 eprintln!("streams: {:?} taken out", b.set_streams(&channel::Channels::flat_from_json(&s)));
@@ -1448,8 +1469,22 @@ impl World {
                         self.player.state[2] = q[1];
                     }
                     None => {
-                        self.player.state[0] = prev[0];
-                        self.player.state[2] = prev[1];
+                        // No floor there (the low corner under a flight, an edge no wall stands at): along
+                        // the edge instead, or not at all.
+                        let d = [p[0] - prev[0], p[1] - prev[1]];
+                        let to = [0.5f32, -0.5, 1.0, -1.0, 1.4, -1.4].iter().find_map(|a| {
+                            let (sn, cs) = a.sin_cos();
+                            let mut q = [prev[0] + (d[0] * cs - d[1] * sn) * cs, prev[1] + (d[0] * sn + d[1] * cs) * cs];
+                            self.under.grid(y).resolve(&mut q, crate::sim::BODY_R);
+                            self.under.resolve_gates(&mut q, crate::sim::BODY_R, y, clear);
+                            // (never back to where the step came from)
+                            let on = (q[0] - prev[0]) * d[0] + (q[1] - prev[1]) * d[1] > 0.0;
+                            self.under.floor(q, y).filter(|_| on).map(|f| (q, f))
+                        });
+                        let (q, f) = to.unwrap_or((prev, y));
+                        self.player.state[0] = q[0];
+                        self.player.state[1] = f;
+                        self.player.state[2] = q[1];
                     }
                 }
             } else if self.on_level {

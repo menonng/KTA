@@ -102,6 +102,31 @@ fn main() {
         let (e, b) = (down[down.len() - 1], down[down.len() - 2]);
         let l = (e[0] - b[0]).hypot(e[1] - b[1]).max(1e-3);
         *down.last_mut().unwrap() = [e[0] + (b[0] - e[0]) / l * 0.4, e[1] + (b[1] - e[1]) / l * 0.4];
+        // (a planned station's: the way the game's own search takes between its rails, on to the
+        // floor it joins)
+        let own = w.under.exit_planned(i);
+        if own {
+            let l = (e[0] - b[0]).hypot(e[1] - b[1]).max(1e-3);
+            let foot = [e[0] + (e[0] - b[0]) / l * 1.2, r[4], e[1] + (e[1] - b[1]) / l * 1.2];
+            let head = at(0.4);
+            let y = w.under.stair_entry(head, 0.0).unwrap_or(0.0);
+            // (rides up alone: the way back is what there is)
+            let mut way = w.under.route_near([head[0], y, head[1]], foot, w.map.exit_half_at(r));
+            if way.is_empty() {
+                way = w.under.route_near(foot, [head[0], y, head[1]], w.map.exit_half_at(r));
+                way.reverse();
+            }
+            if way.is_empty() {
+                shut.push(format!("({:.0}, {:.0}): no way between its street end and the floor it joins", r[0], r[1]));
+                continue;
+            }
+            // (straight out of the lane it starts in)
+            let into = (way[0][0] - path[0][0]) * d[0] + (way[0][2] - path[0][1]) * d[1];
+            down = vec![[way[0][0] - d[0] * (into + 1.5), way[0][2] - d[1] * (into + 1.5)]];
+            down.extend(way.iter().map(|p| [p[0], p[2]]));
+            // (the search ends within reach of it, maybe still on the flight)
+            down.push([foot[0], foot[2]]);
+        }
         let mut back = down.clone();
         back.reverse();
         for (dt, lift, t) in [(1.0 / 60.0, 0.0, &mut steady), (0.25, 0.0, &mut spike), (1.0 / 60.0, 0.6, &mut jump)] {
@@ -151,7 +176,7 @@ fn main() {
                     let s = &w.player.state;
                     // (a wall may have moved him along the flight: the floor where he is now)
                     let f = w.under.floor([s[0], s[2]], s[1]);
-                    tally.add(w.underground && s[1] < -0.4 && f.is_some_and(|f| (f - s[1]).abs() < 0.1),|| format!("exit ({:.0}, {:.0}) {t} m in: under {} y {:.2}, stair {f:?}", r[0], r[1], w.underground, s[1]));
+                    tally.add(w.underground && (s[1] < -0.4 || own && s[1] < -0.02) && f.is_some_and(|f| (f - s[1]).abs() < 0.1),|| format!("exit ({:.0}, {:.0}) {t} m in: under {} y {:.2}, stair {f:?}", r[0], r[1], w.underground, s[1]));
                 }
             }
             for t in [subway::ENT_OPEN_LEN + 1.0, subway::ENT_OPEN_LEN + 3.0] {

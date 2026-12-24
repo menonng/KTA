@@ -7,26 +7,48 @@
 // street stairs, platform stairs, platforms) are joined into a graph wherever the middle of one
 // space's edge lies inside another space at the same floor height; a route is the chain of those
 // joints, walked in straight lines. Inside a concourse the platform-stair wells are walked round.
+//
+// A station with a plan of its real shape (web/public/data/stations) has no such graph: the core
+// finds its people's ways on the plan's floors (Game.under_walk_*, a little each frame), between
+// the tops of its exits and places before its screen doors. They are kept and walked again, each
+// person a little beside the last.
+import type { Game } from '../wasm/kta_wasm.js';
 import type { Walker } from '../render/humans';
-import { edgeOf, inOf, sidePlat } from './platform';
+import type { Shape } from '../render/stationshape';
+import { boxToLocal, boxToWorld, doorLz, doorS, type BoxAxis } from './boxline';
+import { doorX, edgeOf, inOf, sidePlat } from './platform';
 import { level } from '../play/level';
 
-const CONCOURSE = 0, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4;
+const CONCOURSE = 0, CORRIDOR = 1, EXIT_STAIR = 2, PLATFORM = 3, PLAT_STAIR = 4;
+
+/** How far beside a platform stair people go round it (its escalators stand there). */
+const WELL_WAY = 2.4;
 
 /** Share of those getting off at an interchange who change to another of its lines. */
 const CHANGE = 0.4;
 
-interface Space { kind: number; cx: number; cz: number; yaw: number; hx: number; hz: number; y0: number; y1: number; open: boolean }
-interface Pt { x: number; z: number; s: number }
+interface Space {
+  kind: number; cx: number; cz: number; yaw: number; hx: number; hz: number; y0: number; y1: number; open: boolean;
+  /** Of a station from a plan: which one (-1: not known yet), and of a platform its form (sim/platform.ts). */
+  plan?: number; side?: boolean; edge?: number; axis?: BoxAxis | null; one?: number;
+}
+interface Pt {
+  x: number; z: number; s: number;
+  /** The floor there (a planned station's: evenly from one point to the next). */
+  y?: number;
+}
+/** A place before a screen door of a planned platform where people wait and get off. */
+interface Slot { p: number; side: number; x: number; z: number; /** The doorway. */ dx: number; dz: number }
+/** A way looked for or found between a street stair (space) and a platform's slot, or two slots. */
+interface Way { pts: Pt[] | null | undefined; from: number | Slot; to: number | Slot }
 
-const local = (s: Space, x: number, z: number): [number, number] => {
-  const c = Math.cos(s.yaw), n = Math.sin(s.yaw), dx = x - s.cx, dz = z - s.cz;
-  return [dx * c - dz * n, dx * n + dz * c];
-};
-const world = (s: Space, lx: number, lz: number): [number, number] => {
-  const c = Math.cos(s.yaw), n = Math.sin(s.yaw);
-  return [s.cx + lx * c + lz * n, s.cz - lx * n + lz * c];
-};
+const FORM_PLAN = 9;
+/** Core work on the planned stations' ways each frame (ms). */
+const WALK_MS = 1;
+/** Ways waiting to be looked for at most. */
+const ASKED = 14;
+
+const local = boxToLocal, world = boxToWorld;
 const inside = (s: Space, x: number, z: number, m = 0) => {
   const [lx, lz] = local(s, x, z);
   return Math.abs(lx) <= s.hx + m && Math.abs(lz) <= s.hz + m;
@@ -48,6 +70,10 @@ export type Commuter = Walker & {
   wait?: number;
   downT?: number;
   panic?: boolean;
+  /** The way they came or go in a planned station, whole, from the street end (panic runs it back up). */
+  up?: Pt[];
+  /** The platform they come from or make for, where it was counted (planned stations). */
+  of?: number;
   /** The street pedestrian this is (kta-core Crowd index): off the street while down here. */
   agent?: number;
 };
@@ -89,13 +115,19 @@ export class Commuters {
 
   /** Transfer spaces inside the gates, and each platform's other platforms reached through them. */
   private paid: boolean[] = [];
+  /** Of those, the flights with a ride against one wall (station_links.rs FORM_STAIR). */
+  private stair: boolean[] = [];
   private others = new Map<number, number[]>();
 
   /** `tags`: under_space_tags() (7 floats a space: line, other line, use, form, paid, link, name). */
   constructor(spaces: Float32Array, tags?: Float32Array) {
-    if (tags) for (let i = 0; i < tags.length; i += 7) this.paid.push(tags[i + 2] === 2 && tags[i + 4] > 0.5);
+    if (tags) for (let i = 0; i < tags.length; i += 7) {
+      this.paid.push(tags[i + 2] === 2 && tags[i + 4] > 0.5);
+      this.stair.push(tags[i + 2] === 2 && tags[i + 3] === 2);
+    }
+    const ofPlan = (i: number) => !!tags && tags[i * 7 + 3] === FORM_PLAN;
     for (let i = 0; i < spaces.length; i += 11) {
-      this.sp.push({ kind: spaces[i], cx: spaces[i + 1], cz: spaces[i + 2], yaw: spaces[i + 3], hx: spaces[i + 4], hz: spaces[i + 5], y0: spaces[i + 6], y1: spaces[i + 7], open: spaces[i + 10] > 0.5 });
+      this.sp.push({ kind: spaces[i], cx: spaces[i + 1], cz: spaces[i + 2], yaw: spaces[i + 3], hx: spaces[i + 4], hz: spaces[i + 5], y0: spaces[i + 6], y1: spaces[i + 7], open: spaces[i + 10] > 0.5, ...(ofPlan(i / 11) ? { plan: -1 } : {}) });
     }
     const n = this.sp.length;
     this.links = Array.from({ length: n }, () => []);
@@ -105,6 +137,7 @@ export class Commuters {
     const cellKey = (i: number, j: number) => (i + 4096) * 8192 + (j + 4096);
     const cells = new Map<number, number[]>();
     this.sp.forEach((s, b) => {
+      if (s.plan !== undefined) return;
       const c = Math.abs(Math.cos(s.yaw)), sn = Math.abs(Math.sin(s.yaw));
       const ex = c * s.hx + sn * s.hz + 1, ez = sn * s.hx + c * s.hz + 1;
       for (let i = Math.floor((s.cx - ex) / C); i <= Math.floor((s.cx + ex) / C); i++) {
@@ -118,6 +151,7 @@ export class Commuters {
     });
     for (let a = 0; a < n; a++) {
       const A = this.sp[a];
+      if (A.plan !== undefined) continue;
       for (const [ex, ez] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
         const [mx, mz] = world(A, ex * (A.hx - 0.05), ez * (A.hz - 0.05));
         for (const b of cells.get(cellKey(Math.floor(mx / C), Math.floor(mz / C))) ?? []) {
@@ -126,18 +160,25 @@ export class Commuters {
           if (!inside(B, mx, mz, 0.3) || Math.abs(floorAt(A, mx, mz) - floorAt(B, mx, mz)) > 0.45) continue;
           // A platform stair's top meets the concourse at its well edge: never through the well.
           if (this.links[a].some((l) => l.b === b)) continue;
-          this.links[a].push({ a, b, x: mx, z: mz });
-          this.links[b].push({ a: b, b: a, x: mx, z: mz });
+          // (into a flight only from the piece in line with it, not across the knee before it)
+          if (this.paid[a] && this.paid[b] && (this.stair[a] || this.stair[b]) && Math.abs(Math.sin(A.yaw - B.yaw)) > 0.3) continue;
+          const [x, z] = this.paid[a] && this.paid[b] ? this.turn(a, b, mx, mz) : [mx, mz];
+          this.links[a].push({ a, b, x, z });
+          this.links[b].push({ a: b, b: a, x, z });
         }
       }
     }
     this.sp.forEach((s, i) => {
       if (s.kind === PLATFORM) this.plats.push(i);
-      if (s.kind === PLAT_STAIR) this.wells.push({ ...s, hx: s.hx + 2.4, hz: s.hz + 0.3 });
+      if (s.kind === PLAT_STAIR && s.plan === undefined) this.wells.push({ ...s, hx: s.hx + WELL_WAY, hz: s.hz + 0.3 });
     });
     // Street stairs by the platform they lead to (some end at another station's shutter): the
     // flight that opens onto the pavement (a deep exit's further flights are underground).
     for (const p of this.plats) {
+      if (this.sp[p].plan !== undefined) {
+        this.byPlat.set(p, []);
+        continue;
+      }
       // (its own line's exits, not another's by way of the transfer inside the gates; those only
       // where it has none)
       let reach = this.reach(p, false);
@@ -150,9 +191,195 @@ export class Commuters {
     }
     // (over transfers alone: the way does not go out through one line's gates and in at another's)
     for (const p of this.plats) {
+      if (this.sp[p].plan !== undefined) continue;
       const own = this.reach(p, false), all = this.reach(p, true);
       this.others.set(p, this.plats.filter((q) => q !== p && all.has(q) && !own.has(q) && Math.hypot(this.sp[q].cx - this.sp[p].cx, this.sp[q].cz - this.sp[p].cz) < 500));
     }
+  }
+
+  /**
+   * Where the way through a transfer passes from piece a to piece b, which meet at (x, z): at a
+   * knee where their middles cross, not at the far wall; at a flight beside its escalators.
+   */
+  private turn(a: number, b: number, x: number, z: number): [number, number] {
+    const A = this.sp[a], B = this.sp[b];
+    const st = this.stair[a] ? A : this.stair[b] ? B : null;
+    if (st) {
+      // (the ride stands against the wall on the right of those going up: subway.rs lay_way)
+      const u = st.hx >= 2.4 && Math.abs(st.y1 - st.y0) > 2.5 ? Math.sign(st.y1 - st.y0) * 1.225 : 0;
+      return world(st, u, local(st, x, z)[1]);
+    }
+    const s = Math.sin(A.yaw - B.yaw);
+    if (Math.abs(s) < 0.03) return [x, z];
+    // (along A's middle to where it meets B's)
+    const [u] = local(B, A.cx, A.cz);
+    const [px, pz] = world(A, 0, -u / s);
+    return inside(A, px, pz, -0.3) && inside(B, px, pz, A.hx + 0.3) ? [px, pz] : [x, z];
+  }
+
+  // ------------------------------------------------------------------ stations from a plan
+  private game: Game | null = null;
+  private slots = new Map<number, Slot[]>();
+  /** By station, then by its two ends. */
+  private ways = new Map<number, Map<string, Way>>();
+  /** Searches to be made: all the ways from a slot, or (`back`) from the street down to it. */
+  private asked: { k: number; slot: Slot; back: boolean; ways: Way[] }[] = [];
+  private asking = false;
+  /** People still to be placed about a planned station just come near (its ways take a while to find), and for how long (s). */
+  private owed = 0;
+  private owedT = 0;
+  /** Work asked of the core at a time (its grid, a way): so much that it takes a third of a millisecond. */
+  private work = [400, 100];
+
+  /** Once the stations are open: what the platforms and exits of the planned ones are. */
+  setPlans(shapes: Shape[], game: Game) {
+    this.game = game;
+    const near = (kind: number, x: number, z: number, at: (s: Space) => [number, number]) => {
+      let best = -1, bd = 4;
+      this.sp.forEach((s, i) => {
+        if (s.plan === undefined || s.kind !== kind || (kind === EXIT_STAIR && !s.open)) return;
+        const [ax, az] = at(s), d = Math.hypot(ax - x, az - z);
+        if (d < bd) (bd = d), (best = i);
+      });
+      return best;
+    };
+    shapes.forEach((S, k) => {
+      const exits: number[] = [], plats: number[] = [];
+      for (const e of S.exits) {
+        const i = near(EXIT_STAIR, e.top[0], e.top[1], (s) => world(s, 0, -s.hz));
+        if (i >= 0 && !exits.includes(i)) (this.sp[i].plan = k), exits.push(i);
+      }
+      for (const q of S.platforms) {
+        const i = near(PLATFORM, q.cx, q.cz, (s) => [s.cx, s.cz]);
+        if (i >= 0) plats.push(i), Object.assign(this.sp[i], { plan: k, side: q.side, edge: q.edge, axis: q.curve, one: q.one });
+      }
+      for (const p of plats) {
+        this.byPlat.set(p, exits);
+        this.others.set(p, plats.filter((q) => q !== p));
+      }
+    });
+    this.fx = 1e9;
+  }
+
+  /** The places before planned platform p's doors: a few along each side, clear of stairs and columns. */
+  private slotsOf(p: number): Slot[] {
+    let v = this.slots.get(p);
+    if (v) return v;
+    this.slots.set(p, (v = []));
+    const S = this.sp[p], n = Math.max(3, Math.round(S.hz / 22));
+    for (const i of [0, 1]) {
+      if (S.one !== undefined && S.one !== i) continue;
+      const side = i === 0 ? 1 : -1, ex = doorX(S, i);
+      for (let k = 0; k < n; k++) {
+        const s0 = Math.round((((k + 0.5) / n) * 2 - 1) * (S.hz - 8) / 5) * 5;
+        for (const o of [0, 5, -5, 10, -10]) {
+          const lz = doorLz(S, ex, s0 + o), [x, z] = world(S, ex - side * inOf(S) * 1.0, lz);
+          const [u, w, f] = this.game!.under_point(x, z, S.y0 + 0.3, 0.3);
+          if (Math.hypot(u - x, w - z) > 0.02 || Math.abs(f - S.y0) > 0.1) continue;
+          const [dx, dz] = world(S, ex + side * inOf(S) * 0.35, lz);
+          v.push({ p, side, x, z, dx, dz });
+          break;
+        }
+      }
+    }
+    return v;
+  }
+
+  private pick<T>(v: T[]): T | undefined {
+    return v[Math.floor(this.rnd() * v.length)];
+  }
+
+  /**
+   * The way between a street stair and a slot of a planned station, or two slots: null while it is
+   * still to be found (it is asked for, with all the others from or to that slot) or there is none.
+   */
+  private way(from: number | Slot, to: number | Slot): Pt[] | null {
+    const back = typeof from === 'number', slot = (back ? to : from) as Slot, k = this.sp[slot.p].plan!;
+    const id = (q: number | Slot) => (typeof q === 'number' ? `e${q}` : `${q.p}:${this.slots.get(q.p)!.indexOf(q)}`);
+    let all = this.ways.get(k);
+    if (!all) this.ways.set(k, (all = new Map()));
+    const had = all.get(`${id(from)}>${id(to)}`);
+    if (had) return had.pts ?? null;
+    if (this.asked.length >= ASKED) return null;
+    const ends: (number | Slot)[] = [...this.byPlat.get(slot.p)!, ...(back ? [] : this.others.get(slot.p)!.flatMap((q) => this.slotsOf(q)))];
+    const ways = ends.map((q): Way => ({ pts: undefined, from: back ? q : slot, to: back ? slot : q }));
+    for (const w of ways) all.set(`${id(w.from)}>${id(w.to)}`, w);
+    this.asked.push({ k, slot, back, ways });
+    return null;
+  }
+
+  /** On with the ways asked for, WALK_MS of it. */
+  private find() {
+    const g = this.game, t0 = performance.now();
+    while (g && this.asked.length && performance.now() - t0 < WALK_MS) {
+      const j = this.asked[0], t = performance.now(), of = this.asking ? 1 : 0;
+      if (!this.asking) {
+        if (g.under_walk_grid(j.k, this.work[0])) {
+          // (at an exit anywhere across its stair: its rides each go one way)
+          const goals = j.ways.flatMap((w) => {
+            const q = j.back ? w.from : w.to;
+            if (typeof q !== 'number') return [q.x, this.sp[q.p].y0, q.z, 0];
+            const [x, z] = this.streetTop(q);
+            return [x, floorAt(this.sp[q], x, z), z, this.sp[q].hx];
+          });
+          this.asking = g.under_walk_ask(j.k, j.slot.x, this.sp[j.slot.p].y0, j.slot.z, new Float32Array(goals), j.back, 1 + Math.floor(this.rnd() * 1e6));
+          if (!this.asking) this.asked.shift();
+        }
+      } else {
+        const r = g.under_walk_step(this.work[1]);
+        if (r) {
+          this.asking = false;
+          this.asked.shift();
+          let i = 0;
+          for (const w of j.ways) {
+            const n = r[i++] ?? 0;
+            w.pts = n > 1 ? Array.from({ length: n }, (_, m) => ({ x: r[i + m * 3], y: r[i + m * 3 + 1], z: r[i + m * 3 + 2], s: typeof w.to === 'number' ? j.slot.p : w.to.p })) : null;
+            i += n * 3;
+          }
+        }
+      }
+      const ms = performance.now() - t;
+      this.work[of] = Math.max(50, Math.min(20000, Math.round(this.work[of] * (ms < 0.2 ? 1.3 : ms > 0.5 ? 0.6 : 1))));
+    }
+  }
+
+  /** A found way as one person walks it: a little beside its middle, but straight through the gates. */
+  private walked(w: Pt[]): Pt[] {
+    const a = this.rnd() * 6.283, d = this.rnd() * 0.22, ox = Math.cos(a) * d, oz = Math.sin(a) * d;
+    return w.map((q) => (this.gateLines.some((g) => Math.abs(g.y - q.y!) < 0.5 && Math.hypot(g.x - q.x, g.z - q.z) < g.a / 2 + 1.4 && Math.abs((q.x - g.x) * Math.sin(g.yaw) + (q.z - g.z) * Math.cos(g.yaw)) < 1.4) ? { ...q } : { ...q, x: q.x + ox, z: q.z + oz }));
+  }
+
+  /** Ways of stations nobody is near any more are let go. */
+  private forget() {
+    const on = new Set(this.active.map((p) => this.sp[p].plan));
+    for (const k of this.ways.keys()) {
+      if (on.has(k)) continue;
+      this.ways.delete(k);
+      if (this.asked[0]?.k === k) this.asking = false;
+      this.asked = this.asked.filter((j) => j.k !== k);
+      this.game!.under_walk_drop(k);
+    }
+  }
+
+  /** Someone of planned platform p's station: from an exit to a slot (`down`) or up from one, by a way that is ready. */
+  private planned(p: number, st: number, down: boolean, agent = -2, slot = this.pick(this.slotsOf(p))): Commuter | null {
+    if (!slot) return null;
+    let w = down ? this.way(st, slot) : this.way(slot, st);
+    if (!w && agent === -2) {
+      // (that one is still to be found: another of this platform's that is known; those off a
+      // train keep to its side, and those from the street to their stair)
+      const has = this.pick([...(this.ways.get(this.sp[p].plan!)?.values() ?? [])].filter((q) => q.pts && (down ? typeof q.from === 'number' && (q.to as Slot).p === p : typeof q.to === 'number' && (q.from as Slot).p === p && (q.from as Slot).side === slot!.side)));
+      if (has) (w = has.pts!), (slot = (down ? has.to : has.from) as Slot);
+    }
+    if (!w) return null;
+    const path = this.walked(w), c = this.make(path[0].x, path[0].z, p, agent);
+    if (!c) return null;
+    c.y = path[0].y!;
+    c.of = p;
+    c.up = down ? path.slice() : path.slice().reverse();
+    if (down) Object.assign(c, { path: [...path, { x: slot.x, z: slot.z, y: this.sp[p].y0, s: p }], goal: 'wait', plat: p, side: slot.side });
+    else c.path = path;
+    return c;
   }
 
   /** Halls the commuters use: the platforms near (x, z) and the street stairs that reach them. */
@@ -165,6 +392,7 @@ export class Commuters {
     // Nobody is kept walking in a station too far away to be seen or reached soon.
     this.active = near.length ? near : this.plats.filter((p) => this.byPlat.get(p)!.length && d(p) < 560).sort((a, b) => d(a) - d(b)).slice(0, 1);
     this.streets = [...new Set(this.active.flatMap((p) => this.byPlat.get(p)!))];
+    this.forget();
   }
 
   private rnd() {
@@ -232,11 +460,16 @@ export class Commuters {
     const pts: Pt[] = [];
     let px = x, pz = z;
     const leg = (qx: number, qz: number, s: number) => {
-      if (this.sp[s].kind === CONCOURSE) for (const p of this.detour(px, pz, qx, qz, s)) pts.push(p);
-      if (this.sp[s].kind === CONCOURSE && this.gateLines.length) for (const p of this.throughGates(px, pz, qx, qz, s)) pts.push(p);
-      pts.push({ x: qx, z: qz, s });
-      px = qx;
-      pz = qz;
+      // (the gates first, then round the wells on each side of them: the corner of a well just inside
+      // the gates is not reached past the end of the gate line)
+      const S = this.sp[s];
+      const stops = (S.kind === CONCOURSE || S.kind === CORRIDOR) && this.gateLines.length ? this.throughGates(px, pz, qx, qz, s) : [];
+      for (const q of [...stops, { x: qx, z: qz, s }]) {
+        if (S.kind === CONCOURSE || this.paid[s]) for (const p of this.detour(px, pz, q.x, q.z, s)) pts.push(p);
+        pts.push(q);
+        px = q.x;
+        pz = q.z;
+      }
     };
     for (const l of way) leg(l.x, l.z, l.a);
     leg(tx, tz, b);
@@ -273,28 +506,39 @@ export class Commuters {
 
   /** Corners to walk round any platform-stair well the straight line from p to q would cross. */
   private detour(px: number, pz: number, qx: number, qz: number, s: number): Pt[] {
+    const hall = this.sp[s].kind === CONCOURSE;
     for (const w of this.wells) {
+      // (on a transfer's landing only the flight that leaves it)
+      if (!hall && Math.abs(Math.max(w.y0, w.y1) - this.sp[s].y0) > 0.4) continue;
       let hit = false;
       for (let t = 0.05; t < 0.96 && !hit; t += 0.05) if (inside(w, px + (qx - px) * t, pz + (qz - pz) * t)) hit = true;
       if (!hit) continue;
-      const [la] = local(w, px, pz), [lb] = local(w, qx, qz);
+      const [la, lza] = local(w, px, pz), [lb, lzb] = local(w, qx, qz);
+      // (on a landing, into this flight or out of it on the side it opens to: straight in line with
+      // it, not across the corner of the escalator beside it)
+      if (!hall) {
+        const step = (lx: number, lz: number, oz: number): Pt[] | null => {
+          const e = Math.sign(lz);
+          if (Math.abs(lx) > w.hx - WELL_WAY || Math.abs(lz) < w.hz - 0.8 || oz * e < w.hz) return null;
+          const [x, z] = world(w, lx, e * (w.hz + 0.6));
+          return inside(this.sp[s], x, z, -0.3) ? [{ x, z, s }] : null;
+        };
+        const mouth = step(lb, lzb, lza) ?? step(la, lza, lzb);
+        if (mouth) return mouth;
+      }
       const near = la + lb >= 0 ? 1 : -1;
-      const [, lza] = local(w, px, pz);
       const ends = lza > 0 ? [1, -1] : [-1, 1];
-      const round = (side: number) => ends.map((e) => {
-        const [x, z] = world(w, side * (w.hx + 0.7), e * (w.hz + 0.7));
-        return { x, z, s };
-      });
-      // (on the side with the hall's floor: a well can stand against its wall)
-      const S = this.sp[s], ok = (r: Pt[]) => r.every((q) => inside(S, q.x, q.z, -0.4));
-      const a = round(near), b = round(-near);
-      if (ok(a)) return a;
-      if (ok(b)) return b;
-      // (little room on either: along the wall)
-      return a.map((q) => {
-        const [lx, lz] = local(S, q.x, q.z), [x, z] = world(S, Math.max(-S.hx + 0.5, Math.min(S.hx - 0.5, lx)), Math.max(-S.hz + 0.5, Math.min(S.hz - 0.5, lz)));
-        return { x, z, s };
-      });
+      // (kept half a metre off the hall's own walls; the other side where the well stands too near one)
+      const round = (side: number) =>
+        ends.map((e) => {
+          const [lx, lz] = local(this.sp[s], ...world(w, side * (w.hx + 0.7), e * (w.hz + 0.7)));
+          const S = this.sp[s], mx = S.hx - 0.5, mz = S.hz - 0.5;
+          const [x, z] = world(S, Math.max(-mx, Math.min(mx, lx)), Math.max(-mz, Math.min(mz, lz)));
+          return { x, z, s };
+        });
+      const clear = (q: Pt[]) => q.every((c) => Math.abs(local(w, c.x, c.z)[0]) > w.hx - WELL_WAY + 0.35);
+      const way = round(near), far = round(-near);
+      return clear(way) || !clear(far) ? way : far;
     }
     return [];
   }
@@ -366,6 +610,12 @@ export class Commuters {
       return;
     }
     const p = plats[Math.floor(this.rnd() * plats.length)];
+    if (this.sp[p].plan !== undefined) {
+      const c = this.planned(p, best, true, i);
+      if (c) this.list.push(c);
+      else this.crowd?.release(i);
+      return;
+    }
     const [sx, sz] = this.streetTop(best);
     const [wx, wz, side] = this.waitSpot(p);
     const c = this.make(sx, sz, best, i);
@@ -378,12 +628,43 @@ export class Commuters {
     this.list.push(c);
   }
 
+  /** Someone for a planned platform other than p, by a way that is known. */
+  private other(p: number, down: boolean): Commuter | null {
+    const q = this.pick(this.active.filter((q) => q !== p && this.sp[q].plan !== undefined));
+    return q === undefined ? null : this.planned(q, this.pick(this.byPlat.get(q)!)!, down);
+  }
+
+  /** People of platform p, the nearest to the player counted half (it is to have twice as many). */
+  private count(p: number, near: number) {
+    return this.list.reduce((n, c) => n + ((c.plat ?? c.of) === p ? 1 : 0), 0) * (p === near ? 0.5 : 1);
+  }
+
+  /** The platform short of people about planned stations. */
+  private fewest(px: number, pz: number, most = false) {
+    const d = (q: number) => Math.hypot(this.sp[q].cx - px, this.sp[q].cz - pz);
+    const near = this.active.reduce((a, b) => (d(b) < d(a) ? b : a));
+    return this.active.map((p) => [p, this.count(p, near)]).reduce((a, b) => ((most ? b[1] > a[1] : b[1] < a[1]) ? b : a))[0];
+  }
+
+  /** Where one platform has them all, one of its people out of sight makes room for another's. */
+  private balance(px: number, py: number, pz: number) {
+    const lo = this.fewest(px, pz), hi = this.fewest(px, pz, true);
+    if (this.count(hi, -1) < 2 * this.count(lo, -1) + 6) return;
+    const i = this.list.findIndex((c) => (c.plat ?? c.of) === hi && !c.down && (Math.hypot(c.x - px, c.z - pz) > 60 || (py < -3 && Math.abs(c.y - py) > 3.5)));
+    if (i < 0) return;
+    this.finish(this.list[i], false);
+    this.list.splice(i, 1);
+    this.owed = Math.max(this.owed, 1);
+    this.owedT = Math.max(this.owedT, 5);
+  }
+
   /** A new commuter: from a street stair down to a platform, or (start) anywhere along such a route. */
   private spawn(px: number, pz: number, py: number, anywhere: boolean) {
     if (!this.active.length) return;
+    const mixed = this.active.some((q) => this.sp[q].plan !== undefined);
     // Mostly the hall the player is nearest to; the others of an interchange keep some life too.
     const d = (q: number) => Math.hypot(this.sp[q].cx - px, this.sp[q].cz - pz);
-    const p = this.rnd() < 0.6 ? this.active.reduce((a, b) => (d(b) < d(a) ? b : a)) : this.active[Math.floor(this.rnd() * this.active.length)];
+    const p = mixed ? this.fewest(px, pz) : this.rnd() < 0.6 ? this.active.reduce((a, b) => (d(b) < d(a) ? b : a)) : this.active[Math.floor(this.rnd() * this.active.length)];
     const own = this.byPlat.get(p)!;
     const st = own[Math.floor(this.rnd() * own.length)];
     const [sx, sz] = this.streetTop(st);
@@ -396,8 +677,28 @@ export class Commuters {
     const platSeen = Math.hypot(P.cx - px, P.cz - pz) < P.hz + 60 && Math.abs(py - P.y0) < 4;
     const down = this.rnd() < 0.55 || (!anywhere && platSeen);
     if (down && !anywhere && Math.hypot(sx - px, sz - pz) < 60 && py > -1.5) return;
+    if (P.plan !== undefined) {
+      // (its ways not found yet: someone for another platform meanwhile)
+      const c = this.planned(p, st, down) ?? (mixed && anywhere ? this.other(p, down) : null);
+      if (!c) return;
+      if (anywhere) {
+        // (part of the way along, between two of its points; many of those going down already wait)
+        const n = down && this.rnd() < 0.45 ? c.path.length : 1 + Math.floor(this.rnd() * (c.path.length - 1));
+        const t = n === c.path.length ? 0 : this.rnd(), a = c.path[n - 1], b = c.path[Math.min(n, c.path.length - 1)];
+        c.x = a.x + (b.x - a.x) * t;
+        c.z = a.z + (b.z - a.z) * t;
+        c.y = a.y! + (b.y! - a.y!) * t;
+        c.path = c.path.slice(n);
+        // (never out of nothing before the player)
+        if (Math.hypot(c.x - px, c.z - pz) < 35 && Math.abs(c.y - py) < 3.5) return this.finish(c, false);
+        this.owed--;
+      }
+      this.list.push(c);
+      return;
+    }
     const c = this.make(sx, sz, st);
     if (!c) return;
+    c.of = p;
     if (down) {
       const r = this.route(st, sx, sz, p, wx, wz);
       if (!r) return this.finish(c, false);
@@ -435,6 +736,34 @@ export class Commuters {
     const n = 2 + Math.floor(this.rnd() * 6);
     const own = this.byPlat.get(p) ?? [];
     const S = this.sp[p];
+    if (S.plan !== undefined) {
+      const at = this.slotsOf(p).filter((q) => q.side === side), ot = this.others.get(p) ?? [];
+      for (let k = 0; k < n && own.length && this.list.length < this.target + 12; k++) {
+        const slot = this.pick(at);
+        if (!slot) break;
+        // (those leaving leave room for others to come down)
+        if (this.list.reduce((n, c) => n + (c.goal === 'street' ? 1 : 0), 0) > this.target * 0.55) break;
+        // some change to another line, along the plan's own passages inside the gates
+        const to = ot.length && this.rnd() < CHANGE ? this.pick(this.slotsOf(this.pick(ot)!)) : undefined;
+        const w = to ? this.way(slot, to) : null;
+        let c: Commuter | null = null;
+        if (w && to) {
+          const path = this.walked(w);
+          if ((c = this.make(slot.dx, slot.dz, p))) Object.assign(c, { of: to.p, path: [...path, { x: to.x, z: to.z, y: this.sp[to.p].y0, s: to.p }], goal: 'wait', plat: to.p, side: to.side });
+        } else if ((c = this.planned(p, this.pick(own)!, false, -2, slot))) {
+          // (out of the door their way starts at)
+          const far = (q: Slot) => Math.hypot(q.x - c!.x, q.z - c!.z);
+          const door = at.reduce((a, b) => (far(b) < far(a) ? b : a));
+          (c.x = door.dx), (c.z = door.dz);
+        }
+        if (!c) continue;
+        c.y = S.y0;
+        c.u = this.rnd();
+        c.v = 0.6;
+        this.list.push(c);
+      }
+      return;
+    }
     for (let k = 0; k < n && own.length && this.list.length < this.target + 12; k++) {
       const [x0, z0] = this.waitSpot(p, side);
       // out of the train through the nearest door, then across the platform
@@ -480,7 +809,16 @@ export class Commuters {
     if (!own.length || this.list.length > this.target + 40) return false;
     const st = own[Math.floor(this.rnd() * own.length)];
     const [sx, sz] = this.streetTop(st);
-    const r = this.route(p, x, z, st, sx, sz);
+    let r: Pt[] | null = null;
+    if (this.sp[p].plan !== undefined) {
+      // along the doors to the nearest place a way is known from (none yet: the car keeps them)
+      const S = this.sp[p], lx = local(S, x, z)[0];
+      const near = this.slotsOf(p).filter((q) => q.side * lx > 0).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
+      for (const q of near) {
+        const v = own.map((e) => this.way(q, e)).filter((v) => v !== null);
+        if (v.length && (r = [...this.edgeWay(p, x, z, q), ...this.walked(this.pick(v)!)])) break;
+      }
+    } else r = this.route(p, x, z, st, sx, sz);
     if (!r) return false;
     const c: Commuter = {
       x, z, y: this.sp[p].y0, yaw, v: w.v, u: w.u, seed: w.seed, scale: w.scale, kind: w.kind, civ: true,
@@ -490,12 +828,32 @@ export class Commuters {
     return true;
   }
 
+  /** Along the doors of planned platform p from (x, z) to its slot q. */
+  private edgeWay(p: number, x: number, z: number, q: Slot): Pt[] {
+    const S = this.sp[p], ex = q.side * edgeOf(S), a = doorS(S, ex, local(S, x, z)[1]), b = doorS(S, ex, local(S, q.x, q.z)[1]);
+    const n = Math.max(1, Math.round(Math.abs(b - a) / 12));
+    return Array.from({ length: n + 1 }, (_, i) => {
+      const [px, pz] = world(S, ex - q.side * inOf(S) * 1.0, doorLz(S, ex, a + ((b - a) * i) / n));
+      return { x: px, z: pz, y: S.y0, s: p };
+    });
+  }
+
   /** A gunshot or blast down here: everyone runs for the nearest street stair. */
   panic(x: number, z: number, y: number) {
     for (const c of this.list) {
       if (c.down || c.panic || Math.hypot(c.x - x, c.z - z, c.y - y) > 70) continue;
       c.panic = true;
       c.pace = 3.6 + this.rnd() * 1.2;
+      if (this.sp[c.si]?.plan !== undefined) {
+        // back up the way they came down (whichever way its escalators run), or on up it
+        if (c.goal === 'street' || !c.up) continue;
+        let k = 0;
+        c.up.forEach((q, i) => {
+          if (Math.hypot(q.x - c.x, q.z - c.z, (q.y! - c.y) * 3) < Math.hypot(c.up![k].x - c.x, c.up![k].z - c.z, (c.up![k].y! - c.y) * 3)) k = i;
+        });
+        Object.assign(c, { path: c.up.slice(0, k + 1).reverse(), goal: 'street', wait: undefined });
+        continue;
+      }
       let best: number | null = null, bd = Infinity;
       for (const st of this.streets) {
         const [sx, sz] = this.streetTop(st);
@@ -512,13 +870,20 @@ export class Commuters {
   update(dt: number, px: number, py: number, pz: number) {
     if (!this.sp.length) return;
     this.focus(px, pz);
+    this.find();
     // Those left behind in a station the player walked away from are let go.
     for (let i = this.list.length - 1; i >= 0; i--) {
       if (Math.hypot(this.list[i].x - px, this.list[i].z - pz) <= 620) continue;
       this.finish(this.list[i], false);
       this.list.splice(i, 1);
     }
-    if (this.list.length === 0 && this.target > 0) for (let k = 0; k < this.target; k++) this.spawn(px, pz, py, true);
+    if (this.active.some((p) => this.sp[p].plan !== undefined)) {
+      if (this.list.length === 0 && this.owed <= 0) (this.owed = this.target), (this.owedT = 40);
+      if (this.asked.length < 1 || this.owed < this.target) this.owedT -= dt;
+      if (this.owedT < 0) this.owed = 0;
+      if (this.active.length > 1 && this.list.length >= this.target - 3 && this.rnd() < dt * 3) this.balance(px, py, pz);
+      for (let k = 0; k < 3 && this.owed > 0 && this.list.length < this.target; k++) this.spawn(px, pz, py, true);
+    } else if (this.list.length === 0 && this.target > 0) for (let k = 0; k < this.target; k++) this.spawn(px, pz, py, true);
     if (this.list.length < this.target && this.rnd() < dt * 1.5) this.spawn(px, pz, py, false);
     for (let i = this.list.length - 1; i >= 0; i--) {
       const c = this.list[i];
@@ -539,7 +904,7 @@ export class Commuters {
           const S = this.sp[c.plat!];
           const [lx, lz] = local(S, c.x, c.z);
           const [x, z] = world(S, Math.sign(lx || 1) * (edgeOf(S) + inOf(S) * 0.3), lz);
-          c.path = [{ x, z, s: c.plat! }];
+          c.path = [{ x, z, s: c.plat!, ...(S.plan === undefined ? {} : { y: S.y0 }) }];
           c.goal = 'board';
         }
       }
@@ -563,7 +928,7 @@ export class Commuters {
       }
       const dx = tgt.x - c.x, dz = tgt.z - c.z, d = Math.hypot(dx, dz);
       const S = this.sp[tgt.s];
-      const stair = S.y0 !== S.y1;
+      const stair = tgt.y === undefined ? S.y0 !== S.y1 : Math.abs(tgt.y - c.y) > 0.12 * d;
       const pace = c.pace * (stair && !c.panic ? 0.75 : 1);
       c.v += Math.max(-4 * dt, Math.min(3 * dt, pace - c.v));
       let e = Math.atan2(dx, dz) - c.yaw;
@@ -579,7 +944,7 @@ export class Commuters {
         c.z = pz + (qz / qd) * 0.65;
       }
       c.si = tgt.s;
-      c.y = floorAt(S, c.x, c.z);
+      c.y = tgt.y === undefined ? floorAt(S, c.x, c.z) : d > 1e-3 ? c.y + ((tgt.y - c.y) * step) / d : tgt.y;
       if (d < 0.35) c.path.shift();
     }
   }

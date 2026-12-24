@@ -36,9 +36,10 @@ import { GANG_H, GANG_HALF, GANG_HW } from '../render/gangway';
 import { car_nearest_slot, car_pick_slot, car_slots } from '../wasm/kta_wasm';
 import { OFF_SEATED, OFF_STANDING, seated, standing, type CarMoment } from './carfolk';
 import { RideTunnel } from '../render/ridetunnel';
-import { LINES, seqOf, stationDef } from './stations';
-import { SIDE_EDGE } from './platform';
-import { RailNet, boxToWorld, crossBackPath, hopPath, poseAt, straightPath, trackX, trackYaw, type HopPath, type Path, type Pose } from './metroroute';
+import { LINES, LINE_LOOP, seqOf, stationDef } from './stations';
+import { doorX, edgeOf } from './platform';
+import { boxToLocal as toLocal, chordAt, doorS } from './boxline';
+import { RailNet, carArc, carPoseAt, crossBackPath, hopPath, straightPath, trackX, type HopPath, type Path, type Pose } from './metroroute';
 
 /** Where the car's inside is simulated, off the map (the black market's room is at 9000, 9000). */
 export const RIDE_X = 9060, RIDE_Z = 9000;
@@ -74,16 +75,8 @@ export interface Body {
   turn_player(a: number): void;
 }
 
-const edgeOfBox = (b: StopBox) => (b.side ? SIDE_EDGE : b.hx);
+const edgeOfBox = (b: StopBox) => edgeOf(b);
 const inOfBox = (b: StopBox) => (b.side ? -1 : 1);
-const toLocal = (b: StopBox, x: number, z: number): [number, number] => {
-  const c = Math.cos(b.yaw), n = Math.sin(b.yaw), dx = x - b.cx, dz = z - b.cz;
-  return [dx * c - dz * n, dx * n + dz * c];
-};
-const toWorld = (b: StopBox, lx: number, lz: number): [number, number] => {
-  const c = Math.cos(b.yaw), n = Math.sin(b.yaw);
-  return [b.cx + lx * c + lz * n, b.cz - lx * n + lz * c];
-};
 /** Local z of car `c`'s middle (counted from the box's -z end) when the train's middle is at zMid. */
 const carZ = (b: StopBox, zMid: number, c: number) => zMid - b.ncar * 10 + (c + 0.5) * 20;
 
@@ -305,8 +298,15 @@ export class Ride {
   // ------------------------------------------------------------------ the line
 
   /** The box of a station on this line (same line preferred), or -1. */
-  private boxOf(name: string, line: number) {
+  private boxOf(name: string, line: number, on = '') {
     const B = this.boxes();
+    // (a platform for each way with a track of its own: the one whose trains go towards `on`)
+    const own = B.flatMap((b, j) => (b.name === name && b.line === line && b.one !== undefined ? [j] : []));
+    if (own.length > 1) {
+      const to = B.find((b) => b.name === on && b.line === line);
+      const ahead = (j: number) => (to ? ((to.cx - B[j].cx) * Math.sin(B[j].yaw) + (to.cz - B[j].cz) * Math.cos(B[j].yaw)) * B[j].run[0] : 0);
+      return own.reduce((a, b) => (ahead(b) > ahead(a) ? b : a));
+    }
     let any = -1;
     for (let j = 0; j < B.length; j++) {
       if (B[j].name !== name) continue;
@@ -324,7 +324,7 @@ export class Ride {
     const idx = seq.indexOf(this.boxes()[a].name);
     if (idx < 0) return -1;
     for (let j = idx + dir; j >= 0 && j < seq.length; j += dir) {
-      const b = this.boxOf(seq[j], line);
+      const b = this.boxOf(seq[j], line, seq[j + dir] ?? seq[j - dir]);
       if (b >= 0 && b !== a) return b;
     }
     return -1;
@@ -336,6 +336,16 @@ export class Ride {
     const vx = Math.sin(A.yaw) * A.run[i], vz = Math.cos(A.yaw) * A.run[i];
     const ahead = (b: number) => (B[b].cx - A.cx) * vx + (B[b].cz - A.cz) * vz;
     let nb = -1, dir = seqDir ?? 1, terminal = false;
+    // Round a loop with one track (Line 6 beyond 응암): on the way it is run, and from its last
+    // station into the first, from where the trains go back along the line.
+    const loop = A.one !== undefined ? LINE_LOOP[line] : undefined;
+    if (loop && loop.indexOf(A.name) > 0) {
+      nb = this.along(a, line, -1);
+      if (nb >= 0) return { nb, ni: B[nb].one ?? this.facing(a, nb), seqDir: -1, terminal: false };
+      const seq = seqOf(line, loop[0]);
+      nb = this.boxOf(loop[0], line, seq[seq.indexOf(loop[0]) + 1]);
+      if (nb >= 0) return { nb, ni: B[nb].one ?? this.facing(a, nb), seqDir: 1, terminal: false };
+    }
     if (seqDir === undefined) {
       // First hop: whichever neighbour lies the way this train is pointing.
       const f = this.along(a, line, 1), r = this.along(a, line, -1);
@@ -361,13 +371,14 @@ export class Ride {
       // out of it): it runs out past the platform, turns back, and comes in to the other face.
       return { nb: a, ni: 1 - i, seqDir: dir, terminal: true };
     }
-    const Bb = B[nb];
-    let ux = Bb.cx - A.cx, uz = Bb.cz - A.cz;
-    const l = Math.hypot(ux, uz) || 1;
-    ux /= l;
-    uz /= l;
-    const d = ux * Math.sin(Bb.yaw) + uz * Math.cos(Bb.yaw) >= 0 ? 1 : -1;
-    return { nb, ni: Bb.run[0] === d ? 0 : 1, seqDir: dir, terminal };
+    return { nb, ni: B[nb].one ?? this.facing(a, nb), seqDir: dir, terminal };
+  }
+
+  /** The track at box b that a train from box a comes in on. */
+  private facing(a: number, b: number) {
+    const B = this.boxes(), A = B[a], N = B[b];
+    const d = (N.cx - A.cx) * Math.sin(N.yaw) + (N.cz - A.cz) * Math.cos(N.yaw) >= 0 ? 1 : -1;
+    return N.run[0] === d ? 0 : 1;
   }
 
   private nameOf(b: number) {
@@ -378,7 +389,7 @@ export class Ride {
 
   /** How far the player's car is ahead of the train's middle, along the way it runs at box b, track i. */
   private carOff(b: StopBox, i: number) {
-    return ((this.carIndex(b, i) + 0.5) * 20 - b.ncar * 10) * b.run[i];
+    return carArc(b, i, this.carIndex(b, i)) * b.run[i];
   }
 
   /** The runs of the current hop: along the line's track, or out past the end and back. */
@@ -425,13 +436,13 @@ export class Ride {
   /** Where car c stands at box b on track i with the train's middle at local z. */
   private carPose(b: number, i: number, c: number, z: number) {
     const s = this.boxes()[b];
-    const lz = carZ(s, z, c);
-    const [x, wz] = boxToWorld(s, trackX(s, i), lz);
+    // (spaced along the platform's doors, which may stand in a curve)
+    const [x, wz, yaw] = chordAt(s, trackX(s, i), doorX(s, i), carZ(s, z, c));
     const p = this.pose;
     p.x = x;
     p.z = wz;
     p.y = s.y0;
-    p.yaw = trackYaw(s, i);
+    p.yaw = yaw + (s.run[i] > 0 ? 0 : Math.PI);
     p.grade = 0;
   }
 
@@ -532,10 +543,10 @@ export class Ride {
       for (let i = 0; i < 2; i++) {
         const st = this.station.train(b, i);
         if (st.z === null) continue;
-        const across = Math.abs(lx - trackX(s, i));
+        const across = Math.abs(lx - trackX(s, i)), at = doorS(s, doorX(s, i), lz);
         if (across > 10) continue;
-        const c = Math.max(0, Math.min(s.ncar - 1, Math.floor((lz - (st.z - s.ncar * 10)) / 20)));
-        let d = Math.hypot(across, lz - carZ(s, st.z, c)) - (st.door > 0.05 ? 4 : 0);
+        const c = Math.max(0, Math.min(s.ncar - 1, Math.floor((at - (st.z - s.ncar * 10)) / 20)));
+        let d = Math.hypot(across, at - carZ(s, st.z, c)) - (st.door > 0.05 ? 4 : 0);
         if (a && a.b === b && a.i === i && a.c === c) d -= 3;
         if (d < bs) (bs = d), (best = [b, i, c]);
       }
@@ -1272,7 +1283,7 @@ export class Ride {
         tunnelS = this.legs[0].hp.sA + dz + this.carOff(sb, this.track);
       }
     }
-    if (tp) poseAt(tp, tunnelS, this.pose);
+    if (tp) carPoseAt(tp, tunnelS, this.pose);
     this.setFrame();
     this.tunnel.setPath(tp);
     this.tunnel.update(tunnelS, IDENT, this.busy);
@@ -1417,7 +1428,7 @@ export class Ride {
     this.nextEnd = e;
     // its place: on along the path the train runs on (bent round the curve as the cars are)
     const P = this.nextPose, m = this.nextM, t = this.tmpM;
-    if (tp) poseAt(tp, tunnelS + e * CAR_STEP, P);
+    if (tp) carPoseAt(tp, tunnelS + e * CAR_STEP, P);
     else {
       const c = Math.cos(this.pose.yaw), n = Math.sin(this.pose.yaw);
       Object.assign(P, { x: this.pose.x + n * e * CAR_STEP, y: this.pose.y, z: this.pose.z + c * e * CAR_STEP, yaw: this.pose.yaw, grade: this.pose.grade });
