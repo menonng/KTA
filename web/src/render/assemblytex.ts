@@ -253,6 +253,82 @@ const tealTex = () =>
       }
   });
 
+/** 세종문화회관's cast concrete, 4 m of it: board marks, the joints of the pours, half a century of rain. */
+const castTex = () =>
+  wrap(512, 512, (g) => {
+    speckle(g, 512, 512, [164, 164, 156], 0.14, 23);
+    const r = rng(41);
+    for (let x = 0; x < 512; x += 16) {
+      const k = r();
+      g.fillStyle = k < 0.5 ? `rgba(60,62,54,${0.05 + k * 0.14})` : `rgba(214,212,198,${(k - 0.5) * 0.2})`;
+      g.fillRect(x, 0, 16, 512);
+      g.fillStyle = 'rgba(44,45,40,0.32)';
+      g.fillRect(x, 0, 1, 512);
+    }
+    for (let i = 0; i < 60; i++) {
+      const x = r() * 512, w = 4 + r() * 26, l = 90 + r() * 400, q = g.createLinearGradient(0, 0, 0, l);
+      q.addColorStop(0, `rgba(52,56,46,${0.05 + r() * 0.12})`);
+      q.addColorStop(1, 'rgba(52,56,46,0)');
+      g.fillStyle = q;
+      g.fillRect(x, 0, w, l);
+    }
+    g.fillStyle = 'rgba(38,39,35,0.6)';
+    g.fillRect(0, 0, 512, 3);
+    g.fillRect(0, 256, 512, 2);
+    g.fillRect(0, 0, 3, 512);
+  });
+
+/** Its underside, out of the rain: the same boards, browner, in coffers of 2 m. */
+const soffitTex = () =>
+  wrap(256, 256, (g) => {
+    speckle(g, 256, 256, [104, 98, 86], 0.14, 29);
+    const r = rng(77);
+    for (let x = 0; x < 256; x += 16) {
+      g.fillStyle = `rgba(30,28,24,${r() * 0.16})`;
+      g.fillRect(x, 0, 16, 256);
+      g.fillStyle = 'rgba(26,25,22,0.3)';
+      g.fillRect(x, 0, 1, 256);
+    }
+    g.strokeStyle = 'rgba(22,21,18,0.7)';
+    g.lineWidth = 6;
+    g.strokeRect(0, 0, 256, 256);
+  });
+
+/** The brown brick over its doors, 1.6 m: laid open on the diagonal, so a lattice of dark holes. */
+const openBrickTex = () =>
+  wrap(512, 512, (g) => {
+    g.fillStyle = '#2a1a13';
+    g.fillRect(0, 0, 512, 512);
+    const r = rng(53), n = 16, s = 512 / n;
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        const k = 0.8 + r() * 0.4;
+        if ((i + j) % 2) continue;
+        g.fillStyle = `rgb(${138 * k},${88 * k},${64 * k})`;
+        g.fillRect(i * s - 4, j * s + 2, s + 8, s - 4);
+        g.fillStyle = 'rgba(214,170,140,0.16)';
+        g.fillRect(i * s - 4, j * s + 2, s + 8, 3);
+      }
+  });
+
+/** Its bronze tinted glass, 3 m: tall panes, a lit ceiling here and there far inside. */
+const tintTex = () =>
+  wrap(256, 256, (g) => {
+    const r = rng(97);
+    for (let i = 0; i < 4; i++) {
+      const k = 0.8 + r() * 0.4, q = g.createLinearGradient(i * 64, 0, i * 64 + 40, 256);
+      q.addColorStop(0, `rgb(${46 * k},${48 * k},${46 * k})`);
+      q.addColorStop(0.6, `rgb(${22 * k},${24 * k},${24 * k})`);
+      q.addColorStop(1, `rgb(${34 * k},${30 * k},${25 * k})`);
+      g.fillStyle = q;
+      g.fillRect(i * 64, 0, 64, 256);
+      g.fillStyle = 'rgba(236,196,130,0.3)';
+      for (let d = 0; d < 3; d++) g.fillRect(i * 64 + 8 + r() * 44, 20 + r() * 70, 6, 2);
+      g.fillStyle = 'rgba(8,8,8,0.8)';
+      g.fillRect(i * 64, 0, 2, 256);
+    }
+  });
+
 /** Null: not one of these. `lit`: how strongly the floodlights take it at night. */
 export function asmMaterial(name: string): { m: THREE.MeshStandardMaterial; lit: number; soft?: boolean; day?: number } | null {
   const pic = (map: THREE.Texture, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ map, roughness: 0.8, envMapIntensity: 0.6, vertexColors: true, ...o });
@@ -264,6 +340,21 @@ export function asmMaterial(name: string): { m: THREE.MeshStandardMaterial; lit:
   /** Laid by the metre: one picture is `size` metres. */
   const laid = (t: THREE.Texture, size: number, o?: THREE.MeshStandardMaterialParameters) => (t.repeat.set(1 / size, 1 / size), pic(t, o));
   switch (name) {
+    case 'sj_conc':
+      return { m: snowTop(laid(castTex(), 4, { roughness: 0.88 })), lit: 0.4, soft: true };
+    case 'sj_stone':
+      return { m: snowTop(stone([224, 225, 221])), lit: 0.8, soft: true, day: 0.05 };
+    case 'sj_roof': {
+      const m = snowTop(laid(castTex(), 6, { roughness: 0.92 }));
+      m.color.setHex(0xd6dad8);
+      return { m, lit: 0.08, soft: true };
+    }
+    case 'sj_soffit':
+      return { m: laid(soffitTex(), 2, { roughness: 0.9 }), lit: 0.55, soft: true, day: 0.05 };
+    case 'sj_brick':
+      return { m: laid(openBrickTex(), 1.6, { roughness: 0.82 }), lit: 0.6, soft: true, day: 0.07 };
+    case 'sj_glass':
+      return { m: laid(tintTex(), 3, { roughness: 0.14, metalness: 0.25, envMapIntensity: 1 }), lit: 0.6, soft: true, day: 0.05 };
     case 'asm_beige':
       return { m: snowTop(laid(beigeTex(), 1.6)), lit: 0.35, soft: true, day: 0.03 };
     case 'asm_terra':
