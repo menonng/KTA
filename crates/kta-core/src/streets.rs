@@ -54,8 +54,9 @@ const STREETS: &[(&str, u8)] = &[("종로", style::JONGNO), ("세종대로", sty
 /// the pedestrian stretches'. Service lanes that carry the street's name keep the plain look.
 /// 어울마당로: street photographs of 2024 and 2026 (see docs/implementation-plan.md, 홍대 바닥).
 const BACK_STREETS: &[(&str, u8, u8)] = &[("어울마당로", style::BACK_RED, style::BACK_OCHRE)];
-/// How far from such a street's edge its paving reaches (the shops stand 3 to 6 m back).
-const BACK_REACH: f32 = 7.0;
+/// How far from such a street's edge its paving reaches (the shops stand 3 to 6 m back,
+/// round the square at 걷고싶은거리 up to 11).
+const BACK_REACH: f32 = 11.0;
 /// Its courses keep one angle until the street has turned this far from it (radians).
 const BACK_TURN: f32 = 0.12;
 
