@@ -96,6 +96,7 @@ import { BulletFx } from './render/bulletfx';
 import { clearSave, loadSave, writeSave } from './save';
 import { Facilities } from './render/facilities';
 import { serviceClock } from './render/vehicleModels';
+import { loadStopNames, stopName } from './sim/stopnames';
 import { Landmarks } from './render/landmarks';
 import { HanRiver } from './render/hanriver';
 import { Roadside } from './render/roadside';
@@ -256,6 +257,7 @@ async function boot() {
     loadRegion(here.id),
     fetch(`data/${here.signs ?? `${here.id}.signs.json`}`).then((r) => r.json() as Promise<SignAtlas>),
     font.load().then((f) => document.fonts.add(f)),
+    loadStopNames(here.id),
   ]);
   const tFetched = performance.now();
   const memory = wasm.memory as WebAssembly.Memory;
@@ -916,7 +918,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // out of at the next one (sim/busride.ts). busRide.onTap is the transit card's hook.
   const busStops = (() => {
     const a = game.stops();
-    return Array.from({ length: a.length / 4 }, (_, i) => ({ x: a[i * 4], z: a[i * 4 + 1], name: game.stop_name(i) }));
+    return Array.from({ length: a.length / 4 }, (_, i) => ({ x: a[i * 4], z: a[i * 4 + 1], name: stopName(game, i, a[i * 4], a[i * 4 + 1]) }));
   })();
   let busCardWarm = false;
   const busRide = new BusRide(scene, env.night, traffic, {
@@ -2212,7 +2214,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     /** Bus stops: [x, z, yaw, kind, name] (kind: 0 pole, 1 shelter, 2 smart, 3 median, 4 median smart, 5 bare island). */
     stops: () => {
       const a = game.stops();
-      return Array.from({ length: a.length / 4 }, (_, i) => [a[i * 4], a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3], game.stop_name(i)]);
+      return Array.from({ length: a.length / 4 }, (_, i) => [a[i * 4], a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3], stopName(game, i, a[i * 4], a[i * 4 + 1])]);
     },
     groundY: (x: number, z: number) => game.ground_y(x, z),
     /** Street crowd out, pedestrians drawn, moving cars, wanted cars, day of week. */
