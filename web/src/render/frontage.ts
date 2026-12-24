@@ -1,0 +1,603 @@
+// What stands before the shops: menu boards, back-lit menu panels, cloth banners, clothes rails,
+// goods stands, crates of produce, potted olives, stacked bottle crates and air-filled signs.
+//
+// The trade decides (SETS: for each kind of trade the stands it puts out and how often), from the
+// photographs of 어울마당로 and its side streets (docs (117)); so every shopping street of the city
+// is dressed by the same table and nothing here names a street. A stand goes on the half of the
+// front its door is not in (play/walkin.ts draws the door's side from the same number), clear of
+// the lanes, walls, cars and furniture (contact_at); the tall ones a step out from the wall where
+// the pavement or the pedestrian street leaves the room. Goods and boards are taken in when the
+// shop shuts and the panels are lit while it is open.
+//
+// Drawn as render/alleyprops.ts: the kit's instanced layer with its own array texture
+// (render/frontagetex.ts), so no new program. Worked out near the camera, about 1 ms a frame. To
+// the player they are things to bump into or step onto (play/climb.ts). 높음·최상; `?nofront`: off.
+
+import * as THREE from 'three';
+import type { Game } from '../wasm/kta_wasm';
+import { polySurface, type Climb, type Surface } from '../play/climb';
+import { KB } from './kit/mesh';
+import { KitLayer, STRIDE, type PartType } from './kit/layer';
+import { frontEnd } from './kit/alley';
+import { FL, startFrontageTexture } from './frontagetex';
+
+type V3 = [number, number, number];
+const CELL = 48;
+
+// ---------------------------------------------------------------------------------------------
+// Parts. Local frame: +x along the wall, +y up, +z towards the street; the origin on the ground
+// under the part's middle.
+
+const UP = (half: number): [number, number][] => [[half * 0.5, 0], [half * 0.5 + 0.5, 0], [half * 0.5 + 0.5, 1], [half * 0.5, 1]];
+
+/** A-frame menu board, 0.56 x 1.0 m; parts 1-8 the faces. */
+function board() {
+  const k = new KB(), H = 1.0, a = 0.17, w = 0.28;
+  k.s({ layer: FL.WOOD, mode: 0, part: 0, ao: 1 });
+  for (const s of [1, -1]) {
+    k.at([0, 0, s * 0.19], 0, -s * a, 0);
+    for (const x of [-w, w]) k.box([x - 0.02, 0, -0.014], [x + 0.02, H, 0.014], { aoBottom: 0.6 });
+    k.box([-w, H - 0.05, -0.014], [w, H - 0.01, 0.014]).box([-w, 0.1, -0.014], [w, 0.14, 0.014], { aoBottom: 0.8 });
+    k.pop();
+  }
+  for (let q = 0; q < 8; q++) {
+    k.s({ layer: FL.BOARD + (q >> 1), mode: 1, part: q + 1 });
+    for (const s of [1, -1]) {
+      k.at([0, 0, s * 0.19], s > 0 ? 0 : Math.PI, -a, 0);
+      k.plane([[-w + 0.02, 0.14, 0.006], [w - 0.02, 0.14, 0.006], [w - 0.02, H - 0.05, 0.006], [-w + 0.02, H - 0.05, 0.006]], [0, 0, 1], UP(q & 1));
+      k.pop();
+    }
+  }
+  return k.build();
+}
+
+/** Back-lit menu panel on a weighted foot, 0.62 x 1.5 m; parts 1-6 the films (lit: size z). */
+function led() {
+  const k = new KB();
+  k.s({ layer: FL.METAL, mode: 0, part: 0, ao: 1 });
+  k.box([-0.33, 0, -0.2], [0.33, 0.035, 0.2], { aoBottom: 0.7 });
+  for (const x of [-0.2, 0.2]) k.box([x - 0.02, 0.035, -0.02], [x + 0.02, 0.3, 0.02], { aoBottom: 0.8 });
+  // the frame's lip stands over the film
+  k.box([-0.32, 0.28, -0.045], [0.32, 1.52, 0.045], { skip: 'Zz' });
+  for (const s of [1, -1]) {
+    k.at([0, 0, 0], s > 0 ? 0 : Math.PI);
+    k.box([-0.32, 0.28, 0.03], [-0.29, 1.52, 0.05]).box([0.29, 0.28, 0.03], [0.32, 1.52, 0.05]);
+    k.box([-0.29, 0.28, 0.03], [0.29, 0.31, 0.05]).box([-0.29, 1.49, 0.03], [0.29, 1.52, 0.05]);
+    k.pop();
+  }
+  for (let q = 0; q < 6; q++) {
+    k.s({ layer: FL.LED + (q >> 1), mode: 3, part: q + 1 });
+    for (const s of [1, -1]) {
+      k.at([0, 0, 0], s > 0 ? 0 : Math.PI);
+      k.plane([[-0.29, 0.31, 0.038], [0.29, 0.31, 0.038], [0.29, 1.49, 0.038], [-0.29, 1.49, 0.038]], [0, 0, 1], UP(q & 1));
+      k.pop();
+    }
+  }
+  return k.build();
+}
+
+/** Cloth banner on a sprung stand, 0.6 x 1.7 m; parts 1-6 the cloths. */
+function banner() {
+  const k = new KB();
+  k.s({ layer: FL.METAL, mode: 0, part: 0, ao: 1 });
+  k.box([-0.05, 0, -0.24], [0.05, 0.03, 0.24], { aoBottom: 0.7 }).box([-0.3, 0, -0.03], [0.3, 0.03, 0.03], { aoBottom: 0.7 });
+  k.cyl([0, 0.03, -0.05], 0.012, 0.01, 1.74, 6, { caps: 0 });
+  k.box([-0.31, 0.1, -0.008], [0.31, 0.12, 0.008]).box([-0.31, 1.78, -0.012], [0.31, 1.8, 0.004]);
+  for (let q = 0; q < 6; q++) {
+    k.s({ layer: FL.BANNER + (q >> 1), mode: 1, part: q + 1 });
+    // bellied a little by its weight and the wind
+    const n = 6, u0 = (q & 1) * 0.5;
+    for (let i = 0; i < n; i++) {
+      const t0 = i / n, t1 = (i + 1) / n;
+      const z = (t: number) => 0.045 * Math.sin(Math.PI * t) + 0.012 * Math.sin(t * 9);
+      const y0 = 0.12 + 1.66 * t0, y1 = 0.12 + 1.66 * t1;
+      k.plane([[-0.3, y0, z(t0)], [0.3, y0, z(t0)], [0.3, y1, z(t1)], [-0.3, y1, z(t1)]], [0, 0, 1], [[u0, t0], [u0 + 0.5, t0], [u0 + 0.5, t1], [u0, t1]], true);
+    }
+  }
+  return k.build();
+}
+
+/** Clothes rail on castors, 1.25 x 1.5 m, full of garments. */
+function rack() {
+  const k = new KB();
+  k.s({ layer: FL.METAL, mode: 0, part: 0, ao: 1 });
+  for (const s of [-1, 1]) {
+    k.box([s * 0.62 - 0.014, 0.08, -0.014], [s * 0.62 + 0.014, 1.52, 0.014], { aoBottom: 0.7 });
+    k.box([s * 0.62 - 0.014, 0.08, -0.24], [s * 0.62 + 0.014, 0.108, 0.24], { aoBottom: 0.7 });
+    for (const z of [-0.22, 0.22]) k.cyl([s * 0.62, 0, z], 0.03, 0.03, 0.08, 7, { caps: 2 });
+  }
+  k.tube([[-0.62, 1.5, 0], [0.62, 1.5, 0]], 0.014, 6).box([-0.62, 0.09, -0.012], [0.62, 0.106, 0.012]);
+  // the garments: the rail's front and back, three layers deep, and its ends
+  k.s({ layer: FL.CLOTH, mode: 1 });
+  for (const [z, u, y] of [[0.2, 0, 0], [0.1, 0.31, 0.02], [-0.1, 0.62, 0.015], [-0.2, 0.17, 0]] as const) {
+    const s = Math.sign(z);
+    k.at([0, 0, z], s > 0 ? 0 : Math.PI, 0.05);
+    k.plane([[-0.58, 0.34 + y, 0], [0.58, 0.34 + y, 0], [0.58, 1.5 + y, 0], [-0.58, 1.5 + y, 0]], [0, 0, 1], [[u, 0], [u + 1, 0], [u + 1, 1], [u, 1]]);
+    k.pop();
+  }
+  k.s({ layer: FL.SLEEVE });
+  for (const s of [1, -1]) {
+    k.at([s * 0.575, 0, 0], (s * Math.PI) / 2);
+    k.plane([[-0.25, 0.42, 0], [0.25, 0.42, 0], [0.25, 1.52, 0], [-0.25, 1.52, 0]], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    k.pop();
+  }
+  return k.build();
+}
+
+/** Goods stand 0.95 m wide: part 1 three stepped shelves of boxes, part 2 a pegboard with small wares. */
+function stand() {
+  const k = new KB();
+  for (let i = 0; i < 3; i++) {
+    const y = 0.3 + i * 0.3, z = 0.2 - i * 0.16;
+    k.s({ layer: FL.SHELF, mode: 0, part: 1, ao: 1 });
+    k.box([-0.47, y - 0.02, z - 0.17], [0.47, y, z + 0.05], { aoBottom: 0.6 });
+    k.box([-0.47, y - 0.02, z + 0.05], [0.47, y + 0.04, z + 0.058], { decal: 'Z', decalLayer: FL.SHELF, uv: [0, 0.38, 2, 0.68] });
+    // two rows of boxes with their tops
+    k.s({ layer: FL.GOODS, mode: 1 });
+    const v = 0.25 * (i + 1);
+    k.plane([[-0.46, y, z + 0.02], [0.46, y, z + 0.02], [0.46, y + 0.21, z + 0.02], [-0.46, y + 0.21, z + 0.02]], [0, 0, 1], [[0, v], [1, v], [1, v + 0.21], [0, v + 0.21]]);
+    k.plane([[-0.46, y + 0.17, z + 0.02], [0.46, y + 0.17, z + 0.02], [0.46, y + 0.17, z - 0.14], [-0.46, y + 0.17, z - 0.14]], [0, 1, 0], [[0, v + 0.06], [1, v + 0.06], [1, v + 0.12], [0, v + 0.12]]);
+  }
+  k.s({ layer: FL.METAL, mode: 0, part: 1 });
+  for (const s of [-1, 1]) k.box([s * 0.475 - 0.012, 0, -0.28], [s * 0.475 + 0.012, 1.0, -0.25], { aoBottom: 0.6 }).box([s * 0.475 - 0.012, 0, -0.28], [s * 0.475 + 0.012, 0.28, 0.24], { aoBottom: 0.6 });
+  k.box([-0.47, 0.02, -0.28], [0.47, 1.0, -0.268], { aoBottom: 0.6 });
+  k.s({ part: 2 });
+  k.box([-0.5, 0, -0.2], [-0.46, 1.62, -0.16], { aoBottom: 0.7 }).box([0.46, 0, -0.2], [0.5, 1.62, -0.16], { aoBottom: 0.7 });
+  k.box([-0.5, 0, -0.2], [0.5, 0.05, 0.2], { aoBottom: 0.7 });
+  k.s({ layer: FL.SMALL, mode: 1 });
+  k.plane([[-0.46, 0.5, -0.15], [0.46, 0.5, -0.15], [0.46, 1.6, -0.15], [-0.46, 1.6, -0.15]], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]], true);
+  // the wares hang off the board on their hooks: the same picture again a hand out, cut to strips
+  for (let i = 0; i < 9; i++) {
+    const x = -0.46 + ((14 + i * 28 - 10) / 256) * 0.92, w = (20 / 256) * 0.92, u = (14 + i * 28 - 10) / 256;
+    k.plane([[x, 0.9, -0.09], [x + w, 0.9, -0.09], [x + w, 1.58, -0.09], [x, 1.58, -0.09]], [0, 0, 1], [[u, 0.36], [u + 20 / 256, 0.36], [u + 20 / 256, 0.98], [u, 0.98]]);
+  }
+  // a bin of sale goods at its foot
+  k.s({ layer: FL.SHELF, mode: 0 }).box([-0.44, 0.05, -0.14], [0.44, 0.42, 0.19], { skip: 'Y', aoBottom: 0.6 });
+  k.s({ layer: FL.GOODS, mode: 1 });
+  k.at([0, 0.38, 0.03], 0, 0.12).plane([[-0.42, 0, 0.15], [0.42, 0, 0.15], [0.42, 0.03, -0.15], [-0.42, 0.03, -0.15]], [0, 1, 0], [[0, 0.02], [1, 0.02], [1, 0.4], [0, 0.4]]).pop();
+  return k.build();
+}
+
+/** Greengrocer's sloped stand, 1.25 m wide: six crates in two rows. */
+function produce() {
+  const k = new KB();
+  k.s({ layer: FL.WOOD, mode: 0, part: 0, ao: 1 });
+  for (const x of [-0.58, 0.58]) for (const [z, h] of [[-0.3, 0.72], [0.3, 0.42]] as const) k.box([x - 0.025, 0, z - 0.025], [x + 0.025, h, z + 0.025], { aoBottom: 0.6 });
+  for (let r = 0; r < 2; r++)
+    for (let c = 0; c < 3; c++) {
+      const q = (c + r * 2) % 4;
+      k.at([-0.42 + c * 0.42, 0.44 + r * 0.17, 0.18 - r * 0.33], 0, 0.42);
+      k.s({ layer: FL.WOOD, mode: 0 });
+      k.box([-0.2, 0, -0.16], [0.2, 0.14, 0.16], { skip: 'Y', aoBottom: 0.7 });
+      k.s({ layer: FL.FRUIT, mode: 1 });
+      const u = (q % 2) * 0.5, v = 0.5 - Math.floor(q / 2) * 0.5;
+      // heaped: higher in the middle
+      const P = (x: number, z: number): V3 => [x, 0.12 + (Math.abs(x) < 0.1 && Math.abs(z) < 0.1 ? 0.05 : 0), z];
+      const xs = [-0.19, -0.07, 0.07, 0.19], zs = [0.15, 0.05, -0.05, -0.15];
+      for (let i = 0; i < 3; i++)
+        for (let j = 0; j < 3; j++) {
+          const uv = (x: number, z: number): [number, number] => [u + 0.01 + ((x + 0.19) / 0.38) * 0.48, v + 0.01 + ((0.15 - z) / 0.3) * 0.48];
+          k.plane([P(xs[i], zs[j]), P(xs[i + 1], zs[j]), P(xs[i + 1], zs[j + 1]), P(xs[i], zs[j + 1])], [0, 1, 0], [uv(xs[i], zs[j]), uv(xs[i + 1], zs[j]), uv(xs[i + 1], zs[j + 1]), uv(xs[i], zs[j + 1])]);
+        }
+      k.pop();
+    }
+  return k.build();
+}
+
+/** Potted olive or box, 1.35 m; part 1 a round pot, part 2 a square one, part 3 the leaves. */
+function pot(lod: number) {
+  const k = new KB(), seg = lod ? 8 : 16;
+  k.s({ layer: FL.POT, mode: 0, part: 1, ao: 1 });
+  k.lathe([0, 0, 0], [[0.15, 0], [0.19, 0.12], [0.22, 0.4], [0.225, 0.43], [0.195, 0.43], [0.19, 0.37]], seg);
+  k.s({ layer: FL.SOIL }).disc([0, 0.38, 0], 0.195, seg, 1);
+  k.s({ layer: FL.POT, part: 2 });
+  k.box([-0.19, 0, -0.19], [0.19, 0.44, 0.19], { skip: 'Y', aoBottom: 0.7 });
+  k.s({ layer: FL.SOIL }).plane([[-0.18, 0.4, 0.18], [0.18, 0.4, 0.18], [0.18, 0.4, -0.18], [-0.18, 0.4, -0.18]], [0, 1, 0], [[0, 0], [0.36, 0], [0.36, 0.36], [0, 0.36]]);
+  k.s({ layer: FL.LEAF, mode: 1, part: 3 });
+  const n = lod ? 2 : 4;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI, c = Math.cos(a) * 0.44, s = Math.sin(a) * 0.44;
+    k.plane([[-c, 0.4, s], [c, 0.4, -s], [c, 1.36, -s], [-c, 1.36, s]], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], true);
+  }
+  return k.build();
+}
+
+/** Air-filled standing sign on its blower, 0.62 x 2.2 m; parts 1-4 the skins (lit: size z). */
+function air(lod: number) {
+  const k = new KB(), seg = lod ? 10 : 18;
+  k.s({ layer: FL.METAL, mode: 0, part: 0, ao: 1 });
+  k.box([-0.29, 0, -0.29], [0.29, 0.2, 0.29], { aoBottom: 0.6 });
+  const prof: [number, number][] = [[0.25, 0.18], [0.3, 0.26], [0.31, 0.7], [0.3, 0.74], [0.31, 0.78], [0.31, 1.24], [0.3, 1.28], [0.31, 1.32], [0.31, 1.8], [0.29, 2.0], [0.2, 2.14], [0.02, 2.18]];
+  for (let q = 0; q < 4; q++) {
+    k.s({ layer: FL.AIR + (q >> 1), mode: 3, part: q + 1 });
+    const u0 = (q & 1) * 0.5;
+    for (let i = 0; i + 1 < prof.length; i++) {
+      const [r0, y0] = prof[i], [r1, y1] = prof[i + 1];
+      for (let j = 0; j < seg; j++) {
+        // (a word faces the street and one the wall: u 0.25 and 0.75 of the half at +z and -z)
+        const A = (t: number) => t * Math.PI * 2 - Math.PI;
+        const P = (t: number, r: number, y: number): V3 => [Math.sin(A(t)) * r, y, -Math.cos(A(t)) * r];
+        const t0 = j / seg, t1 = (j + 1) / seg;
+        const N = (t: number): V3 => [Math.sin(A(t)), (r0 - r1) / Math.max(0.02, y1 - y0) * 0.6, -Math.cos(A(t))];
+        const U = (t: number) => u0 + 0.5 * ((((t + 0.75) % 1) + 1) % 1);
+        const uA = U(t0), uB = uA + 0.5 / seg;
+        const vv = (y: number) => (y - 0.18) / 2.0;
+        const a = k.v(P(t0, r0, y0), N(t0), [uA, vv(y0)]), b = k.v(P(t1, r0, y0), N(t1), [uB, vv(y0)]);
+        const c = k.v(P(t1, r1, y1), N(t1), [uB, vv(y1)]), d = k.v(P(t0, r1, y1), N(t0), [uA, vv(y1)]);
+        k.quad(a, b, c, d);
+      }
+    }
+  }
+  return k.build();
+}
+
+/** Bottle crates 0.38 x 0.3 x 0.3 m: parts 1-6, two stacks of three. */
+function crates() {
+  const k = new KB();
+  for (let i = 0; i < 6; i++) {
+    const x = i < 3 ? -0.2 : 0.2, y = (i % 3) * 0.3, t = ((i * 37) % 7) * 0.01 - 0.03;
+    k.s({ layer: FL.CRATE, mode: 1, part: i + 1, ao: 1 });
+    k.at([x + t, y, t * 0.6], t * 2);
+    for (let f = 0; f < 4; f++) {
+      const w = f % 2 ? 0.15 : 0.19, d = f % 2 ? 0.19 : 0.15;
+      k.at([0, 0, 0], (f * Math.PI) / 2);
+      k.plane([[-w, 0, d], [w, 0, d], [w, 0.295, d], [-w, 0.295, d]], [0, 0, 1], [[0, 0], [f % 2 ? 0.78 : 1, 0], [f % 2 ? 0.78 : 1, 1], [0, 1]]);
+      k.pop();
+    }
+    k.plane([[-0.19, 0.26, 0.15], [0.19, 0.26, 0.15], [0.19, 0.26, -0.15], [-0.19, 0.26, -0.15]], [0, 1, 0], [[0.05, 0.14], [0.95, 0.14], [0.95, 0.42], [0.05, 0.42]]);
+    k.pop();
+  }
+  return k.build();
+}
+
+const P = { BOARD: 0, LED: 1, BANNER: 2, RACK: 3, STAND: 4, PRODUCE: 5, POT: 6, AIR: 7, CRATES: 8 } as const;
+type Part = keyof typeof P;
+/** Half width, half depth, height (0: nothing one can stand on or bump into), and how far out its
+ * middle likes to be from the wall. `lit`: shines by itself after dark. */
+const SIZE: Record<Part, { hw: number; hd: number; h: number; out: number; lit?: 1; stays?: 1 }> = {
+  BOARD: { hw: 0.3, hd: 0.24, h: 1.0, out: 0.62 },
+  LED: { hw: 0.33, hd: 0.2, h: 1.5, out: 0.95, lit: 1, stays: 1 },
+  BANNER: { hw: 0.31, hd: 0.24, h: 0, out: 1.05 },
+  RACK: { hw: 0.65, hd: 0.26, h: 1.5, out: 0.45 },
+  STAND: { hw: 0.5, hd: 0.3, h: 1.0, out: 0.46 },
+  PRODUCE: { hw: 0.64, hd: 0.36, h: 0.6, out: 0.5 },
+  POT: { hw: 0.23, hd: 0.23, h: 0.44, out: 0.38, stays: 1 },
+  AIR: { hw: 0.3, hd: 0.3, h: 2.1, out: 1.15, lit: 1 },
+  CRATES: { hw: 0.4, hd: 0.17, h: 0.6, out: 0.32, stays: 1 },
+};
+
+function partTypes(ring: number): PartType[] {
+  const near = Math.min(28, ring * 0.4);
+  const one = (name: string, geom: THREE.BufferGeometry, far = ring, shadow = 0): PartType => ({ name, lods: [{ geom, far }], shadow });
+  return [
+    one('board', board(), ring * 0.8),
+    one('led', led()),
+    one('banner', banner()),
+    one('rack', rack()),
+    one('stand', stand(), ring * 0.8),
+    one('produce', produce(), ring * 0.8),
+    { name: 'pot', lods: [{ geom: pot(0), far: near }, { geom: pot(1), far: ring }], shadow: 0 },
+    { name: 'air', lods: [{ geom: air(0), far: near }, { geom: air(1), far: ring * 1.3 }], shadow: 0 },
+    one('crates', crates(), ring * 0.7),
+  ];
+}
+
+// ---------------------------------------------------------------------------------------------
+// The trades' stands. Each entry: part, share of the shops that put it out, its faces (0-based).
+
+type Put = readonly [Part, number, readonly number[]];
+const CAFE: readonly Put[] = [['BOARD', 0.6, [0, 1]], ['POT', 0.55, []], ['LED', 0.18, [0]], ['BANNER', 0.12, [4]]];
+const RICE: readonly Put[] = [['LED', 0.42, [4]], ['BOARD', 0.4, [2, 3]], ['BANNER', 0.22, [1]], ['CRATES', 0.12, []]];
+const SNACK: readonly Put[] = [['LED', 0.3, [4]], ['BOARD', 0.45, [7]], ['BANNER', 0.2, [0, 1]]];
+const GRILL: readonly Put[] = [['LED', 0.45, [1]], ['AIR', 0.24, [0, 2]], ['CRATES', 0.3, []], ['BANNER', 0.22, [2]]];
+const PUB: readonly Put[] = [['LED', 0.4, [2]], ['BOARD', 0.35, [4]], ['AIR', 0.24, [1, 2]], ['CRATES', 0.3, []]];
+const TABLE: readonly Put[] = [['BOARD', 0.35, [3]], ['LED', 0.35, [3]], ['POT', 0.35, []]];
+const WINE: readonly Put[] = [['LED', 0.35, [5]], ['BOARD', 0.3, [1]], ['POT', 0.5, []]];
+const CARE: readonly Put[] = [['BOARD', 0.3, [5]], ['BANNER', 0.25, [3]], ['POT', 0.3, []]];
+const WEAR: readonly Put[] = [['RACK', 0.72, []], ['RACK', 0.4, []], ['STAND', 0.3, [1]], ['BOARD', 0.25, [6]]];
+const GIFT: readonly Put[] = [['STAND', 0.55, [0, 1]], ['STAND', 0.2, [1]], ['BOARD', 0.15, [6]], ['POT', 0.15, []]];
+const FOOD: readonly Put[] = [['PRODUCE', 0.75, []], ['PRODUCE', 0.45, []], ['CRATES', 0.35, []]];
+const PLAY: readonly Put[] = [['BANNER', 0.4, [5]], ['AIR', 0.12, [3]], ['POT', 0.1, []]];
+const QUIET: readonly Put[] = [['POT', 0.2, []]];
+
+const SETS: Record<string, readonly Put[]> = {
+  cafe: CAFE, bakery: CAFE, dessert: CAFE, icecream: CAFE, tea: CAFE, brunch: CAFE,
+  restaurant: RICE, baekban: RICE, korean: RICE, gukbap: RICE, food: RICE, chinese: RICE, mala: RICE, noodle: RICE,
+  snack: SNACK, tteokbokki: SNACK, burger: SNACK,
+  bbq: GRILL, pocha: GRILL,
+  hof: PUB, bar: PUB, izakaya: PUB, chicken: PUB, pizza: PUB, club: PUB,
+  sushi: TABLE, japanese: TABLE, ramen: TABLE, vietnamese: TABLE, thai: TABLE,
+  western: WINE, italian: WINE, mexican: WINE, liquor: WINE,
+  hair: CARE, nail: CARE, massage: CARE, pilates: CARE, studio: CARE,
+  clothes: WEAR, vintage: WEAR, shoes: WEAR, bag: WEAR,
+  cosmetics: GIFT, gift: GIFT, stationery: GIFT, books: GIFT, optician: GIFT, manga: GIFT, retail: GIFT, phone: GIFT,
+  mart: FOOD, flower: [['POT', 0.95, []], ['POT', 0.9, []], ['POT', 0.8, []], ['POT', 0.6, []]],
+  photobooth: PLAY, photo: PLAY, karaoke: [['AIR', 0.45, [3]], ['CRATES', 0.1, []]], pc: PLAY, arcade: PLAY,
+  realestate: QUIET, pharmacy: QUIET, guesthouse: QUIET, clinic: QUIET, academy: QUIET, music_academy: QUIET, laundry: QUIET,
+};
+
+const frac = (v: number) => v - Math.floor(v);
+const hash = (x: number, z: number, s: number) => frac(Math.sin(x * 12.9898 + z * 78.233 + s * 37.719) * 43758.5453);
+/** The number play/walkin.ts draws a shop's door side from. */
+const seedOf = (n: number) => {
+  let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
+};
+const POT_TINT: V3[] = [[0.95, 0.94, 0.92], [0.42, 0.42, 0.43], [0.86, 0.6, 0.45], [0.72, 0.7, 0.64]];
+const CRATE_TINT: V3[] = [[0.42, 0.62, 0.46], [0.62, 0.45, 0.32], [0.85, 0.72, 0.36], [0.5, 0.56, 0.66]];
+
+export interface FrontShop {
+  g: { x: number; z: number; yaw: number; w: number; label: number };
+  cat: string;
+}
+interface Item {
+  part: Part;
+  shop: FrontShop;
+  rec: number[];
+  surf: Surface | null;
+}
+
+export class Frontage {
+  readonly group = new THREE.Group();
+  private layer: KitLayer;
+  private bake: ReturnType<typeof startFrontageTexture>;
+  private cells = new Map<string, { s: FrontShop; i: number }[]>();
+  private done = new Map<string, Item[]>();
+  private queue: string[] = [];
+  private shown = new Set<string>();
+  private at = [Infinity, Infinity];
+  private dirty = false;
+  private closed: ReadonlySet<object> = new Set();
+  private near: Surface[] = [];
+  private ring: number;
+  stats = { shops: 0, items: 0, buildMs: 0, maxSliceMs: 0, over4ms: 0, byPart: {} as Record<string, number> };
+
+  constructor(private game: Game, scene: THREE.Scene, shops: readonly FrontShop[], climb: Climb | null, o: { ring: number; px: number; shadows: boolean; density: number }) {
+    this.ring = o.ring;
+    this.density = o.density;
+    this.bake = startFrontageTexture(o.px);
+    this.layer = new KitLayer(partTypes(o.ring), this.bake.tex, o.shadows);
+    this.group.name = 'surface:frontage';
+    this.group.add(this.layer.group);
+    shops.forEach((s, i) => {
+      if (!SETS[s.cat]) return;
+      const key = `${Math.floor(s.g.x / CELL)},${Math.floor(s.g.z / CELL)}`;
+      const a = this.cells.get(key);
+      if (a) a.push({ s, i });
+      else this.cells.set(key, [{ s, i }]);
+    });
+    scene.add(this.group);
+    climb?.providers.push((x, z) => this.near.filter((s) => x > s.x0 - 12 && x < s.x1 + 12 && z > s.z0 - 12 && z < s.z1 + 12));
+  }
+  private density: number;
+
+  /** The shops shut now (main.ts, when it changes): their goods are in, their panels dark. */
+  setClosed(c: ReadonlySet<object>) {
+    this.closed = c;
+    this.dirty = true;
+  }
+
+  update(cam: THREE.Vector3) {
+    if (!this.bake.step(1.2)) return;
+    if (Math.hypot(cam.x - this.at[0], cam.z - this.at[1]) > 12) this.plan(cam.x, cam.z);
+    const t0 = performance.now();
+    while (this.queue.length && performance.now() - t0 < 1) this.next();
+    if (this.dirty) this.commit();
+    this.layer.update(cam, 2);
+  }
+  /** Everything near the camera at once (debug, after a jump). */
+  flush(cam: THREE.Vector3) {
+    this.bake.step(Infinity);
+    this.plan(cam.x, cam.z);
+    while (this.queue.length) this.next();
+    this.commit();
+    this.layer.flush(cam);
+  }
+  /** The stands within reach of (x, z), without drawing any (tools/checks/frontcheck.mjs). */
+  layout(x: number, z: number) {
+    this.plan(x, z);
+    while (this.queue.length) this.next();
+    return [...this.shown].flatMap((k) => this.done.get(k) ?? []).map((i) => ({ part: i.part, cat: i.shop.cat, sx: i.shop.g.x, sz: i.shop.g.z, x: i.rec[0], z: i.rec[2], yaw: i.rec[3], ...SIZE[i.part] }));
+  }
+  info() {
+    return { ...this.stats, cells: this.shown.size, ...this.layer.stats() };
+  }
+
+  private plan(px: number, pz: number) {
+    this.at = [px, pz];
+    const R = this.ring * 1.3 + 14, n = Math.ceil(R / CELL) + 1;
+    const cx = Math.floor(px / CELL), cz = Math.floor(pz / CELL);
+    const want: [number, string][] = [];
+    for (let i = cx - n; i <= cx + n; i++)
+      for (let j = cz - n; j <= cz + n; j++) {
+        const key = `${i},${j}`;
+        if (!this.cells.has(key)) continue;
+        const d = Math.hypot(Math.max(0, Math.abs((i + 0.5) * CELL - px) - CELL / 2), Math.max(0, Math.abs((j + 0.5) * CELL - pz) - CELL / 2));
+        if (d < R) want.push([d, key]);
+      }
+    want.sort((a, b) => a[0] - b[0]);
+    this.shown = new Set(want.map((w) => w[1]));
+    this.queue = want.map((w) => w[1]).filter((k) => !this.done.has(k));
+    this.dirty = true;
+  }
+
+  private segs: number[][] = [];
+  private around: number[][] = [];
+  private block = '';
+  private work: { key: string; k: number; out: Item[] } | null = null;
+  /** One shop of the nearest unfinished cell. */
+  private next() {
+    const t = performance.now();
+    const key = this.queue[0];
+    if (this.work?.key !== key) {
+      this.work = { key, k: 0, out: [] };
+      const [i, j] = key.split(',').map(Number);
+      // (asked for nine cells at once: the core's lookup scans every road)
+      const a = Math.floor(i / 3), b = Math.floor(j / 3), block = `${a},${b}`;
+      if (block !== this.block) {
+        this.block = block;
+        this.around = this.roads((a + 0.5) * CELL * 3, (b + 0.5) * CELL * 3);
+        this.work = null;
+        return;
+      }
+      const x0 = i * CELL - 20, x1 = x0 + CELL + 40, z0 = j * CELL - 20, z1 = z0 + CELL + 40;
+      this.segs = this.around.filter((s) => Math.max(s[2], s[4]) > x0 && Math.min(s[2], s[4]) < x1 && Math.max(s[3], s[5]) > z0 && Math.min(s[3], s[5]) < z1);
+    }
+    const w = this.work, list = this.cells.get(key)!;
+    if (w.k < list.length) this.front(list[w.k].s, list[w.k].i, w.out);
+    if (++w.k >= list.length) {
+      this.done.set(key, w.out);
+      this.queue.shift();
+      this.work = null;
+      this.dirty = true;
+      this.stats.shops += list.length;
+      for (const it of w.out) this.stats.byPart[it.part] = (this.stats.byPart[it.part] ?? 0) + 1;
+    }
+    const ms = performance.now() - t;
+    this.stats.buildMs += ms;
+    if (ms > 4) this.stats.over4ms++;
+    this.stats.maxSliceMs = Math.max(this.stats.maxSliceMs, +ms.toFixed(2));
+  }
+
+  /** The road pieces round a cell: kind, half width, ax, az, bx, bz. */
+  private roads(x: number, z: number) {
+    const a = this.game.roads_near(x, z, 190), out: number[][] = [];
+    for (let i = 0; i < a.length; ) {
+      const kind = a[i] & 15, w = a[i + 1], n = a[i + 2], p = i + 3;
+      i += 3 + n * 2;
+      for (let k = 0; k + 1 < n; k++) out.push([kind, w / 2, a[p + k * 2], a[p + k * 2 + 1], a[p + k * 2 + 2], a[p + k * 2 + 3]]);
+    }
+    return out;
+  }
+  /** Out of the lanes: an alley keeps the band its traffic drives, a pedestrian street 4 m of its
+   * middle, every other road all of its width. */
+  private clear(x: number, z: number) {
+    for (const [kind, half, ax, az, bx, bz] of this.segs) {
+      if (kind === 7) continue; // (a path: people walk round)
+      const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+      const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0;
+      const d = Math.hypot(ax + dx * t - x, az + dz * t - z);
+      const keep = kind === 4 || kind === 5 ? Math.max(half - 1.0, Math.min(half, 1.8) + 0.2, 1.45) : kind === 6 ? Math.max(half - 2, Math.min(half, 2)) : half + 0.35;
+      if (d < keep) return false;
+    }
+    return true;
+  }
+  private free(x: number, z: number, r: number) {
+    return this.game.contact_at(x, z, r)[0] === 0;
+  }
+
+  private front(s: FrontShop, idx: number, out: Item[]) {
+    const c = s.g, h = (k: number) => hash(c.x, c.z, 300 + k);
+    // the street side of the sign, as render/kit/alley.ts shopFront finds it
+    let nx = Math.sin(c.yaw), nz = Math.cos(c.yaw);
+    if (!this.free(c.x + nx * 0.7, c.z + nz * 0.7, 0.3)) {
+      nx = -nx;
+      nz = -nz;
+      if (!this.free(c.x + nx * 0.7, c.z + nz * 0.7, 0.3)) return;
+    }
+    // the wall itself: from 0.7 m out back towards it
+    let wall = 0.7;
+    while (wall > -0.6 && this.free(c.x + nx * (wall - 0.05), c.z + nz * (wall - 0.05), 0.04)) wall -= 0.05;
+    if (wall <= -0.6) return; // (no wall under the sign: an arcade, a gate)
+    const tx = nz, tz = -nx, yaw = Math.atan2(nx, nz);
+    const half = c.w / 2 - 0.12;
+    // walkin.ts: u runs the other way along the wall there
+    const door = seedOf(idx * 7919 + c.label) % 2 ? -1 : 1;
+    const seat = frontEnd(c.x, c.z, s.cat, this.density);
+    // the door's half stays free past its jamb; the seats and scooters keep their end
+    const lanes: { e: number; u: number; end: number }[] = [];
+    for (const e of [-door, door]) {
+      if (seat === 2 || seat === e) continue;
+      lanes.push({ e, u: half, end: e === door ? half - 0.75 : 0.1 });
+    }
+    // the neighbours' halves of the wall: the front ends half way to the next sign (of two signs
+    // in one place the first has it)
+    const ends = { [1]: half, [-1]: half } as Record<number, number>;
+    const round: FrontShop['g'][] = []; // fronts round a corner or across a narrow alley, first in the list
+    const cx = Math.floor(c.x / CELL), cz = Math.floor(c.z / CELL);
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++)
+        for (const q of this.cells.get(`${cx + i},${cz + j}`) ?? []) {
+          if (q.i === idx) continue;
+          const dx = q.s.g.x - c.x, dz = q.s.g.z - c.z, u = dx * tx + dz * tz, v = dx * nx + dz * nz;
+          if ((Math.abs(v) > 2 || Math.abs(Math.sin(q.s.g.yaw) * nx + Math.cos(q.s.g.yaw) * nz) < 0.7) && q.i < idx && Math.hypot(u, v) < half + 6) round.push(q.s.g);
+          if (Math.abs(u) > half * 2 + 6 || Math.abs(v) > 2) continue;
+          if (Math.abs(u) < 1.2 && q.i < idx) return;
+          if (Math.abs(u) >= 1.2) ends[Math.sign(u)] = Math.min(ends[Math.sign(u)], Math.abs(u) / 2 - 0.05);
+        }
+    for (const L of lanes) L.u = Math.min(L.u, ends[L.e]);
+    let put = 0;
+    SETS[s.cat].forEach(([part, p, faces], k) => {
+      if (put >= 4 || h(k * 5) >= p * (0.35 + 0.65 * this.density)) return;
+      const z = SIZE[part];
+      // things to look at stand well out, goods against the wall; an alley pulls everything in
+      for (const L of lanes) {
+        const u = L.u - z.hw;
+        if (u - z.hw < L.end) continue;
+        for (const o of z.out > 0.6 ? [z.out + h(k * 5 + 1) * 0.35, z.hd + 0.12] : [Math.max(z.out, z.hd + 0.1)]) {
+          const d = wall + o;
+          const x = c.x + tx * L.e * u + nx * d, zz = c.z + tz * L.e * u + nz * d;
+          const y = this.game.ground_y(x, zz);
+          const fx = x + nx * (z.hd + 0.05), fz = zz + nz * (z.hd + 0.05);
+          // level ground under it, a clear front edge, nothing of the core's in it
+          if (Math.abs(this.game.ground_y(fx, fz) - y) > 0.03 || !this.clear(fx, fz)) continue;
+          const r = Math.min(z.hw, z.hd) * 0.8;
+          let ok = this.free(x, zz, r);
+          for (let a = -z.hw + r; a <= z.hw - r + 0.01; a += Math.max(0.2, z.hw - r)) if (!this.free(x + tx * a, zz + tz * a, r)) ok = false;
+          if (!ok || round.some((q) => Math.hypot(q.x - x, q.z - zz) < q.w / 2 + 1.3)) continue;
+          const turn = part === 'BOARD' || part === 'BANNER' || part === 'LED' ? (h(k * 5 + 2) - 0.5) * 0.5 : (h(k * 5 + 2) - 0.5) * 0.08;
+          let mask = 0, t: V3 = [1, 1, 1];
+          if (faces.length) mask = 1 << faces[Math.floor(h(k * 5 + 3) * faces.length) % faces.length];
+          else if (part === 'POT') {
+            mask = h(k * 5 + 3) < 0.55 ? 1 : 2;
+            t = POT_TINT[Math.floor(h(11) * POT_TINT.length) % POT_TINT.length];
+          } else if (part === 'CRATES') {
+            const n = 2 + Math.floor(h(k * 5 + 3) * 5);
+            mask = (1 << Math.min(6, n)) - 1;
+            t = CRATE_TINT[Math.floor(h(12) * CRATE_TINT.length) % CRATE_TINT.length];
+          }
+          const rec = [x, y, zz, yaw + turn, 0, 0, 0, 0, z.lit ? 3 : 0, mask, t[0], t[1], t[2], 0];
+          let surf: Surface | null = null;
+          if (z.h > 0) {
+            const cs = Math.cos(yaw + turn), sn = Math.sin(yaw + turn);
+            const pts = new Float32Array(8);
+            [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], q) => {
+              pts[q * 2] = x + cs * a * z.hw + sn * b * z.hd;
+              pts[q * 2 + 1] = zz - sn * a * z.hw + cs * b * z.hd;
+            });
+            surf = polySurface('prop', pts, z.h, { solid: z.h, tag: -2, stand: z.h < 0.8 });
+          }
+          out.push({ part, shop: s, rec, surf });
+          // (the plant untinted, a size of its own)
+          if (part === 'POT') out.push({ part, shop: s, rec: [x, y, zz, yaw + h(k * 5 + 4) * 6, 0, 0, 0, 0, 0, 4, 1, 1, 1, 0], surf: null });
+          // the next one beside it, a hand between; past a tall sign one can still see in
+          L.u = u - z.hw - 0.14 - h(k * 5 + 4) * 0.2;
+          put++;
+          return;
+        }
+      }
+    });
+  }
+
+  private commit() {
+    this.dirty = false;
+    const recs: number[][] = Object.keys(P).map(() => []);
+    const near: Surface[] = [];
+    let n = 0;
+    for (const key of this.shown) {
+      for (const it of this.done.get(key) ?? []) {
+        const shut = this.closed.has(it.shop), z = SIZE[it.part];
+        if (shut && !z.stays) continue;
+        const o = recs[P[it.part]];
+        for (const v of it.rec) o.push(v);
+        if (shut && z.lit) o[o.length - STRIDE + 8] = 0;
+        if (it.surf) near.push(it.surf);
+        n++;
+      }
+    }
+    this.near = near;
+    this.stats.items = n;
+    recs.forEach((r, t) => this.layer.set(t, new Float32Array(r), r.length / STRIDE));
+  }
+}

@@ -453,6 +453,9 @@ async function boot() {
   let closedKey = '';
   // Shops open now: the street crowd goes in at their doors (sent to the core when it changes).
   let openNow = shops;
+  // What stands before them (render/frontage.ts, loaded after the first frames).
+  let frontage: import('./render/frontage').Frontage | null = null;
+  let shutNow: ReadonlySet<object> = new Set();
   let doorsDirty = true;
   const updateShutters = (h: number) => {
     const today = dayType(dayIndex);
@@ -461,6 +464,8 @@ async function boot() {
     {
       const shut = new Set(closed);
       openNow = shops.filter((s) => !shut.has(s));
+      frontage?.setClosed(shut);
+      shutNow = shut;
       doorsDirty = true;
     }
     let sum = 0;
@@ -1207,6 +1212,16 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       .then(async (m) => {
         alley = await m.AlleyProps.load({ game, scene, kitLayer: kit.layer, season: () => climate.season, compile: lms.onModel });
         Object.assign((window as unknown as { __kta: object }).__kta, { alley: { stats: () => alley!.info(), flush: () => alley!.flush(camera.position), boxes: () => alley!.boxes(), buildAround: (x: number, z: number, r: number) => alley!.buildAround(x, z, r) } });
+      });
+  // Menu boards, clothes rails, crates and lit panels before the shops (높음·최상, ?nofront: off): 6 s in.
+  if (kit && Q.kit > 0 && Q.relief > 0 && !params.has('nofront'))
+    void framesDrawn
+      .then(() => new Promise((r) => setTimeout(r, 6000)))
+      .then(() => import('./render/frontage'))
+      .then((m) => {
+        frontage = new m.Frontage(game, scene, shops, free.climb, { ring: Math.max(60, Q.kit * 1.1), px: Q.interiors ? 512 : 256, shadows: Q.shadow > 0, density: Q.clutter });
+        frontage.setClosed(shutNow);
+        Object.assign((window as unknown as { __kta: object }).__kta, { frontage: { stats: () => frontage!.info(), flush: () => frontage!.flush(camera.position) } });
       });
   let overpass: Overpass | null = null;
   let laneMarks: LaneMarks | null = null;
@@ -3555,6 +3570,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     kit?.alley.setHour(hours);
     kit?.update(camera.position, dt);
     alley?.update(camera.position);
+    frontage?.update(camera.position);
     mark('kit');
     updateLampGrid(camera.position.x, camera.position.z, under ? 0 : env.night.value);
     if (under && !riding) {

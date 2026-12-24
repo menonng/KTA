@@ -58,7 +58,7 @@ const KIT_UV = /* glsl */ `
   float mode = mod(aM.y, 10.0);
   vec3 an = abs(objectNormal);
   vec2 kuv = an.x > an.y && an.x > an.z ? vec2(transformed.z, transformed.y) : an.y > an.z ? transformed.xz : transformed.xy;
-  // (mode 3: a lamp's diffuser, its state in the instance's size z: 0 off, 1 warm, 2 cool)
+  // (mode 3: a lamp's diffuser, its state in the instance's size z: 0 off, 1 warm, 2 cool, 3 a lit film)
   vKGlow = mode > 2.5 ? aKS.z : 0.0;
   if ((mode > 0.5 && mode < 1.5) || mode > 2.5) kuv = uv;
   else if (mode > 1.5) kuv = vec2(uv.x, transformed.y);
@@ -110,8 +110,10 @@ if (abs(vKUV.z - ${L.WINGLASS}.0) < 0.5 && uKitNight > 0.0) {
 // Door lamps' diffusers (uv mode 3): lit after dark, warm 3000 K-look or cool white
 if (vKGlow > 0.5 && uKitNight > 0.0) {
   vec3 kGc = vKGlow < 1.5 ? vec3(1.0, 0.8, 0.56) : vec3(0.86, 0.92, 1.0);
-  totalEmissiveRadiance += kTex.rgb * kGc * 4.5 * uKitNight;
+  totalEmissiveRadiance += kTex.rgb * (vKGlow < 2.5 ? kGc * 4.5 : vec3(1.7)) * uKitNight;
 }
+// (3: a printed film lit from behind, seen in the shade by day too; render/frontage.ts)
+if (vKGlow > 2.5) totalEmissiveRadiance += kTex.rgb * 0.22;
 `;
 
 /** The scene's night factor (0 day .. 1 night) for the lit window glass; Kit hands in the one the
@@ -137,7 +139,7 @@ function kitMaterial(tex: THREE.Texture, fade: THREE.Vector4, night: { value: nu
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${KIT_ROUGH}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${KIT_EMIT}`);
   };
-  m.customProgramCacheKey = () => 'kta-kit-3';
+  m.customProgramCacheKey = () => 'kta-kit-4';
   snowTop(m);
   // Splash grime near the ground, rain streaks, chips (world space, on top of the drawn wear).
   weather(m, 0.55, 'kit');
