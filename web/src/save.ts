@@ -16,6 +16,8 @@ export interface SaveData {
   /** Map the position belongs to. */
   map: string;
   x: number;
+  /** The deck or ramp he stood on (absent: the street, and in older saves). */
+  y?: number;
   z: number;
   yaw: number;
   hours: number;

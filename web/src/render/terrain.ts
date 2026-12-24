@@ -1101,9 +1101,9 @@ export function splitScene(root: THREE.Object3D) {
 /**
  * A rigid model (a landmark) lifted by one height for all of it: the lowest T under the corners
  * of its box, `parent` the group it is going into (placed already). Its plain meshes take a
- * `ktaPad`; instanced ones bend with the land. Returns the pad.
+ * `ktaPad`; instanced ones bend with the land. `at`: this height instead. Returns the pad.
  */
-export function padTree(root: THREE.Object3D, parent: THREE.Object3D) {
+export function padTree(root: THREE.Object3D, parent: THREE.Object3D, at?: number) {
   if (!on) return 0;
   parent.updateMatrixWorld(true);
   root.updateMatrixWorld(true);
@@ -1117,7 +1117,7 @@ export function padTree(root: THREE.Object3D, parent: THREE.Object3D) {
     box.union(mesh.geometry.boundingBox!.clone().applyMatrix4(m));
   });
   if (box.isEmpty()) return 0;
-  const pad = Math.min(terrainT(box.min.x, box.min.z), terrainT(box.max.x, box.min.z), terrainT(box.min.x, box.max.z), terrainT(box.max.x, box.max.z), terrainT((box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2));
+  const pad = at ?? Math.min(terrainT(box.min.x, box.min.z), terrainT(box.max.x, box.min.z), terrainT(box.min.x, box.max.z), terrainT(box.max.x, box.max.z), terrainT((box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2));
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh || (mesh as THREE.InstancedMesh).isInstancedMesh || (mesh as THREE.SkinnedMesh).isSkinnedMesh || !mesh.geometry?.getAttribute('position')) return;

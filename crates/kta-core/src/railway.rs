@@ -43,6 +43,9 @@ pub struct Fence {
     pub ys: Vec<f32>,
 }
 
+/// Columns of a pier under an elevated station stand this far apart (m).
+pub const STATION_COLS: f32 = 9.0;
+
 #[derive(Clone, Copy)]
 pub struct RailPier {
     pub p: P2,
@@ -229,6 +232,8 @@ impl Railway {
                 })
             })
         };
+        // (platforms at ground level stand where the fence would)
+        let stops = crate::surface_station::on_map(m);
         let near_xing = |p: P2| m.xings.iter().any(|x| (x.x - p[0]).abs() < 14.0 && (x.z - p[1]).abs() < 14.0);
         let housing_near = |p: P2| homes.contains_key(&cell(p));
         let mut spans = Vec::new();
@@ -314,7 +319,7 @@ impl Railway {
                         let off = half + if h >= LOW { 0.3 } else { FENCE_OUT };
                         let q = [c[0] + nrm[0] * off, c[1] + nrm[1] * off];
                         let kind = if h >= LOW { fence::RETAIN } else if housing_near(q) { fence::NOISE } else { fence::MESH };
-                        let ok = h < HIGH && !road_at(q, 1.5).0 && !road_at(c, 1.0).0 && !other_track(ti, q) && !near_xing(c);
+                        let ok = h < HIGH && !road_at(q, 1.5).0 && !road_at(c, 1.0).0 && !other_track(ti, q) && !near_xing(c) && !crate::surface_station::on_platform(&stops, q);
                         if !ok || (kind != kind_run && !run.is_empty()) {
                             // a kind change keeps the line joined: the new run starts where the old ended
                             let last = run.last().copied();
@@ -450,14 +455,28 @@ impl Railway {
                 }
             }
         }
-        for p in &self.piers {
+        for (i, p) in self.piers.iter().enumerate() {
             let (a, b) = (1.2f32, 1.0f32);
             let (d, n) = (p.dir, [p.dir[1], -p.dir[0]]);
-            let c = p.p;
-            let q = |s: f32, t: f32| [c[0] + d[0] * s * b + n[0] * t * a, c[1] + d[1] * s * b + n[1] * t * a];
-            out.push(([q(-1.0, -1.0), q(1.0, -1.0), q(1.0, 1.0), q(-1.0, 1.0)], p.h));
+            for c in self.columns_of(i) {
+                let q = |s: f32, t: f32| [c[0] + d[0] * s * b + n[0] * t * a, c[1] + d[1] * s * b + n[1] * t * a];
+                out.push(([q(-1.0, -1.0), q(1.0, -1.0), q(1.0, 1.0), q(-1.0, 1.0)], p.h));
+            }
         }
         out
+    }
+
+    /// The columns of pier `i`: one under a double-track deck, two `STATION_COLS` apart under an
+    /// elevated station (도림천 river plan 2002, sections NO.29+50 to 30+50 at 대림).
+    fn columns_of(&self, i: usize) -> impl Iterator<Item = P2> + '_ {
+        let p = &self.piers[i];
+        let k: &'static [f32] = if p.half > 7.0 { &[-0.5, 0.5] } else { &[0.0] };
+        k.iter().map(move |k| [p.p[0] + p.dir[1] * STATION_COLS * k, p.p[1] - p.dir[0] * STATION_COLS * k])
+    }
+
+    /// Every column of the viaducts' piers: its centre and the track's direction there.
+    pub fn pier_columns(&self) -> Vec<(P2, P2)> {
+        (0..self.piers.len()).flat_map(|i| self.columns_of(i).map(move |c| (c, self.piers[i].dir))).collect()
     }
 
     /// For the renderer: per track kind, n, width, flags, point count, span count, then x, rail

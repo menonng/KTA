@@ -537,8 +537,8 @@ export class Commuters {
           return { x, z, s };
         });
       const clear = (q: Pt[]) => q.every((c) => Math.abs(local(w, c.x, c.z)[0]) > w.hx - WELL_WAY + 0.35);
-      const way = round(near);
-      return clear(way) ? way : round(-near);
+      const way = round(near), far = round(-near);
+      return clear(way) || !clear(far) ? way : far;
     }
     return [];
   }

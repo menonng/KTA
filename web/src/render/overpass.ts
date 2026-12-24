@@ -235,6 +235,8 @@ export class Overpass {
   private cuts: number[] = [];
   private maskAt: [number, number] | null = null;
   private maskData = new Uint8Array(MASK_N * MASK_N);
+  /** The streams' openings (render/streams.ts): drawn into the mask, and into a far window. */
+  private streams: { active: boolean; maskInto(d: Uint8Array, x0: number, z0: number, n: number, cell: number): void } | null = null;
 
   build(game: Game, scene: THREE.Scene) {
     const lv = game.road_levels();
@@ -361,6 +363,16 @@ export class Overpass {
 
     // Walls: parapets and fascias on decks and ramps, retaining walls of cuttings.
     const walls = game.level_walls();
+    // (which edges of the sunk roads have one, by cell: way, side, x, z)
+    const walled = new Map<number, number[]>();
+    const hasWall = (wi: number, side: number, x: number, z: number) => {
+      for (let i = -1; i <= 1; i++)
+        for (let j = -1; j <= 1; j++) {
+          const l = walled.get(gkey(x + i * 2, z + j * 2));
+          if (l) for (let k = 0; k < l.length; k += 4) if (l[k] === wi && l[k + 1] === side && Math.hypot(l[k + 2] - x, l[k + 3] - z) < 1.6) return true;
+        }
+      return false;
+    };
     for (let i = 0; i < walls.length; ) {
       const way = walls[i], side = walls[i + 1], n = walls[i + 2];
       const pts = Array.from(walls.subarray(i + 3, i + 3 + n * 3));
@@ -372,6 +384,13 @@ export class Overpass {
       const c = cellOf(L.x[mid], L.z[mid]);
       this.stats.wallKm += L.s[n - 1] / 1000;
       const up = L.y[mid] > 0;
+      if (!up)
+        for (let k = 0; k < n; k++) {
+          const key = gkey(pts[k * 3], pts[k * 3 + 2]);
+          let l = walled.get(key);
+          if (!l) walled.set(key, (l = []));
+          l.push(way, side, pts[k * 3], pts[k * 3 + 2]);
+        }
       if (up) {
         // the parapet on the deck edge (what is under the edge: `flanks` below)
         sweep(c.parapet, L, JERSEY, false, 4, 0.81);
@@ -420,7 +439,7 @@ export class Overpass {
         }
         continue;
       }
-      this.flanks(p, off, W, cellOf, (wi, x, z, y, tol) => beside(wi, x, z, y, tol) || (Math.abs(y) < tol && atGrade(x, z)), under, (x, z) => (uses.get(vkey(x, z)) ?? 0) < 2);
+      this.flanks(p, off, W, cellOf, (wi, x, z, y, tol) => beside(wi, x, z, y, tol) || (Math.abs(y) < tol && atGrade(x, z)), under, (x, z) => (uses.get(vkey(x, z)) ?? 0) < 2, (wi, x, z, y) => beside(wi, x, z, y, 0.6));
       // cuttings: the ground cut away over the open part, a slab under a street crossing over
       for (let k = 0; k + 1 < n; k++) {
         const L = Math.hypot(p.x[k + 1] - p.x[k], p.z[k + 1] - p.z[k]);
@@ -435,8 +454,11 @@ export class Overpass {
             const c = cellOf(x, z);
             box(c.deck, x, -0.65, z, 2 * W, 1.3, L / steps + 0.05, Math.atan2(ux, uz), 2);
           } else {
-            this.cuts.push(x, z, ux, uz, L / steps / 2 + 0.05, W);
-            this.stats.cutM2 += (L / steps) * 2 * W;
+            // as far as the barrier on top of the wall covers; with no wall, to the kerb's face
+            const reach = [1, -1].map((s) => (hasWall(p.wi, s, x + uz * s * (p.half + WALL_OUT), z - ux * s * (p.half + WALL_OUT)) ? W : p.half + WALL_OUT - 0.03));
+            const hw = (reach[0] + reach[1]) / 2, o = (reach[0] - reach[1]) / 2;
+            this.cuts.push(x + uz * o, z - ux * o, ux, uz, L / steps / 2 + 0.05, hw);
+            this.stats.cutM2 += (L / steps) * 2 * hw;
           }
         }
       }
@@ -489,6 +511,7 @@ export class Overpass {
     beside: (wi: number, x: number, z: number, y: number, tol: number) => boolean,
     under: (wi: number, x: number, z: number, y: number, ux: number, uz: number) => boolean,
     loose: (x: number, z: number) => boolean,
+    sunk: (wi: number, x: number, z: number, y: number) => boolean,
   ) {
     const n = p.x.length;
     const SOFF = (y: number) => Math.min(DECK_T, y - 0.5);
@@ -554,9 +577,16 @@ export class Overpass {
             if (side > 0) c.deck.idx.push(i0, i1, i2, i0, i2, i3);
             else c.deck.idx.push(i0, i2, i1, i0, i3, i2);
           }
-        } else if (Math.min(h0, h1) > -EDGE - 0.1) {
+        } else {
+          // (only another road sunk as deep opens the side: a street staying up beside it does not)
           const [m0, m1] = pair(p.half + 0.4);
-          if (!beside(p.wi, (m0[0] + m1[0]) / 2, (m0[1] + m1[1]) / 2, (h0 + h1) / 2, 0.6)) face(c.retain, p.half + WALL_OUT - 0.05, 0.02, 0.02, h0 - 0.1, h1 - 0.1, -1);
+          if (sunk(p.wi, (m0[0] + m1[0]) / 2, (m0[1] + m1[1]) / 2, (h0 + h1) / 2)) continue;
+          const [a, b] = pair(p.half - 0.05), [e, f] = pair(p.half + WALL_OUT);
+          const v = (q: number[], y: number, u: number, w: number) => c.deck.vert(q[0], y, q[1], 0, 1, 0, u, w);
+          const i0 = v(a, h0 + 0.015, 0, 0), i1 = v(b, h1 + 0.015, 0.8, 0), i2 = v(f, h1 + 0.015, 0.8, 0.2), i3 = v(e, h0 + 0.015, 0, 0.2);
+          if (side > 0) c.deck.idx.push(i0, i1, i2, i0, i2, i3);
+          else c.deck.idx.push(i0, i2, i1, i0, i3, i2);
+          if (Math.max(h0, h1) > -EDGE - 0.1) face(c.retain, p.half + WALL_OUT - 0.05, 0.02, 0.02, h0 - 0.1, h1 - 0.1, -1);
         }
       }
       if (s === 2) {
@@ -580,9 +610,16 @@ export class Overpass {
     }
   }
 
+  /** Let the streams cut the street too; returns the call that draws the mask again. */
+  attach(s: NonNullable<Overpass['streams']>) {
+    this.streams = s;
+    setChannelHook(() => this.redrawMask());
+    return () => this.redrawMask();
+  }
+
   /** Keep the cut-mask window around the camera (call each frame; cheap unless it moved 128 m). */
   focus(x: number, z: number) {
-    if (!this.cuts.length) return;
+    if (!this.cuts.length && !this.streams) return;
     if (this.maskAt && Math.hypot(x - this.maskAt[0], z - this.maskAt[1]) < 128) return;
     this.maskAt = [x, z];
     this.redrawMask();
@@ -610,16 +647,26 @@ export class Overpass {
     const k = this.cuts;
     for (let q = 0; q < k.length; q += 6) {
       const [cx, cz, ux, uz, hl, hw] = [k[q], k[q + 1], k[q + 2], k[q + 3], k[q + 4], k[q + 5]];
-      const r = Math.hypot(hl, hw);
+      const r = Math.hypot(hl, hw) + 2;
       const i0 = Math.max(0, Math.floor((cx - r - x0) / C)), i1 = Math.min(N - 1, Math.ceil((cx + r - x0) / C));
       const j0 = Math.max(0, Math.floor((cz - r - z0) / C)), j1 = Math.min(N - 1, Math.ceil((cz + r - z0) / C));
       for (let j = j0; j <= j1; j++)
         for (let i = i0; i <= i1; i++) {
           const dx = x0 + (i + 0.5) * C - cx, dz = z0 + (j + 0.5) * C - cz;
-          if (Math.abs(dx * ux + dz * uz) <= hl + 0.3 && Math.abs(-dx * uz + dz * ux) <= hw) d[j * N + i] = 255;
+          // (how far inside, +-2 m in a byte: the edge comes out straight between the texels)
+          const e = Math.min(hw - Math.abs(-dx * uz + dz * ux), hl + 0.75 * C - Math.abs(dx * ux + dz * uz));
+          if (e <= -2) continue;
+          const v = Math.min(255, 128 + e * 63.5);
+          if (v > d[j * N + i]) d[j * N + i] = v;
         }
     }
-    applyChannelMask(d.slice(), N, N, x0, z0, C);
+    const s = this.streams;
+    if (s?.active) {
+      s.maskInto(d, x0, z0, N, C);
+      const F = 4, far = { data: new Uint8Array(N * N), x0: Math.round(this.maskAt[0] - (N * F) / 2), z0: Math.round(this.maskAt[1] - (N * F) / 2), cell: F };
+      s.maskInto(far.data, far.x0, far.z0, N, F);
+      applyChannelMask(d, N, N, x0, z0, C, far);
+    } else applyChannelMask(d.slice(), N, N, x0, z0, C);
     this.stats.maskMs = performance.now() - t0;
   }
 

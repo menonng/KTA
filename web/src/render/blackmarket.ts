@@ -31,7 +31,9 @@ import type { Walker } from './humans';
 import { DONGS } from '../sim/dongs';
 import { bmMaterial, canvasTexture } from './bmtex';
 import { weaponModel } from './handgun';
-import { BLD_HEAD } from './storey';
+import { BLD_HEAD, storeysAt } from './storey';
+import { groundClear, groundPlanAt } from './groundfloor';
+import { look, walls, type Bld } from './kit/facade';
 
 export interface MarketSite {
   dong: string;
@@ -195,6 +197,14 @@ export function* siteSearch(game: Game, buildings: Float32Array, lanes: Lane[], 
     const d = game.facade_cell(cx, cz);
     for (let o = 0; o < d.length; ) {
       const n = d[o + 1];
+      // (nor a wall whose middle has a ground-floor window, an entrance or a shutter:
+      // render/groundfloor.ts)
+      const b: Bld = { id: d[o], n, h: d[o + 2], seed: d[o + 3], zone: Math.floor(d[o + 3] / 8192), kind: d[o + 4], style: d[o + 5], ...storeysAt(d, o), gf: groundPlanAt(d, o), pts: new Float32Array(n * 2), shop: new Uint8Array(n), cx: 0, cz: 0, r: 0 };
+      if (b.gf.on) {
+        for (let i = 0; i < n; i++) (b.pts[i * 2] = d[o + BLD_HEAD + i * 3]), (b.pts[i * 2 + 1] = d[o + BLD_HEAD + i * 3 + 1]), (b.shop[i] = d[o + BLD_HEAD + i * 3 + 2]);
+        const lk = look(b);
+        for (const w of walls(b)) if (w.len >= 4 && w.len <= 16 && !groundClear(b, lk, w, (w.u0 + w.u1) / 2, 0.8)) shopWalls.add(wallKey((w.ax + w.bx) / 2, (w.az + w.bz) / 2));
+      }
       o += BLD_HEAD;
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n;

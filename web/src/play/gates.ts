@@ -23,6 +23,7 @@
 //
 // Card machines (F_MACHINES, beside each gate line on the unpaid side): E in front of one opens
 // the top-up panel; number keys put ₩1,000 / 5,000 / 10,000 / 50,000 of cash on the card.
+import { paidAt, surfaceRows, type SurfaceRow } from '../render/surfacecols';
 import type { Game } from '../wasm/kta_wasm.js';
 import type { Station } from '../render/station';
 import { stationDef } from '../sim/stations';
@@ -53,6 +54,8 @@ interface Line {
   plan: number;
   station: string;
   line: string;
+  /** Of a station at ground level (kta-core surface_station.rs). */
+  ground?: SurfaceRow;
   lanes: Lane[];
 }
 
@@ -143,8 +146,9 @@ export class Gates {
     const F = game.under_features();
     const lines: Line[] = [];
     const machines: Machine[] = [];
+    const ground = surfaceRows(game);
     for (let i = 0; i + 6 < F.length; i += 7) {
-      if (F[i] === F_GATES) lines.push({ x: F[i + 1], y: F[i + 2], z: F[i + 3], yaw: F[i + 4], a: F[i + 5], paid: -Math.sign(F[i + 6] || 1), transfer: Math.abs(F[i + 6]) > 1.5, pair: -1, plan: -1, station: '', line: '', lanes: [] });
+      if (F[i] === F_GATES) lines.push({ x: F[i + 1], y: F[i + 2], z: F[i + 3], yaw: F[i + 4], a: F[i + 5], paid: -Math.sign(F[i + 6] || 1), transfer: Math.abs(F[i + 6]) > 1.5, pair: -1, plan: -1, ground: ground.find((s) => Math.hypot(F[i + 1] - s.at[0], F[i + 3] - s.at[1]) < 120), station: '', line: '', lanes: [] });
       else if (F[i] === F_MACHINES) machines.push({ x: F[i + 1], y: F[i + 2], z: F[i + 3], yaw: F[i + 4], n: Math.round(F[i + 5]) });
     }
     // the lines of the stations from a plan: whose they are, the plan says
@@ -158,11 +162,12 @@ export class Gates {
     });
     // a box's two lines are pushed one after the other (subway.rs gates())
     const boxed = lines.map((_, k) => k).filter((k) => !lines[k].transfer && lines[k].plan < 0);
-    for (let j = 0; j + 1 < boxed.length; j += 2) {
+    for (let j = 0; j + 1 < boxed.length; j++) {
       const k = boxed[j], A = lines[k], k1 = boxed[j + 1], B = lines[k1];
       if (Math.abs(A.y - B.y) < 0.05 && Math.abs(Math.sin(A.yaw - B.yaw)) < 0.01 && A.paid !== B.paid) {
         A.pair = k1;
         B.pair = k;
+        j++;
       }
     }
     // The station and line each gate line belongs to: the box whose floor it stands on says which
@@ -242,6 +247,11 @@ export class Gates {
     }
     for (const k of this.nearLines) {
       const L = this.lines[k];
+      if (L.ground) {
+        // a ground-level station: its paid rooms and platforms, wherever its lines stand
+        if (paidAt(L.ground, x, y, z)) return L;
+        continue;
+      }
       if (L.pair < 0) continue;
       const P = this.lines[L.pair];
       const [u, v] = sideOf(L, x, z);

@@ -529,10 +529,41 @@ export class Game {
      */
     stops(): Float32Array;
     /**
+     * Columns in the channels: x, z, yaw, half x, half z, top y, kind (0 under an overhanging
+     * street, 1 a road deck, 2 a footbridge, 3 a railway, 4 the foot of a viaduct pier or a wall of a
+     * station's shaft, 5 that shaft's lid).
+     */
+    stream_columns(): Float32Array;
+    /**
+     * Heights of the streams' beds, terraces and slopes at points x, z .. (NaN outside every
+     * channel); the stairs along the walls count when `stairs`.
+     */
+    stream_heights(xz: Float32Array | number[], stairs: boolean): Float32Array;
+    /**
+     * The openings of the segments in `on` as a cut mask (kta_core::channel `mask`).
+     */
+    stream_mask(x0: number, z0: number, n: number, cell: number, range: number, on: Uint32Array | number[]): Uint8Array;
+    /**
+     * The streams' parapets: style (0 along an opening, 1 along a deck), points, then x, z each.
+     */
+    stream_parapets(): Float32Array;
+    /**
+     * Sections a..=b of stream `k`, 45 numbers each (kta_core::channel `sections`).
+     */
+    stream_sections(k: number, a: number, b: number): Float32Array;
+    /**
      * Streaming statistics: walking-surface cells held, their bytes, cells built so far, WASM
      * heap bytes in use by the map's resident data (approximate).
      */
     stream_stats(): Float64Array;
+    /**
+     * No ground at street level here: over an open channel, off its decks.
+     */
+    stream_void(x: number, z: number): boolean;
+    /**
+     * Depth of the stream's water at (x, z) (0: dry, or no stream).
+     */
+    stream_wade(x: number, z: number): number;
     /**
      * Avenue styles (kta_core::streets): x0, z0, cell, width, height of the raster.
      */
@@ -547,6 +578,10 @@ export class Game {
      */
     strip_cell(cx: number, cz: number, spill: boolean): Uint32Array;
     /**
+     * Stations at ground level (kta_core::surface_station), for render/surfacestation.ts: JSON.
+     */
+    surface_stations(): string;
+    /**
      * Footprints near (x, z) that can be stood on (kta_core::climb): per surface [kind, tag,
      * top, n, x0, z0, ..].
      */
@@ -555,6 +590,10 @@ export class Game {
      * Tactile paving: x, y, z, yaw, size x, size z, kind (0 dots, 1 lines).
      */
     tactile(): Float32Array;
+    /**
+     * How far the player fell into a channel since the last call (m, 0: no landing).
+     */
+    take_fall(): number;
     /**
      * Overhead wire spans, handed over once (the core keeps none afterwards): ax, ay, az, bx,
      * by, bz, sag, segments per span; the client draws each as `segments` straight pieces
@@ -725,6 +764,11 @@ export class GameBoot {
      * before the first stage. Returns what was wrong with those left out (empty: nothing).
      */
     set_stations(text: string): string;
+    /**
+     * The streams' channels (`flat` of data/<region>.streams.json), after `set_land` and before
+     * the first stage (kta_core::channel). Returns footways cut, trees and buildings taken out.
+     */
+    set_streams(flat: Float32Array | number[]): Uint32Array;
     stages(): number;
     /**
      * Runs the next stage; true once all are done.
@@ -897,12 +941,21 @@ export interface InitOutput {
     readonly game_stop_lines: (a: number) => [number, number];
     readonly game_stop_name: (a: number, b: number) => [number, number];
     readonly game_stops: (a: number) => [number, number];
+    readonly game_stream_columns: (a: number) => [number, number];
+    readonly game_stream_heights: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly game_stream_mask: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+    readonly game_stream_parapets: (a: number) => [number, number];
+    readonly game_stream_sections: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_stream_stats: (a: number) => [number, number];
+    readonly game_stream_void: (a: number, b: number, c: number) => number;
+    readonly game_stream_wade: (a: number, b: number, c: number) => number;
     readonly game_street_style_box: (a: number) => [number, number];
     readonly game_street_styles: (a: number) => [number, number];
     readonly game_strip_cell: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly game_surface_stations: (a: number) => [number, number];
     readonly game_surfaces_near: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly game_tactile: (a: number) => [number, number];
+    readonly game_take_fall: (a: number) => number;
     readonly game_take_wire_spans: (a: number) => [number, number];
     readonly game_tunnels: (a: number) => [number, number];
     readonly game_turn_player: (a: number, b: number) => void;
@@ -939,6 +992,7 @@ export interface InitOutput {
     readonly gameboot_new: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly gameboot_set_land: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly gameboot_set_stations: (a: number, b: number, c: number) => [number, number];
+    readonly gameboot_set_streams: (a: number, b: number, c: number) => [number, number];
     readonly gameboot_stages: (a: number) => number;
     readonly gameboot_step: (a: number) => number;
     readonly resist_role: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => number;

@@ -312,6 +312,9 @@ const LOOKS: Record<string, Partial<Look>> = {
   '시청|1': { wall: 'granite', pwall: 'tileStraw', col: round(0.9, 'tileColumn'), pceil: 'panel', floor: 'granite', upper: 'panelWine', src: '사진 11장: 검은 줄눈 흰 세로 타일 원기둥(스테인리스 굽), 흰 격자 천장과 매입등, 회색 화강석 바닥, 통로의 큰 화강석 막힌줄눈 벽, 흰 머리띠 위 자주색 판, 옛 승강장 벽의 밀짚색 긴 타일과 남색 띠' },
   '종각|1': { pwall: 'tileIce', col: square(0.8, 'stoneBeige'), src: '사진 8장: 옅은 하늘색 긴 타일 막힌줄눈 벽과 남색 띠·둥근 역명판, 베이지 석재 사각 기둥, 어두운 천장과 매단 형광등 줄, 연회색 바닥' },
   '종로3가|1': { pwall: 'tileStraw', col: square(0.9, 'enamel'), floor: 'beige', upper: 'panelWine', src: '사진 13장: 흰 법랑 판 사각 기둥, 밀짚색 긴 타일 막힌줄눈 벽, 남색 띠와 둥근 역명판(130), 배관이 드러난 천장과 매단 형광등, 베이지 바닥, 머리띠 위 자주색 판' },
+  // Surface stations (kta-core surface_station.rs): the wings beside the great hall
+  '용산|1': { wall: 'granite', col: square(0.8, 'enamel'), ccol: square(0.9, 'granite'), ceil: 'panel', floor: 'granite', fascia: '#c9cdcd', stripe: true, frame: '#1f3f7a', src: '전철 맞이방: 회색 화강석 큰 판 벽과 검은 걸레받이, 흰 판 천장에 매입등, 윤나는 회색 화강석 바닥, 파란 안내판. 승강장: 흰 네모 기둥, 회색 화강석 바닥, 회색 스크린도어(Flickr·위키미디어 2013~2026)' },
+  '용산|30': { wall: 'granite', col: square(0.8, 'enamel'), ccol: square(0.9, 'granite'), ceil: 'panel', floor: 'granite', fascia: '#c9cdcd', stripe: true, frame: '#1f3f7a', src: '용산|1과 같은 맞이방과 승강장(Flickr·위키미디어 2013~2026)' },
   // ---------------------------------------------------------------- Line 2
   '홍대입구|2': { wall: 'gres', pwall: 'tile20', col: round(1.1, 'enamel'), ceil: 'beige', floor: 'terrazzo', upper: 'panelWine', upads: true, bench: 'steel', src: '사진 14장과 환승 조사: 베이지 테라초 40 cm 타일, 크림빛 금속 천장, 검은 굽의 굵은 흰 법랑 원기둥, 흰 머리띠와 그 위 자주색 판, 기울인 광고 상자' },
   '합정|2': { wall: 'tileUp', col: square(0.7, 'enamel'), ccol: round(1.0, 'enamelLime'), ceil: 'beige', floor: 'terrazzo', src: '사진 14장: 크림색 세로 타일과 검은 줄눈, 초록 띠 위 주황 띠, 둥근 역명판, 모서리 둥근 흰 법랑 사각 기둥, 베이지 금속 천장, 점박이 테라초 바닥, 대합실 연두 법랑 원기둥' },
@@ -404,8 +407,6 @@ const LOOKS: Record<string, Partial<Look>> = {
   '당산|2': { wall: 'tileBlue', pwall: 'tileBlue', col: square(0.4, 'panelWhite'), floor: 'tile', src: '사진 5장: 하늘색·청록 긴 타일 허리벽과 그 위 이어진 창, 초록 철골 기둥, 가운데 채광창이 난 골판 지붕, 회색 타일 바닥의 짙은 마름모 점, 흰 머리띠의 초록 줄, 나무 의자' },
   '구로디지털단지|2': { wall: 'tileMint', pwall: 'tileSky', col: square(0.4, 'panelWhite'), ccol: square(0.8, 'tileUp'), floor: 'granite', src: '사진 9장: 하늘색 타일 허리벽과 이어진 창, 초록 철골 기둥, 어두운 골판 지붕의 채광창, 밝은 바닥, 대합실 금속 살 천장과 크림색 타일 기둥' },
   '대림|2': { wall: 'tileUp', pwall: 'tileUp', col: square(0.4, 'panelWhite'), floor: 'granite', src: '사진 1장: 가운데 채광창이 난 철골 지붕, 밝은 바닥' },
-  '용산|1': { wall: 'tile20', pwall: 'gres', col: square(1.1, 'panelWhite'), ceil: 'panel', pceil: 'open', floor: 'graniteGrey', src: '사진 6장(승강장): 굵은 흰 네모 기둥과 콘크리트 판 밑에 매단 형광등 줄, 윤나는 회색 화강석 바닥, 은색 낮은 스크린도어, 스테인리스 난간' },
-  '용산|30': { wall: 'tile20', pwall: 'gres', col: square(1.1, 'panelWhite'), ceil: 'panel', pceil: 'open', floor: 'graniteGrey', src: '같은 역 1호선 승강장 사진을 따름' },
   '영등포|1': { wall: 'tileUp', pwall: 'brickRed', col: round(0.6, 'coatedGrey'), ccol: round(1.1, 'tileYellow'), ceil: 'panel', floor: 'graniteGrey', src: '사진 7장: 청록 원기둥의 빨강·주황 띠, 초록 철골과 황갈색 골판 지붕, 뒤쪽 붉은 벽돌 벽, 회색 바닥. 대합실은 노란 타일 원기둥과 마름모 무늬 벽, 흰 천장' },
   '대방|1': { wall: 'gres', pwall: 'gres', col: square(0.5, 'coatedGrey'), ccol: round(1.1, 'tileColumn'), ceil: 'panel', floor: 'granite', src: '사진 8장: 청록 철골 기둥과 파란 골판 지붕, 어두운 회색 벽돌꼴 바닥, 은색 스크린도어. 대합실은 하늘색 띠를 두른 흰 타일 원기둥' },
   '신길|1': { wall: 'tile20', pwall: 'gres', col: square(0.5, 'coatedGrey'), ccol: round(1.1, 'tileUp'), ceil: 'panel', floor: 'granite', src: '사진 7장: 청록 네모 기둥(노랑·검정 띠), 회녹색 철골과 파란 지붕판, 밝은 회색 타일 바닥' },

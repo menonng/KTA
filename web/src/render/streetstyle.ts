@@ -27,6 +27,8 @@ export const STREET = {
   tChan: { value: null as THREE.Texture | null },
   /** x0, z0, 1 / width (m), 1 / height (m); z = 0 when there is no channel */
   uChBox: { value: new THREE.Vector4(0, 0, 0, 0) },
+  /** the same for the far window under the first in tChan (z = 0: there is none) */
+  uChFar: { value: new THREE.Vector4(0, 0, 0, 0) },
   /** x0, z0, x1, z1 of the box where render/lanemarks.ts has laid the lane plan's decals: the road
    *  shader leaves its own lines off marked roads there (empty box: none laid) */
   uLaneMk: { value: new THREE.Vector4(0, 0, -1, -1) },
@@ -114,14 +116,23 @@ export function setChannelHook(f: (() => void) | null) {
   channelHook = f;
 }
 /** Upload a cut mask raster (255 = ground cut away) without keeping it as the channel source. */
-export function applyChannelMask(data: Uint8Array, w: number, h: number, x0: number, z0: number, cell: number) {
-  const tex = new THREE.DataTexture(data, w, h, THREE.RedFormat, THREE.UnsignedByteType);
+export function applyChannelMask(data: Uint8Array, w: number, h: number, x0: number, z0: number, cell: number, far?: { data: Uint8Array; x0: number; z0: number; cell: number }) {
+  if (far) {
+    // a second, coarser window of the same size under the first (the streams far off)
+    const d = new Uint8Array(w * h * 2);
+    d.set(data);
+    d.set(far.data, w * h);
+    data = d;
+  }
+  const tex = new THREE.DataTexture(data, w, far ? h * 2 : h, THREE.RedFormat, THREE.UnsignedByteType);
   tex.magFilter = tex.minFilter = THREE.LinearFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
   STREET.tChan.value?.dispose();
   STREET.tChan.value = tex;
   STREET.uChBox.value.set(x0, z0, 1 / (w * cell), 1 / (h * cell));
+  if (far) STREET.uChFar.value.set(far.x0, far.z0, 1 / (w * far.cell), 1 / (h * far.cell));
+  else STREET.uChFar.value.set(0, 0, 0, 0);
 }
 
 /** Declarations and the pavement patterns (needs world.ts HASH: kH2, kN, kPulse, kBand). */
@@ -130,6 +141,7 @@ uniform sampler2D tStreet;
 uniform vec4 uStBox;
 uniform sampler2D tChan;
 uniform vec4 uChBox;
+uniform vec4 uChFar;
 uniform vec4 uLaneMk;
 int kStreet(vec2 p) {
   if (uStBox.w < 0.5) return 0;
@@ -142,6 +154,16 @@ int kStreet(vec2 p) {
 bool kChannel(vec2 p) {
   if (uChBox.z <= 0.0) return false;
   vec2 uv = (p - uChBox.xy) * uChBox.zw;
+  if (uChFar.z > 0.0) {
+    float h = float(textureSize(tChan, 0).y);
+    if (uv.x > 0.003 && uv.y > 0.003 && uv.x < 0.997 && uv.y < 0.997) uv.y *= 0.5;
+    else {
+      uv = (p - uChFar.xy) * uChFar.zw;
+      if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return false;
+      uv.y = 0.5 + max(uv.y * 0.5, 0.5 / h);
+    }
+    return textureLod(tChan, uv, 0.0).r > 0.5;
+  }
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return false;
   return texture(tChan, uv).r > 0.5;
 }

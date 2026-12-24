@@ -185,7 +185,19 @@ pub fn style_of(b: &Building, z: u8, on_avenue: bool, area: f32) -> u8 {
     // Curtain-wall glass: blue-green and grey most often, then silver, dark blue, bronze.
     let glass = pick(rt, &[(tint::BLUE_GREEN, 3.0), (tint::GREY, 2.5), (tint::SILVER, 1.6), (tint::DARK_BLUE, 1.4), (tint::BRONZE, 1.2), (tint::GREEN, 0.8), (tint::CLEAR, 0.6), (tint::GOLD, 0.3)]);
     let cw = ty(glass, CURTAIN);
+    // Villas (다세대) in red-brown and dark brown brick, painted houses, the small white tile of the
+    // newer 원룸 blocks.
+    const VILLAS: [(u8, f32); 8] = [(ty(RED_BRICK, PUNCH), 3.4), (ty(DARK_BRICK, PUNCH), 1.8), (ty(RENDER, PUNCH), 2.0), (ty(TILE, PUNCH), 1.6), (ty(MOSAIC, PUNCH), 0.3), (ty(GRANITE, PUNCH), 0.4), (ty(CONCRETE, PUNCH), 0.2), (ty(METAL, PUNCH), 0.3)];
     let big = area > 900.0;
+    // houses, villas and the homes over the shops: brick, tile or render with single windows, never
+    // the glass bands, fins and glass walls of the office blocks round them (storey::home)
+    if crate::storey::homely(b, z) {
+        return match z {
+            zone::RESIDENTIAL => pick(r, &VILLAS),
+            zone::MIXED => pick(r, &[(ty(TILE, PUNCH), 2.6), (ty(RED_BRICK, PUNCH), 2.2), (ty(RENDER, PUNCH), 2.0), (ty(DARK_BRICK, PUNCH), 1.2), (ty(MOSAIC, PUNCH), 0.4), (ty(GRANITE, PUNCH), 0.4), (ty(METAL, PUNCH), 0.3), (ty(CONCRETE, PUNCH), 0.3)]),
+            _ => pick(r, &[(ty(TILE, PUNCH), 2.6), (ty(RENDER, PUNCH), 2.2), (ty(RED_BRICK, PUNCH), 2.0), (ty(DARK_BRICK, PUNCH), 1.2), (ty(MOSAIC, PUNCH), 0.6), (ty(GRANITE, PUNCH), 0.5), (ty(CONCRETE, PUNCH), 0.5)]),
+        };
+    }
     match z {
         zone::SCHOOL => pick(r, &[(ty(RENDER, PUNCH), 7.0), (ty(RED_BRICK, PUNCH), 2.5), (ty(TILE, PUNCH), 0.5)]),
         zone::CAMPUS => {
@@ -246,9 +258,7 @@ pub fn style_of(b: &Building, z: u8, on_avenue: bool, area: f32) -> u8 {
                 return pick(r, &w);
             }
             match z {
-                // Villas (다세대) in red-brown and dark brown brick, painted houses, the small
-                // white tile of the newer 원룸 blocks.
-                zone::RESIDENTIAL => pick(r, &[(ty(RED_BRICK, PUNCH), 3.4), (ty(DARK_BRICK, PUNCH), 1.8), (ty(RENDER, PUNCH), 2.0), (ty(TILE, PUNCH), 1.6), (ty(MOSAIC, PUNCH), 0.3), (ty(GRANITE, PUNCH), 0.4), (ty(CONCRETE, PUNCH), 0.2), (ty(METAL, PUNCH), 0.3)]),
+                zone::RESIDENTIAL => pick(r, &VILLAS),
                 zone::MIXED => {
                     if h >= 20.0 && rnd(b, 4) < 0.35 {
                         // Officetels: ribbon windows over tile or panel.
@@ -301,6 +311,19 @@ mod tests {
         assert!(cw_low > 200 && cw_low < 700, "mid-rise office curtain walls {cw_low}");
         assert!(cw_tall > cw_low, "towers take more glass ({cw_tall} vs {cw_low})");
         assert_eq!(alley, 0);
+    }
+
+    #[test]
+    fn homes_never_wear_an_office_front() {
+        for z in [zone::RESIDENTIAL, zone::MIXED, zone::COMMERCIAL, zone::OFFICE, zone::WORKSHOP] {
+            for s in 0..500u16 {
+                for h in [6.0, 12.0, 20.0] {
+                    for (avenue, area) in [(false, 150.0), (true, 1200.0)] {
+                        assert_eq!(style_of(&bld(kind::RESIDENTIAL, h, s), z, avenue, area) >> 3, fen::PUNCH);
+                    }
+                }
+            }
+        }
     }
 
     #[test]
