@@ -408,6 +408,48 @@ export class Overpass {
       }
     }
 
+    // Where tunnels run into each other they are one hall: no lining of one stands across the other
+    // (the core has no wall there either). Their segments by 32 m cell.
+    const bores = new Map<string, [Prof, number][]>();
+    for (const p of profs) {
+      if (p.wi < nr) continue;
+      for (let k = 0; k + 1 < p.x.length; k++) {
+        const r = p.half + 1, lo = (a: number, b: number) => Math.floor((Math.min(a, b) - r) / 32), hi = (a: number, b: number) => Math.floor((Math.max(a, b) + r) / 32);
+        for (let i = lo(p.x[k], p.x[k + 1]); i <= hi(p.x[k], p.x[k + 1]); i++)
+          for (let j = lo(p.z[k], p.z[k + 1]); j <= hi(p.z[k], p.z[k + 1]); j++) {
+            const l = bores.get(`${i},${j}`);
+            if (l) l.push([p, k]);
+            else bores.set(`${i},${j}`, [[p, k]]);
+          }
+      }
+    }
+    // (each tunnel's place in the order of floors and roofs: one none of its neighbours has)
+    const beds = new Map<number, Set<number>>(), plyOf = new Map<number, number>();
+    for (const l of bores.values()) {
+      const ids = new Set(l.map(([p]) => p.wi));
+      for (const i of ids) {
+        const b = beds.get(i) ?? new Set<number>();
+        ids.forEach((j) => b.add(j));
+        beds.set(i, b);
+      }
+    }
+    for (const [i, near] of beds) {
+      const used = new Set([...near].map((j) => plyOf.get(j)));
+      let k = 0;
+      while (used.has(k)) k++;
+      plyOf.set(i, k);
+    }
+    const inBore = (p: Prof, x: number, z: number, y: number) => {
+      for (const [o, k] of bores.get(`${Math.floor(x / 32)},${Math.floor(z / 32)}`) ?? []) {
+        if (o === p) continue;
+        const vx = o.x[k + 1] - o.x[k], vz = o.z[k + 1] - o.z[k], l2 = vx * vx + vz * vz;
+        const t = ((x - o.x[k]) * vx + (z - o.z[k]) * vz) / (l2 || 1);
+        if (l2 < 1e-4 || t < 0 || t > 1 || Math.abs(o.y[k] + (o.y[k + 1] - o.y[k]) * t - y) > 4) continue;
+        if (Math.hypot(x - o.x[k] - vx * t, z - o.z[k] - vz * t) < o.half + 0.4) return true;
+      }
+      return false;
+    };
+
     // Slab undersides, cuttings and tunnels from the profiles.
     for (const p of profs) {
       const n = p.x.length;
@@ -435,11 +477,20 @@ export class Overpass {
         const H = p.half + 0.6;
         const L = (o: number) => [Array.from({ length: n }, (_, k) => off(k, o)[0]), Array.from({ length: n }, (_, k) => off(k, o)[1])];
         const [lx, lz] = L(H), [rx, rz] = L(-H);
-        const floor = Y.map((y) => y + 0.07), roof = Y.map((y) => y + TUNNEL_H);
+        // (floors and roofs that overlap lie a few millimetres apart, or they would flicker)
+        const ply = (plyOf.get(p.wi) ?? 0) * 0.006;
+        const floor = Y.map((y) => y + 0.07 + ply), roof = Y.map((y) => y + TUNNEL_H - ply);
         // road (seen from above), walls and ceiling (seen from inside)
         strip(c.troad, rx, floor, rz, lx, floor, lz, () => [0, 1, 0], 8, 1);
-        strip(c.lining, lx, floor, lz, lx, roof, lz, (k) => [-tz[k], 0, tx[k]], 4, TUNNEL_H);
-        strip(c.lining, rx, roof, rz, rx, floor, rz, (k) => [tz[k], 0, -tx[k]], 4, TUNNEL_H);
+        for (const [wx, wz, sd] of [[lx, lz, -1], [rx, rz, 1]] as const)
+          for (let a = 0; a + 1 < n; a++) {
+            let b = a;
+            while (b + 1 < n && !inBore(p, (wx[b] + wx[b + 1]) / 2, (wz[b] + wz[b + 1]) / 2, (Y[b] + Y[b + 1]) / 2)) b++;
+            if (b === a) continue;
+            const cut = (l: number[]) => l.slice(a, b + 1);
+            strip(c.lining, cut(wx), cut(floor), cut(wz), cut(wx), cut(roof), cut(wz), (k) => [sd * tz[a + k], 0, -sd * tx[a + k]], 4, TUNNEL_H);
+            a = b;
+          }
         strip(c.lining, lx, roof, lz, rx, roof, rz, () => [0, -1, 0], 4, 4);
         // portal headwalls above the mouths that are shallow enough to have an open approach
         for (const k of [0, n - 1]) {
@@ -602,7 +653,8 @@ export class Overpass {
       }
       if (s === 2) {
         const [ax, az] = off(k, W), [bx, bz] = off(k, -W), [cx, cz] = off(k + 1, W), [dx, dz] = off(k + 1, -W);
-        const y0 = h0 - SOFF(h0), y1 = h1 - SOFF(h1);
+        // (as the tunnels' roofs: neighbouring decks' slabs overlap)
+        const ply = (p.wi % 5) * 0.006, y0 = h0 - SOFF(h0) + ply, y1 = h1 - SOFF(h1) + ply;
         strip(c.deck, [ax, cx], [y0, y1], [az, cz], [bx, dx], [y0, y1], [bz, dz], () => [0, -1, 0], 4, 4);
         this.stats.decks++;
       }
