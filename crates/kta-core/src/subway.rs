@@ -3190,6 +3190,11 @@ impl Underground {
             // The low end of the opening is a railing upstairs (the way out downstairs).
             let t = (well_depth(s) / (s.y1 - s.y0).abs()).min(1.0);
             let lz = s.hz - 2.0 * s.hz * t;
+            // (a planned flight up to a landing has no floor over its foot, and no opening in one)
+            let beyond = s.world([0.0, lz - 0.2]);
+            if self.planned(i) && !self.spaces.iter().enumerate().any(|(k, f)| k != i && self.planned(k) && f.contains(beyond, 0.0) && (f.floor(beyond) - s.y1).abs() < 0.4) {
+                continue;
+            }
             segs[1].push([s.world([-s.hx, lz]), s.world([s.hx, lz])]);
             // (a planned stair may pass just under the slab, on its way round a bend)
             bands[1].push([s.y1 - if self.planned(i) { 0.05 } else { 0.3 }, s.y1 + 1.2]);
