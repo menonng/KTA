@@ -949,6 +949,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   });
   // Entrance steps and portals of the façade kit: stood on, walked round (render/kit/facade.ts).
   kit?.facade?.attach(free.climb);
+  free.climb.providers.push((x, z) => lms.surfaces(x, z));
   // The delivery scooters at the restaurants (render/kit/alley.ts) ridden like the alley bikes.
   if (kit) free.bikes.addSource(kit.alley);
   // The protagonist thrown about as a ragdoll: long falls, cars, blasts, crashes (play/tumble.ts,

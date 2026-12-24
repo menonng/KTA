@@ -22,6 +22,7 @@ import { SURFACE } from './surface';
 export interface DowntownData {
   cheonggye: { centre: number[][]; bridges: number[][]; stones: number[][]; steps: number[][] };
   deoksu: { wall: [number, number][]; gate: [number, number][] };
+  gyeongbok?: { walls: [number, number][][]; lawns: [number, number][][] };
 }
 
 let cached: Promise<DowntownData | null> | null = null;

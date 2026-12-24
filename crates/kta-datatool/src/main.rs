@@ -1149,6 +1149,7 @@ const LANDMARKS: &[Landmark] = &[
     Landmark { region: "junggu", id: "bok", name: "화폐박물관", lat: 37.561997, lon: 126.980608, bearing: 142.6, clear: [-32.0, -26.0, 38.0, 32.0] },
     Landmark { region: "junggu", id: "cathedral", name: "명동성당", lat: 37.563177, lon: 126.987392, bearing: 331.0, clear: [-18.0, -43.0, 16.0, 18.0] },
     Landmark { region: "junggu", id: "daehanmun", name: "대한문", lat: 37.56504, lon: 126.976551, bearing: 105.0, clear: [-12.0, -8.0, 12.0, 8.0] },
+    Landmark { region: "seoul", id: "gwanghwamun", name: "광화문", lat: 37.575927, lon: 126.976817, bearing: 181.5, clear: [-26.0, -54.0, 26.0, 8.0] },
 ];
 
 /// Landmarks of the western areas not modelled yet (hooks): area, id, name, approximate centre.
