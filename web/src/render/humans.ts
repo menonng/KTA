@@ -1440,7 +1440,7 @@ export class People {
 
   /** Who can be drawn on a bench: 1 each (the bulky winter coats have no seated shape). */
   sitters(): Uint8Array {
-    for (let i = 0; i < this.count; i++) this.canSit[i] = this.seatable.includes(this.kindOf[i]) && this.layers[this.kindOf[i]].kind.clipFrames.sit !== undefined ? 1 : 0;
+    for (let i = 0; i < this.count; i++) this.canSit[i] = (this.seatable.includes(this.kindOf[i]) || this.sitsToo.has(this.kindOf[i])) && this.layers[this.kindOf[i]].kind.clipFrames.sit !== undefined ? 1 : 0;
     return this.canSit;
   }
 
@@ -1887,6 +1887,7 @@ export class People {
   /** Bodies with a wardrobe (render/garment/crowd.ts); null while nobody has clothes of their own. */
   dressed: Set<number> | null = null;
   private felt = 5;
+  private sitsToo = new Set<number>();
   private spreadAt = 0;
   private faces: string[] = [];
 
@@ -1896,10 +1897,8 @@ export class People {
     const l = new HumanLayer(k, 96, 2, true, false);
     this.layers.push(l);
     for (const m of l.meshes) this.group.add(m);
-    if (k.style !== 'child' && k.eth === 'ea') {
-      this.seatable.push(i);
-      this.drivers.push(i);
-    }
+    // (not in the pools riders are picked from by seed: every rider would change at once)
+    if (k.clipFrames.sit !== undefined) this.sitsToo.add(i);
   }
 
   /**

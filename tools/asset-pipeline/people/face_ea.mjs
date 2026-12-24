@@ -22,6 +22,8 @@ import { v3 } from '../humans/math.mjs';
 
 const IRIS = new Set([468, 469, 470, 471, 472, 473, 474, 475, 476, 477]);
 let STATS = null, FIT = null;
+/** The heads every score is measured against (face_fit.json): the second set does not move the first's. */
+let POP = null;
 
 
 function load(dir) {
@@ -30,6 +32,14 @@ function load(dir) {
   if (!existsSync(s) || !existsSync(f)) throw new Error('face_stats.json / face_fit.json missing (run face_stats.py, face_fit.py)');
   STATS = JSON.parse(readFileSync(s, 'utf8'));
   FIT = JSON.parse(readFileSync(f, 'utf8'));
+  POP = Object.keys(FIT).filter((r) => !r.startsWith('_'));
+  // The heads of the second set (build_people.mjs SECOND).
+  const g = join(dir, 'face_fit_b.json');
+  if (existsSync(g)) {
+    const b = JSON.parse(readFileSync(g, 'utf8'));
+    Object.assign(FIT._uv, b._uv);
+    for (const [k, v] of Object.entries(b)) if (!k.startsWith('_')) FIT[k] = v;
+  }
 }
 
 /** Eye-centred frame of 478 landmarks (same construction as face_stats.py `normalise`). */
@@ -127,7 +137,7 @@ function measures(P) {
  * to compare against the photo means directly, but rank the heads consistently). */
 export function eastAsianScore(rel, sex) {
   const fem = (r) => /Female/.test(r);
-  const pop = Object.keys(FIT).filter((r) => r !== '_mp' && fem(r) === (sex === 'f') && !/Child/.test(r) && FIT[r][152]);
+  const pop = POP.filter((r) => fem(r) === (sex === 'f') && !/Child/.test(r) && FIT[r][152]);
   const ms = pop.map((r) => measures(FIT[r]));
   const me = measures(FIT[rel]);
   let s = 0, n = 0;
