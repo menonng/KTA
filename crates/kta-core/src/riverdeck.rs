@@ -423,6 +423,37 @@ pub fn lay(lines: &[Line], cross: &[Cross], land: &Terrain, was: &Before) -> Vec
             break;
         }
     }
+    // Where they meet they are at one height, and at the height of the carriageway they join.
+    let mut node: FastMap<(i32, i32), f32> = FastMap::default();
+    for _ in 0..3 {
+        node.clear();
+        for (li, p, own, abs) in &paths {
+            for (v, &k) in lines[*li].pts.iter().zip(own) {
+                let key = vkey(*v);
+                let road = match id_of.get(&key) {
+                    Some(&i) => Some(y[i]),
+                    None => top.get(&key).copied().or_else(|| of_node.contains_key(&key).then(|| on_land(p[k]) + (was.node)(key).unwrap_or(0.0))),
+                };
+                let e = node.entry(key).or_insert(road.unwrap_or(abs[k]));
+                if road.is_none() {
+                    *e = e.max(abs[k]);
+                }
+            }
+        }
+        for (li, p, own, abs) in &mut paths {
+            for (v, &k) in lines[*li].pts.iter().zip(own.iter()) {
+                let t = node[&vkey(*v)];
+                if (t - abs[k]).abs() < 0.05 {
+                    continue;
+                }
+                let up = t > abs[k];
+                for j in 0..p.len() {
+                    let d = crate::roadlevel::STAIR_GRADE * dist2(p[j], p[k]).sqrt();
+                    abs[j] = if up { abs[j].max(t - d) } else { abs[j].min(t + d) };
+                }
+            }
+        }
+    }
     for (li, p, own, abs) in paths {
         finish(lines[li].wi, p, own, &abs, land, &mut out);
     }

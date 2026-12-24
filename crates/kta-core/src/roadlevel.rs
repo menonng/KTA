@@ -1275,31 +1275,7 @@ impl Levels {
             }
         };
         // (in the riverside parks: the bridge gets its height over the land below, crate::riverdeck)
-        // Where that is known beforehand to be enough above a small street on the levee, the street
-        // needs no underpass either.
-        let small = |wi: u32| (wi as usize) < nr && !matches!(ways[wi as usize].kind, road::PRIMARY | road::SECONDARY | road::TERTIARY | road::LINK);
-        let river = |wi: u32| (wi as usize) < nr && crate::riverdeck::crosses(ways[wi as usize].flags);
-        let mut clear: std::collections::HashSet<(u32, u32, u32, u32)> = Default::default();
-        if let Some(land) = m.land.as_ref().filter(|_| xs.iter().any(|x| river(x.0) && small(x.3) || river(x.3) && small(x.0))) {
-            let lines: Vec<crate::riverdeck::Line> = ways.iter().enumerate().filter(|(_, w)| !w.tunnel).map(|(wi, w)| crate::riverdeck::Line { wi, pts: w.pts, half: w.half, kind: w.kind, flags: w.flags }).collect();
-            let decks = crate::riverdeck::lay(&lines, &[], land, &crate::riverdeck::Before { node: &|_| None, on: &|_, _| 0.0, crossed: &[] });
-            let of: FastMap<usize, usize> = decks.iter().enumerate().map(|(i, d)| (d.wi, i)).collect();
-            for x in &xs {
-                let (up, low) = if river(x.0) { (x.0, x.3) } else { (x.3, x.0) };
-                let Some(d) = of.get(&(up as usize)).map(|&i| &decks[i]).filter(|_| river(up) && small(low) && layer_of(up) > layer_of(low)) else { continue };
-                let (w, i) = (&ways[x.0 as usize], x.1 as usize);
-                let c = [w.pts[i][0] + (w.pts[i + 1][0] - w.pts[i][0]) * x.2, w.pts[i][1] + (w.pts[i + 1][1] - w.pts[i][1]) * x.2];
-                let at = d.p.iter().zip(&d.y).min_by(|a, b| dist2(*a.0, c).total_cmp(&dist2(*b.0, c)));
-                // (with something to spare: the real one is held down where main roads meet it)
-                if at.is_some_and(|(_, &y)| y > x.6 + 0.8) {
-                    clear.insert((x.0, x.1, x.3, x.4));
-                }
-            }
-        }
         let under_bridge = |x: &(u32, u32, f32, u32, u32, f32, f32), upper: u32| -> bool {
-            if clear.contains(&(x.0, x.1, x.3, x.4)) {
-                return true;
-            }
             let w = &ways[x.0 as usize];
             let (a, b) = (w.pts[x.1 as usize], w.pts[x.1 as usize + 1]);
             (upper as usize) < nr && crate::riverdeck::crosses(ways[upper as usize].flags) && m.land.as_ref().is_some_and(|l| l.at(a[0] + (b[0] - a[0]) * x.2, a[1] + (b[1] - a[1]) * x.2) < crate::riverdeck::PARK)
@@ -1457,6 +1433,52 @@ impl Levels {
                 best.1
             };
             let decks = crate::riverdeck::lay(&lines, &cross, land, &crate::riverdeck::Before { node: &node, on: &on, crossed: &crossed });
+            // An underpass dug under a bridge that now stands high enough above the street anyway is
+            // filled in again, where the ways that go down to it all come back to the ground.
+            let mut spare = dips.clone();
+            {
+                let of: FastMap<usize, usize> = decks.iter().enumerate().map(|(i, d)| (d.wi, i)).collect();
+                for (xi, x) in xs.iter().enumerate() {
+                    let (up, slot) = if layer_of(x.0) > layer_of(x.3) { (x.0, xi * 2 + 1) } else { (x.3, xi * 2) };
+                    if (up as usize) >= nr || (x.0 as usize) >= nr || !car(&ways[up as usize]) || !dips.contains_key(&xnode[slot]) {
+                        continue;
+                    }
+                    let Some(d) = of.get(&(up as usize)).map(|&i| &decks[i]) else { continue };
+                    let (w, i) = (&ways[x.0 as usize], x.1 as usize);
+                    let c = [w.pts[i][0] + (w.pts[i + 1][0] - w.pts[i][0]) * x.2, w.pts[i][1] + (w.pts[i + 1][1] - w.pts[i][1]) * x.2];
+                    if d.p.iter().zip(&d.y).min_by(|a, b| dist2(*a.0, c).total_cmp(&dist2(*b.0, c))).is_some_and(|(_, &y)| y >= x.6) {
+                        spare.remove(&xnode[slot]);
+                    }
+                }
+            }
+            if spare.len() < dips.len() {
+                let (mut was, mut now) = (h.clone(), h.clone());
+                solve(&lift, &sink, &dips, &mut was);
+                solve(&lift, &sink, &spare, &mut now);
+                let moved = |n: u32| (was[n as usize] - now[n as usize]).abs() > 0.02;
+                let mut fill: Vec<usize> = (0..smooth.len()).filter(|&i| !smooth[i].nodes.is_empty() && smooth[i].nodes.iter().any(|q| moved(q.1))).collect();
+                let mut stays: std::collections::HashSet<u32> = Default::default();
+                loop {
+                    let n = fill.len();
+                    fill.retain(|&i| {
+                        let ok = smooth[i].nodes.iter().all(|q| now[q.1 as usize].abs() < 0.02 && !stays.contains(&q.1));
+                        if !ok {
+                            stays.extend(smooth[i].nodes.iter().map(|q| q.1).filter(|&n| moved(n)));
+                        }
+                        ok
+                    });
+                    if fill.len() == n {
+                        break;
+                    }
+                }
+                for i in fill {
+                    for q in std::mem::take(&mut smooth[i].nodes) {
+                        laid.insert(q.1, 0.0);
+                    }
+                    smooth[i].g.iter_mut().for_each(|g| *g = 0.0);
+                    lv.stats[1] -= 1;
+                }
+            }
             for d in decks {
                 // (its pavements are part of the deck: someone on them is up there too)
                 let w = &ways[d.wi];
@@ -1537,7 +1559,13 @@ impl Levels {
             first
         };
         // height, and how steeply the path leaves it
-        let mut py: Vec<(f32, f32)> = pknown.iter().map(|k| (k.unwrap_or(0.0), PATH_GRADE)).collect();
+        let mut py: Vec<(f32, f32)>;
+        // (a path that came up with a bridge and ends where the next one has no room to climb to it
+        // comes down to that one instead)
+        let mut falls: FastMap<(i32, i32), P2> = FastMap::default();
+        loop {
+        let before = falls.len();
+        py = pknown.iter().map(|k| (k.unwrap_or(0.0), PATH_GRADE)).collect();
         for (src, k) in pknown.iter().enumerate() {
             let Some(v) = k.filter(|v| v.abs() > 0.05) else { continue };
             // the path nodes within the reach of a ramp, not past another road's node
@@ -1575,6 +1603,9 @@ impl Levels {
             }
             if slope > STAIR_MAX {
                 // too short even for steps: the difference stays, unless it is a step's height
+                if v > 0.3 && up_paths.contains_key(&key(pat[src])) {
+                    falls.insert(key(pat[src]), pat[src]);
+                }
                 py[src] = if v.abs() < 0.3 { (v, slope) } else { (0.0, PATH_GRADE) };
                 continue;
             }
@@ -1585,6 +1616,25 @@ impl Levels {
                     if y.abs() > py[n as usize].0.abs() {
                         py[n as usize] = (y, slope);
                     }
+                }
+            }
+        }
+        if falls.len() == before {
+            break;
+        }
+        for (n, p) in pat.iter().enumerate() {
+            if falls.contains_key(&key(*p)) {
+                pknown[n] = Some(0.0);
+            }
+        }
+        }
+        for w in &mut smooth {
+            if car(&ways[w.wi]) {
+                continue;
+            }
+            for p in ways[w.wi].pts.iter().filter(|p| falls.contains_key(&key(**p))) {
+                for (q, g) in w.p.iter().zip(w.g.iter_mut()) {
+                    *g = g.min(STAIR_GRADE * dist2(*p, *q).sqrt());
                 }
             }
         }
@@ -1632,6 +1682,9 @@ impl Levels {
             }
         }
         for Smooth { wi, p: pts, g: hs, .. } in smooth {
+            if hs.iter().all(|&y| y == 0.0) {
+                continue;
+            }
             // (the bridges reach from bank to bank; the map's edge cuts some)
             if wi < nr && car(&ways[wi]) {
                 for (e, i) in [(0u8, 0usize), (1, pts.len() - 1)] {
