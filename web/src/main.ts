@@ -416,12 +416,13 @@ async function boot() {
   });
   // the signs next to the camera again at full size, once everything else is in (render/signhd.ts)
   let signHd: import('./render/signhd').SignHd | null = null;
-  if (Q.signHd > 0)
-    void signsReady.then(async () => {
+  const signHdReady = Q.signHd > 0
+    ? signsReady.then(async () => {
       const { SignHd } = await import('./render/signhd');
       signHd = new SignHd(renderer, atlas, here.id);
       if (signHd.on) signLayer.setHd(signHd);
-    });
+    })
+    : Promise.resolve();
   await pause('거리 소품');
   const street = buildStreetDetails(game, scene, env.night);
   const props = new PropStreamer(game, memory, scene, env.night);
@@ -2744,7 +2745,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     get signHd() {
       return signHd;
     }, // .info
-    signHdSettle: () => signHd?.settle((r) => signLayer.near(camera.position.x, camera.position.y, camera.position.z, r)),
+    signHdSettle: async () => (await signHdReady, signHd?.settle((r) => signLayer.near(camera.position.x, camera.position.y, camera.position.z, r))),
     signLayer, // .fill, .cover(x, z, r): upper-floor and rooftop signs (render/signfill.ts)
   };
   Object.assign(api, { scene, game, bm, guard, play, shop, fac });
