@@ -5,7 +5,8 @@
 // of citizens who step in: grab, press, guard). The game adds them to each body's animation
 // texture when they arrive (render/humans.ts loadMoreClips).
 //
-//   node people/build_more.mjs <models dir>
+//   node people/build_more.mjs <models dir>          the first set (people.json)
+//   SET=b node people/build_more.mjs <models dir>    the second (people_b.json -> people_b_more.*)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -14,9 +15,10 @@ import { designedUse } from '../humans/use.mjs';
 
 const [OUT] = process.argv.slice(2);
 if (!OUT) throw new Error('usage: node people/build_more.mjs <models dir>');
-const header = JSON.parse(readFileSync(join(OUT, 'people.json'), 'utf8'));
+const SET = process.env.SET ? `_${process.env.SET}` : '';
+const header = JSON.parse(readFileSync(join(OUT, `people${SET}.json`), 'utf8'));
 const names = Object.keys(header.variants);
-const hero = names.includes('hero') ? 'hero' : names[0];
+const hero = names.includes('hero') ? 'hero' : '';
 
 // clip: [seconds, fps, once, who]
 const SPECS = {
@@ -50,6 +52,9 @@ const SPECS = {
   guard: [0.8, 10, false, 'crowd'],
   box: [2, 4, false, 'crowd'],
   packs: [3, 3, false, 'crowd'],
+  // A street performance: the singer, and applause among those who stopped to listen.
+  sing: [6, 5, false, 'crowd'],
+  clap: [2, 14, false, 'crowd'],
 };
 
 const variants = {};
@@ -63,6 +68,7 @@ const chunks = [];
 let at = 0;
 const clips = {};
 for (const [cn, [seconds, fps, once, who]] of Object.entries(SPECS)) {
+  if (who === 'hero' && !hero) continue;
   const c = { fps, variants: {} };
   for (const [name, b] of Object.entries(variants)) {
     if (who === 'hero' ? name !== hero : name === hero) continue;
@@ -78,8 +84,8 @@ for (const [cn, [seconds, fps, once, who]] of Object.entries(SPECS)) {
   clips[cn] = c;
 }
 const buffer = Buffer.concat(chunks);
-writeFileSync(join(OUT, 'people_more.binz'), gzipSync(buffer, { level: 9 }));
-writeFileSync(join(OUT, 'people_more.json'), JSON.stringify({ animFormat: 'i16', anim: 'people_more.binz', clips }));
+writeFileSync(join(OUT, `people${SET}_more.binz`), gzipSync(buffer, { level: 9 }));
+writeFileSync(join(OUT, `people${SET}_more.json`), JSON.stringify({ animFormat: 'i16', anim: `people${SET}_more.binz`, clips }));
 
 
-console.log(`wrote people_more.binz ${(buffer.length / 1024).toFixed(0)} KB raw, ${Object.keys(clips).length} clips`);
+console.log(`wrote people${SET}_more.binz ${(buffer.length / 1024).toFixed(0)} KB raw, ${Object.keys(clips).length} clips`);

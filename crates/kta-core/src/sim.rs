@@ -1494,6 +1494,15 @@ impl Crowd {
         }
     }
 
+    /// The walkway pieces within `r` of `p`: both ends and the half width walked.
+    pub fn lanes_near(&self, p: P2, r: f32) -> Vec<(P2, P2, f32)> {
+        let mut v = Vec::new();
+        for (path, &w) in self.paths.iter().zip(&self.widths) {
+            v.extend(path.windows(2).filter(|s| dist(closest_on_segment(p, s[0], s[1]).0, p) < r).map(|s| (s[0], s[1], w)));
+        }
+        v
+    }
+
     /// Where agent `i` was last step but for a step aside.
     fn place_of(&self, i: usize) -> P2 {
         let s = self.asides[i].off;
