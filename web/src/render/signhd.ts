@@ -133,6 +133,8 @@ export class SignHd {
   }
 
   private last = -1e9;
+  /** How many the painter may have before it at once. */
+  private ahead = 6;
   /** Every frame: one sign up; four times a second: who is near (asked of the sign layer). */
   update(now: number, near: (range: number) => NearSign[]) {
     if (!this.worker) return;
@@ -157,7 +159,7 @@ export class SignHd {
     // (a few at a time, so the ones asked for are still near when they are painted)
     rank.forEach((v, form) => {
       for (const label of v) {
-        if (this.asked.size >= 6) return;
+        if (this.asked.size >= this.ahead) return;
         if (this.of.has(label)) continue;
         const s = this.slots.find((q) => q.form === form && q.label < 0);
         if (!s) return;
@@ -172,12 +174,15 @@ export class SignHd {
 
   /** Paint and put up everything that is near now, without waiting for frames (debug: pictures). */
   async settle(near: (range: number) => NearSign[]) {
+    this.ahead = 1e9; // (each turn of the loop may wait for a whole frame: all of them in a few)
     for (let k = 0; this.worker && k < 2000; k++) {
+      while (this.done.length) this.upload(this.done.shift()!);
       this.last = -1e9;
       this.update(performance.now(), near);
       if (!this.asked.size && !this.done.length) break;
       await new Promise((r) => setTimeout(r, 15));
     }
+    this.ahead = 6;
     return this.info;
   }
 }
