@@ -701,7 +701,12 @@ export class Overpass {
         const [ax, az] = off(k, W), [bx, bz] = off(k, -W), [cx, cz] = off(k + 1, W), [dx, dz] = off(k + 1, -W);
         // (as the tunnels' roofs: neighbouring decks' slabs overlap)
         const ply = (p.wi % 5) * 0.006, y0 = h0 - SOFF(k) + ply, y1 = h1 - SOFF(k + 1) + ply;
-        strip(c.deck, [ax, cx], [y0, y1], [az, cz], [bx, dx], [y0, y1], [bz, dz], () => [0, -1, 0], 4, 4);
+        // (each way's slab ends square: where another carries on at an angle a wedge stayed open
+        // between the two, the sky shone through it. The underside reaches on past such an end)
+        const l = Math.hypot(p.x[k + 1] - p.x[k], p.z[k + 1] - p.z[k]) || 1, on = 0.15 + 0.12 * W;
+        const e0 = k === 0 && !loose(p.x[0], p.z[0]) ? on / l : 0, e1 = k + 2 === n && !loose(p.x[n - 1], p.z[n - 1]) ? on / l : 0;
+        const X = (a: number, b: number) => [a - (b - a) * e0, b + (b - a) * e1];
+        strip(c.deck, X(ax, cx), X(y0, y1), X(az, cz), X(bx, dx), X(y0, y1), X(bz, dz), () => [0, -1, 0], 4, 4);
         this.stats.decks++;
       }
       // the abutment where the open deck meets its embankment
