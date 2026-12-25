@@ -26,7 +26,7 @@ import { setStationRegion } from './render/stationkit';
 import { SURVEYED, matchRows } from './render/fronts/data';
 import { buildSigns, loadSignTexture, SignView, type SignAtlas, type SignInst } from './render/signs';
 import { surveyedLooks } from './render/signfill';
-import { loadHumans, People } from './render/humans';
+import { loadHumans, loadMoreKinds, People } from './render/humans';
 import { Hud, placeName, setHudRegion, stationNear } from './hud/hud';
 import { Play, DRIVE_BY } from './play/play';
 import { level } from './play/level';
@@ -119,6 +119,7 @@ import { Resist } from './play/resist';
 import { Crossings } from './sim/crossings';
 import { Families } from './sim/families';
 import { Seats } from './sim/seats';
+import { Gather } from './sim/gather';
 import { Regard } from './sim/regard';
 import { ACT_NAME } from './render/acts';
 import { Glass, TRAIN_GLASS, causeOf } from './play/glass';
@@ -522,7 +523,7 @@ async function boot() {
   await carModelsP;
   await pause('차량');
   const riverRoads = riverDecks(new Float32Array(game.road_levels()), game.river_decks(), new Float32Array(game.river_piers()));
-  const lanes = buildLanes(new Float32Array(game.minimap_roads()), new Float32Array(game.lane_plan()), game.road_ext(), new Float32Array(game.road_levels()), new Float32Array(game.tunnels()), riverRoads);
+  const lanes = buildLanes(new Float32Array(game.minimap_roads()), new Float32Array(game.lane_plan()), game.road_ext(), new Float32Array(game.road_levels()), new Float32Array(game.tunnels()), riverRoads, (x, z) => game.stream_void(x, z));
   const carLayer = new CarLayer(env.night, new Float32Array(game.parked_cars()), twoWheelSpots(game, entrances, lanes, scene));
   scene.add(markSurface(carLayer.group, 'cars'));
   const traffic = new Traffic(lanes);
@@ -935,9 +936,13 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // What the weather does to the street (sim/weatherlife.ts): road grip, traffic, crowd, umbrellas, dress, sounds, HUD icon.
   const weatherLife = new WeatherLife({ climate, play, traffic, people, audio, sky: (s) => hud.setSky(s) });
   const families = new Families(game, people);
+  // People round a street singer, in a queue at a food cart, waiting at an exit (sim/gather.ts).
+  const gather = new Gather({ game, people, air: () => climate.air, hour: () => hours });
+  let stages: import('./render/streetstage').StreetStages | null = null;
   const life = new StreetLife({
     people,
     families,
+    gather,
     info: () => new Uint8Array(memory.buffer, game.crowd_info_ptr(), game.crowd_count()),
     hour: () => hours,
     raining: () => climate.air.rate > 0.25,
@@ -1163,6 +1168,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   let frameCount = 0;
   let onFrames: () => void = () => {};
   const framesDrawn = new Promise<void>((r) => (onFrames = r));
+  void framesDrawn.then(() => import('./render/streetstage')).then((m) => scene.add((stages = new m.StreetStages(game, gather)).group));
   // Surface relief's height maps (render/relief.ts), after the first frames (flat until then).
   void framesDrawn.then(() => loadReliefHeights(renderer)).catch((e) => console.warn('relief heights', e));
   // 높음·최상: the HD wall and ground photo arrays replace the small ones (render/textures.ts).
@@ -1247,6 +1253,18 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       .then((m) => {
         fronts = new m.Fronts({ game, scene, climb: free.climb, leave: (l) => world.stream.leave(l), gaps: (g) => free.gaps.set('fronts', g), compile: lms.onModel, px: Q.interiors ? 512 : 256 }, SURVEYED.list);
         Object.assign((window as unknown as { __kta: object }).__kta, { fronts });
+      });
+  // The furniture of the paved back streets (render/streetset.ts: 레드로드; ?nostreetset: off): 8.5 s
+  // in; it draws with the kit's program.
+  let streetSet: import('./render/streetset').StreetSet | null = null;
+  if (kit && Q.kit > 0 && !params.has('nostreetset'))
+    void framesDrawn
+      .then(() => new Promise((r) => setTimeout(r, 8500)))
+      .then(() => import('./render/streetset'))
+      .then((m) => {
+        const s = (streetSet = new m.StreetSet(game, scene));
+        free.climb.providers.push((x, z) => s.surfaces(x, z));
+        Object.assign((window as unknown as { __kta: object }).__kta, { streetSet: { stats: () => s.info(), flush: () => s.flush(camera.position), boxes: () => s.boxes() } });
       });
   let overpass: Overpass | null = null;
   let laneMarks: LaneMarks | null = null;
@@ -2146,6 +2164,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       world.stream.update(ex, ez, Infinity);
       props.update(ex, ez, 0, true);
       kit?.flush(camera.position);
+      streetSet?.flush(camera.position);
       station.showAll = (ey < 0 && !streamAt(ex, ez)) || (ty < 0 && !streamAt(tx, tz));
       station.update(0, false, tx, tz);
       renderer.shadowMap.needsUpdate = true;
@@ -2720,6 +2739,21 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     kids: families.pairs.length,
     families: () => families.state(new Float32Array(memory.buffer, game.crowd_ptr(), game.crowd_count() * 4), life.info(), people.active),
     seats: () => seats.state(),
+    /** Street singers, food carts, people waiting (sim/gather.ts). */
+    gather: () => gather.state(),
+    /** The crowd's renderer (bodies, layers), for tools. */
+    crowd: () => people,
+    /** Let `sec` seconds of the street go by at once, the player standing still (for pictures). */
+    crowdRun: (sec: number) => {
+      for (let t = 0; t < sec; t += 0.05) {
+        game.step(0.05, 0, 0, 1);
+        const p = playerView();
+        gather.update(0.05, p[0], p[2]);
+        people.spread(crowdView());
+      }
+    },
+    /** Bodies and faces among those within r m (render/humans.ts `spread`). */
+    likeness: (x: number, z: number, r?: number) => people.likeness(crowdView(), x, z, r),
     regard,
     /**
      * Debug: the player attacks the nearest passenger in the car (fists, or a pistol when `gun`),
@@ -2767,7 +2801,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       return { x: L.pts[i], z: L.pts[i + 1], yaw: Math.atan2(L.pts[i + 2] - L.pts[i], L.pts[i + 3] - L.pts[i + 1]) };
     },
     parkedSpots: () => carLayer.parkedCars.map((c) => ({ x: c.x, z: c.z, yaw: c.yaw, t: c.t })),
-    movingCars: () => traffic.cars.map((c) => ({ x: c.x, z: c.z, yaw: c.yaw, t: c.t, v: c.v })),
+    movingCars: () => traffic.cars.map((c) => ({ x: c.x, y: c.y, z: c.z, yaw: c.yaw, t: c.t, v: c.v, lane: c.lane })),
     signList: () => signs.map((g) => ({ x: g.x, z: g.z, yaw: g.yaw, v: g.vertical, st: atlas.signs[g.label]?.st })),
     get signHd() {
       return signHd;
@@ -2804,7 +2838,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   Object.assign(api, { winter: () => ({ topSnow: topSnowState(), breath: { k: +breath.k.toFixed(3), puffs: breath.puffs } }) });
   (window as unknown as { __kta: typeof api }).__kta = api;
   // ---- The crowd's clothes (render/garment/crowd.ts, play/clothes.ts): built after the start.
-  void api.signsReady.then(() => import('./render/garment/crowd')).then((m) => Object.assign(api, { crowdWear: m.dressCrowd(people, renderer, scene, camera, { hour: () => hours, dress: () => weatherLife.dress }) }));
+  // More faces and bodies first (not on the tier for weak machines), so their clothes are made too.
+  const moreKinds = Q.minLod >= 2 || params.has('nomorekinds') ? Promise.resolve() : api.signsReady.then(() => loadMoreKinds(renderer, (k) => people.addKind(k))).catch((e) => console.warn('people_b', e));
+  void Promise.all([api.signsReady, moreKinds]).then(() => import('./render/garment/crowd')).then((m) => Object.assign(api, { crowdWear: m.dressCrowd(people, renderer, scene, camera, { hour: () => hours, dress: () => weatherLife.dress }) }));
 
   // ---- Breakable glass (play/glass.ts, render/glassfx.ts, audio/glass.ts): rounds, blows and the
   // car meet building panes, station glass and the subway car's windows; bystanders hear it.
@@ -3124,6 +3160,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     game.step(dt, bits, fx, fz);
     crossings.post();
     seats.update(dt);
+    gather.update(dt, pv[0], pv[2]);
+    people.spread(crowdView());
+    stages?.update(pv[0], pv[2]);
     mark('core');
     if (!play.driving && play.state === 'play') busRide.post(dt, pv, game);
     free.post(dt, pv);
@@ -3553,7 +3592,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const drawn = busRide.view([...(noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars), ...play.movers()], dt);
     jolt.apply(drawn, dt); // blast heave, for drawing only (undone after the cars are drawn)
     // Drivers and passengers follow the cars' new positions.
-    people.addWalkers(dt, [...ride.view(play.walkers()), ...market.walkers(), ...bm.walkers(), ...ride.walkers(), ...commuters.walkers(wpx, wpy, wpz), ...(wpy < -0.3 || aloft ? shopping.clerks.walkers(wpx, wpy, wpz) : free.walkers()), ...(acts?.walkers() ?? [])], camera);
+    people.addWalkers(dt, [...ride.view(play.walkers()), ...market.walkers(), ...bm.walkers(), ...ride.walkers(), ...commuters.walkers(wpx, wpy, wpz), ...(wpy < -0.3 || aloft ? shopping.clerks.walkers(wpx, wpy, wpz) : free.walkers()), ...gather.walkers(wpx, wpy, wpz), ...(acts?.walkers() ?? [])], camera);
     people.addRiders(dt, riderBuf, free.riders(riderBuf, ride.riders(riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf))), camera);
     carried.update();
     mark('traffic');
@@ -3623,6 +3662,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     alley?.update(camera.position);
     frontage?.update(camera.position);
     fronts?.update(camera.position, env.night.value, hours);
+    streetSet?.update(camera.position);
     mark('kit');
     updateLampGrid(camera.position.x, camera.position.z, under ? 0 : env.night.value);
     if (under && !riding) {

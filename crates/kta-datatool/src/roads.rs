@@ -733,6 +733,7 @@ fn road_ext(r: &data::Road, ways: &[OsmWay], car: &SegIndex, foot: &SegIndex, wa
 /// has one vertex outside) stops in mid air and starts again further on. This puts the missing
 /// stretches back: OSM ways of car roads that no built road covers, joined into a graph, kept
 /// where they lead from one end the build left loose to another built road within `REACH` m.
+/// A trunk road's carriageway that does not come back goes on beside the opposite one.
 /// Run again it finds nothing left to add.
 pub fn patch_roadgaps(args: &[String]) {
     const REACH: f32 = 700.0;
@@ -952,6 +953,68 @@ pub fn patch_roadgaps(args: &[String]) {
                 let g = &gaps[gi];
                 n = if g.ends[0] == n { g.ends[1] } else { g.ends[0] };
             }
+        }
+    }
+
+    // A carriageway that never comes back to the map still goes on as far as the opposite one is
+    // built beside it (it was cut where its own way left the outline, on a bridge even).
+    let mut twins = 0;
+    for &(s, sp) in &starts {
+        if gaps.iter().enumerate().any(|(i, g)| keep.contains(&i) && g.ends.contains(&s)) {
+            continue;
+        }
+        let (mut n, mut seen, mut run) = (s, vec![s], 0.0);
+        while let Some(&gi) = adj.get(&n).into_iter().flatten().find(|&&gi| {
+            let (g, w) = (&gaps[gi], &ways[gaps[gi].way]);
+            let o = if g.ends[0] == n { g.ends[1] } else { g.ends[0] };
+            matches!(w.tag("highway"), "motorway" | "trunk") && w.tag("oneway") == "yes" && !seen.contains(&o)
+        }) {
+            let (g, w) = (&gaps[gi], &ways[gaps[gi].way]);
+            let (rk, fwd) = (road_kind(w.tag("highway")), g.ends[0] == n);
+            let mut pts = g.pts.clone();
+            if !fwd {
+                pts.reverse();
+            }
+            let mut beside = |p: P2, d: P2| {
+                built.near(p, 40.0, &mut hits);
+                hits.iter().any(|&(li, si)| {
+                    let (l, k, _, _) = &lines[li as usize];
+                    let (a, b) = (l[si as usize], l[si as usize + 1]);
+                    let (dd, ab) = (unit(a, b), dist2(a, b).max(1e-6));
+                    let t = ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / ab;
+                    let c = (dd[0] * d[0] + dd[1] * d[1]) * if fwd { 1.0 } else { -1.0 };
+                    k & ONEWAY != 0 && k & !ONEWAY == rk && c < -0.8 && (0.0..=1.0).contains(&t) && dist2(closest_on_segment(p, a, b).0, p) < 1600.0
+                })
+            };
+            let mut m = 1;
+            while m < pts.len() && beside(pts[m], unit(pts[m - 1], pts[m])) {
+                m += 1;
+            }
+            let (whole, way, last) = (m == pts.len(), g.way, if fwd { g.ends[1] } else { g.ends[0] });
+            if m > 1 {
+                pts.truncate(m);
+                run += pts.windows(2).map(|q| dist2(q[0], q[1]).sqrt()).sum::<f32>();
+                if whole {
+                    keep.insert(gi);
+                } else {
+                    let end = i64::MIN + gaps.len() as i64;
+                    let ends = if fwd { [n, end] } else { [end, n] };
+                    if !fwd {
+                        pts.reverse();
+                    }
+                    keep.insert(gaps.len());
+                    gaps.push(Gap { way, pts, ends, len: 0.0 });
+                }
+            }
+            if !whole {
+                break;
+            }
+            seen.push(last);
+            n = last;
+        }
+        if run > 0.0 {
+            twins += 1;
+            eprintln!("  the carriageway ending at ({:.0}, {:.0}) goes on {run:.0} m beside the opposite one", sp[0], sp[1]);
         }
     }
 
