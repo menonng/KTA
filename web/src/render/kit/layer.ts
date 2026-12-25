@@ -9,8 +9,10 @@ import { SURFACE } from '../surface';
 import { weather } from '../weathering';
 import { snowTop } from '../topsnow';
 import { NIGHT_MIX } from '../nightlight';
+import { NIGHT_GLOW } from '../nightlook';
 import { levelInstance, terrainOn } from '../terrain';
 import { L } from './tex';
+import { OPENINGS, OPENINGS_BAY } from '../openings';
 
 /** Floats per instance record: x, y, z, yaw, pitch, roll, sx, sy, sz, parts, r, g, b, layer offset. */
 export const STRIDE = 14;
@@ -42,10 +44,19 @@ varying vec2 vKFade;
 varying float vKLit;
 varying float vKGlow;
 `;
+/** In an instance's part mask: a bay of a shop front's joinery, not drawn where the shop is a real
+ * room with a front of its own (render/openings.ts). */
+export const FRONT_BIT = 32768;
 // Stretch by the instance size; parts not in the instance's mask collapse to a point.
 const KIT_BEGIN = /* glsl */ `
 vec3 transformed = position + aAnchor * aKS.xyz;
 if (aM.z > 0.5 && mod(floor(aKS.w / exp2(aM.z - 1.0) + 0.001), 2.0) < 0.5) transformed = vec3(0.0);
+`;
+const KIT_FRONT = /* glsl */ `
+if (mod(floor(aKS.w / ${FRONT_BIT}.0 + 0.00001), 2.0) > 0.5) {
+  vec3 kBm = (instanceMatrix * vec4(aKS.x * 0.5, 0.0, 0.0, 1.0)).xyz;
+  if (kOpenBay(kBm.xz, aKS.x * 0.5)) transformed = vec3(0.0);
+}
 `;
 const KIT_UV = /* glsl */ `
 {
@@ -58,7 +69,7 @@ const KIT_UV = /* glsl */ `
   float mode = mod(aM.y, 10.0);
   vec3 an = abs(objectNormal);
   vec2 kuv = an.x > an.y && an.x > an.z ? vec2(transformed.z, transformed.y) : an.y > an.z ? transformed.xz : transformed.xy;
-  // (mode 3: a lamp's diffuser, its state in the instance's size z: 0 off, 1 warm, 2 cool)
+  // (mode 3: a lamp's diffuser, its state in the instance's size z: 0 off, 1 warm, 2 cool, 3 a lit film)
   vKGlow = mode > 2.5 ? aKS.z : 0.0;
   if ((mode > 0.5 && mode < 1.5) || mode > 2.5) kuv = uv;
   else if (mode > 1.5) kuv = vec2(uv.x, transformed.y);
@@ -105,13 +116,15 @@ const KIT_EMIT = /* glsl */ `
 if (abs(vKUV.z - ${L.WINGLASS}.0) < 0.5 && uKitNight > 0.0) {
   float kOn = step(vKLit, uNightMix.y);
   vec3 kLc = mix(vec3(1.0, 0.76, 0.5), vec3(0.8, 0.88, 1.0), step(0.5, fract(vKLit * 13.7)));
-  totalEmissiveRadiance += (kTex.rgb * 1.9 + 0.02) * kLc * kOn * uKitNight;
+  totalEmissiveRadiance += (kTex.rgb * ${NIGHT_GLOW.bay.toFixed(2)} + 0.02) * kLc * kOn * uKitNight;
 }
 // Door lamps' diffusers (uv mode 3): lit after dark, warm 3000 K-look or cool white
 if (vKGlow > 0.5 && uKitNight > 0.0) {
   vec3 kGc = vKGlow < 1.5 ? vec3(1.0, 0.8, 0.56) : vec3(0.86, 0.92, 1.0);
-  totalEmissiveRadiance += kTex.rgb * kGc * 4.5 * uKitNight;
+  totalEmissiveRadiance += kTex.rgb * (vKGlow < 2.5 ? kGc * ${NIGHT_GLOW.lamp.toFixed(2)} : vec3(${NIGHT_GLOW.film.toFixed(2)})) * uKitNight;
 }
+// (3: a printed film lit from behind, seen in the shade by day too; render/frontage.ts)
+if (vKGlow > 2.5) totalEmissiveRadiance += kTex.rgb * 0.22;
 `;
 
 /** The scene's night factor (0 day .. 1 night) for the lit window glass; Kit hands in the one the
@@ -126,9 +139,10 @@ function kitMaterial(tex: THREE.Texture, fade: THREE.Vector4, night: { value: nu
     s.uniforms.uKitWet = SURFACE.uWet;
     s.uniforms.uKitNight = night;
     s.uniforms.uNightMix = NIGHT_MIX;
+    Object.assign(s.uniforms, OPENINGS);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\n${KIT_VERT_PARS}`)
-      .replace('#include <begin_vertex>', KIT_BEGIN)
+      .replace('#include <common>', `#include <common>\n${KIT_VERT_PARS}\n${OPENINGS_BAY}`)
+      .replace('#include <begin_vertex>', KIT_BEGIN + KIT_FRONT)
       .replace('#include <uv_vertex>', '#include <uv_vertex>')
       .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n${KIT_UV}`);
     s.fragmentShader = s.fragmentShader
@@ -137,7 +151,7 @@ function kitMaterial(tex: THREE.Texture, fade: THREE.Vector4, night: { value: nu
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${KIT_ROUGH}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${KIT_EMIT}`);
   };
-  m.customProgramCacheKey = () => 'kta-kit-3';
+  m.customProgramCacheKey = () => 'kta-kit-4';
   snowTop(m);
   // Splash grime near the ground, rain streaks, chips (world space, on top of the drawn wear).
   weather(m, 0.55, 'kit');
