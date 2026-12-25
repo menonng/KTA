@@ -76,7 +76,7 @@ export class SignSheet {
       }
       yield;
       g.setTransform(1, 0, 0, 1, 0, 0);
-      copyUp(g, N, N, data, l * N * N * 4, 0.45);
+      copyUp(g, N, N, data, l * N * N * 4, 0.7);
       yield;
       // (the ink reaches under the cut edge, or letters far off get a dark rim)
       for (const i of this.items) {

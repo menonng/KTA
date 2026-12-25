@@ -279,7 +279,7 @@ const PAINT: Record<number, Painter> = {
     for (let y = 0; y < d; y += 11) fill(g, y % 22 ? '#cfcabd' : '#b9b4a7', 0, y, U, 9);
     fill(g, 'rgba(230,238,244,0.10)', 40, 0, 90, U);
     fill(g, 'rgba(230,238,244,0.07)', 170, 0, 30, U);
-    for (let i = 0; i < 9; i++) fill(g, `rgba(${120 + r() * 100},${110 + r() * 80},90,0.35)`, r() * U, 330 + r() * 130, 20 + r() * 60, 60);
+    for (let i = 0; i < 9; i++) fill(g, `rgba(${100 + r() * 60},${98 + r() * 50},96,0.3)`, r() * U, 340 + r() * 130, 24 + r() * 60, 110);
     return 0.12;
   },
   [F.WINCAFE]: (g, r) => {

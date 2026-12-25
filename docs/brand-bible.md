@@ -435,7 +435,7 @@ OSM이 교회·병원·관공서·시장·호텔로 적은 건물에 다는 간�
 | 종류 | 이름 |
 |---|---|
 | 간판 자료에 있던 이름 | Alley Skin, Tide Skin, Alley Beauty, Field Cosmetics, Attic Shop, Linen Shop, Folk, North Store, Pause, Routine Vintage, Echo Shoes, Pause Shoes, Olive Sneakers, Corner Bag, Common Leather, Layer Bag, Nova Collection, 백조가방, Stella Gacha, Seoul Gift, Hanbit Gift, 구름꽃집, 볕플라워, 행복부동산, 제일팬시, 명가분식, 카페 Moment·Honey, 마당 타로, 달빛 타로카페, 플레이 포토, GG24 |
-| 새로 붙인 이름 (⏳) | Attic Dress, Folk Room, Maple Dress, Daily Look, linen, MINT WALL, LEMON SOCKS, PIN & RING, Bling Alley, NOOK, blank skin, Lumen, 네컷골목, 멍멍상회, 골목포차, 양식당 단추, 할매순대국, 초밥 한접시, 하루 커피, 하루고시원 |
+| 새로 붙인 이름 (⏳) | Attic Dress, Folk Room, Maple Dress, Daily Look, linen, MINT WALL, LEMON SOCKS, PIN & RING, Bling Alley, NOOK, blank skin, Lumen, 네컷골목, 멍멍상회, 골목포차, 양식당 단추, 할매순대국, 초밥 한접시, 하루 커피, 하루고시원, FIGURE(지하 피규어 가게) |
 | 업종을 쓴 말 | 필름 부착 전문점, 폰케이스, 뽑기 24시, 귀걸이 5000, 양말 1000, 작명 개명, 철물·전기, 만화카페, 보드게임카페, 마라탕 2F, 떡볶이, 생맥주 |
 
 - 새 이름은 웹 검색으로 확인하지 않았습니다(⏳).

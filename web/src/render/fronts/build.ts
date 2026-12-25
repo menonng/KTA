@@ -80,7 +80,15 @@ function spans<T extends { w?: number }>(list: readonly T[], L: number, reversed
 }
 
 export function* buildSite(s: Surveyed, S: Site): Generator<void> {
-  const row = s.row, P = simplify(s.pts, 0.55), E = edgesOf(P), main = closest(E, row.to);
+  const row = s.row, P = simplify(s.pts, row.tol ?? 0.55).map((p): XZ => [p[0], p[1]]);
+  let E = edgesOf(P), main = closest(E, row.to);
+  if (row.tol) {
+    // the straightened face stands as far out as the bend did, or the core's wall is before it
+    const out = Math.max(...s.pts.map((p) => (p[0] - main.a[0]) * main.nx + (p[1] - main.a[1]) * main.nz));
+    for (const q of P) if ([main.a, main.b].some((k) => Math.hypot(k[0] - q[0], k[1] - q[1]) < 0.01)) (q[0] += main.nx * out), (q[1] += main.nz * out);
+    E = edgesOf(P);
+    main = closest(E, row.to);
+  }
   const d2 = (p: XZ) => Math.hypot(p[0] - row.from[0], p[1] - row.from[1]);
   const rev = d2(main.a) > d2(main.b);
   const [hg, hs] = row.storey ?? [3.3, 3.1];
@@ -235,7 +243,7 @@ function upper(S: Site, e: Edge, sec: Section, q: Upper, a: number, b: number, y
     m.m({ ...bodyMat(sec, 0.62) }).side(u0, v0, v1, -dep, 0, 1).side(u1, v0, v1, -dep, 0, -1).flat(u0, u1, -dep, 0, v1, -1).flat(u0, u1, -dep, 0, v0);
     if (!cafe) {
       // (someone in: the same window with its light on; the picture is dark, so the light is strong)
-      S.room.m({ l: F.WINDOW, c: lit ? '#ffe9c8' : '#ffffff', glow: lit ? 4.5 : 0 }).face(u0, v0, u1, v1, -dep, [k, 0, k + (u1 - u0) / 2.6, 1]);
+      S.room.m({ l: F.WINDOW, c: lit ? '#ffe9c8' : '#ffffff', glow: lit ? 2.6 : 0 }).face(u0, v0, u1, v1, -dep, [k, 0, k + (u1 - u0) / 2.6, 1]);
       return;
     }
     // a room upstairs: lamps over tables at the window, the far wall two metres in

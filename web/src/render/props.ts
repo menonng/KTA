@@ -1,6 +1,7 @@
 // Street kit rendering: streamed prop cells (merged meshes built by the Rust
 // core around the player), overhead wires, crosswalks, lamp light pools.
 
+import { SURVEYED } from './fronts/data';
 import { Q } from '../settings';
 import * as THREE from 'three';
 import { lampLighting, setLamps } from './lampgrid';
@@ -29,6 +30,19 @@ export interface KitSink {
 
 function disposeArray(this: THREE.BufferAttribute) {
   (this as unknown as { array: unknown }).array = null;
+}
+
+/** The records (8 numbers: what, x, y, z, ...) without those on the walls of a building that
+ * render/fronts/ draws from a survey: shutters, meters, pipes, outdoor units. */
+function offSurveyed(flat: Float32Array): Float32Array {
+  if (!SURVEYED.list.length) return flat;
+  let m = 0;
+  for (let i = 0; i + 7 < flat.length; i += 8)
+    if (!SURVEYED.near(flat[i + 1], flat[i + 3], 0.45)) {
+      if (m !== i) flat.copyWithin(m, i, i + 8);
+      m += 8;
+    }
+  return m === flat.length ? flat : flat.slice(0, m);
 }
 
 export class PropStreamer {
@@ -109,7 +123,7 @@ export class PropStreamer {
 
   private load(key: string) {
     const [cx, cz] = this.available.get(key)!;
-    const flat = this.game.prop_cell_instances(cx, cz);
+    const flat = offSurveyed(this.game.prop_cell_instances(cx, cz));
     // kit records (ids 64 and up) go to the kitbash layer, the rest are models
     let nk = 0;
     for (let i = 0; i + 7 < flat.length; i += 8) if (flat[i] >= 64) nk++;

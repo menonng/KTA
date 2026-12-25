@@ -61,7 +61,7 @@ export class Fronts {
   /** Once a frame. `night` 0..1, `hour` of the day: the shops' own light. */
   update(cam: { x: number; z: number }, night: number, hour: number) {
     const open = hour >= 10 && hour < 23.5 ? 1 : hour >= 9 && hour < 10 ? hour - 9 : 0.18;
-    OWN.value = (0.3 + 0.45 * night) * open;
+    OWN.value = (0.22 + 0.26 * night) * open;
     let next: Slot | null = null, best = BUILD;
     for (const q of this.slots) {
       const r = Math.hypot(q.x - cam.x, q.z - cam.z);
@@ -121,6 +121,21 @@ export class Fronts {
     this.d.leave(on.flatMap((q) => q.list));
     this.d.gaps(on.flatMap((q) => q.cell!.gaps));
     Object.assign(this.stats, { cells: on.length, tris: on.reduce((a, q) => a + q.cell!.tris.all, 0), farTris: on.reduce((a, q) => a + q.cell!.tris.far, 0) });
+  }
+  /** Debug: what is hit from `eye` along `dir`, nearest first (heights as in the geometry, before the land's lift). */
+  ray(eye: number[], dir: number[], far = 40) {
+    const rc = new THREE.Raycaster(new THREE.Vector3(...eye), new THREE.Vector3(...dir).normalize(), 0.1, far);
+    const out: [number, string, number][] = [];
+    this.d.scene.traverseVisible((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || !m.geometry.attributes.position?.array) return;
+      try {
+        for (const h of rc.intersectObject(m, false).slice(0, 1)) out.push([+h.distance.toFixed(2), m.name || m.parent?.name || m.type, h.instanceId ?? -1]);
+      } catch {
+        // (a mesh whose arrays were let go after upload)
+      }
+    });
+    return out.sort((a, b) => a[0] - b[0]).slice(0, 8);
   }
   /** Debug: everything within reach of (x, z) at once. */
   async flush(x: number, z: number) {

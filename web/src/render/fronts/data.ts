@@ -76,6 +76,8 @@ export interface Row {
   src: string[];
   /** Height of the ground floor and of the others (m). */
   storey?: [number, number];
+  /** Bends of the outline up to this many metres are straightened (0.55). */
+  tol?: number;
   /** The point the main face looks to, and the end its sections and units are listed from. */
   to: [number, number];
   from: [number, number];
