@@ -14,8 +14,8 @@ import { polySurface, type Climb, type Surface } from '../../play/climb';
 import { BLD_HEAD, storeysAt } from '../storey';
 import { padOf, terrainOn } from '../terrain';
 import { openingsNow, openingsRev } from '../openings';
-import { setFrontMask, type Marked } from '../frontmask';
-import { bannerStand, unit, type Edge, type Solid } from './build';
+import { PLAIN, setFrontMask, type Marked } from '../frontmask';
+import { bannerStand, plainBay, unit, type Edge, type Solid } from './build';
 import { assemble, parts, site, type Cell } from './cell';
 import { SURVEYED, inPoly, type Unit } from './data';
 import { KINDS, seedOf } from './goods';
@@ -57,7 +57,7 @@ const PAINT: Record<string, string[]> = {
   fold: ['#4a3022', '#222326', '#7a5a3a', '#e4dfd2'],
 };
 
-interface Plan { s: CityShop; q: Unit; e: Edge; hg: number; depth: number; pts: XZ[]; mark: Marked; bay: [number, number, number]; seed: number; walk: boolean }
+interface Plan { s: CityShop | null; q: Unit; e: Edge; hg: number; depth: number; pts: XZ[]; mark: Marked; bay: [number, number, number]; seed: number; walk: boolean; /** A stretch of plain wall: its building's own number. */ plain?: number }
 interface Slot {
   key: string;
   x: number;
@@ -70,7 +70,7 @@ interface Slot {
   /** What of the gaps and solids belongs to which plan. */
   own?: { gaps: number[]; surfs: { x: number; z: number; s: Surface }[] }[];
 }
-interface Bld { id: number; pts: XZ[]; flag: number[]; ground: number; kind: number }
+interface Bld { id: number; pts: XZ[]; flag: number[]; road: number[]; ground: number; kind: number }
 export interface CityHooks {
   game: Game;
   scene: THREE.Scene;
@@ -93,7 +93,7 @@ export class CityFronts {
   private rev = -1;
   private at: XZ = [Infinity, Infinity];
   private stale = false;
-  readonly stats = { cells: 0, fronts: 0, skipped: 0, tris: 0, farTris: 0, buildMs: 0, longest: 0, over2: 0, steps: 0, kinds: {} as Record<string, number>, why: {} as Record<string, number> };
+  readonly stats = { cells: 0, fronts: 0, skipped: 0, between: 0, tris: 0, farTris: 0, buildMs: 0, longest: 0, over2: 0, steps: 0, kinds: {} as Record<string, number>, why: {} as Record<string, number> };
 
   constructor(private d: CityHooks, shops: readonly CityShop[]) {
     for (const s of shops) {
@@ -155,11 +155,12 @@ export class CityFronts {
       let l = this.blds.get(key);
       if (!l) {
         l = [];
-        const d = g.facade_cell(cx + a, cz + b);
+        const d = g.facade_cell(cx + a, cz + b), rd = g.wall_roads(cx + a, cz + b);
+        let w = 0;
         for (let o = 0; o < d.length; ) {
-          const n = d[o + 1], q: Bld = { id: d[o], pts: [], flag: [], ground: storeysAt(d, o).ground, kind: d[o + 4] };
+          const n = d[o + 1], q: Bld = { id: d[o], pts: [], flag: [], road: [], ground: storeysAt(d, o).ground, kind: d[o + 4] };
           o += BLD_HEAD;
-          for (let i = 0; i < n; i++, o += 3) q.pts.push([d[o], d[o + 1]]), q.flag.push(d[o + 2]);
+          for (let i = 0; i < n; i++, o += 3) q.pts.push([d[o], d[o + 1]]), q.flag.push(d[o + 2]), q.road.push(rd[w++] & 7);
           l.push(q);
         }
         this.blds.set(key, l);
@@ -193,15 +194,45 @@ export class CityFronts {
     const h = this.wall(s, B);
     if (!h) return this.no('no shop wall behind the sign');
     if (SURVEYED.ids.has(h.b.id)) return this.no('surveyed');
-    const { b, k } = h, P = b.pts, [p, q] = [P[k], P[(k + 1) % P.length]], L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    const { b, k } = h, p = b.pts[k], q = b.pts[(k + 1) % b.pts.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]);
     const list = on.get(`${b.id},${k}`)!, i = list.findIndex((e) => e.s === s);
     if (i < 0) return this.no('second sign of one shop');
-    // its share of the wall: half way to its neighbours, or as far as a shop goes
-    const half = Math.max(2.2, Math.min(4.6, s.g.w / 2 + 1));
-    let u0 = Math.max(0.22, i ? (list[i - 1].u + h.u) / 2 : 0, h.u - half), u1 = Math.min(L - 0.22, i + 1 < list.length ? (list[i + 1].u + h.u) / 2 : L, h.u + half);
+    const [u0, u1] = this.share(list, i, L, b.road[k]);
+    if (u1 - u0 < 1.7) return this.no('narrow');
+    const under = s.g.y - s.g.h / 2 - 0.04, hg = Math.min(b.ground - 0.02, Math.max(2.8, Math.min(3.2, under + 0.12))), lid = Math.min(hg - 0.1, Math.max(2.2, under));
+    const f = this.place(b, k, u0, u1, lid);
+    if (!f) return null;
+    const seed = seedOf(s.g.x, s.g.z), r = rng(seed || 7);
+    for (let j = 0; j < 3; j++) r();
+    const kind = kindOf(s.cat, r()), K = KINDS[kind], j = K.open === 'glass' ? K.make?.[Math.floor(r() * K.make.length)] ?? 'alu' : undefined;
+    const paint = j ? PAINT[j] : null;
+    return { ...f, s, q: { k: kind, w: u1 - u0, s: 'none', g: [], j, f: paint ? paint[Math.floor(r() * paint.length)] : undefined, lid }, hg, seed, walk: K.open === 'open', mark: { a: f.e.a, b: f.e.b, nx: f.e.nx, nz: f.e.nz, h: hg } };
+  }
+  /** A shop's share of its wall: half way to its neighbours, or as far as a shop goes (in a lane
+   * they are small, and there is wall between them). */
+  private share(list: readonly { s: CityShop; u: number }[], i: number, L: number, road: number): XZ {
+    const { s, u } = list[i], half = road === 4 ? Math.max(1.7, Math.min(3.1, s.g.w / 2 + 0.5)) : Math.max(2.2, Math.min(4.6, s.g.w / 2 + 1));
+    let u0 = Math.max(0.22, i ? (list[i - 1].u + u) / 2 : 0, u - half), u1 = Math.min(L - 0.22, i + 1 < list.length ? (list[i + 1].u + u) / 2 : L, u + half);
     if (!i && u0 < 1.8) u0 = 0.22;
     if (i === list.length - 1 && L - u1 < 1.8) u1 = L - 0.22;
-    if (u1 - u0 < 1.7) return this.no('narrow');
+    return [u0, u1];
+  }
+  /** What fills a shop wall between its signed shops: a front without a board, a stair door, a
+   * shutter or plain wall; more of the last in the lanes. */
+  private between(b: Bld, k: number, u0: number, u1: number): Plan | null {
+    const hg = Math.min(b.ground - 0.02, 3.2), lid = Math.min(hg - 0.1, 2.75), f = this.place(b, k, u0, u1, lid);
+    if (!f) return null;
+    const seed = seedOf(f.bay[0], f.bay[1]), r = rng(seed || 7), lane = b.road[k] === 4, W = u1 - u0;
+    for (let j = 0; j < 3; j++) r();
+    const t = r(), mark = { a: f.e.a, b: f.e.b, nx: f.e.nx, nz: f.e.nz, h: hg };
+    const kind = W < 1.7 ? 'wall' : t < (lane ? 0.44 : 0.18) ? 'wall' : t < (lane ? 0.6 : 0.26) ? 'door' : t < (lane ? 0.74 : 0.36) ? 'shutter' : t < (lane ? 0.84 : 0.52) ? 'stair' : 'glass';
+    if (kind !== 'glass' && kind !== 'stair') return { ...f, s: null, q: { k: kind, w: W, lid }, hg, seed, walk: false, mark, plain: seedOf(b.pts[0][0], b.pts[0][1]) };
+    const k2 = kind === 'stair' ? 'stair' : ['office', 'office', 'cafe', 'food', 'books', 'wear', 'salon'][Math.floor(r() * 7)], K = KINDS[k2], j = K.open === 'glass' ? K.make?.[Math.floor(r() * K.make.length)] ?? 'alu' : undefined;
+    return { ...f, s: null, q: { k: k2, w: W, s: 'none', g: [], j, f: j ? PAINT[j][Math.floor(r() * PAINT[j].length)] : undefined, lid }, hg, seed, walk: false, mark };
+  }
+  /** The stretch u0..u1 of a wall as a frame for a front: its ends, depth behind, the land along it. */
+  private place(b: Bld, k: number, u0: number, u1: number, lid: number): Pick<Plan, 'e' | 'depth' | 'pts' | 'bay'> | null {
+    const P = b.pts, [p, q] = [P[k], P[(k + 1) % P.length]], L = Math.hypot(q[0] - p[0], q[1] - p[1]);
     const t: XZ = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], at = (u: number): XZ => [p[0] + t[0] * u, p[1] + t[1] * u];
     let A = at(u0), C = at(u1);
     const mid = at((u0 + u1) / 2);
@@ -220,18 +251,8 @@ export class CityFronts {
     const pad = terrainOn() ? padOf(P.flat()) : 0, w = site(parts(), pad, null as unknown as SignSheet, [], [], this.world);
     const G = [A, mid, C].map((c) => w.ground(c[0] + nx * 0.4, c[1] + nz * 0.4)), y = Math.max(G[1] + 0.03, 0.05);
     if (Math.max(...G) - Math.min(...G) > 0.5 || Math.max(...G) > y + 0.3 || Math.min(...G) < -1.4) return this.no('sloping street');
-    const under = s.g.y - s.g.h / 2 - 0.04, hg = Math.min(b.ground - 0.02, Math.max(2.8, Math.min(3.2, under + 0.12))), lid = Math.min(hg - 0.1, Math.max(2.2, under));
     if (lid - y < 1.9) return this.no('low');
-    const seed = seedOf(s.g.x, s.g.z), r = rng(seed || 7);
-    for (let j = 0; j < 3; j++) r();
-    const kind = kindOf(s.cat, r()), K = KINDS[kind], j = K.open === 'glass' ? K.make?.[Math.floor(r() * K.make.length)] ?? 'alu' : undefined;
-    const paint = j ? PAINT[j] : null, W = u1 - u0;
-    const e: Edge = { a: A, b: C, nx, nz, len: W };
-    return {
-      s, q: { k: kind, w: W, s: 'none', g: [], j, f: paint ? paint[Math.floor(r() * paint.length)] : undefined, lid },
-      e, hg, depth, pts: P, seed, bay: [mid[0], mid[1], W / 2], walk: K.open === 'open',
-      mark: { a: A, b: C, nx, nz, h: hg },
-    };
+    return { e: { a: A, b: C, nx, nz, len: u1 - u0 }, depth, pts: P, bay: [mid[0], mid[1], (u1 - u0) / 2] };
   }
   private world = {
     pave: (x: number, z: number) => this.d.game.ground_y(x, z),
@@ -261,17 +282,40 @@ export class CityFronts {
       l.sort((a, b) => a.u - b.u || b.s.g.w - a.s.g.w);
       on.set(key, l.filter((e, i) => !l.some((o, j) => j !== i && Math.abs(o.u - e.u) < 1.7 && (o.s.g.w > e.s.g.w || (o.s.g.w === e.s.g.w && j < i)))));
     }
-    const P = parts(), plans: Plan[] = [], own: NonNullable<Slot['own']> = [];
+    const P = parts(), plans: Plan[] = [], own: NonNullable<Slot['own']> = [], all: Plan[] = [];
     for (const s of q.shops) {
       const p = this.plan(s, B, on);
-      if (!p) {
-        this.stats.skipped++;
-        continue;
+      if (p) all.push(p);
+      else this.stats.skipped++;
+    }
+    yield;
+    // the rest of the shop walls, cut into stretches; each is the cell's its middle is in
+    for (const b of B) if (b.kind !== 5 && !SURVEYED.ids.has(b.id)) for (let k = 0; k < b.pts.length; k++) {
+      if (b.flag[k] !== 1) continue;
+      const [ax, az] = b.pts[k], [bx, bz] = b.pts[(k + 1) % b.pts.length], L = Math.hypot(bx - ax, bz - az);
+      if (L < 2.2) continue;
+      const list = on.get(`${b.id},${k}`) ?? [];
+      let from = 0.22;
+      for (let i = 0; i <= list.length; i++) {
+        const [s0, s1] = i < list.length ? this.share(list, i, L, b.road[k]) : [L - 0.22, L];
+        const len = s0 - from, n = Math.max(1, Math.round(len / 3.6));
+        if (len > 0.9) for (let j = 0; j < n; j++) {
+          const u0 = from + (len * j) / n, u1 = from + (len * (j + 1)) / n, m = (u0 + u1) / 2 / L;
+          if (Math.floor((ax + (bx - ax) * m) / CELL) !== cx || Math.floor((az + (bz - az) * m) / CELL) !== cz) continue;
+          const p = this.between(b, k, u0, u1);
+          // (two outlines may share a wall: the first keeps it)
+          if (p && !all.some((o) => { const dx = o.bay[0] - p.bay[0], dz = o.bay[1] - p.bay[1]; return p.e.nx * o.e.nx + p.e.nz * o.e.nz > 0.9 && Math.abs(dx * p.e.nx + dz * p.e.nz) < 0.4 && Math.abs(dx * p.e.nz - dz * p.e.nx) < p.bay[2] + o.bay[2] - 0.05; })) all.push(p), this.stats.between++;
+        }
+        from = Math.max(from, s1);
       }
+      yield;
+    }
+    for (const p of all) {
       const pad = terrainOn() ? padOf(p.pts.flat()) : 0, gaps: number[] = [], solids: Solid[] = [];
       const S = site(P, pad, null as unknown as SignSheet, gaps, solids, this.world);
       for (const m of Object.values(P)) m.bay = p.bay;
-      yield* unit(S, p.e, { w: p.e.len, h: p.hg, body: ['stone', '#b9b5ad'], u: [] }, p.q, 0, p.e.len, p.hg, p.depth, rng(p.seed || 3));
+      if (p.plain !== undefined) plainBay(S, p.e, p.q.k, p.hg, p.q.lid!, p.plain, rng(p.seed || 3));
+      else yield* unit(S, p.e, { w: p.e.len, h: p.hg, body: ['stone', '#b9b5ad'], u: [] }, p.q, 0, p.e.len, p.hg, p.depth, rng(p.seed || 3));
       plans.push(p);
       own.push({
         gaps: p.walk ? gaps : [],
@@ -294,7 +338,7 @@ export class CityFronts {
       if (q.state !== 'compiling') return;
       q.state = 'in';
       this.d.scene.add(q.cell!.group);
-      for (const p of q.plans!) p.s.front = { x: p.bay[0] + p.e.nx * 0.07, z: p.bay[1] + p.e.nz * 0.07, w: p.e.len - 0.2, h: p.q.lid! };
+      for (const p of q.plans!) if (p.s) p.s.front = { x: p.bay[0] + p.e.nx * 0.07, z: p.bay[1] + p.e.nz * 0.07, w: p.e.len - 0.2, h: p.q.lid! };
       this.stale = true;
       this.d.changed?.();
     });
@@ -327,7 +371,7 @@ export class CityFronts {
   }
   private drop(q: Slot) {
     if (q.state === 'building') return; // (let it finish)
-    for (const p of q.plans ?? []) p.s.front = undefined;
+    for (const p of q.plans ?? []) if (p.s) p.s.front = undefined;
     if (q.plans?.length) this.d.changed?.();
     q.cell?.dispose();
     q.cell = q.plans = q.own = q.stands = undefined;
@@ -344,6 +388,8 @@ export class CityFronts {
   }
   private mark() {
     this.stale = false;
+    PLAIN.list = [];
+    PLAIN.rev++;
     const list: Marked[] = [], gaps: number[] = [];
     let fronts = 0, tris = 0, farTris = 0;
     for (const q of this.live) {
@@ -352,6 +398,7 @@ export class CityFronts {
         fronts++;
         if (this.yields(p)) return;
         list.push(p.mark);
+        if (p.plain !== undefined) PLAIN.list.push({ x: p.bay[0], z: p.bay[1], nx: p.e.nx, nz: p.e.nz, hw: p.bay[2], door: p.q.k !== 'wall' });
         gaps.push(...q.own![i].gaps);
       });
       if (q.cell) (tris += q.cell.tris.all), (farTris += q.cell.tris.far);

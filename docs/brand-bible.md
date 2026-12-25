@@ -438,6 +438,7 @@ OSM이 교회·병원·관공서·시장·호텔로 적은 건물에 다는 간�
 | 새로 붙인 이름 (⏳) | Attic Dress, Folk Room, Maple Dress, Daily Look, linen, MINT WALL, LEMON SOCKS, PIN & RING, Bling Alley, NOOK, blank skin, Lumen, 네컷골목, 멍멍상회, 골목포차, 양식당 단추, 할매순대국, 초밥 한접시, 하루 커피, 하루고시원, FIGURE(지하 피규어 가게), Bean Harbor Coffee(빈하버 커피), M YARD, MARKET YARD, 옷은마당에, 핑크핀, Pinky Room, Doodle Room, DOODLE MARKET, 주사위성, NN, LP 한곡, 낮잠 룸카페, 반달네일, 별자리 작명원, 모서리옷집, Morrow Items, 돌담밥집, Moss Skin, CLUB VANTA, ROSY DAY, 골목 버블티, Rye & Milk, 분홍상영관, 골목사랑방, 마라 한그릇, 바다건너 여행사, 비밀골목(방탈출), 바른부동산, 으뜸부동산, 후드집, Loop Vintage, 피어싱 점, 자갈집, 헤어살롱 결, 디자인 모퉁이, 코너커피 |
 | 업종을 쓴 말 | 필름 부착 전문점, 폰케이스, 뽑기 24시, 귀걸이 5000, 양말 1000, 작명 개명, 철물·전기, 만화카페, 보드게임카페, 마라탕 2F, 떡볶이, 생맥주 |
 
+- 옆벽 현수막과 게시대의 글(주말 벼룩시장, 골목 음악회, 무료 건강검진, 김장 나눔 행사, 연습실·합주실 등)은 누구의 이름도 아닌 보통 말입니다.
 - 새 이름은 웹 검색으로 확인하지 않았습니다(⏳).
 
 ## 4. 검증 기록

@@ -53,8 +53,8 @@ export async function run(e: Env): Promise<number> {
       }));
     }
   const mid = (a: number[]) => a.sort((p, q) => p - q)[a.length >> 1]?.toFixed(1);
-  const w = c.stats.why, second = w['second sign of one shop'] ?? 0;
-  console.log(`shops ${shops.length}; looked at ${n + c.stats.skipped}, fronts ${n} (${((100 * n) / Math.max(1, n + c.stats.skipped - second)).toFixed(0)} % of the shops)`);
+  const own = n - c.stats.between, w = c.stats.why, second = w['second sign of one shop'] ?? 0;
+  console.log(`shops ${shops.length}; looked at ${own + c.stats.skipped}, fronts ${own} (${((100 * own) / Math.max(1, own + c.stats.skipped - second)).toFixed(0)} % of the shops), between them ${c.stats.between}`);
   console.log(JSON.stringify(w));
   console.log(JSON.stringify(c.stats.kinds));
   console.log(`steps ${c.stats.steps}, over 2 ms ${c.stats.over2}, longest ${c.stats.longest.toFixed(1)} ms`);

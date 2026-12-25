@@ -31,6 +31,20 @@ float kFrontTop(vec2 p, vec2 n) {
 }
 `;
 
+/** Stretches of ground-floor wall without shop glass between the fronts (middle, outward normal, half
+ * width, whether a door or shutter takes its middle), and a count that goes up when they change:
+ * what hangs or leans on a wall may ask here (render/alleydress.ts). */
+export interface PlainWall { x: number; z: number; nx: number; nz: number; hw: number; door: boolean }
+export const PLAIN = { list: [] as PlainWall[], rev: 0 };
+/** The plain stretch at (x, z), a point on the wall, with r metres free to both sides. */
+export function plainAt(x: number, z: number, r: number): PlainWall | null {
+  for (const p of PLAIN.list) {
+    const dx = x - p.x, dz = z - p.z;
+    if (Math.abs(dx) + Math.abs(dz) < 12 && Math.abs(dx * p.nx + dz * p.nz) < 0.6 && Math.abs(dx * p.nz - dz * p.nx) + r < p.hw) return p;
+  }
+  return null;
+}
+
 export interface Marked {
   /** Ends of the front on the wall, the outward normal, the height it reaches. */
   a: [number, number]; b: [number, number]; nx: number; nz: number; h: number;

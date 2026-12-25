@@ -5,7 +5,7 @@
 import { F } from './tex';
 import { MB, type Mat, type P3 } from './geo';
 import { GOODS, KINDS, ceilingLamps, letters, rng, seedOf, sign, type Out } from './goods';
-import { FILL, TENANT, dressFace, dressRoof, dressShop, glassLetters, run, scrawl } from './dress';
+import { FILL, TENANT, dressFace, dressRoof, dressShop, glassLetters, papers, run, scrawl } from './dress';
 import { count } from './tally';
 import { joinery, word, WORDS_OF, type Make } from './joinery';
 import { furnish } from './rooms';
@@ -312,6 +312,62 @@ function sideWall(S: Site, e: Edge, sec: Section, floors: number, hg: number, hs
     }
   }
 }
+/** A stretch of ground floor nobody sells from, between the shops of the city: wall with a barred
+ * window and bills, a steel door with its lamp, or a shutter. `own`: the building's number, which
+ * picks the cladding all its stretches share. */
+export function plainBay(S: Site, e: Edge, k: string, hg: number, lid: number, own: number, r: () => number) {
+  put(S, e);
+  const m = S.skin, W = e.len, q = rng(own || 5), mid = W / 2, g = S.ground(...m.xz(mid, 0.4)), y = Math.max(g + 0.02, 0.05);
+  for (let i = 0; i < 3; i++) q();
+  const [l, c] = pickOf(q, [[F.BRICK, '#b98a72'], [F.BRICK, '#9a5f4a'], [F.BRICK, '#d8cdbd'], [F.TILE, '#cfc6b8'], [F.TILE, '#a8b0ae'], [F.TILE, '#8f6a58'], [F.STONE, '#c9c3b6'], [F.STONE, '#8d8a86'], [F.PLASTER, '#e4dccb'], [F.PLASTER, '#c4b8a4'], [F.PLASTER, '#a9b3b0']] as [number, string][]);
+  const wallM: Mat = { l, c }, hole = (u0: number, u1: number, v0: number, v1: number) => {
+    m.m(wallM).face(0, g - 0.5, u0, hg, 0).face(u1, g - 0.5, W, hg, 0).face(u0, v1, u1, hg, 0);
+    if (v0 > g) m.m(wallM).face(u0, g - 0.5, u1, v0, 0);
+    m.m({ ...wallM, ao: 0.6 }).side(u0, v0, v1, -0.14, 0, 1).side(u1, v0, v1, -0.14, 0, -1).flat(u0, u1, -0.14, 0, v1, -1);
+  };
+  const base = q() < 0.7 ? ['#5d5b57', '#7b7770', '#4a3d36'][Math.floor(q() * 3)] : null, low = y + 0.35 + q() * 0.3;
+  const foot = (a: number, b: number) => base && b - a > 0.05 && m.m({ l: F.CONC, c: base }).box(a, g - 0.5, 0, b, low, 0.03, 'bd');
+  const lampOver = (u: number, v: number) => {
+    S.near.m({ l: F.METAL, c: '#2a2b2d' }).box(u - 0.06, v, 0, u + 0.06, v + 0.16, 0.05, 'b').rings(u, 0.14, [[v + 0.08, 0.1, 0.1], [v + 0.15, 0.04, 0.04]], 8).m({ l: F.LIT, c: '#ffe2ae', glow: 3 }).flat(u - 0.06, u + 0.06, 0.08, 0.2, v + 0.078, -1);
+  };
+  if (k === 'shutter') {
+    const u0 = 0.18, u1 = W - 0.18, top = Math.min(lid, y + 2.5), c2 = pickOf(r, ['#b9bbb9', '#9aa3a6', '#d2cdbf', '#6f8a86', '#8d5a46', '#5c6470']);
+    hole(u0, u1, y - 0.4, top);
+    m.m({ l: F.SHUTTER, c: c2 }).face(u0, y - 0.4, u1, top - 0.22, -0.11).m({ l: F.METAL, c: c2, ao: 0.85 }).box(u0, top - 0.24, -0.14, u1, top, 0.02, 'btlr').box(u0, y - 0.4, -0.12, u0 + 0.06, top, 0.0, 'bdlt').box(u1 - 0.06, y - 0.4, -0.12, u1, top, 0.0, 'bdrt');
+    m.m({ l: F.METAL, c: '#3a3b3e' }).box(mid - 0.12, y + 0.06, -0.11, mid + 0.12, y + 0.1, -0.08, 'b');
+    foot(0, u0), foot(u1, W);
+    papers(S.near, r, u0 + 0.2, u1 - 0.2, y, -0.1, 1 + Math.floor(r() * 3), 0);
+    if (r() < 0.3) S.near.m({ l: F.SCRAWL, c: pickOf(r, ['#2c2c33', '#a8323c', '#3a4f86']) }).face(mid - 0.7, y + 0.5, mid + 0.7, y + 1.3, -0.095, [0, 0, 1, 1]);
+    return;
+  }
+  if (k === 'door') {
+    const u = Math.max(0.7, Math.min(W - 0.7, W * (0.3 + r() * 0.4))), a = u - 0.47, b = u + 0.47, top = y + 2.08, c2 = pickOf(r, ['#5d6a6e', '#7a4a3a', '#3f5a4c', '#a9a69c', '#39404a', '#8a7a5c']);
+    hole(a, b, y - 0.4, top);
+    m.m({ l: F.GRANITE }).box(a - 0.06, g - 0.4, -0.14, b + 0.06, y + 0.02, 0.1, 'bd');
+    m.m({ l: F.METAL, c: c2 }).face(a, y, b, top, -0.1).box(a + 0.12, y + 1.1, -0.1, b - 0.12, y + 1.9, -0.088, 'b').box(a + 0.12, y + 0.18, -0.1, b - 0.12, y + 0.95, -0.088, 'b').m({ l: F.METAL, c: c2, ao: 0.7 }).box(a, y, -0.12, a + 0.05, top, -0.06, 'bd').box(b - 0.05, y, -0.12, b, top, -0.06, 'bd').box(a, top - 0.05, -0.12, b, top, -0.06, 'b');
+    S.near.m({ l: F.METAL, c: '#c9ccd0' }).bar([b - 0.14, y + 1.02, -0.05], [b - 0.27, y + 1.02, -0.05], 0.012).m({ l: F.PANEL, c: '#2f5f9e' }).box(b + 0.12, y + 1.6, 0, b + 0.32, y + 1.74, 0.012, 'b').m({ l: F.PANEL, c: '#e9e6de' }).box(b + 0.14, y + 1.24, 0, b + 0.27, y + 1.42, 0.03, 'b');
+    lampOver(u, Math.min(hg - 0.25, top + 0.14));
+    foot(0, a), foot(b, W);
+    papers(S.near, r, a + 0.1, b - 0.1, y, -0.085, 1 + Math.floor(r() * 2), 0);
+    if (a > 1.2) papers(S.near, r, 0.1, a - 0.15, y, 0.012, 2, 0);
+    else if (W - b > 1.2) papers(S.near, r, b + 0.4, W - 0.1, y, 0.012, 2, 0);
+  } else if (W > 1.5 && r() < 0.62) {
+    // a window high in the wall behind bars, dark or lit
+    const w = Math.min(W - 0.7, 0.7 + r() * 0.6), u = W * (0.35 + r() * 0.3), v0 = y + 1.45, v1 = v0 + 0.62, a = u - w / 2, b = u + w / 2, lit = r() < 0.4;
+    hole(a, b, v0, v1);
+    m.m({ l: lit ? F.WINLIT : F.WINDOW, glow: lit ? 1.3 : 0 }).face(a, v0, b, v1, -0.1, [r() * 0.6, 0.1, r() * 0.1 + 0.7, 0.9]).m({ l: F.METAL, c: '#dedbd2' }).box(a, v0, -0.1, b, v0 + 0.04, -0.05, 'bt').box(a, v1 - 0.04, -0.1, b, v1, -0.05, 'bd').box(u - 0.02, v0, -0.1, u + 0.02, v1, -0.06, 'b').m({ l: F.CONC }).box(a - 0.08, v0 - 0.07, 0, b + 0.08, v0, 0.07, 'b');
+    const n = S.near.m({ l: F.METAL, c: '#8f9496' });
+    for (let x = a; x <= b + 0.01; x += 0.11) n.bar([x, v0 - 0.02, 0.05], [x, v1 + 0.02, 0.05], 0.008);
+    n.bar([a, v0 + 0.08, 0.05], [b, v0 + 0.08, 0.05], 0.01).bar([a, v1 - 0.08, 0.05], [b, v1 - 0.08, 0.05], 0.01);
+    foot(0, W);
+  } else {
+    m.m(wallM).face(0, g - 0.5, W, hg, 0);
+    foot(0, W);
+    if (r() < 0.55) papers(S.near, r, 0.2, W - 0.2, y, 0.012, 2 + Math.floor(r() * 4), 0);
+  }
+  for (let u = 0.2 + r(); u < W - 0.4; u += 1.2 + r() * 1.5) run(S.near, wallM, u, u + 0.2 + r() * 0.4, y + 0.6 + r(), hg - 0.02, 0.68 + r() * 0.15);
+}
+const pickOf = <T,>(r: () => number, a: readonly T[]) => a[Math.floor(r() * a.length) % a.length];
 const CLOTHS: [string, string, string, string][] = [
   ['연습실 · 합주실', '당일 예약 / 지하 1층', '#f4f1e8', '#b3261e'], ['2층 보드게임', '음료 포함 2시간', '#1f4e79', '#ffffff'], ['상가 임대', '1층 · 2층 문의', '#ffffff', '#c22a22'],
   ['겨울옷 정리', '전 품목 50%까지', '#c8302b', '#fff3c4'], ['4컷 사진', '골목 안 30 m', '#f3c6d2', '#5a2338'], ['타로 · 사주', '늦은 밤까지', '#3a2354', '#f1d98c'],
