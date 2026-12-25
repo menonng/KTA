@@ -49,6 +49,9 @@ export class MB {
   lit = 0;
   private l = 0; private c: [number, number, number] = [255, 255, 255]; private glow = 0; private sc = 1;
 
+  /** Behind this wall (its left end, normal, length) everything leans along the walls beside it: by
+   * `l` metres to the right a metre in at the left end, `r` at the right one. Null: square. */
+  lean: { x: number; z: number; nx: number; nz: number; len: number; l: number; r: number } | null = null;
   /** The frame: origin (world x, z), outward normal, height of y = 0 over the pad. */
   frame(ox: number, oz: number, nx: number, nz: number, y0 = 0) {
     this.ox = ox; this.oz = oz; this.nx = nx; this.nz = nz; this.y0 = y0;
@@ -86,6 +89,15 @@ export class MB {
   }
   private vert(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, ao: number) {
     if (this.n === this.cap) this.room(this.cap * 2, this.icap);
+    const w = this.lean;
+    if (w) {
+      const dx = x - w.x, dz = z - w.z, d = -(dx * w.nx + dz * w.nz);
+      if (d > 0.05) {
+        const t = Math.max(0, Math.min(1, (dx * w.nz - dz * w.nx) / w.len)), s = d * (w.l + (w.r - w.l) * t);
+        x += w.nz * s;
+        z -= w.nx * s;
+      }
+    }
     const i = this.n++, c = this.c;
     this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
     this.nor[i * 3] = Math.round(nx * 127); this.nor[i * 3 + 1] = Math.round(ny * 127); this.nor[i * 3 + 2] = Math.round(nz * 127);

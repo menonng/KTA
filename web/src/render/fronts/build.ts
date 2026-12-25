@@ -5,7 +5,7 @@
 import { F } from './tex';
 import { MB, type Mat, type P3 } from './geo';
 import { GOODS, KINDS, ceilingLamps, letters, rng, seedOf, sign, type Out } from './goods';
-import { FILL, dressFace, dressRoof, dressShop, glassLetters, run, scrawl } from './dress';
+import { FILL, TENANT, dressFace, dressRoof, dressShop, glassLetters, run, scrawl } from './dress';
 import { count } from './tally';
 import { joinery, word, WORDS_OF, type Make } from './joinery';
 import { furnish } from './rooms';
@@ -126,13 +126,32 @@ export function* buildSite(s: Surveyed, S: Site): Generator<void> {
         // a narrow chamfer beside the front goes on as the front does, without its boards
         else if (dot > 0.3 && e.len < 3) spec = { up: sec.up?.map((q) => (Array.isArray(q) ? q[0] : q)).map((q) => ({ ...q, w: 1, n: undefined, a: undefined })) };
       }
-      const near0 = d2(e.a) <= d2(e.b);
+      const near0 = d2(e.a) <= d2(e.b), lean = leanOf(Q, e);
+      for (const m of [S.skin, S.room, S.near, S.sg, S.gl]) m.lean = lean;
       yield* face(S, e, sec, spec, !near0, hg, hs, onMain ? depth * (sec.back ? 0.48 : 0.9) : Math.min(3, sec.back && dot < -0.7 ? depth * 0.48 : 2.4));
+      for (const m of [S.skin, S.room, S.near, S.sg, S.gl]) m.lean = null;
       yield;
     }
     roof(S, sec, Q, { a: at(u0), b: at(u1), nx: main.nx, nz: main.nz, len: u1 - u0 }, depth);
     yield;
   }
+}
+
+/** How the walls beside an edge run in from its ends, where they close in on it: a room behind the
+ * edge leans with them, or it would come out through them at a sharp corner. */
+function leanOf(Q: XZ[], e: Edge) {
+  const tx = e.nz, tz = -e.nx, n = Q.length, side = (at: XZ, other: XZ) => {
+    const i = Q.findIndex((p) => Math.hypot(p[0] - at[0], p[1] - at[1]) < 0.01);
+    if (i < 0) return 0;
+    const j = (i + 1) % n, step = Math.hypot(Q[j][0] - other[0], Q[j][1] - other[1]) < 0.01 ? n - 1 : 1;
+    for (let k = 1, q = (i + step) % n; k < n; k++, q = (q + step) % n) {
+      const dx = Q[q][0] - at[0], dz = Q[q][1] - at[1], d = -(dx * e.nx + dz * e.nz);
+      if (d > 0.8) return (dx * tx + dz * tz) / d;
+    }
+    return 0;
+  };
+  const l = Math.min(2, Math.max(0, side(e.a, e.b))), r = Math.max(-2, Math.min(0, side(e.b, e.a)));
+  return l > 0.02 || r < -0.02 ? { x: e.a[0], z: e.a[1], nx: e.nx, nz: e.nz, len: e.len, l, r } : null;
 }
 
 const bodyMat = (sec: Section, ao = 1): Mat => ({ l: CLAD[sec.body[0]] ?? F.PLASTER, c: sec.body[1], ao });
@@ -256,7 +275,7 @@ function sideWall(S: Site, e: Edge, sec: Section, floors: number, hg: number, hs
   const n = Math.max(1, Math.floor(L / 3.4)), col = r() < 0.5;
   scrawl(S, L, y0, r);
   for (let u = 0.4; u < L - 0.5; u += 1 + r() * 1.8) run(S.near, bodyMat(sec), u, u + 0.25 + r() * 0.5, Math.max(1.2, sec.h - 1.2 - r() * 2.2), sec.h - 0.02, 0.6 + r() * 0.15);
-  wallFoot(S, L, y0, r, drain);
+  wallFoot(S, gas - 0.6, y0, r, drain);
   for (let k = 0; k < floors; k++) {
     const y = k ? hg + (k - 1) * hs : 0;
     if (y + 2.4 > sec.h) break;
@@ -267,7 +286,7 @@ function sideWall(S: Site, e: Edge, sec: Section, floors: number, hg: number, hs
       const w = i % 2 === (col ? 0 : 1) || n === 1 ? 0.62 : 1.3, h = w > 1 && k ? 1.1 : 0.62, v = y + (k ? (w > 1 ? 1.05 : 1.45) : 2.25);
       if (what > 0.82 || u - w / 2 < drain + 0.15 || u + w / 2 > gas - 0.2) {
         // a vent with its hood
-        m.m({ l: F.METAL, c: '#c4c8ca' }).box(u - 0.14, y + 2.0, 0, u + 0.14, y + 2.25, 0.16, 'b');
+        m.m({ l: F.METAL, c: '#c4c8ca' }).box(u - 0.14, y + (k ? 2.0 : 2.75), 0, u + 0.14, y + (k ? 2.25 : 3.0), 0.16, 'b');
         count('wall vents');
         continue;
       }
@@ -318,7 +337,11 @@ function wallFoot(S: Site, L: number, y: number, r: () => number, from: number) 
     } else {
       count('tenants boards');
       S.skin.m({ l: F.METAL, c: '#34373a' }).box(u, y + 1.0, 0, u + 0.72, y + 2.0, 0.07, 'b');
-      for (let j = 0; j < 5; j++) S.skin.m({ l: F.NOTICE }).face(u + 0.05, y + 1.05 + j * 0.185, u + 0.67, y + 1.22 + j * 0.185, 0.073, [((j * 3) % 8) / 8, 0.25, ((j * 3) % 8) / 8 + 0.125, 0.33]);
+      const first = Math.floor(r() * TENANT.length);
+      for (let j = 0; j < 5; j++) {
+        const [bg, ink] = [['#f3f1ea', '#22242a'], ['#1f4e79', '#ffffff'], ['#f3f1ea', '#b3261e'], ['#2f3a33', '#f0e6c8']][(first + j) % 4];
+        sign(o, { t: `${j ? `${j}F` : 'B1'} ${TENANT[(first + j * 5) % TENANT.length]}`, w: 0.62, h: 0.17, bg, ink, k: 'panel' }, u + 0.05, y + 1.05 + j * 0.185, 0.073, 0.2);
+      }
       u += 1.15;
     }
   }

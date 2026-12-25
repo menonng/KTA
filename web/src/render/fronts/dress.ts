@@ -119,7 +119,7 @@ function torso(m: MB, r: R) {
   m.m({ l: F.CLOTH, c }).rings(0, 0.01, [[0.58, 0.09, 0.105], [0.66, 0.075, 0.09], [0.69, 0.001, 0.001]], 8).flat(-0.08, 0.08, 0.09, 0.2, 0.595).flat(-0.08, 0.08, 0.09, 0.2, 0.59, -1);
 }
 
-const TENANT = ['네일', '타투', '보컬', '댄스', '스튜디오', '만화', '상담', '당구', '속눈썹', '헤어', 'PC', '사진', '요가', '학원'];
+export const TENANT = ['네일', '타투', '보컬', '댄스', '스튜디오', '만화', '상담', '당구', '속눈썹', '헤어', 'PC', '사진', '요가', '학원'];
 /** Letters of film on an upstairs pane; u0..u1, y0..y1 the glass, o its depth. */
 export function glassLetters(o: Out, r: R, u0: number, u1: number, y0: number, y1: number, at: number) {
   const W = u1 - u0, h = Math.min(0.62, (y1 - y0) * 0.36);
