@@ -723,7 +723,7 @@ export class FacadeKit {
       const uw = lk.mw * lk.nB;
       const i0 = Math.ceil((w.u0 + 0.1) / uw), i1 = Math.floor((w.u1 - 0.1) / uw) - 1;
       for (let si = i0; si <= i1; si++) {
-        if (kH1(f(si * 1.7 + mul(s, 0.37))) > 0.45) continue;
+        if (kH1(f(si * 1.7 + mul(s, 0.37))) > (b.h < 18 ? 0.62 : 0.45)) continue;
         const uc = (si + 0.5) * uw;
         const [x, z] = at(w, uc);
         if (this.awningSigns.some(([ax, az, hw]) => Math.hypot(ax - x, az - z) < hw + uw * 0.5)) continue;

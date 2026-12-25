@@ -289,11 +289,11 @@ function partTypes(ring: number): PartType[] {
 
 type Put = readonly [Part, number, readonly number[]];
 const CAFE: readonly Put[] = [['BOARD', 0.6, [0, 1]], ['POT', 0.55, []], ['LED', 0.18, [0]], ['BANNER', 0.12, [4]]];
-const RICE: readonly Put[] = [['LED', 0.42, [4]], ['BOARD', 0.4, [2, 3]], ['BANNER', 0.22, [1]], ['CRATES', 0.12, []]];
-const SNACK: readonly Put[] = [['LED', 0.3, [4]], ['BOARD', 0.45, [7]], ['BANNER', 0.2, [0, 1]]];
-const GRILL: readonly Put[] = [['LED', 0.45, [1]], ['AIR', 0.24, [0, 2]], ['CRATES', 0.3, []], ['BANNER', 0.22, [2]]];
-const PUB: readonly Put[] = [['LED', 0.4, [2]], ['BOARD', 0.35, [4]], ['AIR', 0.24, [1, 2]], ['CRATES', 0.3, []]];
-const TABLE: readonly Put[] = [['BOARD', 0.35, [3]], ['LED', 0.35, [3]], ['POT', 0.35, []]];
+const RICE: readonly Put[] = [['LED', 0.56, [4]], ['BOARD', 0.4, [2, 3]], ['BANNER', 0.22, [1]], ['CRATES', 0.12, []]];
+const SNACK: readonly Put[] = [['LED', 0.42, [4]], ['BOARD', 0.45, [7]], ['BANNER', 0.2, [0, 1]]];
+const GRILL: readonly Put[] = [['LED', 0.6, [1]], ['AIR', 0.24, [0, 2]], ['CRATES', 0.3, []], ['BANNER', 0.22, [2]]];
+const PUB: readonly Put[] = [['LED', 0.55, [2]], ['BOARD', 0.35, [4]], ['AIR', 0.24, [1, 2]], ['CRATES', 0.3, []]];
+const TABLE: readonly Put[] = [['BOARD', 0.35, [3]], ['LED', 0.45, [3]], ['POT', 0.35, []]];
 const WINE: readonly Put[] = [['LED', 0.35, [5]], ['BOARD', 0.3, [1]], ['POT', 0.5, []]];
 const CARE: readonly Put[] = [['BOARD', 0.3, [5]], ['BANNER', 0.25, [3]], ['POT', 0.3, []]];
 const WEAR: readonly Put[] = [['RACK', 0.72, []], ['RACK', 0.4, []], ['STAND', 0.3, [1]], ['BOARD', 0.25, [6]]];
