@@ -37,12 +37,24 @@ export async function run(web: string) {
   // ---- where cars are drawn: along the lanes and the ways on between them, and the parked ones
   const levels = new Float32Array(game.road_levels());
   const river = riverDecks(levels, game.river_decks(), new Float32Array(game.river_piers()));
-  const lanes = buildLanes(new Float32Array(game.minimap_roads()), new Float32Array(game.lane_plan()), game.road_ext(), levels, new Float32Array(game.tunnels()), river);
+  const lanes = buildLanes(new Float32Array(game.minimap_roads()), new Float32Array(game.lane_plan()), game.road_ext(), levels, new Float32Array(game.tunnels()), river, (x, z) => game.stream_void(x, z));
+  // (a car that leaps from one road up on to another between two samples)
+  let leaps = 0;
+  const leapt = new Map<string, string>();
+  const leap = (c: { pts: Float32Array; ys: Float32Array | null }, name: string) => {
+    for (let i = 1; c.ys && i < c.ys.length; i++) {
+      const up = Math.abs(c.ys[i] - c.ys[i - 1]), on = Math.hypot(c.pts[i * 2] - c.pts[i * 2 - 2], c.pts[i * 2 + 1] - c.pts[i * 2 - 1]);
+      if (up < 0.4 || up < on * 0.45) continue;
+      leaps++;
+      if (!leapt.has(name)) leapt.set(name, `leap: ${name} at ${c.pts[i * 2].toFixed(1)}, ${c.pts[i * 2 + 1].toFixed(1)}, ${c.ys[i - 1].toFixed(2)} to ${c.ys[i].toFixed(2)} in ${on.toFixed(1)} m`);
+    }
+  };
   const at: number[] = []; // x, z, y, what (0 lane, 1 way on, 2 parked), which, how far along
   const p = { x: 0, z: 0, dx: 0, dz: 0, y: 0 };
   /** Over a stream or beside one nothing is under a car at the street's height but a road. */
   const bed = (xs: number[]) => game.stream_heights(new Float32Array(xs), false).map((y, i) => (game.stream_void(xs[i * 2], xs[i * 2 + 1]) ? y : NaN));
   lanes.forEach((L, i) => {
+    leap(L, `lane of way ${L.way}`);
     for (let s = 0; ; s = Math.min(L.len, s + STEP)) {
       laneAt(L, s, p);
       at.push(p.x, p.z, p.y, 0, i, s);
@@ -50,6 +62,7 @@ export async function run(web: string) {
     }
     for (const t of L.out) {
       const c = linkCurve(lanes, L, t);
+      leap(c, `way ${L.way} on to ${lanes[t.to].way}`);
       if (process.env.CURVES?.split(',').includes(String(L.way))) console.log(`curve ${i} way ${L.way} -> ${lanes[t.to].way} turn ${t.turn}: ${Array.from(c.ys, (y, k) => `${c.pts[k * 2].toFixed(1)},${c.pts[k * 2 + 1].toFixed(1)} ${y.toFixed(2)}`).join(' | ')}`);
       if (!L.ys && !lanes[t.to].ys) continue;
       for (let s = STEP / 2; s < c.len; s += STEP) {
@@ -200,8 +213,10 @@ export async function run(web: string) {
   }
   for (const l of holes.values()) console.log(l);
   console.log(`${bare} points over an open channel with no underside (${holes.size} ways)`);
+  for (const l of leapt.values()) console.log(l);
+  console.log(`${leaps} leaps (${leapt.size} places)`);
   const list = [...seen.values()].sort((a, b) => b.worst - a.worst);
   for (const e of list.slice(0, +(process.env.LIST ?? 40))) console.log(`${e.line}  [${e.n}]`);
   console.log(`${lanes.length} lanes; off the surface by over ${OFF} m: lanes ${bad[0]} of ${all[0]}, ways on ${bad[1]} of ${all[1]}, parked ${bad[2]} of ${all[2]} looked at (${list.length} places)`);
-  process.exit(bare || bad.some((b) => b) ? 1 : 0);
+  process.exit(bare || leaps || bad.some((b) => b) ? 1 : 0);
 }

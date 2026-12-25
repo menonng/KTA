@@ -381,9 +381,9 @@ const cellKey = (i: number, j: number) => (i + 4096) * 8192 + (j + 4096);
  * All from the core: `roads` (minimap_roads), `plan` (lane_plan), `ext` (road_ext, four bytes a
  * road), `levels` (road_levels), `tunnels`. The last three may be missing: every road is then
  * taken for a street at grade, and tunnels carry no traffic. `river`: the bridges over the Han,
- * level across.
+ * level across. `hollow`: is an open channel (a stream) under this point of the street?
  */
-export function buildLanes(roads: Float32Array, plan?: Float32Array, ext?: Uint8Array, levels?: Float32Array, tunnels?: Float32Array, river?: RiverDecks): Lane[] {
+export function buildLanes(roads: Float32Array, plan?: Float32Array, ext?: Uint8Array, levels?: Float32Array, tunnels?: Float32Array, river?: RiverDecks, hollow?: (x: number, z: number) => boolean): Lane[] {
   const lanes: Lane[] = [];
   const ways = readWays(roads, plan, levels, tunnels, ext);
   const driven = ways.map((w) => (w.kind === KIND_PRIMARY || w.kind === KIND_SECONDARY || w.kind === KIND_TERTIARY || w.kind === KIND_LINK) && w.pts.length >= 4);
@@ -755,7 +755,7 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, ext?: Uint8
     lanes[i].next.sort((p, q) => p - q);
   }
   // One that ends in the middle of a block merges into the general lane beside it (the innermost).
-  const run = { x: 0, z: 0, dx: 0, dz: 0 };
+  const run = { x: 0, z: 0, dx: 0, dz: 0, y: 0 };
   const grid = new Map<number, Set<number>>();
   // (only the cells round such an end are looked into)
   for (let i = ways0; i < lanes.length; i++) if (!lanes[i].next.length) {
@@ -784,7 +784,7 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, ext?: Uint8
         laneAt(L, s, run);
         const on = (run.x - ex) * dx + (run.z - ez) * dz, side = Math.abs((run.x - ex) * dz - (run.z - ez) * dx);
         if (side > far || on < on0 + side * slant || on > on1 || run.dx * dx + run.dz * dz < dot) continue;
-        if (on + side * 2 < best && Math.abs(heightAt(L, false) - heightAt(W, true)) <= STEP) {
+        if (on + side * 2 < best && Math.abs(run.y - heightAt(W, true)) <= STEP) {
           best = on + side * 2;
           W.next = [b];
           W.into = s;
@@ -835,7 +835,7 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, ext?: Uint8
     lanes[peel[q]].dead = true;
     for (let k = into[peel[q]]; k < into[peel[q] + 1]; k++) if (--left[from[k]] === 0) peel.push(from[k]);
   }
-  waysOf.set(lanes, new Raised(ways, river));
+  waysOf.set(lanes, new Raised(ways, river, hollow));
   return lanes;
 }
 
@@ -845,13 +845,13 @@ const RC = 16;
 const CUT_MOST = 8;
 /** A corner cut over nothing is drawn in this far inside the road's edge (m), by this much at most,
  *  the points within `SPREAD` m on either side following. */
-const EDGE = 0.4, PULL = 3, SPREAD = 9;
+const EDGE = 0.4, PULL = 4, SPREAD = 9;
 
 /** The roads off the ground, by place: how high they lie at a point. */
 class Raised {
   private own: number[] = [];
   private grid: Map<number, number[]> | null = null;
-  constructor(private ways: Way[], private river?: RiverDecks) {}
+  constructor(readonly ways: Way[], private river?: RiverDecks, readonly hollow?: (x: number, z: number) => boolean) {}
   /** The roads at (x, z), five numbers each into `out`: height there, how far (m) the point is past
    *  the road's edge (up to `CUT_MOST`; less than nothing: inside), the way to its middle, its half width. */
   at(x: number, z: number, out: number[]) {
@@ -880,6 +880,25 @@ class Raised {
       out[k * 5 + 4] = w.width / 2;
     }
   }
+  /** The same of the streets `own` alone, as if at the street's height all along. */
+  streets(x: number, z: number, own: number[], out: number[]) {
+    out.length = 0;
+    for (const wi of own) {
+      const w = this.ways[wi], p = w.pts;
+      let bd = Infinity, bx = 0, bz = 0;
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], t = Math.max(0, Math.min(1, ((x - p[i]) * dx + (z - p[i + 1]) * dz) / (dx * dx + dz * dz || 1)));
+        const cx = p[i] + dx * t - x, cz = p[i + 1] + dz * t - z, d = Math.hypot(cx, cz);
+        if (d < bd) (bd = d), (bx = cx), (bz = cz);
+      }
+      out.push(0, bd - w.width / 2, bx, bz, w.width / 2);
+    }
+  }
+  /** An open cutting at (x, z): no street there. (`found`: from `at`) */
+  cut(found: number[]) {
+    for (let k = 0; k < found.length; k += 5) if (found[k] < -0.3 && found[k + 1] < -0.3 && !this.ways[this.own[k / 5]].tunnel) return true;
+    return false;
+  }
   private fill() {
     const g = new Map<number, number[]>();
     this.ways.forEach((w, wi) => {
@@ -905,7 +924,13 @@ const waysOf = new WeakMap<Lane[], Raised>();
  */
 export function layCurve(lanes: Lane[], A: Lane, B: Lane, c: Curve): Curve {
   const R = waysOf.get(lanes);
-  if (!R || (!A.ys && !B.ys)) return c;
+  if (!R) return c;
+  if (!A.ys && !B.ys) {
+    // (in the street: only where it crosses an open channel and the corner is cut over the water)
+    let over = false;
+    for (let i = 1; R.hollow && !over && i < c.cum.length - 1; i++) over = R.hollow(c.pts[i * 2], c.pts[i * 2 + 1]);
+    if (!over) return c;
+  }
   // the same line with a point every 1.5 m at least
   const xs: number[] = [], line: number[] = [], n = c.cum.length;
   for (let i = 0; i < n; i++) {
@@ -917,7 +942,7 @@ export function layCurve(lanes: Lane[], A: Lane, B: Lane, c: Curve): Curve {
     }
   }
   let ys = heights(R, xs, line);
-  for (let k = 0; k < 3 && pullIn(R, xs, ys); k++) ys = heights(R, xs, line);
+  for (let k = 0; k < 3 && pullIn(R, xs, ys, [A.way, B.way]); k++) ys = heights(R, xs, line);
   c.pts = new Float32Array(xs);
   c.ys = new Float32Array(ys);
   c.cum = new Float32Array(ys.length);
@@ -928,15 +953,16 @@ export function layCurve(lanes: Lane[], A: Lane, B: Lane, c: Curve): Curve {
 
 /** Draws the points of a line that lie past the edge of the road they are at the height of back on to
  *  it, up on a deck or down in a cutting; the ends stay. False: nothing to do. */
-function pullIn(R: Raised, xs: number[], ys: number[]): boolean {
+function pullIn(R: Raised, xs: number[], ys: number[], own: number[]): boolean {
   const n = ys.length, dx = new Float64Array(n), dz = new Float64Array(n), s = new Float64Array(n), found: number[] = [];
   for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(xs[i * 2] - xs[i * 2 - 2], xs[i * 2 + 1] - xs[i * 2 - 1]);
   let any = false;
   for (let i = 1; i < n - 1; i++) {
-    if (Math.abs(ys[i]) < 0.2) continue;
-    R.at(xs[i * 2], xs[i * 2 + 1], found);
+    if (Math.abs(ys[i]) > 0.2) R.at(xs[i * 2], xs[i * 2 + 1], found);
+    else if (R.hollow?.(xs[i * 2], xs[i * 2 + 1])) R.streets(xs[i * 2], xs[i * 2 + 1], own, found);
+    else continue;
     let b = -1;
-    for (let k = 0; k < found.length; k += 5) if (Math.abs(found[k] - ys[i]) < 1 && (b < 0 || found[k + 1] < found[b + 1])) b = k;
+    for (let k = 0; k < found.length; k += 5) if (Math.abs(found[k] - ys[i]) < 2 && (b < 0 || found[k + 1] < found[b + 1])) b = k;
     if (b < 0 || found[b + 1] <= 0) continue;
     const l = Math.hypot(found[b + 2], found[b + 3]) || 1, m = Math.min(PULL, found[b + 1] + EDGE) / l;
     any = true;
@@ -946,6 +972,12 @@ function pullIn(R: Raised, xs: number[], ys: number[]): boolean {
       const x = found[b + 2] * f, z = found[b + 3] * f;
       if (x * x + z * z > dx[j] * dx[j] + dz[j] * dz[j]) (dx[j] = x), (dz[j] = z);
     }
+  }
+  // (evened out where one road's pull goes over into another's)
+  for (let k = 0; any && k < 3; k++) for (const v of [dx, dz]) for (let j = 1, a = 0; j < n - 1; j++) {
+    const o = v[j];
+    v[j] = (a + 2 * o + v[j + 1]) / 4;
+    a = o;
   }
   if (any) for (let j = 1; j < n - 1; j++) (xs[j * 2] += dx[j]), (xs[j * 2 + 1] += dz[j]);
   return any;
@@ -963,7 +995,7 @@ function heights(R: Raised, xs: number[], line: number[]): number[] {
       w[0] = 20;
       for (let k = 0; k < found.length; k += 5) h.push(found[k]), w.push(found[k + 1] > 0.05 ? 3 + 2 * found[k + 1] : 0), o.push(found[k + 1] <= 0.05);
       h.push(0);
-      w.push(0.02);
+      w.push(R.cut(found) ? 0.5 : 0.02);
       o.push(true);
     }
     if (i) {
@@ -971,7 +1003,8 @@ function heights(R: Raised, xs: number[], line: number[]): number[] {
       for (let k = 0; k < h.length; k++) {
         let best = Infinity;
         for (let q = 0; q < H.length; q++) {
-          const v = W[q] + (h[k] - H[q]) ** 2 / ds;
+          // (steeper than a ramp: a jump)
+          const up = Math.abs(h[k] - H[q]), v = W[q] + (up * up) / ds + 40 * Math.max(0, up - 0.25 * ds);
           if (v < best) (best = v), (b[k] = q);
         }
         w[k] += best;
@@ -991,6 +1024,19 @@ function heights(R: Raised, xs: number[], line: number[]): number[] {
     for (let j = a + 1; j <= i; j++) d.push(d[j - a - 1] + Math.hypot(xs[j * 2] - xs[j * 2 - 2], xs[j * 2 + 1] - xs[j * 2 - 1]));
     for (let j = a + 1; j < i; j++) ys[j] = ys[a] + ((ys[i] - ys[a]) * d[j - a]) / (d[i - a] || 1);
     a = i;
+  }
+  // where two roads do not meet at one height the step is rolled over, not leapt (the ends stay)
+  for (let k = 0, any = true; any && k < 40; k++) {
+    any = false;
+    for (let i = 1; i <= last; i++) {
+      const up = ys[i] - ys[i - 1], more = Math.abs(up) - 0.4 * Math.hypot(xs[i * 2] - xs[i * 2 - 2], xs[i * 2 + 1] - xs[i * 2 - 1]);
+      if (more < 0.02) continue;
+      const d = Math.sign(up) * more, first = i === 1, end = i === last;
+      if (first && end) break;
+      any = true;
+      if (!first) ys[i - 1] += end ? d : d / 2;
+      if (!end) ys[i] -= first ? d : d / 2;
+    }
   }
   return ys;
 }
