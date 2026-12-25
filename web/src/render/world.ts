@@ -1688,6 +1688,7 @@ if (rK > 8.5 && rK < 9.5) {
   // Utility-cut repairs: darker, smoother rectangles with a sealed seam.
   vec2 pc = floor(vec2(rA / 13.0, rX / 3.25));
   float ph = kH2(pc + 41.0);
+  float rCut = 0.0;
   if (ph < 0.14 && (rK < 9.5 || rK > 10.5)) {
     vec2 pf = vec2(fract(rA / 13.0) * 13.0, fract(rX / 3.25) * 3.25);
     vec2 lo = vec2(1.0 + 5.0 * kH2(pc + 2.0), 0.3 + 0.8 * kH2(pc + 3.0));
@@ -1695,20 +1696,35 @@ if (rK > 8.5 && rK < 9.5) {
     vec2 dq = min(pf - lo, hi - pf);
     float inside = kBand(pf.x, lo.x, hi.x, rpW.x) * kBand(pf.y, lo.y, hi.y, rpW.y);
     float seam = inside * smoothstep(0.05, 0.0, min(dq.x, dq.y));
+    rCut = inside * (1.0 - 0.8 * seam);
     rc = mix(rc, rc * vec3(0.7, 0.72, 0.76), inside * 0.9);
     rc *= 1.0 - 0.45 * seam;
     gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), inside * 0.5));
   }
   if (rRed > 0.5) {
     // Hongdae Red Road (마포구 2023; photographs of 2024 and 2026): red anti-slip surfacing over the
-    // whole lane, the asphalt's own relief in it, thin in the wheel paths and rubbed through to
-    // the asphalt in spots and along cracks.
+    // whole lane, faded to a brick brown, with the asphalt's own relief in it: laid in lengths of
+    // about 11 m whose tones differ, greyed by tyres and shoes, rubbed through to the asphalt in the
+    // wheel paths, cut away at trench repairs, ending in a broken edge short of the gutter.
     float lum = rMid ? dot(rc, vec3(0.333)) / max(dot(textureLod(tGroundA, vec3(0.5, 0.5, 0.0), 12.0).rgb, vec3(0.333)), 0.01) : 1.0;
-    vec3 red = vec3(0.17, 0.066, 0.062) * mix(1.0, clamp(lum, 0.3, 1.7), 0.6);
-    red *= (0.86 + 0.24 * kN(rp * 0.23 + 3.0)) * mix(1.0, 0.86 + 0.28 * kN(rp * 47.0), 1.0 - smoothstep(0.008, 0.03, rpF));
-    red = mix(red, vec3(dot(red, vec3(0.333))) * vec3(1.15, 0.97, 0.93), 0.14 * track);
-    float thin = smoothstep(0.7, 0.84, kN(rp * vec2(0.5, 1.4) + 17.0)) * (0.35 + 0.65 * smoothstep(0.35, 0.7, kN(rp * 9.0 + 2.0)));
-    rc = mix(rc, red, 0.96 - 0.6 * thin);
+    float fine = 1.0 - smoothstep(0.008, 0.03, rpF);
+    float bay = rA / 11.0 + 0.012 * kN(vec2(rX * 2.3, 4.0));
+    vec3 red = mix(vec3(0.132, 0.045, 0.034), vec3(0.11, 0.049, 0.039), kH2(vec2(floor(bay), 71.0))) * (0.86 + 0.26 * kH2(vec2(floor(bay), 73.0)));
+    red *= mix(1.0, clamp(lum, 0.3, 1.7), 0.7) * (0.76 + 0.44 * kN(rp * 0.23 + 3.0)) * (0.86 + 0.26 * kN(rp * 1.3 + 8.0)) * mix(1.0, 0.82 + 0.36 * kN(rp * 47.0), fine);
+    // tyres leave grey-black film in two bands that wander a little; shoes a dusty film everywhere
+    float wx = abs(rX) + 0.12 * (kN(vec2(rA * 0.11, rX > 0.0 ? 3.0 : 9.0)) - 0.5);
+    float tyre = exp(-pow((wx - 0.85) / 0.24, 2.0)) * (0.45 + 0.75 * kN(vec2(rA * 0.4, rX * 5.0)));
+    red = mix(red, vec3(0.05, 0.043, 0.04), clamp(0.5 * tyre, 0.0, 0.6));
+    red = mix(red, vec3(0.115, 0.09, 0.076), 0.24 * smoothstep(0.35, 0.8, kN(rp * 0.6 + 31.0)));
+    // spills and drips: dark, round-edged
+    float spill = smoothstep(0.76, 0.98, kN(rp * 1.15 + 53.0)) * 0.42 + smoothstep(0.89, 0.95, kN(rp * 5.5 + 13.0)) * 0.3 * (1.0 - smoothstep(0.05, 0.12, rpF));
+    red *= 1.0 - spill;
+    float thin = smoothstep(0.64, 0.9, kN(rp * vec2(0.5, 1.4) + 17.0) + 0.1 * tyre) * (0.12 + 0.88 * smoothstep(0.42, 0.78, kN(rp * 9.0 + 2.0)));
+    float eb = rHw - abs(rX) - 0.43 - 0.07 * kN(vec2(rA * 1.7, rX > 0.0 ? 1.0 : 5.0)) - 0.035 * kN(vec2(rA * 9.0, rX * 9.0));
+    float coat = (0.96 - 0.55 * thin) * smoothstep(-0.5 * rpW.y, 0.5 * rpW.y + 0.008, eb) * (1.0 - 0.94 * rCut * step(0.35, kH2(pc + 87.0)));
+    rc = mix(rc, red, coat);
+    // the seam between two lengths
+    rc *= 1.0 - 0.4 * kPulse(bay, 0.0, 0.0014, max(rpW.x / 11.0, 0.0007)) * coat;
   }
 } else {
 #if KTA_RELIEF >= 2
@@ -1922,7 +1938,7 @@ if (rDecal) {
       }
     }
   }
-  if (rRed > 0.5) rc = mix(rc, yel, wear * kBand(rHw - abs(rX), 0.52, 0.64, rpW.y) * kPulse(rA / 3.2, 0.0, 0.36, rpW.x / 3.2));
+  if (rRed > 0.5) rc = mix(rc, yel * vec3(0.8, 0.76, 0.8), wear * (0.35 + 0.65 * smoothstep(0.3, 0.5, kN(rp * 8.0 + 21.0))) * kBand(rHw - abs(rX), 0.52, 0.64, rpW.y) * kPulse(rA / 3.2, 0.0, 0.36, rpW.x / 3.2));
   else if (rHw > 3.4) rc = mix(rc, yel, wear * kBand(rHw - abs(rX), 0.3, 0.45, rpW.y));
   float aa = rA + 17.0;
   float along = mod(aa, 140.0);
