@@ -19,6 +19,7 @@ import { AQ_LIVE, FLOORS, HOTEL_Y, aqLocal, aqPad, aqWorld } from '../render/aqs
 import { CAR, HOTEL, HOTEL_F, IN, LIFTS, buildFloor, buildLane, frame, lanes, plates, rectSurface, wellCap, type Built, type Lane, type LiftPlan } from '../render/aqmall';
 import { Builder } from '../render/interiors';
 import { indicatorCanvas, mat, setInteriorGlow } from '../render/intex';
+import { shadeMat } from '../render/aqgoods';
 import { padGeometry, terrainT } from '../render/terrain';
 import { slice } from '../render/slices';
 import { riderPose, ACT } from '../render/acts';
@@ -81,6 +82,8 @@ interface Lift {
   label: string;
 }
 
+/** A quad's corners, facing up. */
+const FOOT = [[-1, -1], [-1, 1], [1, 1], [-1, -1], [1, 1], [1, -1]] as const;
 const rnd = (n: number) => {
   let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b);
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
@@ -110,9 +113,43 @@ export class Mall {
 
   constructor(private d: MallDeps) {
     this.root.name = 'surface:aqmall';
-    d.scene.add(this.root);
+    d.scene.add(this.root, this.feet);
     d.climb.providers.push((x, z) => this.surfaces(x, z));
     for (const f of ORDER.slice(1)) for (const r of f === HOTEL_F ? HOTEL : plates(f)) this.slabs.push({ f, s: rectSurface(r, yOf(f), this.pad) });
+  }
+
+  /** The soft dark under the people's feet and his own: one mesh of quads, moved each frame. */
+  private feet = (() => {
+    const g = new THREE.BufferGeometry(), n = PEOPLE + 14;
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 18), 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: n * 6 }, () => [0, 1, 0]).flat(), 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => FOOT.flatMap(([a, b]) => [(a + 1) / 2, (b + 1) / 2])).flat(), 2));
+    const m = new THREE.Mesh(g, shadeMat());
+    m.name = 'surface:aqmall-feet';
+    m.frustumCulled = false;
+    m.matrixAutoUpdate = false;
+    m.visible = false;
+    return m;
+  })();
+  private shadeFeet() {
+    const f = this.peopled(), p = this.feet.geometry.getAttribute('position') as THREE.BufferAttribute;
+    let n = 0;
+    const put = (x: number, z: number, y: number) => {
+      if (n + 6 > p.count) return;
+      for (const [a, b] of FOOT) {
+        const X = x + a * 0.4, Z = z + b * 0.4;
+        // (level with the floor over the sloping land)
+        p.setXYZ(n++, X, y + 0.035 + (f!.k ? terrainT(x, z) - terrainT(X, Z) : 0.05), Z);
+      }
+    };
+    if (f && this.cur !== null) {
+      for (const w of f.people) if (Math.hypot(w.x - this.at[0], w.z - this.at[1]) < PEOPLE_R) put(w.x, w.z, w.y);
+      if (!this.car && this.d.climb.feet < this.floorAt(f.k, ...this.at) + 0.1) put(...this.at, this.floorAt(f.k, ...this.at));
+    }
+    this.feet.visible = n > 0;
+    if (!n) return;
+    this.feet.geometry.setDrawRange(0, n);
+    p.needsUpdate = true;
   }
 
   /** The height over the ground at (x, z) of what is y over the tower's pad. */
@@ -289,7 +326,7 @@ export class Mall {
     if (f.k !== HOTEL_F)
       for (let i = 0; i < 9; i++) {
         if (rnd(f.k * 17 + i) > busy) continue;
-        const south = i % 3 === 2, v = south ? 2.0 + rnd(i) * 0.6 : -1.1 - rnd(i + f.k * 3) * 1.2;
+        const south = i % 3 === 2, v = south ? 1.2 + rnd(i) * 0.35 : -1.05 - rnd(i + f.k * 3) * 0.7; // (inside what the shops put out)
         const [a, b] = !south ? [-33, 47] : i % 2 ? [3, 47] : [-33, -13];
         const w = this.body(f.k * 211 + i * 19 + 50000, 'passenger') as Walker & { walk?: object };
         w.walk = { a, b, v, s: rnd(i * 3 + f.k) * 2 * (b - a), sp: 0.75 + rnd(i + 40) * 0.5 };
@@ -371,6 +408,7 @@ export class Mall {
     if (!this.near) {
       this.drop();
       this.cur = null;
+      this.feet.visible = false;
       return;
     }
     const below = level.y < -1.5 || level.place === 'station' || level.place === 'aloft';
@@ -399,7 +437,10 @@ export class Mall {
       setInteriorGlow(q < 6 || q > 19.5 ? 1 : q < 7 || q > 18 ? 0.5 : 0);
     }
     this.show(camera, below);
-    if (below) return;
+    if (below) {
+      this.feet.visible = false;
+      return;
+    }
     // the escalators
     this.phase = (this.phase + (dt * ESC) / 0.4) % 1;
     const on = this.d.climb.on;
@@ -442,6 +483,7 @@ export class Mall {
     }
     const f = this.peopled();
     if (f) this.stroll(f, Math.min(dt, 0.25));
+    this.shadeFeet();
     this.hints(dt, u, v);
   }
 

@@ -346,12 +346,15 @@ export function parkRail(entrances: ArrayLike<number>): [[number, number], [numb
 }
 
 /** Street trees round the building, on its roof gardens and in the park (render/plazas.ts tree ids). */
+/** The trees of the paving, each in a pit under a steel grating (u, v; TREE_PIT its half side). */
+export const TREE_PIT = 0.75;
+export const pitTrees = () => aqTrees().filter((t) => t.bare).map((t) => aqLocal(t.x, t.z));
 export function aqTrees(entrances: ArrayLike<number> = []): ModelInst[] {
   const out: ModelInst[] = [];
   const TREE = { ginkgo: 7, zelkova: 9, pine: 13, maple: 14 };
   const t = (m: number, u: number, v: number, y: number, k: number) => {
     const [x, z] = aqWorld(u, v);
-    out.push({ m, x, y, z, yaw: (u * 1.7 + v * 0.9) % 6.283, sx: k, sy: k * 1.05, sz: k });
+    out.push({ m, x, y, z, bare: y < LAWN_Y / 2, yaw: (u * 1.7 + v * 0.9) % 6.283, sx: k, sy: k * 1.05, sz: k });
   };
   // the planters in the walkway
   t(TREE.maple, -45.0, 15.0, 0.75, 0.62);

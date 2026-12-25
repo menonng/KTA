@@ -30,7 +30,7 @@
 // door's place on its side, the spacing of the columns, the night lighting, the roof plant.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { AQ, AQ_LIVE, BOLLARDS, BOLLARD_R, CAR_LIFTS, COLUMNS, GROUND, GROVE, H, LAWN_Y, P, PARK, PARK_BOLLARDS, PLANTERS, POST_X, POST_Z, SCULPTURES, SOFFIT, STANDS, TACTILE, WELLS, aqLocal, aqWorld, doorPosts, fitY, ownCanopy, parkExitZones, parkRail } from './aqsite';
+import { AQ, AQ_LIVE, BOLLARDS, BOLLARD_R, CAR_LIFTS, COLUMNS, GROUND, GROVE, H, LAWN_Y, P, PARK, PARK_BOLLARDS, PLANTERS, POST_X, POST_Z, SCULPTURES, SOFFIT, STANDS, TACTILE, TREE_PIT, WELLS, aqLocal, aqWorld, doorPosts, fitY, ownCanopy, parkExitZones, parkRail, pitTrees } from './aqsite';
 import { padGeometry, wallBase } from './terrain';
 import * as T from './aqtex';
 import { ENT, entranceHalf } from './entrance';
@@ -307,6 +307,7 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     perf: keep(new THREE.MeshStandardMaterial({ map: tex.make(512, 512, T.perforated(false)), emissiveMap: tex.make(256, 256, T.perforated(true)), emissive: 0xfff0dc, emissiveIntensity: 0.3, roughness: 0.6, side: THREE.DoubleSide })),
     bronze: keep(new THREE.MeshStandardMaterial({ map: tex.make(128, 128, T.bronze), roughness: 0.38, metalness: 0.6 })),
     carDoor: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 320, T.carDoor), roughness: 0.5, metalness: 0.4 })),
+    grate: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.grate, { repeat: false }), roughness: 0.7, metalness: 0.35 })),
     hazard: keep(new THREE.MeshStandardMaterial({ map: tex.make(32, 128, T.hazard), roughness: 0.6 })),
     tunnel: keep(new THREE.MeshStandardMaterial({ map: tex.make(128, 128, T.tunnel), emissiveMap: null, roughness: 0.9 })),
     sculpture: keep(new THREE.MeshStandardMaterial({ map: tex.make(128, 128, T.sculpture), roughness: 0.45, metalness: 0.6 })),
@@ -340,7 +341,7 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     address: keep(new THREE.MeshStandardMaterial({ map: tex.make(128, 102, T.address, { repeat: false, full: true }), roughness: 0.4 })),
     parking: sign(128, 180, T.parking, T.parking),
     plaza: sign(384, 192, T.aqPlaza(false), T.aqPlaza(true)),
-    tenants: sign(1024, 116, T.tenants(false), T.tenants(true)),
+    tenants: sign(2048, 232, T.tenants(false), T.tenants(true)),
     roofName: sign(256, 64, T.roofName(false), T.roofName(true)),
     roofMark: sign(128, 128, T.roofMark(false), T.roofMark(true)),
     billboard: sign(192, 648, T.billboard(false), T.billboard(true)),
@@ -733,6 +734,12 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
       const tx = -Math.sin(a) * 0.25, tz = Math.cos(a) * 0.25;
       L.s_address.quad([cx + tx, 2.0, cz + tz], [cx - tx, 2.0, cz - tz], [cx - tx, 2.4, cz - tz], [cx + tx, 2.4, cz + tz], [0, 0], [1, 0], [1, 1], [0, 1]);
     }
+    // the paving's trees: a grating over each pit, a stone rim
+    for (const [u, v] of pitTrees()) {
+      const q = TREE_PIT, e = q + 0.09;
+      L.grate.quad([u - q, 0.035, v + q], [u + q, 0.035, v + q], [u + q, 0.035, v - q], [u - q, 0.035, v - q], [0, 0], [1, 0], [1, 1], [0, 1]);
+      for (const [a, b, c, d] of [[-e, e, -e, -q], [-e, e, q, e], [-e, -q, -q, q], [q, e, -q, q]]) L.granite.box(u + a, u + b, 0, 0.045, v + c, v + d, 1);
+    }
     // planters with benches along their walkway sides, and the sculptures
     for (const [u, v, hu, hv] of PLANTERS) {
       L.granite.ring([[u - hu, v + hv], [u + hu, v + hv], [u + hu, v - hv], [u - hu, v - hv]], 0, 0.75, 1, 1);
@@ -1046,7 +1053,8 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
       if (shutGround) shutGround.visible = !AQ_LIVE.ground;
       if (shutUpper) shutUpper.visible = !AQ_LIVE.upper;
       M.lamp.emissiveIntensity = 0.5 + n * 3.5;
-      for (const s of signs) s.emissiveIntensity = 0.08 + n * 1.9;
+      // (dark letters on the stone by day: any light in them then makes them the stone's own grey)
+      for (const s of signs) s.emissiveIntensity = (s === S.tenants ? 0 : 0.08) + n * 1.9;
       // the LED board holds its own against daylight, a little softer after dark
       S.led.emissiveIntensity = 0.55 + n * 0.35;
     },

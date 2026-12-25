@@ -42,7 +42,14 @@ const pick = <T>(r: () => number, a: T[]) => a[Math.floor(r() * a.length) % a.le
 export const PACK_N = 8;
 
 defineTex('aqTile', 512, 512, (g, r, w, h) => {
-  tiles(g, r, w, h, 128, 256, [206, 204, 200], 7, 'rgba(150,148,144,0.55)');
+  tiles(g, r, w, h, 128, 256, [172, 169, 163], 12, 'rgba(84,82,78,0.95)');
+  // the clouding of polished porcelain, a few wheel marks
+  for (let i = 0; i < 90; i++) {
+    g.fillStyle = `rgba(${r() < 0.5 ? '120,116,110' : '214,210,202'},0.05)`;
+    g.beginPath();
+    g.ellipse(r() * w, r() * h, 20 + r() * 60, 8 + r() * 26, r() * 3, 0, 7);
+    g.fill();
+  }
   speckle(g, r, w, h, 2600, '#ffffff', 0.25, 2);
   speckle(g, r, w, h, 1600, '#8d8a86', 0.16, 2);
 }, true, { rough: 0.22, metal: 0.04 });
@@ -698,3 +705,312 @@ defineTex('aqMark', 128, 128, (g, _r, w, h) => {
   text(g, 'AQ', w / 2, h / 2 + 3, 62, '#2c2620', 900, 'center');
 }, false, { glow: 0.7 });
 export const MALL_TEX = THREE.REVISION;
+
+// ------------------------------------------------------------------ the trades' own things (render/aqgoods.ts)
+/** Loaves' crust, darker on the ridges. */
+defineTex('aqCrust', 128, 128, (g, r, w, h) => {
+  g.fillStyle = '#bd8142';
+  g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 420; i++) {
+    g.fillStyle = `rgba(${r() < 0.45 ? '118,66,26' : '232,184,112'},${0.1 + r() * 0.2})`;
+    g.beginPath();
+    g.ellipse(r() * w, r() * h, 3 + r() * 9, 2 + r() * 3, r() * 3, 0, 7);
+    g.fill();
+  }
+}, true, { rough: 0.75, glow: 0.2 });
+defineTex('aqBasket', 128, 128, (g, r, w, h) => {
+  g.fillStyle = '#6b4a2b';
+  g.fillRect(0, 0, w, h);
+  for (let j = 0; j < 12; j++)
+    for (let i = 0; i < 8; i++) {
+      const k = 150 + r() * 40;
+      g.fillStyle = rgb(k, k * 0.74, k * 0.46);
+      g.fillRect(i * 16 + (j % 2 ? 8 : 0), j * 11 + 1, 14, 8);
+    }
+}, true, { rough: 0.95 });
+defineTex('aqBarrel', 256, 128, (g, r, w, h) => {
+  for (let i = 0; i < 16; i++) {
+    const k = 96 + r() * 34;
+    g.fillStyle = rgb(k, k * 0.66, k * 0.42);
+    g.fillRect(i * 16, 0, 15, h);
+    g.fillStyle = '#2f1f14';
+    g.fillRect(i * 16 + 15, 0, 1, h);
+  }
+  for (const y of [0.1, 0.62]) {
+    g.fillStyle = '#4b4d50';
+    g.fillRect(0, h * y, w, h * 0.13);
+  }
+}, true, { rough: 0.7 });
+/** Coloured glass and serum bottles, a label round the middle. */
+defineTex('aqBottle', 128, 64, (g, r, w, h) => {
+  const c = g.createLinearGradient(0, 0, w, 0);
+  ['#3f5a48', '#7a4a2c', '#4a3a3e', '#8a9a8c', '#3f5a48'].forEach((k, i) => c.addColorStop(i / 4, k));
+  g.fillStyle = c;
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = '#e9e1cf';
+  g.fillRect(0, h * 0.42, w, h * 0.34);
+  for (let x = 4; x < w; x += 18) {
+    g.fillStyle = 'rgba(60,46,40,0.8)';
+    g.fillRect(x, h * (0.5 + r() * 0.06), 11, 2);
+    g.fillRect(x + 2, h * 0.64, 7, 1.5);
+  }
+}, true, { rough: 0.15, metal: 0.1 });
+/** Comic covers, 8 x 8: a face or a scene, the title down one side. */
+defineTex('aqComics', 512, 512, (g, r, w) => {
+  const s = w / PACK_N;
+  for (let j = 0; j < PACK_N; j++)
+    for (let i = 0; i < PACK_N; i++) {
+      const x = i * s, y = j * s, a = pick(r, INK), b = pick(r, INK), left = r() < 0.5;
+      const sky = g.createLinearGradient(x, y, x, y + s);
+      sky.addColorStop(0, rgb(...a));
+      sky.addColorStop(1, '#f3ead6');
+      g.fillStyle = sky;
+      g.fillRect(x, y, s, s);
+      g.save();
+      g.beginPath();
+      g.rect(x, y, s, s);
+      g.clip();
+      // hair, face, eyes, shoulders
+      const cx = x + s * (left ? 0.58 : 0.42), cy = y + s * 0.5;
+      g.fillStyle = rgb(...b);
+      g.beginPath();
+      g.arc(cx, cy, s * 0.27, 0, 7);
+      g.fill();
+      for (let k = 0; k < 5; k++) {
+        g.beginPath();
+        g.moveTo(cx + s * (k - 2) * 0.12, cy - s * 0.12);
+        g.lineTo(cx + s * (k - 2) * 0.17, cy - s * (0.32 + r() * 0.12));
+        g.lineTo(cx + s * (k - 1.2) * 0.12, cy - s * 0.1);
+        g.fill();
+      }
+      g.fillStyle = '#f0d3b6';
+      g.beginPath();
+      g.ellipse(cx, cy + s * 0.05, s * 0.17, s * 0.2, 0, 0, 7);
+      g.fill();
+      g.fillStyle = '#2c2624';
+      for (const q of [-1, 1]) g.fillRect(cx + q * s * 0.08 - 2, cy + s * 0.03, 4, 6);
+      g.fillStyle = rgb(...pick(r, INK));
+      g.fillRect(cx - s * 0.26, cy + s * 0.3, s * 0.52, s * 0.3);
+      g.restore();
+      g.fillStyle = r() < 0.5 ? '#fbf4e2' : '#2a2628';
+      const tx = left ? x + s * 0.05 : x + s * 0.8;
+      for (let k = 0; k < 4; k++) g.fillRect(tx, y + s * (0.08 + k * 0.16), s * 0.13, s * 0.12);
+      g.strokeStyle = 'rgba(0,0,0,0.35)';
+      g.strokeRect(x + 0.5, y + 0.5, s - 1, s - 1);
+    }
+});
+/** Graphics cards, boards, coolers in their boxes. */
+defineTex('aqParts', 512, 512, shelf([34, 36, 42], [74, 78, 86], 5, (g, r, x, b, room) => {
+  const w = room * (0.6 + r() * 0.8), h = room * (0.55 + r() * 0.35), dark = r() < 0.65, c = pick(r, INK);
+  g.fillStyle = dark ? '#1b1d22' : '#d9d9d6';
+  g.fillRect(x, b - h, w, h);
+  g.fillStyle = rgb(...c);
+  g.fillRect(x, b - h, w, h * 0.12);
+  // a fan or a chip on the front
+  g.strokeStyle = rgb(...c);
+  g.lineWidth = 2;
+  for (let k = 0; k < (w > room ? 2 : 1); k++) {
+    g.beginPath();
+    g.arc(x + w * (w > room ? 0.3 + k * 0.4 : 0.5), b - h * 0.45, h * 0.22, 0, 7);
+    g.stroke();
+    g.beginPath();
+    g.arc(x + w * (w > room ? 0.3 + k * 0.4 : 0.5), b - h * 0.45, h * 0.08, 0, 7);
+    g.stroke();
+  }
+  g.fillStyle = dark ? '#e6e6e2' : '#2a2c30';
+  g.fillRect(x + w * 0.1, b - h * 0.16, w * 0.5, h * 0.07);
+  return w;
+}), false, { glow: 0.25 });
+defineTex('aqFan', 64, 64, (g, _r, w, h) => {
+  g.fillStyle = '#0c0e12';
+  g.fillRect(0, 0, w, h);
+  const c = g.createLinearGradient(0, 0, w, h);
+  c.addColorStop(0, '#6fd6d8');
+  c.addColorStop(0.5, '#7d8ee0');
+  c.addColorStop(1, '#d98ac0');
+  g.strokeStyle = c;
+  g.lineWidth = 6;
+  g.beginPath();
+  g.arc(w / 2, h / 2, w * 0.38, 0, 7);
+  g.stroke();
+  g.lineWidth = 4;
+  for (let k = 0; k < 7; k++) {
+    const a = (k / 7) * Math.PI * 2;
+    g.beginPath();
+    g.moveTo(w / 2 + Math.cos(a) * 7, h / 2 + Math.sin(a) * 7);
+    g.lineTo(w / 2 + Math.cos(a + 0.5) * 19, h / 2 + Math.sin(a + 0.5) * 19);
+    g.stroke();
+  }
+}, false, { glow: 1 });
+defineTex('aqKeys', 256, 88, (g, r, w, h) => {
+  g.fillStyle = '#16181c';
+  g.fillRect(0, 0, w, h);
+  for (let j = 0; j < 5; j++)
+    for (let i = 0; i < 16; i++) {
+      g.fillStyle = `hsl(${180 + i * 9 + j * 6},42%,${54 + r() * 8}%)`;
+      g.fillRect(4 + i * 15.6, 5 + j * 16, 13.6, 13.6);
+      g.fillStyle = '#2a2d33';
+      g.fillRect(5.5 + i * 15.6, 6 + j * 16, 10.6, 10.6);
+    }
+}, false, { glow: 0.8 });
+/** A phone's or a game's picture, lit. */
+defineTex('aqScreen', 128, 128, (g, r, w, h) => {
+  const c = g.createLinearGradient(0, 0, w, h);
+  c.addColorStop(0, '#3a4f7e');
+  c.addColorStop(0.55, '#a87a94');
+  c.addColorStop(1, '#e8c596');
+  g.fillStyle = c;
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = 'rgba(24,26,44,0.75)';
+  g.beginPath();
+  g.moveTo(0, h);
+  for (let x = 0; x <= w; x += 12) g.lineTo(x, h * (0.62 + r() * 0.16));
+  g.lineTo(w, h);
+  g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.85)';
+  g.fillRect(w * 0.1, h * 0.1, w * 0.3, 7);
+  g.fillRect(w * 0.1, h * 0.2, w * 0.18, 4);
+}, false, { glow: 0.9 });
+for (const [key, a, b] of [['aqClothA', [70, 88, 84], '40,52,50'], ['aqClothB', [214, 202, 178], '176,160,130'], ['aqClothC', [120, 126, 92], '84,90,62'], ['aqClothD', [156, 92, 78], '112,58,48']] as [string, C3, string][])
+  defineTex(key, 128, 128, (g, r, w, h) => {
+    g.fillStyle = rgb(...a);
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 1500; i++) {
+      g.fillStyle = `rgba(${r() < 0.6 ? b : '255,250,240'},0.14)`;
+      r() < 0.5 ? g.fillRect(r() * w, r() * h, 3, 1) : g.fillRect(r() * w, r() * h, 1, 3);
+    }
+    // folds
+    for (let i = 0; i < 7; i++) {
+      g.fillStyle = `rgba(${b},0.2)`;
+      g.fillRect(r() * w, 0, 3 + r() * 6, h);
+    }
+  }, true, { rough: 0.95 });
+for (const [key, a, b] of [['aqFurB', '#8f9aa0', '92,102,110'], ['aqFurC', '#e8dfd6', '196,178,164']])
+  defineTex(key, 128, 128, (g, r, w, h) => {
+    g.fillStyle = a;
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 1600; i++) {
+      g.fillStyle = `rgba(${r() < 0.5 ? b : '255,252,246'},0.25)`;
+      g.fillRect(r() * w, r() * h, 1, 3 + r() * 3);
+    }
+  }, true, { rough: 0.98 });
+/** Four cut-out characters of our own, 1 : 2 each. */
+defineTex('aqStandee', 512, 256, (g, r, w, h) => {
+  g.clearRect(0, 0, w, h);
+  const s = w / 4;
+  for (let i = 0; i < 4; i++) {
+    const x = i * s + s / 2, hair = rgb(...INK[(i * 5 + 3) % INK.length]), coat = rgb(...INK[(i * 7 + 5) % INK.length]);
+    const part = (c: string, o: number, f: () => void) => {
+      g.lineJoin = 'round';
+      g.fillStyle = g.strokeStyle = '#fbf7ee';
+      g.lineWidth = o;
+      g.beginPath();
+      f();
+      if (o) g.stroke();
+      g.fillStyle = c;
+      g.fill();
+    };
+    for (const o of [9, 0]) {
+      part('#3a3438', o, () => (g.rect(x - 15, h * 0.68, 12, h * 0.29), g.rect(x + 3, h * 0.68, 12, h * 0.29)));
+      part(coat, o, () => (g.moveTo(x - 17, h * 0.4), g.lineTo(x + 17, h * 0.4), g.lineTo(x + 27, h * 0.74), g.lineTo(x - 27, h * 0.74), g.closePath()));
+      part('#f0cfb0', o, () => (g.rect(x - 32, h * 0.42, 15, 7), g.rect(x + 17, h * (0.42 - i * 0.03), 15, 7)));
+      part(hair, o, () => g.ellipse(x, h * 0.24, 30, 35, 0, 0, 7));
+      if (i % 2) part(hair, o, () => (g.ellipse(x - 31, h * 0.34, 9, 26, 0.2, 0, 7), g.ellipse(x + 31, h * 0.34, 9, 26, -0.2, 0, 7)));
+    }
+    part('#f3d6b9', 0, () => g.ellipse(x, h * 0.27, 21, 23, 0, 0, 7));
+    g.fillStyle = hair;
+    for (let k = -2; k <= 2; k++) (g.beginPath(), g.moveTo(x + k * 10 - 7, h * 0.16), g.lineTo(x + k * 10 + 7, h * 0.16), g.lineTo(x + k * 9, h * 0.25), g.fill());
+    g.fillStyle = '#2d2a34';
+    for (const q of [-1, 1]) (g.beginPath(), g.ellipse(x + q * 9, h * 0.285, 3.4, 5.4, 0, 0, 7), g.fill());
+    g.fillStyle = '#c46a62';
+    g.fillRect(x - 3, h * 0.33, 6, 2);
+    g.fillStyle = 'rgba(255,250,236,0.85)';
+    g.fillRect(x - 5, h * 0.4, 10, h * 0.32);
+    void r;
+  }
+}, false, { alpha: true, side: THREE.DoubleSide, glow: 0.3 });
+/** Stickers on the floor before a door, 2 x 2. */
+defineTex('aqSticker', 256, 256, (g, r, w) => {
+  g.clearRect(0, 0, w, w);
+  const s = w / 2, words = [['신상품', '입고'], ['1+1', '행사'], ['포토존', '찍어요'], ['한정', '수량']], bg = ['#8c4a3c', '#355a58', '#4a4668', '#a07a36'];
+  for (let i = 0; i < 4; i++) {
+    const x = (i % 2) * s + s / 2, y = Math.floor(i / 2) * s + s / 2;
+    g.fillStyle = bg[i];
+    g.beginPath();
+    g.arc(x, y, s * 0.46, 0, 7);
+    g.fill();
+    g.strokeStyle = '#f4ecd8';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.arc(x, y, s * 0.4, 0, 7);
+    g.stroke();
+    text(g, words[i][0], x, y - 14, 28, '#f8f0dc', 900, 'center', s * 0.7);
+    text(g, words[i][1], x, y + 18, 22, '#f8f0dc', 700, 'center', s * 0.7);
+  }
+  // scuffed by feet
+  for (let i = 0; i < 90; i++) {
+    g.strokeStyle = 'rgba(226,220,206,0.16)';
+    g.lineWidth = 1;
+    const x = r() * w, y = r() * w;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + r() * 16 - 8, y + r() * 16 - 8);
+    g.stroke();
+  }
+}, false, { alpha: true, rough: 0.5 });
+defineTex('aqPrice', 64, 45, (g, r, w, h) => {
+  g.fillStyle = '#f7f2e4';
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = '#6a5a4a';
+  g.fillRect(6, 7, 30 + r() * 14, 5);
+  text(g, '3,900', w / 2, h * 0.64, 21, '#a03c30', 900, 'center', w - 8);
+}, false, { glow: 0.25 });
+defineTex('aqPriceRail', 512, 16, (g, r, w, h) => {
+  g.fillStyle = '#e8e4da';
+  g.fillRect(0, 0, w, h);
+  for (let x = 6; x < w - 26; x += 30 + r() * 14) {
+    g.fillStyle = r() < 0.25 ? '#e6c25a' : '#fffdf6';
+    g.fillRect(x, 1, 24, h - 2);
+    g.fillStyle = '#7a2f28';
+    g.fillRect(x + 4, 6, 14, 4);
+  }
+});
+defineTex('aqSale', 128, 80, (g, _r, w, h) => {
+  g.fillStyle = '#a8402f';
+  g.fillRect(0, 0, w, h);
+  text(g, '균일가', w / 2, h * 0.28, 24, '#fbeed2', 700, 'center', w - 10);
+  text(g, '5,000원', w / 2, h * 0.68, 32, '#fffaf0', 900, 'center', w - 10);
+}, false, { glow: 0.3 });
+defineTex('aqShutter', 64, 128, (g, r, w, h) => {
+  for (let y = 0; y < h; y += 16) {
+    const c = g.createLinearGradient(0, y, 0, y + 16);
+    c.addColorStop(0, '#c4c6c4');
+    c.addColorStop(0.7, '#8f9290');
+    c.addColorStop(1, '#55585a');
+    g.fillStyle = c;
+    g.fillRect(0, y, w, 16);
+  }
+  speckle(g, r, w, h, 200, '#4a4a48', 0.12);
+}, true, { rough: 0.5, metal: 0.35 });
+/** A ceiling of timber slats, dark between. */
+defineTex('aqSlat', 256, 256, (g, r, w, h) => {
+  g.fillStyle = '#1d1712';
+  g.fillRect(0, 0, w, h);
+  for (let x = 0; x < w; x += 32) {
+    const k = 146 + r() * 26;
+    g.fillStyle = rgb(k, k * 0.75, k * 0.53);
+    g.fillRect(x + 4, 0, 22, h);
+    for (let i = 0; i < 9; i++) {
+      g.fillStyle = 'rgba(80,50,26,0.2)';
+      g.fillRect(x + 4 + r() * 21, 0, 1, h);
+    }
+  }
+}, true, { rough: 0.8 });
+/** Lamps: warm, rosy, cool. */
+for (const [key, c] of [['aqWarm', '#ffd9a0'], ['aqRose', '#ffd6cc'], ['aqCool', '#cfe4f2']])
+  defineTex(key, 32, 32, (g, _r, w, h) => {
+    g.fillStyle = c;
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(255,255,255,0.5)';
+    g.fillRect(0, h * 0.4, w, h * 0.2);
+  }, true, { glow: 1 });

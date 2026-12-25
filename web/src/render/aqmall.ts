@@ -23,44 +23,14 @@ import { AQ, FLOORS, HOTEL_Y, STREET_ESC, WELLS, aqPad, aqWorld, fitY } from './
 import { Builder, furnish, type Kind, type Room, type Seat, type Spot } from './interiors';
 import { glassMat, mat, nameTex } from './intex';
 import { padGeometry, terrainT } from './terrain';
-import { PACK_N } from './malltex';
+import './malltex';
+import { GOODS, food, front, goods, lamps, leaves, pack, plush, shadeMat, shelves, underLamps, type Trade } from './aqgoods';
 
 export type Rect = [u0: number, u1: number, v0: number, v1: number];
 const PI = Math.PI;
+type Uv = THREE.BufferAttribute;
 
 // ------------------------------------------------------------------ the plan
-/** What a shop sells: its shelves' texture, floor, walls and what stands in the middle. */
-interface Goods {
-  wall: string;
-  floor: string;
-  paint: string;
-  mid: 'pack' | 'plush' | 'rack' | 'capsule' | 'art' | 'booth' | 'figure' | 'plant' | 'phone' | 'shoe';
-}
-const GOODS = {
-  cosme: { wall: 'aqCosme', floor: 'floorWhite', paint: 'wallWhite', mid: 'pack' },
-  fan: { wall: 'aqAlbums', floor: 'floorDark', paint: 'wallDark', mid: 'pack' },
-  plush: { wall: 'aqPlushWall', floor: 'aqOak', paint: 'wallWhite', mid: 'plush' },
-  stationery: { wall: 'aqStationery', floor: 'aqOak', paint: 'wallWhite', mid: 'pack' },
-  living: { wall: 'aqKitchen', floor: 'aqOak', paint: 'aqWood', mid: 'pack' },
-  scent: { wall: 'aqScent', floor: 'floorWood', paint: 'wallConcrete', mid: 'pack' },
-  green: { wall: 'aqGreens', floor: 'floorEpoxy', paint: 'wallConcrete', mid: 'plant' },
-  glasses: { wall: 'aqGlasses', floor: 'floorWhite', paint: 'wallWhite', mid: 'pack' },
-  shoes: { wall: 'aqShoes', floor: 'floorEpoxy', paint: 'wallConcrete', mid: 'shoe' },
-  fashion: { wall: 'clothesRack', floor: 'aqOak', paint: 'wallWhite', mid: 'rack' },
-  street: { wall: 'clothesRack', floor: 'floorEpoxy', paint: 'wallConcrete', mid: 'rack' },
-  books: { wall: 'aqBooks', floor: 'floorWood', paint: 'aqWood', mid: 'pack' },
-  figures: { wall: 'aqFigures', floor: 'floorDark', paint: 'wallDark', mid: 'figure' },
-  models: { wall: 'aqModels', floor: 'floorTile', paint: 'wallWhite', mid: 'pack' },
-  capsule: { wall: 'aqCapsule', floor: 'floorWhite', paint: 'wallWhite', mid: 'capsule' },
-  gallery: { wall: 'aqArt', floor: 'floorEpoxy', paint: 'wallWhite', mid: 'art' },
-  photo: { wall: 'aqBooth', floor: 'floorWhite', paint: 'wallWhite', mid: 'booth' },
-  phone: { wall: 'aqPhones', floor: 'floorWhite', paint: 'wallWhite', mid: 'phone' },
-  wine: { wall: 'aqWine', floor: 'floorDark', paint: 'aqWood', mid: 'pack' },
-  bread: { wall: 'aqBread', floor: 'aqOak', paint: 'wallTile', mid: 'pack' },
-  mart: { wall: 'shelfGoods', floor: 'floorWhite', paint: 'wallWhite', mid: 'pack' },
-} satisfies Record<string, Goods>;
-type Trade = keyof typeof GOODS;
-
 export interface Unit {
   name: string;
   /** A trade of the mall's own, or one laid out like the street's shops (render/interiors.ts). */
@@ -147,7 +117,7 @@ export const UNITS: Unit[][] = [
     S('카레번지', 'food', 27, 38, '#b4742c', '#fff6e2'),
     S('라멘등대', 'food', 38, 49, '#7c2f28', '#f8ead0'),
     N('카드마스터즈', 'figures', -36, -24, '#26343c', '#e6d8b0'),
-    N('모니터속상점', 'fan', -24, -12, '#3c3050', '#e8def0'),
+    N('모니터속상점', 'pc', -24, -12, '#3c3050', '#e8def0'),
     N('돈까스연구회', 'food', -12, -1, '#5c3a22', '#fbe9c6'),
     N('솥밥상회', 'food', -1, 9, '#3a3a34', '#efe0b6'),
     N('철판열차', 'food', 25, 36, '#33363a', '#f0b25a'),
@@ -290,219 +260,6 @@ function unitRoom(q: Unit, y: number, H: number, seed: number): Room {
   return { kind, name: q.name, hw: (q.u1 - q.u0) / 2 - 0.08, d: Math.abs(q.back - q.front), H, du: 0, door: 2.6, seed, x, y, z, nx: (vx - AQ.x) * s, nz: (vz - AQ.z) * s, tx: (ux - AQ.x) * s, tz: (uz - AQ.z) * s };
 }
 
-type Uv = THREE.BufferAttribute;
-/** A pack: a box whose faces all show one design of the atlas. */
-function pack(B: Builder, u: number, y: number, v: number, w: number, h: number, d: number, a = 0) {
-  const g = new THREE.BoxGeometry(w, h, d), uv = g.getAttribute('uv') as Uv, i = Math.floor(B.r() * PACK_N), j = Math.floor(B.r() * PACK_N);
-  for (let k = 0; k < uv.count; k++) uv.setXY(k, (i + 0.03 + uv.getX(k) * 0.94) / PACK_N, (j + 0.03 + uv.getY(k) * 0.94) / PACK_N);
-  g.applyMatrix4(new THREE.Matrix4().makeRotationY(a).setPosition(u, y + h / 2, v));
-  B.add('aqPack', g);
-}
-function ball(B: Builder, key: string, u: number, y: number, v: number, r: number, sy = 1, seg = 8) {
-  const g = new THREE.SphereGeometry(r, seg, Math.max(5, seg - 2));
-  g.scale(1, sy, 1).translate(u, y, v);
-  B.add(key, g);
-}
-/** A pot plant's crown: pointed leaves springing from a stem, about r across at height y. */
-function leaves(B: Builder, u: number, y: number, v: number, r: number, h: number) {
-  const pos: number[] = [], nor: number[] = [], uv: number[] = [], n = 46;
-  B.cyl('aqWood', u, y - h * 0.62, v, 0.025, 0.04, h * 0.8, 6);
-  for (let i = 0; i < n; i++) {
-    const a = i * 2.4 + B.r() * 0.7, t = i / n, l = r * (0.75 + B.r() * 0.5) * (1.05 - t * 0.45), w = l * 0.17, up = 0.25 + t * 0.95 + B.r() * 0.25;
-    const y0 = y - h * 0.45 + t * h * 0.62, c = Math.cos(a), q = Math.sin(a), bx = -q * w, bz = c * w;
-    // stem, the two sides at half its length, the drooping tip
-    const m: V3 = [u + c * l * 0.5, y0 + l * up * 0.55, v + q * l * 0.5], tip: V3 = [u + c * l, y0 + l * up * 0.62, v + q * l], root: V3 = [u, y0, v];
-    const L: V3 = [m[0] - bx, m[1], m[2] - bz], Q: V3 = [m[0] + bx, m[1], m[2] + bz], s0 = B.r(), s1 = B.r();
-    for (const [A, C, D] of [[root, Q, L], [L, Q, tip], [root, L, Q], [L, tip, Q]]) {
-      for (const k of [A, C, D]) (pos.push(...k), nor.push(c * 0.35, 0.93, q * 0.35), uv.push(s0 + (k === root ? 0 : k === tip ? 0.3 : 0.15), s1 + (k === L ? 0.1 : 0)));
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  B.add('aqLeaf', g);
-}
-type V3 = [number, number, number];
-/** A soft toy sitting on something. */
-function plush(B: Builder, u: number, y: number, v: number, s: number) {
-  ball(B, 'aqFur', u, y + s * 0.34, v, s * 0.36);
-  ball(B, 'aqFur', u, y + s * 0.82, v, s * 0.3);
-  for (const q of [-1, 1]) ball(B, 'aqFur', u + q * s * 0.2, y + s * 1.08, v, s * 0.11, 1, 6);
-}
-const CLOTH = ['aqKnit', 'aqDenim', 'aqCheck', 'fabric'];
-/** A dressed mannequin on its plate. */
-function mannequin(B: Builder, u: number, v: number, y = 0) {
-  const top = CLOTH[Math.floor(B.r() * 4)], low = B.r() < 0.6 ? 'aqDenim' : 'vinylBlack';
-  B.cyl('steel', u, y, v, 0.2, 0.2, 0.02, 14);
-  for (const q of [-0.09, 0.09]) B.cyl(low, u + q, y + 0.06, v, 0.085, 0.06, 0.82, 8);
-  B.cyl(top, u, y + 0.84, v, 0.19, 0.16, 0.56, 10);
-  for (const q of [-1, 1]) B.cyl(top, u + q * 0.235, y + 0.78, v, 0.055, 0.045, 0.6, 7);
-  B.cyl('aqDoll', u, y + 1.4, v, 0.05, 0.055, 0.1, 8);
-  ball(B, 'aqDoll', u, y + 1.6, v, 0.1, 1.25);
-}
-/** A wall of shelves along the wall line at (u, v), w long, facing a: the goods' picture, real boards out of it. */
-function shelves(B: Builder, u: number, v: number, w: number, a: number, key: string, dep = 0.38, h = 2.35) {
-  const side = Math.abs(Math.sin(a)) > 0.5, fu = Math.sin(a), fv = Math.cos(a);
-  const n = Math.max(1, Math.round(w / 2)), step = w / n;
-  B.box('laminate', u + fu * dep * 0.25, 0, v + fv * dep * 0.25, side ? dep * 0.5 : w, h + 0.05, side ? w : dep * 0.5, 0, 1.2);
-  for (let k = 0; k < n; k++) {
-    const t = -w / 2 + step * (k + 0.5);
-    B.quad(key, u + fu * (dep * 0.5 + 0.004) + (side ? 0 : t), h / 2 + 0.03, v + fv * (dep * 0.5 + 0.004) + (side ? t : 0), step - 0.04, h - 0.06, a);
-  }
-  const boards = key === 'aqCapsule' || key === 'aqBooth' ? 0 : 5;
-  for (let j = 0; j <= boards; j++) {
-    const y = (h * j) / 5;
-    if (boards) B.box('laminate', u + fu * dep * 0.72, y, v + fv * dep * 0.72, side ? dep * 0.46 : w, 0.03, side ? w : dep * 0.46);
-  }
-  B.solid(u + fu * dep * 0.5, v + fv * dep * 0.5, side ? dep * 0.5 : w / 2, side ? w / 2 : dep * 0.5, h);
-}
-
-/** A shop of the mall's own trades: shelves round it, tables in the middle, the till at the back. */
-function* goods(B: Builder, R: Room, g: Goods, open: boolean): Generator<void> {
-  const { hw, d } = R, r = B.r;
-  const rack = g.wall === 'clothesRack', side0 = 1.5, len = d - (open ? 0.9 : 0.5) - side0;
-  for (const q of [-1, 1]) {
-    const a = q < 0 ? PI / 2 : -PI / 2;
-    if (rack) {
-      B.box('steel', q * (hw - 0.4), 1.62, side0 + len / 2, 0.03, 0.03, len);
-      B.quad('clothesRack', q * (hw - 0.38), 1.05, side0 + len / 2, len, 1.2, a);
-      B.quad('clothesRack', q * (hw - 0.44), 1.05, side0 + len / 2, len, 1.2, a);
-      B.box('laminate', q * (hw - 0.2), 1.9, side0 + len / 2, 0.36, 0.04, len);
-      for (let v = side0 + 0.3; v < side0 + len - 0.2; v += 0.55) pack(B, q * (hw - 0.2), 1.94, v, 0.26, 0.16 + r() * 0.16, 0.36);
-      B.solid(q * (hw - 0.35), side0 + len / 2, 0.3, len / 2, 2.1);
-    } else if (g.wall === 'aqArt') {
-      const n = Math.max(1, Math.round(len / 5));
-      for (let k = 0; k < n; k++) B.quad('aqArt', q * (hw - 0.02), 1.65, side0 + (len * (k + 0.5)) / n, len / n - 0.3, 1.25, a);
-    } else shelves(B, q * hw, side0 + len / 2, len, a, g.wall);
-    B.spot(B.browse, q * (hw - 1.15), side0 + len * (0.25 + r() * 0.5), -a);
-  }
-  yield;
-  const bv = d - 0.04;
-  if (!open) {
-    if (rack) {
-      B.quad('mirror', -hw + 1.2, 1.25, d - 0.03, 0.9, 2.0, PI);
-      B.box('fabric', hw - 1.0, 0, d - 0.55, 1.4, 2.15, 0.05);
-      B.box('laminate', hw - 1.0, 2.15, d - 0.5, 1.6, 0.06, 1.0);
-      B.solid(hw - 1.0, d - 0.3, 0.7, 0.3, 2.1);
-    } else if (g.wall === 'aqArt') B.quad('aqArt', 0, 1.65, d - 0.03, 2 * hw - 1.6, 1.4, PI);
-    else shelves(B, 0, bv, 2 * hw - 0.9, PI, g.wall);
-  } else {
-    // against the street's glass: low cases, their backs to it
-    for (const q of [-1, 1]) B.box('laminate', q * hw * 0.55, 0, d - 0.45, hw * 0.75, 0.8, 0.5, 0, 1), B.solid(q * hw * 0.55, d - 0.45, hw * 0.375, 0.25, 0.8, true);
-    for (let u = -hw + 0.7, i = 0; u < hw - 0.5; u += 0.62) {
-      if (Math.abs(u) < hw * 0.2) continue;
-      if (g.mid === 'plush') plush(B, u, 0.8, d - 0.45, 0.42);
-      else pack(B, u, 0.8, d - 0.45, 0.3, 0.22 + r() * 0.24, 0.26);
-      if (++i % 5 === 0) yield;
-    }
-  }
-  yield;
-  // the till
-  const tu = hw - 2.2, tv = d - (open ? 2.3 : 2.2);
-  B.counterBlock(tu - 0.95, tu + 0.95, tv, tv + 0.55, 1.0, 'aqWood', 'laminate');
-  B.box('blackMetal', tu + 0.4, 1.0, tv + 0.3, 0.32, 0.26, 0.05);
-  B.quad('monitor', tu + 0.4, 1.14, tv + 0.327, 0.29, 0.2, 0);
-  pack(B, tu - 0.45, 1.0, tv + 0.25, 0.3, 0.12, 0.22);
-  B.spot(B.staff, tu, tv + 0.95, PI);
-  // the middle of the floor: rows of tables, or the trade's own pieces
-  const vs: number[] = [];
-  for (let v = 2.5; v < tv - 1.0; v += 2.4) vs.push(v);
-  const cols = hw > 5.6 ? [-hw * 0.42, 0, hw * 0.42] : hw > 3.6 ? [-hw * 0.3, hw * 0.3] : [0];
-  for (const v of vs) {
-    for (const u of cols) {
-      if (g.mid === 'capsule') {
-        for (const q of [-1, 1]) for (let k = -1; k <= 1; k++) B.quad('aqCapsule', u + k * 0.62, 0.82, v + q * 0.28, 0.6, 1.5, q > 0 ? 0 : PI);
-        B.box('laminate', u, 0, v, 1.9, 1.58, 0.54);
-        B.solid(u, v, 0.95, 0.28, 1.6);
-        B.spot(B.browse, u, v + 0.95, PI);
-        continue;
-      }
-      if (g.mid === 'booth') {
-        B.box('laminate', u, 0, v + 0.5, 1.7, 2.2, 1.5, 0, 1);
-        B.quad('aqBooth', u, 1.12, v - 0.255, 1.5, 2.1, PI);
-        for (const q of [-1, 1]) B.quad('aqBooth', u + q * 0.855, 1.12, v + 0.5, 1.3, 2.1, (q * PI) / 2);
-        B.solid(u, v + 0.5, 0.85, 0.75, 2.2);
-        B.spot(B.browse, u + 0.3, v - 0.9, 0);
-        continue;
-      }
-      if (g.mid === 'art') {
-        B.box('wallWhite', u, 0, v, 0.6, 1.0, 0.6, 0, 1.2);
-        B.solid(u, v, 0.3, 0.3, 1.0, true);
-        if (r() < 0.5) mannequin(B, u, v, 1.0);
-        else for (let k = 0; k < 3; k++) pack(B, u, 1.0 + k * 0.26, v, 0.34 - k * 0.06, 0.26, 0.34 - k * 0.06, k * 0.5);
-        B.box('glass', u, 1.0, v, 0.66, 1.1, 0.66);
-        B.spot(B.browse, u + 1.0, v, -PI / 2);
-        continue;
-      }
-      if (g.mid === 'rack' && (cols.indexOf(u) + vs.indexOf(v)) % 2 === 0) {
-        B.box('steel', u, 1.45, v, 1.5, 0.03, 0.03);
-        for (const q of [-0.72, 0.72]) B.box('steel', u + q, 0, v, 0.03, 1.45, 0.4);
-        for (const a of [0, PI]) B.quad('clothesRack', u, 0.9, v + (a ? -0.03 : 0.03), 1.4, 1.1, a);
-        B.solid(u, v, 0.75, 0.2, 1.45);
-        continue;
-      }
-      if (g.mid === 'plant') {
-        B.cyl('aqCream', u, 0, v, 0.34, 0.26, 0.5, 12);
-        leaves(B, u, 1.05, v, 0.62, 1.1);
-        B.solid(u, v, 0.4, 0.4, 1.7);
-        continue;
-      }
-      // a table (glass case for figures and phones), its packs
-      const tw = 1.7, td = 0.95, th = g.mid === 'figure' ? 0.95 : 0.78;
-      B.box(g.wall === 'aqAlbums' || g.mid === 'figure' ? 'blackMetal' : 'woodTop', u, 0, v, tw, th, td, 0, 0.8);
-      B.solid(u, v, tw / 2, td / 2, th, true);
-      if (g.mid === 'figure') B.box('glass', u, th, v, tw - 0.04, 0.55, td - 0.04);
-      for (let i = 0; i < 6; i++)
-        for (let j = 0; j < 3; j++) {
-          const pu = u - tw / 2 + (tw * (i + 0.5)) / 6, pv = v - td / 2 + (td * (j + 0.5)) / 3;
-          if (r() < 0.16) continue;
-          if (g.mid === 'plush' && r() < 0.6) plush(B, pu, th, pv, 0.2 + r() * 0.12);
-          else if (g.mid === 'figure') (B.cyl('blackMetal', pu, th, pv, 0.05, 0.05, 0.015, 8), pack(B, pu, th + 0.015, pv, 0.05, 0.14 + r() * 0.12, 0.04, r()), ball(B, 'aqDoll', pu, th + 0.24 + r() * 0.06, pv, 0.035, 1, 6));
-          else if (g.mid === 'phone') pack(B, pu, th, pv, 0.09, 0.02, 0.17);
-          else if (g.mid === 'shoe') (pack(B, pu - 0.05, th, pv, 0.09, 0.1, 0.24), pack(B, pu + 0.06, th, pv, 0.09, 0.1, 0.24));
-          else pack(B, pu, th, pv, 0.14 + r() * 0.08, 0.06 + r() * 0.2, 0.14 + r() * 0.08, r() * 0.3);
-        }
-      if (r() < 0.4) B.spot(B.browse, u, v + 1.0, PI);
-      yield;
-    }
-  }
-  // the window: mannequins or a stack of the trade's packs either side of the way in
-  for (const q of [-1, 1]) {
-    const u = q * (hw - 0.8);
-    B.box('laminate', u, 0, 0.75, 1.2, 0.14, 0.8);
-    B.solid(u, 0.75, 0.6, 0.4, 1.7);
-    if (rack || g.mid === 'shoe') (mannequin(B, u - 0.28, 0.8, 0.14), mannequin(B, u + 0.3, 0.7, 0.14));
-    else if (g.mid === 'plush') (plush(B, u, 0.14, 0.75, 0.85), plush(B, u + 0.42, 0.14, 0.55, 0.4));
-    else for (let k = 0; k < 7; k++) pack(B, u + (r() - 0.5) * 0.7, 0.14 + (k % 3) * 0.24, 0.75 + (r() - 0.5) * 0.3, 0.26, 0.24, 0.24, r() * 0.6);
-  }
-}
-
-/** A food place: the open kitchen across the back, tables before it. */
-function food(B: Builder, R: Room) {
-  const { hw, d } = R, kv = d - 3.0;
-  B.counterBlock(-hw + 0.15, hw - 1.3, kv, kv + 0.6, 1.05, 'aqWood', 'steel');
-  B.quad('aqKitchenPass', 0, 1.75, d - 0.03, 2 * hw - 0.2, 2.4, PI);
-  B.box('steel', -0.5, 0, d - 0.55, 2 * hw - 2, 0.9, 0.7, 0, 1);
-  B.solid(-0.5, d - 0.55, hw - 1, 0.35, 0.9);
-  for (let u = -hw + 0.8; u < hw - 1.6; u += 1.5) {
-    B.cyl('blackMetal', u, 2.2, kv + 0.1, 0.05, 0.17, 0.2, 12);
-    B.cyl('light', u, 2.19, kv + 0.1, 0.13, 0.13, 0.012, 12);
-    B.box('blackMetal', u, 2.4, kv + 0.1, 0.012, 1.1, 0.012);
-    B.cyl('aqDoll', u + 0.4, 1.05, kv + 0.3, 0.13, 0.07, 0.07, 12);
-  }
-  B.spot(B.staff, -hw * 0.3, kv + 1.1, PI);
-  B.spot(B.staff, hw * 0.35, kv + 1.4, PI * 0.8);
-  for (let u = -hw + 1.3; u < hw - 0.9; u += 2.3)
-    for (let v = 1.7; v < kv - 1.4; v += 2.1) {
-      if (Math.abs(u) < 0.8) continue;
-      B.table(u, v, 1.1, 0.7, 'woodTop');
-      for (const q of [-0.28, 0.28]) (B.chair(u + q, v - 0.6, 0, 'woodTop'), B.chair(u + q, v + 0.6, PI, 'woodTop'));
-      B.cyl('aqDoll', u - 0.25, 0.72, v - 0.12, 0.1, 0.06, 0.06, 12);
-      B.cyl('steel', u + 0.1, 0.72, v, 0.035, 0.035, 0.12, 8);
-    }
-}
-
 /** The parts of each material in lots of at most `max` vertices. */
 function lots(parts: Map<string, THREE.BufferGeometry[]>, max: number) {
   const out: [string, THREE.BufferGeometry[]][] = [];
@@ -524,6 +281,7 @@ export function* buildFloor(k: number): Generator<void, Built> {
   const y = hotel ? HOTEL_Y : FLOORS[k], pad = aqPad();
   const parts = new Map<string, THREE.BufferGeometry[]>();
   const solids: Surface[] = [], seats: Seat[] = [], staff: Built['staff'] = [], browse: Spot[] = [];
+  const shades: THREE.BufferGeometry[] = [];
   /** A room's parts into the floor's lists, its solids up to the floor's height. */
   const take = function* (B: Slow, unit: string): Generator<void> {
     yield* B.flush();
@@ -538,9 +296,12 @@ export function* buildFloor(k: number): Generator<void, Built> {
       if ((made += g.getAttribute('position').count) > 2500) (made = 0), yield;
     }
     for (const s of B.solids) {
+      // (the soft dark round the foot of what stands on the floor)
+      if (s.x1 - s.x0 < 5 && s.z1 - s.z0 < 5 && s.top < 2.4) shades.push(under(s.pts, ground ? 0.09 : y + 0.032));
       if (!ground) (s.top += y), (s.pad = pad);
       solids.push(s);
     }
+    if (shades.length) parts.set('aqShade', [...(parts.get('aqShade') ?? []), ...shades.splice(0)]);
     seats.push(...B.seats);
     for (const s of B.staff) staff.push({ ...s, unit });
     browse.push(...B.browse);
@@ -614,35 +375,23 @@ export function* buildFloor(k: number): Generator<void, Built> {
     yield;
     // ---- the shops
     for (const [i, q] of UNITS[k].entries()) {
-      const R = unitRoom(q, y, HS, 9100 + k * 131 + i * 17), U = new Slow(R), { hw, d } = R;
-      const own = q.kind.startsWith('shop:') || q.kind === 'food' ? null : (GOODS[q.kind as Trade] as Goods);
+      const own = q.kind.startsWith('shop:') || q.kind === 'food' ? null : GOODS[q.kind as Trade];
+      const R = unitRoom(q, y, HS, 9100 + k * 131 + i * 17), U = new Slow(R);
+      if (!q.open && own) R.d *= own.deep;
+      const { hw, d } = R;
       const fl = own?.floor ?? (q.kind === 'food' ? 'aqOak' : 'floorWood'), paint = own?.paint ?? (q.kind === 'food' ? 'aqWood' : 'wallConcrete');
       if (ground) U.flat(fl, -hw, hw, 0.05, d - 0.05, 0.075, true, 1);
       else U.add(fl, scaled(new THREE.PlaneGeometry(2 * hw, d - 0.1), 2 * hw, d - 0.1, 0.02, d / 2, true));
-      U.add(k === 4 ? 'ceilingDark' : 'ceiling', scaled(new THREE.PlaneGeometry(2 * hw, d), 2 * hw, d, HS, d / 2, false));
-      U.lights(-hw + 0.6, hw - 0.6, 0.6, d - 0.6, HS, 0.5);
+      const over = HS - (own?.drop ?? 0);
+      U.add(own?.ceil ?? (k === 4 ? 'ceilingDark' : 'aqSlat'), scaled(new THREE.PlaneGeometry(2 * hw, d), 2 * hw, d, over, d / 2, false));
+      lamps(U, own ?? { lamp: 'aqWarm', lamps: q.kind === 'food' ? 'spots' : 'pendants' }, d, over);
       // walls: the party walls, the back (none at the street's glass)
       for (const s of [-1, 1]) {
         U.sheet(paint, s * (hw + 0.005), HS / 2, d / 2, d, HS, s < 0 ? PI / 2 : -PI / 2, 1.2);
         U.solid(s * (hw + 0.08), d / 2, 0.08, d / 2, HS);
       }
       if (!q.open) (U.sheet(paint, 0, HS / 2, d, 2 * hw, HS, PI, 1.2), U.solid(0, d + 0.08, hw, 0.1, HS));
-      // the front: piers, the name's board, glass either side of the way in
-      const top = HC, way = q.kind === 'food' ? hw - 0.3 : Math.min(2.2, hw * 0.45);
-      U.box('aqPortal', 0, 2.75, 0.02, 2 * hw + 0.16, top - 2.75, 0.22);
-      for (const s of [-1, 1]) {
-        U.box('aqPortal', s * hw, 0, 0.02, 0.18, 2.75, 0.24);
-        U.box('blackMetal', s * way, 0, 0, 0.05, 2.75, 0.08);
-        const m = (hw + way) / 2;
-        if (hw - way > 0.4) {
-          U.box('glass', s * m, 0.08, 0, hw - way - 0.1, 2.66, 0.012);
-          U.box('blackMetal', s * m, 0, 0, hw - way, 0.08, 0.08);
-          U.solid(s * m, 0, (hw - way) / 2, 0.06, 2.75);
-        }
-      }
-      const nw = Math.min(4.4, 2 * hw - 1), nk = nameTex(q.name, q.bg, q.fg);
-      U.box('blackMetal', 0, 3.02 - 0.03, -0.12, nw + 0.08, nw * 0.1875 + 0.06, 0.08);
-      U.quad(nk, 0, 3.02 + nw * 0.09375, -0.17, nw, nw * 0.1875, PI);
+      front(U, q, own, HC, i + k, ground ? 0.05 : 0);
       yield;
       if (own) yield* goods(U, R, own, !!q.open);
       else if (q.kind === 'food') food(U, R);
@@ -728,7 +477,7 @@ export function* buildFloor(k: number): Generator<void, Built> {
   group.name = `aqmall:${k}`;
   let tris = 0;
   // (a big material in several meshes, so that none takes long to merge)
-  for (const [key, list] of lots(parts, ground ? 5000 : 9000)) {
+  for (const [key, list] of lots(parts, 10000)) {
     const g = list.length > 1 ? mergeGeometries(list)! : list[0];
     if (list.length > 1) for (const q of list) q.dispose();
     if (ground) {
@@ -738,7 +487,7 @@ export function* buildFloor(k: number): Generator<void, Built> {
     g.computeBoundingSphere();
     if (!ground && g.boundingSphere) g.boundingSphere.radius += 8;
     tris += g.getAttribute('position').count / 3;
-    const m = new THREE.Mesh(g, key === 'glass' ? glassMat() : mat(key));
+    const m = new THREE.Mesh(g, key === 'glass' ? glassMat() : key === 'aqShade' ? shadeMat() : LIT.has(key) ? underLamps(key) : mat(key));
     m.userData.key = key;
     m.matrixAutoUpdate = false;
     group.add(m);
@@ -749,6 +498,25 @@ export function* buildFloor(k: number): Generator<void, Built> {
   if (!ground) for (const r of hotel ? HOTEL : plates(k)) floors.push(rectSurface(r, y, pad));
   return { k, group, solids, floors, seats, staff, browse, y, tris: Math.round(tris) };
 }
+
+/** What the concourse's lamps show in and on. */
+const LIT = new Set(['aqTile', 'aqTile5', 'aqCeil', 'aqCeil5']);
+/** A soft shade under a thing's outline (its four corners in the world), a little wider than it. */
+function under(p: ArrayLike<number>, y: number) {
+  const cx = (p[0] + p[2] + p[4] + p[6]) / 4, cz = (p[1] + p[3] + p[5] + p[7]) / 4, q: V3[] = [];
+  for (let i = 0; i < 4; i++) {
+    const dx = p[i * 2] - cx, dz = p[i * 2 + 1] - cz, l = Math.hypot(dx, dz) || 1, k = 1 + 0.3 / l;
+    q.push([cx + dx * k, y, cz + dz * k]);
+  }
+  const uv = [[0, 0], [1, 0], [1, 1], [0, 1]], g = new THREE.BufferGeometry();
+  // (whichever way round the outline runs, the face is up)
+  const turn = (q[1][0] - q[0][0]) * (q[2][2] - q[0][2]) - (q[1][2] - q[0][2]) * (q[2][0] - q[0][0]) > 0, o = turn ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3];
+  g.setAttribute('position', new THREE.Float32BufferAttribute(o.flatMap((i) => q[i]), 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(o.flatMap(() => [0, 1, 0]), 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(o.flatMap((i) => uv[i]), 2));
+  return g;
+}
+type V3 = [number, number, number];
 
 /** A plane laid flat in a shop's own frame, its texture in metres. */
 function scaled(g: THREE.PlaneGeometry, w: number, d: number, y: number, v: number, up: boolean) {

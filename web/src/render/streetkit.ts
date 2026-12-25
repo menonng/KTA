@@ -32,6 +32,8 @@ export interface KitPart {
   variant?: number;
   /** false: never casts a shadow (flat on the ground). */
   shadow?: boolean;
+  /** The grass and litter of an open tree pit: not for a tree in a grating (ModelInst.bare). */
+  pit?: boolean;
 }
 
 let seed = 1;
@@ -129,6 +131,19 @@ function tube(path: THREE.Vector3[], r0: number, r1: number, seg: number, col: n
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   return g;
+}
+
+/**
+ * The bark's tint by height. The atlas has the pine red-orange all over: a red pine's bark is
+ * grey-brown and coarse below and a dull rust above, on its limbs. (The others: as painted.)
+ */
+function barkTint(g: THREE.BufferGeometry, pine: boolean) {
+  const p = g.getAttribute('position'), c = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const t = Math.min(1, Math.max(0, (p.getY(i) - 1.6) / 2.6)), k = t * t * (3 - 2 * t);
+    c.set(pine ? [0.4 + 0.24 * k, 0.72 + 0.04 * k, 1.12 - 0.12 * k] : [1, 1, 1], i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
 }
 
 /** Bent branch path from p along dir (unit), with a little droop/curl. */
@@ -256,6 +271,8 @@ function buildTreeGeo(s0: TreeSpec, sd: number, v = 0): { wood: THREE.BufferGeom
     cards.push(card(p, up, rr(s.card[0], s.card[1]), s.cell, centre));
   }
   const w = mergeGeometries(wood)!;
+  barkTint(w, s.cell === 5);
+  barkTint(woodFar, s.cell === 5);
   const c = mergeGeometries(cards)!;
   // Far crown: every other card, a little larger to keep the silhouette.
   const cf = mergeGeometries(cards.filter((_, i) => i % 2 === 0).map((g) => g.clone().scale(1, 1, 1)))!;
@@ -271,7 +288,7 @@ export function speciesTrees(cardsTex: THREE.Texture, barkTex: THREE.Texture, ba
   barkTex.colorSpace = THREE.SRGBColorSpace;
   barkTex.wrapT = THREE.RepeatWrapping;
   barkN.wrapS = barkN.wrapT = THREE.RepeatWrapping;
-  const woodMat = new THREE.MeshStandardMaterial({ map: barkTex, normalMap: barkN, roughness: 0.93 });
+  const woodMat = new THREE.MeshStandardMaterial({ map: barkTex, normalMap: barkN, roughness: 0.93, vertexColors: true });
   // Alpha to coverage on the multisampled tiers: the leaf cut-outs get soft, stable edges instead
   // of a hard test that makes thin twigs and distant crowns flicker.
   const cardMat = new THREE.MeshStandardMaterial({ map: cardsTex, alphaTest: 0.5, alphaToCoverage: Q.msaa > 0, side: THREE.DoubleSide, roughness: 0.82 });
@@ -288,7 +305,7 @@ export function speciesTrees(cardsTex: THREE.Texture, barkTex: THREE.Texture, ba
       if (v === 0) parts.push({ geo: g.woodFar, mat: woodMat, lod: 'far' }, { geo: g.cardsFar, mat: cardMat, lod: 'far' });
     }
     // (litter of this species' atlas cell; flat on the ground, so no shadow)
-    parts.push({ geo: grassTuft(7, s.cell), mat: grassMat, lod: 'near', shadow: false });
+    parts.push({ geo: grassTuft(7, s.cell), mat: grassMat, lod: 'near', shadow: false, pit: true });
     return parts;
   });
 }

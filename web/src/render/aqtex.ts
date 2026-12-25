@@ -294,13 +294,22 @@ export function tenants(lit: boolean): Draw {
     ];
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    const x0 = w * 0.42, x1 = w * 0.97, cw = (x1 - x0) / 3;
+    // (letters over a metre high: they are read from across 양화로)
+    const x0 = w * 0.32, x1 = w * 0.985, cw = (x1 - x0) / 3;
     rows.forEach((row, j) => {
-      const y = h * (0.3 + j * 0.42);
+      const y = h * (0.27 + j * 0.46);
       row.forEach((name, i) => {
-        g.fillStyle = lit ? 'rgba(255,246,230,1)' : rgb(40, 42, 46);
-        fit(g, name, j ? 600 : 800, h * 0.24, cw * 0.82);
-        g.fillText(name, x0 + cw * (i + 0.5), y);
+        const x = x0 + cw * (i + 0.5);
+        fit(g, name, 900, h * 0.36, cw * 0.88);
+        if (!lit) {
+          // raised letters: their shade on the stone, a light upper edge
+          g.fillStyle = 'rgba(30,30,34,0.4)';
+          g.fillText(name, x + h * 0.012, y + h * 0.02);
+          g.fillStyle = 'rgba(236,238,240,0.8)';
+          g.fillText(name, x - h * 0.004, y - h * 0.008);
+        }
+        g.fillStyle = lit ? 'rgba(255,246,230,1)' : rgb(24, 25, 29);
+        g.fillText(name, x, y);
       });
     });
   };
@@ -1352,6 +1361,35 @@ export const carDoor: Draw = (g, w, h) => {
   g.fillText('입고 · 기계식 주차', w / 2, h * 0.24);
   fit(g, '시동을 끄고 내린 뒤 문이 닫힙니다', 600, h * 0.04, w * 0.86);
   g.fillText('시동을 끄고 내린 뒤 문이 닫힙니다', w / 2, h * 0.33);
+};
+/** A tree pit's grating, 1.5 m square: two halves of cast bars round the trunk's hole, earth under them. */
+export const grate: Draw = (g, w, h) => {
+  const r = rng(77);
+  g.fillStyle = '#2b241c';
+  g.fillRect(0, 0, w, h);
+  speckle(g, w, h, [96, 78, 56], 700, r, 0.35, 2);
+  const bar = (f: () => void, c: string, l: number) => {
+    g.strokeStyle = c;
+    g.lineWidth = l;
+    g.beginPath();
+    f();
+    g.stroke();
+  };
+  const c = w / 2;
+  for (let k = 0; k < 56; k++) {
+    const a = (k / 56) * Math.PI * 2, x = Math.cos(a), y = Math.sin(a), R = (c - 10) / Math.max(Math.abs(x), Math.abs(y));
+    bar(() => (g.moveTo(c + x * w * 0.17, c + y * w * 0.17), g.lineTo(c + x * R, c + y * R)), k % 2 ? '#6a6a68' : '#747472', 5.5);
+  }
+  for (const q of [0.17, 0.3, 0.42]) bar(() => g.arc(c, c, w * q, 0, 7), '#7b7a77', 7);
+  bar(() => g.rect(6, 6, w - 12, h - 12), '#7f7e7b', 12);
+  bar(() => (g.moveTo(c, 0), g.lineTo(c, c - w * 0.17), g.moveTo(c, c + w * 0.17), g.lineTo(c, h)), '#26231f', 2.5);
+  // rust where the coat has worn
+  for (let i = 0; i < 40; i++) {
+    g.fillStyle = `rgba(122,78,46,${0.08 + r() * 0.16})`;
+    g.beginPath();
+    g.ellipse(r() * w, r() * h, 6 + r() * 16, 4 + r() * 9, r() * 3, 0, 7);
+    g.fill();
+  }
 };
 export const hazard: Draw = (g, w, h) => {
   g.fillStyle = rgb(222, 178, 62);

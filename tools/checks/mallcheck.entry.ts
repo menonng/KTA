@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import type { Surface } from '../../web/src/play/climb';
 import * as M from '../../web/src/render/aqmall';
 import { FLOORS, GROUND, HOTEL_Y, aqColliders, aqWorld } from '../../web/src/render/aqsite';
@@ -21,6 +22,11 @@ const STEP = 0.2, U0 = -60, V0 = -26, W = 640, H = 230, R = 0.27, PASSES = 9, SL
 
 export async function run() {
   const lanes = M.lanes(), sides = lanes.flatMap((l) => M.buildLane(l).sides), core = aqColliders([]);
+  // the tower's boxes for the core's checks (lanecheck, drivecheck: PARKOBS=<file>)
+  if (process.env.OBS) {
+    fs.writeFileSync(process.env.OBS, Array.from({ length: core.length / 6 }, (_, i) => Array.from(core.slice(i * 6, i * 6 + 6)).join(' ')).join('\n') + '\n');
+    console.log(`${core.length / 6} boxes written to ${process.env.OBS}`);
+  }
   let wrong = 0;
   for (const k of [0, 1, 2, 3, 4, M.HOTEL_F]) {
     const best: number[] = [];
