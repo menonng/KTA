@@ -3,7 +3,7 @@
 //
 //   node tools/checks/mallpage.mjs <out folder> <views.json>      (cd web && npm ci first)
 //
-// views.json: [{ n: name, f: floor 0..4 | 9, e: [u, y over the floor, v], t: [...], fov, time, out: 1 with the tower }],
+// views.json: [{ n: name, f: floor 0..4 | 9, e: [u, y over the floor, v], t: [...], fov, time, out: 1 with the tower, bare: 1 without the bark shades }],
 // u and v along and across the tower (web/src/render/aqsite.ts). QUAL, AGAIN=1, PORT=5267, W=1600.
 import http from 'node:http';
 import fs from 'node:fs';

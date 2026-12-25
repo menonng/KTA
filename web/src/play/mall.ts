@@ -347,7 +347,7 @@ export class Mall {
       for (let i = 0; i < 7; i++) {
         if (rnd(i + 900) > busy) continue;
         const w = this.body(i * 29 + 60000, 'passenger') as Walker & { walk?: object }, lane = i % 3;
-        w.walk = lane < 2 ? { a: -64 + rnd(i) * 4, b: lane ? -14 : -38.5, v: lane ? -1.6 : -4.6, s: rnd(i * 7 + 3) * 90, sp: 0.95 + rnd(i + 70) * 0.45 } : { a: -30, b: 50, v: 14.6, s: rnd(i * 7 + 3) * 150, sp: 1 + rnd(i + 71) * 0.4 };
+        w.walk = lane < 2 ? { a: -64 + rnd(i) * 4, b: lane ? -14 : -38.5, v: lane ? -2.05 : -3.2, s: rnd(i * 7 + 3) * 90, sp: 0.95 + rnd(i + 70) * 0.45 } : { a: -30, b: 50, v: 14.6, s: rnd(i * 7 + 3) * 150, sp: 1 + rnd(i + 71) * 0.4 };
         f.people.push(w);
       }
     // strolling along the concourse, clear of its benches and of the well

@@ -7,7 +7,8 @@ import { Post } from '../../web/src/render/post';
 import { installSpecularAA } from '../../web/src/render/specaa';
 import { liftDuring, warpCamera } from '../../web/src/render/terrain';
 import { installLampLighting, setRoomLight, updateLampGrid } from '../../web/src/render/lampgrid';
-import { AQ, AQ_LIVE, FLOORS, HOTEL_Y, aqWorld } from '../../web/src/render/aqsite';
+import { ModelLayer } from '../../web/src/render/models';
+import { AQ, AQ_LIVE, aqTrees, FLOORS, HOTEL_Y, aqWorld } from '../../web/src/render/aqsite';
 import { HOTEL_F, buildFloor, buildLane, lanes, wellCap } from '../../web/src/render/aqmall';
 import { setInteriorGlow } from '../../web/src/render/intex';
 import { buildAqTower } from '../../web/src/render/aqtower';
@@ -57,11 +58,20 @@ async function boot() {
     return f;
   };
   const ln = lanes().map((l) => { const b = buildLane(l), g = new THREE.Group(); g.add(b.fixed, b.steps); scene.add(g); return { l, g }; });
+  const trees = new ModelLayer(renderer);
+  scene.add(trees.group);
+  await trees.load();
+  trees.set('aq', aqTrees());
   let tower: any = null;
   const night = { value: 0 };
   w.view = async (v: any) => {
     const t0 = performance.now(), k = v.f ?? 0, y = k === HOTEL_F ? HOTEL_Y : FLOORS[k];
     if (v.out && !tower) { tower = await buildAqTower(night, new Float32Array(0) as any); scene.add(tower.group); }
+    trees.group.visible = !!v.out;
+    // (bare: 1 shows the trees' bark without its own shades, as it was before)
+    trees.group.traverse((o: any) => {
+      for (const m of o.material ? [o.material].flat() : []) if (m.userData.bark ?? (m.vertexColors && m.map)) (m.userData.bark = true), m.vertexColors !== !v.bare && ((m.vertexColors = !v.bare), (m.needsUpdate = true));
+    });
     const f = floor(k), others = k && k < 5 ? [k - 1, k + 1].filter((q) => q < 5) : k === 0 ? [1] : [];
     for (const q of others) floor(q);
     AQ_LIVE.ground = AQ_LIVE.upper = true;
@@ -74,6 +84,8 @@ async function boot() {
     const at = ([u, h, q]: number[]) => { const [x, z] = aqWorld(u, q); return new THREE.Vector3(x, h + (k ? y : 0), z); };
     camera.fov = v.fov ?? 62; camera.updateProjectionMatrix();
     camera.position.copy(at(v.e)); camera.lookAt(at(v.t)); camera.updateMatrixWorld();
+    trees.update(camera.position.x, camera.position.z);
+    trees.flush();
     for (const l of layers) l.begin();
     let i = 0;
     const put = (p: any) => { const l = layers[(i * 7) % layers.length], [a, b, m] = l.rows('idle', (i++ * 0.37) % 1); l.add(0, p.x, y * (k ? 1 : 0), p.z, p.yaw, a, b, m); };
