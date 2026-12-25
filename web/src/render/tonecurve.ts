@@ -30,7 +30,7 @@ export const TONE = {
   /** The curve: straight up to here, white at this many times white; share of the hue-keeping one. */
   knee: 0.25, white: 3, hue: 0.55, toe: 0.004,
   /** Share of the grade's colour cast taken back. */
-  whiteBalance: 0.4,
+  whiteBalance: 0.65,
   /** Over the day's saturation and contrast (environment.ts DAY); contrast turns about `pivot` on the screen. */
   sat: 0.918, contrast: 1.182, pivot: 0.42,
 };
