@@ -56,7 +56,8 @@
 - **역은 실제 구조를 따릅니다.** 역 내부 사진과 3D 구조 자료를 찾아서 참고합니다. 승강장 깊이는 서울교통공사 역사심도정보를 따르고, 층 구성은 승강기 높이 자료(OA-12514)와 구내도를 따릅니다(`tools/world/station_route.py`, `crates/kta-core/src/station_route.rs`). 역 안에는 빵집·옷가게 같은 점포를 둡니다.
 - **원작 자료를 쓰지 않습니다.** GTA 파일·음악을 쓰지 않고, CJ 등 원작 캐릭터를 재현하지 않습니다. 주인공은 독자 디자인입니다.
 - **브랜드는 가상·패러디만 씁니다.** 예: GG24, CUZ, 홍예대학교(弘藝大學校), 동네 영상 앱 '웅성'. 실존 이름(弘益大學校 등)은 쓰지 않습니다. 새 이름은 `docs/brand-bible.md`에 먼저 올립니다.
-- **자산은 CC0·MIT·오픈소스 라이선스만 씁니다.** 출처는 `docs/licenses.md`에 적습니다.
+- **자산은 CC0·MIT·오픈소스·CC BY 라이선스만 씁니다.** CC BY는 2026-12-25에 사용자가 허락했습니다: 만든이·제목·주소·바꾼 점을 `docs/licenses.md`와 게임 안 출처 화면에 적습니다. CC BY-SA·NC·ND와 라이선스가 불분명한 것은 쓰지 않습니다. 실존 상표가 그려진 모델은 상표를 지우고 씁니다. 출처는 `docs/licenses.md`에 적습니다.
+- **거리는 건물마다 근거를 보고 만듭니다**(사용자 지시 2026-12-25: 건물 쓰임을 알 수 없고 사진을 안 보고 만든 것 같다). 규칙으로 지어낸 외벽을 늘리기 전에 그 거리의 사진·업종 자료를 건물별로 모으고, 못 찾은 건물은 못 찾았다고 적습니다.
 - **참고 사진은 보기만 합니다.** 커밋하지 않고 텍스처로도 쓰지 않습니다. 스크래치패드에만 둡니다.
 - **원자료는 커밋하지 않습니다(.gitignore에 있음).** 대상은 다음과 같습니다.
   - OSM: `data-src/osm/*.osm`, `world_subway.json`, `west3*`
@@ -200,6 +201,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - **층 높이는 코어 `storey.rs` 한 곳에서 나옵니다**(2026-12-23, 문서 (106)): 1층과 위층 높이를 타일의 층수에 맞춰 셰이더(`aStorey`)와 `facade_cell`(건물 머리 `BLD_HEAD` 14칸)에 넘깁니다. 벽의 층에 맞추는 새 물체는 3.3을 쓰지 않고 `render/storey.ts`의 `storeyY`를 씁니다. 검사 `examples/storeys`(끝줄 0)
 - **집의 위층 창은 `storey::home`과 `homeWin`이 정합니다**(2026-12-24, 문서 (112)): 셰이더 `fHome`·키트 `kit/facade.ts` `homeWin`(깨지는 유리도 씀)·코어 `bay_width`가 같은 해시(소금 825~833)를 쓰니 함께 고칩니다. 외벽 종류를 고르는 코드를 더하면 `examples/homewindows`가 0인지 봅니다
 - **상점 없는 1층은 코어 `groundfloor.rs`가 계획합니다**(2026-12-24, 문서 (110)): 출입문 벽·칸·셔터·로비를 정하고, 창은 셰이더 `kGround`와 `render/groundfloor.ts`가 같은 해시로 셉니다. 한쪽을 고치면 셋을 함께 고칩니다. 1층 벽에 새로 다는 것은 `groundClear`로 창·문을 피합니다. 검사 `signcheck`의 `ground`·`plan`이 0, 자리 찾기 `LIST=office`
+- **가게 앞과 간판은 표에서 나옵니다**(2026-12-24, 문서 (117)): 가게 앞 물건 `render/frontage.ts` `SETS`, 창틀 `kit/facade.ts` `FRONTS`, 간판 불빛 `signs.ts` `lightOf`, 보행자 거리 위층 `signfill.ts` `LET_WALK`입니다. **밤에 켜지는 것의 밝기는 `render/nightlook.ts` `NIGHT_GLOW` 한 표에서 정합니다**(장면 빛 0.45를 넘으면 하얗게 타니 LED 관·네온·등만 넘깁니다). 고치면 `ENTRY=frontcheck.entry.ts node tools/checks/signcheck.mjs -1,0,1`을 돌립니다. 최상은 가까운 간판을 게임 안에서 다시 그리니, 간판 아틀라스를 다시 만들면 `tools/signgen/hd_data.mjs`·`hd_fonts.py`도 돌립니다. 끄기 `?nofront`·`?qo=signHd:0`, 촬영용 `?nowarm`(미리 컴파일 건너뜀), `__kta.signHdSettle()`
 - 간판에 실존 대학·회사 이름을 넣지 않습니다. 간판 자료를 다시 만들면 `node tools/signgen/real_names.mjs`를 돌리고 `CHECK=1`이 0인지 봅니다. 거리 모델(`models.ts`)에 새 GLB를 더하면 금속 지도가 1인지 봅니다(낮에 새까맣게 나옵니다)
 - **셰이더와 키트가 맞춰야 하는 판정은 정수 해시 `kHs`/`kHc`로 합니다**(2026-12-18, `world.ts` HASH, `kit/facade.ts`, `play/glass.ts`). 칸 폭·층고·창 크기·필로티와 기둥 간격·계단 칸·방범창·포디움·크라운·상점 칸·실외기가 그렇습니다. 부동소수 `kH1(seed * x)`는 GPU마다 값이 달라(실제 외벽 셰이더에서 키트 기둥과 셰이더 기둥이 어긋나는 것을 화면으로 봤습니다) 쓰지 않습니다. 새 판정을 더하면 셰이더와 `look()`에 같은 소금(salt) 번호로 넣고, 문턱 비교는 JS에서 `Math.fround(문턱)`과 합니다
 - 위층 세입자 간판·옥상 틀 간판·두 번째 외장(2026-12-18, 문서 (74)): 지도 간판은 상가 벽 2~4층의 3.3 %만 덮어(`examples/signcover.rs`), 간판 칸을 지을 때 코어 건물(`facade_cell`)로 층마다 간판판·유리 시트 글자·창 덮는 큰 판과 일부 옥상의 임대·광고 틀 간판을 더합니다(`render/signfill.ts`, 로딩 뒤 연결, 끄기 `?nosignfill`, 디버그 `__kta.signLayer.cover(x, z, r)`·`.fill`). 외벽 셰이더는 일부 3층 이상 건물에 석재 기단·모서리 세로 띠를 다른 재료로 칠합니다(`world.ts` `fMatW`, 소금 401~411, 표면만 바꾸고 창·칸은 `fMat` 그대로, 끄기 `?nofacmix`). 남은 것: 낡은 지도 자료(을지로 3가 재개발 탑 없음), 커튼월 반사, 띠가 길가 모서리인지 고르지 못함
@@ -209,7 +211,8 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 상점 없는 길가 벽과 간선(2026-12-19, 문서 (75), 코어 `streetwall.rs`): `facade_cell` 벽 값 3(상점 없는 길가 벽, 간선)·4(이면도로), `wall_roads`(벽마다 보는 길, 상점 벽 포함), `looks_rev`(쓰임새·단지·캠퍼스가 건물을 바꾸면 늘어남, 간판 층이 다시 읽음). 간판 채우기는 상점 없는 벽에 구역·건물 종류 계수로(주거 골목·공공·아파트 0), 간선 벽은 따로 된 층 확률표·두 줄 간판판·유리 글자 겹치기로 답니다. 끄기 `?nosignwide`, 디버그 `__kta.signLayer.cover(x, z, r, 'all')`, 검사 `signcover WALLS=main|minor|shopmain`, `COUNT=1`. 간선 상가 벽 2~4층 덮임 17~30 %(사진 40 %에 못 미침)
 - 버스 정류장 이름도 가상 이름을 씁니다(`docs/brand-bible.md` 3.15). 타일·단지·시설·쓰임새 자료를 다시 만들면 `node tools/world/stop_names.mjs`를 돌리고 `CHECK=1`로 확인합니다. 화면에서는 `game.stop_name` 대신 `sim/stopnames.ts`의 `stopName`을 씁니다
 - 간판 자리(2026-12-23, 문서 (101)): 위 두 줄의 '로딩 뒤 연결'과 `looks_rev`로 다시 읽기, `?nosignwide`는 이제 없습니다. 코어 `shopsense.rs`가 부팅 때 지어낸 상점을 줄이고, `World::settle_signs`가 쓰임새·단지·캠퍼스 몫을 첫 프레임 전에 정하며, `render/signfill.ts`가 건물마다 간판을 통째로 계획합니다. **건물을 바꾸는 층을 새로 더하면 `settle_signs`에도 넣습니다**(그러지 않으면 간판이 눈앞에서 바뀌거나 잘못 남습니다). 고치면 `node tools/checks/signcheck.mjs 0,0,1`이 모두 ok인지 봅니다
-- 홍대 레드로드(적갈색 노면·붉은 볼라드), 연남동 숲길의 남은 레일, 망원시장 아치 지붕
+- 이면도로에 자기 포장·거리 시설을 주려면 코어 `streets.rs` `BACK_STREETS`와 `render/streetset.ts`의 `SETS`·`SITES`에 줄을 더합니다(2026-12-24, 문서 (118), 지금은 어울마당로). 가로수가 역 출구를 막지 않는지는 `examples/exittrees`(0이어야 함), 화면은 `tools/checks/streetpage.mjs`로 봅니다
+- 연남동 숲길의 남은 레일, 망원시장 아치 지붕
 - 참고 사진은 Mapillary 공식 API와 웹에서 찾은 사진만 봅니다. 구글 스트리트뷰·카카오 로드뷰·네이버 거리뷰는 약관 때문에 쓰지 않습니다
 
 ### 길찾기 (2026-12-19, `web/src/sim/nav.ts`·`navhook.ts`, `render/navmarks.ts`, 문서 (81))

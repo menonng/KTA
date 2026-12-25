@@ -97,6 +97,7 @@
 1. OSM과 상가·건물·가로수 자료를 받습니다.
 2. `KTA_TILE=1000 cargo run --release -p kta-datatool -- data-src/osm/<지역>.osm web/public/data <지역> data-src/gen` 으로 타일, 간판 요청, 시설 목록을 만듭니다.
 3. 간판 라벨 수가 바뀌면 `node tools/signgen/gen.mjs data-src/gen/<지역>.signreq.json web/public 14` 로 간판 이미지를 다시 굽습니다.
+   - 이어서 `node tools/signgen/real_names.mjs` → `node tools/signgen/hd_data.mjs`와 `python3 -I tools/signgen/hd_fonts.py`(인자는 파일 머리에 있음)를 차례로 돌립니다. 가까운 간판을 다시 그리는 자료(`web/public/data/signhd`)가 간판 이미지와 어긋나면 `hd_data.mjs`가 실패합니다.
 4. 랜드마크를 Blender 스크립트로 만듭니다(`tools/asset-pipeline/blender/landmarks.py`가 본보기입니다). 좌표·방위·비울 범위는 `kta-datatool`의 `LANDMARKS` 표에 적습니다.
    - 지역마다 손으로 채우는 표: `web/src/sim/dongs.ts`(동 이름), `web/src/hud/hud.ts`(역 이름), `web/src/render/stationkit.ts`(역 이름판·노선도), `tools/signgen/design.mjs`(지명·특색 업종 이름), `tools/asset-pipeline/region_stats.py`(행정동 코드), `web/public/data/world.json`(상태를 open으로).
 5. 2장과 3장의 항목을 화면으로 확인합니다. 확인은 간선도로 교차로, 역 출구, 시설 앞, 랜드마크 앞, 골목 안에서 낮과 밤 각각 합니다.
