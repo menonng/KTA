@@ -718,7 +718,7 @@ export class Towers {
     this.d.gaps(g);
     // the lifts
     const feet = this.d.climb.feet;
-    const rode = this.inCar, below = level.y < -1.5 || level.place === 'aloft';
+    const rode = this.inCar, below = level.y < -0.5 || level.place === 'station' || level.place === 'aloft';
     this.inCar = null;
     for (const T of this.towers) {
       if (!T.built) continue;
@@ -815,7 +815,7 @@ export class Towers {
       if (!T.built) continue;
       T.greetT -= dt;
       const [u, v] = this.local(T, px, pz);
-      const inLobby = Math.abs(u) < T.room.hw && v > 0 && v < T.v0 && feet < 1;
+      const inLobby = Math.abs(u) < T.room.hw && v > 0 && v < T.v0 && feet < 1 && level.room();
       if (inLobby && T.greetT <= 0) {
         T.greetT = 40;
         this.d.toast(`${T.name} · 경비: "${['어디 가세요? …네, 들어가세요.', '옥상은 관계자 외 출입 금지인데… 알아서 하세요.', '엘리베이터는 안쪽입니다.'][T.key % 3]}"`, 2400);
@@ -835,12 +835,12 @@ export class Towers {
   /** At a landing door (the lobby's or the roof's) of a built tower. */
   private landing(px: number, pz: number): { T: Tower; level: 0 | 1 } | null {
     const feet = this.d.climb.feet;
-    if (level.y < -1.5 || level.place === 'aloft') return null; // (the station's under the lobby)
+    if (level.y < -0.5 || level.place === 'station' || level.place === 'aloft') return null; // (the station's under the lobby)
     for (const T of this.towers) {
       if (!T.built) continue;
       const [u, v] = this.local(T, px, pz);
       if (Math.abs(u - T.cu) > 1.1 || v > T.v0 + 0.1 || v < T.v0 - 1.8) continue;
-      if (feet < 1) return { T, level: 0 };
+      if (level.room()) return { T, level: 0 };
       const [x, z] = this.world(T, T.cu, T.v0);
       if (Math.abs(feet - this.roofAt(T, x, z)) < 0.8) return { T, level: 1 };
     }
@@ -880,7 +880,7 @@ export class Towers {
 
   /** The camera kept in the car while riding, in the lobby while in it. */
   cameraClamp(cam: THREE.Vector3, target: THREE.Vector3) {
-    if (level.y < -1.5) return Infinity;
+    if (level.y < -0.5 || level.place === 'station') return Infinity;
     for (const T of this.towers) {
       if (!T.built) continue;
       const [tu, tv] = this.local(T, target.x, target.z);

@@ -104,7 +104,7 @@ export class Storefronts {
 
   /** The built store the point is in (or null). */
   at(x: number, z: number, m = 0) {
-    if (!level.with(0)) return null; // (he is in the station under the store, or on the roof over it)
+    if (!level.room()) return null; // (he is in the station or on a stair under the store, or on the roof over it)
     for (const s of this.sites) if (s.group && this.inside(s, x, z, m)) return s;
     return null;
   }
