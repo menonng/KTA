@@ -11,6 +11,10 @@ import * as THREE from 'three';
 import { detail } from './detail';
 import { snowTop } from './topsnow';
 import { ktx2Loader } from './ktx2';
+import type { SignHd } from './signhd';
+import { kHs } from './kit/facade';
+import { HD_VERTEX, type NearSign } from './signhdglsl';
+import { NIGHT_GLOW } from './nightlook';
 import { Q } from '../settings';
 import { coverOf, makeSignFill, signBuildings, type CoverWalls, type FillBld, type FillSign, type SurveyedLook } from './signfill';
 
@@ -150,20 +154,41 @@ float sN(vec2 p) {
   return mix(mix(sH2(i), sH2(i + vec2(1.0, 0.0)), f.x), mix(sH2(i + vec2(0.0, 1.0)), sH2(i + vec2(1.0, 1.0)), f.x), f.y);
 }`;
 
+/** Pages to a label in the instance's first number; and over the labels, how the sign is lit. */
+const LABEL = 64, LIGHT = 4194304;
+/** How a wall sign is lit besides its own face, by the make (docs (117), photographs of 2019-2026):
+ * a tube of LEDs run round a light box or a panel, or lamps on arms over a panel that has no light
+ * of its own. From the place alone, so a sign keeps it. */
+const TUBE_P: Record<string, number> = { flex: 0.3, galva: 0.26, vflex: 0.3 };
+const LAMP_P = 0.6;
+const lightOf = (s: FillSign, m: SignMeta): 0 | 1 | 2 | 3 | 4 => {
+  if (m.st === 'neon') return 4;
+  if (m.g === 'letters') return 3;
+  if (s.mount !== MOUNT.wall || !m.box || s.fill === 2) return 0;
+  const h = kHs((Math.imul(Math.round(s.x * 4), 73856093) ^ Math.imul(Math.round(s.z * 4), 19349663) ^ Math.round(s.y * 8)) >>> 0, 851);
+  if (m.st === 'galva' && m.g === 'none' && !s.vertical) return h < LAMP_P ? 2 : 0;
+  return h > 1 - (TUBE_P[m.st as string] ?? 0) ? 1 : 0;
+};
+/** Metres of sign to a lamp over it. */
+const LAMP_STEP = 1.3;
+
 function signMaterial(night: { value: number }, atlasSize: number) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.0 });
   const tSigns = { value: null as THREE.Texture | null };
+  const tHd = { value: null as THREE.Texture | null }, tHdAt = { value: null as THREE.Texture | null };
+  const hd = Q.signHd > 0;
   m.onBeforeCompile = (s) => {
     s.uniforms.uNight = night;
     s.uniforms.tSigns = tSigns;
+    if (hd) (s.uniforms.tHd = tHd), (s.uniforms.tHdAt = tHdAt);
     s.uniforms.uSize = { value: atlasSize };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aRect;\nattribute vec4 aInfo;\nvarying vec2 vSUv;\nflat varying vec4 vRect;\nflat varying vec4 vInfo;\nflat varying float vSeed;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSUv = uv;\nvRect = aRect;\nvInfo = aInfo;\nvSeed = float(gl_InstanceID);');
+      .replace('#include <common>', '#include <common>\nattribute vec4 aRect;\nattribute vec4 aInfo;\nvarying vec2 vSUv;\nflat varying vec4 vRect;\nflat varying vec4 vInfo;\nflat varying float vSeed;\nflat varying float vLit;' + (hd ? HD_VERTEX : ''))
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSUv = uv;\nvRect = aRect;\n// (aInfo.x: the page, the label and the way it is lit)\nfloat iL = floor(aInfo.x / ' + LIGHT + '.0), iN = aInfo.x - iL * ' + LIGHT + '.0;\nvLit = iL;\nvInfo = vec4(mod(iN, ' + LABEL + '.0), aInfo.yzw);\nvSeed = float(gl_InstanceID);' + (hd ? '\nkHd(floor(iN / ' + LABEL + '.0), vRect, vInfo);' : ''));
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tSigns;\nuniform float uNight;\nuniform float uSize;\nvarying vec2 vSUv;\nflat varying vec4 vRect;\nflat varying vec4 vInfo;\nflat varying float vSeed;\n${HASH}`,
+        `#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tSigns;\n${hd ? 'uniform sampler2DArray tHd;' : ''}\nuniform float uNight;\nuniform float uSize;\nvarying vec2 vSUv;\nflat varying vec4 vRect;\nflat varying vec4 vInfo;\nflat varying float vSeed;\nflat varying float vLit;\n${HASH}`,
       )
       .replace(
         '#include <color_fragment>',
@@ -184,7 +209,7 @@ function signMaterial(night: { value: number }, atlasSize: number) {
         // Awning fabric is constant along v and seen at grazing angles: pick the
         // mip from u alone so the stripes stay crisp without anisotropic filtering.
         if (vInfo.w < 0.0) { gdx.y *= 0.1; gdy.y *= 0.1; }
-        vec4 sc = textureGrad(tSigns, vec3(auv, vInfo.x), gdx, gdy);
+        vec4 sc = ${hd ? 'vInfo.x < 0.0 ? textureGrad(tHd, vec3(auv, -vInfo.x - 1.0), gdx, gdy) : ' : ''}textureGrad(tSigns, vec3(auv, vInfo.x), gdx, gdy);
         float op = min(sc.a * 2.0, 1.0);
         float em = max(sc.a * 2.0 - 1.0, 0.0);
         vec2 tp = auvR * uSize;
@@ -196,12 +221,28 @@ function signMaterial(night: { value: number }, atlasSize: number) {
         float grime = (smoothstep(0.45, 0.0, vSUv.y) * 0.6 + sN(sp * 2.3 + vSeed) * 0.5 + sN(sp * vec2(1.0, 0.25) * 6.0 + vSeed * 3.0) * 0.4) * age;
         vec3 sCol = sc.rgb * (1.0 - 0.2 * grime);
         diffuseColor.rgb = sCol;
-        vec3 sEm = sCol * em;`,
+        // (the tubes in a light box stop short of its frame: the light falls off towards the edge)
+        vec2 rim = vec2(vInfo.y * 0.5 - abs(xm), vInfo.z * (0.5 - abs(vSUv.y - 0.5)));
+        vec3 sEm = sCol * em * mix(0.62, 1.0, smoothstep(0.0, 0.2 * vInfo.z, rim.y)) * mix(0.75, 1.0, smoothstep(0.0, 0.35, rim.x));
+        if (vLit > 2.5) sEm *= ${(NIGHT_GLOW.letter / NIGHT_GLOW.board).toFixed(3)} * (vLit > 3.5 ? 2.0 : 1.0); // open letters; neon
+        else if (vLit > 1.5) {
+          // lamps on arms over the panel: a pool of warm light under each, fading down the face
+          float n = max(1.0, floor(vInfo.y / ${LAMP_STEP.toFixed(1)}));
+          float pool = 0.55 + 0.45 * cos(6.2832 * (vSUv.x * n - 0.5));
+          sEm += sCol * vec3(1.0, 0.8, 0.56) * uNight * (0.2 + 0.8 * vSUv.y * vSUv.y) * pool * 0.9;
+        } else if (vLit > 0.5) {
+          // the tube round the edge: opal by day, lit at night
+          float e2 = min(rim.x, rim.y) - 0.045, aa = max(fwidth(e2), 0.002);
+          float tube = 1.0 - smoothstep(0.011 - aa * 0.5, 0.011 + aa, abs(e2));
+          vec3 tc = vSeed - 3.0 * floor(vSeed / 3.0) < 1.5 ? vec3(1.0, 0.78, 0.5) : vec3(0.82, 0.92, 1.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78), tube * 0.8);
+          sEm = mix(sEm, tc * ${(NIGHT_GLOW.tube / NIGHT_GLOW.board).toFixed(3)}, tube) + tc * uNight * 0.1 * exp(-abs(e2) * 14.0);
+        }`,
       )
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += sEm * mix(0.3, 2.4, uNight); // (night: lit signs are what lights a Seoul street)');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += sEm * mix(0.3, ' + NIGHT_GLOW.board.toFixed(3) + ', uNight);');
   };
-  m.customProgramCacheKey = () => 'kta-signs-5';
-  return { m, tSigns };
+  m.customProgramCacheKey = () => `kta-signs-8${hd ? 'h' : ''}`;
+  return { m, tSigns, tHd, tHdAt };
 }
 
 /**
@@ -215,7 +256,8 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
   const CELL = 128;
   const keyOf = (x: number, z: number) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
   const group = new THREE.Group();
-  const { m: mat, tSigns } = signMaterial(night, atlas.size);
+  const hdOn = Q.signHd > 0;
+  const { m: mat, tSigns, tHd, tHdAt } = signMaterial(night, atlas.size);
   const boxMat = snowTop(detail(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.15 }), { kind: 'paint', amount: 0.7 }));
   const cube = new THREE.BoxGeometry(1, 1, 1);
   const cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 28).rotateX(Math.PI / 2);
@@ -227,7 +269,7 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
   const pos = new THREE.Vector3();
   const scl = new THREE.Vector3();
   // Mount 6 (roller shutters) are models, not artwork.
-  const cells = new Map<string, { x: number; z: number; list: SignInst[]; meshes: THREE.Object3D[] | null; faces: number; boxes: number }>();
+  const cells = new Map<string, { x: number; z: number; list: SignInst[]; meshes: THREE.Object3D[] | null; faces: number; boxes: number; at?: Float32Array }>();
   for (const s of all) {
     if (s.mount === 6) continue;
     const k = keyOf(s.x, s.z);
@@ -327,7 +369,7 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
     let faceCount = 0;
     let boxCount = 0;
     // Vertical signs are boxes seen from both sides: a face on each side.
-    type Face = FillSign & { meta: SignMeta; pitch?: number; rect?: [number, number, number, number] };
+    type Face = FillSign & { meta: SignMeta; light?: number; pitch?: number; rect?: [number, number, number, number] };
     const faces: Face[] = [];
     const AWN_TILT = 0.36; // awning slope below horizontal (rad)
     const AWN_VAL = 0.26; // valance drop (m)
@@ -352,10 +394,11 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
       }
       if (s.vertical) {
         const half = (meta.box?.depth ?? 0.3) * 0.5 + 0.006;
-        faces.push({ ...own(s), x: s.x + nx * half, z: s.z + nz * half, meta });
-        faces.push({ ...own(s), x: s.x - nx * half, z: s.z - nz * half, yaw: s.yaw + Math.PI, meta });
+        const light = lightOf(own(s), meta);
+        faces.push({ ...own(s), x: s.x + nx * half, z: s.z + nz * half, meta, light });
+        faces.push({ ...own(s), x: s.x - nx * half, z: s.z - nz * half, yaw: s.yaw + Math.PI, meta, light });
       } else {
-        faces.push({ ...own(s), x: s.x - nx * meta.off, z: s.z - nz * meta.off, meta });
+        faces.push({ ...own(s), x: s.x - nx * meta.off, z: s.z - nz * meta.off, meta, light: lightOf(own(s), meta) });
       }
     }
 
@@ -376,7 +419,7 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
       const info = new Float32Array(list.length * 4);
       list.forEach((f, i) => {
         rect.set(f.rect ?? f.meta.r, i * 4);
-        info.set([f.meta.l, f.w, f.h, f.iw ?? f.meta.iw], i * 4);
+        info.set([f.meta.l + f.label * LABEL + (f.light ?? 0) * LIGHT, f.w, f.h, f.iw ?? f.meta.iw], i * 4);
       });
       geo.setAttribute('aRect', new THREE.InstancedBufferAttribute(rect, 4).onUpload(dropArray));
       geo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 4).onUpload(dropArray));
@@ -486,6 +529,15 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
       if (!b) continue;
       const off = meta.off + b.depth * 0.5 + 0.008;
       add(s.x - nx * off, s.y, s.z - nz * off, s.yaw, s.w + 0.07, s.h + 0.07, b.depth, new THREE.Color(b.color));
+      if (lightOf(own(s), meta) === 2 && Q.kit > 0) {
+        // the arms the lamps hang on, out from the top of the panel, and their shades
+        const n = Math.max(1, Math.floor(s.w / LAMP_STEP));
+        for (let k = 0; k < n; k++) {
+          const u = ((k + 0.5) / n - 0.5) * s.w, ax = s.x + tx * u, az = s.z + tz * u, y = s.y + s.h * 0.5 + 0.14;
+          add(ax + nx * 0.13, y, az + nz * 0.13, s.yaw, 0.018, 0.018, 0.42, dark);
+          add(ax + nx * 0.34, y - 0.04, az + nz * 0.34, s.yaw, 0.11, 0.09, 0.13, dark, 0.5);
+        }
+      }
       if (b.frame && s.mount === MOUNT.wall && s.y < 6 && !fill) {
         // Storefront cladding: pilasters from the pavement to the fascia and a
         // kick plate under the glass (the face sits 0.25 m off the wall).
@@ -545,7 +597,9 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
       out.push(dm);
       boxCount += discs.length;
     }
-    return { out, faceCount, boxCount };
+    const at = new Float32Array(hdOn ? input.length * 4 : 0);
+    if (hdOn) input.forEach((s, i) => at.set([s.x, s.y + ((s as FillSign).base === undefined ? 0 : (s as FillSign).base! - terrainT(s.x, s.z)), s.z, s.label], i * 4));
+    return { out, faceCount, boxCount, at };
   }
   group.matrixAutoUpdate = false;
 
@@ -563,6 +617,23 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
     radius: 700,
     setTexture(tex: THREE.Texture) {
       tSigns.value = tex;
+    },
+    /** The signs near the camera at full size (render/signhd.ts). */
+    setHd(h: SignHd) {
+      tHd.value = h.tex;
+      tHdAt.value = h.at;
+    },
+    /** The signs built within r of a place, with their distance. */
+    near(x: number, y: number, z: number, r: number): NearSign[] {
+      const out: NearSign[] = [];
+      for (const c of cells.values()) {
+        if (!c.meshes || !c.at || Math.abs(c.x - x) > r + CELL / 2 + 2 || Math.abs(c.z - z) > r + CELL / 2 + 2) continue;
+        for (let i = 0; i < c.at.length; i += 4) {
+          const d = Math.hypot(c.at[i] - x, c.at[i + 1] - y, c.at[i + 2] - z);
+          if (d < r) out.push({ label: c.at[i + 3], d });
+        }
+      }
+      return out;
     },
     /** The core's buildings, which the signs are planned by (render/signfill.ts): before the first
      * cells are built. `all`: the game has settled the signs for every overlay that comes after
@@ -630,6 +701,7 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
         c.meshes = b.out;
         c.faces = b.faceCount;
         c.boxes = b.boxCount;
+        c.at = b.at;
         for (const m of b.out) group.add(m);
         n++;
       }
@@ -722,6 +794,7 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
         c.meshes = b.out;
         c.faces = b.faceCount;
         c.boxes = b.boxCount;
+        c.at = b.at;
         for (const m of b.out) group.add(m);
         faceCount += b.faceCount;
         boxCount += b.boxCount;

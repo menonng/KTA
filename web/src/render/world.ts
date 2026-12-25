@@ -14,7 +14,7 @@ import type { TextureSet } from './textures';
 import { FACADE_TABLE } from './facadetable';
 import { FACADE_GLASS, FACADE_GLASS_HEAD } from './glassfx';
 import { NIGHT_MIX, NIGHT_DECL } from './nightlight';
-import { NATURAL_NIGHT, SPILL_NATURAL } from './nightlook';
+import { NATURAL_NIGHT, NIGHT_GLOW, SPILL_NATURAL } from './nightlook';
 import { PAD_ON, terrainOn, terrainT } from './terrain';
 import { addWalls, boxOf, dropWalls } from './occlusion';
 import { GroundTiles } from './terrainground';
@@ -466,8 +466,10 @@ vec3 skyRefl;
   float sky = 0.06 + 0.22 * kN(vec2(az * 7.0, 1.0)) + 0.1 * step(0.7, kN(vec2(az * 23.0, 4.0)));
   vec3 skyC = mix(uHorizon, uTop, pow(clamp(rr.y, 0.0, 1.0), 0.55)) * 1.1;
   vec3 bld = mix(vec3(0.16, 0.16, 0.17), vec3(0.012, 0.012, 0.018), uNight);
-  vec2 wg = vec2(az * 40.0, rr.y * 60.0);
-  bld += vec3(1.0, 0.8, 0.55) * uNight * 0.5 * step(0.72, kH2(floor(wg))) * step(0.3, fract(wg.x)) * step(0.35, fract(wg.y));
+  // (lit windows across the street: small, and even out where they are finer than a pixel)
+  vec2 wg = vec2(az * 130.0, rr.y * 170.0), wfw = fwidth(wg);
+  float wfa = smoothstep(0.35, 0.9, max(wfw.x, wfw.y));
+  bld += vec3(1.0, 0.8, 0.55) * uNight * KTA_CITY * mix(step(0.72, kH2(floor(wg))) * step(0.3, fract(wg.x)) * step(0.35, fract(wg.y)), 0.13, wfa);
   vec3 grd = mix(vec3(0.1, 0.1, 0.1), vec3(0.015), uNight);
   skyRefl = rr.y < 0.0 ? grd : (rr.y < sky ? bld : skyC);
 }
@@ -876,8 +878,13 @@ if (fRoof > 0.5) {
       if (shop && sg.x >= 0.0 && sg.y >= 0.0 && sg.x < uShopRect.w && sg.y < uShopRect.w) { float sRaw = floor(texelFetch(uShopMap, ivec2(sg), 0).r * 255.0 + 0.5); kPlan = mod(sRaw, 8.0) - 1.0; KTA_ISUB(sRaw) }
       float roomF = K_ROOM_FADE(max(mwid, fVw / gH));
       if (roomF < 0.999) room = mix(kRoom(cell, rT, vec3(mw * nB, gH, lobby ? 9.0 : 7.0), shopI + fSeed, lobby ? 1.25 : 2.0, back), vec3(0.6, 0.55, 0.5), roomF);
+      float trade = kPlan;
       kPlan = -1.0; // skip the ray-cast where it is faded out
       vec3 lightC = bs < 0.35 ? vec3(1.0, 1.0, 1.02) : bs < 0.7 ? vec3(1.0, 0.86, 0.66) : vec3(1.0, 0.74, 0.55);
+      // The light by the trade: convenience stores, pharmacies and phone shops daylight white; food,
+      // cafes and clothes 2700-3500 K; salons and clinics neutral; PC방 a dim blue.
+      if (trade > -0.5) lightC = trade < 0.5 ? (bs < 0.75 ? vec3(0.94, 0.98, 1.0) : vec3(1.0, 0.9, 0.75)) : trade < 1.5 ? mix(vec3(1.0, 0.68, 0.4), vec3(1.0, 0.8, 0.57), bs)
+        : trade < 2.5 ? mix(vec3(1.0, 0.76, 0.52), vec3(1.0, 0.88, 0.72), bs) : trade < 3.5 ? vec3(1.0, 0.94, 0.86) : vec3(0.6, 0.68, 0.95);
       float on = mix(step(0.15, kH1(floor(bay / (3.0 + floor(kHs(fSeed, 179u) * 3.0))) + fSeed * 0.3)), 0.85, farF);
       vec3 inside = mix(room * lightC, vec3(0.75, 0.7, 0.62), farF);
       float level = mix(0.2, 0.5, uNight) * on;
@@ -885,7 +892,8 @@ if (fRoof > 0.5) {
       // Seoul street after dark; shut ones (by the hour, uNightMix.z) keep a dim night light.
       {
         float openN = step(kH1(shopI * 3.31 + fSeed * 0.71), uNightMix.z);
-        level = mix(0.2, mix(0.12, 1.25, openN), uNight) * on;
+        // (a room with its lights off is dim, not a black hole)
+        level = mix(0.2 * mix(0.4, 1.0, on), mix(KTA_SHUT, KTA_SHOP, openN * on), uNight);
       }
       // <<< night window lighting
       fCol = mix(fCol, vec3(0.02), glass);
@@ -1081,7 +1089,7 @@ if (fRoof > 0.5) {
     // (far away the mean of the lit share, so a tower does not go black or white as a whole)
     lit = mix(lit, 0.85 * uNightMix.x + 0.08, farF);
     // <<< night window lighting
-    float level = mix(0.035, 0.62 * lit + 0.006, uNight);
+    float level = mix(0.035, KTA_OFFICE * lit + 0.006, uNight);
     float fr3 = max(fres, mix(0.32, 0.62, mirrorG));
     level *= 1.0 - 0.7 * mirrorG * (1.0 - uNight);
     // Proud caps: the side of each cap facing away from the light falls in shadow.
@@ -1312,7 +1320,7 @@ if (fRoof > 0.5) {
         float tv = lit * step(fract(rs * 29.3), 0.16) * step(fZone, 1.5);
         float fl = kN(vec2(uNightMix.w * 6.0, rs * 91.0));
         lightC = mix(lightC, vec3(0.55, 0.7, 1.0) * (0.45 + 0.9 * fl), tv);
-        level = mix(0.09, (0.85 - 0.25 * tv) * lit + 0.025, uNight);
+        level = mix(0.09, KTA_HOME * (1.0 - 0.3 * tv) * lit + 0.025, uNight);
         inside = mix(room * mix(vec3(1.0), lightC, uNight), mix(vec3(0.3, 0.27, 0.24), lightC * 0.62, uNight), farF);
       }
       // <<< night window lighting
@@ -2092,7 +2100,7 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_FACMIX ${FACMIX}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform sampler2D uFacPar;\nuniform vec4 uFacRect;\nvarying vec2 vFacade;\nflat varying vec4 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;\n#define kCamB (cameraPosition - vec3(0.0, vKPad, 0.0))\n${HASH}\n${reliefHead(false)}\n${roomHQHead()}\n${INTERIOR}\n${FACADE_GLASS_HEAD}\n${PILOTI_HEAD}\n${OPENINGS_HEAD}`,
+        `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_FACMIX ${FACMIX}\n#define KTA_SHOP ${NIGHT_GLOW.shop.toFixed(3)}\n#define KTA_SHUT ${NIGHT_GLOW.shut.toFixed(3)}\n#define KTA_HOME ${NIGHT_GLOW.home.toFixed(3)}\n#define KTA_OFFICE ${NIGHT_GLOW.office.toFixed(3)}\n#define KTA_CITY ${NIGHT_GLOW.city.toFixed(3)}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform sampler2D uFacPar;\nuniform vec4 uFacRect;\nvarying vec2 vFacade;\nflat varying vec4 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;\n#define kCamB (cameraPosition - vec3(0.0, vKPad, 0.0))\n${HASH}\n${reliefHead(false)}\n${roomHQHead()}\n${INTERIOR}\n${FACADE_GLASS_HEAD}\n${PILOTI_HEAD}\n${OPENINGS_HEAD}`,
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\nif (kOpening(vWP, vKPad, vWN)) discard;\n${FACADE}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = fRough;')

@@ -125,6 +125,17 @@ const bits = (from: number, n: number) => (n <= 0 ? 0 : ((1 << n) - 1) << (from 
 /** Stable hash 0..1 of a position and a salt. */
 const hash = (x: number, z: number, s: number) => frac(Math.sin(x * 12.9898 + z * 78.233 + s * 37.719) * 43758.5453);
 
+/** Which end of a shop's front its scooters or chairs keep (`shopFront` below): 1 or -1 along
+ * (cos, -sin) of the street's direction, 0 none. render/frontage.ts leaves that end free. */
+export function frontEnd(x: number, z: number, cat: string, density: number): number {
+  const h = (k: number) => hash(x, z, 60 + k);
+  if (h(0) >= density) return 0;
+  if (h(1) < scooterShare(cat)) return h(3) < 0.5 ? 1 : -1;
+  return h(4) < chairShare(cat) ? (h(5) < 0.5 ? 1 : -1) : 0;
+}
+const scooterShare = (cat: string) => (DELIVERY_HIGH.has(cat) ? 0.5 : DELIVERY.has(cat) ? 0.18 : 0);
+const chairShare = (cat: string) => (cat === 'convenience' ? 0.4 : CHAIRS_OUT.has(cat) ? 0.25 : cat === 'retail' || cat === 'stationery' ? 0.08 : 0);
+
 /**
  * Share of the refuse piles out at game hour `h`: bags go out from 18:00 (the bags print
  * 18-24 h; some districts 20-04 h), the pile grows to about 22:00, and the dawn round collects
@@ -488,7 +499,7 @@ export class AlleyKit {
     const cat = s.cat;
     // delivery scooters: 1-3, kept to one end of the front (the door is usually mid-front)
     // (tuned down in docs (76), the first time these were shown: 328 within 400 m at 0.65 / 0.3)
-    const pScoot = DELIVERY_HIGH.has(cat) ? 0.5 : DELIVERY.has(cat) ? 0.18 : 0;
+    const pScoot = scooterShare(cat);
     if (h(1) < pScoot) {
       const n = 1 + Math.floor(h(2) * 3);
       const end = h(3) < 0.5 ? 1 : -1;
@@ -527,7 +538,7 @@ export class AlleyKit {
     }
     // chairs out in front: a row of moulded chairs (convenience stores, bars, snack bars), a
     // stool, an old office chair or a platform in front of a small shop
-    const pChairs = cat === 'convenience' ? 0.4 : CHAIRS_OUT.has(cat) ? 0.25 : cat === 'retail' || cat === 'stationery' ? 0.08 : 0;
+    const pChairs = chairShare(cat);
     if (h(4) >= pChairs) return;
     const end = h(5) < 0.5 ? 1 : -1;
     const u = end * Math.max(0.5, half - 0.6);
