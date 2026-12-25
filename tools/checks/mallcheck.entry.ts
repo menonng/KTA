@@ -86,6 +86,7 @@ export async function run() {
         for (const o of [-1, 1]) if (!near(mu - ev * o, mv + eu * o, 0.4)) lost.push(`doors ${ua},${va} side ${o}`);
       }
     const slow = best.filter((t) => t > SLOW).length;
+    if (slow) console.log('  slow steps', best.map((t, i) => [i, +t.toFixed(1)]).filter((q) => q[1] > SLOW).join(' | '));
     wrong += lost.length + slow;
     console.log(`floor ${k}: ${f.tris} triangles, ${f.group.children.length} meshes, ${f.solids.length} walls, ${f.staff.length} staff, ${f.seats.length} seats, ${best.length} steps, longest ${Math.max(...best).toFixed(1)} ms, all ${best.reduce((a, b) => a + b, 0).toFixed(0)} ms${lost.length ? `, NOT REACHED: ${lost.join('; ')}` : ''}`);
   }

@@ -515,6 +515,7 @@ export function* buildFloor(k: number): Generator<void, Built> {
   // ---- what one stands on
   const floors: Surface[] = [];
   if (!ground) for (const r of hotel ? HOTEL : plates(k)) floors.push(rectSurface(r, y, pad));
+  yield;
   // (nobody inside what stands there)
   const clear = browse.filter((p) => !solids.some((s) => p.x > s.x0 - 0.2 && p.x < s.x1 + 0.2 && p.z > s.z0 - 0.2 && p.z < s.z1 + 0.2 && inOutline(s.pts, p.x, p.z, 0.2)));
   return { k, group, solids, floors, seats, staff, browse: clear, outside: ground ? outsideSpots() : [], y, tris: Math.round(tris) };

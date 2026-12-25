@@ -1402,7 +1402,8 @@ export const hazard: Draw = (g, w, h) => {
 /** A directory board of the walkway (1.1 m x 2.1 m): what is on which floor. */
 export function board(lit: boolean): Draw {
   return (g, w, h) => {
-    g.fillStyle = lit ? 'rgba(255,248,232,0.35)' : rgb(44, 40, 37);
+    // (opaque: the lit picture has no alpha, a thin wash came out as a blank white board)
+    g.fillStyle = lit ? rgb(30, 27, 23) : rgb(44, 40, 37);
     g.fillRect(0, 0, w, h);
     g.fillStyle = lit ? 'rgba(255,214,120,1)' : rgb(226, 180, 62);
     g.beginPath();
