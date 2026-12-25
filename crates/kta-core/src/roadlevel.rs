@@ -1637,7 +1637,7 @@ impl Levels {
             };
             let decks = crate::riverdeck::lay(&lines, &cross, land, &crate::riverdeck::Before { node: &node, on: &on, crossed: &crossed });
             // An underpass dug under a bridge that now stands high enough above the street anyway is
-            // filled in again, where the ways that go down to it all come back to the ground.
+            // filled in again.
             let mut spare = dips.clone();
             {
                 let of: FastMap<usize, usize> = decks.iter().enumerate().map(|(i, d)| (d.wi, i)).collect();
@@ -1658,28 +1658,40 @@ impl Levels {
                 let (mut was, mut now) = (h.clone(), h.clone());
                 solve(&lift, &sink, &dips, &mut was);
                 solve(&lift, &sink, &spare, &mut now);
+                // Every street it reaches moves by what the two smoothed profiles differ, and the
+                // ways that meet there meet at one height (on a deck: at the deck's).
                 let moved = |n: u32| (was[n as usize] - now[n as usize]).abs() > 0.02;
-                let mut fill: Vec<usize> = (0..smooth.len()).filter(|&i| !smooth[i].nodes.is_empty() && smooth[i].nodes.iter().any(|q| moved(q.1))).collect();
-                let mut stays: std::collections::HashSet<u32> = Default::default();
-                loop {
-                    let n = fill.len();
-                    fill.retain(|&i| {
-                        let ok = smooth[i].nodes.iter().all(|q| now[q.1 as usize].abs() < 0.02 && !stays.contains(&q.1));
-                        if !ok {
-                            stays.extend(smooth[i].nodes.iter().map(|q| q.1).filter(|&n| moved(n)));
-                        }
-                        ok
-                    });
-                    if fill.len() == n {
-                        break;
+                let on_deck: FastMap<u32, f32> = decks.iter().flat_map(|d| d.own.iter().filter_map(|&i| Some((*node_of_key.get(&crate::data::vkey(d.p[i]))?, d.y[i])))).collect();
+                for w in smooth.iter_mut().filter(|w| w.nodes.iter().any(|q| moved(q.1))) {
+                    let pts: Vec<P2> = w.nodes.iter().map(|q| w.p[q.0]).collect();
+                    let must: Vec<bool> = w.nodes.iter().map(|q| crossing.contains(&q.1)).collect();
+                    let of = |h: &[f32]| smooth_profile(&pts, &w.nodes.iter().map(|q| h[q.1 as usize]).collect::<Vec<_>>(), &must).1;
+                    let (a, b) = (of(&was), of(&now));
+                    if a.len() != w.g.len() {
+                        continue;
                     }
-                }
-                for i in fill {
-                    for q in std::mem::take(&mut smooth[i].nodes) {
-                        laid.insert(q.1, 0.0);
+                    let fix: Vec<(usize, f32)> = w
+                        .nodes
+                        .iter()
+                        .filter(|q| crossing.contains(&q.1) || deg[q.1 as usize] >= 3 || q.0 == 0 || q.0 + 1 == w.p.len())
+                        .map(|&(i, n)| {
+                            let y = if now[n as usize].abs() < 0.02 { 0.0 } else { w.g[i] + now[n as usize] - was[n as usize] };
+                            (i, if moved(n) { on_deck.get(&n).copied().unwrap_or(y) } else { w.g[i] })
+                        })
+                        .collect();
+                    for (i, g) in w.g.iter_mut().enumerate() {
+                        *g = if b[i].abs() < 0.02 && *g < 0.02 { 0.0 } else { *g + b[i] - a[i] };
                     }
-                    smooth[i].g.iter_mut().for_each(|g| *g = 0.0);
-                    lv.stats[1] -= 1;
+                    let mut fix = fix;
+                    fix.dedup_by_key(|q| q.0);
+                    hold(&w.p, &mut w.g, &fix);
+                    for &(i, n) in &w.nodes {
+                        laid.insert(n, w.g[i]);
+                    }
+                    if w.g.iter().all(|g| g.abs() < 0.02) {
+                        w.g.iter_mut().for_each(|g| *g = 0.0);
+                        lv.stats[1] -= 1;
+                    }
                 }
             }
             for d in decks {

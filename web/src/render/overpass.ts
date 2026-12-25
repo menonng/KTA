@@ -653,9 +653,16 @@ export class Overpass {
       if (!s) continue;
       const c = cellOf(p.x[k], p.z[k]);
       const h0 = p.y[k], h1 = p.y[k + 1];
+      // (each way's slab ends square: where another carries on at an angle a wedge stayed open
+      // between the two and the sky shone through. Its underside and sides reach on past such an end)
+      const reach = (0.15 + 0.12 * W) / (Math.hypot(p.x[k + 1] - p.x[k], p.z[k + 1] - p.z[k]) || 1);
+      const e0 = s === 2 && k === 0 && !loose(p.x[0], p.z[0]) ? reach : 0, e1 = s === 2 && k + 2 === n && !loose(p.x[n - 1], p.z[n - 1]) ? reach : 0;
       for (const side of [1, -1]) {
         // (left normal is (tz, -tx): `off` with a positive offset)
-        const pair = (o: number) => [off(k, o * side), off(k + 1, o * side)];
+        const pair = (o: number): [number, number][] => {
+          const [a, b] = [off(k, o * side), off(k + 1, o * side)], dx = b[0] - a[0], dz = b[1] - a[1];
+          return [[a[0] - dx * e0, a[1] - dz * e0], [b[0] + dx * e1, b[1] + dz * e1]];
+        };
         const nrm = (): [number, number, number] => {
           const [a, b] = [off(k, 0), off(k, side)];
           return [b[0] - a[0], 0, b[1] - a[1]];
@@ -701,10 +708,6 @@ export class Overpass {
         const [ax, az] = off(k, W), [bx, bz] = off(k, -W), [cx, cz] = off(k + 1, W), [dx, dz] = off(k + 1, -W);
         // (as the tunnels' roofs: neighbouring decks' slabs overlap)
         const ply = (p.wi % 5) * 0.006, y0 = h0 - SOFF(k) + ply, y1 = h1 - SOFF(k + 1) + ply;
-        // (each way's slab ends square: where another carries on at an angle a wedge stayed open
-        // between the two, the sky shone through it. The underside reaches on past such an end)
-        const l = Math.hypot(p.x[k + 1] - p.x[k], p.z[k + 1] - p.z[k]) || 1, on = 0.15 + 0.12 * W;
-        const e0 = k === 0 && !loose(p.x[0], p.z[0]) ? on / l : 0, e1 = k + 2 === n && !loose(p.x[n - 1], p.z[n - 1]) ? on / l : 0;
         const X = (a: number, b: number) => [a - (b - a) * e0, b + (b - a) * e1];
         strip(c.deck, X(ax, cx), X(y0, y1), X(az, cz), X(bx, dx), X(y0, y1), X(bz, dz), () => [0, -1, 0], 4, 4);
         this.stats.decks++;
