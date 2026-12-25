@@ -111,7 +111,7 @@ export class Stores {
 
     // violence nearby (the wanted level went up): the clerks there duck
     const stars = play.stars;
-    if (stars > this.stars) for (const [s, c] of this.clerks) if (!c.gone && !c.robbed && Math.hypot(s.x - px, s.z - pz) < 25) this.release(c);
+    if (stars > this.stars && level.with(0)) for (const [s, c] of this.clerks) if (!c.gone && !c.robbed && Math.hypot(s.x - px, s.z - pz) < 25) this.release(c);
     this.stars = stars;
     this.forceAim = Math.max(0, this.forceAim - dt);
 
@@ -120,7 +120,7 @@ export class Stores {
       if (!c || c.gone) continue;
       const w = c.w;
       const dx = px - w.x, dz = pz - w.z, dist = Math.hypot(dx, dz);
-      const near = level.with(0) && (this.fronts.inside(s, px, pz, -0.4) || (dist < 6 && this.fronts.local(s, px, pz)[1] > -3));
+      const near = level.room() && (this.fronts.inside(s, px, pz, -0.4) || (dist < 6 && this.fronts.local(s, px, pz)[1] > -3));
       // a gun on the clerk: hands up, then the till
       const toClerk = Math.atan2(-dx, -dz);
       const aimed = near && dist < 9 && (this.forceAim > 0 || (this.d.aiming() && Math.abs(wrap(yaw - toClerk)) < 0.45));
@@ -181,7 +181,7 @@ export class Stores {
 
     // at a counter (the customer's place): the goods on E
     let at: StoreSite | null = null;
-    for (const s of this.fronts.sites) {
+    for (const s of level.room() ? this.fronts.sites : []) {
       if (!s.point) continue;
       if (Math.hypot(s.point.x - px, s.point.z - pz) < 1.5 && Math.abs(pv[1] - (s.y - 0.03)) < 1.2) at = s;
     }
@@ -199,7 +199,7 @@ export class Stores {
           if (!p.broken) continue;
           for (const s of built) {
             const [u, v] = this.fronts.local(s, p.x, p.z);
-            if (Math.abs(v) > 0.6 || Math.abs(u) > s.hw + 0.6 || p.y - s.y > 3.2) continue;
+            if (Math.abs(v) > 0.6 || Math.abs(u) > s.hw + 0.6 || p.y - s.y > 3.2 || p.y < s.y - 0.3) continue;
             if (this.fronts.breakFront(s, u - p.hw, u + p.hw)) {
               this.stats.brokenIn++;
               const c = this.clerks.get(s);

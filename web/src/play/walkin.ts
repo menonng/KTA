@@ -231,7 +231,7 @@ export class Walkin {
   }
 
   at(x: number, z: number, m = 0) {
-    if (!level.with(0)) return null; // (he is in the station under the shop, or on the roof over it)
+    if (!level.room()) return null; // (he is in the station or on a stair under the shop, or on the roof over it)
     for (const s of this.sites) if (s.built && this.insideOf(s, x, z, m)) return s;
     return null;
   }
@@ -527,7 +527,7 @@ export class Walkin {
     // shut: said at the door
     for (const s of this.sites) {
       s.closedT -= dt;
-      if (!s.built || s.open || !level.with(0)) continue;
+      if (!s.built || s.open || !level.room()) continue;
       const [u, v] = this.local(s, px, pz);
       if (v < 0 && v > -1.6 && Math.abs(u - s.room.du) < s.room.door && s.closedT <= 0) {
         s.closedT = 20;
@@ -537,7 +537,7 @@ export class Walkin {
       }
     }
     // violence near: the staff duck
-    if (play.stars > this.stars) for (const s of this.sites) for (const c of s.staff) if (!c.gone && !c.robbed && Math.hypot(s.room.x - px, s.room.z - pz) < 25) this.release(c);
+    if (play.stars > this.stars && level.with(0)) for (const s of this.sites) for (const c of s.staff) if (!c.gone && !c.robbed && Math.hypot(s.room.x - px, s.room.z - pz) < 25) this.release(c);
     this.stars = play.stars;
     this.forceAim = Math.max(0, this.forceAim - dt);
     for (const s of this.sites) {
@@ -591,7 +591,7 @@ export class Walkin {
     }
     // at a counter
     let at: Site | null = null;
-    for (const s of this.sites) {
+    for (const s of level.room() ? this.sites : []) {
       const c = s.built?.counter;
       if (!c || !s.open) continue;
       if (Math.hypot(c.x - px, c.z - pz) < 1.3) at = s;
@@ -623,7 +623,7 @@ export class Walkin {
       for (const s of near) {
         const [u, v] = this.local(s, p.x, p.z);
         const R = s.room;
-        if (Math.abs(v) > 0.6 || Math.abs(u) > R.hw + 0.6 || p.y - R.y > 3.2) continue;
+        if (Math.abs(v) > 0.6 || Math.abs(u) > R.hw + 0.6 || p.y - R.y > 3.2 || p.y < R.y - 0.3) continue;
         const u0 = Math.max(-R.hw + 0.08, u - p.hw), u1 = Math.min(R.hw - 0.08, u + p.hw);
         if (u1 - u0 < 0.3 || s.broken.some(([a, b]) => a <= u0 + 0.05 && b >= u1 - 0.05)) continue;
         s.broken.push([u0, u1]);
