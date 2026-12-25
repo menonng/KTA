@@ -142,6 +142,19 @@ export function pickDecade(id: string, sex: 'm' | 'f', style: string, u: number)
  */
 export const foreignShare = (id: string) => (REGIONS[id] as Region & { foreign?: number }).foreign ?? 0;
 
+/** Places with visitors from abroad among the crowd: centre, radius (m) and share. Estimates. */
+const VISITORS: [x: number, z: number, r: number, share: number][] = [
+  [-150, 250, 750, 0.08], // Hongdae: 걷고싶은거리, 레드로드
+];
+/** The share round (x, z); a person or two in a hundred elsewhere. */
+export function visitorShare(x: number, z: number) {
+  for (const [cx, cz, r, s] of VISITORS) if (Math.hypot(x - cx, z - cz) < r) return s;
+  return 0.015;
+}
+
+/** Whether someone of this age group goes about in a body of this style. */
+export const styleFits = (d: Decade, style: string) => ((GROUP_STYLE[d] as Record<string, number>)[style] ?? 0) > 0;
+
 /**
  * Pick weight of each model: age and sex shares of the region, split evenly among the models
  * of each group; East Asian models take (1 - foreign share), the others the foreign share.

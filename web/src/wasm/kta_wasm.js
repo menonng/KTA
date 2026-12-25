@@ -314,6 +314,16 @@ export class Game {
         return v1;
     }
     /**
+     * Who stands at one: agent, kind, place, company each.
+     * @returns {Float32Array}
+     */
+    crowd_gathered() {
+        const ret = wasm.game_crowd_gathered(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * What each pedestrian is doing (one byte each, kta_core::sim::STAND_* | IN_GROUP | JOGGING
      * | GROUP_LEAD), same order as the crowd.
      * @returns {number}
@@ -1120,6 +1130,26 @@ export class Game {
      */
     set_gate_open(i, open) {
         wasm.game_set_gate_open(this.__wbg_ptr, i, open);
+    }
+    /**
+     * Places to stand with others (sim/gather.ts): x, z, yaw, way in x, z, company, kind, seconds
+     * each; the circles passers-by walk round (x, z, radius each).
+     * @param {Float32Array | number[]} s
+     * @param {Float32Array | number[]} circles
+     */
+    set_gather(s, circles) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArrayF32ToWasm0(s, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF32ToWasm0(circles, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.game_set_gather(this.__wbg_ptr, ptr0, len0, ptr1, len1);
     }
     /**
      * Lay out a hillside zone's small steps (kta_core::hill; the `flat` of <region>.hillside.json)

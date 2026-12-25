@@ -271,7 +271,7 @@ impl Crowd {
     }
 }
 
-fn eased(yaw: f32, want: f32, k: f32) -> f32 {
+pub(super) fn eased(yaw: f32, want: f32, k: f32) -> f32 {
     let d = (want - yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
     yaw + d * k.min(1.0)
 }

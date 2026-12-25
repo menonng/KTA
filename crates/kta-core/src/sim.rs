@@ -5,8 +5,10 @@ use crate::cellgrid::CellGrid;
 use crate::data::{road, MapData};
 use crate::geom::{closest_on_segment, FastMap, P2};
 
+mod ahead;
 pub mod aside;
 pub mod bench;
+pub mod gather;
 pub mod cross;
 
 pub struct SegGrid {
@@ -430,6 +432,9 @@ pub struct Crowd {
     /// `target` plus those the station holds (`held`), so the street keeps its numbers while
     /// some of its people are down in the subway.
     active: usize,
+    /// Where the player was a step ago, and seconds until more people come out ahead (sim/ahead.rs).
+    eye_was: Option<P2>,
+    fill_t: f32,
     target: usize,
     /// First flattened vertex index of each path, and for every vertex (CSR: junc_off, junc) the
     /// other paths' vertices at the same place: the junctions.
@@ -468,6 +473,8 @@ pub struct Crowd {
     pub tally: cross::Tally,
     /// Places to sit and who is on the way to one (sim/bench.rs); how likely people are to sit
     /// down (0 in the rain, 1 on a mild day); who can (a body without a seated pose cannot).
+    /// Places to stand with others for a while and who does (sim/gather.rs).
+    gather: gather::Gather,
     seats: Vec<bench::Seat>,
     seat_grid: FastMap<(i32, i32), Vec<u32>>,
     rests: Vec<bench::Rest>,
@@ -693,8 +700,9 @@ impl Crowd {
                     skip: 0.0,
                 });
             }
-            // Friends, couples and colleagues: about a quarter walk in pairs, some in threes
-            // (the next one or two indices keep up with the first, side by side); a few run.
+            // Friends, couples and colleagues: half of the people are out in pairs, threes and a few
+            // fours (the next indices keep up with the first, side by side; a fourth a step
+            // behind); a few run.
             let mut i = 0;
             while i < agents.len() {
                 let r = rng(&mut s);
@@ -703,11 +711,17 @@ impl Crowd {
                     i += 1;
                     continue;
                 }
-                if r < 0.3 && i + 1 < agents.len() {
-                    let three = rng(&mut s) < 0.3 && i + 2 < agents.len();
+                if r < 0.35 && i + 1 < agents.len() {
+                    let more = rng(&mut s);
                     let side = if rng(&mut s) < 0.5 { 1.0 } else { -1.0 };
                     let lead = agents[i];
-                    let gaps: &[f32] = if three { &[0.62, -0.62] } else { &[0.6] };
+                    let gaps: &[f32] = if more < 0.11 && i + 3 < agents.len() {
+                        &[0.62, -0.62, 0.32]
+                    } else if more < 0.38 && i + 2 < agents.len() {
+                        &[0.62, -0.62]
+                    } else {
+                        &[0.6]
+                    };
                     for (k, g) in gaps.iter().enumerate() {
                         let f = &mut agents[i + 1 + k];
                         *f = Agent { lead: i as u32, gap: g * side, phase: lead.phase + 0.37 * (k + 1) as f32, ..lead };
@@ -782,6 +796,7 @@ impl Crowd {
             users: vec![0.0; cross::MAX_USERS * cross::USER],
             nusers: 0,
             tally: cross::Tally::default(),
+            gather: gather::Gather::default(),
             seats: Vec::new(),
             seat_grid: FastMap::default(),
             rests: vec![bench::Rest::NONE; agents.len()],
@@ -806,6 +821,8 @@ impl Crowd {
             seed: s,
             active,
             target: active,
+            eye_was: None,
+            fill_t: 0.0,
             voff,
             junc_off,
             junc,
@@ -872,7 +889,7 @@ impl Crowd {
             return false;
         }
         let k = |j: usize| self.agents.get(j).is_some_and(|b| b.lead == l as u32) || self.agents.iter().any(|b| b.child && b.lead == l as u32);
-        if k(l + 1) || self.agents[i + 1..].iter().take(2).any(|b| b.lead == i as u32) {
+        if k(l + 1) || self.agents[i + 1..].iter().take(3).any(|b| b.lead == i as u32) {
             return false;
         }
         let speed = self.agents[i].speed.min(self.agents[l].speed);
@@ -1063,6 +1080,18 @@ impl Crowd {
         ([x, z], (d[0] * a.dir).atan2(d[1] * a.dir))
     }
 
+    /// How many of the people who could be at `p` are, 0..1: by the shops and station exits within
+    /// some 25 m, and company standing there. A back lane has a fifth of a shopping street's.
+    fn pull(&self, p: P2) -> f32 {
+        if self.doors.is_empty() {
+            return 1.0;
+        }
+        let (cx, cz) = dcell(p);
+        let doors: usize = (-1..=1).flat_map(|dx| (-1..=1).map(move |dz| (cx + dx, cz + dz))).filter_map(|k| self.dgrid.get(&k)).map(|l| l.len()).sum();
+        let near = self.company_near(p, 35.0);
+        (0.2 + 0.045 * doors as f32 + if near { 0.4 } else { 0.0 }).min(1.0)
+    }
+
     /// Put agent `i` on a walkway point 25..200 m from `c` and out of sight. False if none found.
     fn respawn(&mut self, i: usize, c: P2) -> bool {
         if self.sgrid.is_empty() {
@@ -1088,8 +1117,11 @@ impl Crowd {
                 return false;
             }
         }
+        if self.begin_at_place(i, c) {
+            return true;
+        }
         let mut fallback = None;
-        for _ in 0..32 {
+        for n in 0..32 {
             // a point in the ring (even over its area), then a walkway segment in its square
             let r = (25.0f32 * 25.0 + rng(&mut self.seed) * (UNSEEN * UNSEEN - 25.0 * 25.0)).sqrt();
             let th = rng(&mut self.seed) * std::f32::consts::TAU;
@@ -1104,6 +1136,10 @@ impl Crowd {
             let p = [pts[seg][0] + (pts[seg + 1][0] - pts[seg][0]) * t, pts[seg][1] + (pts[seg + 1][1] - pts[seg][1]) * t];
             let d = dist(p, c);
             if !(25.0..UNSEEN).contains(&d) {
+                continue;
+            }
+            // (more of them where the shops are; anywhere rather than nowhere)
+            if n < 22 && rng(&mut self.seed) > self.pull(p) {
                 continue;
             }
             // (nobody starts out on a roadway: a junction, a footway drawn along a street)
@@ -1293,10 +1329,20 @@ impl Crowd {
     }
 
     pub fn step(&mut self, dt: f32, player: Option<P2>) {
-        let held = self.agents.iter().filter(|a| a.held).count();
+        // (let go by the station but not back on the street yet: still somebody else's turn)
+        let held = self.agents.iter().filter(|a| a.held || a.mode == INSIDE && a.dkind == DOOR_NONE).count();
         self.active = (self.target + held).min(self.agents.len());
         let active = self.active;
         let mut budget = 48; // respawn attempts this frame
+        let new_scene = self.new_scene(player);
+        let view = self.view;
+        if new_scene {
+            budget = self.agents.len();
+            self.view = None;
+            self.agents.iter_mut().for_each(|a| a.retry = 0.0);
+        } else {
+            self.fill_ahead(dt);
+        }
         self.player_moved(player, dt);
         self.tick = self.tick.wrapping_add(1);
         for i in 0..self.agents.len() {
@@ -1325,7 +1371,8 @@ impl Crowd {
                     self.agents[i] = a;
                     continue;
                 }
-            } else if a.away || (player.is_some() && self.out[o] >= PARKED && a.mode != INSIDE) {
+            } else if a.away || (player.is_some() && self.out[o] >= PARKED && !matches!(a.mode, INSIDE | OUT_DOOR)) {
+                // (OUT_DOOR: just coming out of a door, still written down as gone)
                 // Back out: somewhere near the player, out of sight.
                 a.retry -= dt;
                 let ok = if let Some(c) = player {
@@ -1425,7 +1472,7 @@ impl Crowd {
                 };
                 faced = Some((pos, yaw));
             }
-            let was_trip = a.mode == cross::TRIP || a.mode == bench::REST;
+            let was_trip = matches!(a.mode, cross::TRIP | bench::REST | gather::GATHER);
             let together = on_trip.is_some();
             let (mut pos, yaw, moving) = match (on_trip, faced) {
                 (Some(t), _) => t,
@@ -1463,7 +1510,7 @@ impl Crowd {
         self.resting = 0;
         for i in 0..self.agents.len() {
             let a = &self.agents[i];
-            let mut b = if a.mode == STAND { a.why.max(STAND_PLAIN) } else if a.mode == cross::TRIP { self.trip_info(i) } else if a.mode == bench::REST { self.rest_info(i) } else { 0 };
+            let mut b = if a.mode == STAND { a.why.max(STAND_PLAIN) } else if a.mode == cross::TRIP { self.trip_info(i) } else if a.mode == bench::REST { self.rest_info(i) } else if a.mode == gather::GATHER { self.stay_info(i) } else { 0 };
             if a.lead != NO_LEAD && a.lead as usize != i {
                 let la = &self.agents[a.lead as usize];
                 if la.mode == a.mode && la.path == a.path && la.seg == a.seg {
@@ -1485,6 +1532,18 @@ impl Crowd {
                 self.info[l as usize] |= IN_GROUP | GROUP_LEAD;
             }
         }
+        if new_scene {
+            self.view = view;
+        }
+    }
+
+    /// The walkway pieces within `r` of `p`: both ends and the half width walked.
+    pub fn lanes_near(&self, p: P2, r: f32) -> Vec<(P2, P2, f32)> {
+        let mut v = Vec::new();
+        for (path, &w) in self.paths.iter().zip(&self.widths) {
+            v.extend(path.windows(2).filter(|s| dist(closest_on_segment(p, s[0], s[1]).0, p) < r).map(|s| (s[0], s[1], w)));
+        }
+        v
     }
 
     /// Where agent `i` was last step but for a step aside.
@@ -1584,13 +1643,18 @@ impl Crowd {
         }
         let mut lat = la.lateral + a.gap;
         let mut t = la.t;
+        // (the fourth of a party: a step behind the others)
+        let fourth = !a.child && i == l + 3;
+        let len = dist(self.paths[la.path][la.seg], self.paths[la.path][la.seg + 1]).max(0.01);
+        if fourth {
+            t = (la.t - la.dir * 0.95 / len).clamp(0.0, 1.0);
+        }
         // (nor where the place beside them is on the roadway: a narrow pavement, a street's mouth)
         let kerb = !a.child && self.streets().is_some_and(|s| s.inside(self.walk_pos(&Agent { lateral: lat, dodge: la.dodge, ..la }).0));
         if lat.abs() > w + 0.05 || kerb {
             // No room abreast on a narrow lane: one walks behind the other.
             lat = la.lateral;
-            let len = dist(self.paths[la.path][la.seg], self.paths[la.path][la.seg + 1]).max(0.01);
-            let back = if !a.child && i == l + 2 { 1.7 } else { 0.85 };
+            let back = if fourth { 2.55 } else if !a.child && i == l + 2 { 1.7 } else { 0.85 };
             t = (la.t - la.dir * back / len).clamp(0.0, 1.0);
         }
         a.path = la.path;
@@ -1659,6 +1723,7 @@ impl Crowd {
             }
             cross::TRIP => self.trip(a, i, dt, player),
             bench::REST => self.rest(a, i, dt),
+            gather::GATHER => self.stay(a, i, dt),
             _ => self.walk(a, i, dt, player),
         }
     }
@@ -1678,6 +1743,10 @@ impl Crowd {
             let alley = matches!(kind, road::SERVICE | road::FOOTWAY) || self.widths[a.path] < 1.5;
             let runner = self.jogging(a);
             a.why = 0;
+            // Something going on nearby: every other passer-by stops for it, if there is a place.
+            if !runner && !a.child && rng(&mut self.seed) < 0.5 && self.look_for_place(i, p, player) {
+                return (p, yaw, true);
+            }
             let shop = if runner || r >= 0.05 { None } else { self.shop_near(p, 6.0) };
             if let Some(d) = shop {
                 // A shop window: stop and look in.
@@ -1721,24 +1790,27 @@ impl Crowd {
         let len = (d[0] * d[0] + d[1] * d[1]).sqrt().max(0.01);
         // Give way to the player: sidestep when they are in the way ahead, stop if too close.
         let mut go = 1.0;
+        let fw = [d[0] / len * a.dir, d[1] / len * a.dir];
+        let n = [d[1] / len, -d[0] / len];
+        let b = [p0[0] + d[0] * a.t + n[0] * a.lateral, p0[1] + d[1] * a.t + n[1] * a.lateral];
+        let mut want = 0.0;
         if let Some(pl) = player.filter(|_| !self.player_off) {
-            let fw = [d[0] / len * a.dir, d[1] / len * a.dir];
-            let n = [d[1] / len, -d[0] / len];
-            let b = [p0[0] + d[0] * a.t + n[0] * a.lateral, p0[1] + d[1] * a.t + n[1] * a.lateral];
             let v = [pl[0] - b[0], pl[1] - b[1]];
             let along = v[0] * fw[0] + v[1] * fw[1];
             let lat = v[0] * n[0] + v[1] * n[1];
-            let mut want = 0.0;
             if (-0.4..2.6).contains(&along) && (lat - a.dodge).abs() < 1.0 {
                 want = if lat > 0.0 { lat - 1.0 } else { lat + 1.0 };
                 want = want.clamp(-1.3, 1.3);
             }
-            a.dodge += (want - a.dodge) * (dt * 3.0).min(1.0);
             let gap = ((along).powi(2) + (lat - a.dodge).powi(2)).sqrt();
             if (0.0..0.75).contains(&along) && gap < 0.7 {
                 go = 0.0;
             }
         }
+        // Round a company standing in the way: early and at a walk's sideways pace.
+        let round = self.round_company(b, fw, n, a.lateral, self.widths[a.path]);
+        let step = (round.unwrap_or(want) - a.dodge) * (dt * 3.0).min(1.0);
+        a.dodge += if round.is_some() || a.dodge.abs() > 1.35 { step.clamp(-dt, dt) } else { step };
         // Frightened: a run (about 4 m/s), not stopping for anyone. Runners: a jog (about 2.6 m/s).
         let pace = if a.panic > 0.0 {
             a.panic -= dt;
@@ -1918,6 +1990,70 @@ mod tests {
         }
         let near = (0..40).filter(|&i| c.out[i * 4] < PARKED && dist([c.out[i * 4], c.out[i * 4 + 1]], me) < UNSEEN).count();
         assert!(near >= 36, "only {near} of 40 near the player");
+    }
+
+    #[test]
+    fn the_street_keeps_its_numbers_when_the_station_lets_people_go() {
+        let m = MapData { roads: vec![crate::data::Road { pts: vec![[-300.0, 0.0], [300.0, 0.0]], kind: road::PEDESTRIAN, width: 6.0, name: 0 }], ..Default::default() };
+        let mut c = Crowd::new(&m, 60, 5);
+        let me = [0.0, 0.0];
+        c.set_active(30);
+        c.set_view(me, [1.0, 0.0]);
+        let run = |c: &mut Crowd, n: usize| (0..n).for_each(|_| c.step(0.1, Some(me)));
+        let out = |c: &Crowd| (0..60).filter(|&i| c.out[i * 4] < PARKED).count();
+        run(&mut c, 100);
+        let gone: Vec<i32> = (0..12).map(|_| c.borrow()).filter(|&i| i >= 0).collect();
+        assert!(gone.len() >= 8);
+        run(&mut c, 100);
+        gone.iter().for_each(|&i| c.release(i as usize));
+        for _ in 0..20 {
+            run(&mut c, 100);
+            assert!(out(&c) >= 28, "only {} of 30 out", out(&c));
+        }
+    }
+
+    #[test]
+    fn people_come_out_of_the_shops_ahead() {
+        // Walking along a shopping street, away from everybody who was put out of sight.
+        let m = MapData { roads: vec![crate::data::Road { pts: vec![[-600.0, 0.0], [600.0, 0.0]], kind: road::PEDESTRIAN, width: 6.0, name: 0 }], ..Default::default() };
+        let mut c = Crowd::new(&m, 80, 5);
+        c.set_doors((0..240).map(|k| Door { p: [k as f32 * 5.0 - 600.0, 5.0], kind: DOOR_SHOP }).collect());
+        let mut seen = 0;
+        for n in 0..3000 {
+            let x = -400.0 + n as f32 * 0.14;
+            c.set_view([x - 4.0, 0.0], [1.0, 0.0]);
+            let was = c.out.clone();
+            c.step(0.1, Some([x, 0.0]));
+            // nobody turns up in the open before his eyes, only at a door
+            for i in 0..80 {
+                let (p, q) = ([was[i * 4], was[i * 4 + 1]], [c.out[i * 4], c.out[i * 4 + 1]]);
+                if n > 0 && p[0] >= PARKED && q[0] < PARKED && !c.hidden(q) {
+                    assert!((q[1] - 5.0).abs() < 0.6, "{q:?} out of nowhere");
+                }
+            }
+            if n % 100 == 99 {
+                seen += (0..80).filter(|&i| (x + 5.0..x + 60.0).contains(&c.out[i * 4])).count();
+            }
+        }
+        assert!(seen > 30 * 5, "only {:.1} within 60 m ahead", seen as f32 / 30.0);
+    }
+
+    #[test]
+    fn more_people_where_the_shops_are() {
+        let road = |z: f32| crate::data::Road { pts: vec![[-300.0, z], [300.0, z]], kind: road::PEDESTRIAN, width: 6.0, name: 0 };
+        let m = MapData { roads: vec![road(0.0), road(120.0)], ..Default::default() };
+        let mut c = Crowd::new(&m, 80, 5);
+        c.set_doors((0..120).map(|k| Door { p: [k as f32 * 5.0 - 300.0, 5.0], kind: DOOR_SHOP }).collect());
+        let me = [0.0, 60.0];
+        c.set_view([900.0, 60.0], [1.0, 0.0]);
+        for a in c.agents.iter_mut() {
+            a.away = true;
+        }
+        for _ in 0..200 {
+            c.step(0.05, Some(me));
+        }
+        let on = |z: f32| (0..80).filter(|&i| (c.out[i * 4 + 1] - z).abs() < 20.0).count();
+        assert!(on(0.0) > 2 * on(120.0) && on(120.0) > 2, "{} by the shops, {} in the back lane", on(0.0), on(120.0));
     }
 
     #[test]
@@ -2112,7 +2248,8 @@ mod tests {
         let mut c = Crowd::new(&m, 3, 11);
         c.set_doors(vec![Door { p: [50.0, 3.0], kind: DOOR_SUBWAY }]);
         let mut down = None;
-        for _ in 0..20000 {
+        // (this seed makes one party of the three: one of them decides, so it takes a while)
+        for _ in 0..60000 {
             c.step(0.05, None);
             if let Some(e) = c.events.chunks_exact(4).next() {
                 down = Some(e[0] as usize);

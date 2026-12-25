@@ -115,6 +115,35 @@ const VARIANTS = {
   f_padding: { base: 'Adults/Female_Adult_05', head: ASIAN_F_YOUNG, skin: true, tex: 768, sex: 'f', padding: { colour: [24, 25, 27], hem: 0.34 } },
   f_padding2: { base: 'Adults/Female_Adult_12', head: ASIAN_F_YOUNG, skin: true, tex: 768, sex: 'f', padding: { colour: [206, 198, 182], hem: 0.36 } },
 };
+// The second set (SET=b): more faces and bodies for the crowd, in files of their own
+// (people_b.json / people_b.binz / people_b_anim.binz) that the game fetches after the first
+// frames (render/humans.ts loadMoreKinds). Everyone here has a head no one in the first set has,
+// or one that only a single body of it wears.
+//   head + tone: the head of another avatar, moved to East Asian colouring as an own head is
+//   (skin, irises, hair, eye region), the body's skin following.
+//   Hair keeps the library's dark to mid brown, and the skin transfer is kept off it (hairGuard).
+//   Blonde heads were tried and left out: dyed, the painted nape and the eye under a fringe go wrong.
+//   eyes: null where the eye-region transplant lands off a lid (see f_old2).
+const SECOND = {
+  f_long: { base: 'Adults/Female_Adult_08', tone: ASIAN_F_YOUNG, tex: 768, sex: 'f', style: 'young' },
+  f_bangs: { base: 'Adults/Female_Adult_17', head: 'Adults/Female_Adult_12', tone: ASIAN_F_YOUNG, eyes: null, tex: 768, sex: 'f', style: 'young' },
+  f_knot: { base: 'Adults/Female_Adult_15', head: 'Adults/Female_Adult_11', skin: true, tex: 768, sex: 'f' },
+  f_tied: { base: 'Adults/Female_Adult_01', head: 'Professions/Medical_Female_02', tone: ASIAN_F_YOUNG, eyes: null, recolor: [{ hue: [320, 360], minSat: 0.2, to: [98, 112, 134] }], tex: 768, sex: 'f', style: 'young' },
+  f_bun: { base: 'Adults/Female_Adult_04', head: 'Adults/Female_Adult_07', tone: ASIAN_F_YOUNG, eyes: null, tex: 768, sex: 'f', style: 'young' },
+  m_knit: { base: 'Adults/Male_Adult_02', head: ASIAN_M2, skin: true, tex: 768, sex: 'm', style: 'young' },
+  m_fringe: { base: 'Adults/Male_Adult_17', head: 'Adults/Male_Adult_01', tone: ASIAN_M, tex: 768, sex: 'm', style: 'young' },
+  m_denim: { base: 'Adults/Male_Adult_12', head: 'Professions/Business_Male_01', tone: ASIAN_M, tex: 768, sex: 'm', style: 'young' },
+  m_henley: { base: 'Adults/Male_Adult_06', head: 'Adults/Male_Adult_02', tone: ASIAN_M, tex: 768, sex: 'm' },
+  m_tee: { base: 'Adults/Male_Adult_20', head: 'Adults/Male_Adult_10', tone: ASIAN_M, tex: 768, sex: 'm', style: 'young' },
+  m_oxford: { base: 'Adults/Male_Adult_08', head: 'Professions/Business_Male_03', tone: ASIAN_M, tex: 768, sex: 'm' },
+  // Visitors, as the library has them (drawn by the region's foreign share only).
+  f_visit1: { base: 'Adults/Female_Adult_01', tex: 768, sex: 'f', style: 'young', eth: 'other' },
+  f_visit2: { base: 'Adults/Female_Party_02', tex: 768, sex: 'f', eth: 'other' },
+  m_visit1: { base: 'Adults/Male_Adult_16', tex: 768, sex: 'm', style: 'young', eth: 'other' },
+  m_visit2: { base: 'Adults/Male_Adult_06', tex: 768, sex: 'm', eth: 'other' },
+};
+const SET = process.env.SET ?? 'a';
+const SUFFIX = SET === 'a' ? '' : '_' + SET;
 const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
 
 // ------------------------------------------------------------------ input
@@ -923,6 +952,39 @@ function softenFace(verts, k, part) {
   console.log(`  soften: ${n} face vertices (iod ${(iod * 100).toFixed(1)} cm)`);
 }
 
+/**
+ * Texels of a head texture outside the face: painted hair, mouth, gaps (1). The UV island with
+ * the nose is the face; it and the eyeballs are where skin and irises may be recoloured.
+ */
+function hairGuard(av, img) {
+  const key = (v) => Math.round(v.uv[0] * 8192) * 16384 + Math.round(v.uv[1] * 8192);
+  const up = new Map();
+  const root = (k) => { while (up.get(k) !== k) { up.set(k, up.get(up.get(k))); k = up.get(k); } return k; };
+  const ts = [];
+  for (let t = 0; t < av.tri.length / 3; t++) if (av.triKind[t] === KIND.head) ts.push(t);
+  const vs = (t) => [0, 1, 2].map((c) => av.verts[av.tri[t * 3 + c]]);
+  for (const t of ts) {
+    const k = vs(t).map(key);
+    for (const q of k) if (!up.has(q)) up.set(q, q);
+    up.set(root(k[1]), root(k[0]));
+    up.set(root(k[2]), root(k[0]));
+  }
+  const ev = av.verts.filter((v) => v.eye);
+  const ey = ev.reduce((a, v) => a + v.p[1], 0) / ev.length;
+  let nose = null;
+  for (const t of ts) for (const v of vs(t)) if (!v.eye && Math.abs(v.p[1] - ey + 0.03) < 0.03 && (!nose || v.p[2] > nose.p[2])) nose = v;
+  const face = root(key(nose));
+  const m = triMask(av, ts.filter((t) => root(key(vs(t)[0])) === face || vs(t)[0].eye), img);
+  dilateMask(m, img.w, 5);
+  return m.map((v) => (v ? 0 : 1));
+}
+function dilateMask(m, W, r) {
+  for (let k = 0; k < r; k++) {
+    const a = m.slice();
+    for (let i = W; i < m.length - W; i++) if (!a[i] && (a[i - 1] || a[i + 1] || a[i - W] || a[i + W])) m[i] = 1;
+  }
+}
+
 /** Texture edits (skin tone, recolour, East Asian colouring) and the packed atlas of one variant. */
 function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
   // Textures (2048 working copies).
@@ -1188,24 +1250,42 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
     for (let i = 0; i < T * T; i++) g[i] = g[i] && region[i] ? 1 : 0;
     return g;
   };
+  const headRel = donor ? spec.head : spec.base;
+  const guard = SET === 'b' ? hairGuard(headSrc, headC) : null;
+  if (guard && spec.eth !== 'other') {
+    // Painted hair: single pale strands and specks (dandruff-like at a few metres) down to the
+    // hair about them.
+    const Y = new Float32Array(T * T);
+    for (let i = 0; i < T * T; i++) Y[i] = guard[i] ? 0.2126 * headC.d[i * 4] + 0.7152 * headC.d[i * 4 + 1] + 0.0722 * headC.d[i * 4 + 2] : 0;
+    const mean = maskedBlur(Y, guard, T, T, 24);
+    for (let i = 0; i < T * T; i++) {
+      if (!guard[i] || mean[i] > 90 || Y[i] <= mean[i] * 1.25) continue;
+      const k = (mean[i] * 1.25 + (Y[i] - mean[i] * 1.25) * 0.25) / Y[i];
+      for (let c = 0; c < 3; c++) headC.d[i * 4 + c] = Math.round(headC.d[i * 4 + c] * k);
+    }
+  }
+  const kept = guard ? headC.d.slice() : null;
+  const keepHair = () => {
+    if (kept) for (let i = 0; i < T * T; i++) if (guard[i]) headC.d.set(kept.subarray(i * 4, i * 4 + 3), i * 4);
+  };
   if (spec.darkHairHead) {
     // Blonde hair painted in the head texture itself (no hair cards): dye it near-black, before
     // the skin tone transfer (which would shift the blonde towards skin and hide it).
     // Blonde and this skin share hue and saturation, so the dye is limited to the scalp in
     // mesh space: above the forehead at the front, down to the nape at the sides and back.
     const hT = [];
-    for (let t = 0; t < nT; t++) if (base.triKind[t] === KIND.head) hT.push(t);
-    const ev = base.verts.filter((v) => v.eye && v.kind === KIND.head);
+    for (let t = 0; t < headSrc.tri.length / 3; t++) if (headSrc.triKind[t] === KIND.head) hT.push(t);
+    const ev = headSrc.verts.filter((v) => v.eye && v.kind === KIND.head);
     const eyeY = ev.reduce((a, v) => a + v.p[1], 0) / Math.max(1, ev.length);
     const eyeZ = ev.reduce((a, v) => a + v.p[2], 0) / Math.max(1, ev.length);
     let cz = 0, ymax = -1e9;
-    for (const t of hT) for (let c = 0; c < 3; c++) { const v = base.verts[base.tri[t * 3 + c]]; cz += v.p[2]; ymax = Math.max(ymax, v.p[1]); }
+    for (const t of hT) for (let c = 0; c < 3; c++) { const v = headSrc.verts[headSrc.tri[t * 3 + c]]; cz += v.p[2]; ymax = Math.max(ymax, v.p[1]); }
     cz /= hT.length * 3;
     const fw = Math.sign(eyeZ - cz) || 1;
     const top = ymax - eyeY; // eye line to crown
     const scalp = hT.filter((t) => {
       for (let c = 0; c < 3; c++) {
-        const v = base.verts[base.tri[t * 3 + c]];
+        const v = headSrc.verts[headSrc.tri[t * 3 + c]];
         const f = ((v.p[2] - cz) * fw) / Math.max(1e-3, eyeZ - cz); // 1 at the eyes, < 0 behind
         if (f < -1.05) continue; // ponytail, well behind the skull
         const minY = f > 0.55 ? eyeY + 0.42 * top : f > 0.1 ? eyeY + 0.2 * top : eyeY - 0.75 * top;
@@ -1213,7 +1293,7 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
       }
       return true;
     });
-    const sm = triMask(base, scalp, headC);
+    const sm = triMask(headSrc, scalp, headC);
     const all = spec.darkHairHead === 'all';
     // 'all' dyes every scalp texel, so the mask's triangle edges would show as a stepped hairline:
     // soften the mask, and leave texels that look like the forehead skin alone.
@@ -1236,11 +1316,11 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
       soft = a;
       // forehead skin: head triangles between the brows and the hairline, at the front
       const fore = hT.filter((t) => {
-        const v = base.verts[base.tri[t * 3]];
+        const v = headSrc.verts[headSrc.tri[t * 3]];
         const f = ((v.p[2] - cz) * fw) / Math.max(1e-3, eyeZ - cz);
         return f > 0.6 && v.p[1] > eyeY + 0.14 * top && v.p[1] < eyeY + 0.3 * top;
       });
-      const fm = triMask(base, fore, headC);
+      const fm = triMask(headSrc, fore, headC);
       const acc = [0, 0, 0]; let c = 0;
       for (let i = 0; i < fm.length; i++) if (fm[i] && !sm[i]) { const L = rgb2lab(headC.d[i * 4], headC.d[i * 4 + 1], headC.d[i * 4 + 2]); acc[0] += L[0]; acc[1] += L[1]; acc[2] += L[2]; c++; }
       if (c > 50) skin = acc.map((v) => v / c);
@@ -1278,10 +1358,10 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
   }
   // Own head of a European-looking library face in the Seoul crowd: East Asian eye region
   // (face_ea.mjs; spec.eyes picks the donor head, null keeps the own).
-  if (!donor && name !== 'hero' && spec.eth !== 'other' && !ASIAN_OWN.has(spec.base)) {
+  if ((!donor || spec.tone) && name !== 'hero' && spec.eth !== 'other' && !ASIAN_OWN.has(headRel)) {
     const eyeDonor = spec.eyes === undefined ? (spec.sex === 'f' ? ASIAN_F_MID : ASIAN_M) : spec.eyes;
     if (eyeDonor) {
-      const n = eyeTransplant(headC, spec.base, eyeDonor, loadImg(readTexPrefix(eyeDonor).headC, T, T), HERE, { brows: spec.sex === 'm' && spec.style !== 'child' });
+      const n = eyeTransplant(headC, headRel, eyeDonor, loadImg(readTexPrefix(eyeDonor).headC, T, T), HERE, { brows: spec.sex === 'm' && spec.style !== 'child' });
       console.log(`  ${name}: eye region from ${basename(eyeDonor)} (${(n / 1e3).toFixed(0)}k texels)`);
     }
   }
@@ -1293,12 +1373,14 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
     // Face-based statistics (gloved hands) would catch brown clothes on the body: head only.
     if (!src.face) moveSkin(bodyC, bodyMaskAll, src, dst, 'body');
     if (toneRef) {
-      // Same head, East Asian colouring: skin, dark brown irises, black hair.
+      // Same head, East Asian colouring: skin, dark brown irises, black (or dyed) hair. A head
+      // from another avatar starts from that avatar's own skin.
+      const hsrc = donor ? skinStats(donor, loadImg(donor.prefix.bodyC, T, T)) : src;
       const headTris = [];
-      for (let t = 0; t < nT; t++) if (base.triKind[t] === KIND.head) headTris.push(t);
-      moveSkin(headC, triMask(base, headTris, headC), src, dst, 'head');
-      const eyeTris = headTris.filter((t) => base.verts[base.tri[t * 3]].eye);
-      const eyeMask = triMask(base, eyeTris, headC);
+      for (let t = 0; t < headSrc.tri.length / 3; t++) if (headSrc.triKind[t] === KIND.head) headTris.push(t);
+      moveSkin(headC, triMask(headSrc, headTris, headC), hsrc, dst, 'head');
+      const eyeTris = headTris.filter((t) => headSrc.verts[headSrc.tri[t * 3]].eye);
+      const eyeMask = triMask(headSrc, eyeTris, headC);
       let iris = 0;
       for (let i = 0; i < T * T; i++) {
         if (!eyeMask[i]) continue;
@@ -1311,13 +1393,13 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
         void h;
       }
       // Hair cards: near-black, keeping strand contrast.
-      for (let i = 0; i < hairC.w * hairC.h; i++) {
+      if (!guard) for (let i = 0; i < hairC.w * hairC.h; i++) {
         if (hairC.d[i * 4 + 3] < 8) continue;
         const y = 0.2126 * hairC.d[i * 4] + 0.7152 * hairC.d[i * 4 + 1] + 0.0722 * hairC.d[i * 4 + 2];
         const k = Math.pow(y / 255, 0.8) * 0.45;
         hairC.d.set([Math.round(255 * k * 0.55 + 6), Math.round(255 * k * 0.5 + 5), Math.round(255 * k * 0.46 + 5)], i * 4);
       }
-      console.log(`  ${name}: irises ${(iris / 1e3).toFixed(1)}k texels, hair darkened`);
+      console.log(`  ${name}: irises ${(iris / 1e3).toFixed(1)}k texels, ${guard ? 'hair kept' : 'hair darkened'}`);
     }
   }
   if (spec.greyHair) {
@@ -1434,6 +1516,7 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
     console.log(`  ${name}: de-lit skin body ${(nb / 1e3).toFixed(0)}k, head ${(nh / 1e3).toFixed(0)}k texels`);
   }
 
+  keepHair();
   // Pad the UV islands with their own edge colours (untouched source texels outside the
   // islands would bleed in as light lines under mipmapping).
   {
@@ -1475,7 +1558,7 @@ function paintAtlas(name, spec, base, donor, bodyTris, nT, S, T) {
   const bS = specOf(bodyS), hS = specOf(headS);
   put(normal, bodyN, 0, P, W, S, (c, x, y) => [c[0], c[1], bS(x, y, W, S), 255]);
   put(normal, headN, 0, P + S, W / 2, S / 2, (c, x, y) => [c[0], c[1], hS(x, y, W / 2, S / 2), 255]);
-  put(normal, blankImg(4, 4, [128, 128, 40, 255]), W / 2, P + S, W / 2, S / 2, (c) => c);
+  put(normal, blankImg(T, T / 2, [128, 128, 40, 255]), W / 2, P + S, W / 2, S / 2, (c) => c);
   if (P && spec.padding && !spec.legs) {
     const { C, N } = paintCoat(W, P, spec.padding.colour, spec._coat);
     colour.set(C, 0);
@@ -1572,7 +1655,7 @@ const push = (arr) => {
   return at;
 };
 const built = {};
-for (const [name, spec] of Object.entries(VARIANTS)) {
+for (const [name, spec] of Object.entries(SET === 'b' ? SECOND : VARIANTS)) {
   if (ONLY && !ONLY.includes(name)) continue;
   const b = buildVariant(name, spec);
   Object.assign(b, soleOf(b.verts), hipsOf(b.verts, b.pivot));
@@ -1593,6 +1676,13 @@ for (const [name, spec] of Object.entries(VARIANTS)) {
     }
     sw[i * 4] += 255 - tot;
   });
+  // DUMP=<dir>: mesh and atlas for a look before encoding (people/look.py); nothing else is written.
+  if (process.env.DUMP) {
+    writeFileSync(join(process.env.DUMP, name + '.json'), JSON.stringify({ W: b.W, H: b.H, p: b.verts.map((v) => v.p), n: b.verts.map((v) => v.n), uv: b.verts.map((v) => v.auv), tris: b.tris }));
+    writeFileSync(join(process.env.DUMP, name + '.rgba'), b.colour);
+    writeFileSync(join(process.env.DUMP, name + '_n.rgba'), b.normal);
+    continue;
+  }
   const lods = [b.tris, lod(b.verts, b.tris, 0.3), lod(b.verts, b.tris, 0.1)];
   const hero = name === 'hero';
   const cName = `person_${name}_c.ktx2`, nName = `person_${name}_n.ktx2`;
@@ -1616,13 +1706,14 @@ for (const [name, spec] of Object.entries(VARIANTS)) {
   const h = Math.max(...b.verts.map((v) => v.p[1]));
   console.log(`${name}: ${nv} verts, LOD tris ${lods.map((l) => l.length / 3).join('/')}, height ${h.toFixed(2)} m${b.W ? `, atlas ${b.W}x${b.H}` : ''}`);
 }
+if (process.env.DUMP) process.exit(0);
 const { clips, buffer: animBuf } = buildClips(CMU, built, header.fps);
 header.clips = clips;
-header.anim = 'people_anim.binz';
+header.anim = `people${SUFFIX}_anim.binz`;
 header.animFormat = 'i16';
-writeFileSync(join(OUT, 'people_anim.binz'), gzipSync(animBuf, { level: 9 }));
+writeFileSync(join(OUT, `people${SUFFIX}_anim.binz`), gzipSync(animBuf, { level: 9 }));
 header.byteLength = offset;
 // .binz = gzip: the static host does not compress binary files on the fly.
-writeFileSync(join(OUT, 'people.binz'), gzipSync(Buffer.concat(chunks), { level: 9 }));
-writeFileSync(join(OUT, 'people.json'), JSON.stringify(header));
+writeFileSync(join(OUT, `people${SUFFIX}.binz`), gzipSync(Buffer.concat(chunks), { level: 9 }));
+writeFileSync(join(OUT, `people${SUFFIX}.json`), JSON.stringify(header));
 console.log(`wrote ${(offset / 1024).toFixed(0)} KB`);
