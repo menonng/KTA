@@ -8,6 +8,7 @@
 // How many comes from the table by the hour; who stands where is drawn from the place itself, so
 // the same stop has the same places every time. The core's pedestrians fill them (sim/gather.rs).
 import type { Game } from '../wasm/kta_wasm';
+import { RAILINGS } from './railings';
 
 export const STOP = 4, RACK = 5, DOOR = 6, RAIL = 7;
 export type CompanyKind = 'stop' | 'rack' | 'door' | 'rail';
@@ -133,7 +134,7 @@ export class Companies {
       if (b && hash(k, 1) < b[1]) take(`rack${k}`, 'rack', f.x, f.z, () => this.rack(f, k, b[0]));
       if (ATTENDED.has(f.cat) && hash(k, 2) < 0.22) take(`door${k}`, 'door', f.x, f.z, () => this.door(f, k));
     }
-    for (const r of this.rails) {
+    for (const r of [...this.rails, ...RAILINGS]) {
       if (!close(r[0], r[1], RULES.rail.reach)) continue;
       const k = keyOf(r[0], r[1]);
       if (hash(k, 3) < 0.09 * Math.min(4, r[4] / 2.5)) take(`rail${k}`, 'rail', r[0], r[1], () => this.rail(r, k));
@@ -185,9 +186,13 @@ export class Companies {
 
   private rail(r: number[], k: number): Spot[] {
     const [x, z, ax, az, l] = r, g = this.game;
-    const l0 = g.ground_y(x - az * 1.6, z + ax * 1.6), l1 = g.ground_y(x + az * 1.6, z - ax * 1.6);
-    if (Math.abs(l0 - l1) < 0.8) return [];
-    const s = l0 < l1 ? 1 : -1, [wx, wz] = [-az * s, ax * s], pair = hash(k, 8) < 0.45 && l > 1.2;
+    let s = -az * r[5] + ax * r[6];
+    if (r.length < 7) {
+      const l0 = g.ground_y(x - az * 1.6, z + ax * 1.6), l1 = g.ground_y(x + az * 1.6, z - ax * 1.6);
+      if (Math.abs(l0 - l1) < 0.8) return [];
+      s = l0 < l1 ? 1 : -1;
+    }
+    const [wx, wz] = [-az * s, ax * s], pair = hash(k, 8) < 0.45 && l > 1.2;
     const out: Spot[] = [];
     for (const u of pair ? [-0.38, 0.38] : [(hash(k, 9) - 0.5) * Math.max(0, l - 0.6)]) {
       // (the feet stand 0.42 m before the bar the arms lie on: the 'lean' clip)

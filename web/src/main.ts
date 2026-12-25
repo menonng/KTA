@@ -941,6 +941,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const families = new Families(game, people);
   // People round a street singer, in a queue at a food cart, waiting at an exit (sim/gather.ts).
   const gather = new Gather({ game, people, air: () => climate.air, hour: () => hours, shops: () => openFronts() });
+  // People strolling in palace courts and on the plaza (sim/visitors.ts).
+  let visitors: import('./sim/visitors').Visitors | null = null;
   let stages: import('./render/streetstage').StreetStages | null = null;
   const life = new StreetLife({
     people,
@@ -2966,6 +2968,16 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const { Palace } = await import('./render/palace');
     if (!params.has('nopalace')) palace = await Palace.load(here.id, { game, scene, climb: free.climb, compile: lms.onModel });
     Object.assign(api, { palace });
+    if (!params.has('novisitors')) {
+      const v = await import('./sim/visitors'), { GWH_PLAZA } = await import('./render/plazas');
+      visitors = new v.Visitors({
+        game, people, hour: () => hours, rate: () => climate.air.rate, feels: () => feelsLike(climate.air),
+        raised: (x, z) => free.climb.support(x, z, 0, 40).top > 0.06,
+      });
+      if (palace) visitors.places.push({ id: 'palace', ring: palace.doc.park as [number, number][], hours: v.PALACE_HOURS, sights: palace.doc.names.map(([x, z]) => [x, z] as const), hanbok: 0.24 });
+      visitors.places.push({ id: 'plaza', ring: GWH_PLAZA as [number, number][], hours: v.PLAZA_HOURS, sights: [[4540, -1540], [4528, -1700], [4530, -2060]], hanbok: 0.04 });
+      Object.assign(api, { visitors });
+    }
     if (palace) {
       mapLayers.addYards([palace.doc.park.flat()], 'palace');
       streetKinds.addPalace(palace.doc.park.flat());
@@ -3626,7 +3638,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const drawn = busRide.view([...(noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars), ...play.movers()], dt);
     jolt.apply(drawn, dt); // blast heave, for drawing only (undone after the cars are drawn)
     // Drivers and passengers follow the cars' new positions.
-    people.addWalkers(dt, [...ride.view(play.walkers()), ...market.walkers(), ...bm.walkers(), ...ride.walkers(), ...commuters.walkers(wpx, wpy, wpz), ...(wpy < -0.3 || aloft ? shopping.clerks.walkers(wpx, wpy, wpz) : free.walkers()), ...gather.walkers(wpx, wpy, wpz), ...(acts?.walkers() ?? [])], camera);
+    visitors?.update(dt, wpx, wpy, wpz, [-camera.matrixWorld.elements[8], -camera.matrixWorld.elements[10]]);
+    people.addWalkers(dt, [...ride.view(play.walkers()), ...market.walkers(), ...bm.walkers(), ...ride.walkers(), ...commuters.walkers(wpx, wpy, wpz), ...(wpy < -0.3 || aloft ? shopping.clerks.walkers(wpx, wpy, wpz) : free.walkers()), ...gather.walkers(wpx, wpy, wpz), ...(visitors?.walkers() ?? []), ...(acts?.walkers() ?? [])], camera);
     people.addRiders(dt, riderBuf, free.riders(riderBuf, ride.riders(riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf))), camera);
     carried.update();
     extras?.update();
