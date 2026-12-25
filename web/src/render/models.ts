@@ -8,7 +8,6 @@ import { Q } from '../settings';
 import { levelInstance } from './terrain';
 import * as THREE from 'three';
 import { ktx2Loader } from './ktx2';
-import { powerboxFaces } from './powerbox';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { kitMaterials, parasol, shelter, smartShelter, speciesTrees, stopPole, TREE_VARIANTS, type StreetKitMats } from './streetkit';
@@ -137,10 +136,6 @@ export class ModelLayer {
           mesh.geometry.computeBoundingSphere();
           this.parts[mi].push({ geo: mesh.geometry, mat, local: mesh.matrixWorld.clone(), mesh: null });
         });
-        if (name === 'powerbox') {
-          const f = powerboxFaces(new THREE.Box3().setFromObject(gltf.scene));
-          this.parts[mi].push({ geo: f.geo, mat: f.mat, local: I, mesh: null, shadow: false });
-        }
       }),
     );
     this.loaded = true;

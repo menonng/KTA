@@ -78,7 +78,7 @@ export const SPILL_NATURAL = /* glsl */ `
  * and goods to be read; only bare tubes, neon and lamps go over it. Low and basic keep the older,
  * brighter values, which were set for their own picture. */
 export const NIGHT_GLOW = NATURAL_NIGHT
-  ? { board: 0.42, letter: 0.8, tube: 1.7, shop: 0.46, shut: 0.055, home: 0.4, office: 0.32, city: 0.14, film: 0.3, lamp: 2.2, bay: 0.8 }
+  ? { board: 0.42, letter: 0.8, tube: 1.7, shop: 0.46, shut: 0.055, home: 0.4, office: 0.32, city: 0.07, film: 0.3, lamp: 2.2, bay: 0.8 }
   : { board: 2.4, letter: 2.4, tube: 3.6, shop: 1.25, shut: 0.12, home: 0.85, office: 0.62, city: 0.5, film: 1.7, lamp: 4.5, bay: 1.9 };
 
 /** GLSL: colour of a lamp kind (natural night lamp grid). */
