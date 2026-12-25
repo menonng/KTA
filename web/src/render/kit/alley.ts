@@ -587,8 +587,9 @@ export class AlleyKit {
       const n = 1 + Math.floor(h(2) * 3);
       const end = h(3) < 0.5 ? 1 : -1;
       for (let i = 0; i < n; i++) {
-        const u = end * (half - i * 0.95);
-        if (Math.abs(u) < 0.5 && i > 0) break;
+        // side by side with the nose to the wall, or in an alley one behind the other (1.9 m each)
+        const u = end * (raised ? half - i * 0.95 : half - 0.5 - i * 2.15);
+        if (i > 0 && (raised ? Math.abs(u) < 0.5 : u * end < -half + 0.5)) break;
         const bx = s.x + tx * u, bz = s.z + tz * u;
         const k = (q: number) => hash(bx, bz, 80 + q);
         let cx: number, cz: number, yaw: number;

@@ -17,6 +17,7 @@ import { ModelLayer } from '../../web/src/render/models';
 import { Kit } from '../../web/src/render/kit';
 import { updateVeg } from '../../web/src/render/seasonveg';
 import { AlleyProps } from '../../web/src/render/alleyprops';
+import { Plinths } from '../../web/src/render/plinths';
 import { installSpecularAA } from '../../web/src/render/specaa';
 import { installShadowLookups, installUltraMaterials } from '../../web/src/render/ultramat';
 import { installTopSnow } from '../../web/src/render/topsnow';
@@ -101,6 +102,8 @@ async function boot() {
   mark('models');
   const decals = Q.relief >= 2 ? new SurfaceDecals() : null;
   decals?.build(game, scene);
+  // (the walls under houses lifted on a slope: without them the fronts seem to float)
+  const plinths = Plinths.load(game, scene);
   const alley = await AlleyProps.load({ game, scene, renderer, kitLayer: kit.layer, kitProps: (fn) => (kit as any).alley.setModels(fn), season: () => 'autumn' });
   mark('alley');
   (env as any).weather = 'clear';
@@ -127,6 +130,7 @@ async function boot() {
     world.stream.update(ex, ez, Infinity);
     for (let i = 0; i < 40; i++) signs.update(ex, ez, 50);
     props.update(ex, ez, 0, true);
+    for (let i = 0; i < 40; i++) plinths.update(ex, ez);
     models.flush();
     models.update(ex, ez);
     kit.flush(camera.position);

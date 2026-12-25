@@ -8,7 +8,7 @@ interface Env { ix: number; iz: number; r: number; env: Record<string, string | 
 
 export async function run(e: Env): Promise<number> {
   const json = (f: string) => JSON.parse(new TextDecoder().decode(e.readFile(`public/data/${f}`)));
-  initSync({ module: e.readFile('src/wasm/kta_wasm_bg.wasm') });
+  const core = initSync({ module: e.readFile('src/wasm/kta_wasm_bg.wasm') });
   const man = json('seoul.tiles.json') as { tiles: { file: string; ix: number; iz: number }[] };
   const parts = man.tiles.filter((t) => Math.max(Math.abs(t.ix - e.ix), Math.abs(t.iz - e.iz)) <= e.r).map((t) => e.readFile(`public/data/${t.file}`));
   const bin = new Uint8Array(8 + 4 * parts.length + parts.reduce((a, b) => a + b.length, 0));
@@ -52,6 +52,18 @@ export async function run(e: Env): Promise<number> {
     Object.assign(a, { d: { game: core }, bigs: new Map(), done: new Map(), segCache: new Map(), winter: false, dress, stats: { boxes: 0, props: 0 }, rej: { notAlley: 0, angle: 0, gap: 0, walls: 0, draw: 0, room: 0, traffic: 0, clash: 0, contact: 0, step: 0 } });
     return a;
   };
+  if (e.env.AT) {
+    // what the core puts near a place: model and kit records, and its own primitives by material
+    const [x, z, r] = e.env.AT.split(',').map(Number);
+    const c = [Math.floor(x / 128), Math.floor(z / 128)] as const, f = game.prop_cell_instances(...c);
+    for (let i = 0; i + 7 < f.length; i += 8) if (Math.hypot(f[i + 1] - x, f[i + 3] - z) < r) console.log('record', Array.from(f.slice(i, i + 8), (v) => +v.toFixed(2)).join(' '));
+    const d = game.build_prop_cell(...c), mem = core.memory.buffer;
+    const pos = new Float32Array(mem, d[0], d[1]), col = new Uint8Array(mem, d[4], d[5]);
+    const seen = new Set<string>();
+    for (let v = 0; v < pos.length / 3; v++) if (Math.hypot(pos[v * 3] - x, pos[v * 3 + 2] - z) < r) seen.add(`layer ${254 - col[v * 4 + 3]} colour ${col.slice(v * 4, v * 4 + 3).join()}`);
+    for (const l of seen) console.log('primitive', l);
+    return 0;
+  }
   if (e.env.ROADS) {
     const [x, z, r] = e.env.ROADS.split(',').map(Number);
     for (const s of make().roadsAround(x, z, r)) console.log(`kind ${s.kind} w ${s.w.toFixed(1)}  ${s.ax.toFixed(1)},${s.az.toFixed(1)} -> ${s.bx.toFixed(1)},${s.bz.toFixed(1)}`);

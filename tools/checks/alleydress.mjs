@@ -5,7 +5,7 @@
 //
 // Prints the scenes, models, triangles and the time a slice took by 48 m cell. Exit code 1 when a
 // solid prop stands in the band the traffic drives, or a cell is not the same built twice.
-// ROADS=x,z,r also lists the road pieces round a place.
+// ROADS=x,z,r lists the road pieces round a place instead; AT=x,z,r what the core itself puts there.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
