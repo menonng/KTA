@@ -30,6 +30,8 @@ export interface Unit {
   /** A freight container set before the wall as the shop: its paint, and how far it stands out (m). */
   box?: string;
   bd?: number;
+  /** A folding canopy on four legs before the unit: its cloth. */
+  tent?: string;
   /** Make of the glazing (joinery.ts), if not the trade's own. */
   j?: string;
   /** One of the city's shops (city.ts): it stands under the map's own sign with its door shut; the
@@ -82,6 +84,8 @@ export interface Face {
   up?: (Upper | Upper[])[];
   blades?: Blade[];
   billboard?: { u: number; y: number; w: number; h: number; n: string; n2?: string; c: string; i: string };
+  /** A side wall's foot: paint in two tones (upper, lower) to a height, outdoor units in a line. */
+  foot?: { low?: [string, string, number]; ac?: number };
 }
 export interface Row {
   at: [number, number];

@@ -6,6 +6,7 @@ import { F } from './tex';
 import { MB, type Mat, type P3 } from './geo';
 import { GOODS, KINDS, ceilingLamps, letters, rng, seedOf, sign, type Out } from './goods';
 import { FILL, dressFace, dressRoof, dressShop, glassLetters, run, scrawl } from './dress';
+import { count } from './tally';
 import { joinery, word, WORDS_OF, type Make } from './joinery';
 import { furnish } from './rooms';
 import type { Blade, Face, Section, Surveyed, Unit, Upper } from './data';
@@ -155,7 +156,7 @@ function wall(S: Site, e: Edge, sec: Section, y0: number, y1: number, holes: num
   f(u, u1, y0, y1);
 }
 
-function* face(S: Site, e: Edge, sec: Section, spec: { u?: Unit[]; up?: Section['up']; blades?: Blade[]; billboard?: Face['billboard'] } | undefined, rev: boolean, hg: number, hs: number, depth: number): Generator<void> {
+function* face(S: Site, e: Edge, sec: Section, spec: { u?: Unit[]; up?: Section['up']; blades?: Blade[]; billboard?: Face['billboard']; foot?: Face['foot'] } | undefined, rev: boolean, hg: number, hs: number, depth: number): Generator<void> {
   put(S, e);
   const r = rng(seedOf(e.a[0], e.a[1]) || 5);
   const floors = Math.max(1, 1 + Math.round((sec.h - hg - 0.25) / hs));
@@ -172,7 +173,7 @@ function* face(S: Site, e: Edge, sec: Section, spec: { u?: Unit[]; up?: Section[
     const got = spec?.up?.[k - 1];
     if (!got || k === 0) {
       wall(S, e, sec, k ? y0 : -0.8, y1, []);
-      if (!k && !spec?.u) sideWall(S, e, sec, spec?.up || spec?.billboard ? 1 : floors, hg, hs, r);
+      if (!k && !spec?.u) sideWall(S, e, sec, spec?.up || spec?.billboard ? 1 : floors, hg, hs, r, spec?.foot);
       continue;
     }
     for (const [q, a, b] of spans(Array.isArray(got) ? got : [got], e.len, rev)) {
@@ -197,6 +198,7 @@ function* face(S: Site, e: Edge, sec: Section, spec: { u?: Unit[]; up?: Section[
   if (bb) {
     const u = (rev ? 1 - bb.u : bb.u) * e.len - bb.w / 2;
     S.skin.m({ l: F.METAL, c: '#2b2c2f' }).box(u - 0.06, bb.y - 0.06, 0.02, u + bb.w + 0.06, bb.y + bb.h + 0.06, 0.2, 'b');
+    count('billboard');
     sign(o, { t: bb.n, t2: bb.n2, w: bb.w, h: bb.h, bg: bb.c, ink: bb.i, k: 'ad' }, u, bb.y, 0.21, 0.55);
     for (let x = 0.5; x < bb.w; x += 1.6) lampArm(S, u + x, bb.y + bb.h + 0.12, 0.2);
   }
@@ -223,20 +225,34 @@ function lamplit(S: Site, a: number, b: number, y0: number, y1: number, o0: numb
   }
 }
 function lampArm(S: Site, u: number, y: number, o: number) {
+  count('arm lamps over signs');
   S.near.m({ l: F.METAL, c: '#1f1f21' }).bar([u, y, o - 0.15], [u, y + 0.12, o + 0.3], 0.011).box(u - 0.06, y + 0.06, o + 0.26, u + 0.06, y + 0.14, o + 0.4, 'd');
   S.near.m({ l: F.LIT, c: '#fff0d0', glow: 4 }).flat(u - 0.055, u + 0.055, o + 0.265, o + 0.395, y + 0.06, -1);
 }
 /** A wall nobody made a front of still has what a wall of this street has: small windows of stairs
  * and lavatories with their sills, bars low down, gas and drain pipes, meters, vents, outdoor units
  * on brackets with their lines, and a painted band where the bins stand. */
-function sideWall(S: Site, e: Edge, sec: Section, floors: number, hg: number, hs: number, r: () => number) {
+function sideWall(S: Site, e: Edge, sec: Section, floors: number, hg: number, hs: number, r: () => number, foot?: Face['foot']) {
   if (e.len < 2.2) return;
   const m = S.skin, L = e.len, y0 = S.ground(...m.xz(L / 2, 0.3));
   m.m({ l: F.CONC, c: '#8d8a83', ao: 0.8 }).box(0, y0 - 0.4, 0, L, y0 + 0.55, 0.035, 'bd');
+  count('drain pipes'), count('gas pipes'), count('stains', 1);
   const drain = L * (0.06 + r() * 0.1), gas = L - 0.35 - r() * 0.3;
   m.m({ l: F.METAL, c: '#b9b8b2' }).tube([[drain, y0, 0.08], [drain, sec.h - 0.1, 0.08]], 0.05, 7);
   m.m({ l: F.METAL, c: '#d9b23a' }).tube([[gas, y0 + 0.3, 0.06], [gas, sec.h - 1.2, 0.06]], 0.022, 6);
   for (let y = 1; y < sec.h - 0.5; y += 1.9) m.m({ l: F.METAL, c: '#77756f' }).box(drain - 0.075, y, 0, drain + 0.075, y + 0.05, 0.14, 'b');
+  if (foot?.low) {
+    const [up, low, h] = foot.low;
+    count('two-tone paint');
+    m.m({ l: F.PLASTER, c: up }).box(0, y0 + h * 0.52, 0, L, y0 + h, 0.012, 'bdlr').m({ l: F.PLASTER, c: low }).box(0, y0 + 0.3, 0, L, y0 + h * 0.52, 0.013, 'bdlr');
+  }
+  for (let i = 0, N = foot?.ac ?? (L > 4.5 && r() < 0.6 ? 2 : 0); i < N; i++) {
+    // outdoor units in a line on their brackets, the lagged lines gathered into the wall
+    const u = L * 0.5 + (i - (N - 1) / 2) * 1.02;
+    if (u < drain + 0.6 || u > gas - 0.6) continue;
+    acUnit(m, u, y0 + 2.95, 0.06);
+    count('lagged lines'), m.m({ l: F.PANEL, c: '#e6e3da' }).tube([[u + 0.36, y0 + 3.2, 0.2], [u + 0.45, y0 + 3.72, 0.06], [L * 0.5, y0 + 3.8 + i * 0.05, 0.06]], 0.03, 6);
+  }
   const n = Math.max(1, Math.floor(L / 3.4)), col = r() < 0.5;
   scrawl(S, L, y0, r);
   for (let u = 0.4; u < L - 0.5; u += 1 + r() * 1.8) run(S.near, bodyMat(sec), u, u + 0.25 + r() * 0.5, Math.max(1.2, sec.h - 1.2 - r() * 2.2), sec.h - 0.02, 0.6 + r() * 0.15);
@@ -252,10 +268,13 @@ function sideWall(S: Site, e: Edge, sec: Section, floors: number, hg: number, hs
       if (what > 0.82 || u - w / 2 < drain + 0.15 || u + w / 2 > gas - 0.2) {
         // a vent with its hood
         m.m({ l: F.METAL, c: '#c4c8ca' }).box(u - 0.14, y + 2.0, 0, u + 0.14, y + 2.25, 0.16, 'b');
+        count('wall vents');
         continue;
       }
       // a window with its reveal, frame, sill and head
       const t = 0.045, lit = r() < 0.4;
+      count(w < 1 ? 'small windows' : 'side windows');
+      if (k) count('blinds, curtains, films');
       m.m({ l: lit ? F.WINLIT : F.WINDOW, glow: lit ? 1.6 : 0 }).face(u - w / 2, v, u + w / 2, v + h, 0.012, [r() * 0.6, 0.1, r() * 0.1 + 0.7, 0.9]);
       m.m({ l: F.METAL, c: '#e9e7e1' }).box(u - w / 2 - t, v - t, 0, u - w / 2, v + h + t, 0.075, 'b').box(u + w / 2, v - t, 0, u + w / 2 + t, v + h + t, 0.075, 'b').box(u - w / 2, v + h, 0, u + w / 2, v + h + t, 0.075, 'b').box(u - w / 2, v - t, 0, u + w / 2, v, 0.075, 'b').box(u - 0.018, v, 0, u + 0.018, v + h, 0.05, 'b');
       m.m({ l: F.CONC }).box(u - w / 2 - 0.12, v - t - 0.07, 0, u + w / 2 + 0.12, v - t, 0.13, 'b').box(u - w / 2 - 0.12, v + h + t, 0, u + w / 2 + 0.12, v + h + t + 0.05, 0.11, 'b');
@@ -266,7 +285,7 @@ function sideWall(S: Site, e: Edge, sec: Section, floors: number, hg: number, hs
       }
       if (w > 1 && what < 0.55 && k) {
         acUnit(m, u, v - 0.95, 0.06);
-        m.m({ l: F.PANEL, c: '#e6e3da' }).tube([[u + 0.3, v - 0.5, 0.2], [u + 0.62, v - 0.4, 0.06], [u + 0.62, v + h * 0.4, 0.06]], 0.032, 6);
+        count('lagged lines'), m.m({ l: F.PANEL, c: '#e6e3da' }).tube([[u + 0.3, v - 0.5, 0.2], [u + 0.62, v - 0.4, 0.06], [u + 0.62, v + h * 0.4, 0.06]], 0.032, 6);
       }
     }
   }
@@ -282,6 +301,7 @@ function wallFoot(S: Site, L: number, y: number, r: () => number, from: number) 
   for (let u = from + 0.3; u < L - 1.2; ) {
     const k = r(), room = L - u - 0.6;
     if (k < 0.36 && room > 2.3) {
+      count('banner cloths');
       const w = Math.min(room, 2.2 + r() * 1.2), h = 0.82, v = y + 1.35 + r() * 0.4, c = CLOTHS[Math.floor(r() * CLOTHS.length)];
       sign(o, { t: c[0], t2: c[1], w, h, bg: c[2], ink: c[3], k: 'panel' }, u, v, 0.075, 0);
       for (const [a, b] of [[u, v], [u + w, v], [u, v + h], [u + w, v + h]]) S.near.m({ l: F.METAL, c: '#8c8a84' }).bar([a, b, 0.07], [a + (a > u ? 0.14 : -0.14), b + (b > v ? 0.1 : -0.1), 0.01], 0.006);
@@ -290,11 +310,13 @@ function wallFoot(S: Site, L: number, y: number, r: () => number, from: number) 
       // paste-ups, two rows, some of last month's still under them
       const n = Math.min(Math.floor(room / 0.5), 3 + Math.floor(r() * 4));
       for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) if (r() < 0.86) {
+        count('posters');
         const p = Math.floor(r() * 16), x = u + i * 0.47 + r() * 0.03, v = y + 0.72 + j * 0.68 + r() * 0.04;
         S.skin.m({ l: F.POSTER, ao: 0.82 + r() * 0.18 }).face(x, v, x + 0.45, v + 0.65, 0.04 + i * 0.0015, [(p % 8) / 8, p > 7 ? 0 : 0.5, (p % 8) / 8 + 0.125, p > 7 ? 0.5 : 1]);
       }
       u += n * 0.47 + 0.5;
     } else {
+      count('tenants boards');
       S.skin.m({ l: F.METAL, c: '#34373a' }).box(u, y + 1.0, 0, u + 0.72, y + 2.0, 0.07, 'b');
       for (let j = 0; j < 5; j++) S.skin.m({ l: F.NOTICE }).face(u + 0.05, y + 1.05 + j * 0.185, u + 0.67, y + 1.22 + j * 0.185, 0.073, [((j * 3) % 8) / 8, 0.25, ((j * 3) % 8) / 8 + 0.125, 0.33]);
       u += 1.15;
@@ -326,11 +348,13 @@ export function bannerStand(S: Site, u: number, o: number, y: number, w: number,
     }
   }
 }
-function acUnit(m: MB, u: number, y: number, o: number) {
+function acUnit(m: MB, u: number, y: number, o: number, where = 'outdoor units on walls') {
+  count(where);
   m.m({ l: F.METAL, c: '#dddbd3' }).box(u - 0.42, y, o, u + 0.42, y + 0.58, o + 0.32, '', { m: { l: F.ACFRONT }, t: [0, 0, 1, 1] });
   m.m({ l: F.METAL, c: '#8c8c88' }).box(u - 0.4, y - 0.04, o, u - 0.36, y, o + 0.34).box(u + 0.36, y - 0.04, o, u + 0.4, y, o + 0.34);
 }
 function blade(o: Out, S: Site, b: Blade, u: number) {
+  count(b.r ? 'round signs' : 'blade signs');
   const n = b.n.replace(/ /g, '').length, w = b.r ? b.h : Math.max(0.42, Math.min(0.85, (b.h / Math.max(2, n)) * 1.05)), t = 0.09;
   const q = o.sheet.get({ t: b.n, w, h: b.h, bg: b.c, ink: b.i, k: b.r ? 'disc' : b.h > w * 1.35 ? 'up' : 'panel' });
   S.skin.m({ l: F.METAL, c: '#3a3b3e' }).bar([u, b.y + b.h * 0.85, 0], [u, b.y + b.h * 0.85, 0.2], 0.02).bar([u, b.y + b.h * 0.15, 0], [u, b.y + b.h * 0.15, 0.2], 0.02);
@@ -347,6 +371,8 @@ function upper(S: Site, e: Edge, sec: Section, q: Upper, a: number, b: number, y
   const W = b - a, m = S.skin, o = outOf(S, S.near, r), c = q.c ?? '#2a2b2e';
   const glass = (u0: number, u1: number, v0: number, v1: number, dep: number, lit: boolean, cafe = false) => {
     const k = r() * 0.5;
+    count('blinds, curtains, films');
+    if (cafe || lit) count('lit rooms upstairs');
     m.m({ ...bodyMat(sec, 0.62) }).side(u0, v0, v1, -dep, 0, 1).side(u1, v0, v1, -dep, 0, -1).flat(u0, u1, -dep, 0, v1, -1).flat(u0, u1, -dep, 0, v0);
     if (!cafe) {
       glassLetters(o, r, u0, u1, v0, v1, -dep + 0.012);
@@ -377,6 +403,7 @@ function upper(S: Site, e: Edge, sec: Section, q: Upper, a: number, b: number, y
   /** The tenant's board over or under the windows. */
   const board = (y: number, h: number) => {
     if (!q.n) return;
+    count('tenants boards');
     const w = Math.min(W - 0.3, Math.max(1.6, q.n.length * h * 0.95 + (q.n2 ? 1.6 : 0)));
     m.m({ l: F.METAL, c: '#2f3033' }).box((a + b - w) / 2 - 0.03, y - 0.03, 0, (a + b + w) / 2 + 0.03, y + h + 0.03, 0.13, 'b');
     sign(o, { t: q.n, t2: q.n2, w, h, bg: c, ink: q.i ?? '#ffffff', k: 'panel' }, (a + b - w) / 2, y, 0.135, 0.9);
@@ -390,11 +417,13 @@ function upper(S: Site, e: Edge, sec: Section, q: Upper, a: number, b: number, y
       const n = Math.max(1, Math.round((u1 - u0) / (q.k === 'ribbon' ? 1.25 : 1.05)));
       if (q.k === 'film') {
         m.m(bodyMat(sec, 0.62)).side(u0, v0, v1, -dep, 0, 1).side(u1, v0, v1, -dep, 0, -1).flat(u0, u1, -dep, 0, v1, -1).flat(u0, u1, -dep, 0, v0);
+        if (q.n) count('window letters upstairs', n);
         sign(o, { t: q.n ?? '', w: u1 - u0, h: v1 - v0, bg: c, ink: q.i ?? '#ffffff', k: 'film' }, u0, v0, -dep, 1);
       } else glass(u0, u1, v0, v1, dep, q.k === 'cafe' || r() < 0.6, q.k === 'cafe');
       frame(u0, u1, v0, v1, dep, n, q.k === 'sash' ? 3 : q.k === 'ribbon' ? 1 : 2, q.k === 'sash' ? '#1b1c1f' : '#4a4d50');
       if (q.k === 'cafe') {
         // sashes folded out, a rail, a string of bulbs
+        count('open sashes', Math.floor(n / 2));
         for (let i = 1; i < n; i += 2) {
           const u = u0 + ((u1 - u0) * i) / n;
           m.m({ l: F.METAL, c: '#26272a' }).bar([u, v0, -0.1], [u, v0, 0.4], 0.02).bar([u, v1 - 0.05, -0.1], [u, v1 - 0.05, 0.4], 0.02).bar([u, v0, 0.4], [u, v1 - 0.05, 0.4], 0.02);
@@ -460,6 +489,7 @@ function upper(S: Site, e: Edge, sec: Section, q: Upper, a: number, b: number, y
     }
     case 'open': {
       // a terrace: back wall, floor, rail, bulbs
+      count('terraces');
       const D = 1.5;
       m.m({ l: F.PANEL, c: sec.body[1], ao: 0.7 }).flat(a, b, -D, 0, y0 + 0.02).flat(a, b, -D, 0, y1 - 0.12, -1).side(a, y0, y1, -D, 0, 1).side(b, y0, y1, -D, 0, -1);
       S.room.m({ l: F.WINCAFE, glow: 1 }).face(a, y0, b, y1 - 0.12, -D, [0, 0, W / 2.6, 1]);
@@ -534,14 +564,16 @@ function roof(S: Site, sec: Section, Q: XZ[], e: Edge, D: number) {
   const yAt = (o: number) => (R.k === 'flat' ? h : R.k === 'gable' ? h + 0.95 * (1 - Math.abs(o + D / 2) / (D / 2 + 0.25)) : h + (0.3 * -o) / D);
   for (let i = 0; i < (R.ac ?? 0); i++) {
     const u = 0.7 + (i % Math.max(1, Math.floor(L / 1.1))) * 1.1, o = -Math.min(D - 0.6, 0.9 + Math.floor(i / Math.max(1, Math.floor(L / 1.1))) * 1.1 + r() * 0.2);
-    if (u < L - 0.4) acUnit(m, u, yAt(o) + 0.1, o);
+    if (u < L - 0.4) acUnit(m, u, yAt(o) + 0.1, o, 'outdoor units on roofs');
   }
   for (let i = 0; i < (R.tank ?? 0); i++) {
+    count('water tanks');
     const u = L * 0.35 + i * 1.75, o = -Math.min(D * 0.5, 3.4), y = yAt(o);
     m.m({ l: F.CONC }).box(u - 0.9, y, o - 0.9, u + 0.9, y + 0.5, o + 0.9, 'd');
     m.m({ l: F.PANEL, c: '#2557a8' }).rings(u, o, [[y + 0.5, 0.78, 0.78], [y + 1.0, 0.81, 0.81], [y + 1.05, 0.77, 0.77], [y + 1.5, 0.81, 0.81], [y + 1.9, 0.77, 0.77], [y + 2.05, 0.42, 0.42], [y + 2.07, 0.4, 0.4], [y + 2.2, 0.38, 0.38], [y + 2.21, 0.001, 0.001]], 16);
   }
   for (let i = 0; i < (R.duct ?? 0); i++) {
+    count('kitchen ducts'), count('roof vents');
     const u = L * (0.25 + 0.5 * (i / Math.max(1, R.duct ?? 1))) + r() * 0.5, o = -D * 0.55, y = yAt(o);
     m.m({ l: F.METAL, c: '#c4c8ca' }).tube([[u, y - 0.1, o], [u, y + 0.5, o], [u + 0.25, y + 0.62, o], [Math.min(L - 0.2, u + 2.2), y + 0.62, o], [Math.min(L, u + 2.4), y + 0.5, o]], 0.13, 8);
     m.m({ l: F.METAL, c: '#d5d8da' }).rings(u - 0.6, o - 0.2, [[y, 0.12, 0.12], [y + 0.35, 0.12, 0.12], [y + 0.37, 0.24, 0.24], [y + 0.55, 0.25, 0.25], [y + 0.68, 0.12, 0.12], [y + 0.69, 0.001, 0.001]], 10);
@@ -552,6 +584,7 @@ function roof(S: Site, sec: Section, Q: XZ[], e: Edge, D: number) {
 // ---- a shop on the street ------------------------------------------------------------------------
 export function* unit(S: Site, e: Edge, sec: Section, q: Unit, a: number, b: number, hg: number, depth: number, r: () => number): Generator<void> {
   if (q.box) {
+    count('containers');
     // a container stood before the wall: the shop's front is the container's, its room goes on into the building
     const d = q.bd ?? 1.2, off = (p: XZ): XZ => [p[0] + e.nx * d, p[1] + e.nz * d], h = Math.min(hg, 3.35);
     put(S, e);
@@ -568,6 +601,7 @@ export function* unit(S: Site, e: Edge, sec: Section, q: Unit, a: number, b: num
   }
   put(S, e);
   const m = S.skin, W = b - a, o = outOf(S, S.near, r);
+  if (q.tent) tent(S, (a + b) / 2, Math.min(W, 3), 0.35, q.tent);
   if (q.k === 'wall') {
     wall(S, e, sec, -0.8, hg, [], a, b);
     put(S, e);
@@ -586,11 +620,13 @@ export function* unit(S: Site, e: Edge, sec: Section, q: Unit, a: number, b: num
   const fm: Mat = { l: q.j === 'timber' ? F.TIMBER : K.open === 'door' ? CLAD[sec.body[0]] ?? F.PLASTER : F.METAL, c: K.open === 'door' ? sec.body[1] : fc };
   m.m(fm).box(a, g - 0.5, -0.22, u0, hg, 0.03, 'bdt').box(u1, g - 0.5, -0.22, b, hg, 0.03, 'bdt');
   m.m(fm).box(u0, top, -0.22, u1, hg, 0.03, 'blrt');
+  if (st) count('steps at doors');
   for (let i = 0; i < st; i++) m.m({ l: F.GRANITE }).box(a + 0.02, g - 0.3, 0, b - 0.02, g + (st - i) * 0.16, 0.05 + (i + 1) * 0.3, 'bd');
   m.m({ l: F.GRANITE }).box(u0, g - 0.5, -0.22, u1, y, 0.04, 'bd');
   // the sign's band
   const bh = hg - top, style = q.s ?? 'letters', bc = q.c ?? fc, ink = q.i ?? '#ffffff';
   if (style !== 'none' && q.n && q.k !== 'basement') {
+    count('long band signs'), count(style === 'letters' ? 'raised letters' : 'box signs');
     const y0 = top + 0.06, h = bh - 0.1, t = style === 'box' ? 0.2 : 0.12;
     if (style === 'box') m.m({ l: F.METAL, c: bc }).box(a + 0.04, y0, 0.03, b - 0.04, y0 + h, t, 'b');
     else lamplit(S, a + 0.04, b - 0.04, y0, y0 + h, 0.03, t, bc);
@@ -611,6 +647,7 @@ export function* unit(S: Site, e: Edge, sec: Section, q: Unit, a: number, b: num
   const R = S.room, lc = K.light, dn = q.k === 'basement', up = q.k === 'stair';
   const back = -D, H = top + 0.04;
   if (dn) {
+    count('basement stairs');
     // The street's ground lies over whatever is under it, so the way down is told by what goes down
     // with the stairs: the soffit, the rails and the light along them, over steps pressed flat.
     const s0 = -0.25, y1 = y + 1.25, P = { l: F.PLASTER, c: '#4a4038', glow: 0.35 * glow };
@@ -665,9 +702,10 @@ export function* unit(S: Site, e: Edge, sec: Section, q: Unit, a: number, b: num
         // pictures of the dishes in lit frames on the glass
         for (let i = 0, n = t - p > 2 ? 2 : 1; i < n; i++) {
           const u = p + 0.12 + i * 0.68, v = Math.floor(r() * 4) * 0.25, h = Math.floor(r() * 2) * 0.5;
+          count('menu boards');
           S.near.m({ l: F.METAL, c: '#26272a' }).box(u - 0.02, y + 0.72, -0.07, u + 0.6, y + 1.92, -0.03, 'b').m({ l: F.MENU, glow: 1 }).face(u, y + 0.74, u + 0.58, y + 1.9, -0.027, [v + 0.004, h + 0.004, v + 0.246, h + 0.496]);
         }
-      } else if (own.length && t - p > 1.1 && r() < 0.75) word(S.near, r, (p + t) / 2 - 0.5, y + 1.38 + r() * 0.25, 1.0, -0.068, own[Math.floor(r() * own.length)]);
+      } else if (own.length && t - p > 0.9 && r() < 0.9) count('street window words'), word(S.near, r, (p + t) / 2 - 0.5, y + 1.38 + r() * 0.25, 1.0, -0.068, own[Math.floor(r() * own.length)]);
     }
   } else if (K.open === 'door' && city) {
     door = joinery(m, S.near, gl, { make: 'steel', c: '#2c2e31', ajar: false }, u0, u1, y, top, r).door;
@@ -680,6 +718,7 @@ export function* unit(S: Site, e: Edge, sec: Section, q: Unit, a: number, b: num
         const v = Math.floor(r() * 2) * 0.5, z = Math.floor(r() * 2) * 0.5;
         S.near.m({ l: F.METAL, c: '#c9cccf' }).box(x - 0.32, y + 1.07, -0.42, x + 0.32, y + 1.13, 0.04, 't').m({ l: F.FOOD, glow: 1 }).flat(x - 0.31, x + 0.31, -0.41, 0.03, y + 1.12, 1, [z, v, z + 0.5, v + 0.5]);
       }
+      count('menu boards');
       S.near.m({ l: F.MENU, glow: 0.9 }).face(x - 0.32, top - 0.5, x + 0.32, top - 0.02, 0.05, [(i % 4) * 0.25, 0.5, (i % 4) * 0.25 + 0.25, 1]);
     }
     door = [u0, u0];
@@ -735,6 +774,7 @@ function ceilingLamps2(m: MB, u0: number, w: number, H: number, d: number, c: st
 }
 
 function awning(S: Site, q: Unit, a: number, b: number, y: number, r: () => number, drop = 0.24) {
+  count('awnings');
   const D = q.ad ?? 1.1, c = q.a!, y1 = y - drop - D * 0.16, v = 0.2, m = S.skin, u0 = a + 0.03, u1 = b - 0.03;
   m.m({ l: F.CLOTH, c });
   // the cloth sags a little between its arms
@@ -756,6 +796,28 @@ function awning(S: Site, q: Unit, a: number, b: number, y: number, r: () => numb
   if (q.bulbs) bulbs(S, u0, u1, y1 - v - 0.03, D + 0.01);
   void r;
 }
+/** A pop-up canopy over a stall: four legs with blocks on their feet, a peaked cloth with its hem. */
+function tent(S: Site, u: number, w: number, o0: number, c: string) {
+  count('tents');
+  const m = S.skin, h = w / 2, o = o0 + h, y = S.ground(...m.xz(u, o)), e = y + 2.12, top = y + 2.95;
+  for (const a of [-1, 1]) for (const b of [-1, 1]) {
+    m.m({ l: F.METAL, c: '#dfe1e2' }).bar([u + a * (h - 0.05), y, o + b * (h - 0.05)], [u + a * (h - 0.05), e + 0.02, o + b * (h - 0.05)], 0.02);
+    S.near.m({ l: F.CONC, c: '#a9a69e' }).box(u + a * (h - 0.05) - 0.2, y, o + b * (h - 0.05) - 0.1, u + a * (h - 0.05) + 0.2, y + 0.19, o + b * (h - 0.05) + 0.1, 'd');
+    o0 >= 0 && S.solids.push({ pts: [[-0.06, -0.06], [0.06, -0.06], [0.06, 0.06], [-0.06, 0.06]].flatMap(([p, q]) => [...m.xz(u + a * (h - 0.05) + p, o + b * (h - 0.05) + q)]), top: e, tall: true });
+  }
+  // four sides of the peak, each in two folds, light coming through the underside
+  const P: [number, number][] = [[-h, h], [h, h], [h, -h], [-h, -h]];
+  for (let i = 0; i < 4; i++) {
+    const [ax, az] = P[i], [bx, bz] = P[(i + 1) % 4], mx = (ax + bx) / 2, mz = (az + bz) / 2, s = 0.05;
+    for (const [px, pz, qx, qz, ps, qs] of [[ax, az, mx, mz, 0, s], [mx, mz, bx, bz, s, 0]]) {
+      const p: P3 = [u + px, e - ps, o + pz], q: P3 = [u + qx, e - qs, o + qz], t: P3 = [u, top, o];
+      m.m({ l: F.CLOTH, c }).quad(p, q, t, t);
+      m.m({ l: F.CLOTH, c, ao: 0.7, glow: 0.4 }).quad(q, p, t, t);
+      m.m({ l: F.CLOTH, c, ao: 0.92 }).quad([p[0], p[1] - 0.24, p[2]], [q[0], q[1] - 0.24, q[2]], q, p).m({ l: F.CLOTH, c, ao: 0.6 }).quad([q[0], q[1] - 0.24, q[2]], [p[0], p[1] - 0.24, p[2]], p, q);
+    }
+  }
+  for (const d of [-0.7, 0.7]) S.near.m({ l: F.LIT, c: '#fff4dc', glow: 3 }).box(u + d - 0.16, e - 0.02, o - 0.05, u + d + 0.16, e + 0.03, o + 0.05);
+}
 
 function goodsOut(S: Site, list: string[], a: number, b: number, o0: number, r: () => number, door?: number[]) {
   const o = outOf(S, S.near, r);
@@ -773,6 +835,7 @@ function goodsOut(S: Site, list: string[], a: number, b: number, o0: number, r: 
     const [x, z] = S.near.xz(u, o0 + d / 2);
     if (!S.free(x, z, Math.min(w, d) / 2)) return;
     const y = S.ground(x, z);
+    count(`goods ${k}`);
     S.near.lit = 0.35;
     S.near.sub(u, y, o0, (r() - 0.5) * 0.12, () => f(o, w));
     S.near.lit = 0;
