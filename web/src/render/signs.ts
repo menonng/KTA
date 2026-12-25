@@ -6,6 +6,7 @@
 // emission (a - 0.5) * 2. Horizontal artwork is trimmed to its content width
 // and the shader stretches the edge columns to the full sign width.
 
+import { SURVEYED } from './fronts/data';
 import { levelInstance, terrainOn, terrainT, wallBase } from './terrain';
 import * as THREE from 'three';
 import { detail } from './detail';
@@ -334,7 +335,7 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
     for (const b of blds.touching(ix, iz)) {
       if (plans.has(b)) continue;
       if (performance.now() > until) return false;
-      plans.set(b, filler.plan(b, mapSigns(b), blds.around));
+      plans.set(b, SURVEYED.ids.has(b.id) ? [] : filler.plan(b, mapSigns(b), blds.around));
     }
     return true;
   }

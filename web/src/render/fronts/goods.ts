@@ -28,7 +28,7 @@ export interface Kind {
 
 export const KINDS: Record<string, Kind> = {
   phone: { name: '폰케이스·필름', open: 'open', back: F.CARDS, side: F.CARDS, floor: F.PANEL, light: '#ffffff', frame: '#8f1f55', neon: '#ffd7ec', out: ['spinner', 'cards', 'spinner'], inside: ['spinner', 'gondola'] },
-  cosmetics: { name: '화장품', open: 'glass', back: F.BEAUTY, side: F.BEAUTY, floor: F.PANEL, light: '#ffffff', glow: 1.1, frame: '#e8e6e2', out: ['bin', 'bin'], inside: ['gondola', 'gondola'], depth: 3.4 },
+  cosmetics: { name: '화장품', open: 'glass', back: F.BEAUTY, side: F.BEAUTY, floor: F.PANEL, light: '#ffffff', glow: 1.1, frame: '#e8e6e2', out: ['bin', 'banner', 'bin', 'banner'], inside: ['gondola', 'gondola'], depth: 3.4 },
   clothes: { name: '옷', open: 'open', back: F.CLOTHES, side: F.CLOTHES, floor: F.FLOOR, light: '#ffe2b8', frame: '#5c4630', out: ['rail', 'dress', 'rail'], inside: ['rail', 'mannequin'] },
   accessory: { name: '액세서리·양말', open: 'open', back: F.PEGS, side: F.PEGS, floor: F.PANEL, light: '#fff2ea', frame: '#d98aa0', neon: '#ff7ab8', out: ['pegs', 'basket', 'pegs'], inside: ['pegs'] },
   shoes: { name: '신발', open: 'open', back: F.SHOES, side: F.SHOES, floor: F.FLOOR, light: '#fff0d8', frame: '#7a5a38', out: ['shoerack', 'shoerack'], inside: ['shoerack'] },
@@ -310,6 +310,16 @@ export const GOODS: Record<string, [number, Put, number, number]> = {
     const { mb: m, r } = o, c = pick(r, ['#c8342a', '#2f6fae', '#3a3a3c']);
     for (const s of [-0.22, 0.22]) m.m({ l: F.METAL, c }).rings(s, 0.3, [[0, 0.16, 0.16], [0.4, 0.12, 0.12], [0.43, 0.15, 0.15], [0.45, 0.15, 0.15], [0.451, 0.001, 0.001]], 9);
   }, 0.5, 0.45],
+  banner: [0.62, (o) => {
+    // a poster standing on two feet
+    const { mb: m, r } = o, w = 0.56, h = 1.62, [bg, ink, t, t2] = pick(r, [['#e8604a', '#ffffff', '1+1', '이번 주만'], ['#f3e4ea', '#c22a52', 'SALE', '50%'], ['#5f9ad0', '#ffffff', 'NEW', '수분 크림'], ['#f4efe6', '#c2202c', '1+1', '전 품목'], ['#2f6b57', '#fdf6e4', '10%', '회원 할인']]);
+    m.m({ l: F.METAL, c: '#26262a' }).box(-w / 2 - 0.02, 0.1, 0.2, w / 2 + 0.02, 0.1 + h, 0.225);
+    for (const s of [-0.22, 0.22]) m.box(s - 0.02, 0, 0, s + 0.02, 0.05, 0.45).bar([s, 0.04, 0.02], [s, 1.0, 0.2], 0.01);
+    const q = o.sheet.get({ t, t2, w, h, bg, ink, k: 'ad' }), x = m.xz(-w / 2, 0.23), at = m.at;
+    const s = o.sg.at;
+    o.sg.frame(x[0], x[1], at.nx, at.nz, at.y0).m({ l: q.l, glow: 0.45 }).face(0, 0.1, w, 0.1 + h, 0, q.t);
+    o.sg.frame(s.ox, s.oz, s.nx, s.nz, s.y0);
+  }, 0.45, 1.75],
   board: [0.7, (o) => {
     const { mb: m, r } = o, u = Math.floor(r() * 4) * 0.25;
     m.m({ l: F.METAL, c: '#1f1f22' });

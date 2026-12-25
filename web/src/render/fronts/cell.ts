@@ -89,9 +89,7 @@ export function* buildCell(list: readonly Surveyed[], tex: THREE.Texture, px: nu
   add(skin.build(), material(tex, true), 'skin', true);
   yield;
   // (rooms first, the small things after them: one draw, cut short from afar)
-  const base = room.P.length / 3;
-  for (const k of ['P', 'N', 'T', 'C', 'L', 'D'] as const) for (const v of near[k]) room[k].push(v);
-  for (const i of near.I) room.I.push(i + base);
+  room.append(near);
   yield;
   const inner = add(room.build(), material(tex, false), 'rooms', true);
   yield;

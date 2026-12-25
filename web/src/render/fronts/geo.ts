@@ -26,17 +26,24 @@ export interface Mat {
 }
 
 export class MB {
-  P: number[] = [];
-  N: number[] = [];
-  T: number[] = [];
-  C: number[] = [];
-  L: number[] = [];
-  D: number[] = [];
-  I: number[] = [];
+  // (typed from the start: turning plain arrays over at the end took 20 ms in one go)
+  private cap = 512;
+  private icap = 1024;
+  private pos = new Float32Array(this.cap * 3);
+  private nor = new Int8Array(this.cap * 3);
+  private uv = new Float32Array(this.cap * 2);
+  private tint = new Uint8Array(this.cap * 4);
+  private lay = new Float32Array(this.cap);
+  private lift = new Float32Array(this.cap * 2);
+  private idx = new Uint32Array(this.icap);
+  private n = 0;
+  private ni = 0;
   // frame
   private ox = 0; private oz = 0; private nx = 0; private nz = 1; private y0 = 0;
   pad = 0;
   padded = false;
+  /** Light falling on everything put in from now on (goods before a lit shop). */
+  lit = 0;
   private l = 0; private c: [number, number, number] = [255, 255, 255]; private glow = 0; private sc = 1;
 
   /** The frame: origin (world x, z), outward normal, height of y = 0 over the pad. */
@@ -66,19 +73,51 @@ export class MB {
     const c = rgb(m.c ?? '#ffffff'), a = m.ao ?? 1;
     this.l = m.l;
     this.c = [c[0] * a, c[1] * a, c[2] * a];
-    this.glow = m.glow ?? 0;
+    this.glow = Math.max(m.glow ?? 0, this.lit);
     this.sc = SCALE[m.l] ?? 1;
     return this;
   }
   private v(p: P3, n: P3, t: [number, number], ao = 1) {
     const [x, z] = this.xz(p[0], p[2]);
-    this.P.push(x, p[1] + this.y0, z);
-    this.N.push(this.nz * n[0] + this.nx * n[2], n[1], -this.nx * n[0] + this.nz * n[2]);
-    this.T.push(t[0], t[1]);
-    this.C.push(this.c[0] * ao, this.c[1] * ao, this.c[2] * ao);
-    this.L.push(this.l, Math.min(255, this.glow * 40));
-    this.D.push(this.padded ? this.pad : 0, this.padded ? PAD_ON : 0);
-    return this.P.length / 3 - 1;
+    return this.vert(x, p[1] + this.y0, z, this.nz * n[0] + this.nx * n[2], n[1], -this.nx * n[0] + this.nz * n[2], t[0], t[1], ao);
+  }
+  private vert(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, ao: number) {
+    if (this.n === this.cap) this.room(this.cap * 2, this.icap);
+    const i = this.n++, c = this.c;
+    this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
+    this.nor[i * 3] = Math.round(nx * 127); this.nor[i * 3 + 1] = Math.round(ny * 127); this.nor[i * 3 + 2] = Math.round(nz * 127);
+    this.uv[i * 2] = u; this.uv[i * 2 + 1] = v;
+    this.tint[i * 4] = c[0] * ao; this.tint[i * 4 + 1] = c[1] * ao; this.tint[i * 4 + 2] = c[2] * ao; this.tint[i * 4 + 3] = Math.min(255, this.glow * 40);
+    this.lay[i] = this.l;
+    if (this.padded) (this.lift[i * 2] = this.pad), (this.lift[i * 2 + 1] = PAD_ON);
+    return i;
+  }
+  private tri(a: number, b: number, c: number) {
+    if (this.ni + 3 > this.icap) this.room(this.cap, this.icap * 2);
+    this.idx[this.ni++] = a; this.idx[this.ni++] = b; this.idx[this.ni++] = c;
+  }
+  private room(cap: number, icap: number) {
+    const g = <T extends Float32Array | Int8Array | Uint8Array | Uint32Array>(a: T, n: number): T => {
+      const b = new (a.constructor as new (n: number) => T)(n);
+      b.set(a);
+      return b;
+    };
+    if (cap > this.cap) {
+      this.pos = g(this.pos, cap * 3); this.nor = g(this.nor, cap * 3); this.uv = g(this.uv, cap * 2);
+      this.tint = g(this.tint, cap * 4); this.lay = g(this.lay, cap); this.lift = g(this.lift, cap * 2);
+      this.cap = cap;
+    }
+    if (icap > this.icap) (this.idx = g(this.idx, icap)), (this.icap = icap);
+  }
+  /** Everything of `o` after what is here. */
+  append(o: MB) {
+    const n = this.n + o.n, ni = this.ni + o.ni;
+    this.room(Math.max(this.cap, n), Math.max(this.icap, ni));
+    this.pos.set(o.pos.subarray(0, o.n * 3), this.n * 3); this.nor.set(o.nor.subarray(0, o.n * 3), this.n * 3); this.uv.set(o.uv.subarray(0, o.n * 2), this.n * 2);
+    this.tint.set(o.tint.subarray(0, o.n * 4), this.n * 4); this.lay.set(o.lay.subarray(0, o.n), this.n); this.lift.set(o.lift.subarray(0, o.n * 2), this.n * 2);
+    for (let i = 0; i < o.ni; i++) this.idx[this.ni + i] = o.idx[i] + this.n;
+    this.n = n;
+    this.ni = ni;
   }
   /** A quad (counter-clockwise from the front); without `t`, mapped in metres. ao: shade at the four corners. */
   quad(a: P3, b: P3, c: P3, d: P3, t?: [number, number][], ao?: number[]) {
@@ -90,7 +129,8 @@ export class MB {
     const k = 1 / this.sc;
     const uv = (p: P3): [number, number] => (A[1] > A[0] && A[1] > A[2] ? [p[0] * k, p[2] * k] : A[0] > A[2] ? [p[2] * k, p[1] * k] : [p[0] * k, p[1] * k]);
     const q = [a, b, c, d].map((p, i) => this.v(p, n, t ? t[i] : uv(p), ao ? ao[i] : 1));
-    this.I.push(q[0], q[1], q[2], q[0], q[2], q[3]);
+    this.tri(q[0], q[1], q[2]);
+    this.tri(q[0], q[2], q[3]);
     return this;
   }
   /** Upright face looking out (dir 1) or in (dir -1) at depth o; `t`: u0, v0, u1, v1. */
@@ -173,38 +213,28 @@ export class MB {
   }
   /** A level polygon in world x, z at height y over the pad, looking up. */
   poly(pts: readonly [number, number][], y: number) {
-    const k = 1 / this.sc, base = this.P.length / 3;
-    for (const [x, z] of pts) {
-      this.P.push(x, y, z);
-      this.N.push(0, 1, 0);
-      this.T.push(x * k, z * k);
-      this.C.push(...this.c);
-      this.L.push(this.l, Math.min(255, this.glow * 40));
-      this.D.push(this.padded ? this.pad : 0, this.padded ? PAD_ON : 0);
-    }
+    const k = 1 / this.sc, base = this.n;
+    for (const [x, z] of pts) this.vert(x, y, z, 0, 1, 0, x * k, z * k, 1);
     for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(pts.map((p) => new THREE.Vector2(p[0], p[1])), [])) {
       const [ax, az] = pts[a], [bx, bz] = pts[b], [cx, cz] = pts[c];
       const up = (bz - az) * (cx - ax) - (bx - ax) * (cz - az) > 0;
-      this.I.push(base + a, base + (up ? b : c), base + (up ? c : b));
+      this.tri(base + a, base + (up ? b : c), base + (up ? c : b));
     }
     return this;
   }
   get tris() {
-    return this.I.length / 3;
+    return this.ni / 3;
   }
   build(): THREE.BufferGeometry {
-    const g = new THREE.BufferGeometry(), n = this.P.length / 3;
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.P, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(this.N, (v) => Math.round(v * 127)), 3, true));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.T, 2));
-    const q = new Uint8Array(n * 4);
-    for (let i = 0; i < n; i++) (q[i * 4] = this.C[i * 3]), (q[i * 4 + 1] = this.C[i * 3 + 1]), (q[i * 4 + 2] = this.C[i * 3 + 2]), (q[i * 4 + 3] = this.L[i * 2 + 1]);
-    g.setAttribute('aTint', new THREE.BufferAttribute(q, 4, true));
-    const l = new Float32Array(n);
-    for (let i = 0; i < n; i++) l[i] = this.L[i * 2];
-    g.setAttribute('aLay', new THREE.BufferAttribute(l, 1));
-    if (this.padded) g.setAttribute('ktaPad', new THREE.Float32BufferAttribute(this.D, 2));
-    g.setIndex(n < 65536 ? new THREE.Uint16BufferAttribute(this.I, 1) : new THREE.Uint32BufferAttribute(this.I, 1));
+    const g = new THREE.BufferGeometry(), n = this.n;
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos.slice(0, n * 3), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(this.nor.slice(0, n * 3), 3, true));
+    g.setAttribute('uv', new THREE.BufferAttribute(this.uv.slice(0, n * 2), 2));
+    g.setAttribute('aTint', new THREE.BufferAttribute(this.tint.slice(0, n * 4), 4, true));
+    g.setAttribute('aLay', new THREE.BufferAttribute(this.lay.slice(0, n), 1));
+    if (this.padded) g.setAttribute('ktaPad', new THREE.BufferAttribute(this.lift.slice(0, n * 2), 2));
+    const idx = this.idx.subarray(0, this.ni);
+    g.setIndex(new THREE.BufferAttribute(n < 65536 ? Uint16Array.from(idx) : idx.slice(), 1));
     g.computeBoundingSphere();
     return g;
   }

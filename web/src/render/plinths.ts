@@ -23,6 +23,7 @@
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import { lazyCanvasTexture } from './bmtex';
+import { SURVEYED } from './fronts/data';
 import { dropAfterUpload } from './lean';
 import { OPENINGS, OPENINGS_HEAD } from './openings';
 import { PILOTI_MASK, PILOTI_OPEN_HEAD } from './pilotimask';
@@ -312,6 +313,7 @@ export class Plinths {
     const by = new Map<number, number[]>();
     for (let i = 0; i < n; i++) {
       const o = i * W;
+      if (SURVEYED.near((d[o] + d[o + 2]) / 2, (d[o + 1] + d[o + 3]) / 2, 0.1)) continue;
       const k = Math.floor((d[o] + d[o + 2]) / 2 / CELL) * 65536 + Math.floor((d[o + 1] + d[o + 3]) / 2 / CELL);
       let l = by.get(k);
       if (!l) by.set(k, (l = []));
@@ -320,6 +322,7 @@ export class Plinths {
     const s = (this.s = new Float32Array(game.door_steps())), stepsBy = new Map<number, number[]>();
     this.flights = s.length / F;
     for (let o = 0; o < s.length; o += F) {
+      if (SURVEYED.near(s[o], s[o + 1], 0.5)) continue;
       const k = Math.floor(s[o] / CELL) * 65536 + Math.floor(s[o + 1] / CELL);
       const l = stepsBy.get(k);
       if (l) l.push(o);

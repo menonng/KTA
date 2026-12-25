@@ -113,6 +113,21 @@ export function inPoly(P: readonly [number, number][], x: number, z: number, eps
   return c;
 }
 
+/** The surveyed buildings of this map, set once at start-up (main.ts): the map's signs, the façade
+ * kit and the foundation walls leave them to render/fronts/. */
+export const SURVEYED = {
+  list: [] as Surveyed[],
+  ids: new Set<number>(),
+  set(l: Surveyed[]) {
+    SURVEYED.list = l;
+    SURVEYED.ids = new Set(l.map((s) => s.id));
+  },
+  /** Within `eps` m of the outline of one of them, or inside. */
+  near(x: number, z: number, eps: number) {
+    return SURVEYED.list.some((s) => Math.abs(s.pts[0][0] - x) < 60 && Math.abs(s.pts[0][1] - z) < 60 && inPoly(s.pts, x, z, eps));
+  },
+};
+
 /** The rows with their buildings (a row whose building is not on this map is left out). */
 export function matchRows(doc: FrontsDoc | null, game: CellGame): Surveyed[] {
   const out: Surveyed[] = [];

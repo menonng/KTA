@@ -23,6 +23,7 @@ import { stationDump } from './render/stationdump';
 import { TCard } from './play/tcard';
 import { Gates } from './play/gates';
 import { setStationRegion } from './render/stationkit';
+import { SURVEYED, matchRows } from './render/fronts/data';
 import { buildSigns, loadSignTexture, SignView, type SignAtlas, type SignInst } from './render/signs';
 import { surveyedLooks } from './render/signfill';
 import { loadHumans, People } from './render/humans';
@@ -258,7 +259,7 @@ async function boot() {
   // signs are settled for them before the first frame (the files are the ones those layers read).
   // what the buildings really are, before anything reads their shops (kta_core::realuse)
   const realP = params.has('nouses') ? Promise.resolve(null) : fetch(`data/${here.id}.realuse.json`).then((r) => (r.ok ? (r.json() as Promise<{ flat: number[]; grounds?: number[] }>) : null)).catch(() => null);
-  const overlayP = Promise.all(['complexes', 'uses', 'campus', 'facades'].map((f) => fetch(`data/${here.id}.${f}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
+  const overlayP = Promise.all(['complexes', 'uses', 'campus', 'facades', 'fronts'].map((f) => fetch(`data/${here.id}.${f}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
   const terrainP = loadTerrain(`data/${here.id}.terrain.bin`); // the lie of the land (render/terrain.ts)
   // The plans of the stations that have one, as one JSON text for the core (?noplans: without;
   // one marked `ready: false` in the index keeps its generated station).
@@ -399,10 +400,13 @@ async function boot() {
   await pause('간판');
   // Signs (shop signs, directories, banners, exit signs) from the map data.
   // The artwork streams in after the first frames (about 15 MB of KTX2).
-  const [cxDoc, useDoc, campusDoc, facDoc] = await overlayP;
+  const [cxDoc, useDoc, campusDoc, facDoc, frontsDoc] = await overlayP;
   game.settle_signs(new Float32Array(cxDoc?.flat ?? []), new Float32Array((!params.has('nouses') && useDoc?.restyle) || []), new Float32Array((!params.has('nocampus') && campusDoc?.flat) || []));
+  // (buildings drawn from a survey of their street keep none of the map's signs: render/fronts/)
+  if (Q.kit > 0 && !params.has('nofronts')) SURVEYED.set(matchRows(frontsDoc, game));
   const signs = SignView.all(game.signs());
-  const signLayer = buildSigns(atlas, signs, env.night);
+  const notOurs = SURVEYED.list.length ? (g: SignInst) => !SURVEYED.near(g.x, g.z, 0.5) : () => true;
+  const signLayer = buildSigns(atlas, signs.filter(notOurs), env.night);
   signLayer.setBuildings(game, surveyedLooks(facDoc, (la, lo) => fromLatLon(here, la, lo)));
   scene.add(markSurface(signLayer.group, 'signs'));
   let signTexBytes = 0;
@@ -439,17 +443,17 @@ async function boot() {
   /** How much higher than the land a shop front hangs (render/terrain.ts): the building is level. */
   const hung = (g: SignInst) => wallBase(g.x - Math.sin(g.yaw) * 0.9, g.z - Math.cos(g.yaw) * 0.9, g.mount === 6 ? 1 : g.y, g.x, g.z) - terrainT(g.x, g.z);
   const shuttersOf = (): ModelInst[] => signs
-    .filter((g) => g.mount === 6)
+    .filter((g) => g.mount === 6 && notOurs(g))
     .map((g) => ({ m: MODEL.shutter, x: g.x, y: 0.1 + hung(g), z: g.z, yaw: g.yaw, sx: g.w / 1.08, sy: g.h / 2.4, sz: 1, level: g.w / 2, color: shutterPaint(g.x, g.z) }));
   const cvs = signs
     .map((g, i) => ({ g, i }))
-    .filter(({ g }) => g.mount === 0 && !g.vertical && g.y < 5 && /^(GG24|CUZ|SIX-TEN)/.test(atlas.signs[g.label]?.t ?? ''))
+    .filter(({ g }) => g.mount === 0 && !g.vertical && g.y < 5 && /^(GG24|CUZ|SIX-TEN)/.test(atlas.signs[g.label]?.t ?? '') && notOurs(g))
     .map(({ g, i }) => ({ x: g.x, z: g.z, yaw: g.yaw, w: g.w, seed: i * 2654435761, name: atlas.signs[g.label]?.t }));
   // Ground-floor shops with their opening hours (OSM-derived, data/hours.json). Closed ones
   // get their roller shutter down under the fascia sign; nothing stops the player at the door.
   const shops = signs
     .map((g, i) => ({ g, i }))
-    .filter(({ g }) => g.mount === 0 && !g.vertical && g.y < 5.5 && g.y - g.h / 2 > 2.0 && g.w >= 1.5)
+    .filter(({ g }) => g.mount === 0 && !g.vertical && g.y < 5.5 && g.y - g.h / 2 > 2.0 && g.w >= 1.5 && notOurs(g))
     .map(({ g, i }) => {
       const meta = atlas.signs[g.label];
       const cat = shopCategory(meta?.c ?? 'retail', meta?.t ?? '');
@@ -1233,6 +1237,16 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         frontage = new m.Frontage(game, scene, shops, free.climb, { ring: Math.max(60, Q.kit * 1.1), px: Q.interiors ? 512 : 256, shadows: Q.shadow > 0, density: Q.clutter });
         frontage.setClosed(shutNow);
         Object.assign((window as unknown as { __kta: object }).__kta, { frontage: { stats: () => frontage!.info(), flush: () => frontage!.flush(camera.position) } });
+      });
+  // The surveyed shop fronts (render/fronts/, data/<region>.fronts.json; ?nofronts: off): their
+  // code comes after the first frames, and only near one of them is anything built.
+  let fronts: import('./render/fronts').Fronts | null = null;
+  if (SURVEYED.list.length)
+    void framesDrawn
+      .then(() => import('./render/fronts'))
+      .then((m) => {
+        fronts = new m.Fronts({ game, scene, climb: free.climb, leave: (l) => world.stream.leave(l), gaps: (g) => free.gaps.set('fronts', g), compile: lms.onModel, px: Q.interiors ? 512 : 256 }, SURVEYED.list);
+        Object.assign((window as unknown as { __kta: object }).__kta, { fronts });
       });
   let overpass: Overpass | null = null;
   let laneMarks: LaneMarks | null = null;
@@ -3608,6 +3622,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     kit?.update(camera.position, dt);
     alley?.update(camera.position);
     frontage?.update(camera.position);
+    fronts?.update(camera.position, env.night.value, hours);
     mark('kit');
     updateLampGrid(camera.position.x, camera.position.z, under ? 0 : env.night.value);
     if (under && !riding) {

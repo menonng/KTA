@@ -4,6 +4,7 @@
 // play/walkin.ts: every other trade), the tall buildings' lifts to their roofs (play/towers.ts),
 // the BASE canopy off them (play/chute.ts) and the bikes and scooters one rides
 // (sim/twowheel.ts). Each part loads when first needed.
+import { SURVEYED } from '../render/fronts/data';
 import type * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import type { Moves } from './moves';
@@ -108,6 +109,7 @@ export function freedom(d: FreedomDeps) {
   const at = [0, 0];
   return {
     climb,
+    gaps,
     bikes,
     get roofs() {
       return roofs;
@@ -135,7 +137,7 @@ export function freedom(d: FreedomDeps) {
         loadingMore = true;
         if (!NO_PILOTI)
           void import('../render/piloti').then(
-            (m) => (piloti = new m.Piloti({ game, scene: d.scene, cars: d.cars, gaps: (g) => gaps.set('piloti', g), taken: (x, z, r) => (walkin?.blocks(x, z, r) ?? false) || (towers?.blocks(x, z, r) ?? false) })),
+            (m) => (piloti = new m.Piloti({ game, scene: d.scene, cars: d.cars, gaps: (g) => gaps.set('piloti', g), taken: (x, z, r) => SURVEYED.near(x, z, r * 0.6) || (walkin?.blocks(x, z, r) ?? false) || (towers?.blocks(x, z, r) ?? false) })),
           );
         void import('./chute').then(
           (m) =>
@@ -152,7 +154,7 @@ export function freedom(d: FreedomDeps) {
             (towers = new m.Towers({
               game, scene: d.scene, climb, free,
               signs: () => d.shops?.map((s) => s.g) ?? [],
-              taken: (x, z, r) => (walkin?.blocks(x, z, r) ?? false) || (piloti?.blocks(x, z, r) ?? false),
+              taken: (x, z, r) => SURVEYED.near(x, z, r * 0.6) || (walkin?.blocks(x, z, r) ?? false) || (piloti?.blocks(x, z, r) ?? false),
               gaps: (g) => gaps.set('tower', g),
               toast: d.toast, sound: d.sound,
             })),
@@ -165,7 +167,7 @@ export function freedom(d: FreedomDeps) {
                 list: d.shops!, text: d.signText ?? (() => ''), cvs: d.cvs, clock: d.clock!,
                 aiming: d.aiming, panes: d.panes,
                 gaps: (g) => gaps.set('shop', g),
-                taken: (x, z, r) => (towers?.blocks(x, z, r) ?? false) || (piloti?.blocks(x, z, r) ?? false),
+                taken: (x, z, r) => SURVEYED.near(x, z, 0.5) || (towers?.blocks(x, z, r) ?? false) || (piloti?.blocks(x, z, r) ?? false),
                 toast: d.toast, sound: d.sound,
               })),
           );

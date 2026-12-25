@@ -750,7 +750,7 @@ export function startTexture(N: number) {
 
 /** The canvas's pixels into `data` at `o`, rows bottom up (v = 1 the picture's top), A the roughness. */
 export function copyUp(g: G, w: number, h: number, data: Uint8Array, o: number, rough: number) {
-  const px = g.getImageData(0, 0, w, h).data, q = Math.round(rough * 255);
+  const px = g.getImageData(0, 0, w, h).data, q = Math.max(50, Math.round(rough * 255)); // (under 0.16 the shader cuts the picture out)
   for (let y = 0; y < h; y++) {
     let a = y * w * 4, b = o + (h - 1 - y) * w * 4;
     for (let x = 0; x < w; x++, a += 4, b += 4) {

@@ -191,6 +191,15 @@ function outOf(S: Site, mb: MB, r: () => number): Out {
     },
   };
 }
+/** A sign's board under a row of lamps: a bright scallop below each, dying away downwards. */
+function lamplit(S: Site, a: number, b: number, y0: number, y1: number, o0: number, o1: number, c: string) {
+  const m = S.skin.m({ l: F.PANEL, c, glow: 1.5 }).box(a, y0, o0, b, y1, o1, 'bf'), n = Math.max(1, Math.round((b - a) / 1.35)), k = (b - a) / n / 2, mid = y1 - Math.min(0.75, (y1 - y0) * 0.6);
+  for (let i = 0; i < n * 2; i++) {
+    const u = a + i * k, L = i % 2 ? [1, 0.62] : [0.62, 1], M = i % 2 ? [0.72, 0.5] : [0.5, 0.72];
+    m.quad([u, mid, o1], [u + k, mid, o1], [u + k, y1, o1], [u, y1, o1], undefined, [M[0], M[1], L[1], L[0]]);
+    m.quad([u, y0, o1], [u + k, y0, o1], [u + k, mid, o1], [u, mid, o1], undefined, [0.42, 0.42, M[1], M[0]]);
+  }
+}
 function lampArm(S: Site, u: number, y: number, o: number) {
   S.near.m({ l: F.METAL, c: '#1f1f21' }).bar([u, y, o - 0.15], [u, y + 0.12, o + 0.3], 0.011).box(u - 0.06, y + 0.06, o + 0.26, u + 0.06, y + 0.14, o + 0.4, 'd');
   S.near.m({ l: F.LIT, c: '#fff0d0', glow: 4 }).flat(u - 0.055, u + 0.055, o + 0.265, o + 0.395, y + 0.06, -1);
@@ -224,7 +233,24 @@ function upper(S: Site, e: Edge, sec: Section, q: Upper, a: number, b: number, y
   const glass = (u0: number, u1: number, v0: number, v1: number, dep: number, lit: boolean, cafe = false) => {
     const k = r() * 0.5;
     m.m({ ...bodyMat(sec, 0.62) }).side(u0, v0, v1, -dep, 0, 1).side(u1, v0, v1, -dep, 0, -1).flat(u0, u1, -dep, 0, v1, -1).flat(u0, u1, -dep, 0, v0);
-    S.room.m({ l: cafe ? F.WINCAFE : F.WINDOW, glow: lit ? (cafe ? 1 : 0.8) : 0.02 }).face(u0, v0, u1, v1, -dep, [k, 0, k + (u1 - u0) / 2.6, 1]);
+    if (!cafe) {
+      // (someone in: the same window with its light on; the picture is dark, so the light is strong)
+      S.room.m({ l: F.WINDOW, c: lit ? '#ffe9c8' : '#ffffff', glow: lit ? 4.5 : 0 }).face(u0, v0, u1, v1, -dep, [k, 0, k + (u1 - u0) / 2.6, 1]);
+      return;
+    }
+    // a room upstairs: lamps over tables at the window, the far wall two metres in
+    const R = S.room, back = -dep - 2.3, warm = '#ffdcae';
+    R.m({ l: F.PLANK, c: '#caa27a', glow: 0.5 }).side(u0, v0 - 0.5, v1, back, -dep, 1, undefined, [0.6, 1]).side(u1, v0 - 0.5, v1, back, -dep, -1, undefined, [0.6, 1]);
+    R.m({ l: F.WINCAFE, glow: 1.1 }).face(u0, v0 - 0.5, u1, v1, back, [k, 0, k + (u1 - u0) / 3.2, 1]);
+    R.m({ l: F.FLOOR, c: warm, glow: 0.35 }).flat(u0, u1, back, -dep, v0 - 0.5);
+    R.m({ l: F.PANEL, c: '#8a6a4c', glow: 0.5 }).flat(u0, u1, back, -dep, v1, -1);
+    for (let u = u0 + 0.7; u < u1 - 0.3; u += 1.5) {
+      const z = -dep - 0.7;
+      S.near.m({ l: F.METAL, c: '#1c1a18' }).bar([u, v1, z], [u, v1 - 0.42, z], 0.008).rings(u, z, [[v1 - 0.42, 0.02, 0.02], [v1 - 0.6, 0.17, 0.17]], 8);
+      R.m({ l: F.LIT, c: '#ffd89a', glow: 5 }).flat(u - 0.11, u + 0.11, z - 0.11, z + 0.11, v1 - 0.59, -1);
+      S.near.m({ l: F.PLANK, c: '#8a5c38', glow: 0.5 }).box(u - 0.4, v0 + 0.17, z - 0.3, u + 0.4, v0 + 0.21, z + 0.3).m({ l: F.PANEL, c: '#5b2f22', glow: 0.4 }).box(u - 0.62, v0 - 0.2, z - 0.2, u - 0.56, v0 + 0.42, z + 0.2).box(u + 0.56, v0 - 0.2, z - 0.2, u + 0.62, v0 + 0.42, z + 0.2);
+    }
+    S.gl.m({ l: F.LIT }).face(u0, v0, u1, v1, -dep + 0.01);
   };
   const frame = (u0: number, u1: number, v0: number, v1: number, dep: number, cols: number, rows: number, fc: string) => {
     const t = 0.035;
@@ -291,7 +317,7 @@ function upper(S: Site, e: Edge, sec: Section, q: Upper, a: number, b: number, y
     }
     case 'corr': {
       // ribs of a container's side, really there
-      m.m({ l: F.METAL, c });
+      m.m({ l: F.METAL, c, glow: 0.45 });
       for (let u = a; u < b - 0.05; u += 0.3) {
         const w = Math.min(0.3, b - u);
         m.quad([u, y0, 0.1], [u + w * 0.42, y0, 0.1], [u + w * 0.42, y1, 0.1], [u, y1, 0.1]).quad([u + w * 0.42, y0, 0.1], [u + w * 0.55, y0, 0.03], [u + w * 0.55, y1, 0.03], [u + w * 0.42, y1, 0.1], undefined, [0.7, 0.55, 0.55, 0.7]);
@@ -321,7 +347,7 @@ function upper(S: Site, e: Edge, sec: Section, q: Upper, a: number, b: number, y
       wall(S, e, sec, y0, y1, [], a, b);
       put(S, e);
       const h = H - 0.5, t = 0.16;
-      m.m({ l: F.PANEL, c }).box(a + 0.12, y0 + 0.2, 0, b - 0.12, y0 + 0.2 + h, t, 'b');
+      lamplit(S, a + 0.12, b - 0.12, y0 + 0.2, y0 + 0.2 + h, 0, t, c);
       if (q.n) letters(o, q.n, (a + b) / 2, y0 + 0.2 + h / 2, t, W * 0.8, Math.min(1.15, h * (q.n2 ? 0.75 : 0.5)), q.i ?? '#ffffff', 1, q.n2);
       for (let u = a + 0.7; u < b - 0.4; u += 1.5) lampArm(S, u, y0 + 0.22 + h, t);
       break;
@@ -402,7 +428,7 @@ function unit(S: Site, e: Edge, sec: Section, q: Unit, a: number, b: number, hg:
   }
   const K = KINDS[q.k] ?? KINDS.clothes, fc = q.f ?? K.frame, st = q.st ?? 0;
   const g = S.ground(...m.xz((a + b) / 2, 0.4)), y = g + 0.03 + st * 0.16;
-  const top = Math.min(hg - 0.62, y + 2.75), pier = K.open === 'door' ? Math.max(0.12, (W - 1.5) / 2) : 0.13;
+  const top = Math.min(hg - 0.8, y + 2.6), pier = K.open === 'door' ? Math.max(0.12, (W - 1.5) / 2) : 0.13;
   const u0 = a + pier, u1 = b - pier, w = u1 - u0, D = Math.min(depth, K.depth ?? 2.6), glow = K.glow ?? 1;
   // piers and the band over the opening
   const fm: Mat = { l: K.open === 'door' ? CLAD[sec.body[0]] ?? F.PLASTER : F.METAL, c: K.open === 'door' ? sec.body[1] : fc };
@@ -412,10 +438,11 @@ function unit(S: Site, e: Edge, sec: Section, q: Unit, a: number, b: number, hg:
   m.m({ l: F.GRANITE }).box(u0, g - 0.5, -0.22, u1, y, 0.04, 'bd');
   // the sign's band
   const bh = hg - top, style = q.s ?? 'letters', bc = q.c ?? fc, ink = q.i ?? '#ffffff';
-  if (style !== 'none' && q.n) {
+  if (style !== 'none' && q.n && q.k !== 'basement') {
     const y0 = top + 0.06, h = bh - 0.1, t = style === 'box' ? 0.2 : 0.12;
-    m.m({ l: style === 'box' ? F.METAL : F.PANEL, c: bc }).box(a + 0.04, y0, 0.03, b - 0.04, y0 + h, t, 'b');
-    if (style === 'letters') letters(o, q.n, (a + b) / 2, y0 + h / 2, t, W * 0.86, h * (q.n2 ? 0.92 : 0.7), ink, 1.3, q.n2);
+    if (style === 'box') m.m({ l: F.METAL, c: bc }).box(a + 0.04, y0, 0.03, b - 0.04, y0 + h, t, 'b');
+    else lamplit(S, a + 0.04, b - 0.04, y0, y0 + h, 0.03, t, bc);
+    if (style === 'letters') letters(o, q.n, (a + b) / 2, y0 + h / 2, t, W * 0.86, h * (q.n2 ? 0.94 : 0.8), ink, 1.5, q.n2);
     else sign(o, { t: q.n, t2: q.n2, w: W - 0.14, h: h - 0.06, bg: bc, ink, k: 'panel' }, a + 0.07, y0 + 0.03, t + 0.004, style === 'box' ? 1.1 : 0.3);
     if (style !== 'box') for (let u = a + 0.5; u < b - 0.2; u += 1.25) lampArm(S, u, y0 + h - 0.04, t);
   }
@@ -430,13 +457,33 @@ function unit(S: Site, e: Edge, sec: Section, q: Unit, a: number, b: number, hg:
   // ---- the room
   const R = S.room, lc = K.light, dn = q.k === 'basement', up = q.k === 'stair';
   const back = -D, H = top + 0.04;
-  R.m({ l: K.floor, c: lc, glow: 0.42 * glow }).flat(u0 - 0.1, u1 + 0.1, back, 0, dn ? y - 1.6 : y, 1, undefined, [0.7, 1]);
+  if (dn) {
+    // The street's ground lies over whatever is under it, so the way down is told by what goes down
+    // with the stairs: the soffit, the rails and the light along them, over steps pressed flat.
+    const s0 = -0.25, y1 = y + 1.25, P = { l: F.PLASTER, c: '#4a4038', glow: 0.35 * glow };
+    for (let i = 0; i < 9; i++) {
+      const p = s0 - i * 0.29, h = y + 0.02 - i * 0.004;
+      R.m({ l: F.GRANITE, c: '#8c867c', glow: 0.5 - i * 0.03, ao: 1 - i * 0.07 }).flat(u0, u1, p - 0.29, p, h);
+      R.m({ l: F.LIT, c: '#e8b93a', glow: 0.8 - i * 0.05, ao: 1 - i * 0.06 }).flat(u0, u1, p - 0.05, p, h + 0.004);
+    }
+    R.m({ l: F.GRANITE, c: '#8c867c' }).flat(u0, u1, s0, 0, y + 0.02);
+    R.m({ ...P, glow: 0.5 }).quad([u0, y1, back], [u1, y1, back], [u1, H, s0], [u0, H, s0], undefined, [0.45, 0.45, 1, 1]);
+    R.m({ l: F.PLASTER, c: '#5a4c40', glow: 0.8 }).side(u0, y, H, back, 0, 1, undefined, [0.4, 1]).side(u1, y, H, back, 0, -1, undefined, [0.4, 1]);
+    R.m({ l: K.back, c: lc, glow: 1.2 }).face(u0, y, u1, y1, back, [0, 0.1, w / 2, 0.72]);
+    for (const [u, k] of [[u0 + 0.06, 1], [u1 - 0.06, -1]]) {
+      R.m({ l: F.METAL, c: '#c9a24a', glow: 0.6 }).bar([u, y + 0.95, -0.1], [u, y + 0.2, back + 0.1], 0.02);
+      S.near.m({ l: F.LIT, c: '#ff5a8c', glow: 3.4 }).bar([u - k * 0.03, H - 0.12, s0], [u - k * 0.03, y1 + 0.02, back + 0.05], 0.014);
+      for (let i = 0; i < 3; i++) R.m({ l: F.STRIPS, glow: 0.9, ao: 1 - i * 0.12 }).side(u - k * 0.05, y + 1.3 - i * 0.26, y + 1.95 - i * 0.26, s0 - 0.75 - i * 0.7, s0 - 0.25 - i * 0.7, k, [0.1 * i, 0, 0.1 * i + 0.4, 1]);
+    }
+  } else {
+  R.m({ l: K.floor, c: lc, glow: 0.42 * glow }).flat(u0 - 0.1, u1 + 0.1, back, 0, y, 1, undefined, [0.7, 1]);
   R.m({ l: F.CEIL, c: lc, glow: 0.5 * glow }).flat(u0 - 0.1, u1 + 0.1, back, -0.02, H, -1, undefined, [0.75, 1]);
-  R.m({ l: K.back, c: lc, glow: 0.95 * glow }).face(u0 - 0.1, dn ? y - 1.6 : y, u1 + 0.1, H, back, undefined, 1, [0.72, 1]);
-  R.m({ l: K.side, c: K.side === F.LIT ? K.light : lc, glow: 0.8 * glow }).side(u0 - 0.1, dn ? y - 1.6 : y, H, back, 0, 1, undefined, [0.75, 1]).side(u1 + 0.1, dn ? y - 1.6 : y, H, back, 0, -1, undefined, [0.75, 1]);
+  R.m({ l: K.back, c: lc, glow: 0.95 * glow }).face(u0 - 0.1, y, u1 + 0.1, H, back, undefined, 1, [0.72, 1]);
+  R.m({ l: K.side, c: K.side === F.LIT ? K.light : lc, glow: 0.8 * glow }).side(u0 - 0.1, y, H, back, 0, 1, undefined, [0.75, 1]).side(u1 + 0.1, y, H, back, 0, -1, undefined, [0.75, 1]);
+  }
   R.m(fm).side(u0, y, top, -0.22, 0.03, 1, undefined, [0.7, 0.9]).side(u1, y, top, -0.22, 0.03, -1, undefined, [0.7, 0.9]).flat(u0, u1, -0.22, 0.03, top, -1);
   // shelves and rails standing off the walls
-  if ([F.CARDS, F.BEAUTY, F.SHOES, F.PEGS, F.BAGS, F.BOXES, F.DRINKS, F.CLOTHES].includes(K.back as never)) {
+  if (!dn && [F.CARDS, F.BEAUTY, F.SHOES, F.PEGS, F.BAGS, F.BOXES, F.DRINKS, F.CLOTHES].includes(K.back as never)) {
     const n = K.back === F.CLOTHES ? 2 : K.back === F.CARDS ? 5 : K.back === F.BAGS ? 4 : 6;
     for (let i = 0; i < n; i++) {
       const v = 2 * (1 - i / n) - (K.back === F.CLOTHES ? 0.08 : 0);
@@ -444,9 +491,8 @@ function unit(S: Site, e: Edge, sec: Section, q: Unit, a: number, b: number, hg:
       R.m({ l: F.PANEL, c: K.back === F.BAGS || K.back === F.CLOTHES ? '#6b4a2e' : '#ffffff', glow: 0.5 * glow }).box(u0 - 0.1, y + v - 0.03, back, u1 + 0.1, y + v, back + (K.back === F.BEAUTY || K.back === F.SHOES ? 0.2 : 0.09), 'blr');
     }
   }
-  ceilingLamps2(R, u0, w, H, D, lc, glow);
+  if (!dn) ceilingLamps2(R, u0, w, H, D, lc, glow);
   if (up) for (let i = 0; i < 9; i++) R.m({ l: F.GRANITE, glow: 0.4 }).box(u0, y, back - 0.2, u1, y + 0.18 * (i + 1), -0.35 - i * 0.29, 'blrd');
-  if (dn) for (let i = 0; i < 8; i++) R.m({ l: F.GRANITE, glow: 0.35 }).box(u0, y - 1.6, -0.25 - (i + 1) * 0.29, u1, y - 0.18 * (i + 1), -0.25 - i * 0.29, 'blrd');
 
   // ---- what closes it
   const gl = S.gl, frame = { l: F.METAL, c: fc };
@@ -533,7 +579,7 @@ function awning(S: Site, q: Unit, a: number, b: number, y: number, r: () => numb
     const p = u0 + ((u1 - u0) * i) / n, t = u0 + ((u1 - u0) * (i + 1)) / n, k = (p + t) / 2;
     for (const [x0, x1, s0, s1] of [[p, k, 0, 0.035], [k, t, 0.035, 0]]) {
       m.m({ l: F.CLOTH, c }).quad([x0, y1 - s0, D], [x1, y1 - s1, D], [x1, y, 0.04], [x0, y, 0.04]);
-      m.m({ l: F.CLOTH, c, ao: 0.62 }).quad([x0, y - 0.015, 0.04], [x1, y - 0.015, 0.04], [x1, y1 - s1 - 0.015, D], [x0, y1 - s0 - 0.015, D]);
+      m.m({ l: F.CLOTH, c, ao: 0.62, glow: 0.45 }).quad([x0, y - 0.015, 0.04], [x1, y - 0.015, 0.04], [x1, y1 - s1 - 0.015, D], [x0, y1 - s0 - 0.015, D]);
       m.m({ l: F.CLOTH, c, ao: 0.94 }).quad([x0, y1 - v, D], [x1, y1 - v, D], [x1, y1 - s1, D], [x0, y1 - s0, D]).m({ l: F.CLOTH, c, ao: 0.6 }).quad([x1, y1 - v, D - 0.01], [x0, y1 - v, D - 0.01], [x0, y1 - s0, D - 0.01], [x1, y1 - s1, D - 0.01]);
     }
   }
@@ -549,7 +595,9 @@ function awning(S: Site, q: Unit, a: number, b: number, y: number, r: () => numb
 
 function goodsOut(S: Site, list: string[], a: number, b: number, o0: number, r: () => number, door?: number[]) {
   const o = outOf(S, S.near, r);
-  const items = list.filter((k) => GOODS[k]);
+  let items = list.filter((k) => GOODS[k]);
+  // a shop open its whole width sets things out all along it, but for the way in
+  if (!door && items.length > 1) items = [...items, ...items, ...items].slice(0, Math.max(items.length, Math.round((b - a) / 1.15)));
   // from both ends towards the middle, the way in left open
   let l = a + 0.05, h = b - 0.05;
   items.forEach((k, i) => {
@@ -561,7 +609,9 @@ function goodsOut(S: Site, list: string[], a: number, b: number, o0: number, r: 
     const [x, z] = S.near.xz(u, o0 + d / 2);
     if (!S.free(x, z, Math.min(w, d) / 2)) return;
     const y = S.ground(x, z);
+    S.near.lit = 0.35;
     S.near.sub(u, y, o0, (r() - 0.5) * 0.12, () => f(o, w));
+    S.near.lit = 0;
     o.solid(u, o0 + d / 2, w / 2, d / 2, y + t);
     if (i % 2) h -= w + 0.06;
     else l += w + 0.06;
