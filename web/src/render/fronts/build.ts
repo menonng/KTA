@@ -237,7 +237,7 @@ function sideWall(S: Site, e: Edge, sec: Section, floors: number, hg: number, hs
   for (let y = 1; y < sec.h - 0.5; y += 1.9) m.m({ l: F.METAL, c: '#77756f' }).box(drain - 0.075, y, 0, drain + 0.075, y + 0.05, 0.14, 'b');
   const n = Math.max(1, Math.floor(L / 3.4)), col = r() < 0.5;
   scrawl(S, L, y0, r);
-  for (let u = 0.4; u < L - 0.5; u += 1 + r() * 1.8) run(m, bodyMat(sec), u, u + 0.25 + r() * 0.5, Math.max(1.2, sec.h - 1.2 - r() * 2.2), sec.h - 0.02, 0.6 + r() * 0.15);
+  for (let u = 0.4; u < L - 0.5; u += 1 + r() * 1.8) run(S.near, bodyMat(sec), u, u + 0.25 + r() * 0.5, Math.max(1.2, sec.h - 1.2 - r() * 2.2), sec.h - 0.02, 0.6 + r() * 0.15);
   for (let k = 0; k < floors; k++) {
     const y = k ? hg + (k - 1) * hs : 0;
     if (y + 2.4 > sec.h) break;
@@ -366,8 +366,8 @@ function upper(S: Site, e: Edge, sec: Section, q: Upper, a: number, b: number, y
         glass(u - w / 2, u + w / 2, v0, v1, 0.18, r() < 0.5);
         frame(u - w / 2, u + w / 2, v0, v1, 0.18, 2, 1, '#e9e7e1');
         m.m({ l: F.CONC }).box(u - w / 2 - 0.06, v0 - 0.07, 0, u + w / 2 + 0.06, v0, 0.09, 'b');
-        run(m, bodyMat(sec), u - w / 2 - 0.02, u - w / 2 + 0.22, v0 - 0.75, v0 - 0.07);
-        run(m, bodyMat(sec), u + w / 2 - 0.2, u + w / 2 + 0.03, v0 - 0.9, v0 - 0.07);
+        run(S.near, bodyMat(sec), u - w / 2 - 0.02, u - w / 2 + 0.22, v0 - 0.75, v0 - 0.07);
+        run(S.near, bodyMat(sec), u + w / 2 - 0.2, u + w / 2 + 0.03, v0 - 0.9, v0 - 0.07);
         if (r() < 0.28 && !q.n) acUnit(m, u, v0 - 0.75, 0.06);
         if (q.k === 'shutters') for (const d of [-1, 1]) {
           const x = u + d * (w / 2 + 0.24);

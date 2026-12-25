@@ -133,7 +133,7 @@ export function run(m: MB, mat: Mat, u0: number, u1: number, y0: number, y1: num
 /** Along a whole front: cables sagging from clamp to clamp over the signs, drains and conduits at
  * the joints between shops, meters, a service bracket, runs of dirt from the coping. */
 export function dressFace(S: Site, mat: Mat, L: number, hg: number, h: number, r: R) {
-  const m = S.skin;
+  const m = S.near;
   for (let k = 0; k < 3; k++) {
     const y = hg + 0.02 + k * 0.05, z = 0.07 + k * 0.03, p: P3[] = [];
     for (let u = 0; u <= L + 0.01; u += Math.max(0.6, L / Math.ceil(L / 0.8))) p.push([Math.min(u, L), y - 0.1 * Math.abs(Math.sin((u / 2.4 + k * 0.3) * Math.PI)) * (0.5 + r()), z]);
@@ -155,7 +155,8 @@ export function dressFace(S: Site, mat: Mat, L: number, hg: number, h: number, r
 
 /** What stands on a roof of L x D metres at height y(o) (o negative going back). */
 export function dressRoof(S: Site, L: number, D: number, y: (o: number) => number, flat: boolean, r: R) {
-  const m = S.skin, area = L * D, at = (): [number, number] => [0.6 + r() * Math.max(0.1, L - 1.2), -0.7 - r() * Math.max(0.1, D - 1.4)];
+  let m = S.near;
+  const area = L * D, at = (): [number, number] => [0.6 + r() * Math.max(0.1, L - 1.2), -0.7 - r() * Math.max(0.1, D - 1.4)];
   for (let i = 0; i < Math.min(8, area / 22); i++) {
     const [u, o] = at(), h = y(o), t = r();
     if (t < 0.24) {
@@ -181,6 +182,7 @@ export function dressRoof(S: Site, L: number, D: number, y: (o: number) => numbe
   }
   if (flat && area > 70) {
     // the head of the stairs with its door
+    m = S.skin;
     const u = L * (0.55 + r() * 0.2), o = -D * 0.62, h = y(o);
     m.m({ l: F.PLASTER, c: '#d9d5ca' }).box(u - 1.3, h, o - 1.5, u + 1.3, h + 2.35, o + 1.2, 'd').m({ l: F.ROOF, c: '#4d8a63' }).box(u - 1.42, h + 2.35, o - 1.62, u + 1.42, h + 2.47, o + 1.36, '').m({ l: F.METAL, c: '#7d8a90' }).box(u - 0.45, h, o + 1.2, u + 0.45, h + 1.95, o + 1.23, 'bd');
     // a rail round the front edge
