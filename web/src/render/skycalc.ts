@@ -35,7 +35,21 @@ export interface Building { pts: Float32Array; top: number; rgb: [number, number
 /** A strip of road (on the ground) or of deck: x, z, half width per point; y of a deck's top. */
 export interface Strip { pts: Float32Array; half: number; y?: Float32Array }
 export interface Terrain { x0: number; z0: number; step: number; nx: number; nz: number; t: Float32Array }
-export interface Light { sun: [number, number, number]; sunE: [number, number, number]; skyE: [number, number, number] }
+/** glow: how far the evening's own lights (shop fronts, boards, windows) are on, 0..1. */
+export interface Light { sun: [number, number, number]; sunE: [number, number, number]; skyE: [number, number, number]; glow?: number }
+/** A lit shop front by the kind of its light (index into GLOW - 1), on the cells just inside the wall: x, z, kind. */
+export type Glows = Float32Array;
+
+/**
+ * What a shop front sends out after dark, mean over glass, frames and goods (scene light), by the
+ * light of its trade: 1 daylight white (convenience, pharmacy), 2 warm (food, cafes), 3 warm white
+ * (clothes), 4 neutral (salons, clinics), 5 dim blue (PC rooms), 6 a mix (trade not known).
+ */
+export const GLOW: [number, number, number][] = [[0.5, 0.52, 0.53], [0.6, 0.43, 0.27], [0.58, 0.47, 0.34], [0.53, 0.5, 0.46], [0.19, 0.22, 0.3], [0.54, 0.47, 0.37]];
+/** The board over the front (share of the front's light), and the windows upstairs, in the mean. */
+const BOARD = 0.5, UP: [number, number, number] = [0.03, 0.0265, 0.021];
+/** Top of the shop glass and of the boards over the street (m). */
+const GLASS_TOP = 2.75, BOARD_TOP = 3.7;
 
 const ROAD: [number, number, number] = [0.11, 0.11, 0.108], PAVE: [number, number, number] = [0.26, 0.25, 0.235], ROOF: [number, number, number] = [0.24, 0.24, 0.225];
 const DECK_T = 1.4; // thickness of a deck and its beams (m)
@@ -72,7 +86,7 @@ for (let a = 0; a < AZ; a++)
   }
 
 // --- the city ----------------------------------------------------------------------------------
-interface Tile { top: Float32Array; g: Float32Array; id: Int32Array; road: Uint8Array; lo: Float32Array; hi: Float32Array }
+interface Tile { glow: Uint8Array; top: Float32Array; g: Float32Array; id: Int32Array; road: Uint8Array; lo: Float32Array; hi: Float32Array }
 
 const key = (i: number, j: number) => (i + 4096) * 8192 + j + 4096;
 
@@ -81,12 +95,20 @@ export class City {
   private rIn = new Map<number, number[]>();
   private dIn = new Map<number, number[]>();
   private tiles = new Map<number, Tile>();
+  private gIn = new Map<number, number[]>();
+  private readonly glows: Glows;
   readonly buildings: Building[];
   private readonly roads: Strip[];
   private readonly decks: Strip[];
   private readonly land: Terrain | null;
-  constructor(buildings: Building[], roads: Strip[], decks: Strip[], land: Terrain | null) {
+  constructor(buildings: Building[], roads: Strip[], decks: Strip[], land: Terrain | null, glows: Glows = new Float32Array(0)) {
     this.buildings = buildings;
+    this.glows = glows;
+    for (let i = 0; i < glows.length; i += 3) {
+      const k = key(Math.floor(glows[i] / (TILE * CELL)), Math.floor(glows[i + 1] / (TILE * CELL))), l = this.gIn.get(k);
+      if (l) l.push(i);
+      else this.gIn.set(k, [i]);
+    }
     this.roads = roads;
     this.decks = decks;
     this.land = land;
@@ -127,7 +149,7 @@ export class City {
       return t;
     }
     const n = TILE * TILE;
-    t = { top: new Float32Array(n), g: new Float32Array(n), id: new Int32Array(n).fill(-1), road: new Uint8Array(n), lo: new Float32Array(n).fill(1e9), hi: new Float32Array(n).fill(-1e9) };
+    t = { glow: new Uint8Array(n), top: new Float32Array(n), g: new Float32Array(n), id: new Int32Array(n).fill(-1), road: new Uint8Array(n), lo: new Float32Array(n).fill(1e9), hi: new Float32Array(n).fill(-1e9) };
     const ox = ti * TILE, oz = tj * TILE;
     for (let j = 0; j < TILE; j++) for (let i = 0; i < TILE; i++) t.g[j * TILE + i] = t.top[j * TILE + i] = this.groundAt((ox + i + 0.5) * CELL, (oz + j + 0.5) * CELL);
     const g = t.g, top = t.top, id = t.id;
@@ -139,6 +161,10 @@ export class City {
           id[c] = b;
         }
       });
+    }
+    for (const i of this.gIn.get(k) ?? []) {
+      const c = (Math.floor(this.glows[i + 1] / CELL) - oz) * TILE + Math.floor(this.glows[i] / CELL) - ox;
+      if (id[c] >= 0 && !t.glow[c]) t.glow[c] = this.glows[i + 2];
     }
     for (const r of this.rIn.get(k) ?? []) strip(this.roads[r], ox, oz, (c) => (t!.road[c] = 1));
     for (const r of this.dIn.get(k) ?? [])
@@ -204,6 +230,7 @@ export class Scene {
   private lo: Float32Array;
   private hi: Float32Array;
   private road: Uint8Array;
+  private glow: Uint8Array;
   private nx: Int8Array;
   private nz: Int8Array;
   private S: Float32Array; // absolute height the sun reaches down to
@@ -227,6 +254,7 @@ export class Scene {
     this.lo = new Float32Array(N);
     this.hi = new Float32Array(N);
     this.road = new Uint8Array(N);
+    this.glow = new Uint8Array(N);
     const nt = n / TILE;
     for (let b = 0; b < nt; b++)
       for (let a = 0; a < nt; a++) {
@@ -239,6 +267,7 @@ export class Scene {
           this.lo.set(t.lo.subarray(s, e), d);
           this.hi.set(t.hi.subarray(s, e), d);
           this.road.set(t.road.subarray(s, e), d);
+          this.glow.set(t.glow.subarray(s, e), d);
         }
       }
     // Which way each wall looks: away from its building's own cells.
@@ -426,7 +455,7 @@ export class Scene {
   /** One column: the live layers of cell c into val at (o + layer) * 16: mean r g b sky, then the moments x, y, z. */
   private gather(c: number, live: Uint8Array, l0: number, l1: number, val: Float32Array, o: number) {
     const { top, g, id, n, Lt, Ed, lo, hi, A, at, mask, L, under } = this, B = this.city.buildings;
-    const base = g[c], W1 = 1 / (AZ * BANDS);
+    const base = g[c], W1 = 1 / (AZ * BANDS), on = L.glow ?? 0;
     for (let l = l0; l < l1; l++) if (live[l]) val.fill(0, (o + l) * 16, (o + l) * 16 + 16);
     for (let a = 0; a < AZ; a++) {
       const ab = a * BANDS, ap = a * (BANDS + 1);
@@ -495,6 +524,17 @@ export class Scene {
           const w = B[bi].rgb;
           let nx = this.nx[q] / 127, nz = this.nz[q] / 127;
           if (nx * cosA[a] + nz * sinA[a] > -0.05) (nx = -cosA[a]), (nz = -sinA[a]);
+          if (on > 0) {
+            const G = this.glow[q] ? GLOW[this.glow[q] - 1] : null;
+            for (let f = b; f < e; f++) {
+              const h = y0 + slope[ab + f] * d - g[prev];
+              if (h > BOARD_TOP) add(l, f, f + 1, UP[0] * on, UP[1] * on, UP[2] * on);
+              else if (G && h > 0.2) {
+                const v = on * (h < GLASS_TOP ? 1 : BOARD);
+                add(l, f, f + 1, G[0] * v, G[1] * v, G[2] * v);
+              }
+            }
+          }
           const cs = Math.max(0, nx * L.sun[0] + nz * L.sun[2]);
           for (; b < e; b += 3) {
             const f = Math.min(e, b + 3), y = Math.max(g[prev], y0 + slope[ab + ((b + f - 1) >> 1)] * d);

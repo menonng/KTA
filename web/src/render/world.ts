@@ -2053,6 +2053,12 @@ export function setShopPlans(shops: { x: number; z: number; yaw: number; w: numb
   SHOP_PLANS.rect.value.set(x0, z0, cell, n);
 }
 
+/** Plan code of the shop whose ground this is (planOf; 0 none). */
+export function shopPlanAt(x: number, z: number): number {
+  const r = SHOP_PLANS.rect.value, i = Math.floor((x - r.x) / r.z), j = Math.floor((z - r.y) / r.z);
+  return i < 0 || j < 0 || i >= r.w || j >= r.w ? 0 : (SHOP_PLANS.map.value.image.data as Uint8Array)[j * r.w + i];
+}
+
 /** Fade band (start, end in metres from the camera) of the façade kit ring; (0, 0) when off. */
 export const KIT_RING = { value: new THREE.Vector2(0, 0) };
 

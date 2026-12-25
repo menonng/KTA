@@ -20,6 +20,8 @@ export const NIGHT_FILL = { ibl: 0.5, hemi: 0.12 };
 
 /** City glow under the sky (night): the horizon keeps a little warmth, overhead is blue-grey. */
 export const NIGHT_CITY = new THREE.Color(0.05, 0.042, 0.04);
+/** The same under an open sky, and while the dusk lasts (nothing up there sends the lamps' colour back). */
+export const NIGHT_CITY_FAIR = new THREE.Color(0.036, 0.038, 0.05), DUSK_BLUE = new THREE.Color(0.036, 0.054, 0.105);
 
 /** Facade reflection gradient at night (zenith, horizon). */
 export const NIGHT_REFL_TOP = new THREE.Color(0.012, 0.014, 0.022);

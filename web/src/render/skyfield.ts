@@ -12,12 +12,15 @@
 //
 // One texture unit in all: the façade program already reads 14, and WebGL2 promises 16
 // (tools/checks/samplers.mjs). Reached like the lamps' light (render/lampgrid.ts): the lighting
-// chunk is extended once, so no program is added. It is a daytime light: by night nothing changes
-// (and nothing is read). Below the street, in shops and lobbies the old light stays (`indoors`).
+// chunk is extended once, so no program is added. After dark the sky's part is left as it was, and
+// the grid carries the light of the lit shop fronts, boards and windows (skycalc.ts GLOW): it falls on
+// the pavement, the people and the walls across, and stops at corners. Below the street, in shops and lobbies the old light stays (`indoors`).
 import * as THREE from 'three';
 import { Q } from '../settings';
 import { BLOCK, BLOCK_M, DEPTH, FAR_CELL, FAR_H, FAR_N, HEIGHTS, LAYERS, NCELL, SIDE, type Light, type Strip } from './skycalc';
 import type { Answer, Ask } from './skyfieldWorker';
+import { NIGHT_MIX } from './nightlight';
+import { shopPlanAt } from './world';
 import { materialUniforms, terrainForSky } from './terrain';
 import type { Game } from '../wasm/kta_wasm';
 
@@ -39,8 +42,8 @@ export const SKY_U = {
   ktaSkyR: { value: new THREE.Vector4(0, 0, 0, 0) },
   /** Middle of the far map (x, z), strength (0 by night), gain. */
   ktaSkyF: { value: new THREE.Vector4(0, 0, 0, GAIN) },
-  /** Light returned by the city past the grid, on a wall. */
-  ktaSkyB: { value: new THREE.Vector3() },
+  /** Light returned by the city past the grid, on a wall; strength of all returned light. */
+  ktaSkyB: { value: new THREE.Vector4() },
 };
 
 const v4 = (f: (i: number) => number, o: number) => `vec4(${[0, 1, 2, 3].map((k) => f(o + k).toFixed(3)).join(', ')})`;
@@ -52,7 +55,7 @@ const PARS = /* glsl */ `
 uniform highp sampler3D ktaSky;
 uniform highp vec4 ktaSkyR;
 uniform highp vec4 ktaSkyF;
-uniform vec3 ktaSkyB;
+uniform vec4 ktaSkyB;
 uniform float ktaIn;
 vec4 ktaSkyTap(vec3 q, float group) { return textureLod(ktaSky, vec3(q.xy, (q.z + group * ${LAYERS.toFixed(1)}) / ${DEPTH.toFixed(1)}), 0.0); }
 `;
@@ -63,11 +66,11 @@ vec4 ktaSkyTap(vec3 q, float group) { return textureLod(ktaSky, vec3(q.xy, (q.z 
 // where the plain sum says 0.18).
 const BODY = /* glsl */ `
 #if defined( RE_IndirectDiffuse )
-if (ktaSkyF.z > 0.001 && ktaIn < 0.5) {
+if (ktaSkyB.w > 0.001 && ktaIn < 0.5) {
   mat3 ktaV = transpose(mat3(viewMatrix));
   vec3 ktaWs = ktaLocal(cameraPosition + ktaV * geometryPosition);
-  float ktaK = ktaSkyF.z * smoothstep(-3.0, -2.0, ktaWs.y);
-  if (ktaK > 0.0) {
+  float ktaE = smoothstep(-3.0, -2.0, ktaWs.y);
+  if (ktaE > 0.0) {
     vec3 ktaNs = ktaV * geometryNormal;
     vec3 ktaRs = ktaV * reflect(-geometryViewDir, geometryNormal);
     float y = ktaWs.y;
@@ -76,9 +79,10 @@ if (ktaSkyF.z > 0.001 && ktaIn < 0.5) {
     float open = y < ${FAR_H[1].toFixed(1)} ? mix(fo.r, fo.g, clamp((y - ${FAR_H[0].toFixed(1)}) / ${(FAR_H[1] - FAR_H[0]).toFixed(1)}, 0.0, 1.0))
       : mix(mix(fo.g, fo.b, clamp((y - ${FAR_H[1].toFixed(1)}) / ${(FAR_H[2] - FAR_H[1]).toFixed(1)}, 0.0, 1.0)), 1.0, clamp((y - ${FAR_H[2].toFixed(1)}) / 45.0, 0.0, 1.0));
     vec2 fd = abs(ktaWs.xz - ktaSkyF.xy);
-    ktaK *= 1.0 - smoothstep(${(FAR_N * FAR_CELL * 0.5 - 200).toFixed(1)}, ${(FAR_N * FAR_CELL * 0.5 - 40).toFixed(1)}, max(fd.x, fd.y));
+    ktaE *= 1.0 - smoothstep(${(FAR_N * FAR_CELL * 0.5 - 200).toFixed(1)}, ${(FAR_N * FAR_CELL * 0.5 - 40).toFixed(1)}, max(fd.x, fd.y));
+    float ktaK = ktaSkyF.z * ktaE, ktaB = ktaSkyB.w * ktaE;
     float vis = open, ray = open * clamp(0.5 + 0.8 * ktaRs.y, 0.0, 1.0);
-    vec3 back = ktaSkyB * (1.1 - 0.4 * ktaNs.y), backR = ktaSkyB * 0.6366;
+    vec3 back = ktaSkyB.rgb * (1.1 - 0.4 * ktaNs.y), backR = ktaSkyB.rgb * 0.6366;
     vec2 e2 = min(ktaWs.xz - ktaSkyR.xy, ktaSkyR.zw - ktaWs.xz);
     float near = smoothstep(2.0, 26.0, min(e2.x, e2.y));
     if (near > 0.0) {
@@ -95,14 +99,16 @@ if (ktaSkyF.z > 0.001 && ktaIn < 0.5) {
       back = mix(back, e.rgb * PI, near);
       backR = mix(backR, r.rgb, near);
     }
-    irradiance = mix(irradiance, (irradiance * vis + back) * ktaSkyF.w, ktaK);
+    irradiance = irradiance * mix(1.0, vis * ktaSkyF.w, ktaK) + back * ktaB;
     #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_PMREM )
       iblIrradiance *= mix(1.0, vis * ktaSkyF.w, ktaK);
       #if defined( RE_IndirectSpecular )
         float sees = smoothstep(0.06, 0.42, ray);
-        radiance = mix(radiance, radiance * sees + backR * (1.0 - sees), ktaK);
+        // (by day in place of the sky a wall hides, after dark on top of what little there is)
+        float ktaN = max(ktaB - ktaSkyF.w * ktaK, 0.0);
+        radiance = mix(radiance, radiance * sees + backR * (1.0 - sees), ktaK) + backR * ktaN;
         #ifdef USE_CLEARCOAT
-          clearcoatRadiance = mix(clearcoatRadiance, clearcoatRadiance * sees + backR * (1.0 - sees), ktaK);
+          clearcoatRadiance = mix(clearcoatRadiance, clearcoatRadiance * sees + backR * (1.0 - sees), ktaK) + backR * ktaN;
         #endif
       #endif
     #endif
@@ -133,6 +139,22 @@ function wallColour(seed: number, out: Float32Array, o: number) {
   const type = Math.floor(seed / 256) % 32, curtain = type >> 3 === 3, w = curtain ? GLASS : WALL[type & 7];
   const k = curtain ? 1 : type >> 3 === 1 ? 0.5 : 0.32, tone = curtain ? 1 : 0.85 + ((seed & 255) / 255) * 0.3;
   for (let c = 0; c < 3; c++) out[o + c] = (w[c] * (1 - k) + GLASS[c] * k) * tone;
+}
+
+/** Kind of light behind a shop front by its trade (the plan code of render/world.ts, 0 not known). */
+const LIGHT_OF = [6, 1, 2, 3, 4, 5];
+/** The cells just inside the shop fronts of one building of `facade_cell` (its list starts at o). */
+function shopGlow(d: ArrayLike<number>, o: number, out: number[]) {
+  const n = d[o + 1], p = o + 14;
+  for (let k = 0; k < n; k++) {
+    if (d[p + k * 3 + 2] !== 1) continue;
+    const a = p + k * 3, b = p + ((k + 1) % n) * 3, dx = d[b] - d[a], dz = d[b + 1] - d[a + 1], l = Math.hypot(dx, dz);
+    if (l < 1.5) continue;
+    for (let s = 0.75; s < l; s += 1.5) {
+      const x = d[a] + (dx * s) / l, z = d[a + 1] + (dz * s) / l, kind = LIGHT_OF[shopPlanAt(x - dz / l, z + dx / l) & 7] ?? 6;
+      for (const q of [0.4, 1.2, 2]) out.push(x - (dz / l) * q, z + (dx / l) * q, kind);
+    }
+  }
 }
 
 export class SkyField {
@@ -206,10 +228,13 @@ export class SkyField {
       wallColour(((i * 2654435761) >>> 24) + 256 * (i % 3 ? 0 : 1), rgb, i * 3);
     }
     yield;
-    const cells = g.ground_cells();
+    const cells = g.ground_cells(), glows: number[] = [];
     for (let c = 0; c < cells.length; c += 2) {
       const d = g.facade_cell(cells[c], cells[c + 1]);
-      for (let o = 0; o < d.length; o += 14 + d[o + 1] * 3) wallColour(d[o + 3], rgb, d[o] * 3);
+      for (let o = 0; o < d.length; o += 14 + d[o + 1] * 3) {
+        wallColour(d[o + 3], rgb, d[o] * 3);
+        shopGlow(d, o, glows);
+      }
       yield;
     }
     const roads: Strip[] = [], decks: Strip[] = [], mr = g.minimap_roads();
@@ -231,7 +256,8 @@ export class SkyField {
       if (hi > 3.2) decks.push({ pts, half: lv[i + 1], y });
       i += 3 + k * 3;
     }
-    this.ask({ type: 'city', rings: bb, tops, rgb, roads, decks, land: terrainForSky() }, [bb.buffer, tops.buffer, rgb.buffer]);
+    const gl = Float32Array.from(glows);
+    this.ask({ type: 'city', glows: gl, rings: bb, tops, rgb, roads, decks, land: terrainForSky() }, [bb.buffer, tops.buffer, rgb.buffer, gl.buffer]);
     this.ready = true;
   }
 
@@ -271,13 +297,15 @@ export class SkyField {
     }
   }
 
-  private light(sun: THREE.DirectionalLight, dir: THREE.Vector3): Light {
-    const c = sun.color, k = sun.intensity;
-    return { sun: [dir.x, dir.y, dir.z], sunE: [c.r * k, c.g * k, c.b * k], skyE: [this.skyE.x, this.skyE.y, this.skyE.z] };
+  private light(sun: THREE.DirectionalLight, dir: THREE.Vector3, night: number): Light {
+    // (moonlight and the night sky come back too weakly to be seen: only the street's own lights count then)
+    const c = sun.color, d = 1 - night, k = sun.intensity * d, s = this.skyE;
+    return { sun: night < 1 ? [dir.x, dir.y, dir.z] : [0, 1, 0], sunE: [c.r * k, c.g * k, c.b * k], skyE: [s.x * d, s.y * d, s.z * d], glow: night };
   }
   /** Whether the light has changed enough to work the grid out again. */
   private changed(a: Light, b: Light) {
     const dot = a.sun[0] * b.sun[0] + a.sun[1] * b.sun[1] + a.sun[2] * b.sun[2];
+    if (Math.abs((a.glow ?? 0) - (b.glow ?? 0)) > 0.1 || (a.glow ?? 0) >= 1 !== (b.glow ?? 0) >= 1) return true;
     if (dot < 0.99966) return true; // (1.5 degrees)
     const e = (l: Light) => l.sunE[1] * l.sun[1] + l.skyE[1];
     return Math.abs(e(a) - e(b)) > 0.04 * Math.max(e(a), e(b));
@@ -291,11 +319,13 @@ export class SkyField {
     if (now > this.scanAt) (this.scanAt = now + 400), this.indoors();
     this.grow = this.farOn && on && !this.off ? Math.min(1, this.grow + dt / 2) : 0;
     F.z = this.grow * day;
+    // (the shops still open: the light of the shut ones goes out with the hour)
+    SKY_U.ktaSkyB.value.w = this.grow * (day * F.w + (1 - day) * NIGHT_MIX.value.z);
     F.w = THREE.MathUtils.lerp(GAIN_LOW, GAIN, THREE.MathUtils.smoothstep(env.sunDirection.y, 0.12, 0.36));
-    if (!this.ready || !on || day <= 0) return;
-    if (now > this.probeAt) (this.probeAt = now + 700), this.probe(env.hemi);
-    if (!this.probed) return;
-    const L = this.light(env.sun, env.sunDirection);
+    if (!this.ready || !on) return;
+    if (day > 0 && now > this.probeAt) (this.probeAt = now + 700), this.probe(env.hemi);
+    if (!this.probed && day > 0) return;
+    const L = this.light(env.sun, env.sunDirection, 1 - day);
     // (walls past the grid: a grey street half in the sun)
     for (let k = 0; k < 3; k++) SKY_U.ktaSkyB.value.setComponent(k, 0.2 * 0.5 * (L.skyE[k] * 0.55 + L.sunE[k] * (0.45 * L.sun[1] + 0.12)));
 
@@ -403,8 +433,7 @@ export class SkyField {
     while (performance.now() < end) {
       if (this.last) this.update(0.1, ...this.last);
       const R = this.rect, L = this.last;
-      if (L && L[2].night.value >= 1) break;
-      if (this.grow >= 1 && !this.left && R[2] - R[0] >= SIDE * BLOCK_M - 1 && R[3] - R[1] >= SIDE * BLOCK_M - 1 && this.asked && !this.changed(this.asked, this.light(L![2].sun, L![2].sunDirection))) break;
+      if (this.grow >= 1 && !this.left && R[2] - R[0] >= SIDE * BLOCK_M - 1 && R[3] - R[1] >= SIDE * BLOCK_M - 1 && this.asked && !this.changed(this.asked, this.light(L![2].sun, L![2].sunDirection, L![2].night.value))) break;
       await new Promise((r) => setTimeout(r, 5));
     }
     return this.state();

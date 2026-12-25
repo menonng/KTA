@@ -13,7 +13,7 @@ import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import type { Grade } from './post';
 import { SURFACE } from './surface';
 import { Q } from '../settings';
-import { NATURAL_NIGHT, NIGHT_CITY, NIGHT_FILL, NIGHT_REFL_HOR, NIGHT_REFL_TOP } from './nightlook';
+import { NATURAL_NIGHT, NIGHT_CITY, NIGHT_CITY_FAIR, DUSK_BLUE, NIGHT_FILL, NIGHT_REFL_HOR, NIGHT_REFL_TOP } from './nightlook';
 import { CLOUD_BODY, CLOUD_HEAD, cloudState, type CloudState } from './clouds';
 import { kindOf, sunOf, type Air, type Ground } from '../sim/climate';
 
@@ -402,7 +402,8 @@ export class Environment {
     // Overcast night: the cloud deck glows brighter orange over the city.
     const lit = L(1.6, 1, fair) + 0.5 * n.fog; // cloud, fog and dust hand the city's light back
     (u.uCity.value as THREE.Color).setRGB(0.08, 0.053, 0.034).multiplyScalar(lit);
-    if (NATURAL_NIGHT) (u.uCity.value as THREE.Color).copy(NIGHT_CITY).multiplyScalar(lit);
+    // (under an open sky the last of the dusk stays blue behind the streets' warm light, until the sun is some 18 degrees down)
+    if (NATURAL_NIGHT) (u.uCity.value as THREE.Color).copy(NIGHT_CITY).lerp(NIGHT_CITY_FAIR, fair).lerp(DUSK_BLUE, fair * THREE.MathUtils.smoothstep(elDeg, -20, -6)).multiplyScalar(lit);
     // Preetham radiance grows fast with sun height while our sun light does
     // not: scale the sky down at midday and under overcast to keep them in balance.
     const overcastK = 1 - look.sun;

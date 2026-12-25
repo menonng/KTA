@@ -3,7 +3,7 @@
 import { type Building, City, type Light, Scene, type Strip, type Terrain, farMap } from './skycalc';
 
 export type Ask =
-  | { type: 'city'; rings: Float32Array; tops: Float32Array; rgb: Float32Array; roads: Strip[]; decks: Strip[]; land: Terrain | null }
+  | { type: 'city'; rings: Float32Array; tops: Float32Array; rgb: Float32Array; roads: Strip[]; decks: Strip[]; land: Terrain | null; glows: Float32Array }
   | { type: 'blocks'; no: number; win: [number, number]; light: Light; list: [number, number][] }
   | { type: 'far'; cx: number; cz: number };
 export type Answer = { type: 'block'; no: number; b: [number, number]; data: Uint16Array; ms: number } | { type: 'far'; cx: number; cz: number; data: Uint16Array };
@@ -49,7 +49,7 @@ scope.onmessage = (e) => {
       list.push({ pts: m.rings.subarray(i + 1, i + 1 + n * 2), top: m.tops[k], rgb: [m.rgb[k * 3], m.rgb[k * 3 + 1], m.rgb[k * 3 + 2]] });
       i += 1 + n * 2;
     }
-    city = new City(list, m.roads, m.decks, m.land);
+    city = new City(list, m.roads, m.decks, m.land, m.glows);
   } else if (m.type === 'blocks') order = m;
   else far = m;
   next();
