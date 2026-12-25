@@ -67,6 +67,16 @@ class Level {
     return this.with(0) && this.place !== 'station' && this.place !== 'room' && this.place !== 'aloft';
   }
 
+  /**
+   * He stands in a room whose floor is at `floor`, or at its door. (`with` would do for what is
+   * merely near: its 2.5 m each way also take in the upper steps of a station stair under a shop
+   * and what is right over its ceiling.) A room upstairs is asked for by its own floor's height
+   * there: the core has no floors in its buildings, so whoever stands on one is on a 'roof' to it.
+   */
+  room(floor = 0, high = 2.2) {
+    return (this.place === 'street' || this.place === 'roof') && this.y > floor - 0.5 && this.y < floor + high;
+  }
+
   /** The floor under something at height `y` over (x, z): what it stands on or falls to. */
   floorAt(x: number, z: number, y = this.y) {
     return this.core ? this.core.floor_under(x, z, y) : 0;

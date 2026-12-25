@@ -105,8 +105,12 @@ export class Mall {
   private hintT = 0;
   private hourT = 0;
   private told = -1;
-  /** The floor the player is on (null: outside), the lift he is in. */
+  /** The floor whose space the player is in, to draw and to keep the camera under its ceiling (null: outside;
+   * on an escalator the one he leaves, then the one he comes to), and the lift he is in. */
   cur: number | null = null;
+  /** The floor he stands on, by its own height (level.room): what greets and serves him. Null on an
+   * escalator between two floors, in a moving lift, under or over the mall. */
+  here: number | null = null;
   private car: Lift | null = null;
   private near = false;
   stats = { sliceMs: 0, sliceAt: '', builds: 0, drops: 0, rides: 0, tris: 0 };
@@ -144,7 +148,7 @@ export class Mall {
     };
     if (f && this.cur !== null) {
       for (const w of f.people) if (Math.hypot(w.x - this.at[0], w.z - this.at[1]) < PEOPLE_R) put(w.x, w.z, w.y);
-      if (!this.car && this.d.climb.feet < this.floorAt(f.k, ...this.at) + 0.1) put(...this.at, this.floorAt(f.k, ...this.at));
+      if (!this.car && level.y < this.floorAt(f.k, ...this.at) + 0.1) put(...this.at, this.floorAt(f.k, ...this.at));
     }
     this.feet.visible = n > 0;
     if (!n) return;
@@ -152,6 +156,10 @@ export class Mall {
     p.needsUpdate = true;
   }
 
+  /** He is in the station, on a stair to it or on some deck: under or over the mall, whatever his x and z. */
+  private out() {
+    return level.y < -1.5 || (level.place !== 'street' && level.place !== 'roof');
+  }
   /** The height over the ground at (x, z) of what is y over the tower's pad. */
   private local(y: number, x: number, z: number) {
     return y + this.pad - terrainT(x, z);
@@ -346,7 +354,8 @@ export class Mall {
   }
   /** The floors whose people are seen: his own, the first from the street. */
   private peopled(): Floor | undefined {
-    return this.near && level.y > -1.5 ? this.floors.get(this.cur ?? 0) : undefined;
+    const f = this.cur ?? (this.out() || level.y > 6 ? null : 0);
+    return this.near && f !== null ? this.floors.get(f) : undefined;
   }
   private at: [number, number] = [0, 0];
   walkers(): Walker[] {
@@ -378,11 +387,11 @@ export class Mall {
   }
 
   // ------------------------------------------------------------------ the climb layer's surfaces
-  private out: Surface[] = [];
+  private list: Surface[] = [];
   private surfaces(x: number, z: number): readonly Surface[] {
-    const out = this.out;
+    const out = this.list;
     out.length = 0;
-    if (!this.near) return out;
+    if (!this.near || this.out()) return out;
     const R = 4, by = (s: Surface) => {
       if (x > s.x0 - R && x < s.x1 + R && z > s.z0 - R && z < s.z1 + R) out.push(s);
     };
@@ -407,25 +416,27 @@ export class Mall {
     this.near = dist < FAR;
     if (!this.near) {
       this.drop();
-      this.cur = null;
+      this.cur = this.here = null;
       this.feet.visible = false;
       return;
     }
-    const below = level.y < -1.5 || level.place === 'station' || level.place === 'aloft';
+    const below = this.out();
     if (!below) this.build(dist);
     // which floor he is on: the highest one not over his feet
-    const h = this.d.climb.feet + terrainT(x, z) - this.pad;
+    const h = level.y + terrainT(x, z) - this.pad;
     const inside = !below && u > IN.u0 - 1 && u < IN.u1 + 0.5 && v > IN.v0 - 1 && v < IN.v1 + 1;
     let cur: number | null = null;
     if (inside) {
       for (const f of ORDER) if (f && h > yOf(f) - 1.2) cur = f;
       if (cur === null && u > -36 && u < 54 && v > -14.6 && v < 12.5) cur = 0;
-      if (cur === null && this.d.climb.feet > 0.6) cur = 0;
+      // (over the fifth floor's ceiling and the lobby's there is the plant floor, a roof garden, the roof)
+      if ((cur === 4 || cur === HOTEL_F) && !this.car && h > yOf(cur) + CEIL[cur]) cur = null;
     }
-    if (cur !== null && cur !== this.told && this.d.climb.feet < this.floorAt(cur, x, z) + 0.8 && !this.d.climb.on?.slope) {
-      if (this.told !== -1 || cur !== 0) this.d.toast(NAME[cur], 1800);
+    const here = (this.here = cur !== null && !(this.car && this.car.state === 'run') && level.room(this.floorAt(cur, x, z)) && (cur === 0 || this.slabs.some((q) => q.f === cur && within(q.s, x, z, 0.3))) ? cur : null);
+    if (here !== null && here !== this.told && level.y < this.floorAt(here, x, z) + 0.8 && !this.d.climb.on?.slope) {
+      if (this.told !== -1 || here !== 0) this.d.toast(NAME[here], 1800);
       else this.d.toast('AQ&홍대 · ' + NAME[0], 2200);
-      this.told = cur;
+      this.told = here;
     }
     if (cur === null && dist > 4) this.told = -1;
     this.cur = cur;
@@ -438,6 +449,7 @@ export class Mall {
     }
     this.show(camera, below);
     if (below) {
+      this.car = null;
       this.feet.visible = false;
       return;
     }
@@ -470,7 +482,7 @@ export class Mall {
     for (const L of this.lifts) {
       const was = this.local(L.y, x, z);
       this.step(L, dt);
-      const du = u - L.p.u, dv = v - L.p.v, feet = this.d.climb.feet;
+      const du = u - L.p.u, dv = v - L.p.v, feet = level.y;
       const box = Math.abs(du) < CAR.hw + 0.1 && Math.abs(dv) < CAR.hd + 0.12;
       if (box && (rode === L || Math.abs(feet - was) < 0.6)) {
         this.car = L;
@@ -567,11 +579,11 @@ export class Mall {
   // ------------------------------------------------------------------ E
   /** The lift whose landing he stands at, and which stop it is. */
   private landing(u: number, v: number): { L: Lift; i: number } | null {
-    if (this.cur === null) return null;
+    if (this.here === null) return null;
     let best: { L: Lift; i: number } | null = null, bd = 1.5;
     for (const L of this.lifts)
       L.p.stops.forEach((s, i) => {
-        if (s.f !== this.cur) return;
+        if (s.f !== this.here) return;
         const o = (v - this.wallV(L.p, s)) * s.side, r = Math.abs(u - L.p.u);
         if (o > -0.4 && o < 2 && r < bd) (bd = r), (best = { L, i });
       });
@@ -594,7 +606,7 @@ export class Mall {
     }
   }
   interact(): boolean {
-    if (!this.near || !this.d.free()) return false;
+    if (!this.near || this.out() || !this.d.free()) return false;
     const C = this.car;
     if (C) {
       if (C.state !== 'open') return true;
@@ -620,11 +632,11 @@ export class Mall {
   // ------------------------------------------------------------------ the camera
   /** Kept on his side of the walls and under the ceiling: the way back from the target is walked in steps. */
   cameraClamp(cam: THREE.Vector3, target: THREE.Vector3) {
-    if (this.cur === null) return Infinity;
+    if (this.cur === null || this.out()) return Infinity;
     const f = this.floors.get(this.cur), C = this.car, dx = cam.x - target.x, dy = cam.y - target.y, dz = cam.z - target.z, len = Math.hypot(dx, dy, dz);
     if (len < 0.05) return Infinity;
     const [tu, tv] = aqLocal(target.x, target.z), open = tu > -14 && tu < 3 && tv > 0 && tv < 6.2;
-    const lo = this.d.climb.feet + 0.3, hi = this.floorAt(this.cur, target.x, target.z) + CEIL[this.cur] - 0.25;
+    const lo = level.y + 0.3, hi = this.floorAt(this.cur, target.x, target.z) + CEIL[this.cur] - 0.25;
     const tall = f ? f.solids.filter((s) => s.solid! > 1.9 && s.x1 > Math.min(cam.x, target.x) - 0.3 && s.x0 < Math.max(cam.x, target.x) + 0.3 && s.z1 > Math.min(cam.z, target.z) - 0.3 && s.z0 < Math.max(cam.z, target.z) + 0.3) : [];
     const n = Math.ceil(len / 0.12);
     let k = 0;
@@ -633,7 +645,7 @@ export class Mall {
       if (!open && y > hi) break;
       if (C) {
         const [u, v] = aqLocal(x, z), s = C.p.stops[C.at].side, gate = C.state === 'open';
-        if (Math.abs(u - C.p.u) > CAR.hw - 0.12 || (v - C.p.v) * -s > CAR.hd - 0.12 || (!gate && (v - C.p.v) * s > CAR.hd - 0.12) || y > this.d.climb.feet + CAR.H - 0.12) break;
+        if (Math.abs(u - C.p.u) > CAR.hw - 0.12 || (v - C.p.v) * -s > CAR.hd - 0.12 || (!gate && (v - C.p.v) * s > CAR.hd - 0.12) || y > level.y + CAR.H - 0.12) break;
       } else if (tall.some((s) => within(s, x, z, 0.14))) break;
       k = t;
     }
@@ -673,7 +685,7 @@ export class Mall {
   state() {
     const [u, v] = aqLocal(this.at[0], this.at[1]);
     return {
-      cur: this.cur, u: +u.toFixed(2), v: +v.toFixed(2), feet: +this.d.climb.feet.toFixed(2), built: [...this.floors.keys()], hidden: [...this.floors.values()].reduce((a, f) => a + f.hidden.length, 0),
+      cur: this.cur, here: this.here, y: +level.y.toFixed(2), place: level.place, u: +u.toFixed(2), v: +v.toFixed(2), feet: +this.d.climb.feet.toFixed(2), built: [...this.floors.keys()], hidden: [...this.floors.values()].reduce((a, f) => a + f.hidden.length, 0),
       lanes: this.stairs.length, lifts: this.lifts.map((L) => ({ at: L.at, state: L.state, y: +L.y.toFixed(2), want: L.want })), inCar: !!this.car, people: this.walkers().length, pad: +this.pad.toFixed(2), ...this.stats,
     };
   }
