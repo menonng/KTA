@@ -96,6 +96,17 @@ if (ktaSkyB.w > 0.001 && ktaIn < 0.5) {
       // (what the game's own sky light gives in the open: half on a wall, all of it on the ground)
       vis = mix(vis, min(e.a / max(0.5 + 0.5 * ktaNs.y, 0.25), 1.15), near);
       ray = mix(ray, r.a, near);
+      if (ktaSkyF.z < ktaSkyB.w * 0.5) {
+        // After dark the light comes low, from one side: the sum above gives the ground half as much
+        // again as it should. The mean spread by how one-sided the light is (a lobe that is flat for
+        // an even light and a cosine for a single lamp; its direction by the luminance).
+        const vec3 W = vec3(0.3, 0.55, 0.15);
+        float m0 = max(dot(m.rgb, W), 1e-6);
+        vec3 d1 = vec3(dot(gx.rgb, W), dot(gy.rgb, W), dot(gz.rgb, W)) / m0;
+        float r1 = clamp(length(d1), 1e-4, 0.999), p1 = 1.0 + 2.0 * r1, a1 = (1.0 - r1) / (1.0 + r1);
+        float lobe = a1 + (1.0 - a1) * (p1 + 1.0) * pow(clamp(0.5 + 0.5 * dot(ktaNs, d1) / r1, 0.0, 1.0), p1);
+        e.rgb = mix(m.rgb * lobe, e.rgb, clamp(ktaSkyF.z / max(ktaSkyB.w * 0.5, 1e-3), 0.0, 1.0));
+      }
       back = mix(back, e.rgb * PI, near);
       backR = mix(backR, r.rgb, near);
     }

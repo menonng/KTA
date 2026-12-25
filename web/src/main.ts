@@ -3432,7 +3432,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     fill.intensity = env.night.value * 5;
     // A zero-intensity light still costs every lit pixel: drop it in daylight.
     fill.visible = env.night.value > 0.01;
-    if (world.spill) world.spill.visible = fill.visible;
+    // (the painted pools before the shops give way to the grid's own shop light: render/skyfield.ts)
+    if (world.spill) world.spill.visible = fill.visible && SKY_U.ktaSkyB.value.w < 0.3;
 
     // A fence at every black-market door: stop a stolen vehicle there and he names a price.
     fenceCd = Math.max(0, fenceCd - dt);

@@ -2,8 +2,9 @@
 //   node --experimental-strip-types tools/checks/skyfield.mjs
 // 1. open ground: the light on it is the sky's (2 %); 2. an endless street 6 m wide between walls
 // of 12 m: its middle sees 0.243 of the sky (10 %); 3. a block worked out again from the next
-// window is the same to the byte; 4. half floats there and back. Prints the times too.
-import { BLOCK, City, HEIGHTS, LAYERS, Scene, farMap, half, unhalf } from '../../web/src/render/skycalc.ts';
+// window is the same to the byte; 4. half floats there and back; 5. the light
+// of a lit shop front after dark (12 %, and 30 % as the shader puts it together). Prints the times too.
+import { BLOCK, City, GLOW, HEIGHTS, LAYERS, Scene, farMap, half, unhalf } from '../../web/src/render/skycalc.ts';
 
 let bad = 0;
 const ok = (name, v, want, tol) => {
@@ -51,6 +52,21 @@ const box = (x0, z0, x1, z1, top, rgb = [0.3, 0.3, 0.3]) => ({ pts: new Float32A
   let d = 0;
   for (let j = 0; j < 256; j++) for (let i = 0; i < 128 - 32; i++) for (let k = 0; k < 4; k++) d += f[(j * 256 + i) * 4 + k] !== f2[(j * 256 + i) * 4 + k];
   ok('far map after a move', d, 0, 0);
+}
+{
+  // After dark: a point 3 m before an endless lit front, its light on a surface facing up (view factor
+  // of an endless strip seen between two elevations: half the difference of their cosines).
+  const list = [box(-2000, 0, 2000, 60, 12), box(-2000, 260, 2000, 300, 12)], gl = [];
+  for (let x = -300; x < 500; x += 1) for (const q of [0.4, 1.2, 2]) gl.push(x, 60 - q, 6);
+  const b = new Scene(new City(list, [], [], null, Float32Array.from(gl)), 0, 0, { sun: [0, 1, 0], sunE: [0, 0, 0], skyE: [0, 0, 0], glow: 1 }).block(0, 0);
+  const cs = (h) => Math.cos(Math.atan((h - HEIGHTS[0]) / 3)), up1 = (i, j, k) => { // (as the shader does after dark: skyfield.ts)
+    const m = get(b, i, j, 0, 0, k), d = [1, 2, 3].map((q) => get(b, i, j, 0, q, k) / Math.max(m, 1e-6)), r = Math.max(Math.hypot(...d), 1e-4), p = 1 + 2 * r, a = (1 - r) / (1 + r);
+    return m * (a + (1 - a) * (p + 1) * (0.5 + (0.5 * d[1]) / r) ** p);
+  };
+  const want = GLOW[5][0] * ((1 - cs(2.75)) / 2 + (0.5 * (cs(2.75) - cs(3.7))) / 2) + (0.045 * (cs(3.7) - cs(12))) / 2;
+  ok('shop light, 3 m out, from the moments', 4 * get(b, 30, 31, 0, 2, 0), want, want * 0.12);
+  ok('shop light, 3 m out, as drawn', up1(30, 31, 0), want, want * 0.3);
+  ok('shop light behind the row', up1(30, 62, 0) < want * 0.12 ? 1 : 0, 1, 0);
 }
 ok('half floats', [0.1, 0.5, 1.25, 7].reduce((s, v) => s + Math.abs(unhalf(half(v)) - v), 0), 0, 0.003);
 if (bad) process.exitCode = 1;
