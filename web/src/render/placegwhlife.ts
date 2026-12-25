@@ -5,7 +5,7 @@
 // the message boards, speed signs and a screen on its post. Sizes are read off the photographs.
 import { type Kit, type PlaceMats, type V3, grain, hash, rand, wallsOf } from './placekit';
 import type { Place } from './photoplaces';
-import { SCALE, GLASS, clump, pictures as common } from './placegwh';
+import { SCALE, GLASS, UPS, clump, pictures as common } from './placegwh';
 import { padOf } from './terrain';
 
 type P2 = [number, number];
@@ -162,6 +162,14 @@ function* walk(K: Kit): Generator<void> {
   for (const zz of [-1567.8, -1572.8, -1575.8, -1582, -1588, -1592.7, -1597.6, -1601.6, -1608]) for (let q = 0; q < 3; q++) {
     const a = q * 2.09 + zz;
     K.tube('wood', [[4524.4 + Math.cos(a) * 0.85, 0.2, zz + Math.sin(a) * 0.85], [4524.4 + Math.cos(a) * 0.12, 1.75, zz + Math.sin(a) * 0.12]], 0.035, 5, 1);
+  }
+  // where the arcs break up: drops in the air over the west side
+  K.frame(0, 0);
+  for (let i = 0; i < 340; i++) {
+    const zz = -1561 - 54.5 * hash(i * 1.37), xx = 4513.6 + 4.6 * hash(i * 2.71) ** 0.8, top = 0.5 + 3.0 * Math.min(1, Math.max(0, (xx - 4513.4) / 4)), yy = Y + 0.15 + top * hash(i * 4.13);
+    const s = 0.016 + 0.014 * hash(i * 6.7), u = hash(i * 9.1), a = hash(i * 3.3) * 3.14, dx = Math.cos(a) * s, dz = Math.sin(a) * s;
+    K.quad('beads', [xx - dx, yy, zz - dz], [xx + dx, yy, zz + dz], [xx + dx, yy + 0.09, zz + dz], [xx - dx, yy + 0.09, zz - dz], [[0, u], [1, u], [1, u + 0.045], [0, u + 0.045]], 1, UPS);
+    if (i % 90 === 89) yield;
   }
   // the drip line under the arcs, dark patches where shoes carry water off, lettering let into the floor
   for (let i = 0; i < 46; i++) lie(K, 'puddle', 4515.6 + (i & 1 ? 7.6 : 0) + 0.5 * hash(i), -1614 + 52 * (i / 46), 0.35 + 0.5 * hash(i * 3.1), Y + 0.003, hash(i * 7) * 3, 0.6);

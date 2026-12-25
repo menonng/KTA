@@ -30,7 +30,7 @@ async function boot() {
   // (a core that has nothing on its map)
   const game: any = new Proxy({}, { get: (_, k) => (k === 'then' ? undefined : k === 'resolve_circle' ? (x: number, z: number) => new Float32Array([x, z]) : k === 'ground_y' ? () => 0 : () => new Float32Array(0)) });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 6000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x77736b, roughness: 0.95 }));
-  ground.position.set(4500, -0.02, -1800);
+  ground.position.set(4500, -0.3, -1800);
   ground.receiveShadow = true;
   scene.add(ground);
   const lms = new Landmarks(game);

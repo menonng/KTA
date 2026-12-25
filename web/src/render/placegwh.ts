@@ -34,7 +34,7 @@ function* tunnel(K: Kit): Generator<void> {
   // (each strip begins its own picture; whole metres off, so the numbers stay small)
   K.frame(x0, a);
   K.flat('slots', 0, x1 - x0, 0, b - a, Y + 0.006, 0.6);
-  K.flat('wet', x1 - x0, x2 - x0, 0, b - a, Y, 2.4);
+  K.flat('wet', x1 - x0, x2 - x0, 0, b - a, Y, 2.7);
   K.flat('darkwet', x2 - x0, x3 - x0, 0, b - a, Y + 0.004, 1.6);
   yield;
   K.frame(0, 0);
@@ -94,7 +94,8 @@ function* tunnel(K: Kit): Generator<void> {
     if (i % 10 === 9) yield;
   }
 }
-const UP: V3 = [0, 1, 0], UPS = [UP, UP, UP, UP];
+const UP: V3 = [0, 1, 0];
+export const UPS = [UP, UP, UP, UP];
 
 const C = { x: 4509.3, z: -1547.8, r: 7.2 };
 function* round(K: Kit): Generator<void> {
