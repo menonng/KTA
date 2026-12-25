@@ -5599,6 +5599,15 @@ COMPLEXES=web/public/data/seoul.complexes.json PARKOBS=<obs.txt> cargo run --rel
 - **빠르게 보기:** `tools/checks/streetpage.mjs`는 거리만 있는 화면을 최상으로 찍습니다. 사람·차·가게 안·타워 같은 랜드마크는 없습니다.
 - 한계: 시설의 밀도와 치수, 원과 색 조각의 자리는 사진을 보고 정한 추정입니다. 경계석은 그림이고 턱이 없습니다.
 
+### 2026-12-24 (119): 부팅 시간, 역 평면 때문에 느려진 것과 그 검사
+- **원인:** 켠 지상역마다 도시의 건물 13만 5천 동을 모두 144점 격자로 살폈습니다(`station_surface.rs` `settle_buildings`). 이제 평면의 범위에 닿는 건물만 봅니다. 건물·간판 결과는 해시가 같습니다.
+- 역 벽 짓기(`subway.rs` `build_walls`)는 높이와 거리를 먼저 견주고 윤곽을 나중에 봅니다. 벽 결과는 같습니다.
+- 잰 값(부하가 있는 기계의 CPU 시간): wasm 부팅은 켠 역 20곳에서 38.1 → 9.3초이고, 평면 79곳을 모두 켜면 10.1초, 평면이 없으면 7.7초입니다. 먼 역의 평면을 나중에 읽어도 줄어드는 것은 많아야 2.4초라 하지 않았습니다. 브라우저에서는 재지 않았습니다.
+- **검사:** `cargo run --release -q -p kta-core --example boottime -- web/public/data/tiles seoul`이 부팅 단계마다 걸린 CPU 시간을 냅니다. 한 단계가 5초(`LIMIT`)나 전체가 12초(`TOTAL`)를 넘으면 1로 끝납니다. 고치기 전 코드로는 역 평면 단계가 17.9초라 1로 끝나고, 지금은 0.25초(모두 켜면 0.33초), 전체 6.5초입니다. 부팅에 들어가는 자료나 코드를 바꾸면 돌립니다.
+- `examples/levelwalk`는 걷기마다 멈춘 상태에서 시작합니다. 전에는 앞 계단에서 달리던 속도가 남아 옆 칸으로 미끄러져, `PART`로 나누면 결과가 달랐습니다.
+- `examples/stream_dump`는 `PLANS=web/public/data/stations PLANS_ALL=1`을 붙이면 평면이 있는 역의 출구도 넣습니다. 하천 자료를 다시 만들 때는 꼭 붙입니다. 빼면 구로디지털단지 1·6번 출구가 도림천 위 허공에서 시작합니다.
+
+
 ### 2026-12-24: 홍대 거리의 사람들 (둘째 몸 묶음, 버스킹·줄·만남, 닮은 사람 줄이기)
 - **둘째 몸 묶음:** Rocketbox 아바타로 15벌(한국인 11, 외국인 방문객 4)을 더 만들었습니다(`people_b*`, `SET=b`, `tools/asset-pipeline/people/build_people.mjs` `SECOND`). 첫 프레임이 지나고 첫 묶음의 텍스처가 다 온 뒤 한 벌씩 받습니다(`loadMoreKinds`, 합계 14 MB, 끄기 `?nomorekinds`, 낮음 단계에서는 받지 않음).
 - **닮은 사람 줄이기(`People.spread`):** 화면 밖에 있는 사람에게 성별·나이에 맞고 둘레 32 m에서 가장 드문 몸을 줍니다. 얼굴이 같은 몸(`FACE` 표)은 같은 사람으로 셉니다. 방문객 비율은 `sim/regions.ts` `VISITORS` 표입니다(추정값). **머리를 같이 쓰는 몸을 더하면 `FACE`에 넣습니다.** 디버그 `__kta.likeness(x, z, r)`.
