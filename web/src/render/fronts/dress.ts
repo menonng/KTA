@@ -199,7 +199,7 @@ export function dressRoof(S: Site, L: number, D: number, y: (o: number) => numbe
       m.m({ l: F.PANEL, c: pick(r, ['#c9c4b6', '#7f8a8e', '#b5563f']) }).box(u - 0.3, h, o - 0.22, u + 0.3, h + 0.42, o + 0.22, 'd');
     }
   }
-  if (flat && area > 70) {
+  if (flat && area > 40 && L > 3.4) {
     // the head of the stairs with its door
     count('roof sheds'), count('roof rails');
     m = S.skin;

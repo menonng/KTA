@@ -248,6 +248,7 @@ function lampArm(S: Site, u: number, y: number, o: number) {
   S.near.m({ l: F.METAL, c: '#1f1f21' }).bar([u, y, o - 0.15], [u, y + 0.12, o + 0.3], 0.011).box(u - 0.06, y + 0.06, o + 0.26, u + 0.06, y + 0.14, o + 0.4, 'd');
   S.near.m({ l: F.LIT, c: '#fff0d0', glow: 4 }).flat(u - 0.055, u + 0.055, o + 0.265, o + 0.395, y + 0.06, -1);
 }
+const shade = (c: string, k: number) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
 /** A wall nobody made a front of still has what a wall of this street has: small windows of stairs
  * and lavatories with their sills, bars low down, gas and drain pipes, meters, vents, outdoor units
  * on brackets with their lines, and a painted band where the bins stand. */
@@ -260,8 +261,10 @@ function sideWall(S: Site, e: Edge, sec: Section, floors: number, hg: number, hs
   m.m({ l: F.METAL, c: '#b9b8b2' }).tube([[drain, y0, 0.08], [drain, sec.h - 0.1, 0.08]], 0.05, 7);
   m.m({ l: F.METAL, c: '#d9b23a' }).tube([[gas, y0 + 0.3, 0.06], [gas, sec.h - 1.2, 0.06]], 0.022, 6);
   for (let y = 1; y < sec.h - 0.5; y += 1.9) m.m({ l: F.METAL, c: '#77756f' }).box(drain - 0.075, y, 0, drain + 0.075, y + 0.05, 0.14, 'b');
-  if (foot?.low) {
-    const [up, low, h] = foot.low;
+  // (walls are painted over low down, where bins, bikes and bills wear them)
+  const paint = foot?.low ?? (['plaster', 'panel', 'conc'].includes(sec.body[0]) && r() < 0.5 ? ([shade(sec.body[1], 0.9), shade(sec.body[1], 0.72), 1.9 + r() * 0.5] as const) : null);
+  if (paint) {
+    const [up, low, h] = paint;
     count('two-tone paint');
     m.m({ l: F.PLASTER, c: up }).box(0, y0 + h * 0.52, 0, L, y0 + h, 0.012, 'bdlr').m({ l: F.PLASTER, c: low }).box(0, y0 + 0.3, 0, L, y0 + h * 0.52, 0.013, 'bdlr');
   }
@@ -728,7 +731,8 @@ export function* unit(S: Site, e: Edge, sec: Section, q: Unit, a: number, b: num
           count('menu boards');
           S.near.m({ l: F.METAL, c: '#26272a' }).box(u - 0.02, y + 0.72, -0.07, u + 0.6, y + 1.92, -0.03, 'b').m({ l: F.MENU, glow: 1 }).face(u, y + 0.74, u + 0.58, y + 1.9, -0.027, [v + 0.004, h + 0.004, v + 0.246, h + 0.496]);
         }
-      } else if (own.length && t - p > 0.9 && r() < 0.9) count('street window words'), word(S.near, r, (p + t) / 2 - 0.5, y + 1.38 + r() * 0.25, 1.0, -0.068, own[Math.floor(r() * own.length)]);
+      }
+      if (own.length && t - p > 0.8) count('street window words'), word(S.near, r, (p + t) / 2 - 0.5, y + 1.38 + r() * 0.25, 1.0, -0.068, own[Math.floor(r() * own.length)]);
     }
   } else if (K.open === 'door' && city) {
     door = joinery(m, S.near, gl, { make: 'steel', c: '#2c2e31', ajar: false }, u0, u1, y, top, r).door;

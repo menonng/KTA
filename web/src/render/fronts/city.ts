@@ -364,7 +364,13 @@ export class CityFronts {
   probe(x: number, z: number) {
     const q = this.slots.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`);
     if (!q) return null;
-    if (q.state === 'none') for (const g = this.make(q); !g.next().done; );
+    if (q.state === 'none') for (const g = this.make(q); ; ) {
+      const t = performance.now(), end = g.next().done, d = performance.now() - t;
+      this.stats.steps++;
+      this.stats.longest = Math.max(this.stats.longest, d);
+      if (d > 2) this.stats.over2++;
+      if (end) break;
+    }
     return { plans: q.plans ?? [], tris: q.cell?.tris ?? { all: 0, far: 0 } };
   }
   /** Debug: everything within reach at once. */

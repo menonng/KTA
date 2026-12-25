@@ -57,6 +57,7 @@ export async function run(e: Env): Promise<number> {
   console.log(`shops ${shops.length}; looked at ${n + c.stats.skipped}, fronts ${n} (${((100 * n) / Math.max(1, n + c.stats.skipped - second)).toFixed(0)} % of the shops)`);
   console.log(JSON.stringify(w));
   console.log(JSON.stringify(c.stats.kinds));
+  console.log(`steps ${c.stats.steps}, over 2 ms ${c.stats.over2}, longest ${c.stats.longest.toFixed(1)} ms`);
   console.log(`a front: triangles near ${mid(tri)}, far ${mid(far)}; ${mid(ms)} ms (medians of the cells)`);
   console.log(`side by side ${pairs}, of the same kind, make and paint ${twins}`);
   console.log(`${over ? 'FAULT' : 'ok'}  fronts standing into one another: ${over}`);
