@@ -682,6 +682,9 @@ export class StreetSet {
             for (const d of [0, 1.1, -1.1, 2.2, -2.2]) {
               const o = kerb + SIZE[type].off, x = mx + ux * (al + d) + nx * o, z = mz + uz * (al + d) + nz * o;
               if (!mine(x, z)) return;
+              // (clear of the cell's edge: two cells must not depend on which was built first)
+              const e = Math.max(SIZE[type].hx, SIZE[type].hz) + 0.1;
+              if (!mine(x - e, z - e) || !mine(x + e, z + e)) continue;
               if (fits(type, x, z, yaw, [nx, nz])) return put(type, x, z, yaw);
             }
             self.stats.refused++;

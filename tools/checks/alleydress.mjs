@@ -6,6 +6,8 @@
 // Prints the scenes, models, triangles and the time a slice took by 48 m cell. Exit code 1 when a
 // solid prop stands in the band the traffic drives, or a cell is not the same built twice.
 // ROADS=x,z,r lists the road pieces round a place instead; AT=x,z,r what the core itself puts there.
+// STREETS=<file>: the street furniture (render/streetset.ts) instead, its solid boxes written to the
+// file for PARKOBS=<file> examples/lanecheck and drivecheck (0,0,20 is the whole map).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -61,7 +63,7 @@ await build({
 let bad = 0;
 try {
   const m = await import(pathToFileURL(out));
-  bad = await m.run({ ix, iz, r, env: process.env, readFile: (f) => fs.readFileSync(path.join(web, f)) });
+  bad = await m.run({ ix, iz, r, env: process.env, readFile: (f) => fs.readFileSync(path.join(web, f)), writeFile: (f, s) => fs.writeFileSync(f, s) });
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

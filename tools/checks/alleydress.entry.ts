@@ -3,8 +3,9 @@ import { GameBoot, initSync, type Game } from '../../web/src/wasm/kta_wasm.js';
 import { loadTerrain, setTerrain, terrainForCore, setCorePad, setCoreWallPad } from '../../web/src/render/terrain';
 import { AlleyProps } from '../../web/src/render/alleyprops';
 import { AlleyDress, type Dress } from '../../web/src/render/alleydress';
+import { StreetSet } from '../../web/src/render/streetset';
 
-interface Env { ix: number; iz: number; r: number; env: Record<string, string | undefined>; readFile(f: string): Uint8Array }
+interface Env { ix: number; iz: number; r: number; env: Record<string, string | undefined>; readFile(f: string): Uint8Array; writeFile(f: string, s: string): void }
 
 export async function run(e: Env): Promise<number> {
   const json = (f: string) => JSON.parse(new TextDecoder().decode(e.readFile(`public/data/${f}`)));
@@ -69,6 +70,7 @@ export async function run(e: Env): Promise<number> {
     for (const s of make().roadsAround(x, z, r)) console.log(`kind ${s.kind} w ${s.w.toFixed(1)}  ${s.ax.toFixed(1)},${s.az.toFixed(1)} -> ${s.bx.toFixed(1)},${s.bz.toFixed(1)}`);
     return 0;
   }
+  if (e.env.STREETS) return streets(e, game, man.tiles);
   const a = make();
   const slices: number[] = [], look: number[] = [];
   const SIZE = +(e.env.TILE ?? 1000);
@@ -122,4 +124,49 @@ export async function run(e: Env): Promise<number> {
   console.log(`slices (ms): median ${at(0.5)} p95 ${at(0.95)} p99 ${at(0.99)} most ${at(1)}; lookups median ${look.sort((p, q) => p - q)[look.length >> 1].toFixed(2)} most ${look[look.length - 1].toFixed(2)}; meshes ${dress.stats.meshMs.toFixed(2)}`);
   console.log(`solid props in the traffic's band: ${bad}; cells changed on a second build: ${changed}`);
   return bad + changed;
+}
+
+/** The street furniture of render/streetset.ts on every loaded tile, its boxes written to STREETS. */
+function streets(e: Env, game: Game, tiles: { ix: number; iz: number }[]): number {
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const SIZE = 1000, CELL = 48;
+  const lay = (back: boolean) => {
+    // (props stay solid in the core: here each run starts from the bare street)
+    const bare = new Proxy(game, { get: (g, k) => (k === 'add_obstacles' ? () => {} : typeof (g as any)[k] === 'function' ? (g as any)[k].bind(g) : (g as any)[k]) });
+    const s = Object.create(StreetSet.prototype) as any;
+    Object.assign(s, { game: bare, done: new Map(), ents: game.entrances(), cross: game.crosswalks(), stats: { cells: 0, built: 0, maxSliceMs: 0, pieces: 0, refused: 0, boxes: 0 } });
+    const keys = new Set<string>();
+    for (const t of tiles) {
+      if (Math.max(Math.abs(t.ix - e.ix), Math.abs(t.iz - e.iz)) > e.r) continue;
+      for (let cx = Math.floor((t.ix * SIZE) / CELL); cx < ((t.ix + 1) * SIZE) / CELL; cx++) for (let cz = Math.floor((t.iz * SIZE) / CELL); cz < ((t.iz + 1) * SIZE) / CELL; cz++) keys.add(`${cx},${cz}`);
+    }
+    const ms: number[] = [];
+    for (const k of back ? [...keys].reverse() : keys) {
+      const g = s.build(k, ...k.split(',').map(Number));
+      for (;;) {
+        const t0 = performance.now(), r = g.next();
+        ms.push(performance.now() - t0);
+        if (r.done) break;
+      }
+    }
+    ms.sort((a, b) => a - b);
+    const lines = (s.boxes() as string).split('\n').filter(Boolean).sort();
+    return { s, ms, lines };
+  };
+  const a = lay(false), b = lay(true), other = new Set(b.lines);
+  const changed = a.lines.filter((l) => !other.has(l)).length + Math.abs(a.lines.length - b.lines.length);
+  // pieces of two cells that stand in each other
+  const p = a.lines.map((l) => l.split(' ').map(Number)), grid = new Map<string, number[]>();
+  let clash = 0;
+  p.forEach((q, i) => {
+    const gx = Math.floor(q[0] / 4), gz = Math.floor(q[1] / 4);
+    for (let x = gx - 1; x <= gx + 1; x++) for (let z = gz - 1; z <= gz + 1; z++) for (const j of grid.get(`${x},${z}`) ?? []) if (Math.hypot(p[j][0] - q[0], p[j][1] - q[1]) < Math.min(p[j][3], p[j][4]) + Math.min(q[3], q[4])) clash++;
+    (grid.get(`${gx},${gz}`) ?? grid.set(`${gx},${gz}`, []).get(`${gx},${gz}`)!).push(i);
+  });
+  e.writeFile(e.env.STREETS!, a.lines.join('\n'));
+  const at = (q: number) => a.ms[Math.min(a.ms.length - 1, Math.floor(a.ms.length * q))].toFixed(2);
+  console.log(`cells ${a.s.done.size}, pieces ${a.s.stats.pieces}, refused ${a.s.stats.refused}, boxes ${a.lines.length}`);
+  console.log(`slices (ms): median ${at(0.5)} p95 ${at(0.95)} p99 ${at(0.99)} most ${at(1)}`);
+  console.log(`pieces in each other: ${clash}; boxes changed by the order of building: ${changed}`);
+  return clash + changed;
 }
