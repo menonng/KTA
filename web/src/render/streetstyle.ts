@@ -386,14 +386,69 @@ vec3 kBackPave(vec2 w, float pw, int bk, float ang, out vec3 n, out float jt) {
   return c;
 }
 // Yellow guide line (점자블록 선형) along the kerb: 300 mm blocks of raised bars.
-vec3 kTactile(vec3 c, vec2 p, vec2 pw, float ac) {
-  float on = kBand(ac, 0.45, 0.75, pw.y);
+vec3 kTactile(vec3 c, vec2 p, vec2 pw, float ac, float at, inout vec3 n) {
+  float on = kBand(ac, at, at + 0.3, pw.y);
   if (on <= 0.0) return c;
-  vec3 y = vec3(0.6, 0.42, 0.04) * (0.9 + 0.12 * kN(p * 3.0));
-  float bars = kPulse((ac - 0.45) / 0.075, 0.25, 0.75, pw.y / 0.075);
-  y *= 1.0 - 0.18 * bars;
+  // 300 mm blocks with four bars along the way: worn to different shades, the odd one new or grey
+  vec2 g = vec2(floor(p.x / 0.3), 0.0);
+  float bF = 1.0 - smoothstep(0.25, 0.8, pw.x / 0.3);
+  float h = mix(0.5, kH2(g + vec2(61.0, floor(ac) + 3.0)), bF);
+  vec3 y = vec3(0.4, 0.28, 0.055) * (0.66 + 0.5 * h) * (0.86 + 0.24 * kN(p * 1.7));
+  y = mix(y, vec3(0.3, 0.28, 0.24), step(h, 0.04) * bF * 0.8);
+  float v = (ac - at) / 0.075, f = fract(v) - 0.5, w = pw.y / 0.075;
+  float bars = kPulse(v, 0.26, 0.74, w);
+  // dirt lies between the bars and at the blocks' ends, their tops are rubbed pale
+  float film = 0.3 + 0.7 * kN(p * 0.6 + 40.0);
+  y = mix(y, vec3(0.1, 0.085, 0.065), (1.0 - bars) * 0.6 * film + 0.35 * smoothstep(0.55, 0.9, kN(p * 0.9 + 12.0)));
+  y *= 1.0 + 0.12 * bars;
   float joint = kPulse(p.x / 0.3, 0.0, 0.03, pw.x / 0.3);
-  y = mix(y, y * 0.55, joint);
+  y = mix(y, y * 0.4, joint);
+  float fine = on * (1.0 - smoothstep(0.1, 0.4, w));
+  n = normalize(mix(n, vec3(0.0, sign(f) * 0.75 * kBand(abs(f), 0.17, 0.3, 0.02), 1.0), fine));
   return mix(c, y, on);
+}
+/**
+ * The footway's own paving by district: 0 the 300 mm concrete blocks of world.ts, 1 small blocks
+ * (200 x 100 mm), grey with red ones strewn in, 2 the same with the red in bands, 3 mostly red
+ * brown with grey ones. A district keeps one for some 300 m, as streets are relaid in lengths.
+ */
+int kWalkKind(vec2 w) {
+  float h = kH2(floor(w / 310.0 + 0.37) + 88.0);
+  return h < 0.3 ? 0 : h < 0.62 ? 1 : h < 0.84 ? 2 : 3;
+}
+vec3 kWalkPave(vec2 p, vec2 pw, int kind, out vec3 n, out float jt) {
+  vec2 bi;
+  vec2 q = p.yx, w = pw.yx; // (courses across the way, their long side to the kerb's normal)
+  if (kind == 2) { q = p; w = pw; }
+  vec2 sz = vec2(0.2, 0.1);
+  vec3 j = kBond(q, w, sz, 0.005, bi);
+  float h = kH2(bi + 51.0), t = mix(0.5, kH2(bi * 1.31 + 9.0), j.y);
+  vec3 grey = vec3(0.265, 0.26, 0.247), red = vec3(0.185, 0.092, 0.068), dark = vec3(0.145, 0.143, 0.14);
+  float r = kind == 3 ? 0.78 : 0.15, d = 0.09;
+  if (kind == 2) { // two courses of red every 1.8 m, a few blocks lost to repairs
+    float band = kPulse(p.x / 1.8, 0.0, 0.2 / 1.8, max(pw.x / 1.8, 0.001));
+    r = mix(0.03, 0.9, band);
+  }
+  vec3 mean = grey * (1.0 - r - d * (1.0 - r)) + red * r + dark * d * (1.0 - r);
+  vec3 one = h < r ? red : h < r + d * (1.0 - r) ? dark : grey;
+  vec3 c = mix(mean, one, j.y) * (0.76 + 0.42 * t);
+  float fine = 1.0 - smoothstep(0.004, 0.014, max(pw.x, pw.y));
+  c *= mix(1.0, 0.84 + 0.32 * kN(p * 58.0), fine) * (0.94 + 0.12 * kN(p * 13.0));
+  // walked grey, dark where water stands and under what drips
+  c *= 0.8 + 0.3 * kN(p * 0.11 + 6.0);
+  c = mix(c, vec3(0.13, 0.12, 0.105), 0.45 * smoothstep(0.62, 0.92, kN(p * 0.55 + 14.0)));
+  // chewing gum trodden flat
+  vec2 gc = floor(p * 1.9), gf = fract(p * 1.9) - 0.2 - 0.6 * vec2(kH2(gc + 3.0), kH2(gc + 5.0));
+  c *= 1.0 - 0.4 * step(0.62, kH2(gc + 71.0)) * (1.0 - smoothstep(0.03, 0.045 + 2.0 * pw.x, length(gf))) * fine;
+  jt = j.x;
+  // arrises: 4 mm chamfers, and each block a hair off level
+  vec2 u = q / sz;
+  u.x += 0.5 * mod(floor(u.y), 2.0);
+  vec2 f = (fract(u) - 0.5) * sz, e = 0.5 * sz - abs(f);
+  vec2 dir = e.x < e.y ? vec2(sign(f.x), 0.0) : vec2(0.0, sign(f.y));
+  float near = 1.0 - smoothstep(0.003, 0.009, max(pw.x, pw.y));
+  vec2 nn = dir * (1.0 - smoothstep(0.003, 0.007, min(e.x, e.y))) * 0.8 * near + (vec2(kH2(bi + 13.0), kH2(bi + 29.0)) - 0.5) * 0.07 * j.y;
+  n = normalize(vec3(kind == 2 ? nn : nn.yx, 1.0));
+  return mix(c, vec3(0.085, 0.078, 0.066), j.x * 0.85);
 }
 `;

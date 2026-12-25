@@ -17,6 +17,7 @@ import { SURFACE } from './surface';
 import { snowTop } from './topsnow';
 import { levelInstance, padOf, PAD_ON, terrainT } from './terrain';
 import { walls, look, kHs, homeWin, type Bld, type Look, type Wall } from './kit/facade';
+import { kHsAt } from './kit/place';
 import { groundClass, groundClear } from './groundfloor';
 import { storeyY } from './storey';
 import type { KitProp } from './kit/alley';
@@ -35,6 +36,8 @@ const MODELS = {
   ext: { r: 0, far: 35 }, bike: { r: 0.3, far: 70 }, metera: { r: 0, far: 45 }, meterb: { r: 0, far: 45 }, meterc: { r: 0, far: 45 }, meterd: { r: 0, far: 45 }, gas: { r: 0, far: 45 },
 } as const;
 export type ModelName = keyof typeof MODELS;
+/** model, x, z, yaw, scale, height off the ground (stacks: 0.302 a crate), colour index */
+export type Thing = readonly [ModelName, number, number, number, number?, number?, number?];
 const NAMES = Object.keys(MODELS) as ModelName[];
 const IX = Object.fromEntries(NAMES.map((n, i) => [n, i])) as Record<ModelName, number>;
 /** Metres within which the full model is drawn. */
@@ -594,11 +597,11 @@ export class AlleyDress {
 
     // ---- the kerb line: jerrycans, crates and cones that keep cars off the frontage
     const guard = H(w.u0, 1031), deep = strip >= 2;
-    if (guard < 0.34 && w.u1 - w.u0 > 3) {
+    if (guard < 0.6 && w.u1 - w.u0 > 3) {
       // on the edge of the owner's ground: the gutter line of an alley, the kerb of a deep footway
       const d = strip < 2 ? Math.max(0.55, strip + 0.15) : strip - 0.3;
       const n = Math.min(5, 1 + Math.floor((w.u1 - w.u0) / 2.4));
-      const kind = guard < 0.16 ? 0 : guard < 0.24 && !deep ? 1 : 2;
+      const kind = guard < 0.27 ? 0 : guard < 0.4 && !deep ? 1 : 2;
       for (let i = 0; i < n; i++) {
         const u = w.u0 + 0.9 + ((w.u1 - w.u0 - 1.8) * (i + 0.5)) / n + (H(w.u0 + i, 1033) - 0.5) * 0.5;
         const yaw = (H(u, 1035) - 0.5) * 0.9;
@@ -622,17 +625,17 @@ export class AlleyDress {
       for (let k = Math.ceil((w.u0 + 0.2) / lk.colW); k * lk.colW < w.u1 - 0.2; k++) {
         if (k % 2) yield;
         const u = k * lk.colW, q = H(u, 1141);
-        if (q < 0.1) crates(u, 0.29, true);
-        else if (q < 0.24) { const n = H(u, 1143); for (const d of [-0.24, 0.24]) stand(n < 0.4 ? 'dracena' : n < 0.7 ? 'shrub' : 'flowers', u + d, 0.3, H(u + d, 1144) * (n < 0.7 ? 6 : 0.2), 0.6 + 0.35 * H(u + d, 1145), GREY(0.88 + 0.12 * H(u + d, 1146)), 0); }
-        else if (q < 0.31) stand('boxes', u, 0.42, H(u, 1147) < 0.5 ? 0 : Math.PI, 0.55 + 0.15 * H(u, 1148), W1, 0);
-        else if (q < 0.39) stand('chair', u, 0.4, (H(u, 1149) - 0.5) * 0.9, 1, CHAIRS[Math.floor(H(u, 1150) * CHAIRS.length)], 0);
-        else if (q < 0.45) stand('acwall', u, 0.3, 0, 0.95, GREY(0.95), 0, 0.37);
-        else if (q < 0.5) stand('bucket', u, 0.25, q * 40, 1);
-        else if (q < 0.55) stand('keg', u, 0.25, q * 40, 1, GREY(0.9), 0);
+        if (q < 0.17) crates(u, 0.29, true);
+        else if (q < 0.42) { const n = H(u, 1143); for (const d of H(u, 1142) < 0.5 ? [-0.24, 0.24] : [-0.46, 0, 0.46]) stand(n < 0.4 ? 'dracena' : n < 0.7 ? 'shrub' : 'flowers', u + d, 0.3, H(u + d, 1144) * (n < 0.7 ? 6 : 0.2), 0.6 + 0.35 * H(u + d, 1145), GREY(0.88 + 0.12 * H(u + d, 1146)), 0); }
+        else if (q < 0.52) stand('boxes', u, 0.42, H(u, 1147) < 0.5 ? 0 : Math.PI, 0.55 + 0.15 * H(u, 1148), W1, 0);
+        else if (q < 0.6) stand('chair', u, 0.4, (H(u, 1149) - 0.5) * 0.9, 1, CHAIRS[Math.floor(H(u, 1150) * CHAIRS.length)], 0);
+        else if (q < 0.68) stand('acwall', u, 0.3, 0, 0.95, GREY(0.95), 0, 0.37);
+        else if (q < 0.76) stand('bucket', u, 0.25, q * 40, 1);
+        else if (q < 0.82) stand('keg', u, 0.25, q * 40, 1, GREY(0.9), 0);
       }
       if (H(w.u0, 1051) < 0.6) crates(w.u0 + 0.35, 0.27);
       if (H(w.u1, 1053) < 0.4) stand('bin', w.u1 - 0.45, 0.42, 0, 0.8 + 0.2 * H(w.u1, 1054), H(w.u1, 1055) < 0.5 ? W1 : [0.7, 0.78, 0.72], 0.95);
-      else if (H(w.u1, 1056) < 0.4) refuse(w.u1 - 1.0);
+      else if (H(w.u1, 1056) < 0.65) refuse(w.u1 - 1.0);
       return;
     }
     yield;
@@ -782,6 +785,21 @@ export class AlleyDress {
     this.gather();
   }
   private kit: number[][] = NAMES.map(() => []);
+  private fixed: number[][] = NAMES.map(() => []);
+
+  /** The things of render/streetsites.ts THINGS; gives back the solid boxes of those that are. */
+  place(rows: readonly Thing[], ground: (x: number, z: number) => number): number[] {
+    const solid: number[] = [];
+    this.fixed = NAMES.map(() => []);
+    for (const [n, x, z, yaw, s = 1, up = 0, tint = 0] of rows) {
+      const c = n === 'crate' ? CRATES[tint % CRATES.length] : n === 'chair' ? CHAIRS[tint % CHAIRS.length] : W1;
+      this.fixed[IX[n]].push(x, ground(x, z) + up, z, yaw, s, c[0], c[1], c[2], 0, 0);
+      const r = MODELS[n].r * s;
+      if (r > 0 && up < 0.3) solid.push(x, z, yaw, r, r, 0.8 * s);
+    }
+    this.gather();
+    return solid;
+  }
 
   /** The cells shown now. */
   show(cells: Dress[]) {
@@ -797,12 +815,13 @@ export class AlleyDress {
     const cells = this.shown;
     this.stats.props = 0;
     for (let i = 0; i < NAMES.length; i++) {
-      let n = this.kit[i].length;
+      let n = this.kit[i].length + this.fixed[i].length;
       for (const d of cells) n += d.recs[i].length;
       const a = new Float32Array(n);
       let o = 0;
       for (const d of cells) a.set(d.recs[i], o), (o += d.recs[i].length);
       a.set(this.kit[i], o);
+      a.set(this.fixed[i], o + this.kit[i].length);
       this.recs[i] = a;
       this.stats.props += n / REC;
       this.stale.add(i);
@@ -884,11 +903,6 @@ export class AlleyDress {
     });
     return { ...this.stats, tris, meshes: this.group.children.length };
   }
-}
-
-/** 0..1 from a place on the ground. */
-function kHsAt(x: number, z: number, k: number) {
-  return kHs((((Math.round(x * 20) * 73856093) ^ (Math.round(z * 20) * 19349663)) >>> 0) % 65521, 1200 + k);
 }
 
 /** Height of a frame's y (level with the building's pad) back over the land at its place. */

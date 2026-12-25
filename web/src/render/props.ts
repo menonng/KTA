@@ -310,13 +310,32 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
   const cm = new THREE.MeshStandardMaterial({ color: 0xe8e8e2, roughness: 0.7 });
   cm.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aW;\nvarying float vX;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvX = uv.x * aW;');
+      .replace('#include <common>', '#include <common>\nattribute float aW;\nvarying float vX;\nvarying vec3 vCw;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvX = uv.x * aW;\nvCw = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vX;')
-      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (fract(vX / 1.0) > 0.5) discard;');
+      .replace('#include <common>', `#include <common>
+varying float vX;
+varying vec3 vCw;
+float cwH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float cwN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(cwH(i), cwH(i + vec2(1.0, 0.0)), f.x), mix(cwH(i + vec2(0.0, 1.0)), cwH(i + 1.0), f.x), f.y); }`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+float cwP = max(length(dFdx(vCw.xz)), length(dFdy(vCw.xz)));
+if (fract(vX) > 0.5 + 0.03 * (cwN(vCw.xz * 9.0) - 0.5)) discard;
+// Worn paint: whole crossings differ in age; within one it goes first in patches where wheels run,
+// broken up at the asphalt's own grain, and what is left is filmed with rubber.
+float cwAge = 0.25 + 0.6 * cwH(floor(vCw.xz / 42.0) + 7.0);
+float cwPatch = 0.6 * cwN(vCw.xz * 0.9 + 3.0) + 0.4 * cwN(vCw.xz * 4.1);
+float cwGrain = mix(0.5, 0.45 * cwN(vCw.xz * 38.0) + 0.55 * cwN(vCw.xz * 95.0), 1.0 - smoothstep(0.006, 0.03, cwP));
+float cwGone = cwAge * smoothstep(0.35, 0.85, cwPatch);
+if (cwGrain < cwGone * 0.85) discard;`)
   };
-  cm.customProgramCacheKey = () => 'kta-crosswalk-1';
+  const paint = cm.onBeforeCompile;
+  cm.onBeforeCompile = (s, r) => {
+    paint(s, r);
+    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+diffuseColor.rgb *= mix(vec3(1.0), vec3(0.5, 0.49, 0.47), clamp(0.8 * cwGone + 0.35 * smoothstep(0.4, 0.8, cwN(vCw.xz * 0.35 + 20.0)), 0.0, 0.85));`);
+  };
+  cm.customProgramCacheKey = () => 'kta-crosswalk-2';
   detail(cm, { kind: 'concrete', scale: 2.2, amount: 0.9 });
   const cross = new THREE.InstancedMesh(cg, cm, Math.max(1, nCw));
   const m = new THREE.Matrix4();

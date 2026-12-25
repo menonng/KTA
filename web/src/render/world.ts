@@ -1600,14 +1600,28 @@ if (rK > 8.5 && rK < 9.5) {
     rJoint = sand * fine;
   }
 #endif
+  int wk = vertical || rDt > 0.99 ? 0 : kWalkKind(vGP.xz);
+  if (wk > 0) {
+    // small blocks by district (render/streetstyle.ts kWalkPave), grey and red mixed
+    float wj;
+    rc = kWalkPave(rp, rpW, wk, gNt, wj);
+#if KTA_RELIEF >= 1
+    rH = 0.0;
+    rJoint = wj * (1.0 - smoothstep(0.004, 0.012, rpF));
+#endif
+  }
+  // the yellow guide line: inside the trees' strip where the pavement is wide enough for both
+  float rTa = rHw > 3.2 ? 1.75 : 0.45;
+  if (rHw > 2.5 && !vertical) rc = kTactile(rc, rp, rpW, rX, rTa, gNt);
   if (rDt > 0.0) {
     // Downtown: granite slabs, the long side along the kerb, or the avenue's own pavement
     // (render/streetstyle.ts), and the yellow guide line along the kerb.
     int rSt = kStreet(vGP.xz);
     vec3 pv = rSt == 6 ? kPave(vGP.xz, rgW, 6, -1.0, 0.0) : rSt > 0 ? kPave(rp, rpW, rSt, rX, rHw) : kSlab(rp, rpW);
-    if (rHw > 2.5) pv = kTactile(pv, rp, rpW, rX);
+    vec3 dn = vec3(0.0, 0.0, 1.0);
+    if (rHw > 2.5) pv = kTactile(pv, rp, rpW, rX, rTa, dn);
     rc = mix(rc, pv, rDt);
-    gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), rDt));
+    gNt = normalize(mix(gNt, dn, rDt));
 #if KTA_RELIEF >= 1
     rH *= 1.0 - rDt;
     rJoint *= 1.0 - rDt;
@@ -2297,7 +2311,7 @@ export function createRoadMaterial(tex: TextureSet) {
     s.vertexShader = s.vertexShader.replace('vGN = vec3(0.0, 1.0, 0.0);', 'vGN = normalize(normal);\nvRoad = aRoad;');
     s.fragmentShader = s.fragmentShader.replace('varying vec3 vGN;', 'varying vec3 vGN;\nvarying vec4 vRoad;');
   };
-  m.customProgramCacheKey = () => 'kta-road-tex-15-q' + Q.shader + reliefKey();
+  m.customProgramCacheKey = () => 'kta-road-tex-16-q' + Q.shader + reliefKey();
   return m;
 }
 

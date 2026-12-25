@@ -34,6 +34,7 @@ import { lampStrength } from './lampgrid';
 import { BLD_HEAD, storeysAt } from './storey';
 import { groundPlanAt } from './groundfloor';
 import type { KitProp } from './kit/alley';
+import { THINGS } from './streetsites';
 import { AlleyDress, newDress, walls, look, type Bld, type Dress } from './alleydress';
 
 type V3 = [number, number, number];
@@ -397,6 +398,10 @@ export class AlleyProps {
     d.scene.add(a.group);
     if (d.renderer && !new URLSearchParams(location.search).has('noalleydress')) a.dress = await AlleyDress.load(d.renderer, d.scene, Q.shadow > 0, d.compile).catch((e) => (console.warn('alley models:', e), null));
     if (a.dress) d.kitProps?.((l) => a.dress!.setKit(l));
+    if (a.dress && THINGS.length) {
+      const solid = a.dress.place(THINGS, (x, z) => d.game.ground_y(x, z));
+      if (solid.length) d.game.add_obstacles(new Float32Array(solid));
+    }
     // the glow's program (and the kit program, already there) for the light combinations
     const g = a.glows.get('pool')!.mesh;
     g.count = 1;

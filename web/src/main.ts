@@ -1248,7 +1248,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       .then(() => new Promise((r) => setTimeout(r, 8500)))
       .then(() => import('./render/streetset'))
       .then((m) => {
-        const s = (streetSet = new m.StreetSet(game, scene));
+        const s = (streetSet = new m.StreetSet(game, scene, () => [models.list(MODEL.shelter), models.list(MODEL.stoppole)]));
         free.climb.providers.push((x, z) => s.surfaces(x, z));
         Object.assign((window as unknown as { __kta: object }).__kta, { streetSet: { stats: () => s.info(), flush: () => s.flush(camera.position), boxes: () => s.boxes() } });
       });
