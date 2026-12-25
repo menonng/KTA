@@ -88,6 +88,15 @@ export class StreetKinds {
     return this.palaces.some((r) => inside(x, z, r));
   }
 
+  /** What share of the young and grown-up are in rented hanbok: in a palace, and in the streets round it (an estimate; shops hire them out 09:00-19:00). */
+  hanbok(x: number, z: number, hour: number): number {
+    if (hour < 9.5 || hour > 19) return 0;
+    if (this.inPalace(x, z)) return 0.4;
+    let d = Infinity;
+    for (const r of this.palaces) for (let i = 0; i < r.length; i += 2) d = Math.min(d, Math.hypot(r[i] - x, r[i + 1] - z));
+    return 0.18 * Math.max(0, 1 - d / 350);
+  }
+
   at(x: number, z: number): StreetKind {
     if (this.inPalace(x, z)) return 'palace';
     for (const l of this.lanes) for (let i = 0; i + 1 < l.length; i += 2) if (Math.abs(l[i] - x) < LANE && Math.abs(l[i + 1] - z) < LANE) return 'market';

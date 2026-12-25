@@ -464,6 +464,12 @@ async function boot() {
   let closedKey = '';
   // Shops open now: the street crowd goes in at their doors (sent to the core when it changes).
   let openNow = shops;
+  const frontOf = new Map(shops.map((s) => [s, { x: s.g.x, z: s.g.z, yaw: s.g.yaw, w: s.g.w, cat: s.cat as string }]));
+  let fronts: { of: typeof shops; list: { x: number; z: number; yaw: number; w: number; cat: string }[] } = { of: [], list: [] };
+  const openFronts = () => {
+    if (fronts.of !== openNow) fronts = { of: openNow, list: openNow.map((s) => frontOf.get(s)!) };
+    return fronts.list;
+  };
   // What stands before them (render/frontage.ts, loaded after the first frames).
   let frontage: import('./render/frontage').Frontage | null = null;
   let shutNow: ReadonlySet<object> = new Set();
@@ -934,7 +940,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const weatherLife = new WeatherLife({ climate, play, traffic, people, audio, sky: (s) => hud.setSky(s) });
   const families = new Families(game, people);
   // People round a street singer, in a queue at a food cart, waiting at an exit (sim/gather.ts).
-  const gather = new Gather({ game, people, air: () => climate.air, hour: () => hours });
+  const gather = new Gather({ game, people, air: () => climate.air, hour: () => hours, shops: () => openFronts() });
   let stages: import('./render/streetstage').StreetStages | null = null;
   const life = new StreetLife({
     people,
@@ -944,6 +950,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     hour: () => hours,
     raining: () => climate.air.rate > 0.25,
     umbrella: () => weatherLife.umbrella,
+    feels: () => feelsLike(climate.air),
     nightlife: memo((x, z) => {
       const s = stationNear(x, z);
       return s.d < 650 && NIGHTLIFE.includes(s.name);
@@ -956,6 +963,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   });
   const carried = new Carried(people);
   scene.add(carried.group);
+  // Hair, glasses, masks and bags of those near the camera (render/extras.ts), after the first frames.
+  let extras: import('./render/extras').Extras | null = null;
   play.train = ride;
   // People cross by the lamps, cars stop for people on the crossings (sim/crossings.ts).
   const crossings = new Crossings(game, memory, signals, traffic, play);
@@ -2150,6 +2159,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       camera.position.set(ex, ey, ez);
       camera.lookAt(tx, ty + terrainW(tx, ty, tz) - terrainW(ex, ey, ez), tz);
       camera.updateMatrixWorld();
+      // (the crowd is culled to the camera it was posed for)
+      people.update(0, pv[0], pv[1], pv[2], pv[3], pv[4], cv, yv, camera);
       setFocus(ex, ey, ez);
       env.follow(tx, tz);
       world.stream.update(ex, ez, Infinity);
@@ -2833,7 +2844,23 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // ---- The crowd's clothes (render/garment/crowd.ts, play/clothes.ts): built after the start.
   // More faces and bodies first (not on the tier for weak machines), so their clothes are made too.
   const moreKinds = Q.minLod >= 2 || params.has('nomorekinds') ? Promise.resolve() : api.signsReady.then(() => loadMoreKinds(renderer, (k) => people.addKind(k))).catch((e) => console.warn('people_b', e));
-  void Promise.all([api.signsReady, moreKinds]).then(() => import('./render/garment/crowd')).then((m) => Object.assign(api, { crowdWear: m.dressCrowd(people, renderer, scene, camera, { hour: () => hours, dress: () => weatherLife.dress }) }));
+  // People behind the glass of the shops one cannot walk into (render/insiders.ts).
+  let insiders: import('./render/insiders').Insiders | null = null;
+  if (Q.minLod < 2 && !params.has('noinsiders'))
+    void moreKinds.then(() => import('./render/insiders')).then((m) => m.Insiders.make({ people, shops: () => openFronts(), hour: () => hours, paneAt: (x, y, z) => glass.paneAt(x, y, z), groundY: (x, z) => game.ground_y(x, z), night: env.night })).then((i) => {
+      if (!i) return;
+      scene.add((insiders = i).mesh);
+      Object.assign(api, { insiders });
+    });
+  if (Q.minLod < 2 && !params.has('noextras'))
+    void moreKinds.then(() => import('./render/extras')).then((m) => {
+      extras = new m.Extras(people, { temp: () => weatherLife.dress.temp, dust: () => Math.max(climate.air.yellow, (climate.air.pm10 - 80) / 100), hour: () => hours });
+      extras.group.traverse((o) => (o.castShadow = false));
+      scene.add(extras.group);
+      people.nearMax = Q.minLod >= 1 ? 24 : 72;
+      Object.assign(api, { extras });
+    });
+  void Promise.all([api.signsReady, moreKinds]).then(() => import('./render/garment/crowd')).then((m) => Object.assign(api, { crowdWear: m.dressCrowd(people, renderer, scene, camera, { hour: () => hours, dress: () => weatherLife.dress, palace: () => streetKinds.hanbok(mapAt()[0], mapAt()[1], 12) > 0 }) }));
 
   // ---- Breakable glass (play/glass.ts, render/glassfx.ts, audio/glass.ts): rounds, blows and the
   // car meet building panes, station glass and the subway car's windows; bystanders hear it.
@@ -3362,6 +3389,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     if ((streetT -= dt) <= 0) {
       streetT = 0.5;
       const [mx, mz] = mapAt();
+      people.costumeAt = (x, z) => streetKinds.hanbok(x, z, hours);
       const k = streetCrowd(streetKinds.at(mx, mz), hours, dayType(dayIndex));
       if (k.crowd !== busyK.crowd || k.press !== busyK.press) {
         if (Math.abs(k.crowd - busyK.crowd) > 0.05) densityAt = -1;
@@ -3601,6 +3629,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     people.addWalkers(dt, [...ride.view(play.walkers()), ...market.walkers(), ...bm.walkers(), ...ride.walkers(), ...commuters.walkers(wpx, wpy, wpz), ...(wpy < -0.3 || aloft ? shopping.clerks.walkers(wpx, wpy, wpz) : free.walkers()), ...gather.walkers(wpx, wpy, wpz), ...(acts?.walkers() ?? [])], camera);
     people.addRiders(dt, riderBuf, free.riders(riderBuf, ride.riders(riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf))), camera);
     carried.update();
+    extras?.update();
+    if (!game.underground()) insiders?.update(pv[0], pv[2]);
     mark('traffic');
     carLayer.update(px, pz, drawn, env.night.value, camera);
     jolt.restore();

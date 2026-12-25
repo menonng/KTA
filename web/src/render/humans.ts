@@ -16,6 +16,7 @@ import { ktx2Loader } from './ktx2';
 import { fetchBinz } from '../net';
 import { crowdWeights, pickDecade, DECADES, type Decade } from '../sim/regions';
 import { styleFits, visitorShare } from '../sim/regions';
+import { buildOf, reshape } from './bodyshape';
 import { ACT_CLIP, ACT_PROP, RIDER_LOOK, type Prop } from './acts';
 import type { Kick, RagRest, RagView } from '../play/ragdoll';
 
@@ -37,6 +38,8 @@ interface VariantInfo {
   uv: number;
   skin: number;
   weight: number;
+  /** Its build is done (render/bodyshape.ts). */
+  built?: boolean;
   lods: { count: number; idx: number }[];
   colour: string;
   normal: string;
@@ -114,8 +117,14 @@ export class HumanKind {
     this.style = v.style ?? 'adult';
     this.eth = v.eth ?? 'ea';
     const nv = v.verts;
+    // The crowd's bodies brought in to the build of people here (render/bodyshape.ts), once each.
+    const pos = new Float32Array(bin, v.pos, nv * 3), build = buildOf(variant, v.sex, this.style);
+    if (build && !v.built) {
+      v.built = true;
+      reshape(build, pos, new Uint8Array(bin, v.skin, nv * 4), new Uint8Array(bin, v.weight, nv * 4), v.pivots, v.defs);
+    }
     const g0 = new THREE.BufferGeometry();
-    g0.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bin, v.pos, nv * 3), 3));
+    g0.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g0.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(bin, v.nrm, nv * 4), 4, true));
     g0.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(bin, v.uv, nv * 2), 2, true));
     g0.setAttribute('aBones', new THREE.BufferAttribute(new Uint8Array(bin, v.skin, nv * 4), 4, false));
@@ -297,6 +306,8 @@ attribute vec4 aWeights;
 attribute vec4 aAnimI;   // frame A row, frame B row, blend, brightness
 attribute vec2 aLook;    // head yaw, pitch relative to the body (radians)
 uniform vec3 uNeckPivot;
+// 1 for the crowd (the protagonist 0).
+uniform float uYouth;
 varying float vShade;
 varying float vGrey;
 varying float vVest;
@@ -338,8 +349,7 @@ float kPick(float slot) { return mod(floor((slot < 3.5 ? aWear.y : aWear.z) / ex
 // Bare skin where the model's own trousers would show under shorts (> 0), and the far colours.
 attribute float aBare;
 varying float vBare;
-// 1 for the crowd (the protagonist 0): crowd bare skin is gated per person by wear bits 8 (legs) and 9 (arms).
-uniform float uYouth;
+// uYouth: crowd bare skin is gated per person by wear bits 8 (legs) and 9 (arms).
 varying vec3 vWearCol;
 uniform sampler2D uWearPal;
 mat4 kBlendU(float bone) { return (1.0 - aUpI.z) * kBone(aUpI.x, bone) + aUpI.z * kBone(aUpI.y, bone); }
@@ -362,6 +372,21 @@ mat4 kTurn(vec3 p, float yaw, float pitch) {
   mat4 Ti = mat4(1.0);
   Ti[3] = vec4(-p, 1.0);
   return T * R * Ti;
+}
+// One person's face from another's on the same head: a little wider or narrower, longer or
+// rounder, the jaw fuller or finer (the crowd only: the shade is a number of each one's own).
+vec3 kFace(vec3 p, float shade) {
+  if (uYouth < 0.5) return p;
+  float w = 0.0;
+  for (int i = 0; i < 4; i++) w += aBones[i] > 4.5 && aBones[i] < 5.5 ? aWeights[i] : 0.0;
+  if (w <= 0.0) return p;
+  float s = shade - 2.0 * floor(shade * 0.5);
+  vec3 r = fract(s * vec3(83.0, 151.0, 211.0)) - 0.5;
+  vec3 d = p - uNeckPivot;
+  float jaw = smoothstep(0.16, 0.05, d.y);
+  d.x *= 1.0 + w * (0.07 * r.x + 0.12 * r.y * jaw);
+  d.y *= 1.0 + w * 0.05 * r.z;
+  return uNeckPivot + d;
 }
 mat4 kSkin() {
   mat4 m = mat4(0.0);
@@ -425,7 +450,8 @@ if (uYouth > 0.5 && aBare > 0.0) {
   for (int i = 0; i < 4; i++) kLegs += aBones[i] > 13.5 ? aWeights[i] : 0.0;
   if (kBit(aWear.x, kLegs > 0.5 ? 8.0 : 9.0) < 0.5) vBare = -1.0;
 }
-vWearCol = vec3(0.0);
+// (bit 10: legs under a skirt in dark tights: r < 0 says so to CLOTH_FS)
+vWearCol = vec3(vBare > 0.0 && kBit(aWear.x, 10.0) > 0.5 ? -1.0 : 0.0, 0.0, 0.0);
 if (aWear.w > 0.5 && vHide > -0.99) {
   for (int i = 7; i >= 0; i--) {
     float fi = float(i);
@@ -442,8 +468,9 @@ if (uYouth > 0.5 && vHair + vFace > 0.0) {
   float kl = dot(kc, vec3(0.3, 0.59, 0.11));
   float ksat = max(kc.r, max(kc.g, kc.b)) - min(kc.r, min(kc.g, kc.b));
   if (vHair > 0.5 && kl < 0.34 && ksat < 0.14) {
-    float kb = fract(vShade * 37.0) < 0.22 ? 1.0 : 0.0;
-    vec3 kd = mix(vec3(0.035, 0.03, 0.028), vec3(0.11, 0.065, 0.04), kb);
+    // (and dyed: ash brown, milk tea, now and then a deep red or a blue black; HAIR in hairlook.ts)
+    float kb = fract(vShade * 37.0);
+    vec3 kd = kb < 0.5 ? vec3(0.035, 0.03, 0.028) : kb < 0.76 ? vec3(0.1, 0.06, 0.037) : kb < 0.88 ? vec3(0.17, 0.115, 0.08) : kb < 0.94 ? vec3(0.36, 0.25, 0.16) : kb < 0.97 ? vec3(0.14, 0.03, 0.03) : vec3(0.03, 0.035, 0.06);
     diffuseColor.rgb = kd * (0.55 + kl * 2.2);
   } else if (vFace > 0.0 && kc.r > kc.g && kc.g > kc.b * 0.9 && kc.r - kc.b > 0.04 && kl > 0.05) {
     // (fading out down the neck and round the sides; on the forehead only skin, not brown hair)
@@ -511,6 +538,11 @@ const CLOTH_FS = /* glsl */ `
 if (vHide > 0.0) {
   if (vWearCol.r + vWearCol.g + vWearCol.b <= 0.0) discard;
   diffuseColor.rgb = vWearCol * (0.6 + 0.8 * dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));
+} else if (vBare > 0.0 && vWearCol.r < -0.5) {
+  // Tights: only where the leg's own texture is skin (not the skirt, not the shoes).
+  vec3 kc = diffuseColor.rgb;
+  float kSkin = smoothstep(0.03, 0.07, kc.r - kc.b) * smoothstep(0.08, 0.16, kc.r) * step(kc.g, kc.r) * step(kc.b, kc.g);
+  diffuseColor.rgb = mix(kc, vec3(0.02, 0.02, 0.023) + kc * 0.05, kSkin);
 } else if (vBare > 0.0) {
   // (the crowd: an East Asian mid skin tone, little of the cloth texture's shade left in it)
   float kL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
@@ -548,10 +580,11 @@ function skinnedMaterial(kind: HumanKind, upper = false, hero = upper): THREE.Me
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, lookUniforms(kind), { uVestTxt: { value: vestLetters() }, uYouth: { value: hero ? 0 : 1 } });
     if (upper) Object.assign(s.uniforms, CLOTH_U);
+    if (mat.userData.wearPal) s.uniforms.uWearPal = { value: mat.userData.wearPal };
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\n' + SKIN_VS_PARS)
       .replace('#include <beginnormal_vertex>', 'mat4 kM = kSkin();\n' + GREY_VS + '\nvec3 objectNormal = normalize(mat3(kM) * normal.xyz);\n#ifdef USE_TANGENT\nvec3 objectTangent = vec3(tangent.xyz);\n#endif')
-      .replace('#include <begin_vertex>', 'vec3 transformed = (kM * vec4(position, 1.0)).xyz;\n#ifdef KTA_UPPER\n// Bare legs: the trouser surface drawn a little inside, as a leg.\nif (vBare > 0.0) transformed -= objectNormal * 0.012;\n#endif');
+      .replace('#include <begin_vertex>', 'vec3 transformed = (kM * vec4(kFace(position, vShade), 1.0)).xyz;\n#ifdef KTA_UPPER\n// Bare legs: the trouser surface drawn a little inside, as a leg.\nif (vBare > 0.0 && vWearCol.r > -0.5) transformed -= objectNormal * 0.012;\n#endif');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vShade;\nvarying float vGrey;\nvarying float vVest;\nvarying vec3 vRest;\nvarying float vHair;\nvarying float vFace;\nuniform float uYouth;\nuniform sampler2D uVestTxt;\n#ifdef KTA_UPPER\nvarying float vHide;\nvarying float vBare;\nvarying vec3 vWearCol;\nuniform vec3 uSkin;\n#endif')
       .replace('#include <map_fragment>', '#include <map_fragment>\n' + CLOTH_FS + GREY_FS + '\ndiffuseColor.rgb *= vShade;')
@@ -561,20 +594,20 @@ function skinnedMaterial(kind: HumanKind, upper = false, hero = upper): THREE.Me
       // which turned the strands into grey plates. Blank reads as flat.
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('#if defined( USE_PACKED_NORMALMAP )', 'if (mapN.x + mapN.y < -1.5) mapN.xy = vec2(0.0);\n#if defined( USE_PACKED_NORMALMAP )'));
   };
-  mat.customProgramCacheKey = () => (upper ? 'kta-person-5u' : 'kta-person-5');
+  mat.customProgramCacheKey = () => (upper ? 'kta-person-6u' : 'kta-person-6');
   return mat;
 }
 
-function skinnedDepth(kind: HumanKind, upper = false): THREE.MeshDepthMaterial {
+function skinnedDepth(kind: HumanKind, upper = false, hero = upper): THREE.MeshDepthMaterial {
   const mat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: kind.colour, alphaTest: 0.45 });
   if (upper) mat.defines = { KTA_UPPER: '' };
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, lookUniforms(kind));
+    Object.assign(s.uniforms, lookUniforms(kind), { uYouth: { value: hero ? 0 : 1 } });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\n' + SKIN_VS_PARS)
-      .replace('#include <begin_vertex>', 'mat4 kM = kSkin();\nvShade = aAnimI.w;\nvGrey = 0.0;\nvVest = 0.0;\nvRest = position;\nvHair = 0.0;\nvFace = 0.0;\nvec3 transformed = (kM * vec4(position, 1.0)).xyz;');
+      .replace('#include <begin_vertex>', 'mat4 kM = kSkin();\nvShade = aAnimI.w;\nvGrey = 0.0;\nvVest = 0.0;\nvRest = position;\nvHair = 0.0;\nvFace = 0.0;\nvec3 transformed = (kM * vec4(kFace(position, vShade), 1.0)).xyz;');
   };
-  mat.customProgramCacheKey = () => (upper ? 'kta-person-depth-2u' : 'kta-person-depth-2');
+  mat.customProgramCacheKey = () => (upper ? 'kta-person-depth-3u' : 'kta-person-depth-3');
   return mat;
 }
 
@@ -587,6 +620,8 @@ export class HumanLayer {
   private wearA: THREE.InstancedBufferAttribute[] = [];
   /** Cloth meshes drawn with each LOD's people (children of its mesh, same instances). */
   readonly cloth: THREE.InstancedMesh[][] = [];
+  /** A wardrobe of its own whatever the season (hanbok at the palace). */
+  costume: 'hanbok' | null = null;
   private n: number[];
   /** LOD and index of the last person added, and their instance matrix. */
   private lastL = 0;
@@ -604,7 +639,7 @@ export class HumanLayer {
 
   constructor(readonly kind: HumanKind, readonly cap: number, shadowLods = 2, readonly upper = false, hero = upper) {
     const mat = skinnedMaterial(kind, upper, hero);
-    const depth = skinnedDepth(kind, upper);
+    const depth = skinnedDepth(kind, upper, hero);
     kind.onTextures(() => {
       mat.map = kind.colour;
       mat.normalMap = kind.normal;
@@ -644,6 +679,8 @@ export class HumanLayer {
     this.n = kind.lods.map(() => 0);
   }
 
+  /** Slim or broad: breadth against height of the next one added. */
+  girth = 1;
   begin() {
     this.n.fill(0);
     this.lastI = -1;
@@ -669,7 +706,7 @@ export class HumanLayer {
       this.v.add(this.piv.copy(p0).sub(p1).applyQuaternion(this.qr));
     }
     if (Q.gaze) this.look[lod].setXY(i, lookYaw, lookPitch);
-    this.s.set(scale, scale, scale);
+    this.s.set(scale * this.girth, scale, scale * this.girth);
     this.m.compose(this.v, this.q, this.s);
     this.meshes[lod].setMatrixAt(i, this.m);
     this.anim[lod].setXYZW(i, rowA, rowB, blend, shade);
@@ -962,7 +999,30 @@ export interface Hold {
   seed: number;
 }
 
+/** Below this (°C, the street's felt temperature) nobody shows summer clothes. */
+export const COOL = 15;
+/** Bodies whose own clothes have long sleeves and a closed neck. */
+export const WARM_BODY = /^m_suit|blazer|padding|coat|f_jacket|^[mf]_hood|^m_fringe$|^m_knit$/;
+
+/** Someone of the street's crowd near the camera this frame (render/extras.ts: hair, glasses, bags). */
+export interface NearBy {
+  i: number;
+  h: Hold;
+  /** The head's turn (yaw, pitch), a hat worn, greying, and how thick the coat is (m). */
+  yaw: number;
+  pitch: number;
+  hat: boolean;
+  costume: boolean;
+  grey: boolean;
+  thick: number;
+}
+
 export class People {
+  /** The nearest of the crowd as drawn this frame, `nearMax` at most within `nearR` m. */
+  readonly near: NearBy[] = [];
+  private nearPool: NearBy[] = [];
+  nearMax = 0;
+  nearR = 30;
   readonly group = new THREE.Group();
   /** Walking pace factor per pedestrian (sent to the core once). */
   speedOf: Float32Array;
@@ -1298,6 +1358,8 @@ export class People {
     for (const l of this.layers) l.begin();
     this.holdPool.push(...this.holds);
     this.holds.length = 0;
+    this.nearPool.push(...this.near);
+    this.near.length = 0;
     let vis = 0;
     for (let i = 0; i < Math.min(this.count, this.active); i++) {
       const o = i * 4;
@@ -1403,7 +1465,9 @@ export class People {
       const uw = uclip && lod < 2 && layer.kind.clipFrames[uclip] ? this.upW[i] : 0;
       const kLook = heed ? 1 : 1 - uw * 0.85;
       // A drunk walk home sways from side to side (sim/streetlife.ts sets `sway`).
+      layer.girth = 0.94 + 0.1 * ((i * 0.7548776662) % 1);
       layer.add(lod, x, y, z, pyaw, ra, rb, f, this.scaleOf[i], this.shadeOf[i], lod < 2 ? this.lookY[i] * (1 - wRun) * kLook : 0, lod < 2 ? this.lookP[i] * kLook : 0, this.sway[i] ? this.sway[i] * Math.sin(this.gazeT * 1.7 + i) : 0, pitch, 0.9);
+      layer.girth = 1;
       if (this.wearFn) this.wearCrowd(layer, i);
       const cr = this.crowdRec, co = i * 8;
       cr[co] = ra;
@@ -1421,6 +1485,26 @@ export class People {
         cr[co + 6] = uw;
         if (lod === 0 && d < 16) this.hold(ACT_PROP[act], layer, ra, rb, f, ua, ub, ubl, uw, i * 0.618);
       } else if (lod === 0 && d < 16 && (act === 19 || act === 20)) this.hold(ACT_PROP[act], layer, ra, rb, f, 0, 0, 0, 0, i * 0.618);
+      if (d < this.nearR && this.near.length < this.nearMax && lod < 2) {
+        const p = this.nearPool.pop() ?? ({ h: { m: new THREE.Matrix4() } as Hold } as NearBy), wo = this.wearOf;
+        const h = p.h, mask = wo ? wo[i * 3] : 0;
+        h.kind = layer.kind;
+        h.a = ra;
+        h.b = rb;
+        h.bl = f;
+        h.ua = cr[co + 3];
+        h.ub = cr[co + 4];
+        h.ubl = cr[co + 5];
+        h.w = uw;
+        h.m.copy(layer.lastM);
+        p.i = i;
+        p.yaw = this.lookY[i] * (1 - wRun) * kLook;
+        p.pitch = this.lookP[i] * kLook;
+        p.grey = this.shadeOf[i] > 1.5;
+        p.costume = !!layer.costume;
+        [p.hat, p.thick] = this.wornOver?.(mask) ?? [false, 0];
+        this.near.push(p);
+      }
       if (d < 60) this.shade(x, crowdY[i] ?? 0, z, this.scaleOf[i]);
       vis++;
     }
@@ -1802,6 +1886,10 @@ export class People {
    * re-seated on it, as the vertex shader does), model -> world, into `out`.
    */
   holdBone(h: Hold, bone: number, out: THREE.Matrix4): THREE.Matrix4 {
+    return this.poseBone(h, bone, out).premultiply(h.m);
+  }
+  /** The same in the body's own space. */
+  private poseBone(h: Hold, bone: number, out: THREE.Matrix4): THREE.Matrix4 {
     const k = h.kind;
     this.rowsM(k, h.a, h.b, h.bl, bone, out);
     if (h.w > 0.001 && bone > 1.5 && bone < 13.5) {
@@ -1813,7 +1901,7 @@ export class People {
       const g = out.elements, u = G1.elements;
       for (let i = 0; i < 16; i++) g[i] = g[i] * (1 - h.w) + u[i] * h.w;
     }
-    return out.premultiply(h.m);
+    return out;
   }
 
   /** Hand `side` (0 left, 1 right) of someone in `holds`: grip point, fingers and palm directions (world). */
@@ -1824,6 +1912,25 @@ export class People {
     f.copy(hold.fingers).transformDirection(G);
     palm.copy(hold.palm).transformDirection(G);
   }
+
+  /** What a wear mask puts on the head and how thick it is on the back (render/garment/crowd.ts). */
+  wornOver: ((mask: number) => [hat: boolean, thick: number]) | null = null;
+
+  /** The head of someone in `near` as drawn, turned as they look, rest model space -> world. */
+  headOf(p: NearBy, out: THREE.Matrix4): THREE.Matrix4 {
+    const k = p.h.kind;
+    this.poseBone(p.h, k.eye.bone, out);
+    if (Math.abs(p.yaw) + Math.abs(p.pitch) > 0.002) {
+      const [T, N] = this.npM, np = this.npV.copy(k.neckPivot).applyMatrix4(this.poseBone(p.h, 4, N));
+      T.makeRotationFromEuler(this.npE.set(p.pitch, p.yaw, 0, 'YXZ'));
+      N.makeTranslation(-np.x, -np.y, -np.z);
+      out.premultiply(N).premultiply(T).premultiply(N.makeTranslation(np.x, np.y, np.z));
+    }
+    return out.premultiply(p.h.m);
+  }
+  private npV = new THREE.Vector3();
+  private npE = new THREE.Euler();
+  private npM = [new THREE.Matrix4(), new THREE.Matrix4()];
 
   /** What the protagonist wears (render/outfit.ts): slot mask and colourway picks; null: the model's own. */
   heroWear: [number, number, number] | null = null;
@@ -1866,6 +1973,7 @@ export class People {
   seasonSwap(temp: number) {
     const n = Math.min(this.count, this.kindOf.length);
     if (!this.baseKind) {
+      this.waitWarm(temp, n);
       this.baseKind = this.kindOf.slice();
       this.subKind = new Int16Array(n).fill(-1);
       const bulky = this.layers.map((l) => /padding|coat/.test(l.kind.variant));
@@ -1891,6 +1999,27 @@ export class People {
     this.swapped = on;
   }
 
+  /**
+   * On a cool day nobody is out in the summer clothes a body was made in: until its wardrobe is
+   * built (render/garment/crowd.ts, a body at a time after the start) whoever has such a body goes
+   * about in one with warm clothes of its own, and takes theirs, out of view, when it is dressed.
+   */
+  private waitWarm(temp: number, n: number) {
+    if (temp >= COOL) return;
+    const L = this.layers, ok = L.map((l) => WARM_BODY.test(l.kind.variant));
+    for (let i = 0; i < n; i++) {
+      const k = this.kindOf[i], me = L[k].kind;
+      if (ok[k] || this.dressed?.has(k)) continue;
+      const as = (f: (o: HumanKind) => boolean) => L.map((_, j) => j).filter((j) => ok[j] && f(L[j].kind));
+      let to = as((o) => o.sex === me.sex && o.style === me.style);
+      if (!to.length && me.style !== 'child') to = as((o) => o.sex === me.sex && o.style !== 'child');
+      if (!to.length) continue;
+      (this.waiting ??= new Int16Array(this.count).fill(-1))[i] = k;
+      this.setKind(i, to[(Math.imul(i + 29, 0x9e3779b1) >>> 0) % to.length]);
+    }
+  }
+  private waiting: Int16Array | null = null;
+
   /** Bodies with a wardrobe (render/garment/crowd.ts); null while nobody has clothes of their own. */
   dressed: Set<number> | null = null;
   private felt = 5;
@@ -1908,6 +2037,23 @@ export class People {
     if (k.clipFrames.sit !== undefined) this.sitsToo.add(i);
   }
 
+  /** Bodies again in a costume (`pal`: its far-off colours); given to nobody but where `costumeAt` says. Their numbers. */
+  addCostume(what: 'hanbok', pal: THREE.Texture): number[] {
+    const out: number[] = [];
+    for (const v of ['f_tied', 'f_bun', 'f_knot', 'f_long', 'm_fringe', 'm_oxford', 'm_young']) {
+      const of = this.layers.find((l) => l.kind.variant === v && !l.costume);
+      if (!of) continue;
+      this.addKind(of.kind);
+      const l = this.layers[this.layers.length - 1];
+      l.costume = what;
+      for (const m of l.meshes) ((m.material as THREE.Material).userData.wearPal = pal), ((m.material as THREE.Material).needsUpdate = true);
+      out.push(this.layers.length - 1);
+    }
+    return out;
+  }
+  /** What share of the young and grown-up go about in costume at a place (0 nearly everywhere). */
+  costumeAt: ((x: number, z: number) => number) | null = null;
+
   /**
    * No twins in one view: a few people out of view at a time are given the body (of their sex and
    * age) least seen about them, faces shared by several bodies counted too, and a share of them
@@ -1923,6 +2069,13 @@ export class People {
     for (let q = 0; q < Math.min(n, 6); q++) {
       const i = this.spreadAt++ % n;
       const x = cv[i * 4], z = cv[i * 4 + 1];
+      const w0 = this.waiting ? this.waiting[i] : -1;
+      if (w0 >= 0 && this.dressed?.has(w0) && this.crowdFrame[i] !== this.frameNo) {
+        this.waiting![i] = -1;
+        this.setKind(i, w0);
+        if (this.baseKind) this.baseKind[i] = w0;
+        continue;
+      }
       if (!(x < 1e5) || this.crowdFrame[i] === this.frameNo) continue;
       const me = L[this.kindOf[i]].kind;
       if (me.style !== 'young' && me.style !== 'adult') continue;
@@ -1938,11 +2091,13 @@ export class People {
       const u = (Math.imul(i + 71, 2654435761) >>> 0) / 4294967296;
       const eth = u < visitorShare(x, z) ? 'other' : 'ea', age = DECADES[this.ageOf[i]];
       const warm = this.felt > 9 + 10 * ((Math.imul(i + 911, 2246822519) >>> 0) / 4294967296);
+      const inHan = eth === 'ea' && (Math.imul(i + 577, 0x85ebca6b) >>> 0) / 4294967296 < (this.costumeAt?.(x, z) ?? 0) && L.some((l, k) => l.costume && this.dressed?.has(k));
       let best = -1, least = Infinity;
       for (let k = 0; k < L.length; k++) {
         const o = L[k].kind;
+        if (!!L[k].costume !== inHan) continue;
         if (o.sex !== me.sex || o.eth !== eth || !o.ready || (o.style !== 'young' && o.style !== 'adult') || !styleFits(age, o.style)) continue;
-        if (this.dressed && !this.dressed.has(k) && k !== this.kindOf[i]) continue;
+        if (!this.dressed?.has(k) && (this.felt < COOL ? !WARM_BODY.test(o.variant) : this.dressed && k !== this.kindOf[i])) continue;
         if (warm && /padding|coat/.test(o.variant) || this.used[k] >= L[k].cap - 48) continue;
         // (theirs already unless another is clearly rarer here)
         const s = seen[k] + (k === this.kindOf[i] ? 0 : 0.12) + 0.25 * ((Math.imul(i * 97 + k + 5, 0x9e3779b1) >>> 0) / 4294967296);
