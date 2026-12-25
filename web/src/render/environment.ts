@@ -13,7 +13,7 @@ import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import type { Grade } from './post';
 import { SURFACE } from './surface';
 import { Q } from '../settings';
-import { NATURAL_NIGHT, NIGHT_CITY, NIGHT_CITY_FAIR, DUSK_BLUE, NIGHT_FILL, NIGHT_REFL_HOR, NIGHT_REFL_TOP } from './nightlook';
+import { NATURAL_NIGHT, NIGHT_CITY, NIGHT_CITY_FAIR, NIGHT_FILL, NIGHT_REFL_HOR, NIGHT_REFL_TOP, vaultGlow } from './nightlook';
 import { CLOUD_BODY, CLOUD_HEAD, cloudState, type CloudState } from './clouds';
 import { kindOf, sunOf, type Air, type Ground } from '../sim/climate';
 
@@ -24,6 +24,7 @@ const NIGHT_UNIFORMS = /* glsl */ `
 uniform float uNight;
 uniform vec3 uMoonDir;
 uniform vec3 uCity;
+uniform vec3 uTwi;
 uniform float uSkyScale;
 uniform float uStars;
 uniform float uDust;
@@ -38,6 +39,12 @@ const NIGHT_SKY = /* glsl */ `
   float up = max(direction.y, 0.0);
   // A big city's night sky is never black: scattered street light fills it, dull grey-brown overhead.
   texColor += ${NATURAL_NIGHT ? 'mix(vec3(0.0105, 0.0115, 0.017), vec3(0.0038, 0.0046, 0.0095), sqrt(up))' : 'mix(vec3(0.016, 0.0145, 0.016), vec3(0.007, 0.0072, 0.0098), sqrt(up))'} * uNight;
+  // Twilight (render/nightlook.ts): the whole vault still glows after sunset, rose where the sun went down.
+  if (uTwi.b > 0.0) {
+    float tw = 0.5 + 0.5 * dot(normalize(direction.xz + vec2(1e-5)), normalize(vSunDirection.xz + vec2(1e-5)));
+    float low = pow(1.0 - up, 3.0);
+    texColor += uTwi * (0.72 + 0.4 * low) * mix(vec3(1.0), vec3(1.5, 1.08, 0.86), low * tw * tw);
+  }
   // Light pollution: warm glow hugging the horizon.
   texColor += uCity * (pow(1.0 - up, 5.0) + 0.55 * pow(1.0 - up, 1.8)) * uNight;
   if (direction.y > 0.02 && uStars > 0.0) {
@@ -217,6 +224,7 @@ export class Environment {
         uNight: { value: 0 },
         uMoonDir: { value: new THREE.Vector3(0.3, 0.6, 0.5) },
         uCity: { value: new THREE.Color(0.0075, 0.0042, 0.0022) },
+        uTwi: { value: new THREE.Color(0, 0, 0) },
         uSkyScale: { value: 0.5 },
         uStars: { value: 1 },
         uDust: { value: 0 },
@@ -402,8 +410,8 @@ export class Environment {
     // Overcast night: the cloud deck glows brighter orange over the city.
     const lit = L(1.6, 1, fair) + 0.5 * n.fog; // cloud, fog and dust hand the city's light back
     (u.uCity.value as THREE.Color).setRGB(0.08, 0.053, 0.034).multiplyScalar(lit);
-    // (under an open sky the last of the dusk stays blue behind the streets' warm light, until the sun is some 18 degrees down)
-    if (NATURAL_NIGHT) (u.uCity.value as THREE.Color).copy(NIGHT_CITY).lerp(NIGHT_CITY_FAIR, fair).lerp(DUSK_BLUE, fair * THREE.MathUtils.smoothstep(elDeg, -20, -6)).multiplyScalar(lit);
+    if (NATURAL_NIGHT) (u.uCity.value as THREE.Color).copy(NIGHT_CITY).lerp(NIGHT_CITY_FAIR, fair).multiplyScalar(lit);
+    if (NATURAL_NIGHT) vaultGlow(elDeg, u.uTwi.value).multiplyScalar(0.25 + 0.75 * fair);
     // Preetham radiance grows fast with sun height while our sun light does
     // not: scale the sky down at midday and under overcast to keep them in balance.
     const overcastK = 1 - look.sun;

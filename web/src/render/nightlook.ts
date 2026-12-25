@@ -20,8 +20,27 @@ export const NIGHT_FILL = { ibl: 0.5, hemi: 0.12 };
 
 /** City glow under the sky (night): the horizon keeps a little warmth, overhead is blue-grey. */
 export const NIGHT_CITY = new THREE.Color(0.05, 0.042, 0.04);
-/** The same under an open sky, and while the dusk lasts (nothing up there sends the lamps' colour back). */
-export const NIGHT_CITY_FAIR = new THREE.Color(0.036, 0.038, 0.05), DUSK_BLUE = new THREE.Color(0.036, 0.054, 0.105);
+/** The same under an open sky (nothing up there sends the lamps' colour back). */
+export const NIGHT_CITY_FAIR = new THREE.Color(0.036, 0.038, 0.05);
+
+// What the vault still sends down after sunset, by the sun's height (degrees; before the sky's own
+// scale): grey-mauve a quarter of an hour after, when the first windows show; deep blue at forty
+// minutes; gone when the sun is 18 degrees down. By eye from photographs of Seoul at those times.
+const TWILIGHT: [number, number, number, number][] = [
+  [0, 0, 0, 0],
+  [-2, 0.1, 0.07, 0.1],
+  [-4, 0.2, 0.155, 0.235],
+  [-6, 0.115, 0.115, 0.23],
+  [-9, 0.04, 0.056, 0.15],
+  [-13, 0.013, 0.021, 0.064],
+  [-18, 0, 0, 0],
+];
+export function vaultGlow(elDeg: number, out: THREE.Color): THREE.Color {
+  let i = 0;
+  while (i < TWILIGHT.length - 2 && TWILIGHT[i + 1][0] > elDeg) i++;
+  const a = TWILIGHT[i], b = TWILIGHT[i + 1], k = THREE.MathUtils.clamp((elDeg - a[0]) / (b[0] - a[0]), 0, 1);
+  return out.setRGB(a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k);
+}
 
 /** Facade reflection gradient at night (zenith, horizon). */
 export const NIGHT_REFL_TOP = new THREE.Color(0.012, 0.014, 0.022);
