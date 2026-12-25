@@ -117,7 +117,7 @@ const LOOK: Record<Weather, WeatherLook> = {
  */
 const VIVID = Q.shader >= 2;
 const DAY = VIVID
-  ? { exposure: 0.8, exposureGold: 0.9, sat: 1.22, contrast: 1.1, sun: 2.45, hemi: 0.52, ibl: 1.12, shadeBlue: 1.02 }
+  ? { exposure: 0.8, exposureGold: 0.9, sat: 1.22, contrast: 1.1, sun: 2.45, hemi: 0.52, ibl: 1.12, shadeBlue: 1.12 }
   : { exposure: 0.66, exposureGold: 0.82, sat: 1.08, contrast: 1.06, sun: 2.0, hemi: 0.36, ibl: 0.9, shadeBlue: 1.07 };
 
 const TINT_OVERCAST = new THREE.Color(0.97, 1.0, 1.05);

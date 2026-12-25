@@ -337,7 +337,8 @@ export class SkyField {
     // (the shops still open: the light of the shut ones goes out with the hour)
     SKY_U.ktaSkyN.value = this.grow * (1 - day) * NIGHT_MIX.value.z;
     SKY_U.ktaSkyB.value.w = this.grow * day * F.w + SKY_U.ktaSkyN.value;
-    F.w = THREE.MathUtils.lerp(GAIN_LOW, GAIN, THREE.MathUtils.smoothstep(env.sunDirection.y, 0.12, 0.36));
+    // (after sunset nothing is made up for: the shops' light is to show)
+    F.w = 1 + (THREE.MathUtils.lerp(GAIN_LOW, GAIN, THREE.MathUtils.smoothstep(env.sunDirection.y, 0.12, 0.36)) - 1) * day;
     if (!this.ready || !on) return;
     if (day > 0 && now > this.probeAt) (this.probeAt = now + 700), this.probe(env.hemi);
     if (!this.probed && day > 0) return;

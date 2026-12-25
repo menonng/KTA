@@ -45,9 +45,9 @@ export type Glows = Float32Array;
  * light of its trade: 1 daylight white (convenience, pharmacy), 2 warm (food, cafes), 3 warm white
  * (clothes), 4 neutral (salons, clinics), 5 dim blue (PC rooms), 6 a mix (trade not known).
  */
-export const GLOW: [number, number, number][] = [[0.72, 0.76, 0.8], [0.98, 0.62, 0.32], [0.92, 0.67, 0.42], [0.8, 0.73, 0.64], [0.26, 0.31, 0.46], [0.88, 0.68, 0.46]];
+export const GLOW: [number, number, number][] = [[0.36, 0.38, 0.4], [0.5, 0.31, 0.155], [0.47, 0.335, 0.205], [0.4, 0.365, 0.32], [0.13, 0.155, 0.23], [0.45, 0.34, 0.225]];
 /** The board over the front (share of the front's light), and the windows upstairs, in the mean. */
-const BOARD = 0.5, UP: [number, number, number] = [0.018, 0.015, 0.011];
+const BOARD = 0.5, UP: [number, number, number] = [0.012, 0.0095, 0.007];
 /** Top of the shop glass and of the boards over the street (m). */
 const GLASS_TOP = 2.75, BOARD_TOP = 3.7;
 
