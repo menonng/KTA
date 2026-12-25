@@ -73,7 +73,7 @@ export function paintCloth(c: Cloth, m: Metrics, col: Uint8ClampedArray, hgt: Ui
           const dc = Math.min(Math.abs(u - 0.44), Math.abs(u - 0.56)) * Wm * 1000;
           if (reg === 0 && dc < 22) {
             const t = (Y / 38 + (dc / 22) * 0.5 * (u < 0.5 ? 1 : -1)) % 1;
-            const rope = Math.abs(Math.sin(t * Math.PI * 2 + (dc / 22) * 3));
+            const rope = Math.abs(Math.sin(t * Math.PI * 2 + (dc / 22) * 3 * (u < 0.5 ? 1 : -1)));
             k = 0.8 + 0.25 * rope;
             ht = 0.2 + 0.7 * rope;
           }
@@ -85,6 +85,25 @@ export function paintCloth(c: Cloth, m: Metrics, col: Uint8ClampedArray, hgt: Ui
           const thin = band(X + 40, 64, 2.5) || band(Y + 40, 64, 2.5);
           k = 0.95 + 0.06 * ((px + py) % 3 === 0 ? 1 : 0) + (thin ? 0.22 : 0);
           ht = 0.45 + 0.1 * ((px + py) % 2);
+          break;
+        }
+        case 'silk': {
+          // Satin with a woven medallion every 120 mm; on a skirt the gathers of the waist run down.
+          const mx = (((X % 120) + 120) % 120) - 60, my = (((Y + (Math.floor(X / 120) % 2) * 60) % 120 + 120) % 120) - 60, rr = Math.hypot(mx, my);
+          const petal = rr < 30 && Math.abs(Math.cos(Math.atan2(my, mx) * 3)) * 26 > rr - 3 ? 1 : 0;
+          const fold = s.bell && reg === 0 && s.bell > 0.2 ? 0.5 + 0.5 * Math.sin(u * Math.PI * 2 * 22 + n1 * 1.5) : 0.6;
+          k = 0.84 + 0.05 * petal + 0.14 * fold + 0.03 * (n2 - 0.5);
+          ht = 0.25 + 0.5 * fold + 0.08 * petal;
+          // Gold print round the hem of a chima: a band of flowers between two lines.
+          if (s.skirt !== undefined && reg === 0 && s.skirt > 0.7) {
+            const g = Y - 34;
+            const line = Math.abs(g) < 3 || Math.abs(g - 78) < 3;
+            const fx = (((X % 64) + 64) % 64) - 32, fy = g - 39, fr = Math.hypot(fx, fy);
+            if (line || (fr < 24 && Math.abs(Math.cos(Math.atan2(fy, fx) * 2.5)) * 24 > fr && fr > 5)) {
+              mix2 = 0.8;
+              k = 1;
+            }
+          }
           break;
         }
         case 'oxford':
@@ -230,6 +249,32 @@ export function details(c: Cloth, m: Metrics, g: CanvasRenderingContext2D, ox: n
       g.beginPath();
       g.arc(x, y, Math.max(1.2, torsoMM(5)), 0, Math.PI * 2);
       g.fill();
+    }
+  }
+  if (c.fabric === 'silk' && s.hem !== undefined && s.neck === 'v') {
+    // Hanbok: the white band inside the neck, the collar round it, the front lap crossing to the
+    // side, and the ribbon tied on the chest (a cord on a dopo).
+    const vN = (mm: number) => 1 - torsoV(mm);
+    for (const [mm, w0, col] of [[10, 18, '#f6f4ee'], [34, 26, B]] as const) {
+      g.fillStyle = col;
+      const [, y] = at(ROW.torso, 0, vN(mm - w0 / 2));
+      g.fillRect(ox, y, w, Math.max(1.5, torsoV(w0) * (R(ROW.torso).y1 - R(ROW.torso).y0)));
+    }
+    const [x0, y0] = at(ROW.torso, 0.5, vN(40)), [x1, y1] = at(ROW.torso, 0.42, s.skirt ? 0.02 : 0);
+    g.strokeStyle = s.sleeve ? 'rgba(0,0,0,.28)' : B;
+    g.lineWidth = Math.max(1.2, torsoMM(s.sleeve ? 3 : 14));
+    g.beginPath();
+    g.moveTo(x0, y0);
+    g.lineTo(x1, y1);
+    g.stroke();
+    if (s.sleeve) {
+      const [rx, ry] = at(ROW.torso, 0.535, vN(s.skirt ? 190 : 120));
+      g.fillStyle = B;
+      const len = torsoV(s.skirt ? 420 : 300) * (R(ROW.torso).y1 - R(ROW.torso).y0), wd = torsoMM(s.skirt ? 14 : 34);
+      g.fillRect(rx - wd * 1.2, ry, wd, len);
+      g.fillRect(rx + wd * 0.2, ry, wd, len * 0.8);
+      g.fillRect(rx - wd * 1.6, ry - wd * 0.7, wd * 3.4, wd);
+      if (s.skirt) g.fillRect(ox, ry - wd * 0.7, w, wd * 0.8);
     }
   }
   if (s.pocket && s.hem !== undefined) {
