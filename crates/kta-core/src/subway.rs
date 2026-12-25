@@ -3746,6 +3746,19 @@ impl Underground {
         }
     }
 
+    /// `push_boxes` for furniture whose foot is known (planned stations, where the floor under a
+    /// box in a room off the hall may be another storey's): per box its foot, its top, four corners.
+    pub fn push_boxes_on(&mut self, b: &[f32]) {
+        for q in b.chunks_exact(10) {
+            for k in 0..4 {
+                let j = (k + 1) % 4;
+                self.segs[0].push([[q[2 + k * 2], q[3 + k * 2]], [q[2 + j * 2], q[3 + j * 2]]]);
+                self.tops[0].push(q[1]);
+                self.bands[0].push([q[0], q[1]]);
+            }
+        }
+    }
+
     /// `add_boxes` as it was before the staged rebuild: every floor scanned for every corner,
     /// every band for every bin. Kept for examples/boxtime.rs to check the grids against.
     #[doc(hidden)]

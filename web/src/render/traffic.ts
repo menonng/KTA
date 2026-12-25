@@ -8,6 +8,7 @@
 // with a tie-break so two cars blocking each other at a junction cannot both
 // wait forever.
 
+import { RIDER_LIT } from './acts';
 import { BUS_FLOOR, BUS_SEATS, BUS_STAND } from './businterior';
 import { Q } from '../settings';
 import * as THREE from 'three';
@@ -306,7 +307,7 @@ export function riders(cars: CarInst[], cx: number, cz: number, out: Float32Arra
     const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
     // (on a ramp or a deck: with the car)
     ly += (c.y ?? 0) + lz * Math.tan(c.pitch ?? 0);
-    out.set([c.x + lx * cs + lz * sn, ly, c.z - lx * sn + lz * cs, c.yaw, seed, pose], n * 6);
+    out.set([c.x + lx * cs + lz * sn, ly, c.z - lx * sn + lz * cs, c.yaw, seed, pose + (c.t === 5 ? RIDER_LIT : 0)], n * 6);
     n++;
   };
   for (const c of cars) {

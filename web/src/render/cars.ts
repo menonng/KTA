@@ -12,6 +12,7 @@
 //   lights (lamps; vertex-coloured emission scaled at night)
 // Cars face +Z, sit on y = 0 and are centred on x.
 
+import { streetMirror } from './streetmirror';
 import * as THREE from 'three';
 import { detail } from './detail';
 import { snowTop } from './topsnow';
@@ -897,18 +898,18 @@ function materials(night: { value: number }) {
   const paint = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.34, metalness: 0.45, clearcoat: 1, clearcoatRoughness: 0.04 });
   // Light factory tint: reflective, but the cabin shows through up close.
   const glass = new THREE.MeshStandardMaterial({ color: 0x2a323a, roughness: 0.05, metalness: 0.3, envMapIntensity: 1.6, transparent: true, opacity: 0.62, depthWrite: false });
-  // Lit cabins by night: glass whose geometry carries aLit = 1 (the buses) shows the lit saloon
-  // behind it; other glass has no such attribute (reads 0), so it is one program for all glass.
+  // Glass whose geometry carries aLit = 1 (the buses) is nearly clear: the saloon and its people show
+  // through it; other glass has no such attribute (reads 0), so it is one program for all glass.
   glass.onBeforeCompile = (s) => {
     s.uniforms.uNight = night;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aLit;\nvarying float vLit;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit = aLit;');
-    s.fragmentShader = s.fragmentShader
+    s.fragmentShader = streetMirror(s.fragmentShader, 'uNight')
       .replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying float vLit;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.95, 0.97, 1.0) * vLit * uNight * 1.4;');
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= 1.0 - vLit * mix(0.6, 0.8, uNight);');
   };
-  glass.customProgramCacheKey = () => 'kta-carglass-1';
+  glass.customProgramCacheKey = () => 'kta-carglass-3';
   snowTop(paint);
   snowTop(glass);
 

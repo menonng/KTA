@@ -25,7 +25,7 @@ import { Gates } from './play/gates';
 import { setStationRegion } from './render/stationkit';
 import { buildSigns, loadSignTexture, SignView, type SignAtlas, type SignInst } from './render/signs';
 import { surveyedLooks } from './render/signfill';
-import { loadHumans, loadMoreKinds, People } from './render/humans';
+import { loadHumans, loadMoreKinds, People, SALOON } from './render/humans';
 import { Hud, placeName, setHudRegion, stationNear } from './hud/hud';
 import { Play, DRIVE_BY } from './play/play';
 import { level } from './play/level';
@@ -271,7 +271,8 @@ async function boot() {
         // (only those someone has looked at: tools/world/stationplan/index.py --ready; ?allplans: every one)
         .then((l) => (l.forEach((s) => s.shops !== undefined && MAP_SHOPS.set(stationDef(s.name).name, s.shops)), l))
         .then((l) => l.filter((s) => s.ready || params.has('allplans')))
-        .then((l) => Promise.all(l.map((s) => fetch(`data/stations/${s.key}.json`).then((r) => (r.ok ? r.text() : null)).catch(() => null))))
+        // (?baked: with the geometry made at build time, where there is a file: render/stationbaked.ts)
+        .then((l) => Promise.all(l.map((s) => fetch(`data/stations/${s.key}.json`).then((r) => (r.ok ? r.text() : null)).then((t) => t && (params.has('baked') ? t.replace('{', `{"baked":"data/stations/baked/${s.key}.bin",`) : t)).catch(() => null))))
         .then((t) => { const have = t.filter((x) => x); return have.length ? `[${have.join(',')}]` : ''; })
         .catch(() => '');
   // the streams' channels (kta_core::channel, render/streams.ts; ?nostreams: as before them)
@@ -1095,6 +1096,16 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const [n, a, b, , , walk, real] = ulinks.subarray(i, i + 8);
     for (const k of [`${a}|${b}`, `${b}|${a}`]) walks.set(`${stationKey(game.map_name(n))}|${k}`, walk || real);
   }
+  // (and those of the stations laid from a plan: walked by examples/linkwalk CHANGES=…)
+  void Promise.all([stationPlansP, fetch(`data/${here.id}.changes.json`).then((r) => (r.ok ? (r.json() as Promise<Record<string, [number, number]>>) : {}))])
+    .then(([plans, C]) => {
+      const laid = new Set(plans ? (JSON.parse(plans) as { name: string }[]).map((p) => stationKey(p.name)) : []);
+      for (const [k, [m]] of Object.entries(C as Record<string, [number, number]>)) {
+        const [n, a, b] = k.split('|');
+        if (laid.has(stationKey(n))) for (const q of [`${a}|${b}`, `${b}|${a}`]) walks.set(`${stationKey(n)}|${q}`, m);
+      }
+    })
+    .catch(() => undefined);
   navHook = setupNav({
     transferWalk: (name, a, b) => walks.get(`${stationKey(name)}|${a}|${b}`) ?? 0,
     roads: mmData.roads,
@@ -3019,6 +3030,15 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   });
   // Planned stations at ground level: what stands in the open round their platforms (render/surfaceplan.ts).
   let surfacePl: import('./render/surfaceplan').SurfacePlans | null = null;
+  // Planned stations over the street: their roofs, walls and cladding (render/aloftplan.ts).
+  let aloftPl: import('./render/aloftplan').AloftPlans | null = null;
+  void framesDrawn.then(async () => {
+    const plans = JSON.parse((await stationPlansP) || '[]') as { surface?: unknown; floors: { role: string; y: number }[] }[];
+    if (!plans.some((p) => !p.surface && p.floors.some((f) => f.role === 'platform' && f.y > 3))) return;
+    const { AloftPlans } = await import('./render/aloftplan');
+    aloftPl = new AloftPlans(plans, scene, lms.onModel);
+    Object.assign(api, { aloftPlans: aloftPl });
+  });
   void framesDrawn.then(async () => {
     const text = await stationPlansP;
     if (!text.includes('"surface"')) return;
@@ -3586,6 +3606,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     sub('sites.complexes');
     aboveG?.update(rp ? rp.x : px, rp ? rp.z : pz);
     surfacePl?.update(rp ? rp.x : px, rp ? rp.z : pz);
+    aloftPl?.update(rp ? rp.x : px, rp ? rp.z : pz);
     sub('sites.aboveground');
     fuel?.update(dt, px, pz);
     uses?.update(dt, px, pz, env.night.value);
@@ -3642,6 +3663,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // Drivers and passengers follow the cars' new positions.
     visitors?.update(dt, wpx, wpy, wpz, [-camera.matrixWorld.elements[8], -camera.matrixWorld.elements[10]]);
     people.addWalkers(dt, [...ride.view(play.walkers()), ...market.walkers(), ...bm.walkers(), ...ride.walkers(), ...commuters.walkers(wpx, wpy, wpz), ...(wpy < -0.3 || aloft ? shopping.clerks.walkers(wpx, wpy, wpz) : free.walkers()), ...gather.walkers(wpx, wpy, wpz), ...(visitors?.walkers() ?? []), ...(acts?.walkers() ?? [])], camera);
+    SALOON.value = env.night.value;
     people.addRiders(dt, riderBuf, free.riders(riderBuf, ride.riders(riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf))), camera);
     carried.update();
     extras?.update();
