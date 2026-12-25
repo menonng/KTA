@@ -82,7 +82,7 @@ pub fn square_beside(m: &MapData, i: usize) -> bool {
     }
     let on = |p: P2| {
         m.roads.iter().enumerate().any(|(j, s)| {
-            let reach = BACK_REACH + s.width * 0.5 - r.width * 0.5;
+            let reach = BACK_REACH + s.width * 0.5; // (its middle line)
             j != i && back_street(m, j).is_some() && s.pts.windows(2).any(|w| crate::geom::dist2(p, crate::geom::closest_on_segment(p, w[0], w[1]).0) < reach * reach)
         })
     };
