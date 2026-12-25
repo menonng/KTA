@@ -43,7 +43,11 @@ export const F = {
   FORTUNE: 35, // stacked fortune-teller boards, 1 x 2 m
   METAL: 36, // coated steel (tinted)
   COOLHAIR: 37, // salon / clinic frosted glass band
-  COUNT: 38,
+  WINLIT: 38, // an upstairs room with its lamps on behind the glass, 5.2 m
+  POSTER: 39, // sixteen posters, 8 x 2
+  NOTICE: 40, // sixty-four notices and price cards, 8 x 8
+  SCRAWL: 41, // paint on a wall (cut out)
+  COUNT: 42,
 } as const;
 
 /** Metres of one repeat, for faces mapped in metres. */
@@ -112,6 +116,24 @@ function streaks(g: G, r: R, n: number, a: number) {
     gr.addColorStop(1, 'rgba(60,55,45,0)');
     g.fillStyle = gr;
     g.fillRect(x, y, w, h);
+  }
+}
+/** What hangs behind one bay of an upstairs window: blind, curtain, paper, things on the sill. */
+function bay(g: G, r: R, x: number, k: number) {
+  const q = (v: number) => Math.min(255, Math.round(v * (0.45 + 0.4 * k)));
+  const what = r(), c = pick(r, [[206, 200, 186], [188, 194, 196], [214, 206, 190], [170, 160, 146]]);
+  const rgb = (f: number) => `rgb(${q(c[0] * f)},${q(c[1] * f)},${q(c[2] * f)})`;
+  if (what < 0.42) {
+    const d = 60 + r() * 260;
+    for (let y = 0; y < d; y += 9) fill(g, rgb(0.96), x, y, 128, 6), fill(g, rgb(0.72), x, y + 6, 128, 3);
+    fill(g, rgb(0.6), x, d, 128, 6);
+  } else if (what < 0.68) {
+    const w = 26 + r() * 50;
+    for (let i = 0; i < w; i += 6) fill(g, rgb(0.72 + 0.28 * Math.abs(Math.sin(i * 0.35 + x))), x + i, 0, 6, U), r() < 2 && fill(g, rgb(0.72 + 0.28 * Math.abs(Math.cos(i * 0.31 + x))), x + 122 - i, 0, 6, U);
+  } else if (what < 0.78) fill(g, rgb(0.9), x + 8, 150, 112, 260);
+  if (r() < 0.6) for (let i = 0; i < 4; i++) {
+    const h = 24 + r() * 60;
+    fill(g, `hsl(${pick(r, [28, 110, 205])},${10 + r() * 18}%,${(12 + r() * 20) * (0.7 + 0.5 * k)}%)`, x + 10 + i * 28, U - h, 20 + r() * 8, h);
   }
 }
 /** Shade under a shelf or a row of hung goods. */
@@ -269,17 +291,48 @@ const PAINT: Record<number, Painter> = {
     return 0.9;
   },
   [F.WINDOW]: (g, r) => {
+    // a room without its lamps on, four bays wide: dark, blinds and curtains drawn to different
+    // heights, the sky and the roofs over the way lying soft on the glass
+    fill(g, '#1f262b');
+    for (let i = 0; i < 4; i++) bay(g, r, i * 128, 0.5);
     const gr = g.createLinearGradient(0, 0, 0, U);
-    gr.addColorStop(0, '#5a666e');
-    gr.addColorStop(0.5, '#39424a');
-    gr.addColorStop(1, '#262d33');
+    gr.addColorStop(0, 'rgba(120,146,164,0.46)');
+    gr.addColorStop(0.55, 'rgba(104,128,144,0.26)');
+    gr.addColorStop(1, 'rgba(120,140,152,0.06)');
+    g.save();
+    g.filter = 'blur(5px)';
+    g.beginPath();
+    g.moveTo(-20, -20);
+    g.lineTo(U + 20, -20);
+    for (let x = U + 20, y = 230; x > -40; ) {
+      g.lineTo(x, y);
+      x -= 40 + r() * 70;
+      g.lineTo(x, y);
+      y = 170 + r() * 150;
+    }
+    g.closePath();
+    g.fillStyle = gr;
+    g.fill();
+    g.restore();
+    return 0.12;
+  },
+  [F.WINLIT]: (g, r) => {
+    const gr = g.createLinearGradient(0, 0, 0, U);
+    gr.addColorStop(0, '#d8c4a0');
+    gr.addColorStop(0.3, '#b79f7a');
+    gr.addColorStop(1, '#5a4a38');
     g.fillStyle = gr;
     g.fillRect(0, 0, U, U);
-    const d = 130 + r() * 90;
-    for (let y = 0; y < d; y += 11) fill(g, y % 22 ? '#cfcabd' : '#b9b4a7', 0, y, U, 9);
-    fill(g, 'rgba(230,238,244,0.10)', 40, 0, 90, U);
-    fill(g, 'rgba(230,238,244,0.07)', 170, 0, 30, U);
-    for (let i = 0; i < 9; i++) fill(g, `rgba(${100 + r() * 60},${98 + r() * 50},96,0.3)`, r() * U, 340 + r() * 130, 24 + r() * 60, 110);
+    // rows of ceiling lamps running back, furniture out of focus
+    g.save();
+    g.filter = 'blur(3px)';
+    for (let k = 0; k < 4; k++) for (let i = 0; i < 6; i++) fill(g, '#fffaf0', 256 + (i - 2.5) * (120 - k * 22) - 26 + k * 4, 34 + k * 26, 52 - k * 9, 7 - k);
+    for (let i = 0; i < 11; i++) {
+      const h = 60 + r() * 150;
+      fill(g, `hsl(${20 + r() * 30},${14 + r() * 26}%,${18 + r() * 34}%)`, r() * U, U - h, 26 + r() * 70, h);
+    }
+    g.restore();
+    for (let i = 0; i < 4; i++) if (r() < 0.8) bay(g, r, i * 128, 1.5);
     return 0.12;
   },
   [F.WINCAFE]: (g, r) => {
@@ -507,6 +560,63 @@ const PAINT: Record<number, Painter> = {
         for (let k = 0; k < 4; k++) fill(g, '#6b6f75', x + 8, y + 100 + k * 12, 30 + r() * 28, 4);
       }
     return 0.7;
+  },
+  [F.POSTER]: (g, r) => {
+    const W = [['SALE', '전품목'], ['1+1', '이번 주'], ['NEW', '신상 입고'], ['50%', '시즌오프'], ['5000', '균일가'], ['OPEN', '새로 열음'], ['2F', '올라오세요'], ['공연', '금 · 토 8시'], ['타로', '궁합 · 연애'], ['MASK', '5+5'], ['커피', '2500'], ['구인', '주말 직원'], ['강습', '첫 달 반값'], ['임대', '문의 환영'], ['LIVE', '언플러그드'], ['필름', '3분 부착']];
+    const B = ['#c8343a', '#f1cf45', '#24272c', '#e9e4da', '#2d6c8c', '#d9728c', '#e07b35', '#33584a'];
+    for (let i = 0; i < 16; i++) {
+      const x = (i % 8) * 64, y = i < 8 ? 0 : 256, b = B[(i * 3 + (i >> 3)) % 8], dark = !['#f1cf45', '#e9e4da'].includes(b), ink = dark ? '#ffffff' : '#25211d';
+      fill(g, b, x, y, 64, 256);
+      g.save();
+      g.beginPath();
+      g.rect(x, y, 64, 256);
+      g.clip();
+      // a figure of plain shapes: bottles, a shirt, a sun, stripes
+      g.globalAlpha = 0.9;
+      for (let k = 0; k < 4; k++) {
+        g.fillStyle = hsl(r() * 360, 30 + r() * 25, 45 + r() * 35);
+        if (i % 4 === 0) round(g, x + 6 + k * 14, y + 120 - r() * 30, 11, 90, 4);
+        else if (i % 4 === 1) g.fillRect(x + 6, y + 88 + k * 26, 52, 18);
+        else if (i % 4 === 2) (g.beginPath(), g.arc(x + 32, y + 140, 34 - k * 8, 0, 7), g.fill());
+        else (g.beginPath(), g.moveTo(x + 8 + k * 8, y + 200), g.lineTo(x + 32, y + 90 + k * 24), g.lineTo(x + 56 - k * 8, y + 200), g.fill());
+      }
+      g.globalAlpha = 1;
+      g.restore();
+      txt(g, W[i][0], x + 32, y + 34, W[i][0].length > 3 ? 23 : 29, ink, true, 'center', 58);
+      txt(g, W[i][1], x + 32, y + 62, 13, ink, true, 'center', 58);
+      for (let k = 0; k < 4; k++) fill(g, ink, x + 10, y + 214 + k * 9, 20 + r() * 26, 2);
+      g.strokeStyle = 'rgba(0,0,0,0.25)';
+      g.strokeRect(x + 0.5, y + 0.5, 63, 255);
+    }
+    return 0.45;
+  },
+  [F.NOTICE]: (g, r) => {
+    const P = ['5,000', '9,900', '14,900', '1,000', '19,000', '29,000', '3,000', '12,000'], T = ['금연', '영업중', '카드', '와이파이', 'CCTV', '세일', '당기세요', '미세요', 'NO', '교환', '입구', '2층', '예약', '택배', '무료', '주의'];
+    for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
+      const x = i * 64, y = j * 64, price = (i + j) % 2 === 0;
+      const b = price ? pick(r, ['#f6d33c', '#ffffff', '#d2323a', '#f6d33c']) : pick(r, ['#ffffff', '#f4f1e8', '#2a5ea8', '#e9e4d6', '#cf3a34', '#3a7d55']);
+      const ink = ['#d2323a', '#2a5ea8', '#cf3a34', '#3a7d55'].includes(b) ? '#ffffff' : price ? '#b01f28' : '#26282c';
+      fill(g, b, x, y, 64, 64);
+      txt(g, price ? P[(i * 3 + j) % 8] : T[(i + j * 3) % 16], x + 32, y + 24, price ? 21 : 19, ink, true, 'center', 58);
+      for (let k = 0; k < 3; k++) fill(g, ink, x + 9, y + 42 + k * 6, 18 + r() * 28, 2);
+      g.strokeStyle = 'rgba(0,0,0,0.3)';
+      g.strokeRect(x + 0.5, y + 0.5, 63, 63);
+    }
+    return 0.5;
+  },
+  [F.SCRAWL]: (g, r) => {
+    g.clearRect(0, 0, U, U);
+    g.lineCap = 'round';
+    g.strokeStyle = '#ffffff';
+    for (let k = 0; k < 5; k++) {
+      g.lineWidth = 9 + r() * 10;
+      g.beginPath();
+      let x = 20 + k * 90, y = 160 + r() * 200;
+      g.moveTo(x, y);
+      for (let i = 0; i < 6; i++) g.quadraticCurveTo(x + r() * 90 - 20, y + r() * 240 - 120, (x = Math.min(500, x + 6 + r() * 34)), (y = 110 + r() * 300));
+      g.stroke();
+    }
+    return 0.9;
   },
   [F.MENU]: (g, r) => {
     fill(g, '#f8f1e2');

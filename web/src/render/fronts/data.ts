@@ -27,16 +27,22 @@ export interface Unit {
   st?: number;
   /** Stands outside: rail, spinner, bin, mannequin, stool, board, bucket, plush, none (the kind's own if left out). */
   g?: string[];
+  /** A freight container set before the wall as the shop: its paint, and how far it stands out (m). */
+  box?: string;
+  bd?: number;
 }
 /** A stretch of wall on an upper floor. */
 export interface Upper {
-  /** sash, win, ribbon, cafe, film, sign, slats, shutters, blank, open, corr. */
+  /** sash, win, ribbon, cafe, big (square openings in a frame), film, sign, slats, shutters, blank, open, corr. */
   k: string;
   w?: number;
   n?: string;
   n2?: string;
   c?: string;
   i?: string;
+  /** Awning over the windows; tint of the glass. */
+  a?: string;
+  t?: string;
 }
 export interface Blade {
   /** Along the face (0..1), foot and height (m). */
@@ -55,7 +61,10 @@ export interface Section {
   h: number;
   /** Cladding (plaster, brick, tile, stone, sheet, plank, panel, conc) and its colour. */
   body: [string, string];
-  roof?: { k: 'flat' | 'gable' | 'sheet'; c: string; ac?: number; duct?: number };
+  roof?: { k: 'flat' | 'gable' | 'sheet'; c: string; ac?: number; duct?: number; tank?: number };
+  /** Steel fins in pairs from pavement to roof (their paint); a cornice (its paint) standing out 0.45 m. */
+  fins?: string;
+  crown?: string;
   u: Unit[];
   up?: (Upper | Upper[])[];
   blades?: Blade[];

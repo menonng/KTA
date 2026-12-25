@@ -83,7 +83,7 @@ export function letters(o: Out, t: string, u: number, y: number, at: number, w: 
 
 // ---- garments --------------------------------------------------------------------------------
 /** A garment seen from the front, hung at (0, y): shoulders, sleeves, body, a little belly. */
-function garment(m: MB, y: number, len: number, c: string, dress: boolean) {
+export function garment(m: MB, y: number, len: number, c: string, dress: boolean) {
   m.m({ l: F.CLOTH, c });
   const s = 0.2, hem = dress ? 0.27 : 0.21, z = 0.06;
   m.quad([-s, y - 0.05, 0], [0, y - 0.12, z], [0, y, z * 0.6], [-0.07, y, 0]).quad([0, y - 0.12, z], [s, y - 0.05, 0], [0.07, y, 0], [0, y, z * 0.6]);
@@ -343,6 +343,32 @@ export const GOODS: Record<string, [number, Put, number, number]> = {
       for (const a of [0.2, 1.25, 2.3]) q.sub(x, y + 0.2, z, a, () => q.face(-0.24, 0, 0.24, 0.62, 0, [0, 0, 1, 1]).face(-0.24, 0, 0.24, 0.62, 0, [1, 0, 0, 1], -1));
     }
   }, 0.65, 0.6],
+  plant: [0.42, (o) => {
+    const { mb: m, r } = o, h = 0.26 + r() * 0.12;
+    m.m({ l: F.CLOTH, c: pick(r, ['#8a4a32', '#2f3033', '#4c7a5a', '#d8d4ca']) }).rings(0, 0.2, [[0, 0.11, 0.11], [h, 0.16, 0.16], [h + 0.01, 0.13, 0.13], [h + 0.012, 0.001, 0.001]], 8);
+    const f = r() < 0.55;
+    for (let i = 0; i < 4; i++) m.sub(0, 0, 0.2, (i * Math.PI) / 4, () => m.m({ l: F.FLOWERS, c: f ? '#ffffff' : '#7fa36a' }).face(-0.27, h - 0.06, 0.27, h + 0.5 + r() * 0.2, 0, [0, 0, 0.5, 0.5]).face(-0.27, h - 0.06, 0.27, h + 0.5, 0, [0, 0, 0.5, 0.5], -1));
+  }, 0.4, 0.8],
+  crate: [0.55, (o) => {
+    const { mb: m, r } = o, n = 1 + Math.floor(r() * 3);
+    for (let i = 0; i < n; i++) {
+      const c = pick(r, ['#2f6fb4', '#c43a2c', '#b98d5a', '#3f8a5a']), y = i * 0.3, box = c === '#b98d5a';
+      m.sub(0, y, 0.2, (r() - 0.5) * 0.25, () => m.m({ l: box ? F.PANEL : F.CLOTH, c }).box(-0.25, 0, -0.18, 0.25, 0.28, 0.18, box ? 'd' : 'dt').m({ l: F.METAL, c: '#1d1e20' }).flat(-0.24, 0.24, -0.17, 0.17, box ? 0.285 : 0.2));
+    }
+  }, 0.4, 0.6],
+  umbrellas: [0.4, (o) => {
+    const { mb: m, r } = o;
+    m.m({ l: F.METAL, c: '#3c3e42' }).rings(0, 0.2, [[0, 0.14, 0.14], [0.45, 0.17, 0.17], [0.44, 0.15, 0.15]], 8);
+    for (let i = 0; i < 9; i++) {
+      const a = i * 0.7, q = 0.09, c = pick(r, ['#1c1c1f', '#dfe3e6', '#dfe3e6', '#7a2f3a']);
+      m.m({ l: F.CLOTH, c }).bar([Math.cos(a) * q * 0.4, 0.05, 0.2 + Math.sin(a) * q * 0.4], [Math.cos(a) * q, 0.72, 0.2 + Math.sin(a) * q], 0.018).m({ l: F.METAL, c: '#c9ccd0' }).bar([Math.cos(a) * q, 0.72, 0.2 + Math.sin(a) * q], [Math.cos(a) * q * 1.3, 0.84, 0.2 + Math.sin(a) * q * 1.3], 0.008);
+    }
+  }, 0.4, 0.8],
+  aframe: [0.62, (o) => {
+    const { mb: m, r } = o, i = Math.floor(r() * 8) / 8, j = Math.floor(r() * 2) / 2, t: [number, number][] = [[i, j], [i + 0.125, j], [i + 0.125, j + 0.5], [i, j + 0.5]];
+    m.m({ l: F.METAL, c: '#2a2b2e' }).quad([-0.29, 0.02, 0.44], [0.29, 0.02, 0.44], [0.29, 1.12, 0.22], [-0.29, 1.12, 0.22]).quad([0.29, 0.02, 0], [-0.29, 0.02, 0], [-0.29, 1.12, 0.2], [0.29, 1.12, 0.2]);
+    m.m({ l: F.POSTER, glow: 0.15 }).quad([-0.26, 0.1, 0.432], [0.26, 0.1, 0.432], [0.26, 1.08, 0.236], [-0.26, 1.08, 0.236], t);
+  }, 0.45, 1.1],
   plush: [0.9, (o) => {
     const { mb: m, r } = o;
     m.m({ l: F.METAL, c: '#e4e2dd' }).box(-0.42, 0, 0, 0.42, 0.35, 0.5);
