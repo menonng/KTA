@@ -353,7 +353,7 @@ export class CityFronts {
       const [ax, az] = b.pts[k], [bx, bz] = b.pts[(k + 1) % b.pts.length], L = Math.hypot(bx - ax, bz - az), x = (ax + bx) / 2, z = (az + bz) / 2;
       if (L < 9 || Math.floor(x / CELL) !== Math.floor(q.x / CELL) || Math.floor(z / CELL) !== Math.floor(q.z / CELL)) continue;
       const r = rng(seedOf(x, z) || 11);
-      if (r() > 0.14) continue;
+      if (r() > 0.6) continue;
       let nx = (bz - az) / L, nz = -(bx - ax) / L;
       if (inPoly(b.pts, x + nx * 0.4, z + nz * 0.4)) (nx = -nx), (nz = -nz);
       const w = Math.min(5.4, L - 2), tx = nz, tz = -nx, at = (u: number, o: number): XZ => [x + tx * u + nx * o, z + tz * u + nz * o];
