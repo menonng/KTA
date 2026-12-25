@@ -11,7 +11,7 @@
 import { BUS_FLOOR, BUS_SEATS, BUS_STAND } from './businterior';
 import { Q } from '../settings';
 import * as THREE from 'three';
-import { carParts, CAR_TYPES, paintFor } from './cars';
+import { carParts, CAR_TYPES, CRANK, paintFor } from './cars';
 import { BUS_ROUTES, pickRoute } from './busRoutes';
 import { GREEN, RED, type Signals } from './signals';
 import { damageAttributes, damageMaterial } from './damage';
@@ -250,10 +250,15 @@ export const SEATS: { d: [number, number, number]; p: [number, number, number]; 
   { d: [0, 0.84, -0.22], p: [0, 0, 0] }, // scooter (riders sit astride: no passengers)
   { d: [0, 0.92, -0.26], p: [0, 0, 0] }, // motorbike
   { d: [0, 0.98, -0.3], p: [0, 0, 0] }, // bicycle
-  { d: [0, 0.92, -0.28], p: [0, 0, 0] }, // 또롱이
+  { d: [0, 0.98, -0.3], p: [0, 0, 0] }, // 또롱이 (the same places of saddle, bars and cranks: the 'cycle' clip)
 ];
 const RIDER_RANGE = 45;
-export const RIDER_DRIVE = 0, RIDER_SIT = 1, RIDER_STAND = 2, RIDER_RIDE = 3;
+export const RIDER_DRIVE = 0, RIDER_SIT = 1, RIDER_STAND = 2, RIDER_RIDE = 3, RIDER_CYCLE = 4;
+/** How far round a bicycle's cranks are (0..1): with the wheels as drawn (render/cars.ts CRANK). */
+export const crankOf = (c: CarInst) => {
+  const u = (((c as CarInst & { roll?: number }).roll ?? 0) / WHEEL_R[c.t]) * (CRANK / (Math.PI * 2));
+  return u - Math.floor(u);
+};
 
 /**
  * Drivers and passengers of the moving cars near the camera, written as
@@ -303,7 +308,7 @@ export function riders(cars: CarInst[], cx: number, cz: number, out: Float32Arra
     if (c.player || c.crew || c.empty) continue;
     const seed = (c.seed ??= Math.random());
     const st = SEATS[c.t];
-    put(c, st.d[0], st.d[1], st.d[2], seed, c.t >= T.scooter ? RIDER_RIDE : RIDER_DRIVE);
+    put(c, st.d[0], st.d[1], st.d[2], seed, c.t >= T.bicycle ? RIDER_CYCLE + 0.999 * crankOf(c) : c.t >= T.scooter ? RIDER_RIDE : RIDER_DRIVE);
     if (c.t === 5) {
       // City bus: window seats (low floor up front, raised rear section) and a few standing.
       // On the seats of the bus interior (render/businterior.ts), window seats first.

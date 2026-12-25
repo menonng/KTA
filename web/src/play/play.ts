@@ -16,7 +16,7 @@
 import { terrainOn, terrainT, terrainW, toLocalY, viewLift } from '../render/terrain';
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm';
-import { CAR_HALF, SEATS, type CarInst, type CarLayer, type Traffic } from '../render/traffic';
+import { CAR_HALF, SEATS, crankOf, type CarInst, type CarLayer, type Traffic } from '../render/traffic';
 import type { People, Walker } from '../render/humans';
 import type { Hud } from '../hud/hud';
 import { BIT } from '../platform/input';
@@ -2205,7 +2205,7 @@ export class Play {
       const a = -(c.lean ?? 0), ca = Math.cos(a), sa = Math.sin(a);
       const hx = st[0] * ca - st[1] * sa, hy = st[0] * sa + st[1] * ca;
       const [sx, sz] = world(c, hx + 0.5 * sa, st[2]);
-      people.heroSeat = { x: sx, y: hy - 0.5 * ca + 0.5 + (c.y ?? 0), z: sz, yaw: c.yaw, ride: c.t >= TWO, lean: a, pitch: c.pitch ?? 0 };
+      people.heroSeat = { x: sx, y: hy - 0.5 * ca + 0.5 + (c.y ?? 0), z: sz, yaw: c.yaw, ride: c.t >= TWO, lean: a, pitch: c.pitch ?? 0, crank: c.t >= 12 ? crankOf(c) : undefined };
       if (this.anim) this.animStep(dt, c);
     } else {
       // ---- on foot: cars hitting the player (not while he stands inside a city bus: sim/busride.ts)

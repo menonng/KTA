@@ -28,6 +28,7 @@ globalThis.fetch = async (u) => new Response(fs.readFileSync(path.join(web, 'pub
 const E = process.env, [W, H] = (E.SIZE ?? '1600x700').split('x').map(Number);
 const f = fs.readdirSync(tmp).find((x) => /^v\.m?js$/.test(x));
 if (E.SHELL_CUT) globalThis.SHELL = true;
+globalThis.BIKE = process.env.BIKE;
 const { view } = await import(pathToFileURL(path.join(tmp, f)));
 const { img, tally } = await view(who.split(','), what.split(',').map((x) => x.split('+')), E.CLIP ?? 'idle', Number(E.U ?? 0.3), Number(E.YAW ?? 0), W, H, (E.ZOOM ?? '0.9,2').split(',').map(Number));
 const chunk = (t, d) => {

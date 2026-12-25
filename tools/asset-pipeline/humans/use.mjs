@@ -377,6 +377,22 @@ const MODES = {
       R: { at: 'eye', p: [-0.035, -0.69, -0.32], f: N(0.85, -0.5, 0), t: N(0.4, 0.8, 0), r: 0.02, pole: [-0.8, -0.6, -0.7] },
     };
   },
+  /**
+   * Pedalling: the bicycles of render/cars.ts, seen from the saddle (pelvis y 0.5, z 0: the bike's
+   * 0.98, -0.3). Bottom bracket 0.68 below and 0.28 ahead, cranks 0.16, grips 0.27 out, 0.06 above
+   * and 0.64 ahead. At u = 0 the left pedal is at the top; the cranks turn forwards over it.
+   */
+  cycle: (u) => {
+    const th = u * Math.PI * 2, feet = {}, toe = {};
+    for (const [s, side, a] of [['L', 1, th], ['R', -1, th + Math.PI]]) {
+      const t = (12 - 14 * Math.sin(a) + 4 * Math.cos(a)) * D, py = -0.18 + 0.16 * Math.cos(a), pz = 0.28 + 0.16 * Math.sin(a);
+      // The ball of the foot over the axle, the ankle behind and above it, heel up as `toe` tips.
+      feet[s] = [side * 0.1, py + 0.1 * Math.cos(t) + 0.12 * Math.sin(t), pz - 0.12 * Math.cos(t) + 0.1 * Math.sin(t)];
+      toe[s] = t / D;
+    }
+    const grip = (side) => ({ at: 'body', p: [side * 0.27, 0.515, 0.665], r: 0.018, f: N(-side * 0.08, -0.35, 0.93), t: N(-side * 1, -0.1, 0.05), pole: [side * 0.6, -1, -0.3] });
+    return { seat: true, feet, toe, lean: 34, yaw: 1.5 * Math.sin(th), neck: -12, head: -14, L: grip(1), R: grip(-1) };
+  },
   lean: (u) => {
     // Forearms on a railing (its top 1.1 m up, 0.42 m before the feet), looking out over the water.
     const a = u * Math.PI * 2;
@@ -415,7 +431,8 @@ export function designedUse(body, mode, fps = 10, seconds = 3, once = false) {
     const u = once ? k / (n - 1) : k / n;
     const q = make(u);
     const W = {};
-    const rootOff = q.root ?? [0, -0.006, 0];
+    // (`seat`: astride, the pelvis at y 0.5 as designedSit's riders)
+    const rootOff = q.seat ? [0, 0.5 - P('root')[1], 0.02] : q.root ?? [0, -0.006, 0];
     const lean = (q.lean ?? 0) * D, yaw = (q.yaw ?? 0) * D;
     // A bow folds at the hips (the pelvis tips too); other leans bend the spine.
     W.root = q.hipsBow ? Rx(lean * 0.45) : m3.mul(Ry(yaw * 0.2), Rx(lean * 0.1));
@@ -480,7 +497,7 @@ export function designedUse(body, mode, fps = 10, seconds = 3, once = false) {
     // Feet planted under the hips (two-bone IK), knees soft.
     for (const [s, side] of [['L', 1], ['R', -1]]) {
       const hip = v3.add(rootP, m3.apply(W.root, v3.sub(P(`upperleg.${s}`), P('root'))));
-      const ankle = v3.add(P(`foot.${s}`), [side * 0.015, 0.003, 0.02]);
+      const ankle = q.feet ? q.feet[s] : v3.add(P(`foot.${s}`), [side * 0.015, 0.003, 0.02]);
       const [l1, l2] = legLen(s);
       const d = Math.min(v3.len(v3.sub(ankle, hip)), l1 + l2 - 1e-4);
       const dir = v3.norm(v3.sub(ankle, hip));
@@ -490,7 +507,7 @@ export function designedUse(body, mode, fps = 10, seconds = 3, once = false) {
       const knee = v3.add(hip, v3.add(v3.scale(dir, a), v3.scale(bend, hh)));
       W[`upperleg.${s}`] = rotFromTo(restDir(`upperleg.${s}`), v3.norm(v3.sub(knee, hip)));
       W[`lowerleg.${s}`] = rotFromTo(restDir(`lowerleg.${s}`), v3.norm(v3.sub(ankle, knee)));
-      W[`foot.${s}`] = Ry(side * 9 * D);
+      W[`foot.${s}`] = q.feet ? m3.mul(Ry(side * 4 * D), Rx(q.toe[s] * D)) : Ry(side * 9 * D);
     }
     const o = k * stride;
     out[o] = rootOff[0];

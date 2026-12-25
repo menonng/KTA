@@ -1094,7 +1094,7 @@ export class People {
    */
   interests: { x: number; z: number; r: number; up?: boolean; duty: number }[] = [];
   /** The protagonist at the wheel: seat position (hip) and heading; null on foot. */
-  heroSeat: { x: number; y: number; z: number; yaw: number; ride?: boolean; lean?: number; pitch?: number; sit?: boolean } | null = null;
+  heroSeat: { x: number; y: number; z: number; yaw: number; ride?: boolean; lean?: number; pitch?: number; sit?: boolean; crank?: number } | null = null;
   /**
    * Getting in or out of a vehicle: body origin and heading, walking speed (m/s) and how far into
    * the seated pose (0 standing … 1 seated). Takes precedence over heroSeat while set.
@@ -1313,8 +1313,8 @@ export class People {
       this.hero.add(0, h.x, h.y, h.z, h.yaw, wa, sa, h.seat, 1, 1, 0, 0, h.lean ?? 0);
     } else if (this.heroSeat) {
       const st = this.heroSeat;
-      const clip = st.sit && this.hero.kind.clipFrames.sit !== undefined ? 'sit' : st.ride ? 'ride' : 'drive';
-      const [ra, rb, f] = this.hero.rows(clip, this.idleU);
+      const clip = st.sit && this.hero.kind.clipFrames.sit !== undefined ? 'sit' : st.crank !== undefined && this.hero.kind.clipFrames.cycle ? 'cycle' : st.ride ? 'ride' : 'drive';
+      const [ra, rb, f] = this.hero.rows(clip, clip === 'cycle' ? st.crank! : this.idleU);
       this.hero.add(0, st.x, st.y - 0.5, st.z, st.yaw, ra, rb, f, 1, 1, 0, 0, st.lean ?? 0);
     } else if (this.heroBody.rag && this.heroBody.rag.ver > 0) {
       // Down as a ragdoll (or getting up from it).
@@ -2316,27 +2316,28 @@ export class People {
       const o = i * 6;
       const x = riders[o], y = riders[o + 1], z = riders[o + 2], seed = riders[o + 4], code = riders[o + 5];
       // Pose, what the hands do and a glance, packed (render/acts.ts riderPose).
-      const pose = code % 8, act = Math.floor(code / 8) % 32, look = RIDER_LOOK[Math.floor(code / 256)] ?? RIDER_LOOK[0];
+      // (a cyclist's: 4 and how far round the cranks are)
+      const turn = code % 1, pose = Math.floor(code) % 8, act = Math.floor(code / 8) % 32, look = RIDER_LOOK[Math.floor(code / 256)] ?? RIDER_LOOK[0];
       this.sphere.center.set(x, y + 0.4, z);
       this.sphere.radius = 0.9;
       if (!this.frustum.intersectsSphere(this.sphere)) continue;
       const d = Math.hypot(x - camera.position.x, z - camera.position.z);
-      const pool = pose === 0 || pose === 3 ? this.drivers : this.seatable;
+      const pool = pose === 0 || pose >= 3 ? this.drivers : this.seatable;
       if (!pool.length) break;
       const ki = pool[Math.floor(seed * 9973) % pool.length];
       const layer = this.layers[ki];
       const kind = layer.kind;
       const scale = (kind.style === 'child' ? 0.95 : kind.sex === 'f' ? 0.93 : 0.95) * (0.97 + 0.06 * ((seed * 7.31) % 1));
-      const clip = pose === 0 ? 'drive' : pose === 1 ? 'sit' : pose === 3 ? 'ride' : 'idle';
+      const clip = pose === 0 ? 'drive' : pose === 1 ? 'sit' : pose === 4 && kind.clipFrames.cycle ? 'cycle' : pose >= 3 ? 'ride' : 'idle';
       if (kind.clipFrames[clip] === undefined) continue;
       const secs = clip === 'drive' ? 8 : clip === 'sit' ? 10 : clip === 'ride' ? 6 : kind.clipSecs.idle;
-      const [ra, rb, f] = layer.rows(clip, this.seatT / secs + seed);
+      const [ra, rb, f] = layer.rows(clip, clip === 'cycle' ? turn : this.seatT / secs + seed);
       // Grey-haired when old (as riderLook, so a passenger who gets up keeps the same hair).
-      const shade = 0.9 + 0.2 * ((seed * 3.7) % 1) + (kind.style === 'old' && pose !== 0 && pose !== 3 ? 2 * (GREY_LEVELS - 1) : 0);
+      const shade = 0.9 + 0.2 * ((seed * 3.7) % 1) + (kind.style === 'old' && pose !== 0 && pose < 3 ? 2 * (GREY_LEVELS - 1) : 0);
       const lod = d < 14 * Q.lod ? 0 : 1;
       layer.add(lod, x, pose === 2 ? y : y - 0.5 * scale, z, riders[o + 3], ra, rb, f, scale, shade, look[0], look[1]);
       if (this.wearFn) {
-        const wr = this.wearFn(ki, seed, pose === 0 || pose === 3 ? 'driver' : 'rider');
+        const wr = this.wearFn(ki, seed, pose === 0 || pose >= 3 ? 'driver' : 'rider');
         if (wr) layer.setWear(wr[0], wr[1], wr[2]);
       }
       const uclip = ACT_CLIP[act];

@@ -7,6 +7,7 @@ import { coverAt, lofted, loftPieces } from '../../web/src/render/garment/loft';
 import { at, } from '../../web/src/render/garment/assemble';
 import { fields, metrics, partPieces, shellPiece, type Metrics, type Piece } from '../../web/src/render/garment/shell';
 import { paintCloth } from '../../web/src/render/garment/clothTex';
+import { bikeShape } from '../../web/src/render/cars';
 import { CLOTHES, type Cloth } from '../../web/src/play/clothes';
 
 const T = 256;
@@ -77,6 +78,28 @@ export async function view(names: string[], worn: string[][], clip: string, u: n
       }
     });
     tally.push(`${name}: ${tris}`);
+    const bike = (globalThis as { BIKE?: string }).BIKE;
+    if (bike) {
+      // (the bicycle at the saddle of render/traffic.ts SEATS, its cranks turned as far as the clip)
+      const [hy, hz] = [0.98, -0.3], th = u * Math.PI * 2, rot = [Math.cos(yaw), Math.sin(yaw)];
+      for (const g of bikeShape(bike as 'bicycle')) {
+        const q = g.getAttribute('position').array, hub = g.getAttribute('aHub')?.array, n = q.length / 3, A = new Float32Array(n * 3), B = new Float32Array(n * 3);
+        if (!g.getAttribute('normal')) g.computeVertexNormals();
+        const nn = g.getAttribute('normal').array;
+        for (let v = 0; v < n; v++) {
+          let [x, y, z] = [q[v * 3], q[v * 3 + 1], q[v * 3 + 2]];
+          if (hub && hub[v * 2] > 5) {
+            const a = y - hub[v * 2] + 10, b = z - hub[v * 2 + 1];
+            y = hub[v * 2] - 10 + a * Math.cos(th) - b * Math.sin(th);
+            z = hub[v * 2 + 1] + a * Math.sin(th) + b * Math.cos(th);
+          }
+          y += 0.5 - hy, z -= hz;
+          A.set([x * rot[0] + z * rot[1], y, z * rot[0] - x * rot[1]], v * 3);
+          B.set([nn[v * 3] * rot[0] + nn[v * 3 + 2] * rot[1], nn[v * 3 + 1], nn[v * 3 + 2] * rot[0] - nn[v * 3] * rot[1]], v * 3);
+        }
+        draw.push({ p: A, n: B, uv: null, hide: null, i: g.index?.array ?? Array.from({ length: n }, (_, k) => k), tex: null, bump: null, col: [90, 130, 90] });
+      }
+    }
     const cx = (slot + 0.5) * cell, L = new THREE.Vector3(0.45, 0.6, 0.66).normalize();
     for (const d of draw)
       for (let k = 0; k < d.i.length; k += 3) {

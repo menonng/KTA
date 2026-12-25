@@ -56,6 +56,8 @@ const SPECS = {
   fold: [5, 3, false, 'crowd'],
   behind: [5, 3, false, 'crowd'],
   lean: [8, 3, false, 'crowd'],
+  // One turn of a bicycle's cranks (the game sets the phase from the wheels: render/traffic.ts).
+  cycle: [1.2, 10, false, 'all'],
   // A street performance: the singer, and applause among those who stopped to listen.
   sing: [6, 5, false, 'crowd'],
   clap: [2, 14, false, 'crowd'],
@@ -75,7 +77,7 @@ for (const [cn, [seconds, fps, once, who]] of Object.entries(SPECS)) {
   if (who === 'hero' && !hero) continue;
   const c = { fps, variants: {} };
   for (const [name, b] of Object.entries(variants)) {
-    if (who === 'hero' ? name !== hero : name === hero) continue;
+    if (who !== 'all' && (who === 'hero' ? name !== hero : name === hero)) continue;
     const r = designedUse(b, cn, fps, seconds, once);
     const arr = new Int16Array(r.data.length);
     for (let i = 0; i < r.data.length; i++) arr[i] = Math.max(-32767, Math.min(32767, Math.round(r.data[i] * (i % stride < 3 ? 8192 : 32767))));
