@@ -428,6 +428,18 @@ OSM이 교회·병원·관공서·시장·호텔로 적은 건물에 다는 간�
 
 가게 앞에 세우는 메뉴판·빛나는 메뉴 상자·천 배너·공기 간판의 글은 메뉴 이름과 가격, '점심 특선', '오늘 개업', '3시간 무제한', '곱창막창', '노래연습장' 같은 보통 이름씨만 씁니다. 상호는 넣지 않으므로 새 가상 이름도 없습니다. 가격은 2026년 홍대 일대에서 흔한 값으로 어림한 것이고 실제 가게의 값이 아닙니다.
 
+## 3.18 조사한 거리의 가게 (2026-12-25 추가, `web/public/data/seoul.fronts.json`)
+
+사진과 대장을 보고 건물마다 지은 거리의 간판 이름입니다. 실제 상호는 어디에도 적지 않습니다. 간판 자료(`seoul.signs.json`)에 이미 있는 가상 이름을 먼저 쓰고, 나머지는 업종을 그대로 쓴 말입니다.
+
+| 종류 | 이름 |
+|---|---|
+| 간판 자료에 있던 이름 | Alley Skin, Tide Skin, Alley Beauty, Field Cosmetics, Attic Shop, Linen Shop, Folk, North Store, Pause, Routine Vintage, Echo Shoes, Pause Shoes, Olive Sneakers, Corner Bag, Common Leather, Layer Bag, Nova Collection, 백조가방, Stella Gacha, Seoul Gift, Hanbit Gift, 구름꽃집, 볕플라워, 행복부동산, 제일팬시, 명가분식, 카페 Moment·Honey, 마당 타로, 달빛 타로카페, 플레이 포토, GG24 |
+| 새로 붙인 이름 (⏳) | Attic Dress, Folk Room, Maple Dress, Daily Look, linen, MINT WALL, LEMON SOCKS, PIN & RING, Bling Alley, NOOK, blank skin, Lumen, 네컷골목, 멍멍상회, 골목포차, 양식당 단추, 할매순대국, 초밥 한접시, 하루 커피, 하루고시원 |
+| 업종을 쓴 말 | 필름 부착 전문점, 폰케이스, 뽑기 24시, 귀걸이 5000, 양말 1000, 작명 개명, 철물·전기, 만화카페, 보드게임카페, 마라탕 2F, 떡볶이, 생맥주 |
+
+- 새 이름은 웹 검색으로 확인하지 않았습니다(⏳).
+
 ## 4. 검증 기록
 
 - 2026-11-27 1차 검증(웹 검색): 사용 중인 이름 40개. 그룹 이름에서 파생한 계열 브랜드(라떼마트 등)는 그룹 이름 검증으로 갈음합니다.
