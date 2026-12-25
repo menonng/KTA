@@ -231,7 +231,8 @@ export class CrowdWardrobe {
           d[o] = Math.max(2, (n >> 16) & 255);
           d[o + 1] = Math.max(2, (n >> 8) & 255);
           d[o + 2] = Math.max(2, n & 255);
-          d[o + 3] = 255;
+          // (how far it stands off the body: 0.25 mm a step)
+          d[o + 3] = Math.min(255, Math.round((c.shape.thick + c.shape.loose * 0.75) * 4000));
         }),
       );
     tex.needsUpdate = true;
@@ -475,8 +476,8 @@ export class CrowdWardrobe {
       } else {
         // Nearly all in an outer layer below about 8 °C; long padding when it is freezing.
         if (R(4) < lerp(0.97, 0.2, sstep(7, 18, t))) {
-          const wLong = (student ? 0.5 : age === 'old' ? 0.4 : 0.28) * 1.5 * (1 - sstep(3, 13, t));
-          const wCoat = (office ? 0.45 : age === 'old' ? 0.2 : age === 'adult' ? 0.18 : 0.04) * (0.4 + 0.6 * sstep(-8, 0, t));
+          const wLong = (student ? 0.3 : age === 'old' ? 0.24 : 0.16) * 1.5 * (1 - sstep(3, 13, t));
+          const wCoat = (office ? 0.45 : age === 'old' ? 0.2 : age === 'adult' ? 0.24 : 0.08) * (0.4 + 0.6 * sstep(-8, 0, t));
           const s = choose([['longpad', wLong], ['coat', wCoat], ['jacket', 0.32]], R(5));
           if (s) on.push(s);
         }

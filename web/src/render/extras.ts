@@ -30,7 +30,7 @@ function paint() {
     g.moveTo(x, y);
     g.lineTo(x + w, y);
     for (let px = w; px > 0; ) {
-      const wd = Math.min(px, 9 + rnd() * 15), tip = h * (0.9 + rnd() * 0.095), root = h * (0.74 + rnd() * 0.08), lean = (rnd() - 0.5) * wd * 0.8;
+      const wd = Math.min(px, 5 + rnd() * 8), tip = h * (0.9 + rnd() * 0.095), root = h * (0.74 + rnd() * 0.08), lean = (rnd() - 0.5) * wd * 0.8;
       g.lineTo(x + px, y + root);
       g.quadraticCurveTo(x + px - wd * 0.1 + lean * 0.4, y + (root + tip) / 2, x + px - wd / 2 + lean, y + tip);
       g.quadraticCurveTo(x + px - wd * 0.9 + lean * 0.4, y + (root + tip) / 2, x + px - wd, y + root);
@@ -205,7 +205,8 @@ function hair(s: Style) {
         const inward = 1 - 0.16 * sstep(0.8, 1.9, hang) * (a > 2 ? 0.4 : 1);
         const tw = f + (layer ? 0.06 : 0) + 0.03 * Math.sin(j * 1.7 + i);
         pos.push(Math.sin(tw) * r * vol * inward, y * (y > 0 ? 1 + (vol - 1) * 0.8 : 1), Math.cos(tw) * r * vol * inward);
-        uv.push((u + layer * 0.37) % 1.0001, 1 - t);
+        // (an open brow: the hair's edge is brushed back, no locks hang there)
+        uv.push((u + layer * 0.37) % 1.0001, 1 - t * (s.mid > 0.4 ? lerp(0.72, 1, sstep(0.7, 1.3, a)) : 1));
       }
     }
     const W = NV + 1;
@@ -492,7 +493,7 @@ export class Extras {
       if ((l.pack || l.tote) && !p.costume) {
         P.holdBone(p.h, 3, B);
         if (l.pack) this.put('pack', M.makeTranslation(0, k.pivot(3).y - 0.02, h.back - p.thick).premultiply(B), pick(PACKS, l.c[3]));
-        else {
+        else if (p.thick < 0.03) {
           // Hangs plumb from the shoulder, whatever the chest does.
           t.copy(p.h.m).setPosition(0, 0, 0);
           const q = new THREE.Vector3(h.shoulder[0], h.shoulder[1] + p.thick, h.shoulder[2]).applyMatrix4(B);

@@ -66,6 +66,7 @@ export function fields(b: Body, c: Cloth): Fields {
   const shell = new Float32Array(n).fill(-1);
   const hide = new Float32Array(n).fill(-1);
   let bare: Float32Array | null = null;
+  if (c.crowd === 'scarf') return { shell, hide, bare }; // (over everything, hides nothing: loft.ts scarf)
   if (s.hem !== undefined) {
     const hemY = b.hipY + (s.skirt !== undefined ? Math.max(s.hem, -0.06) : s.hem) * b.torsoLen;
     const skirtY = s.skirt !== undefined ? b.hipY - s.skirt * b.legLen : 0;

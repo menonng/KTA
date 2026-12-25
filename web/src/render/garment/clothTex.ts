@@ -293,7 +293,7 @@ export function details(c: Cloth, m: Metrics, g: CanvasRenderingContext2D, ox: n
     g.fillStyle = 'rgba(0,0,0,0.08)';
     g.fill();
   }
-  if (s.hood) {
+  if (s.hood && c.fabric !== 'down') {
     // Drawstring holes and two flat cords at the neck.
     for (const sx of [-1, 1]) {
       const [x, y] = at(ROW.torso, 0.5 + (sx * 0.035 * 1) / m.torso[0], 0.93);

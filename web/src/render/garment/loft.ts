@@ -284,7 +284,7 @@ function torso(b: Body, c: Cloth, m: Metrics): Piece {
   };
   const flat = (x: number) => () => x;
   if (stand) {
-    const h = puff ? 0.062 : 0.05, w = puff ? 0.01 : 0.003;
+    const h = puff ? 0.05 : 0.045, w = puff ? 0.014 : 0.004;
     nring(0.99, flat(w + 0.004), flat(h * 0.45));
     nring(0.99, flat(w * 0.6), flat(h));
     nring(0.99, flat(-s.thick * 0.5), flat(h + 0.003));
@@ -384,7 +384,13 @@ function tube(b: Body, c: Cloth, m: Metrics, arm: boolean, sd: number, from: num
     rings.push({
       pts: us.map((u, j) => {
         const a = (u - 0.5) * Math.PI * 2, r = rad(i, j) + dr;
-        return o.clone().addScaledVector(f, Math.cos(a) * r).addScaledVector(sv, Math.sin(a) * r);
+        const q = o.clone().addScaledVector(f, Math.cos(a) * r).addScaledVector(sv, Math.sin(a) * r);
+        // (the sleeve head runs on from the shoulder's slope, no puff over it)
+        if (arm && t < 0.25) {
+          const lid = p0.y + 0.034 + s.thick * 0.8 + s.loose * 0.3 - Math.max(0, Math.abs(q.x) - Math.abs(p0.x)) * 0.5;
+          if (q.y > lid) q.y = lid + (q.y - lid) * (0.25 + 0.75 * sstep(0.1, 0.25, t));
+        }
+        return q;
       }),
       v: vOf(ts[i]), skin: skin(t), spot: (p) => ({ part: arm ? 1 : 2, x: p.x, y: p.y, z: p.z, t }),
     });
@@ -448,12 +454,45 @@ function hood(b: Body, on: Piece): Piece {
   return weave(rings, us, ROW.torso, () => new THREE.Vector3(b.neck.x, b.neckY - 0.1, b.cz), (p) => b.nearest(p.x, p.y, p.z), 3, 1, false);
 }
 
+/** A scarf: twice round the neck, loosely, and an end down the chest. */
+function scarf(b: Body): Piece[] {
+  const nr = neckRadius(b), N = b.neck, US = Array.from({ length: 9 }, (_, j) => j / 8), out: Piece[] = [];
+  const near = skinRound(b, 0.05, (v) => b.armW[v] < 0.3 && b.headW[v] < 0.6);
+  const spot = (p: THREE.Vector3): Spot => ({ part: 0, x: p.x, y: p.y, z: p.z, t: 0 });
+  const roll = (path: (k: number) => THREE.Vector3, side: (k: number) => THREE.Vector3, w: (k: number) => number, h: (k: number) => number, n: number, skin: Ring['skin']) => {
+    const mids = Array.from({ length: n + 1 }, (_, k) => path(k / n));
+    out.push(weave(mids.map((o, i) => {
+      const t = i / n, d = mids[Math.min(n, i + 1)].clone().sub(mids[Math.max(0, i - 1)]).normalize(), sv = side(t).addScaledVector(d, -side(t).dot(d)).normalize(), up = new THREE.Vector3().crossVectors(d, sv);
+      return { pts: US.map((u) => o.clone().addScaledVector(sv, Math.cos(u * 2 * Math.PI) * w(t)).addScaledVector(up, Math.sin(u * 2 * Math.PI) * h(t))), v: (t * n * 0.09) % 1, skin, spot };
+    }), US, ROW.torso, (k) => mids[k], (p) => b.nearest(p.x, p.y, p.z), n >> 1, 1));
+  };
+  const round = (k: number) => k * Math.PI * 4 + 0.5;
+  // (looser and lower in front; the second turn lies on the first)
+  roll((k) => {
+    const a = round(k), f = 0.5 + 0.5 * Math.cos(a), r = nr + 0.034 + 0.018 * f + (k < 0.5 ? 0.012 : 0) + 0.003 * Math.sin(a * 5);
+    return new THREE.Vector3(N.x + Math.sin(a) * r, b.neckY + 0.012 + 0.028 * (k - 0.5) * 2 - 0.022 * f + 0.004 * Math.sin(a * 3), N.z + 0.004 + Math.cos(a) * r);
+  }, (k) => new THREE.Vector3(Math.sin(round(k)), 0.2, Math.cos(round(k))), (k) => 0.021 + 0.003 * Math.sin(k * 40), () => 0.031, 40, near);
+  const top = b.neckY - 0.012, long = 0.33;
+  const zAt = (y: number) => {
+    const r = outline(b, new THREE.Vector3(N.x, y, b.cz), Y, Z, X, TORSO, (v) => b.armW[v] < 0.3 && b.headW[v] < 0.3, true);
+    return b.cz + (r ? r[(TORSO >> 1) + 1] : 0.12);
+  };
+  const front = N.z + nr + 0.045;
+  let z0 = front;
+  const zs = Array.from({ length: 8 }, (_, i) => (z0 = Math.max(z0 - 0.022, zAt(top - (long * i) / 7) + 0.056)));
+  roll((k) => new THREE.Vector3(N.x + 0.045 + 0.02 * k, top + 0.02 - long * k, zs[Math.round(k * 7)] - (k < 0.1 ? 0.024 : 0)), () => new THREE.Vector3(1, 0, 0), (k) => 0.036 + 0.018 * k, (k) => 0.014 - 0.006 * k, 7, near);
+  return out;
+}
+
 /** Whether a piece is made of rings (an apron, shoes, hats and scarves are not). */
 export const lofted = (c: Cloth) => !c.shape.front && (c.shape.hem !== undefined || c.shape.leg !== undefined);
 
 /** The piece in rings. `m`: the measures its texture was drawn to. */
 export function loftPieces(b: Body, c: Cloth, m: Metrics): Piece[] {
+  // (down stands well off the body, but nobody is a barrel)
+  if (PUFF[c.fabric]) c = { ...c, shape: { ...c.shape, thick: c.shape.thick * 0.62, loose: c.shape.loose * 0.7 } };
   const s = c.shape, out: Piece[] = [];
+  if (c.crowd === 'scarf') return scarf(b);
   if (s.hem !== undefined) {
     out.push(torso(b, c, m));
     if (s.hood) out.push(hood(b, out[0]));
@@ -468,6 +507,7 @@ export function loftPieces(b: Body, c: Cloth, m: Metrics): Piece[] {
 /** How deep (m, > 0 covered) a point of a piece lies under another piece worn over it. */
 export function coverAt(b: Body, over: Cloth, p: Spot): number | null {
   const s = over.shape;
+  if (over.crowd === 'scarf') return -1;
   if (s.hem === undefined) return null;
   if (p.part === 1) return ((s.sleeve || -0.11) - p.t) * b.armLen;
   const lo = s.skirt !== undefined && !s.front ? b.hipY - s.skirt * b.legLen : b.hipY + s.hem * b.torsoLen;

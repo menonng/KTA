@@ -351,6 +351,7 @@ attribute float aBare;
 varying float vBare;
 // uYouth: crowd bare skin is gated per person by wear bits 8 (legs) and 9 (arms).
 varying vec3 vWearCol;
+float kPuff;
 uniform sampler2D uWearPal;
 mat4 kBlendU(float bone) { return (1.0 - aUpI.z) * kBone(aUpI.x, bone) + aUpI.z * kBone(aUpI.y, bone); }
 mat4 kRe;
@@ -451,11 +452,13 @@ if (uYouth > 0.5 && aBare > 0.0) {
   if (kBit(aWear.x, kLegs > 0.5 ? 8.0 : 9.0) < 0.5) vBare = -1.0;
 }
 // (bit 10: legs under a skirt in dark tights: r < 0 says so to CLOTH_FS)
-vWearCol = vec3(vBare > 0.0 && kBit(aWear.x, 10.0) > 0.5 ? -1.0 : 0.0, 0.0, 0.0);
+vWearCol = vec3(kBit(aWear.x, 10.0) > 0.5 ? -1.0 : 0.0, 0.0, 0.0);
+// (far off: the colour, and the piece's thickness on the body: garment/crowd.ts palette)
+kPuff = 0.0;
 if (aWear.w > 0.5 && vHide > -0.99) {
   for (int i = 7; i >= 0; i--) {
     float fi = float(i);
-    if (kBit(aWear.x, fi) > 0.5 && kCov(i) > -0.05) { vWearCol = texelFetch(uWearPal, ivec2(int(kPick(fi)), i), 0).rgb; break; }
+    if (kBit(aWear.x, fi) > 0.5 && kCov(i) > -0.05) { vec4 kp = texelFetch(uWearPal, ivec2(int(kPick(fi)), i), 0); vWearCol = kp.rgb; kPuff = kp.a * 0.064; break; }
   }
 }
 #endif`;
@@ -584,7 +587,7 @@ function skinnedMaterial(kind: HumanKind, upper = false, hero = upper): THREE.Me
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\n' + SKIN_VS_PARS)
       .replace('#include <beginnormal_vertex>', 'mat4 kM = kSkin();\n' + GREY_VS + '\nvec3 objectNormal = normalize(mat3(kM) * normal.xyz);\n#ifdef USE_TANGENT\nvec3 objectTangent = vec3(tangent.xyz);\n#endif')
-      .replace('#include <begin_vertex>', 'vec3 transformed = (kM * vec4(kFace(position, vShade), 1.0)).xyz;\n#ifdef KTA_UPPER\n// Bare legs: the trouser surface drawn a little inside, as a leg.\nif (vBare > 0.0 && vWearCol.r > -0.5) transformed -= objectNormal * 0.012;\n#endif');
+      .replace('#include <begin_vertex>', 'vec3 transformed = (kM * vec4(kFace(position, vShade), 1.0)).xyz;\n#ifdef KTA_UPPER\n// Bare legs: the trouser surface drawn a little inside, as a leg.\nif (vBare > 0.0 && vWearCol.r > -0.5) transformed -= objectNormal * 0.012;\ntransformed += objectNormal * kPuff;\n#endif');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vShade;\nvarying float vGrey;\nvarying float vVest;\nvarying vec3 vRest;\nvarying float vHair;\nvarying float vFace;\nuniform float uYouth;\nuniform sampler2D uVestTxt;\n#ifdef KTA_UPPER\nvarying float vHide;\nvarying float vBare;\nvarying vec3 vWearCol;\nuniform vec3 uSkin;\n#endif')
       .replace('#include <map_fragment>', '#include <map_fragment>\n' + CLOTH_FS + GREY_FS + '\ndiffuseColor.rgb *= vShade;')
@@ -594,7 +597,7 @@ function skinnedMaterial(kind: HumanKind, upper = false, hero = upper): THREE.Me
       // which turned the strands into grey plates. Blank reads as flat.
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('#if defined( USE_PACKED_NORMALMAP )', 'if (mapN.x + mapN.y < -1.5) mapN.xy = vec2(0.0);\n#if defined( USE_PACKED_NORMALMAP )'));
   };
-  mat.customProgramCacheKey = () => (upper ? 'kta-person-6u' : 'kta-person-6');
+  mat.customProgramCacheKey = () => (upper ? 'kta-person-7u' : 'kta-person-7');
   return mat;
 }
 
