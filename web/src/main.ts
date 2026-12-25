@@ -996,6 +996,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     shops, signText: (l) => atlas.signs[l]?.t ?? '', bits: () => input.bits,
     clock: () => ({ hour: hours, today: dayType(dayIndex), yesterday: dayType((dayIndex + 6) % 7) }),
   });
+  if (!params.has('nocampus') && campusDoc?.flat) free.climb.setBare(campusDoc.flat);
   // Entrance steps and portals of the façade kit: stood on, walked round (render/kit/facade.ts).
   kit?.facade?.attach(free.climb);
   free.climb.providers.push((x, z) => lms.surfaces(x, z));
