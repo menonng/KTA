@@ -3,10 +3,11 @@
 // clipped hedges, a pink kiosk, cafe tables, roped posts, a planted corner under a green parasol,
 // signal masts, tall conifers; tactile blocks, a painted road, a pen of blue barriers, a bicycle,
 // crates, chains, plates with names; ducts, tanks, aerials, roof beds. Sizes are read off them.
-import { type Kit, type PlaceMats, type V3, grain, hash, rand } from './placekit';
+import { type Kit, type PlaceMats, type V3, grain, hash, rand, wallsOf } from './placekit';
 import type { Place } from './photoplaces';
 import { clump } from './placegwh';
 import { barrier, both, cone, lie, parasol, pictures as common } from './placegwhlife';
+import { HOUSE } from './placeinsa';
 import { padOf } from './terrain';
 
 const Y = 0.075, FONT = '"Pretendard", "Noto Sans KR", sans-serif';
@@ -200,6 +201,19 @@ function* insa(K: Kit): Generator<void> {
     }
   }
   yield;
+  // on the house: coloured film along the shop's glass, papers, a red fire box, plates, blades; a flue over the roof
+  const w = wallsOf(HOUSE).find((q) => q.z < -1972.5 && Math.abs(q.L - 11.4) < 0.5);
+  if (w) {
+    K.frame(w.x, w.z, w.ux, w.uz, padOf(HOUSE.flat()));
+    for (let i = 0; i < 4; i++) K.card('yfilm', 1.0 + i * 1.9, 2.75 + i * 1.9, 1.0, 1.85, 0.03, [[(i % 4) / 4, 0], [(i % 4) / 4 + 0.25, 0], [(i % 4) / 4 + 0.25, 1], [(i % 4) / 4, 1]]);
+    K.box('yfilmband', 0.95, 8.55, 0.3, 0.62, 0.0, 0.03, 1);
+    K.box('lifered', 0.3, 0.62, 1.5, 1.85, 0.1, 0.26, 1);
+    K.card('lifepaper', 0.28, 0.6, 1.0, 1.4, 0.13);
+    K.card('lifemenu', 8.62, 8.95, 1.0, 1.7, 0.03);
+    for (const [y, m] of [[3.2, 'lifepaper'], [4.3, 'lifesandwich']] as const) (K.box('lifeblack', w.L - 0.12, w.L - 0.04, y, y + 0.95, 0.05, 0.75, 1, 1, ''), K.quad(m, [w.L - 0.125, y + 0.03, 0.08], [w.L - 0.125, y + 0.03, 0.72], [w.L - 0.125, y + 0.92, 0.72], [w.L - 0.125, y + 0.92, 0.08]));
+    K.tube('steel', [[7.4, 11, -3], [7.4, 12.8, -3]], 0.16, 9, 1, 1, true);
+  }
+  yield;
   // broad steps and a rail to the tower's door, low hedges along its foot
   K.frame(5090.6, -1969.0, -0.9, -0.44);
   for (let i = 0; i < 3; i++) K.box('granite', -2.4, 2.4, i * 0.14, (i + 1) * 0.14, -0.9, 0.55 - i * 0.32, 1.5);
@@ -353,6 +367,18 @@ function pictures(M: PlaceMats) {
       g.strokeStyle = 'rgba(16,30,56,0.4)';
       for (let i = 0; i < 9; i++) (g.beginPath(), g.moveTo(i * 60, 0), g.quadraticCurveTo(i * 60 + 18, 110, i * 60 - 8, h), g.stroke());
     }],
+    yfilm: [512, 128, (g, w, h) => {
+      ['#3b7f95', '#a9793a', '#9c4a45', '#4b6b9c'].forEach((c, i) => {
+        g.fillStyle = c;
+        g.fillRect(i * 128, 0, 128, h);
+        g.fillStyle = 'rgba(232,228,214,0.9)';
+        (g.beginPath(), g.ellipse(i * 128 + 40, 74, 22 + i * 3, 32, 0.2, 0, 7), g.fill());
+        text(g, ['삼각김밥', '갓 내린 커피', '1+1', '얼음컵'][i], 25, i * 128 + 74, 26, '#efeadc');
+        for (let j = 0; j < 3; j++) g.fillRect(i * 128 + 74, 58 + j * 18, 40 - j * 8, 7);
+      });
+      void w;
+    }],
+    yfilmband: plain('#5fa3ad', 415),
     ycrate: [128, 64, (g, w, h) => {
       g.fillStyle = '#2f6c94';
       g.fillRect(0, 0, w, h);
@@ -394,6 +420,8 @@ function pictures(M: PlaceMats) {
     ytactile: { pict: 'ytactile', snow: true, bias: -6 },
     ypaint: { pict: 'ypaint', cut: true, bias: -6 },
     ysafe: { pict: 'ysafe' },
+    yfilm: { pict: 'yfilm', lit: 0.7 },
+    yfilmband: { pict: 'yfilmband' },
     ycrate: { pict: 'ycrate' },
     yplate: { pict: 'yplate' },
     yglass: { pict: 'yglass', rough: 0.3 },
