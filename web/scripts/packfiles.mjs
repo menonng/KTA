@@ -5,9 +5,10 @@
 // these files under assets/ with a content hash in the name (cached for a year, public/_headers):
 //   - a tiled region's tiles joined into the one container the core reads, gzipped (155 requests -> 1);
 //   - binary files that gzip makes at least 12 % smaller, gzipped (*.binz, inflated by src/net.ts);
+//   - the plans of the stations that are ready, joined (their list on the first line, then one JSON array);
 //   - the other files the first frame waits for, as they are.
-// The game asks for all of them by their name under public/ (src/net.ts `packed`); the plugin's
-// table says where the copy is. The dev server has no table and serves public/ itself. The
+// The game asks for all of them by their name under public/ (src/net.ts `packed`); the table
+// written into index.html says where the copy is. The dev server has no table and serves public/ itself. The
 // originals stay in the build: a lighter map (?tiles=N) still reads single tiles.
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -17,13 +18,14 @@ import { gzipSync } from 'node:zlib';
 /** Copied under a hashed name (gzipped when that pays) because the first frame waits for them. */
 const START = [
   'data/world.json', 'data/seoul.signs.json', 'data/seoul.terrain.bin',
+  'data/seoul.realuse.json', 'data/seoul.streams.json', 'data/seoul.stops.json',
+  'data/seoul.complexes.json', 'data/seoul.uses.json', 'data/seoul.campus.json', 'data/seoul.facades.json',
   'models/people.json', 'models/people.binz', 'models/people_anim.binz', 'models/vehicles.glb',
   'textures/walls_albedo.ktx2', 'textures/walls_normal.ktx2', 'textures/ground_albedo.ktx2', 'textures/ground_normal.ktx2',
   'textures/person_hero_c_lo.ktx2', 'textures/person_hero_n_lo.ktx2',
 ];
 /** Asked for by index.html itself, before the program is in: what the core needs to begin. */
-const FIRST = ['data/world.json', 'data/seoul.map', 'data/seoul.terrain.bin', 'data/seoul.signs.json'];
-const ID = 'virtual:packed';
+const FIRST = ['data/world.json', 'data/seoul.map', 'data/seoul.terrain.bin', 'data/seoul.signs.json', 'data/stations.txt', 'data/seoul.streams.json', 'data/seoul.realuse.json'];
 
 /** "KTAM", tile count, byte length of each tile, the tiles (crates/kta-core/src/data.rs MULTI). */
 function container(pub, manifest) {
@@ -61,12 +63,16 @@ export function packFiles() {
         const m = /^(\w+)\.tiles\.json$/.exec(f);
         if (m) put(`data/${m[1]}.map`, container(pub, `data/${f}`), true);
       }
+      const plans = join(pub, 'data/stations');
+      if (existsSync(join(plans, 'index.json'))) {
+        const list = JSON.parse(readFileSync(join(plans, 'index.json'), 'utf8'));
+        const have = list.filter((s) => s.ready && existsSync(join(plans, `${s.key}.json`))).map((s) => readFileSync(join(plans, `${s.key}.json`), 'utf8'));
+        put('data/stations.txt', Buffer.from(`${JSON.stringify(list)}\n[${have.join(',')}]`), false);
+      }
       // (text goes out compressed anyway, and better than gzip)
       for (const f of START) if (existsSync(join(pub, f))) put(f, readFileSync(join(pub, f)), /\.(bin|glb)$/.test(f));
       for (const f of readdirSync(join(pub, 'models'))) if (f.endsWith('.glb') && !table[`models/${f}`]) put(`models/${f}`, readFileSync(join(pub, 'models', f)), 'only');
     },
-    resolveId: (id) => (id === ID ? `\0${ID}` : null),
-    load: (id) => (id === `\0${ID}` ? `export const PACKED = ${JSON.stringify(table)};` : null),
     generateBundle() {
       for (const [fileName, source] of files) this.emitFile({ type: 'asset', fileName, source });
     },
@@ -77,7 +83,7 @@ export function packFiles() {
         const wasm = Object.keys(ctx.bundle).find((f) => /kta_wasm_bg-[^/]*\.wasm$/.test(f));
         const all = [wasm, ...FIRST.map((f) => table[f])].filter(Boolean);
         // (a lighter test map does not read the whole one)
-        const js = `for (const f of ${JSON.stringify(all)}) if (f !== ${JSON.stringify(table['data/seoul.map'])} || !/[?&]tiles=/.test(location.search)) document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: './' + f }));`;
+        const js = `window.__packed = ${JSON.stringify(table)}; for (const f of ${JSON.stringify(all)}) if (f !== ${JSON.stringify(table['data/seoul.map'])} || !/[?&]tiles=/.test(location.search)) document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: './' + f }));`;
         return [{ tag: 'script', children: js, injectTo: 'head-prepend' }];
       },
     },

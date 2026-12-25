@@ -1,6 +1,8 @@
-import { PACKED } from 'virtual:packed';
 import type { GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DefaultLoadingManager } from 'three';
+
+/** public/ name -> its hashed copy, written into index.html by a build (none in the dev server and the check pages). */
+const PACKED = (globalThis as { __packed?: Record<string, string> }).__packed ?? {};
 
 /** Where a file under public/ is to be fetched from: its hashed copy in a build (scripts/packfiles.mjs), else itself. */
 export const packed = (name: string) => PACKED[name] ?? name;

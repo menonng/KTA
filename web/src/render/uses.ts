@@ -39,6 +39,7 @@ import { markSurface } from './viewcull';
 import { dongAt, loadDongs } from '../sim/dongs';
 import { districtAt } from '../world/areas';
 import { BLD_HEAD, storeysAt } from './storey';
+import { packed } from '../net';
 
 /** Site codes (crates/kta-core/examples/uses_geo.rs `code`). */
 export const CODE = { CHURCH_ROOF: 1, CHURCH: 2, CATHOLIC: 3, HOSPITAL: 4, CLINIC: 5, GU: 6, DONG: 7, POST: 8, LIBRARY: 9, HOTEL: 10, MOTEL: 11 } as const;
@@ -797,7 +798,7 @@ export class Uses {
   constructor(private d: UsesDeps) {}
 
   static async load(region: string, d: UsesDeps): Promise<Uses | null> {
-    const r = await fetch(`data/${region}.uses.json`).catch(() => null);
+    const r = await fetch(packed(`data/${region}.uses.json`)).catch(() => null);
     if (!r || !r.ok) return null;
     const doc = (await r.json()) as { restyle?: number[]; sites?: number[]; arcades?: number[] };
     const [names] = await Promise.all([

@@ -262,23 +262,35 @@ async function boot() {
   // What changes buildings after loading (complexes, uses, campuses) and the surveyed facades: the
   // signs are settled for them before the first frame (the files are the ones those layers read).
   // what the buildings really are, before anything reads their shops (kta_core::realuse)
-  const realP = params.has('nouses') ? Promise.resolve(null) : fetch(`data/${here.id}.realuse.json`).then((r) => (r.ok ? (r.json() as Promise<{ flat: number[]; grounds?: number[] }>) : null)).catch(() => null);
-  const overlayP = Promise.all(['complexes', 'uses', 'campus', 'facades'].map((f) => fetch(`data/${here.id}.${f}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
+  const realP = params.has('nouses') ? Promise.resolve(null) : fetch(packed(`data/${here.id}.realuse.json`)).then((r) => (r.ok ? (r.json() as Promise<{ flat: number[]; grounds?: number[] }>) : null)).catch(() => null);
+  const overlayP = Promise.all(['complexes', 'uses', 'campus', 'facades'].map((f) => fetch(packed(`data/${here.id}.${f}.json`)).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
   const terrainP = loadTerrain(`data/${here.id}.terrain.bin`); // the lie of the land (render/terrain.ts)
   // The plans of the stations that have one, as one JSON text for the core (?noplans: without;
   // one marked `ready: false` in the index keeps its generated station).
+  type PlanEntry = { key: string; name: string; ready?: boolean; shops?: number };
+  const planShops = (l: PlanEntry[]) => (l.forEach((s) => s.shops !== undefined && MAP_SHOPS.set(stationDef(s.name).name, s.shops)), l);
   const stationPlansP = params.has('noplans')
     ? Promise.resolve('')
-    : fetch('data/stations/index.json')
-        .then((r) => (r.ok ? (r.json() as Promise<{ key: string; name: string; ready?: boolean; shops?: number }[]>) : []))
-        // (only those someone has looked at: tools/world/stationplan/index.py --ready; ?allplans: every one)
-        .then((l) => (l.forEach((s) => s.shops !== undefined && MAP_SHOPS.set(stationDef(s.name).name, s.shops)), l))
-        .then((l) => l.filter((s) => s.ready || params.has('allplans')))
-        .then((l) => Promise.all(l.map((s) => fetch(`data/stations/${s.key}.json`).then((r) => (r.ok ? r.text() : null)).catch(() => null))))
-        .then((t) => { const have = t.filter((x) => x); return have.length ? `[${have.join(',')}]` : ''; })
-        .catch(() => '');
+    : isPacked('data/stations.txt') && !params.has('allplans')
+      ? // (a build holds the ready ones joined: the list on the first line, then the plans, scripts/packfiles.mjs)
+        fetch(packed('data/stations.txt'))
+          .then((r) => (r.ok ? r.text() : '[]\n[]'))
+          .then((t) => {
+            const cut = t.indexOf('\n');
+            planShops(JSON.parse(t.slice(0, cut)) as PlanEntry[]);
+            return t.length > cut + 3 ? t.slice(cut + 1) : '';
+          })
+          .catch(() => '')
+      : fetch('data/stations/index.json')
+          .then((r) => (r.ok ? (r.json() as Promise<PlanEntry[]>) : []))
+          // (only those someone has looked at: tools/world/stationplan/index.py --ready; ?allplans: every one)
+          .then(planShops)
+          .then((l) => l.filter((s) => s.ready || params.has('allplans')))
+          .then((l) => Promise.all(l.map((s) => fetch(`data/stations/${s.key}.json`).then((r) => (r.ok ? r.text() : null)).catch(() => null))))
+          .then((t) => { const have = t.filter((x) => x); return have.length ? `[${have.join(',')}]` : ''; })
+          .catch(() => '');
   // the streams' channels (kta_core::channel, render/streams.ts; ?nostreams: as before them)
-  const streamsP = params.has('nostreams') ? Promise.resolve(null) : fetch(`data/${here.id}.streams.json`).then((r) => (r.ok ? (r.json() as Promise<{ names: string[]; flat: number[] }>) : null)).catch(() => null);
+  const streamsP = params.has('nostreams') ? Promise.resolve(null) : fetch(packed(`data/${here.id}.streams.json`)).then((r) => (r.ok ? (r.json() as Promise<{ names: string[]; flat: number[] }>) : null)).catch(() => null);
   const [wasm, bin, atlas] = await Promise.all([
     init({ module_or_path: wasmUrl }),
     loadRegion(here.id),
@@ -2905,7 +2917,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // These go in one after another (each looks at what the one before changed), but their code and
     // data are asked for at once: waiting for them in turn kept the campuses off the map longest.
     void Promise.all([import('./render/fuel'), import('./render/uses'), import('./render/campus'), import('./render/parks'), import('./render/hillside')]).catch(() => undefined);
-    for (const f of ['uses', 'campus', 'parks', 'hillside']) void fetch(`data/${here.id}.${f}.json`).then((r) => r.arrayBuffer()).catch(() => undefined);
+    for (const f of ['uses', 'campus', 'parks', 'hillside']) void fetch(packed(`data/${here.id}.${f}.json`)).then((r) => r.arrayBuffer()).catch(() => undefined);
     const { Complexes } = await import('./render/complexes');
     complexes = await Complexes.load(here.id, {
       game, scene, models, cars: carLayer,
