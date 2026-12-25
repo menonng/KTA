@@ -1,0 +1,40 @@
+{
+ "note": "설정 화면의 출처 목록이 이 파일을 읽습니다. 저작자 표시가 필요한 모델을 더하면 묶음이나 줄을 더합니다.",
+ "licenses": {"CC BY 4.0": "https://creativecommons.org/licenses/by/4.0/", "CC0 1.0": "https://creativecommons.org/publicdomain/zero/1.0/"},
+ "groups": [
+  { "name": "골목 소품", "items": [
+   {"what": "실외기", "title": "Air conditioner external unit | Game-ready model", "author": "GhInko", "url": "https://sketchfab.com/3d-models/b7a9a04e62144bdc85d5580e594b0b22", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 방향을 돌리고 폴리곤을 줄이고 텍스처를 한 장에 합침"},
+   {"what": "말통", "title": "Plastic canister for building fluids", "author": "3dhdscan", "url": "https://sketchfab.com/3d-models/452a0856801843e0a1ad406a3d58a1b3", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 방향을 돌리고 폴리곤을 줄이고 텍스처를 한 장에 합침, 상표 라벨을 지움"},
+   {"what": "병 상자", "title": "Beer crate", "author": "3DDomino", "url": "https://sketchfab.com/3d-models/1e1e77108edb45308123a0ec81faf4d3", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 방향을 돌리고 폴리곤을 줄이고 텍스처를 한 장에 합침, 텍스처를 새로 만듦(무채색 플라스틱)"},
+   {"what": "맥주 통", "title": "Old Keg", "author": "David DeTogni", "url": "https://sketchfab.com/3d-models/427eeb5f405b4800a237fc2d4c81cd94", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 방향을 돌리고 폴리곤을 줄이고 텍스처를 한 장에 합침"},
+   {"what": "플라스틱 의자", "title": "Simple Plastic Chair", "author": "Artem P", "url": "https://sketchfab.com/3d-models/3f63a5ab46df4f78a5df646001a5fced", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 방향을 돌리고 폴리곤을 줄이고 텍스처를 한 장에 합침, 색을 뺌(게임에서 칠함)"},
+   {"what": "쓰레기봉투", "title": "Trash bags", "author": "Bohdan Lvov", "url": "https://sketchfab.com/3d-models/cd134204748b4e28a9e3494638cc595f", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 방향을 돌리고 폴리곤을 줄이고 텍스처를 한 장에 합침, 봉투만 떼어 밝게 함"},
+   {"what": "쓰레기통", "title": "[CC0] Garbage Bin - Ready to Unity HDRP", "author": "karlwirbelwind", "url": "https://sketchfab.com/3d-models/27ae2319ba184d2588ba015f08058cbc", "license": "CC0 1.0", "changes": "실제 크기로 맞추고 방향을 돌리고 폴리곤을 줄이고 텍스처를 한 장에 합침, 닫힌 통 하나만 씀"},
+   {"what": "고깔", "title": "Traffic cone (Game ready)", "author": "PT34", "url": "https://sketchfab.com/3d-models/8cdac192abd044988c314eeb6377a3a0", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 방향을 돌리고 폴리곤을 줄이고 텍스처를 한 장에 합침, 색을 어둡게 하고 때를 입힘"},
+   {"what": "종이 상자 더미", "title": "Old Paper & Cardboard Boxes", "author": "TooManyDemons", "url": "https://sketchfab.com/3d-models/72a4804f8a4d4de18e59abb60b81c54f", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 방향을 돌리고 폴리곤을 줄이고 텍스처를 한 장에 합침, 흩어진 종이를 뺌"},
+   {"what": "가스통", "title": "OLD LPG", "author": "Kwon_Hyuk", "url": "https://sketchfab.com/3d-models/8ec8302a7f024547bfdc44dc8cc152ed", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 방향을 돌리고 폴리곤을 줄이고 텍스처를 한 장에 합침"},
+   {"what": "양동이", "title": "Metal Bucket", "author": "Cihan Gurbuz", "url": "https://sketchfab.com/3d-models/ca65bbda65534f3fb077951beee8ed3a", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 방향을 돌리고 폴리곤을 줄이고 텍스처를 한 장에 합침"},
+   {"what": "접시 안테나", "title": "Rusty House Satellite Dish", "author": "TomasKiniulis", "url": "https://sketchfab.com/3d-models/929f056abe02416da19d7b1aa805d235", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 방향을 돌리고 폴리곤을 줄이고 텍스처를 한 장에 합침, 녹을 옅게 함"},
+   {"what": "CCTV", "title": "Cctv", "author": "Einheri", "url": "https://sketchfab.com/3d-models/ac20acbb2d73465eb2cc5a5a4afe1f59", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 방향을 돌리고 폴리곤을 줄이고 텍스처를 한 장에 합침, 텍스처를 다시 구움"},
+   {"what": "화분(드라세나)", "title": "Pot plant - Dracena", "author": "Asia Matusik", "url": "https://sketchfab.com/3d-models/c2207e3e18ba454f8ceb43f208d0927c", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 방향을 돌리고 폴리곤을 줄이고 텍스처를 한 장에 합침, 텍스처를 다시 구움"},
+   {"what": "화분(관목)", "title": "House Plant Potted Interior", "author": "ditovirnantio", "url": "https://sketchfab.com/3d-models/6ca946534ce4456294ccd1671ff47a1a", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 방향을 돌리고 폴리곤을 줄이고 텍스처를 한 장에 합침, 텍스처를 다시 구움"},
+   {"what": "꽃 화분", "title": "Flower Pot", "author": "Francesco Coldesina", "url": "https://sketchfab.com/3d-models/e114ab027906482abe7daa04eef60e95", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 방향을 돌리고 폴리곤을 줄이고 텍스처를 한 장에 합침, 텍스처를 다시 구움"},
+   {"what": "손수레", "title": "Hand Truck Cart", "author": "louis-muir", "url": "https://sketchfab.com/3d-models/4ca4915c16e64a5c8f46fe03ac8777bf", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 방향을 돌리고 폴리곤을 줄이고 텍스처를 한 장에 합침, 색을 바꿈"},
+   {"what": "사다리", "title": "Step Ladder", "author": "louis-muir", "url": "https://sketchfab.com/3d-models/670ef4373d544ea5ab577ef00161ffc3", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 방향을 돌리고 폴리곤을 줄이고 텍스처를 한 장에 합침, 때를 입힘"},
+   {"what": "전동 킥보드", "title": "Electric Scooter", "author": "Gest.lt", "url": "https://sketchfab.com/3d-models/f3785071e9244d83ba311b7da48a1085", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 방향을 돌리고 폴리곤을 줄이고 텍스처를 한 장에 합침"},
+   {"what": "소화기", "title": "Fire Extinguisher", "author": "Loïc", "url": "https://sketchfab.com/3d-models/5676b179b3b744c0aaae53a3dcea2300", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 방향을 돌리고 폴리곤을 줄이고 텍스처를 한 장에 합침"},
+   {"what": "자전거", "title": "Rusty Bicycle", "author": "Piotr \"Pjot\" Dyderski", "url": "https://sketchfab.com/3d-models/08d23d386ea54399bf56e5f01a392674", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 방향을 돌리고 폴리곤을 줄이고 텍스처를 한 장에 합침"},
+   {"what": "계량기·배관", "title": "General Works Utilities Meter", "author": "Caboose3d", "url": "https://sketchfab.com/3d-models/c8f3929d19464cca8376e95bdd836b8b", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 방향을 돌리고 폴리곤을 줄이고 텍스처를 한 장에 합침, 계량기 넷과 가스 계량기를 떼어 텍스처를 다시 구움"}
+  ] },
+  { "name": "차량", "items": [
+   {"what": "차량", "title": "Generic sedan 2010 - Low poly model", "author": "DanielZhabotinsky", "url": "https://sketchfab.com/3d-models/7fd6e15785fa4aa9bfd6e31eb7c97ba6", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 차체·유리·바퀴로 나누고 텍스처를 합치고 폴리곤을 줄임"},
+   {"what": "차량", "title": "City Compact '95 - Low poly model", "author": "DanielZhabotinsky", "url": "https://sketchfab.com/3d-models/122a22d210234596ad23623588d0d166", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 차체·유리·바퀴로 나누고 텍스처를 합치고 폴리곤을 줄임"},
+   {"what": "차량", "title": "2015 Hyundai Tucson", "author": "razor24", "url": "https://sketchfab.com/3d-models/7674a3bd168a451daf73fc0a33d39589", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 차체·유리·바퀴로 나누고 텍스처를 합치고 폴리곤을 줄임"},
+   {"what": "차량", "title": "Generic SUV - Low poly model", "author": "DanielZhabotinsky", "url": "https://sketchfab.com/3d-models/2866efdfa943484391ef8313768e074d", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 차체·유리·바퀴로 나누고 텍스처를 합치고 폴리곤을 줄임"},
+   {"what": "차량", "title": "Hyundai - Pother II (Bongo III)", "author": "yunho98", "url": "https://sketchfab.com/3d-models/3869c5bc8dff40ad97ee165ba31e0ee1", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 차체·유리·바퀴로 나누고 텍스처를 합치고 폴리곤을 줄임"},
+   {"what": "차량", "title": "City Bus", "author": "PolyLabs", "url": "https://sketchfab.com/3d-models/dd99ebfc07e54d4fa674fd07b4bbef92", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 차체·유리·바퀴로 나누고 텍스처를 합치고 폴리곤을 줄임"},
+   {"what": "차량", "title": "Yamaha X Ride by Custom World", "author": "stanleyfebriyanto", "url": "https://sketchfab.com/3d-models/5095da65fa3845378fb2281e690ac801", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 차체·유리·바퀴로 나누고 텍스처를 합치고 폴리곤을 줄임"},
+   {"what": "차량", "title": "Motorbike 03 Export", "author": "rogerhn", "url": "https://sketchfab.com/3d-models/18318634820b4fc2950d125788519f4d", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 차체·유리·바퀴로 나누고 텍스처를 합치고 폴리곤을 줄임"}
+  ] }
+ ]
+}
