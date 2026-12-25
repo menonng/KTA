@@ -1,6 +1,7 @@
 //! People and pedestrian signals, without a browser: walks the crowd round a few junctions for
 //! some minutes and counts how crossings are begun, who waits, and who is on a carriageway with
 //! traffic without being on a crossing. No cars (tools/checks/crossing.mjs runs the real traffic).
+//! PRESS=2: a crowded street (Crowd::set_press).
 //! Usage: crosscheck <tiles_dir> <region> [crowd] [minutes] [x,z ...]
 use kta_core::sim::{CROSSING, PARKED, STAND_SIGNAL};
 
@@ -18,6 +19,9 @@ fn main() {
     let mut at: Vec<[f32; 2]> = a.iter().skip(5).filter_map(|s| s.split_once(',').map(|(x, z)| [x.parse().unwrap(), z.parse().unwrap()])).collect();
     let mut w = kta_core::World::new(&out, 20261127, crowd).unwrap();
     w.release_boot();
+    if let Some(k) = std::env::var("PRESS").ok().and_then(|s| s.parse().ok()) {
+        w.crowd.set_press(k);
+    }
     let st = w.crowd.streets().unwrap();
     let (n, sig, small) = (st.list.len(), st.list.iter().filter(|c| c.site >= 0).count(), st.list.iter().filter(|c| c.small()).count());
     let mut ws: Vec<f32> = st.list.iter().map(|c| c.width).collect();

@@ -435,6 +435,8 @@ pub struct Crowd {
     /// Where the player was a step ago, and seconds until more people come out ahead (sim/ahead.rs).
     eye_was: Option<P2>,
     fill_t: f32,
+    /// How crowded the player's street gets (`set_press`).
+    press: f32,
     target: usize,
     /// First flattened vertex index of each path, and for every vertex (CSR: junc_off, junc) the
     /// other paths' vertices at the same place: the junctions.
@@ -823,6 +825,7 @@ impl Crowd {
             target: active,
             eye_was: None,
             fill_t: 0.0,
+            press: 1.0,
             voff,
             junc_off,
             junc,
@@ -852,6 +855,13 @@ impl Crowd {
     pub fn set_active(&mut self, n: usize) {
         self.target = n;
         self.active = n.min(self.agents.len());
+    }
+
+    /// How crowded the street the player is in gets against an ordinary one (1: ordinary; the
+    /// client's table by kind of street and hour, web/src/sim/streetkinds.ts). More than 1 also
+    /// draws those put back near the player closer to him and off the back lanes.
+    pub fn set_press(&mut self, k: f32) {
+        self.press = k.clamp(0.5, 3.0);
     }
 
     /// Hour of the day (0..24): runners are out in the morning and the evening.
@@ -1121,9 +1131,14 @@ impl Crowd {
             return true;
         }
         let mut fallback = None;
+        // (a crowded street: as many at every distance from him rather than over the area, and
+        // round him too where nobody has seen the street yet)
+        let busy = self.press > 1.0;
+        let from = if busy && self.view.is_none() { 5.0 } else { 25.0 };
         for n in 0..32 {
             // a point in the ring (even over its area), then a walkway segment in its square
-            let r = (25.0f32 * 25.0 + rng(&mut self.seed) * (UNSEEN * UNSEEN - 25.0 * 25.0)).sqrt();
+            let u = rng(&mut self.seed);
+            let r = if busy { from + u * (UNSEEN - from) } else { (25.0f32 * 25.0 + u * (UNSEEN * UNSEEN - 25.0 * 25.0)).sqrt() };
             let th = rng(&mut self.seed) * std::f32::consts::TAU;
             let q = [c[0] + r * th.cos(), c[1] + r * th.sin()];
             let Some(l) = self.sgrid.get(&scell(q)) else { continue };
@@ -1135,11 +1150,11 @@ impl Crowd {
             let t = (t0 + (rng(&mut self.seed) * 2.0 - 1.0) * (SCELL * 0.5 / len)).clamp(0.0, 1.0);
             let p = [pts[seg][0] + (pts[seg + 1][0] - pts[seg][0]) * t, pts[seg][1] + (pts[seg + 1][1] - pts[seg][1]) * t];
             let d = dist(p, c);
-            if !(25.0..UNSEEN).contains(&d) {
+            if !(from..UNSEEN).contains(&d) || busy && dist(p, [self.out[i * 4], self.out[i * 4 + 1]]) < 20.0 {
                 continue;
             }
             // (more of them where the shops are; anywhere rather than nowhere)
-            if n < 22 && rng(&mut self.seed) > self.pull(p) {
+            if n < 22 && rng(&mut self.seed) > self.pull(p).powf(self.press.max(1.0)) {
                 continue;
             }
             // (nobody starts out on a roadway: a junction, a footway drawn along a street)
@@ -1427,13 +1442,19 @@ impl Crowd {
             // Too far from the player (and so beyond drawing): brought back near them.
             if let Some(c) = player {
                 let cur = [self.out[o], self.out[o + 1]];
-                if cur[0] < PARKED && dist(cur, c) > RECYCLE && i < active {
+                let d = dist(cur, c);
+                // (in a crowded street also whoever has gone up a back lane or far off, behind him)
+                let strayed = self.press > 1.0 && d > 45.0 && cur[0] < PARKED && self.hidden(cur) && (a.lead == NO_LEAD || dist(cur, [self.out[a.lead as usize * 4], self.out[a.lead as usize * 4 + 1]]) > 30.0) && (d > 130.0 || self.pull(cur) < 0.5);
+                if cur[0] < PARKED && (d > RECYCLE || strayed) && i < active {
                     a.retry -= dt;
                     if a.retry <= 0.0 && budget > 0 {
                         budget -= 1;
                         self.agents[i] = a;
                         if !self.respawn(i, c) {
                             self.agents[i].retry = 0.5 + rng(&mut self.seed);
+                        } else if strayed {
+                            // (time to walk somewhere before being looked at again)
+                            self.agents[i].retry = 10.0;
                         }
                         a = self.agents[i];
                     }

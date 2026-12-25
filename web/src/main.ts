@@ -128,6 +128,7 @@ import { BusRide } from './sim/busride';
 import { createRenderer, watchContext, showNoWebGL, NoWebGL } from './platform/glcontext';
 import { BUS_ROUTES } from './render/busRoutes';
 import { freedom } from './play/freedom';
+import { StreetKinds, streetCrowd, MOST as CROWD_MOST } from './sim/streetkinds';
 import { records, restoreRecords } from './play/jobrecords';
 import type { Tumble } from './play/tumble';
 
@@ -139,7 +140,7 @@ const SCALE = Number(params.get('scale') ?? 1);
 const CROWD = Number(params.get('crowd') ?? Q.crowd);
 // On top of the street's own numbers: people down in a subway station (the station's walkers are
 // street pedestrians gone down the stairs; the street stays as busy meanwhile).
-const CROWD_POOL = CROWD + 128;
+const CROWD_POOL = Math.round(CROWD * CROWD_MOST) + 128;
 /** Where the player was when the quality tier was changed (the page reloads): picked up once. */
 const RESUME_KEY = 'kta.resume';
 /** The game saved in this browser (?fresh starts over without it; benchmarks never use it). */
@@ -1457,6 +1458,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // (while riding, the core has the player in the car's room off the map: the train's place counts)
   const regionAtPlayer = () => (here.areas?.length ? areaAt(...(mapAt().slice(0, 2) as [number, number])).id : here.id);
   let densityAt = -1;
+  /** How crowded the street he is in gets (sim/streetkinds.ts): looked up twice a second. */
+  const streetKinds = new StreetKinds((x, z) => game.offices_near(x, z, 45, 25));
+  let streetT = 0;
+  let busyK = streetCrowd('plain', 12, 'weekday');
   let debugOn = params.has('debug') || BENCH;
   hud.debug.classList.toggle('on', debugOn);
   // GTA-style controls (see the hint in hud.ts). Camera distance steps on foot (V).
@@ -2725,6 +2730,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     kids: families.pairs.length,
     families: () => families.state(new Float32Array(memory.buffer, game.crowd_ptr(), game.crowd_count() * 4), life.info(), people.active),
     seats: () => seats.state(),
+    /** What kind of street a place is, and how crowded it is now (sim/streetkinds.ts). */
+    streetKind: (x: number, z: number) => ({ kind: streetKinds.at(x, z), now: busyK, active: people.active, pool: CROWD_POOL }),
     /** Street singers, food carts, people waiting (sim/gather.ts). */
     gather: () => gather.state(),
     /** The crowd's renderer (bodies, layers), for tools. */
@@ -2906,6 +2913,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const { Uses } = await import('./render/uses');
     if (!params.has('nouses')) uses = await Uses.load(here.id, { game, scene, compile: lms.onModel, refresh: (ids) => world.stream.refresh(ids), reload: () => (kit?.facade?.reload(), glass.reloadFacades()) });
     Object.assign(api, { uses });
+    for (const a of uses?.arcades ?? []) streetKinds.addMarket(a.pts);
     const gas = new Set<string>();
     const gasName = (x: number, z: number) => {
       const at = `SQ에너지 ${dongAt(x, z).replace(/동$/, '')}`;
@@ -2933,6 +2941,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     Object.assign(api, { palace });
     if (palace) {
       mapLayers.addYards([palace.doc.park.flat()], 'palace');
+      streetKinds.addPalace(palace.doc.park.flat());
       mapLayers.addYards(palace.outlines(), 'roofs');
       mapLayers.labels.push(...palace.doc.names.map(([x, z, name]) => ({ name, x, z, r: 8 })));
     }
@@ -3170,6 +3179,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       for (const { g } of openNow) d.push(g.x + Math.sin(g.yaw) * 0.6, g.z + Math.cos(g.yaw) * 0.6, 0);
       for (const [x, z] of stairTops) d.push(x, z, 1);
       game.crowd_set_doors(new Float32Array(d));
+      streetKinds.setDoors(d);
     }
     {
       // Pedestrians who went down a subway stair: the station's walkers carry on as them.
@@ -3349,10 +3359,20 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     weatherLife.update(dt, hours, { cover: game.underground() || ride.inside || bm.inside ? 1 : roofed ? 0.5 : 0, car: !!play.car || !!busRide.bus, walk: play.car ? 0 : pv[4], night: env.night.value > 0.5 });
     // Street crowd and traffic follow the hour (living population and traffic survey data).
     // A benchmark keeps them full so frame times stay comparable.
+    if ((streetT -= dt) <= 0) {
+      streetT = 0.5;
+      const [mx, mz] = mapAt();
+      const k = streetCrowd(streetKinds.at(mx, mz), hours, dayType(dayIndex));
+      if (k.crowd !== busyK.crowd || k.press !== busyK.press) {
+        if (Math.abs(k.crowd - busyK.crowd) > 0.05) densityAt = -1;
+        busyK = k;
+        game.set_crowd_press(k.press);
+      }
+    }
     if (Math.abs(hours - densityAt) > 0.05 || densityAt < 0) {
       densityAt = hours;
       const dtp = dayType(dayIndex);
-      const active = BENCH ? CROWD : Math.round(CROWD * streetActivity(regionAtPlayer(), hours, dtp) * weatherLife.crowdK);
+      const active = BENCH ? CROWD : Math.round(CROWD * busyK.crowd * streetActivity(regionAtPlayer(), hours, dtp) * weatherLife.crowdK);
       game.set_crowd_active(active);
       people.active = active;
       traffic.target = BENCH ? Infinity : 72 * Q.traffic * trafficLevel(regionAtPlayer(), hours, dtp);

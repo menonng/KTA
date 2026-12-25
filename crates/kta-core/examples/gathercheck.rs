@@ -16,6 +16,9 @@ fn main() {
     let (x, z, yaw, r, crowd) = (f(3, 0.0), f(4, 0.0), f(5, 0.0), f(6, 3.0), f(7, 320.0) as usize);
     let mut w = kta_core::World::new(&out, 20261127, crowd).unwrap();
     w.release_boot();
+    if let Some(k) = std::env::var("PRESS").ok().and_then(|s| s.parse().ok()) {
+        w.crowd.set_press(k);
+    }
     // GATHER=<file>: the client's own places (a line of places, a line of circles), the player
     // jumping there from 180 m off (looking that way) after half a minute; how many stand at each company by the time.
     if let Ok(p) = std::env::var("GATHER") {

@@ -1071,6 +1071,17 @@ impl Game {
         self.w.crowd.set_active(n as usize);
     }
 
+    /// How crowded this street gets against an ordinary one (Crowd::set_press).
+    pub fn set_crowd_press(&mut self, k: f32) {
+        self.w.crowd.set_press(k);
+    }
+
+    /// Office blocks (of `h` m and more) with a corner within `r` m of a point.
+    pub fn offices_near(&self, x: f32, z: f32, r: f32, h: f32) -> u32 {
+        let near = |p: &[f32; 2]| (p[0] - x).abs() < r && (p[1] - z).abs() < r;
+        self.w.map.buildings.iter().filter(|b| b.kind == kta_core::data::kind::OFFICE && b.height >= h && b.pts.iter().any(near)).count() as u32
+    }
+
     /// Doors pedestrians go in at: [x, z, kind] triples (0 shop, 1 subway stair top).
     pub fn crowd_set_doors(&mut self, d: &[f32]) {
         let doors = d.chunks_exact(3).map(|c| kta_core::sim::Door { p: [c[0], c[1]], kind: c[2] as u8 }).collect();
