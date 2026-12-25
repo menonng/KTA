@@ -733,6 +733,7 @@ fn road_ext(r: &data::Road, ways: &[OsmWay], car: &SegIndex, foot: &SegIndex, wa
 /// has one vertex outside) stops in mid air and starts again further on. This puts the missing
 /// stretches back: OSM ways of car roads that no built road covers, joined into a graph, kept
 /// where they lead from one end the build left loose to another built road within `REACH` m.
+/// A trunk road's carriageway that does not come back goes on beside the opposite one.
 /// Run again it finds nothing left to add.
 pub fn patch_roadgaps(args: &[String]) {
     const REACH: f32 = 700.0;
@@ -764,7 +765,7 @@ pub fn patch_roadgaps(args: &[String]) {
             }
             let pts: Vec<P2> = ids.iter().map(|r| nodes[r]).collect();
             let w = OsmWay { id: n.attribute("id").and_then(|v| v.parse().ok()).unwrap_or(0), tags, pts };
-            if ids.len() >= 2 && !w.tunnel() && w.tag("area") != "yes" && road_kind(w.tag("highway")) != 0 {
+            if ids.len() >= 2 && !OWN_WAYS.iter().any(|o| o.0 == w.id) && !w.tunnel() && w.tag("area") != "yes" && road_kind(w.tag("highway")) != 0 {
                 ways.push(w);
                 refs.push(ids);
             }
@@ -955,6 +956,68 @@ pub fn patch_roadgaps(args: &[String]) {
         }
     }
 
+    // A carriageway that never comes back to the map still goes on as far as the opposite one is
+    // built beside it (it was cut where its own way left the outline, on a bridge even).
+    let mut twins = 0;
+    for &(s, sp) in &starts {
+        if gaps.iter().enumerate().any(|(i, g)| keep.contains(&i) && g.ends.contains(&s)) {
+            continue;
+        }
+        let (mut n, mut seen, mut run) = (s, vec![s], 0.0);
+        while let Some(&gi) = adj.get(&n).into_iter().flatten().find(|&&gi| {
+            let (g, w) = (&gaps[gi], &ways[gaps[gi].way]);
+            let o = if g.ends[0] == n { g.ends[1] } else { g.ends[0] };
+            matches!(w.tag("highway"), "motorway" | "trunk") && w.tag("oneway") == "yes" && !seen.contains(&o)
+        }) {
+            let (g, w) = (&gaps[gi], &ways[gaps[gi].way]);
+            let (rk, fwd) = (road_kind(w.tag("highway")), g.ends[0] == n);
+            let mut pts = g.pts.clone();
+            if !fwd {
+                pts.reverse();
+            }
+            let mut beside = |p: P2, d: P2| {
+                built.near(p, 40.0, &mut hits);
+                hits.iter().any(|&(li, si)| {
+                    let (l, k, _, _) = &lines[li as usize];
+                    let (a, b) = (l[si as usize], l[si as usize + 1]);
+                    let (dd, ab) = (unit(a, b), dist2(a, b).max(1e-6));
+                    let t = ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / ab;
+                    let c = (dd[0] * d[0] + dd[1] * d[1]) * if fwd { 1.0 } else { -1.0 };
+                    k & ONEWAY != 0 && k & !ONEWAY == rk && c < -0.8 && (0.0..=1.0).contains(&t) && dist2(closest_on_segment(p, a, b).0, p) < 1600.0
+                })
+            };
+            let mut m = 1;
+            while m < pts.len() && beside(pts[m], unit(pts[m - 1], pts[m])) {
+                m += 1;
+            }
+            let (whole, way, last) = (m == pts.len(), g.way, if fwd { g.ends[1] } else { g.ends[0] });
+            if m > 1 {
+                pts.truncate(m);
+                run += pts.windows(2).map(|q| dist2(q[0], q[1]).sqrt()).sum::<f32>();
+                if whole {
+                    keep.insert(gi);
+                } else {
+                    let end = i64::MIN + gaps.len() as i64;
+                    let ends = if fwd { [n, end] } else { [end, n] };
+                    if !fwd {
+                        pts.reverse();
+                    }
+                    keep.insert(gaps.len());
+                    gaps.push(Gap { way, pts, ends, len: 0.0 });
+                }
+            }
+            if !whole {
+                break;
+            }
+            seen.push(last);
+            n = last;
+        }
+        if run > 0.0 {
+            twins += 1;
+            eprintln!("  the carriageway ending at ({:.0}, {:.0}) goes on {run:.0} m beside the opposite one", sp[0], sp[1]);
+        }
+    }
+
     // Streets at grade must not run through buildings that stand there.
     let mut walls = SegIndex::new(20.0);
     let mut wall_pts: Vec<(Vec<P2>, bool)> = Vec::new();
@@ -1066,10 +1129,10 @@ pub fn patch_roadgaps(args: &[String]) {
     write_tiles(dir, &man_path, &man_txt, &tiles, t);
 }
 
-type Tiles = Vec<((i32, i32), String, MapData)>;
+pub type Tiles = Vec<((i32, i32), String, MapData)>;
 
 /// The tiles as they are on disk (each must read back byte for byte), the manifest and its text.
-fn read_tiles(dir: &std::path::Path, region: &str) -> (std::path::PathBuf, String, f32, Tiles) {
+pub fn read_tiles(dir: &std::path::Path, region: &str) -> (std::path::PathBuf, String, f32, Tiles) {
     let man_path = dir.parent().unwrap().join(format!("{region}.tiles.json"));
     let man_txt = std::fs::read_to_string(&man_path).expect("tiles manifest");
     let man: serde_json::Value = serde_json::from_str(&man_txt).unwrap();
@@ -1087,7 +1150,7 @@ fn read_tiles(dir: &std::path::Path, region: &str) -> (std::path::PathBuf, Strin
 }
 
 /// Writes the tiles that changed and their sizes in the manifest.
-fn write_tiles(dir: &std::path::Path, man_path: &std::path::Path, man_txt: &str, tiles: &Tiles, t: f32) {
+pub fn write_tiles(dir: &std::path::Path, man_path: &std::path::Path, man_txt: &str, tiles: &Tiles, t: f32) {
     let mut man_out = man_txt.to_string();
     let mut written = Vec::new();
     for ((ix, iz), f, m) in tiles {
@@ -1203,6 +1266,54 @@ pub fn patch_roadjoins(args: &[String]) {
     let (man_path, man_txt, t, mut tiles) = read_tiles(dir, &args[3]);
     let n = join_ends(&mut tiles, true);
     eprintln!("{n} road ends on another road's line joined to it");
+    if !args.iter().any(|a| a == "--dry") {
+        write_tiles(dir, &man_path, &man_txt, &tiles, t);
+    }
+}
+
+/// Ways that a hand-built site draws itself, so they are not streets of the map: (way, a point on
+/// it). The driving ramps before 국회의사당 and the bridge between them are part of its model.
+const OWN_WAYS: [(i64, P2); 3] = [(639689392, [-998.6, 2895.6]), (639689395, [-957.5, 2863.0]), (639689397, [-916.0, 2830.5])];
+/// Streets a hand-built site leaves open where OSM has a tunnel (points, width; one way): under
+/// that bridge.
+const OWN_LINKS: [(&[P2], f32); 1] = [(&[[-933.0, 2855.0], [-970.0, 2885.0]], 3.0)];
+
+/// `kta-datatool --patch-ownways <tiles_dir> <region>`: takes `OWN_WAYS` out of the tiles and joins
+/// the streets of `OWN_LINKS`. Running it again changes nothing.
+pub fn patch_ownways(args: &[String]) {
+    let dir = std::path::Path::new(&args[2]);
+    let (man_path, man_txt, t, mut tiles) = read_tiles(dir, &args[3]);
+    let (mut out, mut add) = (0, 0);
+    for (_, _, m) in tiles.iter_mut() {
+        m.road_ext.resize(m.roads.len(), RoadExt::default());
+        let keep: Vec<bool> = m
+            .roads
+            .iter()
+            .map(|r| r.kind & !ONEWAY == road::SERVICE && r.pts.len() == 2)
+            .zip(&m.roads)
+            .map(|(service, r)| !(service && OWN_WAYS.iter().any(|w| dist2(closest_on_segment(w.1, r.pts[0], r.pts[1]).0, w.1) < 1.0)))
+            .collect();
+        out += keep.iter().filter(|k| !**k).count();
+        let mut k = keep.iter();
+        m.roads.retain(|_| *k.next().unwrap());
+        let mut k = keep.iter();
+        m.road_ext.retain(|_| *k.next().unwrap());
+    }
+    for (pts, width) in OWN_LINKS {
+        // its ends are the ends of the streets there
+        let end = |p: P2| tiles.iter().flat_map(|t| t.2.roads.iter()).flat_map(|r| [r.pts[0], *r.pts.last().unwrap()]).filter(|q| dist2(*q, p) < 4.0).min_by(|a, b| dist2(*a, p).total_cmp(&dist2(*b, p))).unwrap_or(p);
+        let pts: Vec<P2> = pts.iter().map(|&p| end(p)).collect();
+        if tiles.iter().any(|t| t.2.roads.iter().any(|r| r.pts.len() == 2 && dist2(r.pts[0], pts[0]) < 0.1 && dist2(r.pts[1], pts[1]) < 0.1)) {
+            continue;
+        }
+        let at = ((pts[0][0] / t).floor() as i32, (pts[0][1] / t).floor() as i32);
+        if let Some(q) = tiles.iter_mut().find(|q| q.0 == at) {
+            q.2.roads.push(data::Road { pts, kind: road::SERVICE | ONEWAY, width, name: 0 });
+            q.2.road_ext.push(RoadExt { flags: ext::KNOWN, ..RoadExt::default() });
+            add += 1;
+        }
+    }
+    eprintln!("{out} streets out that a hand-built site draws itself, {add} joined under one");
     if !args.iter().any(|a| a == "--dry") {
         write_tiles(dir, &man_path, &man_txt, &tiles, t);
     }

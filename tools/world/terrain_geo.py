@@ -17,8 +17,10 @@ and writes web/public/data/<region>.terrain.bin:
   36  u16[nz][nx] T / unit, row z, column x
 
 T = max(DEM - base, 0). base is the height of the riverside streets above sea level (--base); they
-stay at local y = 0 as they always were. T fades to 0 towards the river (the water, the riverside
-parks and a band `FADE` m wide round them), so the bridges, the water and the 둔치 stay where they are.
+stay at local y = 0 as they always were. T is 0 over the river zone (the water and the riverside
+parks) and the land's own height right up to it; river_banks.py then lays the levee roads, the
+bridges and the banks between the two. (Until 2026-12-23 T was faded to 0 over a band `FADE` m wide
+round the zone, which pressed the bluffs and levees flat; --fade makes that field again.)
 The shipped field is made from the 1:5,000 contour model (tools/world/contour_dem.py) with base
 9.6 m: its median 40-260 m inland of the river zone is 15.0 m, 5.4 m over the base, as GEDTM30's
 was (16.9 m over the earlier 11.5 m, chosen from 홍대입구역 11.8 m and 여의도역 10.9 m there;
@@ -26,12 +28,15 @@ GEDTM30 stands ~1.8 m higher on the flats: buildings left in it, another vertica
 
 --synthetic draws a few round hills instead (for tests without a terrain model).
 
-Usage: python3 -I tools/world/terrain_geo.py <data dir> <region> (<dem prefix> | --synthetic) [--base 9.6] [--out <file>]
+Usage: python3 -I tools/world/terrain_geo.py <data dir> <region> (<dem prefix> | --synthetic) [--base 9.6] [--out <file>] [--fade]
 (--out writes elsewhere than <data dir>/<region>.terrain.bin, e.g. to compare before switching.)
 
-Then run `kta-datatool --patch-railland <data dir>/tiles <region> <data dir>/<region>.terrain.bin`:
-the source's spot heights stand on the metro's viaducts too, and leave a ridge along them
-(kta_core::raillevel::settle_land).
+Write to a file elsewhere (--out <land.bin>), then
+  kta-datatool --patch-railland <data dir>/tiles <region> <land.bin>
+      (the source's spot heights stand on the metro's viaducts too, and leave a ridge along them:
+      kta_core::raillevel::settle_land)
+  river_banks.py lay ... <land.bin> ... <data dir>/<region>.terrain.bin
+      (after it, not before: the viaducts' pass would cut the bridges' abutments; see its header)
 """
 import json
 import math
@@ -43,7 +48,7 @@ from PIL import Image
 
 STEP = 20.0  # shipped grid (m)
 UNIT = 0.02  # m per count (up to 1310 m: 북한산 stands ~780 m over the streets)
-FADE = 220.0  # T reaches its full value this far from the river zone (m)
+FADE = 220.0  # --fade: T reaches its full value this far from the river zone (m)
 # Grid extent: the map's tiles (seoul.tiles.json, 1 km tiles) and no more; the shader clamps.
 
 
@@ -167,9 +172,9 @@ def main():
     ring = (dist > 40) & (dist < 260)
     print(f'riverside median {float(np.median(dem[ring])):.1f} m (base used: {base_arg} m)')
     base = base_arg
-    t = np.maximum(dem - base, 0.0) * smooth(0.0, FADE, dist)
+    t = np.maximum(dem - base, 0.0) * (smooth(0.0, FADE, dist) if '--fade' in sys.argv else dist > 0)
     # Where the river's raster does not reach (east and west of its box) the water is unknown:
-    # the fade above only acts inside the box.
+    # the zone above only acts inside the box.
     q = np.clip(np.round(t / UNIT), 0, 65535).astype('<u2')
 
     out = sys.argv[sys.argv.index('--out') + 1] if '--out' in sys.argv else f'{data}/{region}.terrain.bin'

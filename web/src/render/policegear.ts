@@ -2,6 +2,7 @@
 // pickups, taser wires and muzzle flashes / tracers. Every surface carries a texture: canvas
 // liveries for the helicopter and vest, the shared material detail for the rest.
 import * as THREE from 'three';
+import { leanShadowMap } from './depthonly';
 import { detail } from './detail';
 
 function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void) {
@@ -148,6 +149,7 @@ export class PoliceGear {
     this.spot.position.set(0, 0.6, 1.6);
     // Shadowed: the light stops at roofs and awnings instead of shining through them.
     this.spot.castShadow = true;
+    leanShadowMap(this.spot);
     this.spot.shadow.mapSize.set(1024, 1024);
     this.spot.shadow.camera.near = 5;
     this.spot.shadow.camera.far = 140;

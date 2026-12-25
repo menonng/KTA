@@ -11,6 +11,8 @@
 // game (forward = (sin yaw, cos yaw)), so the left-hand side is (cos yaw, -sin yaw).
 import type { StopBox } from '../render/station';
 import { RailLevels } from '../render/raillevel';
+import { BOGIE, boxToWorld, boxYaw, doorLz } from './boxline';
+import { doorX } from './platform';
 
 export const STEP = 2;
 /** Platform track straight beyond each box end before the path leaves for the real track. */
@@ -50,17 +52,40 @@ export interface Pose {
 const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const angLerp = (a: number, b: number, t: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
-/** A box's local (across, along) to world, as station.ts lays it out. */
-export const boxToWorld = (b: StopBox, lx: number, lz: number): [number, number] => {
-  const c = Math.cos(b.yaw), n = Math.sin(b.yaw);
-  return [b.cx + lx * c + lz * n, b.cz - lx * n + lz * c];
-};
 /** Track i's centre line across the box (local x). */
 export const trackX = (b: StopBox, i: number) => (i === 0 ? 1 : -1) * b.track;
-/** Heading of a train on track i of box b. */
-export const trackYaw = (b: StopBox, i: number) => b.yaw + (b.run[i] > 0 ? 0 : Math.PI);
+/** Heading of a train on track i of box b (at local z, where the platform is curved). */
+export const trackYaw = (b: StopBox, i: number, lz = 0) => boxYaw(b, lz) + (b.run[i] > 0 ? 0 : Math.PI);
+/** Points along box b, `lx` off its middle line, from local z z0 to z1: the two ends of a straight platform, a point every 2 m of a curved one. */
+function boxRun(b: StopBox, lx: number, z0: number, z1: number): P2[] {
+  const n = b.axis ? Math.ceil(Math.abs(z1 - z0) / 2) : 1;
+  return Array.from({ length: n + 1 }, (_, k) => boxToWorld(b, lx, z0 + ((z1 - z0) * k) / n));
+}
+/** How far along track i of box b car c's middle stands past the train's, stopped, the way +z (cars are spaced along the doors: on a curve the track beside them is a little longer or shorter). */
+export function carArc(b: StopBox, i: number, c: number): number {
+  const o = (c + 0.5) * 20 - b.ncar * 10;
+  if (!b.axis) return o;
+  const D = doorX(b, i);
+  return Math.sign(o) * arc(boxRun(b, trackX(b, i), doorLz(b, D, b.stopZ), doorLz(b, D, b.stopZ + o)));
+}
+/** How far along track i lies the stop of box b from local z z0. */
+const stopS = (b: StopBox, i: number, z0: number) => arc(boxRun(b, trackX(b, i), z0, doorLz(b, doorX(b, i), b.stopZ)));
 /** Side box b's platform lies on from track i, car frame (+1 left). */
 export const platSideOf = (b: StopBox, i: number) => -(i === 0 ? 1 : -1) * (b.side ? -1 : 1) * b.run[i];
+
+/** A car with its middle at s on a path: held to it by its bogies. */
+export function carPoseAt(p: Path, s: number, o?: Pose): Pose {
+  const r = poseAt(p, s + BOGIE, o), x = r.x, y = r.y, z = r.z;
+  poseAt(p, s - BOGIE, r);
+  const dx = x - r.x, dz = z - r.z;
+  if (Math.hypot(dx, dz) < BOGIE) return poseAt(p, s, r);
+  r.yaw = Math.atan2(dx, dz);
+  r.grade = (y - r.y) / Math.hypot(dx, dz);
+  r.x += dx / 2;
+  r.y = (r.y + y) / 2;
+  r.z += dz / 2;
+  return r;
+}
 
 /** Pose on a path at s (m from its start), clamped to its ends. */
 export function poseAt(p: Path, s: number, o?: Pose): Pose {
@@ -453,20 +478,21 @@ export interface HopPath {
 export function hopPath(net: RailNet | null, A: StopBox, i: number, B: StopBox, j: number): HopPath {
   const dA = A.run[i], dB = B.run[j];
   const xA = trackX(A, i), xB = trackX(B, j);
-  const hA = trackYaw(A, i), hB = trackYaw(B, j);
   const z0A = A.stopZ - dA * (A.hz + TAIL);
   const zXA = dA * (A.hz + LEAD);
   const zXB = -dB * (B.hz + LEAD);
   const z1B = B.stopZ + dB * (B.hz + TAIL);
-  const P0 = boxToWorld(A, xA, z0A), XA = boxToWorld(A, xA, zXA), XB = boxToWorld(B, xB, zXB), P1 = boxToWorld(B, xB, z1B);
-  const pts: P2[] = [P0, XA];
+  const hA = trackYaw(A, i, zXA), hB = trackYaw(B, j, zXB);
+  const pts: P2[] = boxRun(A, xA, z0A, zXA), inB = boxRun(B, xB, zXB, z1B);
+  const XA = pts[pts.length - 1], XB = inB[0];
+  const lenA = arc(pts), lenB = arc(inB);
   let fallback = false;
   // The real track is looked for well inside each box, where it surely runs alongside the
   // platform (a station's mapped axis can be some degrees off the track, which bends away soon
   // after some platforms: 신촌).
   const IN = 0.8;
   const QA = boxToWorld(A, xA, dA * A.hz * IN), QB = boxToWorld(B, xB, -dB * B.hz * IN);
-  const r = net ? net.route(A.line, QA[0], QA[1], hA, QB[0], QB[1], hB) : null;
+  const r = net ? net.route(A.line, QA[0], QA[1], trackYaw(A, i, dA * A.hz * IN), QB[0], QB[1], trackYaw(B, j, -dB * B.hz * IN)) : null;
   if (r && r.length >= 2 && arc(r) > 20) {
     // Off the platform track onto the real one some way past the box end, and back the same
     // way at B (the part of the found track beside the platforms is the platform track itself).
@@ -484,25 +510,25 @@ export function hopPath(net: RailNet | null, A: StopBox, i: number, B: StopBox, 
     fallback = true;
     hermite(XA, hA, XB, hB, pts);
   }
-  pts.push(P1);
+  for (let k = 1; k < inB.length; k++) pts.push(inB[k]);
   const { pts: rs, step } = resample(pts);
   const len = (rs.length - 1) * step;
-  const sXA = (zXA - z0A) * dA;
-  const tailB = (z1B - zXB) * dB;
+  const sXA = lenA, tailB = lenB;
   // The straight parts stay exact; only the curve between them is smoothed.
   const iA = Math.round(sXA / step), iB = rs.length - 1 - Math.round(tailB / step);
   if (iB - iA > 6) relax(rs, iA + 1, iB - 1, 24);
   const path = finish(rs, step, [stretch(A, i, dA, 0, z0A, 0, sXA, true), stretch(B, j, dB, len - tailB, zXB, len - tailB, len, true)], fallback, net?.levels);
-  return { path, sA: A.hz + TAIL, sB: len - (B.hz + TAIL) };
+  // (the stops along the curve of their platforms)
+  return { path, sA: stopS(A, i, z0A), sB: len - stopS(B, j, z1B) };
 }
 
 /** Straight along track i of box b, from `back` m behind its stop to `ahead` m past it. */
 export function straightPath(b: StopBox, i: number, back: number, ahead: number): HopPath {
   const d = b.run[i], x = trackX(b, i);
   const z0 = b.stopZ - d * back;
-  const { pts: rs, step } = resample([boxToWorld(b, x, z0), boxToWorld(b, x, b.stopZ + d * ahead)]);
+  const { pts: rs, step } = resample(boxRun(b, x, z0, b.stopZ + d * ahead));
   const len = (rs.length - 1) * step;
-  return { path: finish(rs, step, [stretch(b, i, d, 0, z0, 0, len, true)], false), sA: back, sB: back };
+  return { path: finish(rs, step, [stretch(b, i, d, 0, z0, 0, len, true)], false), sA: stopS(b, i, z0), sB: stopS(b, i, z0) };
 }
 
 /**
@@ -518,11 +544,12 @@ export function crossBackPath(b: StopBox, i: number, j: number, turn: number, ou
   const zEnd = b.stopZ - d * (b.hz + TAIL);
   const pts: P2[] = [boxToWorld(b, xi, zStart), boxToWorld(b, xi, c0)];
   for (let k = 1, n = 60; k <= n; k++) pts.push(boxToWorld(b, xi + (xj - xi) * smooth(k / n), c0 + ((c1 - c0) * k) / n));
-  pts.push(boxToWorld(b, xj, zEnd));
+  const inn = boxRun(b, xj, c1, zEnd);
+  for (let k = 1; k < inn.length; k++) pts.push(inn[k]);
   const { pts: rs, step } = resample(pts);
   const len = (rs.length - 1) * step;
   const s1 = (zStart - c0) * d;
-  const s2 = len - (c1 - zEnd) * d;
+  const s2 = len - arc(inn);
   const path = finish(rs, step, [stretch(b, i, -d, 0, zStart, 0, s1, false), stretch(b, j, -d, s2, c1, s2, len, true)], false);
-  return { path, sA: (zStart - (b.stopZ + d * turn)) * d, sB: len - (b.hz + TAIL) };
+  return { path, sA: (zStart - (b.stopZ + d * turn)) * d, sB: len - stopS(b, j, zEnd) };
 }

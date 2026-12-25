@@ -30,7 +30,8 @@ export function markSurface<T extends THREE.Object3D>(o: T, name?: string): T {
   return o;
 }
 
-interface Hole { cx: number; cz: number; yaw: number; hx: number; hz: number }
+/** `y`: the floor of a doorway on to a road off the ground (a deck, an underpass); none: it lies in the street. */
+interface Hole { cx: number; cz: number; yaw: number; hx: number; hz: number; y?: number }
 
 /** How far (m, xz) an opening may be and still matter: the longest straight sight underground. */
 const UNDER_REACH = 420;
@@ -86,7 +87,8 @@ export class PlaceCull {
       // underground crosses the street's plane inside one (the land's lift is added when tested).
       const c = Math.abs(Math.cos(h.yaw)), s = Math.abs(Math.sin(h.yaw));
       const ex = c * h.hx + s * h.hz + 1, ez = s * h.hx + c * h.hz + 1;
-      return new THREE.Box3(new THREE.Vector3(h.cx - ex, -1, h.cz - ez), new THREE.Vector3(h.cx + ex, 1, h.cz + ez));
+      const [y0, y1] = h.y === undefined ? [-1, 1] : [h.y - 0.5, h.y + 4];
+      return new THREE.Box3(new THREE.Vector3(h.cx - ex, y0, h.cz - ez), new THREE.Vector3(h.cx + ex, y1, h.cz + ez));
     });
   }
 

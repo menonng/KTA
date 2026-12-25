@@ -8,6 +8,12 @@
 //   5 덕수궁     red clay blocks, a grey slab band along the kerb (the palace wall's pavements)
 //   6 광화문광장 large light slabs with dark, rough-faced oval discs scattered over them
 //   7 덕수궁 inside the wall: decomposed granite (마사토)
+// and, back streets with a paving of their own from wall to wall (kta_core::streets BACK_STREETS,
+// a second window of the same texture, looked up by kBack and laid by kBackPave):
+//
+//   레드로드 (어울마당로)            pink-brown blocks 300 x 150 in running bond, some grey, a mint
+//                                  painted panel here and there (press and city photographs 2024-2026)
+//   홍대 축제거리 (its walking part)  ochre 200 mm blocks, wide dark joints, big coloured discs
 //   (0 elsewhere downtown: the plain light slabs of world.ts kSlab)
 //
 // One shader for all of them: the style is a byte per 2 m cell in a data texture (the core's
@@ -24,9 +30,15 @@ export const STREET = {
   tStreet: { value: null as THREE.Texture | null },
   /** x0, z0, 1 / cell, on (1) */
   uStBox: { value: new THREE.Vector4(0, 0, 0, 0) },
+  /** the back streets' window in tStreet: x0, z0, 1 / cell, on (1) */
+  uBkBox: { value: new THREE.Vector4(0, 0, 0, 0) },
+  /** its width and height in cells, and its first row (= the rows of the avenues' window) */
+  uBkWin: { value: new THREE.Vector3(0, 0, 0) },
   tChan: { value: null as THREE.Texture | null },
   /** x0, z0, 1 / width (m), 1 / height (m); z = 0 when there is no channel */
   uChBox: { value: new THREE.Vector4(0, 0, 0, 0) },
+  /** the same for the far window under the first in tChan (z = 0: there is none) */
+  uChFar: { value: new THREE.Vector4(0, 0, 0, 0) },
   /** x0, z0, x1, z1 of the box where render/lanemarks.ts has laid the lane plan's decals: the road
    *  shader leaves its own lines off marked roads there (empty box: none laid) */
   uLaneMk: { value: new THREE.Vector4(0, 0, -1, -1) },
@@ -37,15 +49,19 @@ let raster: { x0: number; z0: number; cell: number; w: number; h: number; s: Uin
 export function setStreetStyles(game: Game) {
   const b = game.street_style_box();
   const [x0, z0, cell, w, h] = [b[0], b[1], b[2], b[3] | 0, b[4] | 0];
-  if (!w || !h) return;
+  const [bx0, bz0, bw, bh] = [b[5], b[6], b[7] | 0, b[8] | 0];
+  if (!w || !(h + bh)) return;
   const s = game.street_styles();
-  const tex = new THREE.DataTexture(s, w, h, THREE.RedFormat, THREE.UnsignedByteType);
+  const tex = new THREE.DataTexture(s, w, h + bh, THREE.RedFormat, THREE.UnsignedByteType);
   tex.magFilter = tex.minFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
   raster = { x0, z0, cell, w, h, s, tex };
   STREET.tStreet.value = tex;
-  STREET.uStBox.value.set(x0, z0, 1 / cell, 1);
+  STREET.uStBox.value.set(x0, z0, 1 / cell, h ? 1 : 0);
+  STREET.uBkBox.value.set(bx0, bz0, 1 / cell, bh ? 1 : 0);
+  STREET.uBkWin.value.set(bw, bh, h);
+  backWin = bh ? { x0: bx0, z0: bz0, cell, w: bw, h: bh, row: h } : null;
 }
 
 /** Style at (x, z). */
@@ -54,6 +70,18 @@ export function styleAt(x: number, z: number) {
   if (!r) return ST.NONE;
   const i = Math.floor((x - r.x0) / r.cell), j = Math.floor((z - r.z0) / r.cell);
   return i >= 0 && j >= 0 && i < r.w && j < r.h ? r.s[j * r.w + i] : ST.NONE;
+}
+
+let backWin: { x0: number; z0: number; cell: number; w: number; h: number; row: number } | null = null;
+
+/** The back street paving at (x, z): which (kta_core::streets BACK_*) and its courses' angle. */
+export function backAt(x: number, z: number): { style: number; ang: number } | null {
+  const b = backWin, r = raster;
+  if (!b || !r) return null;
+  const i = Math.floor((x - b.x0) / b.cell), j = Math.floor((z - b.z0) / b.cell);
+  if (i < 0 || j < 0 || i >= b.w || j >= b.h) return null;
+  const c = r.s[(b.row + j) * r.w + i];
+  return c & 128 ? { style: (c >> 5) & 3, ang: ((c & 31) * Math.PI) / 64 } : null;
 }
 
 /**
@@ -114,34 +142,76 @@ export function setChannelHook(f: (() => void) | null) {
   channelHook = f;
 }
 /** Upload a cut mask raster (255 = ground cut away) without keeping it as the channel source. */
-export function applyChannelMask(data: Uint8Array, w: number, h: number, x0: number, z0: number, cell: number) {
-  const tex = new THREE.DataTexture(data, w, h, THREE.RedFormat, THREE.UnsignedByteType);
+export function applyChannelMask(data: Uint8Array, w: number, h: number, x0: number, z0: number, cell: number, far?: { data: Uint8Array; x0: number; z0: number; cell: number }) {
+  if (far) {
+    // a second, coarser window of the same size under the first (the streams far off)
+    const d = new Uint8Array(w * h * 2);
+    d.set(data);
+    d.set(far.data, w * h);
+    data = d;
+  }
+  const tex = new THREE.DataTexture(data, w, far ? h * 2 : h, THREE.RedFormat, THREE.UnsignedByteType);
   tex.magFilter = tex.minFilter = THREE.LinearFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
   STREET.tChan.value?.dispose();
   STREET.tChan.value = tex;
   STREET.uChBox.value.set(x0, z0, 1 / (w * cell), 1 / (h * cell));
+  if (far) STREET.uChFar.value.set(far.x0, far.z0, 1 / (w * far.cell), 1 / (h * far.cell));
+  else STREET.uChFar.value.set(0, 0, 0, 0);
 }
 
 /** Declarations and the pavement patterns (needs world.ts HASH: kH2, kN, kPulse, kBand). */
 export const STREET_LIB = /* glsl */ `
 uniform sampler2D tStreet;
 uniform vec4 uStBox;
+uniform vec4 uBkBox;
+uniform vec3 uBkWin;
 uniform sampler2D tChan;
 uniform vec4 uChBox;
+uniform vec4 uChFar;
 uniform vec4 uLaneMk;
 int kStreet(vec2 p) {
   if (uStBox.w < 0.5) return 0;
   ivec2 c = ivec2(floor((p - uStBox.xy) * uStBox.z));
-  ivec2 n = textureSize(tStreet, 0);
-  if (c.x < 0 || c.y < 0 || c.x >= n.x || c.y >= n.y) return 0;
+  if (c.x < 0 || c.y < 0 || c.x >= textureSize(tStreet, 0).x || c.y >= int(uBkWin.z)) return 0;
   return int(texelFetch(tStreet, c, 0).r * 255.0 + 0.5);
+}
+int kBackCell(ivec2 c) {
+  if (c.x < 0 || c.y < 0 || c.x >= int(uBkWin.x) || c.y >= int(uBkWin.y)) return 0;
+  return int(texelFetch(tStreet, ivec2(c.x, c.y + int(uBkWin.z)), 0).r * 255.0 + 0.5);
+}
+// The back street paving at p: 0 none, else 1 + kta_core::streets BACK_*; ang: its courses' angle.
+// Its edge runs between the cells' centres (their coverage, blended), not round the 2 m cells.
+int kBack(vec2 p, out float ang) {
+  ang = 0.0;
+  if (uBkBox.w < 0.5) return 0;
+  vec2 g = (p - uBkBox.xy) * uBkBox.z - 0.5;
+  if (g.x < -1.0 || g.y < -1.0 || g.x > uBkWin.x || g.y > uBkWin.y) return 0;
+  ivec2 b = ivec2(floor(g));
+  vec2 f = g - vec2(b);
+  int c00 = kBackCell(b), c10 = kBackCell(b + ivec2(1, 0)), c01 = kBackCell(b + ivec2(0, 1)), c11 = kBackCell(b + ivec2(1, 1));
+  float on = mix(mix(c00 > 127 ? 1.0 : 0.0, c10 > 127 ? 1.0 : 0.0, f.x), mix(c01 > 127 ? 1.0 : 0.0, c11 > 127 ? 1.0 : 0.0, f.x), f.y);
+  if (on < 0.5) return 0;
+  int near = f.y < 0.5 ? (f.x < 0.5 ? c00 : c10) : (f.x < 0.5 ? c01 : c11);
+  int c = near > 127 ? near : max(max(c00, c10), max(c01, c11));
+  ang = float(c & 31) * 0.0490874;
+  return 1 + ((c >> 5) & 3);
 }
 // Is p over the 청계천 channel (ground cut away)?
 bool kChannel(vec2 p) {
   if (uChBox.z <= 0.0) return false;
   vec2 uv = (p - uChBox.xy) * uChBox.zw;
+  if (uChFar.z > 0.0) {
+    float h = float(textureSize(tChan, 0).y);
+    if (uv.x > 0.003 && uv.y > 0.003 && uv.x < 0.997 && uv.y < 0.997) uv.y *= 0.5;
+    else {
+      uv = (p - uChFar.xy) * uChFar.zw;
+      if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return false;
+      uv.y = 0.5 + max(uv.y * 0.5, 0.5 / h);
+    }
+    return textureLod(tChan, uv, 0.0).r > 0.5;
+  }
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return false;
   return texture(tChan, uv).r > 0.5;
 }
@@ -227,23 +297,21 @@ vec3 kPave(vec2 p, vec2 pw, int st, float ac, float aw) {
     return c;
   }
   if (st == 6) {
-    // 광화문광장: 600 x 1200 light slabs, long side north-south; dark rough oval discs on a
-    // jittered 7 m grid.
-    vec3 j = kBond(p.yx, pw.yx, vec2(1.2, 0.6), 0.008, bi);
-    vec3 c = vec3(0.42, 0.42, 0.41) * (0.92 + 0.12 * mix(0.5, kH2(bi + 13.0), j.y));
+    // 광화문광장: big light slabs in straight courses, most with one oval cut into them, a shade
+    // off the slab with a thin pale rim (street photographs; the sizes are estimates).
+    vec2 q = p / vec2(1.8, 1.2), w = pw / vec2(1.8, 1.2);
+    vec2 g = floor(q);
+    float far = smoothstep(0.3, 0.9, max(w.x, w.y));
+    vec3 c = vec3(0.42, 0.42, 0.41) * (0.92 + 0.12 * mix(kH2(g + 13.0), 0.5, far));
     c = kSpeck(c, p, pw) * (0.93 + 0.08 * kN(p * 0.06 + 4.0));
-    c = mix(c, c * 0.62, j.x);
-    vec2 g = floor(p / 7.0);
-    vec2 o = (vec2(kH2(g + 3.0), kH2(g + 9.0)) - 0.5) * 3.0;
-    vec2 d = p - (g + 0.5) * 7.0 - o;
-    float a = kH2(g + 17.0) * 3.14159;
-    d = mat2(cos(a), -sin(a), sin(a), cos(a)) * d;
-    float e = length(d / vec2(1.25, 0.8));
-    float ew = max(pw.x, pw.y) / 0.8;
-    float disc = 1.0 - smoothstep(1.0 - ew, 1.0 + ew, e);
-    disc *= step(0.25, kH2(g + 23.0));
-    vec3 rough = vec3(0.15, 0.15, 0.155) * (0.8 + 0.4 * kN(p * 9.0));
-    return mix(c, kSpeck(rough, p, pw), disc);
+    float e = length((q - g - 0.5) * vec2(1.8, 1.2) / vec2(0.7, 0.47));
+    float ew = max(pw.x, pw.y) / 0.47;
+    float has = smoothstep(0.42, 0.5, kN(p * 0.045 + 21.0)) * (1.0 - far); // (in fields, the rest is plain)
+    float tone = mix(0.78, 1.08, kH2(g + 23.0));
+    c *= mix(1.0, tone, has * (1.0 - smoothstep(1.0 - ew, 1.0 + ew, e)));
+    c *= 1.0 + 0.16 * has * (1.0 - smoothstep(0.02, 0.05 + ew, abs(e - 1.0))) * min(1.0, 0.04 / ew);
+    float jt = max(kPulse(q.x, 0.0, 0.008 / 1.8, w.x), kPulse(q.y, 0.0, 0.008 / 1.2, w.y));
+    return mix(c, c * 0.62, jt);
   }
   if (st == 7) {
     // 마사토: beige decomposed granite, fine grit and a few pebbles, faint raking marks.
@@ -254,6 +322,68 @@ vec3 kPave(vec2 p, vec2 pw, int st, float ac, float aw) {
     return mix(c, vec3(0.5, 0.48, 0.45), peb * 0.7);
   }
   return vec3(-1.0);
+}
+// A back street's paving (kBack) at world point w, its courses turned by ang; pw: the pixel's
+// footprint in metres. n: the blocks' bevels, along the courses' axes; jt: joint coverage.
+vec3 kBackPave(vec2 w, float pw, int bk, float ang, out vec3 n, out float jt) {
+  float cA = cos(ang), sA = sin(ang);
+  vec2 p = vec2(w.x * cA + w.y * sA, -w.x * sA + w.y * cA);
+  vec2 sz = bk == 2 ? vec2(0.2) : vec2(0.3, 0.15);
+  float gap = bk == 2 ? 0.009 : 0.005;
+  vec2 q = p / sz;
+  if (bk != 2) q.x += 0.5 * mod(floor(q.y), 2.0);
+  vec2 bi = floor(q);
+  vec2 bf = fract(q);
+  float bF = 1.0 - smoothstep(0.25, 0.8, pw / sz.y);
+  vec2 ed = min(bf, 1.0 - bf) * sz; // metres to the block's nearest edges
+  float e = min(ed.x, ed.y);
+  jt = kPulse(q.x + 0.5 * gap / sz.x, 0.0, gap / sz.x, max(pw / sz.x, 0.3 * gap / sz.x));
+  jt = max(jt, kPulse(q.y + 0.5 * gap / sz.y, 0.0, gap / sz.y, max(pw / sz.y, 0.3 * gap / sz.y)));
+  float h = mix(0.5, kH2(bi + 13.0), bF);
+  float h2 = kH2(bi * 1.71 + 5.0);
+  vec3 c;
+  if (bk == 2) {
+    c = vec3(0.31, 0.2, 0.128) * (0.84 + 0.3 * h);
+    // discs of violet and brick-red blocks cut to the round against a steel edging, up to 4.5 m across the walk, one to a 13 m cell
+    vec2 g = floor(w / 13.0);
+    vec2 o = (vec2(kH2(g + 3.0), kH2(g + 9.0)) - 0.5) * 5.0;
+    float r = 2.6 + 2.2 * kH2(g + 21.0);
+    float k = kH2(g + 31.0);
+    float rd = length(w - (g + 0.5) * 13.0 - o) - r;
+    float disc = (1.0 - smoothstep(-0.5 * pw, 0.5 * pw + 0.004, rd)) * step(k, 0.72);
+    c = mix(c, (k < 0.4 ? vec3(0.135, 0.11, 0.165) : vec3(0.24, 0.105, 0.075)) * (0.8 + 0.4 * h), disc * 0.93);
+    c = mix(c, vec3(0.1, 0.098, 0.095), 0.85 * kBand(rd, -0.012, 0.012, pw) * step(k, 0.72));
+  } else {
+    c = vec3(0.225, 0.13, 0.112) * (0.8 + 0.4 * h);
+    c = mix(c, mix(vec3(0.235, 0.135, 0.117), vec3(0.285, 0.2, 0.175), bF), step(h2, 0.16) * bF);
+    c = mix(c, vec3(0.145, 0.082, 0.073), step(0.93, h2) * bF * 0.7);
+    // whole panels: a few laid in grey, a few painted mint (worn on the blocks' high middles)
+    vec2 g = floor(p / vec2(2.7, 1.8));
+    float k = kH2(g + 47.0);
+    float side = kN(w * 0.045 + 7.0); // (they come in runs along the street)
+    if (k > 0.88) c = mix(c, vec3(0.2, 0.195, 0.19) * (0.82 + 0.36 * h), 0.95);
+    else if (side > 0.6 && k < 0.2) c = mix(c, vec3(0.135, 0.235, 0.205) * (0.85 + 0.2 * h), 0.62 + 0.3 * kN(p * 2.3 + 9.0));
+  }
+  // concrete grain, and the pits the wear opens in it
+  float gF = 1.0 - smoothstep(0.0015, 0.006, pw);
+  c *= mix(1.0, 0.8 + 0.4 * kH2(floor(p * 300.0)), gF);
+  c *= 1.0 - 0.5 * step(0.94, kH2(floor(p * 130.0) + 3.0)) * gF;
+  // trodden dirt: broad, and darker towards the joints
+  c *= (0.74 + 0.4 * kN(w * 0.11 + 5.0)) * (0.86 + 0.24 * kN(w * 0.9 + 1.0));
+  c *= mix(1.0, 0.86 + 0.14 * smoothstep(0.004, 0.03, e), bF);
+  // chewing gum trodden flat: dark spots of 2 to 4 cm, thick where people stand
+  vec2 gc = floor(w / 0.42);
+  vec2 gp = (gc + 0.2 + 0.6 * vec2(kH2(gc + 61.0), kH2(gc + 67.0))) * 0.42 - w;
+  float gr = 0.009 + 0.011 * kH2(gc + 71.0);
+  float gum = (1.0 - smoothstep(gr - pw, gr + pw + 0.001, length(gp * vec2(1.0, 1.0 + 0.5 * kH2(gc + 73.0))))) * step(kH2(gc + 79.0), 0.12 + 0.4 * smoothstep(0.35, 0.8, kN(w * 0.16 + 3.0)));
+  c = mix(c, vec3(0.055, 0.05, 0.05), gum * 0.72 * (1.0 - smoothstep(0.008, 0.02, pw)));
+  c = mix(c, vec3(0.075, 0.065, 0.055), jt * 0.85);
+  vec2 dir = ed.x < ed.y ? vec2(bf.x < 0.5 ? -1.0 : 1.0, 0.0) : vec2(0.0, bf.y < 0.5 ? -1.0 : 1.0);
+  float bev = (1.0 - smoothstep(0.0, 0.012, e)) * (1.0 - smoothstep(0.003, 0.01, pw));
+  vec2 tilt = (vec2(kH2(bi * 1.91 + 3.0), kH2(bi * 2.37 + 8.0)) - 0.5) * 0.04 * bF;
+  dir = dir * bev * 0.75 + tilt;
+  n = normalize(vec3(dir.x * cA - dir.y * sA, dir.x * sA + dir.y * cA, 1.0));
+  return c;
 }
 // Yellow guide line (점자블록 선형) along the kerb: 300 mm blocks of raised bars.
 vec3 kTactile(vec3 c, vec2 p, vec2 pw, float ac) {

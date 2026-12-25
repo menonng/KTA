@@ -71,7 +71,7 @@ function sizeOf(u: ShopUnit): [number, number] {
 }
 
 // ------------------------------------------------------------------ names (all invented)
-const NAMES: Record<Trade, [string, string][]> = {
+export const NAMES: Record<Trade, [string, string][]> = {
   cvs: [['GG24', 'CONVENIENCE STORE'], ['CUZ', '(Be)cause · 24H'], ['SIX-TEN', 'ALWAYS OPEN']],
   food: [['역전분식', '김밥 · 어묵 · 떡볶이'], ['빵굽는 승강장', 'BAKERY · COFFEE'], ['호두과자 정거장', '갓 구운 호두과자'], ['커피플랫폼', 'TAKE-OUT COFFEE'], ['토스트 3번칸', 'TOAST · JUICE'], ['만주굽는집', '한 봉지 3,000원'], ['꼬마김밥 환승점', 'GIMBAP TO GO'], ['와플대합실', 'WAFFLE · ICE CREAM'], ['엄마손김밥', '김밥 · 라면 · 우동'], ['옛날호떡 · 어묵', '따끈한 어묵 국물'], ['역전다방', '커피 · 쌍화차 · 토스트'], ['할매토스트', '계란토스트 2,500원'], ['천원빵집', '전 품목 1,000원'], ['과일정거장', '제철 과일 · 컵과일'], ['브레드앤레일', 'DAILY BAKERY'], ['천원의 빵', '카스텔라 · 크림빵'], ['밀밭제과', '매일 굽는 빵']],
   fashion: [['데일리룩 역점', 'WOMEN · CASUAL'], ['옷걸이 9900', '전 품목 균일가'], ['양말천국', 'SOCKS · INNERWEAR'], ['모자와 스카프', 'HAT · SCARF'], ['에브리웨어', 'EVERYDAY WEAR'], ['루즈핏 상점', 'KNIT · SHIRTS'], ['구두와 가방', 'SHOES · BAGS'], ['출근길 옷장', 'OFFICE LOOK'], ['보세창고 대방출', '티셔츠 5,000원 균일'], ['서울양말', '양말 · 스타킹 · 내의'], ['이모네 옷가게', '바지 · 조끼 · 몸빼'], ['점포정리 SALE', '전 품목 50%'], ['수입의류 할인매장', '구제 · 수입의류'], ['수입의류 창고', '한 벌 9,900원']],

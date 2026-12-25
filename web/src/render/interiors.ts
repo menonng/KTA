@@ -28,6 +28,7 @@
 // are solids for play/climb.ts; the chairs are seats (E sits). Built only for a shop near the
 // player and thrown away when he is far (play/walkin.ts).
 import * as THREE from 'three';
+import { atOnce } from './slices';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { polySurface, type Surface } from '../play/climb';
 import { mat, glassMat, menuTex, nameTex, rng } from './intex';
@@ -283,6 +284,11 @@ export class Builder {
   }
 
   finish(): THREE.Group {
+    return atOnce(this.finishSteps());
+  }
+
+  /** `finish`, yielding between the materials (the first use of one paints its texture). */
+  *finishSteps(): Generator<void, THREE.Group> {
     const g = new THREE.Group();
     for (const [key, list] of this.parts) {
       const geo = mergeGeometries(list)!;
@@ -294,6 +300,7 @@ export class Builder {
       m.userData.key = key;
       g.add(m);
       for (const q of list) q.dispose();
+      yield;
     }
     return g;
   }
@@ -658,11 +665,7 @@ const LAYOUTS: Record<Kind, Layout> = {
 
 /** Build a shop's inside. */
 export function buildInterior(R: Room): Interior {
-  const g = buildInteriorSteps(R);
-  for (;;) {
-    const r = g.next();
-    if (r.done) return r.value;
-  }
+  return atOnce(buildInteriorSteps(R));
 }
 
 /** buildInterior a part at a time: yields between the shell, the front, the furniture, the name and the merge. */
@@ -714,7 +717,7 @@ export function* buildInteriorSteps(R: Room): Generator<void, Interior> {
     B.quad(nameTex(R.name, nc[0], nc[1]), 0, H - 0.3, d - 0.03, Math.min(2.4, 2 * hw - 0.6), 0.42, Math.PI);
     yield;
   }
-  const group = B.finish();
+  const group = yield* B.finishSteps();
   group.name = `shop:${R.kind}`;
   const glass = group.children.filter((m) => m.userData.key === 'glass') as THREE.Mesh[];
   let tris = 0;

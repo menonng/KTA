@@ -5,12 +5,24 @@
 
 export const SIDE_EDGE = 3.8;
 
+/** A platform box: a station from a plan says itself what it is and how far its doors stand off the axis. */
+export interface PlatForm {
+  hx: number;
+  side?: boolean;
+  edge?: number;
+  /** The only track with a platform (0: the +x side's), where the other side is a wall. */
+  one?: number;
+}
+
 /** Side platforms (the space is the whole hall). */
-export const sidePlat = (s: { hx: number }) => s.hx > 7;
+export const sidePlat = (s: PlatForm) => s.side ?? s.hx > 7;
 /** Distance from the axis to the screen doors. */
-export const edgeOf = (s: { hx: number }) => (sidePlat(s) ? SIDE_EDGE : s.hx);
+export const edgeOf = (s: PlatForm) => s.edge ?? (sidePlat(s) ? SIDE_EDGE : s.hx);
 /** +1 where the platform lies inside the doors (island), -1 where it lies outside them. */
-export const inOf = (s: { hx: number }) => (sidePlat(s) ? -1 : 1);
+export const inOf = (s: PlatForm) => (sidePlat(s) ? -1 : 1);
+
+/** Where the doors of track i's side stand (local x). */
+export const doorX = (s: PlatForm, i: number) => (i === 0 ? 1 : -1) * edgeOf(s);
 
 /**
  * Seoul Metro's own lines and AREX keep right; Line 1 and Korail's lines (경의중앙선) keep left,

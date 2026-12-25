@@ -23,6 +23,7 @@
 import * as THREE from 'three';
 import { BUS_FLOOR, BUS_FLOOR_REAR, BUS_READERS, BUS_SEATS, BUS_STAND, DOORS, FRONT, REAR, STEP_Z, WX } from '../render/businterior';
 import { BusShell } from '../render/busshell';
+import { level } from '../play/level';
 import { busSeated, busStanding, sizeOf, type CarInst, type Traffic, type TrafficCar } from '../render/traffic';
 
 export type BusTapKind = 'bus-in' | 'bus-out';
@@ -152,7 +153,7 @@ export class BusRide {
     this.sayLayer.className = 'say-layer';
     d.hudEl.appendChild(this.sayLayer);
     // Kerb buses stop at kerb stops for the player: when he rides one, or waits at the pole.
-    traffic.wantsKerb = (c, x, z) => (c === this.bus && this.aboard) || (!this.aboard && !d.driving() && Math.hypot(this.px - x, this.pz - z) < 9);
+    traffic.wantsKerb = (c, x, z) => (c === this.bus && this.aboard) || (!this.aboard && !d.driving() && level.with(c.y) && Math.hypot(this.px - x, this.pz - z) < 9);
   }
 
   // ------------------------------------------------------------------ frames
@@ -240,7 +241,7 @@ export class BusRide {
     let best: TrafficCar | null = null;
     let bd = 30;
     for (const c of this.traffic.cars) {
-      if (c.t !== 5 || Math.abs(c.x - px) > 36 || Math.abs(c.z - pz) > 36) continue;
+      if (c.t !== 5 || Math.abs(c.x - px) > 36 || Math.abs(c.z - pz) > 36 || (!this.above && !level.with(c.y))) continue;
       const d = Math.hypot(c.x - px, c.z - pz) - (c === this.bus ? 3 : 0);
       if (d < bd) {
         bd = d;

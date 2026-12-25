@@ -23,6 +23,7 @@ import type { Walker, People } from '../render/humans';
 import type { Ragdoll, Kick } from './ragdoll';
 import type { Moves } from './moves';
 import type { Climb, Surface } from './climb';
+import { level } from './level';
 import { topAt } from './climb';
 import { DURABLE, fallDamage, carDamage } from './durable';
 
@@ -135,6 +136,9 @@ export class Tumble {
     if (!c) return -Infinity;
     const gy = this.d.game.ground_y(x, z), up = y - gy;
     let best = -Infinity;
+    // (a deck, ramp or elevated station's floor under him: the street's far below)
+    const deck = level.floorAt(x, z, y);
+    if (deck > gy + 0.3 && deck <= y) best = deck - gy;
     for (const s of c.surfaces() as readonly Surface[]) {
       // (vehicles in traffic were where they were when he went down: not to be landed on)
       if (s.kind === 'car' || (s.solid !== undefined && !s.stand)) continue;
@@ -209,7 +213,7 @@ export class Tumble {
    */
   thrown(imp: number, yaw: number, x: number, z: number, lift: number, car: boolean) {
     const sx = Math.sin(yaw), sz = Math.cos(yaw);
-    const y = this.d.game.ground_y(x, z) + lift;
+    const y = Math.max(level.floorAt(x, z), this.d.game.ground_y(x, z)) + lift;
     const v = imp * (car ? 0.6 : 0.55), up = car ? 1.2 + imp * 0.04 : 1.5 + imp * 0.06;
     return this.start(
       car ? 'eject' : 'bike',
@@ -331,6 +335,8 @@ export class Tumble {
     this.placed = false;
     play.stunT = 0;
     people.heroDown = false;
+    // (he may lie on another level than he fell from: off a deck, down in the street)
+    if (level.place === 'deck' || level.place === 'cutting') game.spawn_at(x, z, r.floorAt() + 0.1);
     game.place_player(x, z, people.heroBody.yaw, 0);
     this.d.climb()?.settle(x, z, r.floorAt() - game.ground_y(x, z) + 0.3);
   }

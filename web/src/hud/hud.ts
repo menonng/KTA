@@ -329,8 +329,11 @@ export class Hud {
     this.entrances = d.entrances;
   }
 
-  /** `air`: the date and the weather in a few words ("12월 11일 · 맑음 3°"), shown beside the weekday. */
-  update(hours: number, dayIndex: number, money: number, px: number, pz: number, pyaw: number, camYaw: number, air = '') {
+  /**
+   * `air`: the date and the weather in a few words ("12월 11일 · 맑음 3°"), shown beside the weekday.
+   * `inside`: the place he is in when that is not the street at (px, pz) (a station's hall, a train).
+   */
+  update(hours: number, dayIndex: number, money: number, px: number, pz: number, pyaw: number, camYaw: number, air = '', inside = '') {
     const h = Math.floor(hours) % 24;
     const m = Math.floor((hours % 1) * 60);
     // Touch the DOM only when a string changes (avoids per-frame style/layout).
@@ -351,7 +354,7 @@ export class Hud {
       const d = Math.hypot(e.x - px, e.z - pz);
       if (d < best.d) best = { d, no: e.no, x: e.x, z: e.z };
     }
-    this.setText('place', this.place, best.d < 90 && best.no > 0 ? `${stationAt(best.x, best.z)} ${best.no}번 출구 부근` : `${guOf(dongAt(px, pz))} ${dongAt(px, pz)}`);
+    this.setText('place', this.place, inside ? inside : best.d < 90 && best.no > 0 ? `${stationAt(best.x, best.z)} ${best.no}번 출구 부근` : `${guOf(dongAt(px, pz))} ${dongAt(px, pz)}`);
     // Redraw the minimap only when the view actually changed.
     const l = this.last;
     if (Math.abs(px - l.px) > 0.03 || Math.abs(pz - l.pz) > 0.03 || Math.abs(pyaw - l.pyaw) > 0.003 || Math.abs(camYaw - l.camYaw) > 0.002 || Number.isNaN(l.px)) {

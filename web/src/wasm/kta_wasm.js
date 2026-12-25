@@ -18,6 +18,15 @@ export class Game {
         wasm.__wbg_game_free(ptr, 0);
     }
     /**
+     * Level floors people walk over (kta_core::World::add_decks): x0, z0 ... x3, z3, height each.
+     * @param {Float32Array | number[]} flat
+     */
+    add_decks(flat) {
+        const ptr0 = passArrayF32ToWasm0(flat, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_add_decks(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * Static boxes added by the game (facility fronts, gates, fences): x, z, yaw, half
      * width, half depth, height each.
      * @param {Float32Array | number[]} b
@@ -101,6 +110,17 @@ export class Game {
     camera_clear(tx, ty, tz, cx, cy, cz) {
         const ret = wasm.game_camera_clear(this.__wbg_ptr, tx, ty, tz, cx, cy, cz);
         return ret;
+    }
+    /**
+     * The player carried by what he drives, at its height (instead of place_player).
+     * @param {number} x
+     * @param {number} z
+     * @param {number} y
+     * @param {number} yaw
+     * @param {number} speed
+     */
+    carry_player(x, z, y, yaw, speed) {
+        wasm.game_carry_player(this.__wbg_ptr, x, z, y, yaw, speed);
     }
     /**
      * Bounding sphere of chunk `i` (cx, cy, cz, r): known without meshing it.
@@ -294,6 +314,16 @@ export class Game {
         return v1;
     }
     /**
+     * Who stands at one: agent, kind, place, company each.
+     * @returns {Float32Array}
+     */
+    crowd_gathered() {
+        const ret = wasm.game_crowd_gathered(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * What each pedestrian is doing (one byte each, kta_core::sim::STAND_* | IN_GROUP | JOGGING
      * | GROUP_LEAD), same order as the crowd.
      * @returns {number}
@@ -344,12 +374,33 @@ export class Game {
         wasm.game_crowd_set_doors(this.__wbg_ptr, ptr0, len0);
     }
     /**
+     * The steps up to entrance halls over falling ground (kta_core::World::door_steps): x, z, nx,
+     * nz, half, pad, steps, foot each.
+     * @returns {Float32Array}
+     */
+    door_steps() {
+        const ret = wasm.game_door_steps(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Downtown office share per 100 m cell (kta_core::props::Downtown::raster): x0, z0, cell,
      * width, height, then the shares row by row. 0.3 and up is downtown.
      * @returns {Float32Array}
      */
     downtown_grid() {
         const ret = wasm.game_downtown_grid(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Half the width of each entrance's opening in the pavement, in the order of `entrances`.
+     * @returns {Float32Array}
+     */
+    entrance_halves() {
+        const ret = wasm.game_entrance_halves(this.__wbg_ptr);
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
@@ -375,6 +426,17 @@ export class Game {
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
+    }
+    /**
+     * The floor something at height y over (x, z) stands on or lands on.
+     * @param {number} x
+     * @param {number} z
+     * @param {number} y
+     * @returns {number}
+     */
+    floor_under(x, z, y) {
+        const ret = wasm.game_floor_under(this.__wbg_ptr, x, z, y);
+        return ret;
     }
     free_meshes() {
         wasm.game_free_meshes(this.__wbg_ptr);
@@ -499,6 +561,7 @@ export class Game {
     }
     /**
      * Piers under the open decks: x, z, direction x, z, deck half width, deck height (6 each).
+     * Not those of the bridges over the river (`river_piers`).
      * @returns {Float32Array}
      */
     level_piers() {
@@ -731,6 +794,14 @@ export class Game {
         return ret;
     }
     /**
+     * The level the player is on (see spawn_at).
+     * @returns {number}
+     */
+    player_level() {
+        const ret = wasm.game_player_level(this.__wbg_ptr);
+        return ret;
+    }
+    /**
      * Pointer to 6 floats: x, y, z, yaw, speed, phase.
      * @returns {number}
      */
@@ -740,7 +811,7 @@ export class Game {
     }
     /**
      * The plinths under buildings lifted on their downhill side (kta_core::World::plinths):
-     * ax, az, bx, bz, pad, foot per wall. Call after `set_hill` (its houses are left out).
+     * ax, az, bx, bz, pad, foot, plain per wall. Call after `set_hill` (its houses are left out).
      * @returns {Float32Array}
      */
     plinths() {
@@ -860,6 +931,27 @@ export class Game {
      */
     resolve_circle(x, z, r) {
         const ret = wasm.game_resolve_circle(this.__wbg_ptr, x, z, r);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * The roads that are bridges across the Han off the ground (kta_core::riverdeck), by index:
+     * render/hanriver.ts builds them.
+     * @returns {Uint32Array}
+     */
+    river_decks() {
+        const ret = wasm.game_river_decks(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * As `level_piers`, under the bridges across the Han (also where they would stand in the water).
+     * @returns {Float32Array}
+     */
+    river_piers() {
+        const ret = wasm.game_river_piers(this.__wbg_ptr);
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
@@ -1040,6 +1132,26 @@ export class Game {
         wasm.game_set_gate_open(this.__wbg_ptr, i, open);
     }
     /**
+     * Places to stand with others (sim/gather.ts): x, z, yaw, way in x, z, company, kind, seconds
+     * each; the circles passers-by walk round (x, z, radius each).
+     * @param {Float32Array | number[]} s
+     * @param {Float32Array | number[]} circles
+     */
+    set_gather(s, circles) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArrayF32ToWasm0(s, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF32ToWasm0(circles, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.game_set_gather(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+    }
+    /**
      * Lay out a hillside zone's small steps (kta_core::hill; the `flat` of <region>.hillside.json)
      * after `set_terrain`: returns the building chunks to mesh again.
      * @param {Float32Array | number[]} flat
@@ -1178,6 +1290,30 @@ export class Game {
         wasm.game_set_wall_gaps(this.__wbg_ptr, ptr0, len0);
     }
     /**
+     * The lists set_complexes, set_uses and set_campus get later, before the signs are read
+     * (World::settle_signs).
+     * @param {Float32Array | number[]} complexes
+     * @param {Float32Array | number[]} uses
+     * @param {Float32Array | number[]} campus
+     */
+    settle_signs(complexes, uses, campus) {
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passArrayF32ToWasm0(complexes, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF32ToWasm0(uses, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArrayF32ToWasm0(campus, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.game_settle_signs(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2);
+    }
+    /**
      * Walking-surface height under each signal head (found while the core set up).
      * @returns {Float32Array}
      */
@@ -1245,12 +1381,38 @@ export class Game {
         wasm.game_spawn(this.__wbg_ptr, x, z);
     }
     /**
+     * Put the player on the floor under height `y` at (x, z), on its level (kta_core::level): 0 the
+     * street, 1 a station, 2 a road off the ground. Returns the level.
+     * @param {number} x
+     * @param {number} z
+     * @param {number} y
+     * @returns {number}
+     */
+    spawn_at(x, z, y) {
+        const ret = wasm.game_spawn_at(this.__wbg_ptr, x, z, y);
+        return ret;
+    }
+    /**
      * [pos_ptr, pos_len, alpha_ptr, alpha_len, idx_ptr, idx_len] for night light spill.
      * @returns {Uint32Array}
      */
     spill_desc() {
         const ret = wasm.game_spill_desc(this.__wbg_ptr);
         var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * A body of radius r with its feet at y: [x, z, floor, level], out of its own level's walls.
+     * @param {number} x
+     * @param {number} z
+     * @param {number} y
+     * @param {number} r
+     * @returns {Float32Array}
+     */
+    stand(x, z, y, r) {
+        const ret = wasm.game_stand(this.__wbg_ptr, x, z, y, r);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
     }
@@ -1300,6 +1462,95 @@ export class Game {
         return v1;
     }
     /**
+     * Columns in the channels: x, z, yaw, half x, half z, top y, kind (0 under an overhanging
+     * street, 1 a road deck, 2 a footbridge, 3 a railway, 4 the foot of a viaduct pier or a wall of a
+     * station's shaft, 5 that shaft's lid).
+     * @returns {Float32Array}
+     */
+    stream_columns() {
+        const ret = wasm.game_stream_columns(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Heights of the streams' beds, terraces and slopes at points x, z .. (NaN outside every
+     * channel); the stairs along the walls count when `stairs`.
+     * @param {Float32Array | number[]} xz
+     * @param {boolean} stairs
+     * @returns {Float32Array}
+     */
+    stream_heights(xz, stairs) {
+        const val2 = +stairs;
+        const ptr0 = passArrayF32ToWasm0(xz, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.game_stream_heights(this.__wbg_ptr, ptr0, len0, val2);
+        var v3 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v3;
+    }
+    /**
+     * The openings of the segments in `on` as a cut mask (kta_core::channel `mask`).
+     * @param {number} x0
+     * @param {number} z0
+     * @param {number} n
+     * @param {number} cell
+     * @param {number} range
+     * @param {Uint32Array | number[]} on
+     * @returns {Uint8Array}
+     */
+    stream_mask(x0, z0, n, cell, range, on) {
+        const val2 = +x0;
+        const val3 = +z0;
+        const val4 = +n;
+        const val5 = +cell;
+        const val6 = +range;
+        const ptr0 = passArray32ToWasm0(on, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.game_stream_mask(this.__wbg_ptr, val2, val3, val4, val5, val6, ptr0, len0);
+        var v7 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v7;
+    }
+    /**
+     * For points x, z ..: 1 over a stream's opening or within `pad` m of its edge (bridges over it count).
+     * @param {Float32Array | number[]} xz
+     * @param {number} pad
+     * @returns {Uint8Array}
+     */
+    stream_over(xz, pad) {
+        const val2 = +pad;
+        const ptr0 = passArrayF32ToWasm0(xz, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.game_stream_over(this.__wbg_ptr, ptr0, len0, val2);
+        var v3 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v3;
+    }
+    /**
+     * The streams' parapets: style (0 along an opening, 1 along a deck), points, then x, z each.
+     * @returns {Float32Array}
+     */
+    stream_parapets() {
+        const ret = wasm.game_stream_parapets(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Sections a..=b of stream `k`, 45 numbers each (kta_core::channel `sections`).
+     * @param {number} k
+     * @param {number} a
+     * @param {number} b
+     * @returns {Float32Array}
+     */
+    stream_sections(k, a, b) {
+        const ret = wasm.game_stream_sections(this.__wbg_ptr, k, a, b);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Streaming statistics: walking-surface cells held, their bytes, cells built so far, WASM
      * heap bytes in use by the map's resident data (approximate).
      * @returns {Float64Array}
@@ -1309,6 +1560,36 @@ export class Game {
         var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
         return v1;
+    }
+    /**
+     * The trees on the floor of the wide valleys: x, z, height, kind (0 willow, 1 poplar), 0..1 each.
+     * @returns {Float32Array}
+     */
+    stream_trees() {
+        const ret = wasm.game_stream_trees(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * No ground at street level here: over an open channel, off its decks.
+     * @param {number} x
+     * @param {number} z
+     * @returns {boolean}
+     */
+    stream_void(x, z) {
+        const ret = wasm.game_stream_void(this.__wbg_ptr, x, z);
+        return ret !== 0;
+    }
+    /**
+     * Depth of the stream's water at (x, z) (0: dry, or no stream).
+     * @param {number} x
+     * @param {number} z
+     * @returns {number}
+     */
+    stream_wade(x, z) {
+        const ret = wasm.game_stream_wade(this.__wbg_ptr, x, z);
+        return ret;
     }
     /**
      * Avenue styles (kta_core::streets): x0, z0, cell, width, height of the raster.
@@ -1370,6 +1651,14 @@ export class Game {
         return v1;
     }
     /**
+     * How far the player fell into a channel since the last call (m, 0: no landing).
+     * @returns {number}
+     */
+    take_fall() {
+        const ret = wasm.game_take_fall(this.__wbg_ptr);
+        return ret;
+    }
+    /**
      * Overhead wire spans, handed over once (the core keeps none afterwards): ax, ay, az, bx,
      * by, bz, sag, segments per span; the client draws each as `segments` straight pieces
      * sagging by `sag` at mid-span.
@@ -1398,6 +1687,18 @@ export class Game {
      */
     turn_player(a) {
         wasm.game_turn_player(this.__wbg_ptr, a);
+    }
+    /**
+     * The belts that carry a walker (escalators and walkways of the transfers), 8 floats each:
+     * x, z, yaw, half width, half length, floor at -local z, floor at +local z, speed along
+     * local z (over the plan, m/s).
+     * @returns {Float32Array}
+     */
+    under_belts() {
+        const ret = wasm.game_under_belts(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
     }
     /**
      * Ceiling height above the player while underground (camera clamp).
@@ -1434,6 +1735,50 @@ export class Game {
         return v1;
     }
     /**
+     * The ways of the links one after the other: x, floor y, z per point.
+     * @returns {Float32Array}
+     */
+    under_link_paths() {
+        const ret = wasm.game_under_link_paths(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * The links between lines, 8 floats each: station name index, line, line, 1 inside the
+     * gates, length of the passage, walk from platform to platform (0: not measured), the real
+     * walk (0: not known), number of points of its way (under_link_paths).
+     * @returns {Float32Array}
+     */
+    under_links() {
+        const ret = wasm.game_under_links(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Inside the fare gates of a planned station there: its floor's line; -1: not.
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @returns {number}
+     */
+    under_paid_at(x, y, z) {
+        const ret = wasm.game_under_paid_at(this.__wbg_ptr, x, y, z);
+        return ret;
+    }
+    /**
+     * The planned station the point stands in (-1: none).
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @returns {number}
+     */
+    under_plan_at(x, y, z) {
+        const ret = wasm.game_under_plan_at(this.__wbg_ptr, x, y, z);
+        return ret;
+    }
+    /**
      * A body part underground (ragdolls): [x, z] pushed out of the station walls at height y,
      * and the floor there nearest y (NaN: no station space).
      * @param {number} x
@@ -1457,12 +1802,140 @@ export class Game {
         return ret !== 0;
     }
     /**
+     * The way on foot between two points of a planned station, x, y, z each: through the fare
+     * gates' lanes, round everything solid, along the belts. Empty where there is none.
+     * @param {number} x0
+     * @param {number} y0
+     * @param {number} z0
+     * @param {number} x1
+     * @param {number} y1
+     * @param {number} z1
+     * @returns {Float32Array}
+     */
+    under_route(x0, y0, z0, x1, y1, z1) {
+        const ret = wasm.game_under_route(this.__wbg_ptr, x0, y0, z0, x1, y1, z1);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Planned station k as chunks [type, n, ...n floats] (kta_core::station_shape::shape).
+     * @param {number} k
+     * @returns {Float32Array}
+     */
+    under_shape(k) {
+        const ret = wasm.game_under_shape(this.__wbg_ptr, k);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * How many stations are laid from a plan of their real shape.
+     * @returns {number}
+     */
+    under_shapes() {
+        const ret = wasm.game_under_shapes(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Whose each space is (same order as under_spaces), 7 floats each: line, the other line of a
+     * transfer (0: none), use (0 the line's own box, 1 street exit, 2 transfer), form of a
+     * transfer piece (0 flat, 1 ramp, 2 stair, 3 flat with a moving walkway, 4 platforms that
+     * cross), 1 inside the fare gates, link number + 1 (0: none), station name index + 1.
+     * @returns {Float32Array}
+     */
+    under_space_tags() {
+        const ret = wasm.game_under_space_tags(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Station spaces: kind, cx, cz, yaw, hx, hz, y0, y1, clear, level, open_start (11 floats each).
      * @returns {Float32Array}
      */
     under_spaces() {
         const ret = wasm.game_under_spaces(this.__wbg_ptr);
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Where the transfer signs hang, 8 floats each: x, floor y, z, yaw (the walker who reads it
+     * goes along it), the line it points to, the line he comes from, place (0 way in, 1 along
+     * the passage, 2 at a bend or flight), link number + 1.
+     * @returns {Float32Array}
+     */
+    under_transfer_signs() {
+        const ret = wasm.game_under_transfer_signs(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Look for the ways from (x, y, z) to each of `goals` (x, y, z, reach) in planned station k, or
+     * (`back`) from each of them to it (one search at a time; needs the grid); `seed` picks among a
+     * bank's lanes.
+     * @param {number} k
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {Float32Array | number[]} goals
+     * @param {boolean} back
+     * @param {number} seed
+     * @returns {boolean}
+     */
+    under_walk_ask(k, x, y, z, goals, back, seed) {
+        const val2 = +k;
+        const val3 = +x;
+        const val4 = +y;
+        const val5 = +z;
+        const val6 = +back;
+        const val7 = +seed;
+        const ptr0 = passArrayF32ToWasm0(goals, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.game_under_walk_ask(this.__wbg_ptr, val2, val3, val4, val5, ptr0, len0, val6, val7);
+        return ret !== 0;
+    }
+    /**
+     * @param {number} k
+     */
+    under_walk_drop(k) {
+        wasm.game_under_walk_drop(this.__wbg_ptr, k);
+    }
+    /**
+     * Planned station k's walking grid, made a little at a time (`work` cells looked at): true
+     * once it is there.
+     * @param {number} k
+     * @param {number} work
+     * @returns {boolean}
+     */
+    under_walk_grid(k, work) {
+        const ret = wasm.game_under_walk_grid(this.__wbg_ptr, k, work);
+        return ret !== 0;
+    }
+    /**
+     * On with it for `work` places: nothing while they are looked for, then per goal the number of
+     * its way's points (0: there is none) and the points.
+     * @param {number} work
+     * @returns {Float32Array | undefined}
+     */
+    under_walk_step(work) {
+        const ret = wasm.game_under_walk_step(this.__wbg_ptr, work);
+        let v1;
+        if (ret[0] !== 0) {
+            v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+            wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        }
+        return v1;
+    }
+    /**
+     * The space each piece of `under_walls` belongs to.
+     * @returns {Uint32Array}
+     */
+    under_wall_of() {
+        const ret = wasm.game_under_wall_of(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
     }
@@ -1539,8 +2012,9 @@ export class Game {
         return ret;
     }
     /**
-     * The street each wall of `facade_cell` faces (3 main road, 4 back street, 0 none; see
-     * World::wall_roads).
+     * The street each wall of `facade_cell` faces (3 main road, 4 back street, 0 none), and in
+     * bits 3-4 what may hang on its building (0 free, 1 nothing, 2 the map's ground-floor signs;
+     * see World::wall_roads).
      * @param {number} cx
      * @param {number} cz
      * @returns {Uint8Array}
@@ -1606,6 +2080,15 @@ export class GameBoot {
         return this;
     }
     /**
+     * The grounds with no utility poles (`grounds` of the same file), before the first stage.
+     * @param {Float32Array | number[]} flat
+     */
+    set_grounds(flat) {
+        const ptr0 = passArrayF32ToWasm0(flat, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.gameboot_set_grounds(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * The land's heights (as `Game::set_terrain`), before the first stage: the road decks are
      * laid straight over its dips.
      * @param {Float32Array | number[]} head
@@ -1624,6 +2107,52 @@ export class GameBoot {
             throw e;
         }
         wasm.gameboot_set_land(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * The buildings' real uses (`flat` of data/<region>.realuse.json: x, z, class), before the
+     * first stage (kta_core::realuse). Returns how many buildings got one.
+     * @param {Float32Array | number[]} flat
+     * @returns {number}
+     */
+    set_real_uses(flat) {
+        const ptr0 = passArrayF32ToWasm0(flat, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.gameboot_set_real_uses(this.__wbg_ptr, ptr0, len0);
+        return ret >>> 0;
+    }
+    /**
+     * The stations with a plan of their real shape (web/public/data/stations), as one JSON array,
+     * before the first stage. Returns what was wrong with those left out (empty: nothing).
+     * @param {string} text
+     * @returns {string}
+     */
+    set_stations(text) {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ptr0 = passStringToWasm0(text, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len0 = WASM_VECTOR_LEN;
+            const ret = wasm.gameboot_set_stations(this.__wbg_ptr, ptr0, len0);
+            deferred2_0 = ret[0];
+            deferred2_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
+     * The streams' channels (`flat` of data/<region>.streams.json), after `set_land` and before
+     * the first stage (kta_core::channel). Returns footways cut, trees and buildings taken out.
+     * @param {Float32Array | number[]} flat
+     * @returns {Uint32Array}
+     */
+    set_streams(flat) {
+        const ptr0 = passArrayF32ToWasm0(flat, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.gameboot_set_streams(this.__wbg_ptr, ptr0, len0);
+        var v2 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v2;
     }
     /**
      * @returns {number}
@@ -1814,6 +2343,13 @@ function getUint8ArrayMemory0() {
     return cachedUint8ArrayMemory0;
 }
 
+function passArray32ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 4, 4) >>> 0;
+    getUint32ArrayMemory0().set(arg, ptr / 4);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
 function passArray8ToWasm0(arg, malloc) {
     const ptr = malloc(arg.length * 1, 1) >>> 0;
     getUint8ArrayMemory0().set(arg, ptr / 1);
@@ -1825,6 +2361,43 @@ function passArrayF32ToWasm0(arg, malloc) {
     const ptr = malloc(arg.length * 4, 4) >>> 0;
     getFloat32ArrayMemory0().set(arg, ptr / 4);
     WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
+function passStringToWasm0(arg, malloc, realloc) {
+    if (realloc === undefined) {
+        const buf = cachedTextEncoder.encode(arg);
+        const ptr = malloc(buf.length, 1) >>> 0;
+        getUint8ArrayMemory0().subarray(ptr, ptr + buf.length).set(buf);
+        WASM_VECTOR_LEN = buf.length;
+        return ptr;
+    }
+
+    let len = arg.length;
+    let ptr = malloc(len, 1) >>> 0;
+
+    const mem = getUint8ArrayMemory0();
+
+    let offset = 0;
+
+    for (; offset < len; offset++) {
+        const code = arg.charCodeAt(offset);
+        if (code > 0x7F) break;
+        mem[ptr + offset] = code;
+    }
+    if (offset !== len) {
+        if (offset !== 0) {
+            arg = arg.slice(offset);
+        }
+        ptr = realloc(ptr, len, len = offset + arg.length * 3, 1) >>> 0;
+        const view = getUint8ArrayMemory0().subarray(ptr + offset, ptr + len);
+        const ret = cachedTextEncoder.encodeInto(arg, view);
+
+        offset += ret.written;
+        ptr = realloc(ptr, len, offset, 1) >>> 0;
+    }
+
+    WASM_VECTOR_LEN = offset;
     return ptr;
 }
 
@@ -1846,6 +2419,19 @@ function decodeText(bytes) {
         numBytesDecoded = bytes.length;
     }
     return cachedTextDecoder.decode(bytes);
+}
+
+const cachedTextEncoder = new TextEncoder();
+
+if (!('encodeInto' in cachedTextEncoder)) {
+    cachedTextEncoder.encodeInto = function (arg, view) {
+        const buf = cachedTextEncoder.encode(arg);
+        view.set(buf);
+        return {
+            read: arg.length,
+            written: buf.length
+        };
+    };
 }
 
 let WASM_VECTOR_LEN = 0;

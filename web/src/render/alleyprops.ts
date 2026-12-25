@@ -31,6 +31,7 @@ import { KitLayer, STRIDE, type PartType } from './kit/layer';
 import { T as KT } from './kit/parts';
 import { AL, startAlleyTexture, glowTexture, GLOW } from './alleytex';
 import { lampStrength } from './lampgrid';
+import { BLD_HEAD } from './storey';
 
 type V3 = [number, number, number];
 
@@ -504,7 +505,7 @@ export class AlleyProps {
       while (o < d.length) {
         const n = d[o + 1];
         const b: Bld = { n, kind: d[o + 4], pts: new Float32Array(n * 2), shop: new Uint8Array(n), cx: 0, cz: 0 };
-        o += 7;
+        o += BLD_HEAD;
         for (let i = 0; i < n; i++) {
           b.pts[i * 2] = d[o];
           b.pts[i * 2 + 1] = d[o + 1];

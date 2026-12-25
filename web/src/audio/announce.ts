@@ -19,6 +19,7 @@
 import { settings } from '../settings';
 import { LINES } from '../sim/stations';
 import type { RideCue } from '../sim/metro';
+import { level } from '../play/level';
 import { T, OPEN0, CLOSE0 } from '../render/subwaytrain';
 
 interface Box { name: string; line: number; cx: number; cz: number; yaw: number; hx: number; hz: number; y0: number }
@@ -472,7 +473,7 @@ export class Announcer {
    * level and muffling of where the player stands.
    */
   update(s: { station: StationLike; ride: RideLike; px: number; py: number; pz: number }) {
-    if (!s.ride.inside && s.py > -3) {
+    if (!s.ride.inside && s.py > -3 && level.place !== 'aloft') {
       if (this.hall && this.hallBox >= 0) this.hall.level.gain.setTargetAtTime(0, this.audio()!.ctx.currentTime, 0.3);
       this.hallBox = -1;
       return;

@@ -17,7 +17,7 @@ import { liftedSphere } from './terrain';
 const CELL = 96;
 const SCAN = 30;
 const LIGHTS = 300;
-const STATIC = new Set(['surface:buildings', 'surface:signs', 'surface:props', 'surface:wires', 'surface:signals', 'surface:ground-tiles', 'entrances', 'plinths', 'hanriver', 'surface:passages']);
+const STATIC = new Set(['surface:buildings', 'surface:signs', 'surface:props', 'surface:wires', 'surface:signals', 'surface:ground-tiles', 'entrances', 'plinths', 'hanriver', 'surface:passages', 'streams']);
 /** Metres kept round a cell's box and the shadow box (bounds that changed since the last scan). */
 const MARGIN = 2;
 

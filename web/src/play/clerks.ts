@@ -24,6 +24,7 @@ import { hoursFor, isOpen, metroState } from '../sim/hours';
 import type { DayType } from '../sim/regions';
 import { hoursCat } from './goods';
 import type { Victim } from './victims';
+import { level } from './level';
 
 export interface ShopInfo { station: string; trade: string; name: string; x: number; z: number; y: number; nx: number; nz: number; w: number; d: number }
 
@@ -442,7 +443,7 @@ export class Clerks {
           break;
       }
     }
-    if (anyNear && !this.more && py < -2) {
+    if (anyNear && !this.more && (py < -2 || level.place === 'aloft')) {
       this.more = true;
       void this.d.people.more();
     }

@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import type { Play } from './play';
+import { level } from './level';
 import { bmMaterial } from '../render/bmtex';
 import { PAINT_SHARE, TAXI_SHARE } from '../render/cars';
 import { damageTotal } from '../render/damage';
@@ -159,7 +160,7 @@ export class BodyShop {
     }
     let at: Site | null = null;
     const c = this.d.play.car;
-    if (c && !quiet && !this.d.play.boarding)
+    if (c && !quiet && !this.d.play.boarding && level.same(c.y, 0))
       for (const s of this.sites) {
         if (!s.group || Math.abs(s.x - c.x) > 12 || Math.abs(s.z - c.z) > 12) continue;
         const [lx, lz] = toLocal(s, c.x, c.z);

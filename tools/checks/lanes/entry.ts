@@ -399,3 +399,24 @@ export function drive(S: Sim, x: number, z: number, minutes: number, signals = t
   const pc = (k: number) => +((100 * k) / Math.max(1, n)).toFixed(1);
   return { at: [x, z], minutes, signals, ...r, meanKmh: +((3.6 * v) / Math.max(1, n)).toFixed(1), expresswayKmh: +((3.6 * xv) / Math.max(1, xn)).toFixed(1), onExpressway: pc(xn), standing: pc(still), inTunnel: pc(tunnel), raised: pc(raised), wrongHeight: pc(off), cars: +(n / frames).toFixed(1), usPerStep: +((1000 * ms) / frames).toFixed(1), where };
 }
+
+export { buildLanes };
+/** For ../lanesame.mjs: what the map gives the traffic, once for both versions. */
+export function inputs(wasm: BufferSource, tiles: Uint8Array) {
+  initSync({ module: wasm });
+  const g = new Game(tiles, 20261127, 8);
+  g.release_boot?.();
+  const st = g.stops(), med: [number, number][] = [], kerb: [number, number][] = [];
+  for (let i = 0; i < st.length; i += 4) (st[i + 3] === 3 || st[i + 3] === 4 ? med : st[i + 3] <= 2 ? kerb : []).push([st[i], st[i + 1]]);
+  const f = (a: ArrayLike<number>) => new Float32Array(a);
+  return { roads: f(g.minimap_roads()), plan: f(g.lane_plan()), ext: new Uint8Array(g.road_ext()), levels: f(g.road_levels()), tunnels: f(g.tunnels()), sites: f(g.signal_sites()), points: f(g.signal_points()), lines: f(g.stop_lines()), crossings: f(g.crossings()), med, kerb };
+}
+/** ...and the traffic of one version on its lanes, with lights, stops and crossings. */
+export function traffic(m: ReturnType<typeof inputs>, lanes: Lane[]) {
+  const t = new Traffic(lanes), sig = new Signals(m.sites, m.points, new Float32Array(0), m.lines, () => 0);
+  t.setSignals(sig);
+  t.setBusStops(m.med);
+  t.setKerbStops(m.kerb);
+  t.setCrossings(m.crossings);
+  return { traffic: t, setTime: (s: number) => void ((sig as unknown as { t: number }).t = s) };
+}

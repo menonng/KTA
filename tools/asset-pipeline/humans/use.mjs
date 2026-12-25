@@ -299,6 +299,26 @@ const MODES = {
       R: { at: 'eye', p: [-0.16, -0.44, z + 0.02], f: N(0.3, 0, 1), t: N(0, 1, 0), r: 0.04, pole: [-0.6, -1, -0.3] },
     };
   },
+  sing: (u) => {
+    // Singing into a hand-held microphone: the right fist below the mouth, the left hand opening
+    // out to the side on the long notes, the body giving with the beat.
+    const a = u * Math.PI * 2;
+    const g = key([[0, 0], [0.18, 1], [0.4, 0.8], [0.52, 0], [0.7, 0.5], [0.85, 0], [1, 0]], u);
+    return {
+      lean: 1 - 3 * g, yaw: 5 * Math.sin(a), neck: -1 - 2 * g, head: 1 - 5 * g + 2 * Math.sin(a * 4), root: [0.012 * Math.sin(a * 2), -0.008 * (1 + Math.sin(a * 4)), 0],
+      R: { at: 'eye', p: v3.add(MOUTH, [-0.025, -0.15, 0.1]), f: N(0.75, 0.1, 0.45), t: N(0.12, 0.85, -0.5), r: 0.02, pole: [-0.9, -0.8, 0.1] },
+      L: { at: 'eye', p: lerp([0.2, -0.72, 0.12], [0.36, -0.38, 0.28], g), f: lerp(N(-0.1, -1, 0.15), N(0.45, 0.35, 0.8), g), t: lerp(N(0, 0, 1), N(0.1, 1, 0.1), g), r: 0.04, pole: [0.8, -1, -0.2] },
+    };
+  },
+  clap: (u) => {
+    // Applause before the chest: four claps a loop, the left palm nearly still.
+    const o = 0.5 + 0.5 * Math.cos(u * Math.PI * 8);
+    return {
+      lean: 1, neck: 0, head: -1 + 1.5 * Math.sin(u * Math.PI * 4),
+      L: { at: 'eye', p: [0.035 + 0.03 * o, -0.4, 0.25], f: N(-0.35, 0.6, 0.7), t: N(-0.1, 0.7, -0.6), r: 0.012, pole: [0.9, -1, -0.1] },
+      R: { at: 'eye', p: [-0.02 - 0.11 * o, -0.39 + 0.01 * o, 0.25], f: N(0.35, 0.6, 0.7), t: N(0.1, 0.7, -0.6), r: 0.012, pole: [-0.9, -1, -0.1] },
+    };
+  },
   press: (u) => {
     // Pinning someone on the floor: bent right over from the hips, both hands pressing down.
     const a = u * Math.PI * 2;

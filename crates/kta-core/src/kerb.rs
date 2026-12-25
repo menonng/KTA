@@ -443,7 +443,9 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
         // Off the ground (a flyover, an underpass): no pavement at street level along it.
         // (Streets that only dip under a railway keep theirs at street level beside the cutting.)
         let structure = m.ext(ri).flags & (crate::data::ext::BRIDGE | crate::data::ext::RAMP | crate::data::ext::MOTORROAD) != 0 || r.kind & !ONEWAY == road::LINK;
-        if structure && m.road_profile(ri).is_some_and(|(_, hs)| hs.iter().any(|h| h.abs() > 0.6)) {
+        // (a bridge over the river keeps it as far as the deck lies on the land: cut below)
+        let deck = m.levels.as_ref().is_some_and(|l| l.deck[ri]);
+        if structure && !deck && m.road_profile(ri).is_some_and(|(_, hs)| hs.iter().any(|h| h.abs() > 0.6)) {
             side_w = [0.0, 0.0];
         }
         let n = r.pts.len();
@@ -566,7 +568,7 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
                 });
                 let first = i == 0;
                 let last = i == n - 2;
-                if cand.is_empty() && !ramp_near {
+                if cand.is_empty() && !ramp_near && !deck {
                     let poly = [(in0, Edge::Kerb), (in1, if last { Edge::Skirt } else { Edge::None }), (out1, Edge::Skirt), (out0, if first { Edge::Skirt } else { Edge::None })];
                     emit(rb.as_deref_mut(), &mut g, &poly, eps, sw, &frame);
                 } else {
@@ -578,6 +580,9 @@ pub fn build_some(m: &MapData, ids: &[u32], crosswalks: &[f32], mut rb: Option<&
                         [a[0] + (b[0] - a[0]) * v, a[1] + (b[1] - a[1]) * v]
                     };
                     for ia in 0..na {
+                        if deck && m.road_lift(ri, at((ia as f32 + 0.5) / na as f32, 0.0)) > 0.3 {
+                            continue;
+                        }
                         // A slice of the strip nothing reaches into (no carriageway, corner or
                         // ramp) is one piece, not one per 0.8 m of its width.
                         if !ramp_near && nc > 1 {

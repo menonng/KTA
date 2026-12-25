@@ -5,6 +5,10 @@ export class Game {
     free(): void;
     [Symbol.dispose](): void;
     /**
+     * Level floors people walk over (kta_core::World::add_decks): x0, z0 ... x3, z3, height each.
+     */
+    add_decks(flat: Float32Array | number[]): void;
+    /**
      * Static boxes added by the game (facility fronts, gates, fences): x, z, yaw, half
      * width, half depth, height each.
      */
@@ -37,6 +41,10 @@ export class Game {
      * Camera collision: free fraction of target -> camera (1 = clear).
      */
     camera_clear(tx: number, ty: number, tz: number, cx: number, cy: number, cz: number): number;
+    /**
+     * The player carried by what he drives, at its height (instead of place_player).
+     */
+    carry_player(x: number, z: number, y: number, yaw: number, speed: number): void;
     /**
      * Bounding sphere of chunk `i` (cx, cy, cz, r): known without meshing it.
      */
@@ -114,6 +122,10 @@ export class Game {
      */
     crowd_events(): Float32Array;
     /**
+     * Who stands at one: agent, kind, place, company each.
+     */
+    crowd_gathered(): Float32Array;
+    /**
      * What each pedestrian is doing (one byte each, kta_core::sim::STAND_* | IN_GROUP | JOGGING
      * | GROUP_LEAD), same order as the crowd.
      */
@@ -136,10 +148,19 @@ export class Game {
      */
     crowd_set_doors(d: Float32Array | number[]): void;
     /**
+     * The steps up to entrance halls over falling ground (kta_core::World::door_steps): x, z, nx,
+     * nz, half, pad, steps, foot each.
+     */
+    door_steps(): Float32Array;
+    /**
      * Downtown office share per 100 m cell (kta_core::props::Downtown::raster): x0, z0, cell,
      * width, height, then the shares row by row. 0.3 and up is downtown.
      */
     downtown_grid(): Float32Array;
+    /**
+     * Half the width of each entrance's opening in the pavement, in the order of `entrances`.
+     */
+    entrance_halves(): Float32Array;
     /**
      * Flattened entrances: x, z, yaw, exit_no.
      */
@@ -148,6 +169,10 @@ export class Game {
      * Buildings of one streaming cell for the facade kit (see World::facade_cell).
      */
     facade_cell(cx: number, cz: number): Float32Array;
+    /**
+     * The floor something at height y over (x, z) stands on or lands on.
+     */
+    floor_under(x: number, z: number, y: number): number;
     free_meshes(): void;
     ground_cell_size(): number;
     /**
@@ -197,6 +222,7 @@ export class Game {
     lane_plan(): Float32Array;
     /**
      * Piers under the open decks: x, z, direction x, z, deck half width, deck height (6 each).
+     * Not those of the bridges over the river (`river_piers`).
      */
     level_piers(): Float32Array;
     /**
@@ -280,12 +306,16 @@ export class Game {
      */
     player_boost(): number;
     /**
+     * The level the player is on (see spawn_at).
+     */
+    player_level(): number;
+    /**
      * Pointer to 6 floats: x, y, z, yaw, speed, phase.
      */
     player_ptr(): number;
     /**
      * The plinths under buildings lifted on their downhill side (kta_core::World::plinths):
-     * ax, az, bx, bz, pad, foot per wall. Call after `set_hill` (its houses are left out).
+     * ax, az, bx, bz, pad, foot, plain per wall. Call after `set_hill` (its houses are left out).
      */
     plinths(): Float32Array;
     /**
@@ -339,6 +369,15 @@ export class Game {
      * Circle pushed out of building walls: [x, z].
      */
     resolve_circle(x: number, z: number, r: number): Float32Array;
+    /**
+     * The roads that are bridges across the Han off the ground (kta_core::riverdeck), by index:
+     * render/hanriver.ts builds them.
+     */
+    river_decks(): Uint32Array;
+    /**
+     * As `level_piers`, under the bridges across the Han (also where they would stand in the water).
+     */
+    river_piers(): Float32Array;
     /**
      * Mesh the carriageways and pavements of one streaming cell; describe it like roads_desc
      * (valid until the next call).
@@ -407,6 +446,11 @@ export class Game {
      */
     set_gate_open(i: number, open: boolean): void;
     /**
+     * Places to stand with others (sim/gather.ts): x, z, yaw, way in x, z, company, kind, seconds
+     * each; the circles passers-by walk round (x, z, radius each).
+     */
+    set_gather(s: Float32Array | number[], circles: Float32Array | number[]): void;
+    /**
      * Lay out a hillside zone's small steps (kta_core::hill; the `flat` of <region>.hillside.json)
      * after `set_terrain`: returns the building chunks to mesh again.
      */
@@ -460,6 +504,11 @@ export class Game {
      */
     set_wall_gaps(g: Float32Array | number[]): void;
     /**
+     * The lists set_complexes, set_uses and set_campus get later, before the signs are read
+     * (World::settle_signs).
+     */
+    settle_signs(complexes: Float32Array | number[], uses: Float32Array | number[], campus: Float32Array | number[]): void;
+    /**
      * Walking-surface height under each signal head (found while the core set up).
      */
     signal_head_ys(): Float32Array;
@@ -485,9 +534,18 @@ export class Game {
     skirt_desc(): Uint32Array;
     spawn(x: number, z: number): void;
     /**
+     * Put the player on the floor under height `y` at (x, z), on its level (kta_core::level): 0 the
+     * street, 1 a station, 2 a road off the ground. Returns the level.
+     */
+    spawn_at(x: number, z: number, y: number): number;
+    /**
      * [pos_ptr, pos_len, alpha_ptr, alpha_len, idx_ptr, idx_len] for night light spill.
      */
     spill_desc(): Uint32Array;
+    /**
+     * A body of radius r with its feet at y: [x, z, floor, level], out of its own level's walls.
+     */
+    stand(x: number, z: number, y: number, r: number): Float32Array;
     step(dt: number, bits: number, fx: number, fz: number): void;
     /**
      * Stop lines: x, z, yaw, width.
@@ -499,10 +557,49 @@ export class Game {
      */
     stops(): Float32Array;
     /**
+     * Columns in the channels: x, z, yaw, half x, half z, top y, kind (0 under an overhanging
+     * street, 1 a road deck, 2 a footbridge, 3 a railway, 4 the foot of a viaduct pier or a wall of a
+     * station's shaft, 5 that shaft's lid).
+     */
+    stream_columns(): Float32Array;
+    /**
+     * Heights of the streams' beds, terraces and slopes at points x, z .. (NaN outside every
+     * channel); the stairs along the walls count when `stairs`.
+     */
+    stream_heights(xz: Float32Array | number[], stairs: boolean): Float32Array;
+    /**
+     * The openings of the segments in `on` as a cut mask (kta_core::channel `mask`).
+     */
+    stream_mask(x0: number, z0: number, n: number, cell: number, range: number, on: Uint32Array | number[]): Uint8Array;
+    /**
+     * For points x, z ..: 1 over a stream's opening or within `pad` m of its edge (bridges over it count).
+     */
+    stream_over(xz: Float32Array | number[], pad: number): Uint8Array;
+    /**
+     * The streams' parapets: style (0 along an opening, 1 along a deck), points, then x, z each.
+     */
+    stream_parapets(): Float32Array;
+    /**
+     * Sections a..=b of stream `k`, 45 numbers each (kta_core::channel `sections`).
+     */
+    stream_sections(k: number, a: number, b: number): Float32Array;
+    /**
      * Streaming statistics: walking-surface cells held, their bytes, cells built so far, WASM
      * heap bytes in use by the map's resident data (approximate).
      */
     stream_stats(): Float64Array;
+    /**
+     * The trees on the floor of the wide valleys: x, z, height, kind (0 willow, 1 poplar), 0..1 each.
+     */
+    stream_trees(): Float32Array;
+    /**
+     * No ground at street level here: over an open channel, off its decks.
+     */
+    stream_void(x: number, z: number): boolean;
+    /**
+     * Depth of the stream's water at (x, z) (0: dry, or no stream).
+     */
+    stream_wade(x: number, z: number): number;
     /**
      * Avenue styles (kta_core::streets): x0, z0, cell, width, height of the raster.
      */
@@ -526,6 +623,10 @@ export class Game {
      */
     tactile(): Float32Array;
     /**
+     * How far the player fell into a channel since the last call (m, 0: no landing).
+     */
+    take_fall(): number;
+    /**
      * Overhead wire spans, handed over once (the core keeps none afterwards): ax, ay, az, bx,
      * by, bz, sag, segments per span; the client draws each as `segments` straight pieces
      * sagging by `sag` at mid-span.
@@ -540,6 +641,12 @@ export class Game {
      * (walking on and off a subway car, whose inside is simulated in its own room).
      */
     turn_player(a: number): void;
+    /**
+     * The belts that carry a walker (escalators and walkways of the transfers), 8 floats each:
+     * x, z, yaw, half width, half length, floor at -local z, floor at +local z, speed along
+     * local z (over the plan, m/s).
+     */
+    under_belts(): Float32Array;
     /**
      * Ceiling height above the player while underground (camera clamp).
      */
@@ -556,15 +663,80 @@ export class Game {
      */
     under_gate_pieces(): Float32Array;
     /**
+     * The ways of the links one after the other: x, floor y, z per point.
+     */
+    under_link_paths(): Float32Array;
+    /**
+     * The links between lines, 8 floats each: station name index, line, line, 1 inside the
+     * gates, length of the passage, walk from platform to platform (0: not measured), the real
+     * walk (0: not known), number of points of its way (under_link_paths).
+     */
+    under_links(): Float32Array;
+    /**
+     * Inside the fare gates of a planned station there: its floor's line; -1: not.
+     */
+    under_paid_at(x: number, y: number, z: number): number;
+    /**
+     * The planned station the point stands in (-1: none).
+     */
+    under_plan_at(x: number, y: number, z: number): number;
+    /**
      * A body part underground (ragdolls): [x, z] pushed out of the station walls at height y,
      * and the floor there nearest y (NaN: no station space).
      */
     under_point(x: number, z: number, y: number, r: number): Float32Array;
     under_rebuild_step(work: number): boolean;
     /**
+     * The way on foot between two points of a planned station, x, y, z each: through the fare
+     * gates' lanes, round everything solid, along the belts. Empty where there is none.
+     */
+    under_route(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Float32Array;
+    /**
+     * Planned station k as chunks [type, n, ...n floats] (kta_core::station_shape::shape).
+     */
+    under_shape(k: number): Float32Array;
+    /**
+     * How many stations are laid from a plan of their real shape.
+     */
+    under_shapes(): number;
+    /**
+     * Whose each space is (same order as under_spaces), 7 floats each: line, the other line of a
+     * transfer (0: none), use (0 the line's own box, 1 street exit, 2 transfer), form of a
+     * transfer piece (0 flat, 1 ramp, 2 stair, 3 flat with a moving walkway, 4 platforms that
+     * cross), 1 inside the fare gates, link number + 1 (0: none), station name index + 1.
+     */
+    under_space_tags(): Float32Array;
+    /**
      * Station spaces: kind, cx, cz, yaw, hx, hz, y0, y1, clear, level, open_start (11 floats each).
      */
     under_spaces(): Float32Array;
+    /**
+     * Where the transfer signs hang, 8 floats each: x, floor y, z, yaw (the walker who reads it
+     * goes along it), the line it points to, the line he comes from, place (0 way in, 1 along
+     * the passage, 2 at a bend or flight), link number + 1.
+     */
+    under_transfer_signs(): Float32Array;
+    /**
+     * Look for the ways from (x, y, z) to each of `goals` (x, y, z, reach) in planned station k, or
+     * (`back`) from each of them to it (one search at a time; needs the grid); `seed` picks among a
+     * bank's lanes.
+     */
+    under_walk_ask(k: number, x: number, y: number, z: number, goals: Float32Array | number[], back: boolean, seed: number): boolean;
+    under_walk_drop(k: number): void;
+    /**
+     * Planned station k's walking grid, made a little at a time (`work` cells looked at): true
+     * once it is there.
+     */
+    under_walk_grid(k: number, work: number): boolean;
+    /**
+     * On with it for `work` places: nothing while they are looked for, then per goal the number of
+     * its way's points (0: there is none) and the points.
+     */
+    under_walk_step(work: number): Float32Array | undefined;
+    /**
+     * The space each piece of `under_walls` belongs to.
+     */
+    under_wall_of(): Uint32Array;
     /**
      * Station wall pieces: x0, z0, x1, z1, floor y0, floor y1, clear height, level.
      */
@@ -590,8 +762,9 @@ export class Game {
      */
     walk_left(site: number, group: number): number;
     /**
-     * The street each wall of `facade_cell` faces (3 main road, 4 back street, 0 none; see
-     * World::wall_roads).
+     * The street each wall of `facade_cell` faces (3 main road, 4 back street, 0 none), and in
+     * bits 3-4 what may hang on its building (0 free, 1 nothing, 2 the map's ground-floor signs;
+     * see World::wall_roads).
      */
     wall_roads(cx: number, cz: number): Uint8Array;
 }
@@ -614,10 +787,29 @@ export class GameBoot {
     finish(): Game;
     constructor(data: Uint8Array | number[], seed: number, crowd: number);
     /**
+     * The grounds with no utility poles (`grounds` of the same file), before the first stage.
+     */
+    set_grounds(flat: Float32Array | number[]): void;
+    /**
      * The land's heights (as `Game::set_terrain`), before the first stage: the road decks are
      * laid straight over its dips.
      */
     set_land(head: Float32Array | number[], t: Float32Array | number[]): void;
+    /**
+     * The buildings' real uses (`flat` of data/<region>.realuse.json: x, z, class), before the
+     * first stage (kta_core::realuse). Returns how many buildings got one.
+     */
+    set_real_uses(flat: Float32Array | number[]): number;
+    /**
+     * The stations with a plan of their real shape (web/public/data/stations), as one JSON array,
+     * before the first stage. Returns what was wrong with those left out (empty: nothing).
+     */
+    set_stations(text: string): string;
+    /**
+     * The streams' channels (`flat` of data/<region>.streams.json), after `set_land` and before
+     * the first stage (kta_core::channel). Returns footways cut, trees and buildings taken out.
+     */
+    set_streams(flat: Float32Array | number[]): Uint32Array;
     stages(): number;
     /**
      * Runs the next stage; true once all are done.
@@ -657,6 +849,7 @@ export interface InitOutput {
     readonly car_nearest_slot: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly car_pick_slot: (a: number, b: number, c: number, d: number) => number;
     readonly car_slots: () => [number, number];
+    readonly game_add_decks: (a: number, b: number, c: number) => void;
     readonly game_add_obstacles: (a: number, b: number, c: number) => void;
     readonly game_add_under_bays: (a: number, b: number, c: number) => void;
     readonly game_add_under_boxes: (a: number, b: number, c: number) => void;
@@ -666,6 +859,7 @@ export interface InitOutput {
     readonly game_building_heights: (a: number) => [number, number];
     readonly game_building_pad: (a: number, b: number) => number;
     readonly game_camera_clear: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
+    readonly game_carry_player: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly game_chunk_bounds: (a: number, b: number) => [number, number];
     readonly game_chunk_build: (a: number, b: number, c: number) => [number, number];
     readonly game_chunk_count: (a: number) => number;
@@ -685,15 +879,19 @@ export interface InitOutput {
     readonly game_crowd_count: (a: number) => number;
     readonly game_crowd_emerge: (a: number, b: number, c: number, d: number) => void;
     readonly game_crowd_events: (a: number) => [number, number];
+    readonly game_crowd_gathered: (a: number) => [number, number];
     readonly game_crowd_info_ptr: (a: number) => number;
     readonly game_crowd_ptr: (a: number) => number;
     readonly game_crowd_release: (a: number, b: number) => void;
     readonly game_crowd_sat: (a: number) => number;
     readonly game_crowd_seated: (a: number) => [number, number];
     readonly game_crowd_set_doors: (a: number, b: number, c: number) => void;
+    readonly game_door_steps: (a: number) => [number, number];
     readonly game_downtown_grid: (a: number) => [number, number];
+    readonly game_entrance_halves: (a: number) => [number, number];
     readonly game_entrances: (a: number) => [number, number];
     readonly game_facade_cell: (a: number, b: number, c: number) => [number, number];
+    readonly game_floor_under: (a: number, b: number, c: number, d: number) => number;
     readonly game_free_meshes: (a: number) => void;
     readonly game_ground_cell_size: (a: number) => number;
     readonly game_ground_cells: (a: number) => [number, number];
@@ -728,6 +926,7 @@ export interface InitOutput {
     readonly game_place_player: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_place_under: (a: number, b: number, c: number, d: number) => number;
     readonly game_player_boost: (a: number) => number;
+    readonly game_player_level: (a: number) => number;
     readonly game_player_ptr: (a: number) => number;
     readonly game_plinths: (a: number) => [number, number];
     readonly game_prop_cell_instances: (a: number, b: number, c: number) => [number, number];
@@ -741,6 +940,8 @@ export interface InitOutput {
     readonly game_rails: (a: number) => [number, number];
     readonly game_release_boot: (a: number) => void;
     readonly game_resolve_circle: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly game_river_decks: (a: number) => [number, number];
+    readonly game_river_piers: (a: number) => [number, number];
     readonly game_road_cell: (a: number, b: number, c: number) => [number, number];
     readonly game_road_count: (a: number) => number;
     readonly game_road_ext: (a: number) => [number, number];
@@ -759,6 +960,7 @@ export interface InitOutput {
     readonly game_set_crowd_speeds: (a: number, b: number, c: number) => void;
     readonly game_set_driving: (a: number, b: number) => void;
     readonly game_set_gate_open: (a: number, b: number, c: number) => void;
+    readonly game_set_gather: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_set_hill: (a: number, b: number, c: number) => [number, number];
     readonly game_set_kit_density: (a: number, b: number) => void;
     readonly game_set_movers: (a: number, b: number, c: number) => void;
@@ -771,6 +973,7 @@ export interface InitOutput {
     readonly game_set_under_rooms: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_set_uses: (a: number, b: number, c: number) => [number, number];
     readonly game_set_wall_gaps: (a: number, b: number, c: number) => void;
+    readonly game_settle_signs: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly game_signal_head_ys: (a: number) => [number, number];
     readonly game_signal_heads: (a: number) => [number, number];
     readonly game_signal_points: (a: number) => [number, number];
@@ -778,26 +981,53 @@ export interface InitOutput {
     readonly game_signs: (a: number) => [number, number];
     readonly game_skirt_desc: (a: number) => [number, number];
     readonly game_spawn: (a: number, b: number, c: number) => void;
+    readonly game_spawn_at: (a: number, b: number, c: number, d: number) => number;
     readonly game_spill_desc: (a: number) => [number, number];
+    readonly game_stand: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly game_step: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_stop_lines: (a: number) => [number, number];
     readonly game_stop_name: (a: number, b: number) => [number, number];
     readonly game_stops: (a: number) => [number, number];
+    readonly game_stream_columns: (a: number) => [number, number];
+    readonly game_stream_heights: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly game_stream_mask: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+    readonly game_stream_over: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly game_stream_parapets: (a: number) => [number, number];
+    readonly game_stream_sections: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_stream_stats: (a: number) => [number, number];
+    readonly game_stream_trees: (a: number) => [number, number];
+    readonly game_stream_void: (a: number, b: number, c: number) => number;
+    readonly game_stream_wade: (a: number, b: number, c: number) => number;
     readonly game_street_style_box: (a: number) => [number, number];
     readonly game_street_styles: (a: number) => [number, number];
     readonly game_strip_cell: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_surfaces_near: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly game_tactile: (a: number) => [number, number];
+    readonly game_take_fall: (a: number) => number;
     readonly game_take_wire_spans: (a: number) => [number, number];
     readonly game_tunnels: (a: number) => [number, number];
     readonly game_turn_player: (a: number, b: number) => void;
+    readonly game_under_belts: (a: number) => [number, number];
     readonly game_under_ceiling: (a: number, b: number, c: number, d: number) => number;
     readonly game_under_features: (a: number) => [number, number];
     readonly game_under_gate_pieces: (a: number) => [number, number];
+    readonly game_under_link_paths: (a: number) => [number, number];
+    readonly game_under_links: (a: number) => [number, number];
+    readonly game_under_paid_at: (a: number, b: number, c: number, d: number) => number;
+    readonly game_under_plan_at: (a: number, b: number, c: number, d: number) => number;
     readonly game_under_point: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly game_under_rebuild_step: (a: number, b: number) => number;
+    readonly game_under_route: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
+    readonly game_under_shape: (a: number, b: number) => [number, number];
+    readonly game_under_shapes: (a: number) => number;
+    readonly game_under_space_tags: (a: number) => [number, number];
     readonly game_under_spaces: (a: number) => [number, number];
+    readonly game_under_transfer_signs: (a: number) => [number, number];
+    readonly game_under_walk_ask: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
+    readonly game_under_walk_drop: (a: number, b: number) => void;
+    readonly game_under_walk_grid: (a: number, b: number, c: number) => number;
+    readonly game_under_walk_step: (a: number, b: number) => [number, number];
+    readonly game_under_wall_of: (a: number) => [number, number];
     readonly game_under_walls: (a: number) => [number, number];
     readonly game_underground: (a: number) => number;
     readonly game_up_exits: (a: number) => [number, number];
@@ -808,7 +1038,11 @@ export interface InitOutput {
     readonly gameboot_done: (a: number) => number;
     readonly gameboot_finish: (a: number) => number;
     readonly gameboot_new: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly gameboot_set_grounds: (a: number, b: number, c: number) => void;
     readonly gameboot_set_land: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly gameboot_set_real_uses: (a: number, b: number, c: number) => number;
+    readonly gameboot_set_stations: (a: number, b: number, c: number) => [number, number];
+    readonly gameboot_set_streams: (a: number, b: number, c: number) => [number, number];
     readonly gameboot_stages: (a: number) => number;
     readonly gameboot_step: (a: number) => number;
     readonly resist_role: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => number;
@@ -816,6 +1050,7 @@ export interface InitOutput {
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __externref_table_dealloc: (a: number) => void;
+    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_start: () => void;
 }
 

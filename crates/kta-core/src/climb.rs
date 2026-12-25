@@ -99,7 +99,7 @@ mod tests {
     use crate::sim::{input, Player, SegGrid};
 
     fn shed(x: f32, z: f32, w: f32, h: f32) -> Building {
-        Building { pts: vec![[x, z], [x + w, z], [x + w, z + w], [x, z + w]], height: h, levels: 1, kind: 0, seed: 0, shop: false, street: vec![false; 4], grounds: 0 }
+        Building { pts: vec![[x, z], [x + w, z], [x + w, z + w], [x, z + w]], height: h, levels: 1, kind: 0, seed: 0, shop: false, street: vec![false; 4], grounds: 0, real: 0 }
     }
 
     #[test]

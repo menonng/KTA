@@ -5,6 +5,7 @@ import type * as THREE from 'three';
 import { Nav, type NavDeps, type NavMode } from './nav';
 import { NavMarks } from '../render/navmarks';
 import { LINES } from './stations';
+import { level } from '../play/level';
 import type { WorldMap } from '../hud/worldmap';
 
 const ROUTE = '#8fd0f5';
@@ -22,7 +23,8 @@ export interface NavHookDeps extends NavDeps {
 }
 
 export function setupNav(d: NavHookDeps) {
-  const nav = new Nav(d);
+  const inStation = () => level.place === 'station' || level.place === 'aloft';
+  const nav = new Nav({ ...d, inStation });
   const marks = new NavMarks();
   d.scene.add(marks.group);
   const bar = document.createElement('div');
@@ -116,7 +118,8 @@ export function setupNav(d: NavHookDeps) {
       if (t > 0.25 && nav.dest) {
         t = 0;
         const was = nav.arrived;
-        nav.update(x, z, driving, hx, hz, inside);
+        // (the place picked is in the street: passing under or over it is not being there)
+        nav.update(x, z, driving, hx, hz, inside, level.with(0, 4));
         if (!was && nav.arrived) d.hud.toast(nav.say, 3000);
       }
       sync();
@@ -128,7 +131,9 @@ export function setupNav(d: NavHookDeps) {
       const show = !!nav.dest && !mapOpen && (!nav.arrived || false);
       bar.classList.toggle('on', show);
       if (show) {
-        if (shownSay !== nav.say) say.textContent = shownSay = nav.say;
+        // (in a station, before the way begins: out by which exit)
+        const text = nav.exitNo && inStation() && nav.at === 0 && leg?.kind !== 'metro' ? `${nav.exitNo}번 출구로 나갑니다 · ${nav.say}` : nav.say;
+        if (shownSay !== text) say.textContent = shownSay = text;
         if (shownSum !== nav.sum) sum.textContent = shownSum = nav.sum;
       }
       if (nav.arrived && nav.dest) {

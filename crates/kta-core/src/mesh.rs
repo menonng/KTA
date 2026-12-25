@@ -17,6 +17,11 @@ pub struct MeshBuf {
     pub nrm: Vec<i8>,
     /// Per vertex: u (cm along facade), v (cm up / roof coord), seed, kindflags.
     pub attr: Vec<u16>,
+    /// Per vertex: the building's ground floor and its storeys (crate::storey) and what stands on
+    /// the wall's ground floor (crate::groundfloor::Ground::pack).
+    pub storey: Vec<u16>,
+    /// What `push` writes there.
+    pub st: [u16; 2],
     pub idx: Vec<u16>,
     /// Bounding sphere: cx, cy, cz, r.
     pub bounds: [f32; 4],
@@ -37,6 +42,7 @@ impl MeshBuf {
         self.pos.extend_from_slice(&p);
         self.nrm.extend_from_slice(&n);
         self.attr.extend_from_slice(&a);
+        self.storey.extend_from_slice(&self.st);
         i
     }
     #[allow(dead_code)]
@@ -62,12 +68,15 @@ impl MeshBuf {
     }
 }
 
+/// The first of the two long edges of a gabled house (its walls are meshed from there).
+pub fn eave(p: &[P2]) -> usize {
+    if dist(p[0], p[1]) >= dist(p[1], p[2]) { 0 } else { 1 }
+}
+
 /// A small house under a pitched roof: four walls, two gables, two slopes with an overhang.
-fn gable(mb: &mut MeshBuf, p: &[P2], h: f32, seed: u16, kf_wall: u16, kf_roof: u16, b: &crate::data::Building) {
-    let e0 = dist(p[0], p[1]);
-    let e1 = dist(p[1], p[2]);
+fn gable(mb: &mut MeshBuf, p: &[P2], h: f32, seed: u16, kf_wall: u16, kf_roof: u16, b: &crate::data::Building, ground: &crate::groundfloor::Ground, storeys: crate::storey::Storeys) {
     // k: the first of the two long edges (the eaves); the ridge runs along them.
-    let k = if e0 >= e1 { 0 } else { 1 };
+    let k = eave(p);
     let q = [p[k], p[(k + 1) % 4], p[(k + 2) % 4], p[(k + 3) % 4]];
     let short = dist(q[1], q[2]);
     let rise = (short * 0.5 * 0.5).clamp(1.0, 2.6);
@@ -85,6 +94,7 @@ fn gable(mb: &mut MeshBuf, p: &[P2], h: f32, seed: u16, kf_wall: u16, kf_roof: u
         let (u0, u1) = (cm(u), cm(u + len));
         let street = b.shop && b.street.get((i + k) % 4).copied().unwrap_or(false);
         let kf = if street { kindflags((b.kind & 7) | 8, false, h) } else { kf_wall };
+        mb.st = ground.pack(storeys, ground.class(i, street));
         let b0 = mb.push([a[0], 0.0, a[1]], nn, [u0, 0, seed, kf]);
         let t0 = mb.push([a[0], h, a[1]], nn, [u0, hv, seed, kf]);
         let t1 = mb.push([bb[0], h, bb[1]], nn, [u1, hv, seed, kf]);
@@ -204,6 +214,13 @@ pub fn zones(m: &MapData) -> Vec<u8> {
             // tall storeys and curtain walls (its 2.8 m storeys are the facade shader's).
             if b.kind == kind::APARTMENT {
                 return zone::RESIDENTIAL;
+            }
+            // offices, hotels and big stores by the map's word, whatever stands round them
+            match b.real {
+                crate::realuse::class::OFFICE | crate::realuse::class::HOTEL if b.height >= 12.0 => return zone::OFFICE,
+                crate::realuse::class::OFFICE | crate::realuse::class::HOTEL => return zone::MIXED,
+                crate::realuse::class::MARKET | crate::realuse::class::STORE | crate::realuse::class::SHOPS => return zone::COMMERCIAL,
+                _ => {}
             }
             let mut t = [0.0f32; 7];
             for dx in -1..=1 {
@@ -361,17 +378,17 @@ pub fn plan_chunks(m: &MapData, cell: f32) -> Vec<ChunkPlan> {
 pub fn build_chunks(m: &MapData, cell: f32) -> Vec<MeshBuf> {
     let zs = zones(m);
     let st = crate::facade::styles(m, &zs);
-    plan_chunks(m, cell).iter().map(|c| build_chunk(m, &zs, &st, &[], c, false)).collect()
+    plan_chunks(m, cell).iter().map(|c| build_chunk(m, &zs, &st, &[], &[], c, false)).collect()
 }
 
 /// Mesh one chunk. `far`: the distant form (walls and a flat roof only: no parapets, tile skirts
 /// or gables), about a quarter of the vertices. `lows`: the low byte of each building's facade
-/// seed (empty: the building's own seed).
+/// seed (empty: the building's own seed). `dressed`: buildings a use site gives its own entrance.
 ///
 /// The gable ends of apartment blocks (crate::complex::gable_walls) carry bit 3 of the kind, the
 /// shop-front bit of other buildings: an apartment block has no shop fronts (complex::strip_shops),
 /// and the facade shader paints those walls blank but for the block's number.
-pub fn build_chunk(m: &MapData, zs: &[u8], st: &[u8], lows: &[u8], plan: &ChunkPlan, far: bool) -> MeshBuf {
+pub fn build_chunk(m: &MapData, zs: &[u8], st: &[u8], lows: &[u8], dressed: &[bool], plan: &ChunkPlan, far: bool) -> MeshBuf {
     let mut mb_own = MeshBuf::default();
     let mb = &mut mb_own;
     let mut tri = Vec::new();
@@ -390,10 +407,14 @@ pub fn build_chunk(m: &MapData, zs: &[u8], st: &[u8], lows: &[u8], plan: &ChunkP
         // The seed carries the zone (top three bits) and the facade type to the facade shader.
         let low = lows.get(bi).copied().unwrap_or((b.seed & 0xff) as u8);
         let seed = crate::facade::pack_low(low, zs[bi], st[bi]);
+        let storeys = crate::storey::storeys(b, zs[bi], seed);
         let style = if far { roof::FLAT } else { roof_style(b) };
+        let first = if style == roof::GABLE { eave(p) } else { 0 };
+        let ground = crate::groundfloor::plan(b, zs[bi], seed, first, dressed.get(bi).copied().unwrap_or(false));
+        mb.st = ground.pack(storeys, crate::groundfloor::NONE);
         let gab = if b.kind == crate::data::kind::APARTMENT && !b.shop { crate::complex::gable_walls(b) } else { Vec::new() };
         if style == roof::GABLE {
-            gable(mb, p, h, seed, kf_wall, kf_roof, b);
+            gable(mb, p, h, seed, kf_wall, kf_roof, b, &ground, storeys);
             continue;
         }
 
@@ -414,6 +435,7 @@ pub fn build_chunk(m: &MapData, zs: &[u8], st: &[u8], lows: &[u8], plan: &ChunkP
             let u1 = cm(u + len);
             let hv = cm(h);
             let kf = if (b.shop && b.street.get(i).copied().unwrap_or(false)) || gab.get(i).copied().unwrap_or(false) { kf_shop } else { kf_wall };
+            mb.st = ground.pack(storeys, ground.class(i, kf == kf_shop));
             let b0 = mb.push([a[0], 0.0, a[1]], nn, [u0, 0, seed, kf]);
             let t0 = mb.push([a[0], h, a[1]], nn, [u0, hv, seed, kf]);
             let t1 = mb.push([bb[0], h, bb[1]], nn, [u1, hv, seed, kf]);
@@ -516,8 +538,9 @@ pub(crate) fn road_y(kind: u8) -> f32 {
 }
 
 /// Ribbon between two signed offsets along the left normal (left > right).
-/// `lift`: per point height over `y` (a road off the ground, crate::roadlevel), or empty.
-fn ribbon(rb: &mut RoadBuf, pts: &[P2], lift: &[f32], left: f32, right: f32, y0: f32, kind_attr: f32, half: f32) {
+/// `lift`: per point height over `y` (a road off the ground, crate::roadlevel), or empty. `lean`:
+/// what an edge point is higher than its middle point at that height (Levels::lean).
+fn ribbon(rb: &mut RoadBuf, pts: &[P2], lift: &[f32], lean: &dyn Fn(P2, P2, f32) -> f32, left: f32, right: f32, y0: f32, kind_attr: f32, half: f32) {
     let n = pts.len();
     if n < 2 {
         return;
@@ -542,10 +565,11 @@ fn ribbon(rb: &mut RoadBuf, pts: &[P2], lift: &[f32], left: f32, right: f32, y0:
         let p = pts[i];
         let y = y0 + lift.get(i).copied().unwrap_or(0.0);
         let mut row = |nrm: P2, k: f32| {
-            rb.pos.extend_from_slice(&[p[0] + nrm[0] * left * k, y, p[1] + nrm[1] * left * k]);
-            rb.attr.extend_from_slice(&[along, left, kind_attr, half]);
-            rb.pos.extend_from_slice(&[p[0] + nrm[0] * right * k, y, p[1] + nrm[1] * right * k]);
-            rb.attr.extend_from_slice(&[along, right, kind_attr, half]);
+            for o in [left, right] {
+                let e = [p[0] + nrm[0] * o * k, p[1] + nrm[1] * o * k];
+                rb.pos.extend_from_slice(&[e[0], y + lean(p, e, y - y0), e[1]]);
+                rb.attr.extend_from_slice(&[along, o, kind_attr, half]);
+            }
             rb.nrm.extend_from_slice(&[0, 127, 0, 0, 127, 0]);
         };
         if let (Some(a), Some(b)) = (t_in, t_out) {
@@ -604,9 +628,14 @@ fn ribbon(rb: &mut RoadBuf, pts: &[P2], lift: &[f32], left: f32, right: f32, y0:
 /// A fan of plain asphalt about `o` (the shader's carriageway with no width of its own: no lines,
 /// no gutter), facing up.
 fn fan(rb: &mut RoadBuf, o: P2, rim: &[P2], y: f32, kind: f32) {
+    fan_at(rb, o, rim, &|_| y, kind);
+}
+
+/// The same with a height for each corner (0: the middle, then the rim).
+fn fan_at(rb: &mut RoadBuf, o: P2, rim: &[P2], y: &dyn Fn(usize) -> f32, kind: f32) {
     let base = (rb.pos.len() / 3) as u32;
-    for p in std::iter::once(&o).chain(rim) {
-        rb.pos.extend_from_slice(&[p[0], y, p[1]]);
+    for (k, p) in std::iter::once(&o).chain(rim).enumerate() {
+        rb.pos.extend_from_slice(&[p[0], y(k), p[1]]);
         rb.attr.extend_from_slice(&[p[0] - o[0], p[1] - o[1], kind, 0.0]);
         rb.nrm.extend_from_slice(&[0, 127, 0]);
     }
@@ -627,6 +656,8 @@ pub struct Corner {
     /// Unit directions from `c` to where the arc meets the two edges.
     pub n0: P2,
     pub n1: P2,
+    /// The two carriageways (their heights, where they are off the ground).
+    ways: [u32; 2],
 }
 
 /// One way out of a junction vertex: unit direction, half width, class, length of its first piece.
@@ -637,10 +668,12 @@ struct Arm {
     kind: u8,
     len: f32,
     end: bool,
+    way: u32,
 }
 
-/// The arms at each vertex the roads `ids` share at grade, sorted round it.
-fn junction_arms(m: &MapData, ids: &[u32], within: Option<(P2, P2)>, f: &mut dyn FnMut(P2, &[Arm])) {
+/// The arms at each vertex the roads `ids` share at grade, sorted round it. `raised`: those off the
+/// ground as well, the roads of each height by themselves.
+fn junction_arms(m: &MapData, ids: &[u32], within: Option<(P2, P2)>, raised: bool, f: &mut dyn FnMut(P2, &[Arm])) {
     use crate::geom::FastMap;
     let key = |p: P2| ((p[0] * 10.0).round() as i32, (p[1] * 10.0).round() as i32);
     // (vertices near the asked box only; those of one road alone are of no interest)
@@ -662,24 +695,36 @@ fn junction_arms(m: &MapData, ids: &[u32], within: Option<(P2, P2)>, f: &mut dyn
     let mut arms: Vec<Arm> = Vec::new();
     for (_, l) in &nodes {
         let p = m.roads[l[0].0 as usize].pts[l[0].1 as usize];
-        if m.levels.is_some() && l.iter().any(|q| m.road_lift(q.0 as usize, p).abs() > 0.05) {
+        let mut lifts: Vec<f32> = if m.levels.is_some() { l.iter().map(|q| m.road_lift(q.0 as usize, p)).collect() } else { vec![0.0; l.len()] };
+        let up = lifts.iter().any(|y| y.abs() > 0.05);
+        if up && !raised {
             continue;
         }
-        arms.clear();
-        for &(i, k) in l {
-            let r = &m.roads[i as usize];
-            let k = k as usize;
-            let end = k == 0 || k + 1 == r.pts.len();
-            for q in [k.checked_sub(1), Some(k + 1)].into_iter().flatten().filter(|&q| q < r.pts.len()) {
-                let d = [r.pts[q][0] - p[0], r.pts[q][1] - p[1]];
-                let len = (d[0] * d[0] + d[1] * d[1]).sqrt();
-                if len > 0.05 {
-                    arms.push(Arm { u: [d[0] / len, d[1] / len], h: r.width * 0.5, kind: r.kind & !ONEWAY, len, end });
+        // one height at a time (all at once at grade)
+        while let Some(&y0) = lifts.iter().find(|y| !y.is_nan()) {
+            arms.clear();
+            for (&(i, k), y) in l.iter().zip(&mut lifts) {
+                if up && !((*y - y0).abs() < 0.3) {
+                    continue;
+                }
+                *y = f32::NAN;
+                let r = &m.roads[i as usize];
+                let k = k as usize;
+                let end = k == 0 || k + 1 == r.pts.len();
+                for q in [k.checked_sub(1), Some(k + 1)].into_iter().flatten().filter(|&q| q < r.pts.len()) {
+                    let d = [r.pts[q][0] - p[0], r.pts[q][1] - p[1]];
+                    let len = (d[0] * d[0] + d[1] * d[1]).sqrt();
+                    if len > 0.05 {
+                        arms.push(Arm { u: [d[0] / len, d[1] / len], h: r.width * 0.5, kind: r.kind & !ONEWAY, len, end, way: i });
+                    }
                 }
             }
+            if arms.len() < 2 {
+                continue;
+            }
+            arms.sort_by(|a, b| a.u[1].atan2(a.u[0]).total_cmp(&b.u[1].atan2(b.u[0])));
+            f(p, &arms);
         }
-        arms.sort_by(|a, b| a.u[1].atan2(a.u[0]).total_cmp(&b.u[1].atan2(b.u[0])));
-        f(p, &arms);
     }
 }
 
@@ -705,8 +750,12 @@ fn edge_cross(a: &Arm, b: &Arm) -> Option<P2> {
 /// The rounded corners between the carriageways `ids` at grade (kerb radii are 3-8 m on the real
 /// streets; here the arc ends 2.4 m from the corner, before the crossings 2.7 m along).
 pub fn corners(m: &MapData, ids: &[u32], within: Option<(P2, P2)>) -> Vec<Corner> {
+    corners_of(m, ids, within, false)
+}
+
+fn corners_of(m: &MapData, ids: &[u32], within: Option<(P2, P2)>, raised: bool) -> Vec<Corner> {
     let mut out = Vec::new();
-    junction_arms(m, ids, within, &mut |v, arms| {
+    junction_arms(m, ids, within, raised, &mut |v, arms| {
         for k in 0..arms.len() {
             let (a, b) = (&arms[k], &arms[(k + 1) % arms.len()]);
             let g = arm_gap(a, b);
@@ -724,7 +773,7 @@ pub fn corners(m: &MapData, ids: &[u32], within: Option<(P2, P2)>) -> Vec<Corner
             // the centre is off a's edge, away from a's own lanes
             let (n0, n1) = ([a.u[1], -a.u[0]], [-b.u[1], b.u[0]]);
             let c = [t0[0] - n0[0] * r, t0[1] - n0[1] * r];
-            out.push(Corner { p: [v[0] + p[0], v[1] + p[1]], c: [v[0] + c[0], v[1] + c[1]], r, n0, n1 });
+            out.push(Corner { p: [v[0] + p[0], v[1] + p[1]], c: [v[0] + c[0], v[1] + c[1]], r, n0, n1, ways: [a.way, b.way] });
         }
     });
     out
@@ -734,10 +783,24 @@ pub fn corners(m: &MapData, ids: &[u32], within: Option<(P2, P2)>) -> Vec<Corner
 /// bend between two ways, and the rounded corners. Laid just under the ribbons.
 pub fn joint_fill(rb: &mut RoadBuf, m: &MapData, ids: &[u32], within: Option<(P2, P2)>) {
     let y = road_y(road::SERVICE) - 0.001;
+    // Off the ground a corner lies as high as the two roads it is between (the nearer to one of
+    // them the more like it).
+    let laid = |rb: &mut RoadBuf, o: P2, rim: &[P2], ways: [u32; 2]| {
+        let flat = m.road_profile(ways[0] as usize).is_none() && m.road_profile(ways[1] as usize).is_none();
+        let up = |k: usize| {
+            if flat {
+                return y;
+            }
+            let (p, t) = if k == 0 { (o, 0.5) } else { (rim[k - 1], (k - 1) as f32 / (rim.len() - 1).max(1) as f32) };
+            let [a, b] = ways.map(|w| m.road_lift(w as usize, p));
+            y + a + (b - a) * t
+        };
+        fan_at(rb, o, rim, &up, road::SERVICE as f32);
+    };
     // vertices three marked arms meet at (box_fill)
     let mut boxes: Vec<P2> = Vec::new();
-    junction_arms(m, ids, within, &mut |v, arms| {
-        if arms.iter().filter(|a| crate::lanes::marked(a.kind)).count() >= 3 {
+    junction_arms(m, ids, within, true, &mut |v, arms| {
+        if arms.iter().filter(|a| crate::lanes::marked(a.kind)).count() >= 3 && m.road_lift(arms[0].way as usize, v).abs() < 0.05 {
             boxes.push(v);
         }
         if !arms.iter().any(|a| a.end) {
@@ -780,10 +843,10 @@ pub fn joint_fill(rb: &mut RoadBuf, m: &MapData, ids: &[u32], within: Option<(P2
                 }
             }
             rim.push([v[0] + cb[0], v[1] + cb[1]]);
-            fan(rb, v, &rim, y, road::SERVICE as f32);
+            laid(rb, v, &rim, [a.way, b.way]);
         }
     });
-    for c in corners(m, ids, within) {
+    for c in corners_of(m, ids, within, true) {
         let (a0, a1) = (c.n0[1].atan2(c.n0[0]), c.n1[1].atan2(c.n1[0]));
         let mut d = a1 - a0;
         while d > std::f32::consts::PI {
@@ -798,7 +861,7 @@ pub fn joint_fill(rb: &mut RoadBuf, m: &MapData, ids: &[u32], within: Option<(P2
                 [c.c[0] + k * c.r, c.c[1] + s * c.r]
             })
             .collect();
-        fan(rb, c.p, &rim, y, road::SERVICE as f32);
+        laid(rb, c.p, &rim, c.ways);
     }
     if within.is_some() {
         box_fill(rb, &boxes);
@@ -933,8 +996,8 @@ pub fn road_ribbon(rb: &mut RoadBuf, m: &MapData, i: usize, near: Option<&[u32]>
     let oneway = r.kind & ONEWAY != 0;
     let eps = (i % 16) as f32 * 0.0004;
     let h = r.width * 0.5;
-    // Hongdae Red Road: 어울마당로 has red anti-slip surfacing along both edges.
-    let red = m.name(r.name) == "어울마당로";
+    // Hongdae Red Road: 어울마당로's lanes carry red anti-slip surfacing (crate::streets).
+    let red = crate::streets::back_street(m, i).is_some();
     // A median bus lane the map has on a street without one (crate::streets::settle) is drawn as
     // one of the street's general lanes (+128).
     let general = crate::streets::general_bus_lane(m, i);
@@ -943,10 +1006,20 @@ pub fn road_ribbon(rb: &mut RoadBuf, m: &MapData, i: usize, near: Option<&[u32]>
     let kind_attr = base as f32 + if oneway { 16.0 } else { 0.0 } + if red { 32.0 } else { 0.0 } + if plain { 64.0 } else { 0.0 } + if general { 128.0 } else { 0.0 } + if crate::lanes::marked(base) { 256.0 } else { 0.0 };
     // Off the ground (ramps, flyovers, underpasses): the solved profile, crossing points included.
     let (pts, lift) = m.road_profile(i).unwrap_or((&r.pts, &[]));
-    ribbon(rb, pts, lift, h, -h, road_y(base) + eps, kind_attr, h);
+    let lean = |c: P2, p: P2, h: f32| m.levels.as_ref().map_or(0.0, |l| l.lean(i, c, p, h));
+    // (a square drawn as a ring of footway, 걷고싶은거리: the street's own paving is its floor)
+    if base == road::PEDESTRIAN && crate::streets::square_beside(m, i) {
+        return;
+    }
+    // (a bridge over the river is level across over land that falls in no straight line: in strips)
+    let strips = if m.levels.as_ref().is_some_and(|l| l.level_across(i)) { (h / 1.25).ceil() as usize } else { 1 };
+    for k in 0..strips {
+        let o = |k: usize| h - 2.0 * h * k as f32 / strips as f32;
+        ribbon(rb, pts, lift, &lean, o(k), o(k + 1), road_y(base) + eps, kind_attr, h);
+    }
     if base == road::BUS {
         // the seam to the lane beside it (the map's widths leave a hand's breadth of bare ground)
-        ribbon(rb, pts, lift, h + 0.4, -h - 0.4, road_y(road::SERVICE) + 0.002, road::SERVICE as f32, 0.0);
+        ribbon(rb, pts, lift, &lean, h + 0.4, -h - 0.4, road_y(road::SERVICE) + 0.002, road::SERVICE as f32, 0.0);
     }
     if oneway {
         median_fill(rb, m, i, near, road_y(base) + eps, kind_attr);

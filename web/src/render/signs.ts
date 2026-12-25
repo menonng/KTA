@@ -11,8 +11,12 @@ import * as THREE from 'three';
 import { detail } from './detail';
 import { snowTop } from './topsnow';
 import { ktx2Loader } from './ktx2';
+import type { SignHd } from './signhd';
+import { kHs } from './kit/facade';
+import { HD_VERTEX, type NearSign } from './signhdglsl';
+import { NIGHT_GLOW } from './nightlook';
 import { Q } from '../settings';
-import { coverOf, makeSignFill, signBuildings, SIGN_FILL, type CoverWalls, type FillBld, type FillSign } from './signfill';
+import { coverOf, makeSignFill, signBuildings, type CoverWalls, type FillBld, type FillSign, type SurveyedLook } from './signfill';
 
 export interface SignBox {
   color: string;
@@ -150,20 +154,41 @@ float sN(vec2 p) {
   return mix(mix(sH2(i), sH2(i + vec2(1.0, 0.0)), f.x), mix(sH2(i + vec2(0.0, 1.0)), sH2(i + vec2(1.0, 1.0)), f.x), f.y);
 }`;
 
+/** Pages to a label in the instance's first number; and over the labels, how the sign is lit. */
+const LABEL = 64, LIGHT = 4194304;
+/** How a wall sign is lit besides its own face, by the make (docs (117), photographs of 2019-2026):
+ * a tube of LEDs run round a light box or a panel, or lamps on arms over a panel that has no light
+ * of its own. From the place alone, so a sign keeps it. */
+const TUBE_P: Record<string, number> = { flex: 0.3, galva: 0.26, vflex: 0.3 };
+const LAMP_P = 0.6;
+const lightOf = (s: FillSign, m: SignMeta): 0 | 1 | 2 | 3 | 4 => {
+  if (m.st === 'neon') return 4;
+  if (m.g === 'letters') return 3;
+  if (s.mount !== MOUNT.wall || !m.box || s.fill === 2) return 0;
+  const h = kHs((Math.imul(Math.round(s.x * 4), 73856093) ^ Math.imul(Math.round(s.z * 4), 19349663) ^ Math.round(s.y * 8)) >>> 0, 851);
+  if (m.st === 'galva' && m.g === 'none' && !s.vertical) return h < LAMP_P ? 2 : 0;
+  return h > 1 - (TUBE_P[m.st as string] ?? 0) ? 1 : 0;
+};
+/** Metres of sign to a lamp over it. */
+const LAMP_STEP = 1.3;
+
 function signMaterial(night: { value: number }, atlasSize: number) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.0 });
   const tSigns = { value: null as THREE.Texture | null };
+  const tHd = { value: null as THREE.Texture | null }, tHdAt = { value: null as THREE.Texture | null };
+  const hd = Q.signHd > 0;
   m.onBeforeCompile = (s) => {
     s.uniforms.uNight = night;
     s.uniforms.tSigns = tSigns;
+    if (hd) (s.uniforms.tHd = tHd), (s.uniforms.tHdAt = tHdAt);
     s.uniforms.uSize = { value: atlasSize };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aRect;\nattribute vec4 aInfo;\nvarying vec2 vSUv;\nflat varying vec4 vRect;\nflat varying vec4 vInfo;\nflat varying float vSeed;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSUv = uv;\nvRect = aRect;\nvInfo = aInfo;\nvSeed = float(gl_InstanceID);');
+      .replace('#include <common>', '#include <common>\nattribute vec4 aRect;\nattribute vec4 aInfo;\nvarying vec2 vSUv;\nflat varying vec4 vRect;\nflat varying vec4 vInfo;\nflat varying float vSeed;\nflat varying float vLit;' + (hd ? HD_VERTEX : ''))
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSUv = uv;\nvRect = aRect;\n// (aInfo.x: the page, the label and the way it is lit)\nfloat iL = floor(aInfo.x / ' + LIGHT + '.0), iN = aInfo.x - iL * ' + LIGHT + '.0;\nvLit = iL;\nvInfo = vec4(mod(iN, ' + LABEL + '.0), aInfo.yzw);\nvSeed = float(gl_InstanceID);' + (hd ? '\nkHd(floor(iN / ' + LABEL + '.0), vRect, vInfo);' : ''));
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tSigns;\nuniform float uNight;\nuniform float uSize;\nvarying vec2 vSUv;\nflat varying vec4 vRect;\nflat varying vec4 vInfo;\nflat varying float vSeed;\n${HASH}`,
+        `#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tSigns;\n${hd ? 'uniform sampler2DArray tHd;' : ''}\nuniform float uNight;\nuniform float uSize;\nvarying vec2 vSUv;\nflat varying vec4 vRect;\nflat varying vec4 vInfo;\nflat varying float vSeed;\nflat varying float vLit;\n${HASH}`,
       )
       .replace(
         '#include <color_fragment>',
@@ -184,7 +209,7 @@ function signMaterial(night: { value: number }, atlasSize: number) {
         // Awning fabric is constant along v and seen at grazing angles: pick the
         // mip from u alone so the stripes stay crisp without anisotropic filtering.
         if (vInfo.w < 0.0) { gdx.y *= 0.1; gdy.y *= 0.1; }
-        vec4 sc = textureGrad(tSigns, vec3(auv, vInfo.x), gdx, gdy);
+        vec4 sc = ${hd ? 'vInfo.x < 0.0 ? textureGrad(tHd, vec3(auv, -vInfo.x - 1.0), gdx, gdy) : ' : ''}textureGrad(tSigns, vec3(auv, vInfo.x), gdx, gdy);
         float op = min(sc.a * 2.0, 1.0);
         float em = max(sc.a * 2.0 - 1.0, 0.0);
         vec2 tp = auvR * uSize;
@@ -196,12 +221,28 @@ function signMaterial(night: { value: number }, atlasSize: number) {
         float grime = (smoothstep(0.45, 0.0, vSUv.y) * 0.6 + sN(sp * 2.3 + vSeed) * 0.5 + sN(sp * vec2(1.0, 0.25) * 6.0 + vSeed * 3.0) * 0.4) * age;
         vec3 sCol = sc.rgb * (1.0 - 0.2 * grime);
         diffuseColor.rgb = sCol;
-        vec3 sEm = sCol * em;`,
+        // (the tubes in a light box stop short of its frame: the light falls off towards the edge)
+        vec2 rim = vec2(vInfo.y * 0.5 - abs(xm), vInfo.z * (0.5 - abs(vSUv.y - 0.5)));
+        vec3 sEm = sCol * em * mix(0.62, 1.0, smoothstep(0.0, 0.2 * vInfo.z, rim.y)) * mix(0.75, 1.0, smoothstep(0.0, 0.35, rim.x));
+        if (vLit > 2.5) sEm *= ${(NIGHT_GLOW.letter / NIGHT_GLOW.board).toFixed(3)} * (vLit > 3.5 ? 2.0 : 1.0); // open letters; neon
+        else if (vLit > 1.5) {
+          // lamps on arms over the panel: a pool of warm light under each, fading down the face
+          float n = max(1.0, floor(vInfo.y / ${LAMP_STEP.toFixed(1)}));
+          float pool = 0.55 + 0.45 * cos(6.2832 * (vSUv.x * n - 0.5));
+          sEm += sCol * vec3(1.0, 0.8, 0.56) * uNight * (0.2 + 0.8 * vSUv.y * vSUv.y) * pool * 0.9;
+        } else if (vLit > 0.5) {
+          // the tube round the edge: opal by day, lit at night
+          float e2 = min(rim.x, rim.y) - 0.045, aa = max(fwidth(e2), 0.002);
+          float tube = 1.0 - smoothstep(0.011 - aa * 0.5, 0.011 + aa, abs(e2));
+          vec3 tc = vSeed - 3.0 * floor(vSeed / 3.0) < 1.5 ? vec3(1.0, 0.78, 0.5) : vec3(0.82, 0.92, 1.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78), tube * 0.8);
+          sEm = mix(sEm, tc * ${(NIGHT_GLOW.tube / NIGHT_GLOW.board).toFixed(3)}, tube) + tc * uNight * 0.1 * exp(-abs(e2) * 14.0);
+        }`,
       )
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += sEm * mix(0.3, 2.4, uNight); // (night: lit signs are what lights a Seoul street)');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += sEm * mix(0.3, ' + NIGHT_GLOW.board.toFixed(3) + ', uNight);');
   };
-  m.customProgramCacheKey = () => 'kta-signs-5';
-  return { m, tSigns };
+  m.customProgramCacheKey = () => `kta-signs-8${hd ? 'h' : ''}`;
+  return { m, tSigns, tHd, tHdAt };
 }
 
 /**
@@ -215,7 +256,8 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
   const CELL = 128;
   const keyOf = (x: number, z: number) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
   const group = new THREE.Group();
-  const { m: mat, tSigns } = signMaterial(night, atlas.size);
+  const hdOn = Q.signHd > 0;
+  const { m: mat, tSigns, tHd, tHdAt } = signMaterial(night, atlas.size);
   const boxMat = snowTop(detail(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.15 }), { kind: 'paint', amount: 0.7 }));
   const cube = new THREE.BoxGeometry(1, 1, 1);
   const cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 28).rotateX(Math.PI / 2);
@@ -227,7 +269,7 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
   const pos = new THREE.Vector3();
   const scl = new THREE.Vector3();
   // Mount 6 (roller shutters) are models, not artwork.
-  const cells = new Map<string, { x: number; z: number; list: SignInst[]; meshes: THREE.Object3D[] | null; faces: number; boxes: number }>();
+  const cells = new Map<string, { x: number; z: number; list: SignInst[]; meshes: THREE.Object3D[] | null; faces: number; boxes: number; at?: Float32Array }>();
   for (const s of all) {
     if (s.mount === 6) continue;
     const k = keyOf(s.x, s.z);
@@ -238,80 +280,78 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
   let faceCount = 0;
   let boxCount = 0;
 
-  // Projecting blade signs (돌출간판) over the upper floors of shop streets. The map data has a
-  // column at one end of some facades; photographs of Hongdae, Sinchon and Euljiro show one or
-  // two on nearly every shop building, several floors of tenants each lit at night. Each upper-
-  // floor panel (a tenant above the ground floor) gets one beside it with this chance, unless a
-  // projecting sign already hangs within 2.2 m or another added one within 3 m: the artwork is
-  // the atlas's own vertical light boxes (fictional names) of upper-floor trades.
-  const BLADE_P = 0.62;
-  const BLADE_TRADES = new Set(['karaoke', 'hof', 'bar', 'pc', 'billiards', 'clinic', 'dentist', 'academy', 'restaurant', 'cafe', 'hair', 'snack', 'massage', 'pocha', 'chinese', 'baekban', 'pilates', 'studio', 'nail', 'pharmacy', 'travel', 'realestate', 'sushi', 'guesthouse', 'mart']);
-  const blades: { l: number; aspect: number }[] = [];
-  atlas.signs.forEach((m, l) => {
-    if (m.st === 'vflex' && m.c && BLADE_TRADES.has(m.c) && m.px[0] > 0) blades.push({ l, aspect: m.px[1] / m.px[0] });
-  });
-  const hash = (x: number, z: number, k: number) => {
-    let h = (Math.imul(Math.round(x * 10) | 0, 73856093) ^ Math.imul(Math.round(z * 10) | 0, 19349663) ^ Math.imul(k, 83492791)) >>> 0;
-    h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0;
-    h = Math.imul(h ^ (h >>> 13), 3266489917) >>> 0;
-    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-  };
-  /** The cell's signs and the blade signs added beside its upper-floor panels. */
-  function withBlades(input: SignInst[]): SignInst[] {
-    if (!blades.length) return input;
-    const hang = input.filter((s) => s.vertical && s.mount === 0);
-    const added: SignInst[] = [];
-    for (const s of input) {
-      if (s.mount !== 0 || s.vertical || s.y < 6.5) continue;
-      const meta = atlas.signs[s.label];
-      if (!meta || meta.st === 'banner' || meta.c === 'rent' || meta.c === 'church') continue;
-      if (hash(s.x, s.z, 1) > ((s as FillSign).fill ? BLADE_P * 0.45 : BLADE_P)) continue;
-      if ((s as FillSign).fill === 2) continue;
-      const nx = Math.sin(s.yaw), nz = Math.cos(s.yaw);
-      const tx = Math.cos(s.yaw), tz = -Math.sin(s.yaw);
-      const side = hash(s.x, s.z, 2) < 0.5 ? -1 : 1;
-      // beside the panel's end, its middle 0.62 m out from the wall (the panel is 0.25 m out)
-      const along = side * (s.w * 0.5 + 0.05);
-      const x = s.x + tx * along + nx * 0.37, z = s.z + tz * along + nz * 0.37;
-      if (hang.some((v) => Math.hypot(v.x - x, v.z - z) < 2.2) || added.some((v) => Math.hypot(v.x - x, v.z - z) < 3)) continue;
-      // from over the ground-floor fascia up to the panel's top (the building is at least that tall)
-      const y0 = 3.8, top = s.y + 0.45, avail = top - y0;
-      if (avail < 2.2) continue;
-      const b = blades[Math.floor(hash(s.x, s.z, 3) * blades.length)];
-      const w = 0.72, h = Math.min(avail, w * b.aspect);
-      added.push({ x, y: y0 + h * 0.5, z, yaw: s.yaw - Math.PI / 2, w, h, label: b.l, vertical: true, mount: 0 });
-    }
-    bladeCount += added.length;
-    return added.length ? input.concat(added) : input;
-  }
-  let bladeCount = 0;
-
-  // Upper-floor tenant signs and rooftop signs made from the buildings (render/signfill.ts).
+  // What hangs on the buildings is planned building by building (render/signfill.ts): the map's
+  // signs put in order on their walls, the upper floors' and roofs' added. A cell draws the signs
+  // that stand in it, whichever building they are of.
   const filler = makeSignFill(atlas);
-  let bldsOf: ((ix: number, iz: number) => FillBld[]) | null = null;
-  // the game the buildings come from, and its looks revision when they were read (uses,
-  // complexes and campuses restyle buildings after loading: their cells are made again)
-  let bGame: (Parameters<typeof signBuildings>[0] & { looks_rev?(): number }) | null = null;
-  let bRev = 0;
+  type Game = Parameters<typeof signBuildings>[0] & { looks_rev?(): number };
+  let blds: ReturnType<typeof signBuildings> | null = null;
+  let bGame: Game | null = null;
+  let surveyed: SurveyedLook[] = [];
+  // the game's looks revision when its buildings were read, unless it settled the signs for all of
+  // its overlays beforehand (World::settle_signs): then nothing that comes later moves a sign
+  let bRev = 0, settled = false;
   const stale = new Set<string>();
-  /** The signs added to a cell's: around it, the map's signs of the cells about (walls cross cells). */
-  function filled(key: string, cellSigns: SignInst[]): SignInst[] {
-    if (!bldsOf || !SIGN_FILL) return cellSigns;
-    const [ix, iz] = key.split(',').map(Number);
-    const near: SignInst[] = [];
-    for (let dz = -1; dz <= 1; dz++)
-      for (let dx = -1; dx <= 1; dx++) {
-        const c = cells.get(`${ix + dx},${iz + dz}`);
-        if (c) for (const s of c.list) near.push(s);
+  /** Exits, billboards on legs, light boxes on the pavement: what stands on its own. */
+  const alone = (s: SignInst) => {
+    const st = atlas.signs[s.label]?.st;
+    return s.mount === MOUNT.stand || st === 'exit' || st === 'board';
+  };
+  // the map's signs on buildings by 16 m squares, of the cells asked for last
+  const squares = new Map<string, Map<number, SignInst[]>>();
+  const SQ = 16, sqKey = (x: number, z: number) => Math.floor(x / SQ) * 65536 + Math.floor(z / SQ);
+  function squaresOf(key: string) {
+    let m = squares.get(key);
+    if (m) squares.delete(key);
+    else {
+      m = new Map();
+      for (const v of cells.get(key)?.list ?? []) {
+        if (alone(v)) continue;
+        const s = own(v), k = sqKey(s.x, s.z);
+        (m.get(k) ?? m.set(k, []).get(k)!).push(s);
       }
-    const add = filler.fill(near, bldsOf(ix, iz));
-    return add.length ? cellSigns.concat(add) : cellSigns;
+    }
+    squares.set(key, m);
+    if (squares.size > 24) squares.delete(squares.keys().next().value!);
+    return m;
+  }
+  /** The map's signs round a building. */
+  function mapSigns(b: FillBld): SignInst[] {
+    const out: SignInst[] = [];
+    for (let gx = Math.floor((b.x0 - 2) / SQ); gx <= Math.floor((b.x1 + 2) / SQ); gx++)
+      for (let gz = Math.floor((b.z0 - 2) / SQ); gz <= Math.floor((b.z1 + 2) / SQ); gz++) {
+        const k = `${Math.floor((gx * SQ) / CELL)},${Math.floor((gz * SQ) / CELL)}`;
+        const v = cells.has(k) ? squaresOf(k).get(gx * 65536 + gz) : undefined;
+        if (v) for (const s of v) out.push(s);
+      }
+    return out;
+  }
+  let plans = new WeakMap<FillBld, FillSign[]>();
+  /** Plan the buildings of cell `key`, until `until` (performance.now()); true: all are planned. */
+  function prepare(key: string, until: number) {
+    if (!blds) return true;
+    const [ix, iz] = key.split(',').map(Number);
+    for (const b of blds.touching(ix, iz)) {
+      if (plans.has(b)) continue;
+      if (performance.now() > until) return false;
+      plans.set(b, filler.plan(b, mapSigns(b), blds.around));
+    }
+    return true;
+  }
+  /** Every sign cell `key` draws. */
+  function signsOf(key: string, cellSigns: SignInst[]): SignInst[] {
+    if (!blds) return cellSigns;
+    const [ix, iz] = key.split(',').map(Number);
+    const out: SignInst[] = cellSigns.filter(alone);
+    prepare(key, Infinity);
+    for (const b of blds.touching(ix, iz)) for (const s of plans.get(b)!) if (Math.floor(s.x / CELL) === ix && Math.floor(s.z / CELL) === iz) out.push(s);
+    return out;
   }
 
   /** The meshes of one cell's signs. */
   function buildCell(cellSigns: SignInst[], key: string) {
     // a building stands level on its pad where the land slopes: its signs hang by it, level too
-    const input = withBlades(filled(key, cellSigns)).map((s) => {
+    const input = signsOf(key, cellSigns).map((s) => {
       if (s.mount === MOUNT.stand || !terrainOn()) return s;
       if ((s as FillSign).fill === 2) return { ...own(s), base: terrainT(s.x, s.z) }; // (lifted already)
       const across = s.vertical || s.mount === MOUNT.disc;
@@ -329,7 +369,7 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
     let faceCount = 0;
     let boxCount = 0;
     // Vertical signs are boxes seen from both sides: a face on each side.
-    type Face = FillSign & { meta: SignMeta; pitch?: number; rect?: [number, number, number, number] };
+    type Face = FillSign & { meta: SignMeta; light?: number; pitch?: number; rect?: [number, number, number, number] };
     const faces: Face[] = [];
     const AWN_TILT = 0.36; // awning slope below horizontal (rad)
     const AWN_VAL = 0.26; // valance drop (m)
@@ -354,10 +394,11 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
       }
       if (s.vertical) {
         const half = (meta.box?.depth ?? 0.3) * 0.5 + 0.006;
-        faces.push({ ...own(s), x: s.x + nx * half, z: s.z + nz * half, meta });
-        faces.push({ ...own(s), x: s.x - nx * half, z: s.z - nz * half, yaw: s.yaw + Math.PI, meta });
+        const light = lightOf(own(s), meta);
+        faces.push({ ...own(s), x: s.x + nx * half, z: s.z + nz * half, meta, light });
+        faces.push({ ...own(s), x: s.x - nx * half, z: s.z - nz * half, yaw: s.yaw + Math.PI, meta, light });
       } else {
-        faces.push({ ...own(s), x: s.x - nx * meta.off, z: s.z - nz * meta.off, meta });
+        faces.push({ ...own(s), x: s.x - nx * meta.off, z: s.z - nz * meta.off, meta, light: lightOf(own(s), meta) });
       }
     }
 
@@ -378,7 +419,7 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
       const info = new Float32Array(list.length * 4);
       list.forEach((f, i) => {
         rect.set(f.rect ?? f.meta.r, i * 4);
-        info.set([f.meta.l, f.w, f.h, f.iw ?? f.meta.iw], i * 4);
+        info.set([f.meta.l + f.label * LABEL + (f.light ?? 0) * LIGHT, f.w, f.h, f.iw ?? f.meta.iw], i * 4);
       });
       geo.setAttribute('aRect', new THREE.InstancedBufferAttribute(rect, 4).onUpload(dropArray));
       geo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 4).onUpload(dropArray));
@@ -488,6 +529,15 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
       if (!b) continue;
       const off = meta.off + b.depth * 0.5 + 0.008;
       add(s.x - nx * off, s.y, s.z - nz * off, s.yaw, s.w + 0.07, s.h + 0.07, b.depth, new THREE.Color(b.color));
+      if (lightOf(own(s), meta) === 2 && Q.kit > 0) {
+        // the arms the lamps hang on, out from the top of the panel, and their shades
+        const n = Math.max(1, Math.floor(s.w / LAMP_STEP));
+        for (let k = 0; k < n; k++) {
+          const u = ((k + 0.5) / n - 0.5) * s.w, ax = s.x + tx * u, az = s.z + tz * u, y = s.y + s.h * 0.5 + 0.14;
+          add(ax + nx * 0.13, y, az + nz * 0.13, s.yaw, 0.018, 0.018, 0.42, dark);
+          add(ax + nx * 0.34, y - 0.04, az + nz * 0.34, s.yaw, 0.11, 0.09, 0.13, dark, 0.5);
+        }
+      }
       if (b.frame && s.mount === MOUNT.wall && s.y < 6 && !fill) {
         // Storefront cladding: pilasters from the pavement to the fascia and a
         // kick plate under the glass (the face sits 0.25 m off the wall).
@@ -547,7 +597,9 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
       out.push(dm);
       boxCount += discs.length;
     }
-    return { out, faceCount, boxCount };
+    const at = new Float32Array(hdOn ? input.length * 4 : 0);
+    if (hdOn) input.forEach((s, i) => at.set([s.x, s.y + ((s as FillSign).base === undefined ? 0 : (s as FillSign).base! - terrainT(s.x, s.z)), s.z, s.label], i * 4));
+    return { out, faceCount, boxCount, at };
   }
   group.matrixAutoUpdate = false;
 
@@ -563,23 +615,40 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
     dropped: 0,
     /** Signs come in within this distance of the camera (m, to the cell centre). */
     radius: 700,
-    /** Blade signs added over upper floors so far (debug). */
-    get blades() {
-      return bladeCount;
-    },
     setTexture(tex: THREE.Texture) {
       tSigns.value = tex;
     },
-    /** The core's buildings, for the upper-floor and rooftop signs (render/signfill.ts). Cells
-     * built before this get them when next rebuilt. */
-    setBuildings(game: Parameters<typeof signBuildings>[0] & { looks_rev?(): number }) {
+    /** The signs near the camera at full size (render/signhd.ts). */
+    setHd(h: SignHd) {
+      tHd.value = h.tex;
+      tHdAt.value = h.at;
+    },
+    /** The signs built within r of a place, with their distance. */
+    near(x: number, y: number, z: number, r: number): NearSign[] {
+      const out: NearSign[] = [];
+      for (const c of cells.values()) {
+        if (!c.meshes || !c.at || Math.abs(c.x - x) > r + CELL / 2 + 2 || Math.abs(c.z - z) > r + CELL / 2 + 2) continue;
+        for (let i = 0; i < c.at.length; i += 4) {
+          const d = Math.hypot(c.at[i] - x, c.at[i + 1] - y, c.at[i + 2] - z);
+          if (d < r) out.push({ label: c.at[i + 3], d });
+        }
+      }
+      return out;
+    },
+    /** The core's buildings, which the signs are planned by (render/signfill.ts): before the first
+     * cells are built. `all`: the game has settled the signs for every overlay that comes after
+     * loading, and these are the surveyed facades: no cell is ever built differently again. */
+    setBuildings(game: Game, all?: SurveyedLook[]) {
+      if (all) (settled = true), (surveyed = all);
       bGame = game;
       bRev = game.looks_rev ? game.looks_rev() : 0;
-      bldsOf = signBuildings(game, CELL);
+      blds = signBuildings(game, CELL, surveyed);
+      plans = new WeakMap();
       for (const [key, c] of cells) if (c.meshes) stale.add(key);
     },
     /** Buildings in [x0, z0, x1, z1] have other pads (render/hillside.ts): their cells again. */
     rehang([x0, z0, x1, z1]: readonly number[]) {
+      plans = new WeakMap(); // (roof signs stand on the pad)
       for (const [key, c] of cells) if (c.meshes && c.x + CELL > x0 && c.x - CELL < x1 && c.z + CELL > z0 && c.z - CELL < z1) stale.add(key);
     },
     /** The artwork has come (debug: screenshots wait for it). */
@@ -588,19 +657,25 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
     },
     /** The signs the fill adds within r of (x, z) (debug). */
     added(x: number, z: number, r = 40) {
-      if (!bldsOf) return null;
+      if (!blds) return null;
       const out: object[] = [];
       for (let gz = Math.floor((z - r) / CELL); gz <= Math.floor((z + r) / CELL); gz++)
         for (let gx = Math.floor((x - r) / CELL); gx <= Math.floor((x + r) / CELL); gx++) {
-          const k = `${gx},${gz}`;
-          const c = cells.get(k);
-          for (const s of filled(k, c ? c.list : [])) {
+          const k = `${gx},${gz}`, c = cells.get(k);
+          for (const s of signsOf(k, c ? c.list : [])) {
             const f = s as FillSign;
             if (f.fill && Math.hypot(f.x - x, f.z - z) < r) out.push({ x: +f.x.toFixed(1), y: +f.y.toFixed(1), z: +f.z.toFixed(1), yaw: +f.yaw.toFixed(2), w: +f.w.toFixed(1), h: +f.h.toFixed(1), fill: f.fill, st: atlas.signs[f.label]?.st, t: atlas.signs[f.label]?.t, built: !!c?.meshes, stale: stale.has(k) });
           }
         }
       return out;
     },
+    /** Every sign of cell (ix, iz) as it is built now, the map's and the added ones, and the keys of
+     * all the cells (debug: tools/checks/signcheck.mjs). */
+    placed(key: string): FillSign[] {
+      const c = cells.get(key);
+      return signsOf(key, c ? c.list : []).map(own);
+    },
+    keys: () => [...cells.keys()],
     /** Cells still waiting to be rebuilt with the fill (debug). */
     get stale() {
       return stale.size;
@@ -626,6 +701,7 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
         c.meshes = b.out;
         c.faces = b.faceCount;
         c.boxes = b.boxCount;
+        c.at = b.at;
         for (const m of b.out) group.add(m);
         n++;
       }
@@ -646,25 +722,25 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
         for (const k of ['shop', 'shopMain', 'plainMain', 'plainBack', 'street'] as CoverWalls[]) o[k] = this.cover(x, z, r, k);
         return o;
       }
-      if (!bldsOf) return null;
+      if (!blds) return null;
       const keys = new Set<string>();
       for (let gz = Math.floor((z - r) / CELL); gz <= Math.floor((z + r) / CELL); gz++)
         for (let gx = Math.floor((x - r) / CELL); gx <= Math.floor((x + r) / CELL); gx++) keys.add(`${gx},${gz}`);
-      const blds: FillBld[] = [];
+      const near = new Set<FillBld>();
       let base: SignInst[] = [], all: SignInst[] = [];
       for (const k of keys) {
         const [ix, iz] = k.split(',').map(Number);
-        for (const b of bldsOf(ix, iz)) if (Math.abs(b.pts[0] - x) < r && Math.abs(b.pts[1] - z) < r) blds.push(b);
+        for (const b of blds.touching(ix, iz)) if (Math.abs(b.pts[0] - x) < r && Math.abs(b.pts[1] - z) < r) near.add(b);
         const c = cells.get(k);
         const list = c ? c.list : [];
         base = base.concat(list);
-        all = all.concat(withBlades(filled(k, list)));
+        all = all.concat(signsOf(k, list));
       }
-      return { before: coverOf(base, blds, which), after: coverOf(all, blds, which) };
+      return { before: coverOf(base, [...near], which), after: coverOf(all, [...near], which) };
     },
     /** Build the cells now in range (at most `budget`, nearest first) and drop the far ones. */
     update(x: number, z: number, budget = 2) {
-      if (bGame?.looks_rev && bGame.looks_rev() !== bRev) this.setBuildings(bGame);
+      if (!settled && bGame?.looks_rev && bGame.looks_rev() !== bRev) this.setBuildings(bGame);
       const todo: [number, typeof cells extends Map<string, infer C> ? C : never, string][] = [];
       const r = layer.radius, drop = r * 1.2 + 100;
       type C = typeof cells extends Map<string, infer C> ? C : never;
@@ -682,6 +758,7 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
         layer.cellsLoaded--;
       };
       // Cells built before the buildings came (setBuildings): one again a call, nearest first.
+      let again = false; // (a cell in sight is taken down: it comes back within the call)
       if (stale.size) {
         let best: [number, string] | null = null;
         for (const key of stale) {
@@ -696,6 +773,7 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
         if (best) {
           stale.delete(best[1]);
           unload(cells.get(best[1])!);
+          again = true;
         }
       }
       for (const [key, c] of cells) {
@@ -707,12 +785,16 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
         }
       }
       todo.sort((a, b) => a[0] - b[0]);
+      // (planning goes on over the frames: far cells come at the edge of sight, no frame waits)
+      const until = budget === Infinity || again ? Infinity : performance.now() + 1.5;
       for (let i = 0; i < Math.min(budget, todo.length); i++) {
         const [, c, key] = todo[i];
+        if (!prepare(key, until)) break;
         const b = buildCell(c.list, key);
         c.meshes = b.out;
         c.faces = b.faceCount;
         c.boxes = b.boxCount;
+        c.at = b.at;
         for (const m of b.out) group.add(m);
         faceCount += b.faceCount;
         boxCount += b.boxCount;
