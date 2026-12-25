@@ -519,7 +519,7 @@ async function boot() {
   await carModelsP;
   await pause('차량');
   const riverRoads = riverDecks(new Float32Array(game.road_levels()), game.river_decks(), new Float32Array(game.river_piers()));
-  const lanes = buildLanes(new Float32Array(game.minimap_roads()), new Float32Array(game.lane_plan()), game.road_ext(), new Float32Array(game.road_levels()), new Float32Array(game.tunnels()), riverRoads);
+  const lanes = buildLanes(new Float32Array(game.minimap_roads()), new Float32Array(game.lane_plan()), game.road_ext(), new Float32Array(game.road_levels()), new Float32Array(game.tunnels()), riverRoads, (x, z) => game.stream_void(x, z));
   const carLayer = new CarLayer(env.night, new Float32Array(game.parked_cars()), twoWheelSpots(game, entrances, lanes, scene));
   scene.add(markSurface(carLayer.group, 'cars'));
   const traffic = new Traffic(lanes);
@@ -2787,7 +2787,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       return { x: L.pts[i], z: L.pts[i + 1], yaw: Math.atan2(L.pts[i + 2] - L.pts[i], L.pts[i + 3] - L.pts[i + 1]) };
     },
     parkedSpots: () => carLayer.parkedCars.map((c) => ({ x: c.x, z: c.z, yaw: c.yaw, t: c.t })),
-    movingCars: () => traffic.cars.map((c) => ({ x: c.x, z: c.z, yaw: c.yaw, t: c.t, v: c.v })),
+    movingCars: () => traffic.cars.map((c) => ({ x: c.x, y: c.y, z: c.z, yaw: c.yaw, t: c.t, v: c.v, lane: c.lane })),
     signList: () => signs.map((g) => ({ x: g.x, z: g.z, yaw: g.yaw, v: g.vertical, st: atlas.signs[g.label]?.st })),
     get signHd() {
       return signHd;

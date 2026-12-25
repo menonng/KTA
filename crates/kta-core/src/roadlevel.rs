@@ -247,6 +247,44 @@ fn hold(p: &[P2], g: &mut [f32], fix: &[(usize, f32)]) {
     }
 }
 
+/// A road tunnel's height inside, and what lies between its ceiling and a stream's bed (m).
+const TUNNEL_CLEAR: f32 = 6.2;
+/// The steepest it goes down to pass under a bed near its mouth.
+const TUNNEL_DIVE: f32 = 0.16;
+
+/// Takes a tunnel's profile down under the channels it passes below, at the ramps' grade where
+/// there is room and at `TUNNEL_DIVE` where not; its ends stay. Where it is over the bed (it comes
+/// out on a bridge there) it is left as it is, and so are short ones.
+fn under_streams(p: &[P2], g: &mut [f32], c: &crate::channel::Channels, land: Option<&crate::terrain::Terrain>) {
+    let mut s = vec![0.0f32; p.len()];
+    for i in 1..p.len() {
+        s[i] = s[i - 1] + dist2(p[i - 1], p[i]).sqrt();
+    }
+    let long = *s.last().unwrap_or(&0.0);
+    let n = p.len();
+    let mut cap: Vec<f32> = p.iter().map(|&q| c.ground(q, land).map_or(f32::MAX, |b| b - TUNNEL_CLEAR)).collect();
+    if long < 80.0 || !cap.iter().zip(g.iter()).any(|(c, g)| c < g) {
+        return;
+    }
+    for run in [(0..n).collect::<Vec<_>>(), (0..n).rev().collect()] {
+        let run: Vec<usize> = run.into_iter().take_while(|&i| cap[i] < f32::MAX).collect();
+        if run.get(run.len() / 2).is_some_and(|&i| g[i] > cap[i] + TUNNEL_CLEAR + 0.5) {
+            run.iter().for_each(|&i| cap[i] = f32::MAX);
+        }
+    }
+    let ends = (g[0], g[n - 1]);
+    for i in 1..n {
+        cap[i] = cap[i].min(cap[i - 1] + GRADE * (s[i] - s[i - 1]));
+    }
+    for i in (0..n - 1).rev() {
+        cap[i] = cap[i].min(cap[i + 1] + GRADE * (s[i + 1] - s[i]));
+    }
+    for i in 0..n {
+        let least = (ends.0 - TUNNEL_DIVE * s[i]).max(ends.1 - TUNNEL_DIVE * (long - s[i]));
+        g[i] = g[i].min(cap[i].max(least));
+    }
+}
+
 /// One way's smoothed profile on its way into `Levels::prof`.
 struct Smooth {
     wi: usize,
@@ -387,11 +425,20 @@ fn lay_over_land(ways: &mut [Smooth], land: &crate::terrain::Terrain, crossing: 
     }
 }
 
-/// Upper envelope `max(seed - GRADE·d)` (only values above 0 kept). Nothing carries on through the
-/// nodes in `stop` (junctions held at the street: a ramp that comes down to one says nothing about
-/// the streets beyond it), and the nodes in `block` are never entered.
-fn spread_max(adj: &[Vec<(u32, f32)>], seeds: &FastMap<u32, f32>, stop: &[bool], block: &[bool]) -> FastMap<u32, f32> {
+/// A dip's envelope is carried on this far above the street (the highest deck there is): a road
+/// climbs out of an underpass onto a deck at its grade too, it does not start at the deck's height.
+const HIGH: f32 = 3.0 * DECK;
+/// The steepest a street climbs back from a junction that an underpass beside it takes down.
+const STREET_GRADE: f32 = 0.12;
+
+/// Upper envelope `max(seed - GRADE·d)` (only values above 0 kept). Beyond the nodes in `stop`
+/// (junctions held at the street) it falls at `beyond` instead, or not at all there without one: a
+/// ramp that comes down to a junction says nothing about the streets beyond it, but a junction an
+/// underpass takes down takes the streets that meet there with it (left where they were they ended
+/// in a cliff of its depth). The nodes in `hard` get no more than `HIGH`.
+fn spread_max(adj: &[Vec<(u32, f32)>], seeds: &FastMap<u32, f32>, stop: &[bool], beyond: Option<f32>, hard: &[bool]) -> FastMap<u32, f32> {
     let mut best: FastMap<u32, f32> = FastMap::default();
+    let mut past: FastMap<u32, ()> = FastMap::default();
     let mut q = BinaryHeap::new();
     for (&n, &v) in seeds {
         if v > 0.0 {
@@ -403,12 +450,22 @@ fn spread_max(adj: &[Vec<(u32, f32)>], seeds: &FastMap<u32, f32>, stop: &[bool],
             continue;
         }
         best.insert(n, v);
-        if stop[n as usize] {
-            continue;
-        }
+        let grade = if stop[n as usize] || past.contains_key(&n) {
+            let Some(g) = beyond else { continue };
+            past.insert(n, ());
+            g
+        } else {
+            GRADE
+        };
         for &(m, l) in &adj[n as usize] {
-            let w = v - GRADE * l;
-            if w > 0.0 && !block.get(m as usize).copied().unwrap_or(false) && best.get(&m).map_or(true, |&b| b < w) {
+            let mut w = v - grade * l;
+            if hard.get(m as usize) == Some(&true) {
+                w = w.min(HIGH);
+            }
+            if grade != GRADE && w > 0.0 && best.get(&m).map_or(true, |&b| b < w) {
+                past.insert(m, ());
+            }
+            if w > 0.0 && best.get(&m).map_or(true, |&b| b < w) {
                 q.push(Item(w, m));
             }
         }
@@ -485,6 +542,11 @@ impl Levels {
             Some(l) if self.deck[wi] && h > 0.0 => ((l.at(c[0], c[1]) - l.at(p[0], p[1])) * (h / LEAN_IN).min(1.0)).max(-h),
             _ => 0.0,
         }
+    }
+
+    /// Way `wi` is one `lean` keeps level across.
+    pub fn level_across(&self, wi: usize) -> bool {
+        self.land.is_some() && self.deck[wi]
     }
 
     /// The walls along the edges of the roads off the ground, cut where the edge meets another
@@ -1306,8 +1368,21 @@ impl Levels {
         }
         // Pins: junctions with a street at grade; everything by the Han.
         let mut pin0: Vec<bool> = (0..adj.len()).map(|n| deg[n] >= 3 && capable[n]).collect();
-        // Nodes a dip may not reach: the riverside roads (the river park is at street level) and
-        // bridge decks (a deck never sinks below the ground).
+        // Nodes that never sink: the river's main roads and whatever is in its parks (the small
+        // streets and ramps by it over the parks' level may dip as any other), and the decks over something, a
+        // road, a track or water. A deck over nothing (a stretch tagged with the bridge it carries
+        // on from) goes down into the underpass at its end.
+        let mut over = vec![false; ways.len()];
+        for x in &xs {
+            let l = if (x.3 as usize) < ways.len() { ways[x.3 as usize].layer } else { track_layer(&m.tracks[x.3 as usize - ways.len()]) };
+            if ways[x.0 as usize].layer > l {
+                over[x.0 as usize] = true;
+            } else if (x.3 as usize) < ways.len() {
+                over[x.3 as usize] = true;
+            }
+        }
+        let wet = |p: P2| m.streams.as_ref().is_some_and(|c| c.ground(p, m.land.as_deref()).is_some());
+        let park = |p: P2| m.land.as_ref().map_or(true, |l| l.at(p[0], p[1]) < crate::riverdeck::PARK);
         let mut hard: Vec<bool> = vec![false; adj.len()];
         for (wi, w) in ways.iter().enumerate() {
             if w.flags & ext::RIVER != 0 {
@@ -1315,10 +1390,13 @@ impl Levels {
                     pin0[nd as usize] = true;
                 }
             }
-            if !w.tunnel && w.flags & (ext::RIVER | ext::BRIDGE) != 0 {
-                for &(_, nd) in &wpts[wi] {
-                    hard[nd as usize] = true;
-                }
+            if w.tunnel || w.flags & (ext::RIVER | ext::BRIDGE) == 0 {
+                continue;
+            }
+            let deck = w.flags & ext::BRIDGE != 0 && (over[wi] || w.flags & ext::RIVER != 0 || wpts[wi].iter().any(|q| wet(q.0)));
+            let main = matches!(w.kind, road::PRIMARY | road::SECONDARY | road::TERTIARY);
+            for &(p, nd) in &wpts[wi] {
+                hard[nd as usize] |= deck || w.flags & ext::RIVER != 0 && (main || park(p));
             }
         }
         // Targets of their own.
@@ -1355,20 +1433,19 @@ impl Levels {
         let mut h: Vec<f32> = vec![0.0; adj.len()];
         let solve = |lift: &FastMap<u32, f32>, sink: &FastMap<u32, f32>, dips: &FastMap<u32, f32>, h: &mut Vec<f32>| {
             h.iter_mut().for_each(|v| *v = 0.0);
-            let l = spread_max(&adj, lift, &pin0, &[]);
-            let s = spread_max(&adj, sink, &pin0, &[]); // depths, positive
-            let d = spread_max(&adj, &dips.iter().map(|(&n, &v)| (n, -v)).collect(), &pin0, &hard);
+            let l = spread_max(&adj, lift, &pin0, None, &[]);
+            let s = spread_max(&adj, sink, &pin0, None, &[]); // depths, positive
+            // (how far below `HIGH` over the street)
+            let d = spread_max(&adj, &dips.iter().map(|(&n, &v)| (n, HIGH - v)).collect(), &pin0, Some(STREET_GRADE), &hard);
             let mut region: FastMap<u32, f32> = FastMap::default();
-            for m in [&l, &s, &d] {
-                for (&n, _) in m.iter() {
-                    region.insert(n, 0.0);
-                }
+            for (&n, _) in l.iter().chain(&s).chain(d.iter().filter(|e| *e.1 > HIGH)) {
+                region.insert(n, 0.0);
             }
             let d0 = distances(&adj, region.keys().filter(|&&n| pin0[n as usize]).map(|&n| (n, 0.0)), Some(&region), f32::MAX);
             for (&n, _) in region.iter() {
                 let base = l.get(&n).copied().unwrap_or(0.0) - s.get(&n).copied().unwrap_or(0.0);
                 let g0 = d0.get(&n).map_or(f32::MAX, |&x| GRADE * x);
-                let up = g0.min(d.get(&n).map_or(f32::MAX, |&x| -x));
+                let up = g0.min(d.get(&n).map_or(f32::MAX, |&x| HIGH - x));
                 let lo = -g0;
                 h[n as usize] = base.max(lo).min(up);
             }
@@ -1447,6 +1524,14 @@ impl Levels {
                     let v = &mut h[n as usize];
                     *v = v.max(-GRADE * dd);
                 }
+            }
+        }
+        // A dip beside one of them that is too deep for the way there comes up on a tunnel's slope.
+        {
+            let region: FastMap<u32, f32> = h.iter().enumerate().filter(|e| *e.1 < 0.0).map(|(n, _)| (n as u32, 0.0)).collect();
+            let seeds: Vec<(u32, f32)> = region.keys().flat_map(|&n| adj[n as usize].iter().filter(|e| hard[e.0 as usize] && h[e.0 as usize] > -0.02).map(move |e| (n, e.1))).collect();
+            for (&n, &dd) in &distances(&adj, seeds.into_iter(), Some(&region), -2.0 * TUNNEL / TUNNEL_DIVE) {
+                h[n as usize] = h[n as usize].max(-TUNNEL_DIVE * dd);
             }
         }
         // Profiles of the ways off the ground, and the query grid.
@@ -1552,7 +1637,7 @@ impl Levels {
             };
             let decks = crate::riverdeck::lay(&lines, &cross, land, &crate::riverdeck::Before { node: &node, on: &on, crossed: &crossed });
             // An underpass dug under a bridge that now stands high enough above the street anyway is
-            // filled in again, where the ways that go down to it all come back to the ground.
+            // filled in again.
             let mut spare = dips.clone();
             {
                 let of: FastMap<usize, usize> = decks.iter().enumerate().map(|(i, d)| (d.wi, i)).collect();
@@ -1573,28 +1658,40 @@ impl Levels {
                 let (mut was, mut now) = (h.clone(), h.clone());
                 solve(&lift, &sink, &dips, &mut was);
                 solve(&lift, &sink, &spare, &mut now);
+                // Every street it reaches moves by what the two smoothed profiles differ, and the
+                // ways that meet there meet at one height (on a deck: at the deck's).
                 let moved = |n: u32| (was[n as usize] - now[n as usize]).abs() > 0.02;
-                let mut fill: Vec<usize> = (0..smooth.len()).filter(|&i| !smooth[i].nodes.is_empty() && smooth[i].nodes.iter().any(|q| moved(q.1))).collect();
-                let mut stays: std::collections::HashSet<u32> = Default::default();
-                loop {
-                    let n = fill.len();
-                    fill.retain(|&i| {
-                        let ok = smooth[i].nodes.iter().all(|q| now[q.1 as usize].abs() < 0.02 && !stays.contains(&q.1));
-                        if !ok {
-                            stays.extend(smooth[i].nodes.iter().map(|q| q.1).filter(|&n| moved(n)));
-                        }
-                        ok
-                    });
-                    if fill.len() == n {
-                        break;
+                let on_deck: FastMap<u32, f32> = decks.iter().flat_map(|d| d.own.iter().filter_map(|&i| Some((*node_of_key.get(&crate::data::vkey(d.p[i]))?, d.y[i])))).collect();
+                for w in smooth.iter_mut().filter(|w| w.nodes.iter().any(|q| moved(q.1))) {
+                    let pts: Vec<P2> = w.nodes.iter().map(|q| w.p[q.0]).collect();
+                    let must: Vec<bool> = w.nodes.iter().map(|q| crossing.contains(&q.1)).collect();
+                    let of = |h: &[f32]| smooth_profile(&pts, &w.nodes.iter().map(|q| h[q.1 as usize]).collect::<Vec<_>>(), &must).1;
+                    let (a, b) = (of(&was), of(&now));
+                    if a.len() != w.g.len() {
+                        continue;
                     }
-                }
-                for i in fill {
-                    for q in std::mem::take(&mut smooth[i].nodes) {
-                        laid.insert(q.1, 0.0);
+                    let fix: Vec<(usize, f32)> = w
+                        .nodes
+                        .iter()
+                        .filter(|q| crossing.contains(&q.1) || deg[q.1 as usize] >= 3 || q.0 == 0 || q.0 + 1 == w.p.len())
+                        .map(|&(i, n)| {
+                            let y = if now[n as usize].abs() < 0.02 { 0.0 } else { w.g[i] + now[n as usize] - was[n as usize] };
+                            (i, if moved(n) { on_deck.get(&n).copied().unwrap_or(y) } else { w.g[i] })
+                        })
+                        .collect();
+                    for (i, g) in w.g.iter_mut().enumerate() {
+                        *g = if b[i].abs() < 0.02 && *g < 0.02 { 0.0 } else { *g + b[i] - a[i] };
                     }
-                    smooth[i].g.iter_mut().for_each(|g| *g = 0.0);
-                    lv.stats[1] -= 1;
+                    let mut fix = fix;
+                    fix.dedup_by_key(|q| q.0);
+                    hold(&w.p, &mut w.g, &fix);
+                    for &(i, n) in &w.nodes {
+                        laid.insert(n, w.g[i]);
+                    }
+                    if w.g.iter().all(|g| g.abs() < 0.02) {
+                        w.g.iter_mut().for_each(|g| *g = 0.0);
+                        lv.stats[1] -= 1;
+                    }
                 }
             }
             for d in decks {
@@ -1791,6 +1888,12 @@ impl Levels {
                 lv.stats[1] += 1;
             }
             smooth.push(Smooth { wi, p: p2, g: h2, nodes: Vec::new() });
+        }
+        // The tunnels keep clear of the streams' beds.
+        if let Some(c) = &m.streams {
+            for w in smooth.iter_mut().filter(|w| w.wi >= nr) {
+                under_streams(&w.p, &mut w.g, c, m.land.as_deref());
+            }
         }
         // ends only one way has (of any kind)
         let mut uses: FastMap<(i32, i32), u32> = FastMap::default();
@@ -1998,6 +2101,31 @@ mod tests {
         assert!(lv.height_on(4, [2200.0, 60.0]).abs() < 0.01);
     }
 
+    #[test]
+    fn a_dip_beside_a_junction_takes_its_streets_down_without_a_cliff() {
+        let mut m = MapData::default();
+        // a railway bridge 15 m from a junction of three streets
+        m.roads.push(flat(road::SECONDARY, 10.0, vec![[-300.0, 0.0], [0.0, 0.0]]));
+        m.roads.push(flat(road::SECONDARY, 10.0, vec![[0.0, 0.0], [300.0, 0.0]]));
+        m.roads.push(flat(road::RESIDENTIAL, 6.0, vec![[0.0, 0.0], [0.0, 200.0]]));
+        // and a ramp that ends on the street, up on a deck again within the dip's reach
+        m.roads.push(flat(road::SECONDARY, 10.0, vec![[300.0, 0.0], [600.0, 0.0]]));
+        m.road_ext = vec![RoadExt { flags: ext::KNOWN, layer: 0, lanes: 0, edge: 0 }; 4];
+        m.road_ext[3] = RoadExt { flags: ext::KNOWN | ext::BRIDGE, layer: 2, lanes: 2, edge: 0 };
+        for x in [15.0, 290.0] {
+            m.tracks.push(crate::data::Way { pts: vec![[x, -100.0], [x, 100.0]], kind: track::MAIN, n: 1, width: 3.0, layer: 1, flags: track::BRIDGE, name: 0 });
+        }
+        let lv = Levels::new(&m);
+        assert!(lv.height_on(2, [0.0, 0.0]) < -3.0, "the junction goes down: {}", lv.height_on(2, [0.0, 0.0]));
+        assert!(lv.height_on(2, [0.0, 200.0]).abs() < 0.01 && lv.height_on(3, [450.0, 0.0]) > 3.0);
+        for wi in 0..4 {
+            let (p, h) = lv.profile(wi).unwrap();
+            for i in 1..p.len() {
+                let l = dist2(p[i], p[i - 1]).sqrt();
+                assert!((h[i] - h[i - 1]).abs() < 0.2 * l + 0.05, "way {wi} at {:?}: {} -> {}", p[i], h[i - 1], h[i]);
+            }
+        }
+    }
     #[test]
     fn a_street_under_a_rail_bridge_dips() {
         let mut m = MapData::default();

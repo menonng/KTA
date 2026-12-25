@@ -20,6 +20,7 @@ import { applyChannelMask, channelSource, setChannelHook } from './streetstyle';
 
 type Game = {
   stream_heights(xz: Float32Array, stairs: boolean): Float32Array;
+  stream_void(x: number, z: number): boolean;
   road_levels(): Float32Array;
   road_count(): number;
   level_walls(): Float32Array;
@@ -189,13 +190,16 @@ function tunnelRoadTexture() {
 type Prof = { wi: number; half: number; x: number[]; y: number[]; z: number[] };
 
 /** Quad strip between two polylines (a and b, each x, y, z arrays), normal given per point. */
-function strip(G: Geo, ax: number[], ay: number[], az: number[], bx: number[], by: number[], bz: number[], n: (i: number) => [number, number, number], uLen: number, vLen: number) {
+function strip(G: Geo, ax: number[], ay: number[], az: number[], bx: number[], by: number[], bz: number[], n: (i: number) => [number, number, number], uLen: number, vLen: number, span?: [number, number], lane = false) {
   let s = 0, prev = -1;
   for (let i = 0; i < ax.length; i++) {
     if (i) s += Math.hypot(ax[i] - ax[i - 1], az[i] - az[i - 1]);
     const [nx, ny, nz] = n(i);
-    const a = G.vert(ax[i], ay[i], az[i], nx, ny, nz, s / uLen, ay[i] / vLen);
-    G.vert(bx[i], by[i], bz[i], nx, ny, nz, s / uLen, by[i] / vLen);
+    // (upright: v is the height; level: the way across, or the picture would be one smeared row.
+    // `span`: this part of the picture from a to b; `lane`: turned, its height along the road)
+    const w = Math.abs(ny) > 0.7 ? Math.hypot(bx[i] - ax[i], bz[i] - az[i]) : 0;
+    const a = G.vert(ax[i], ay[i], az[i], nx, ny, nz, lane ? 0 : s / uLen, lane ? s / uLen : span ? span[0] : w ? 0 : ay[i] / vLen);
+    G.vert(bx[i], by[i], bz[i], nx, ny, nz, lane ? 1 : s / uLen, lane ? s / uLen : span ? span[1] : w ? w / vLen : by[i] / vLen);
     if (prev >= 0) G.quad(prev, prev + 1, a, a + 1);
     prev = a;
   }
@@ -468,13 +472,16 @@ export class Overpass {
       const off = (k: number, o: number): [number, number] => [p.x[k] + tz[k] * o, p.z[k] - tx[k] * o];
       const W = p.half + WALL_OUT + 0.3;
       if (tunnel) {
-        // under a stream's channel the lining keeps a metre below the bed (nobody drives in there);
-        // a short piece wholly inside an opening is the channel itself: nothing of it is drawn
+        // (the core takes it down below the streams' beds.) Where it comes out over a channel it is a
+        // bridge: a slab, with no walls and no roof
         const bed = game.stream_heights(new Float32Array(p.x.flatMap((x, k) => [x, p.z[k]])), false);
-        const wet = p.x.map((_, k) => Number.isFinite(bed[k]));
-        const long = p.x.reduce((s, x, k) => (k ? s + Math.hypot(x - p.x[k - 1], p.z[k] - p.z[k - 1]) : 0), 0);
-        if (long < 80 && wet.filter(Boolean).length * 2 >= n) continue;
-        const Y = Array.from(p.y, (y, k) => (wet[k] ? Math.min(y, bed[k] - TUNNEL_H - 1) : y));
+        const wet = p.x.map((_, k) => Number.isFinite(bed[k])), Y = p.y;
+        const bridge = wet.map(() => false);
+        for (let a = 0, b = 0; a < n; a = ++b) {
+          while (b < n && wet[b]) b++;
+          const mid = (a + b) >> 1;
+          if (b > a && Y[mid] > bed[mid] + 0.5) bridge.fill(true, a, b);
+        }
         this.stats.tunnels++;
         const c = cellOf(p.x[n >> 1], p.z[n >> 1]);
         const H = p.half + 0.6;
@@ -482,20 +489,50 @@ export class Overpass {
         const [lx, lz] = L(H), [rx, rz] = L(-H);
         // (floors and roofs that overlap lie a few millimetres apart, or they would flicker)
         const ply = (plyOf.get(p.wi) ?? 0) * 0.006;
-        const floor = Y.map((y) => y + 0.07 + ply), roof = Y.map((y) => y + TUNNEL_H - ply);
+        const floor = Y.map((y) => y + 0.07 + ply), roof = Y.map((y, k) => (wet[k] && !bridge[k] ? Math.min(y + TUNNEL_H, bed[k] - 0.3) : y + TUNNEL_H) - ply);
         // road (seen from above), walls and ceiling (seen from inside)
-        strip(c.troad, rx, floor, rz, lx, floor, lz, () => [0, 1, 0], 8, 1);
+        strip(c.troad, rx, floor, rz, lx, floor, lz, () => [0, 1, 0], 8, 1, undefined, true);
         if (OWN_COVER.some(([x, z, r]) => p.x.some((q, k) => k > 0 && k < n - 1 && Math.hypot(q - x, p.z[k] - z) < r) || Math.hypot((p.x[0] + p.x[n - 1]) / 2 - x, (p.z[0] + p.z[n - 1]) / 2 - z) < r)) continue;
-        for (const [wx, wz, sd] of [[lx, lz, -1], [rx, rz, 1]] as const)
+        for (const [wx, wz, sd] of [[lx, lz, -1], [rx, rz, 1]] as const) {
+          // (the piece that crosses into the other stays, or a slit would open at the corner)
+          const gone = wx.map((x, k) => bridge[k] || inBore(p, x, wz[k], Y[k]));
           for (let a = 0; a + 1 < n; a++) {
             let b = a;
-            while (b + 1 < n && !inBore(p, (wx[b] + wx[b + 1]) / 2, (wz[b] + wz[b + 1]) / 2, (Y[b] + Y[b + 1]) / 2)) b++;
+            while (b + 1 < n && !(gone[b] && gone[b + 1])) b++;
             if (b === a) continue;
             const cut = (l: number[]) => l.slice(a, b + 1);
-            strip(c.lining, cut(wx), cut(floor), cut(wz), cut(wx), cut(roof), cut(wz), (k) => [sd * tz[a + k], 0, -sd * tx[a + k]], 4, TUNNEL_H);
+            strip(c.lining, cut(wx), cut(floor), cut(wz), cut(wx), cut(roof), cut(wz), (k) => [sd * tz[a + k], 0, -sd * tx[a + k]], 4, TUNNEL_H, [0, 1]);
             a = b;
           }
-        strip(c.lining, lx, roof, lz, rx, roof, rz, () => [0, -1, 0], 4, 4);
+        }
+        for (let a = 0; a + 1 < n; a++) {
+          const open = bridge[a] && bridge[a + 1];
+          let b = a + 1;
+          while (b + 1 < n && (bridge[b] && bridge[b + 1]) === open) b++;
+          const cut = (l: number[]) => l.slice(a, b + 1);
+          // (the tiles between the dado and the lamps)
+          if (!open) strip(c.lining, cut(lx), cut(roof), cut(lz), cut(rx), cut(roof), cut(rz), () => [0, -1, 0], 4, 4, [0.3, 0.92]);
+          else {
+            const low = cut(floor).map((y) => y - 0.9), top = cut(floor).map((y) => y + 1);
+            strip(c.deck, cut(lx), low, cut(lz), cut(rx), low, cut(rz), () => [0, -1, 0], 4, 4);
+            for (const [wx, wz, sd] of [[lx, lz, -1], [rx, rz, 1]] as const) {
+              strip(c.parapet, cut(wx), low, cut(wz), cut(wx), top, cut(wz), (k) => [-sd * tz[a + k], 0, sd * tx[a + k]], 4, 1.9);
+              strip(c.parapet, cut(wx), cut(floor), cut(wz), cut(wx), top, cut(wz), (k) => [sd * tz[a + k], 0, -sd * tx[a + k]], 4, 1);
+            }
+          }
+          a = b - 1;
+        }
+        // deep in the ground each end has jambs beside it: ways that meet there at an angle, or a
+        // narrow one and a wide one, would leave a slit between their walls
+        for (const [k, dir] of [[0, -1], [n - 1, 1]] as const) {
+          if (Y[k] + TUNNEL_H > -0.3) continue;
+          for (const sd of [1, -1]) {
+            const [ax, az] = off(k, sd * (H - 0.05)), [bx, bz] = off(k, sd * (H + 1.3)), [mx, mz] = off(k, sd * (H + 0.65));
+            if (inBore(p, mx - tx[k] * dir, mz - tz[k] * dir, Y[k])) continue;
+            const v = (x: number, z: number, u: number, t: number) => c.lining.vert(x, t ? roof[k] : floor[k], z, tx[k] * dir, 0, tz[k] * dir, u, t);
+            c.lining.quad(v(ax, az, 0, 0), v(ax, az, 0, 1), v(bx, bz, 0.34, 0), v(bx, bz, 0.34, 1));
+          }
+        }
         // portal headwalls above the mouths that are shallow enough to have an open approach
         for (const k of [0, n - 1]) {
           const y = Y[k];
@@ -505,7 +542,7 @@ export class Overpass {
         }
         continue;
       }
-      this.flanks(p, off, W, cellOf, (wi, x, z, y, tol) => beside(wi, x, z, y, tol) || (Math.abs(y) < tol && atGrade(x, z)), under, (x, z) => (uses.get(vkey(x, z)) ?? 0) < 2, (wi, x, z, y) => beside(wi, x, z, y, 0.6));
+      this.flanks(p, off, W, cellOf, (wi, x, z, y, tol) => beside(wi, x, z, y, tol) || (Math.abs(y) < tol && atGrade(x, z)), under, (x, z) => (uses.get(vkey(x, z)) ?? 0) < 2, (wi, x, z, y) => beside(wi, x, z, y, 0.6), (x, z) => game.stream_void(x, z));
       // cuttings: the ground cut away over the open part, a slab under a street crossing over
       for (let k = 0; k + 1 < n; k++) {
         const L = Math.hypot(p.x[k + 1] - p.x[k], p.z[k + 1] - p.z[k]);
@@ -578,14 +615,19 @@ export class Overpass {
     under: (wi: number, x: number, z: number, y: number, ux: number, uz: number) => boolean,
     loose: (x: number, z: number) => boolean,
     sunk: (wi: number, x: number, z: number, y: number) => boolean,
+    water: (x: number, z: number) => boolean,
   ) {
     const n = p.x.length;
-    const SOFF = (y: number) => Math.min(DECK_T, y - 0.5);
+    // (over an open channel nothing is under a low ramp either: a slab there too, or it is a hollow
+    // box, and whoever is down there sees the cars through it)
+    const wet = p.x.map((_, k) => [0, W, -W].some((o) => water(...off(k, o))));
+    const SOFF = (k: number) => (wet[k] ? DECK_T : Math.min(DECK_T, p.y[k] - 0.5));
     // 0 at grade, 1 embankment, 2 open deck, -1 sunk
     const state: number[] = [];
     for (let k = 0; k + 1 < n; k++) {
       const y = (p.y[k] + p.y[k + 1]) / 2;
       let s = y >= OPEN ? 2 : y > 0.05 ? 1 : y < -0.03 ? -1 : 0;
+      if (y > -1 && (wet[k] || wet[k + 1])) s = 2;
       if (s === 1 && y > 2.2) {
         const l = Math.hypot(p.x[k + 1] - p.x[k], p.z[k + 1] - p.z[k]) || 1;
         const ux = (p.x[k + 1] - p.x[k]) / l, uz = (p.z[k + 1] - p.z[k]) / l;
@@ -611,9 +653,16 @@ export class Overpass {
       if (!s) continue;
       const c = cellOf(p.x[k], p.z[k]);
       const h0 = p.y[k], h1 = p.y[k + 1];
+      // (each way's slab ends square: where another carries on at an angle a wedge stayed open
+      // between the two and the sky shone through. Its underside and sides reach on past such an end)
+      const reach = (0.15 + 0.12 * W) / (Math.hypot(p.x[k + 1] - p.x[k], p.z[k + 1] - p.z[k]) || 1);
+      const e0 = s === 2 && k === 0 && !loose(p.x[0], p.z[0]) ? reach : 0, e1 = s === 2 && k + 2 === n && !loose(p.x[n - 1], p.z[n - 1]) ? reach : 0;
       for (const side of [1, -1]) {
         // (left normal is (tz, -tx): `off` with a positive offset)
-        const pair = (o: number) => [off(k, o * side), off(k + 1, o * side)];
+        const pair = (o: number): [number, number][] => {
+          const [a, b] = [off(k, o * side), off(k + 1, o * side)], dx = b[0] - a[0], dz = b[1] - a[1];
+          return [[a[0] - dx * e0, a[1] - dz * e0], [b[0] + dx * e1, b[1] + dz * e1]];
+        };
         const nrm = (): [number, number, number] => {
           const [a, b] = [off(k, 0), off(k, side)];
           return [b[0] - a[0], 0, b[1] - a[1]];
@@ -633,7 +682,7 @@ export class Overpass {
           G.idx.push(i0, i1, i2, i0, i2, i3);
         };
         if (s > 0) {
-          face(s === 2 ? c.deck : c.retain, W, h0 + 0.03, h1 + 0.03, s === 2 ? h0 - SOFF(h0) : -ROOT, s === 2 ? h1 - SOFF(h1) : -ROOT, 1);
+          face(s === 2 ? c.deck : c.retain, W, h0 + 0.03, h1 + 0.03, s === 2 ? h0 - SOFF(k) : -ROOT, s === 2 ? h1 - SOFF(k + 1) : -ROOT, 1);
           // the shoulder out to the face, unless another carriageway carries on there
           const [m0, m1] = pair(p.half + 0.4);
           if (!beside(p.wi, (m0[0] + m1[0]) / 2, (m0[1] + m1[1]) / 2, (h0 + h1) / 2, 0.6)) {
@@ -658,21 +707,22 @@ export class Overpass {
       if (s === 2) {
         const [ax, az] = off(k, W), [bx, bz] = off(k, -W), [cx, cz] = off(k + 1, W), [dx, dz] = off(k + 1, -W);
         // (as the tunnels' roofs: neighbouring decks' slabs overlap)
-        const ply = (p.wi % 5) * 0.006, y0 = h0 - SOFF(h0) + ply, y1 = h1 - SOFF(h1) + ply;
-        strip(c.deck, [ax, cx], [y0, y1], [az, cz], [bx, dx], [y0, y1], [bz, dz], () => [0, -1, 0], 4, 4);
+        const ply = (p.wi % 5) * 0.006, y0 = h0 - SOFF(k) + ply, y1 = h1 - SOFF(k + 1) + ply;
+        const X = (a: number, b: number) => [a - (b - a) * e0, b + (b - a) * e1];
+        strip(c.deck, X(ax, cx), X(y0, y1), X(az, cz), X(bx, dx), X(y0, y1), X(bz, dz), () => [0, -1, 0], 4, 4);
         this.stats.decks++;
       }
       // the abutment where the open deck meets its embankment
       const nx = state[k + 1];
-      if (s === 2 && nx === 1) across(k + 1, h1 - SOFF(h1), -ROOT, -1);
-      else if (s === 1 && nx === 2) across(k + 1, h1 - SOFF(h1), -ROOT, 1);
+      if (s === 2 && nx === 1) across(k + 1, h1 - SOFF(k + 1), -ROOT, -1);
+      else if (s === 1 && nx === 2) across(k + 1, h1 - SOFF(k + 1), -ROOT, 1);
     }
     // ends the map leaves loose
     for (const [k, dir] of [[0, -1], [n - 1, 1]] as const) {
       const y = p.y[k];
       if (y < 0.3 || !loose(p.x[k], p.z[k])) continue;
       const open = state[k ? n - 2 : 0] === 2;
-      across(k, y + 0.03, open ? y - SOFF(y) : -ROOT, dir);
+      across(k, y + 0.03, open ? y - SOFF(k) : -ROOT, dir);
       this.stats.ends++;
     }
   }

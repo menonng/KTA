@@ -107,6 +107,11 @@ const KEEP: f32 = 0.7;
 /// A drive's ramp up to a bridge.
 const DRIVE: f32 = 0.1;
 
+/// How steeply a path or a bus lane leaves a bridge.
+fn fall(k: u8) -> f32 {
+    if k == road::BUS { DRIVE } else { crate::roadlevel::STAIR_GRADE }
+}
+
 fn makes_land(k: u8) -> bool {
     matches!(k, road::PRIMARY | road::SECONDARY | road::TERTIARY | road::LINK)
 }
@@ -443,16 +448,17 @@ pub fn lay(lines: &[Line], cross: &[Cross], land: &Terrain, was: &Before) -> Vec
         if on < 40.0 && on < 0.6 * s[s.len() - 1] || on < 8.0 {
             continue;
         }
-        // where it leaves the bridge it comes down to the ground as steeply as steps
+        // where it leaves the bridge it comes down to the ground as steeply as steps (a bus: as a drive)
+        let steep = fall(l.kind);
         let mut abs: Vec<f32> = (0..p.len()).map(|k| lv[k].map_or(on_land(p[k]), |h| h.max(on_land(p[k])))).collect();
         for k in 1..p.len() {
             if lv[k].is_none() {
-                abs[k] = abs[k].max(abs[k - 1] - crate::roadlevel::STAIR_GRADE * (s[k] - s[k - 1]));
+                abs[k] = abs[k].max(abs[k - 1] - steep * (s[k] - s[k - 1]));
             }
         }
         for k in (0..p.len() - 1).rev() {
             if lv[k].is_none() {
-                abs[k] = abs[k].max(abs[k + 1] - crate::roadlevel::STAIR_GRADE * (s[k + 1] - s[k]));
+                abs[k] = abs[k].max(abs[k + 1] - steep * (s[k + 1] - s[k]));
             }
         }
         paths.push((li, p, own, abs));
@@ -502,6 +508,7 @@ pub fn lay(lines: &[Line], cross: &[Cross], land: &Terrain, was: &Before) -> Vec
             }
         }
         for (li, p, own, abs) in &mut paths {
+            let steep = fall(lines[*li].kind);
             for (v, &k) in lines[*li].pts.iter().zip(own.iter()) {
                 let t = node[&vkey(*v)];
                 if (t - abs[k]).abs() < 0.05 {
@@ -509,7 +516,7 @@ pub fn lay(lines: &[Line], cross: &[Cross], land: &Terrain, was: &Before) -> Vec
                 }
                 let up = t > abs[k];
                 for j in 0..p.len() {
-                    let d = crate::roadlevel::STAIR_GRADE * dist2(p[j], p[k]).sqrt();
+                    let d = steep * dist2(p[j], p[k]).sqrt();
                     abs[j] = if up { abs[j].max(t - d) } else { abs[j].min(t + d) };
                 }
             }
