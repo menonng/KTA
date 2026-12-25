@@ -87,10 +87,10 @@ defineTex('aqOak', 512, 256, (g, r, w, h) => {
     }
 }, true, { rough: 0.5 });
 defineTex('aqGrass', 256, 256, (g, r, w, h) => {
-  g.fillStyle = '#5e8a4c';
+  g.fillStyle = '#66745a';
   g.fillRect(0, 0, w, h);
-  speckle(g, r, w, h, 7000, '#a3c47c', 0.5, 2);
-  speckle(g, r, w, h, 6000, '#35562e', 0.5, 2);
+  speckle(g, r, w, h, 7000, '#8b9a72', 0.5, 2);
+  speckle(g, r, w, h, 6000, '#46543c', 0.5, 2);
 }, true, { rough: 0.95 });
 // the ceilings: white boards beside expanded metal mesh; the fifth floor's open black one
 defineTex('aqCeil', 512, 512, (g, r, w, h) => {
@@ -687,6 +687,37 @@ defineTex('aqLounge', 128, 128, (g, r, w, h) => {
   speckle(g, r, w, h, 2600, '#c4cec8', 0.35, 1);
   speckle(g, r, w, h, 2000, '#47524e', 0.35, 1);
 }, true, { rough: 0.95 });
+/** What the street sees of a shelf against the glass: a dark board with season posters. */
+defineTex('aqBack', 256, 320, (g, r, w, h) => {
+  g.fillStyle = '#4b463f';
+  g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 900; i++) {
+    g.fillStyle = `rgba(${r() < 0.5 ? '255,245,230' : '20,16,12'},${r() * 0.05})`;
+    g.fillRect(r() * w, r() * h, 1 + r() * 3, 1);
+  }
+  const poster = (x: number, y: number, pw: number, ph: number, bg: string, a: string, b: string) => {
+    g.fillStyle = bg;
+    g.fillRect(x, y, pw, ph);
+    // hills under a low sun
+    g.fillStyle = a;
+    g.beginPath();
+    g.arc(x + pw * 0.62, y + ph * 0.4, pw * 0.2, 0, 7);
+    g.fill();
+    g.fillStyle = b;
+    g.beginPath();
+    g.moveTo(x, y + ph * 0.72);
+    for (let k = 0; k <= 8; k++) g.lineTo(x + (pw * k) / 8, y + ph * (0.62 + 0.09 * Math.sin(k * 1.3 + x)));
+    g.lineTo(x + pw, y + ph);
+    g.lineTo(x, y + ph);
+    g.fill();
+    g.fillStyle = 'rgba(250,244,232,0.9)';
+    g.fillRect(x + pw * 0.1, y + ph * 0.84, pw * 0.55, ph * 0.035);
+    g.fillRect(x + pw * 0.1, y + ph * 0.9, pw * 0.36, ph * 0.02);
+  };
+  poster(22, 40, 98, 150, '#a8a08c', '#c0843e', '#5a6a5c');
+  poster(136, 40, 98, 150, '#6e7f88', '#e0d2ae', '#38505a');
+  poster(22, 208, 212, 74, '#8c6250', '#dcc49a', '#523a38');
+}, false, { rough: 0.7 });
 defineTex('aqLeaf', 128, 128, (g, r, w, h) => {
   g.fillStyle = '#33482b';
   g.fillRect(0, 0, w, h);

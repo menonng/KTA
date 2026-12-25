@@ -24,6 +24,7 @@ import { Builder, furnish, type Kind, type Room, type Seat, type Spot } from './
 import { glassMat, mat, nameTex } from './intex';
 import { padGeometry, terrainT } from './terrain';
 import './malltex';
+import { concourse, dress, outsideSpots } from './aqdense';
 import { GOODS, food, front, goods, lamps, leaves, pack, plush, shadeMat, shelves, underLamps, type Trade } from './aqgoods';
 
 export type Rect = [u0: number, u1: number, v0: number, v1: number];
@@ -212,6 +213,8 @@ export interface Built {
   seats: Seat[];
   staff: (Spot & { unit: string })[];
   browse: Spot[];
+  /** Those standing on the paving round the tower (the first floor's). */
+  outside: Spot[];
   /** Height of the floor over the pad. */
   y: number;
   tris: number;
@@ -237,6 +240,14 @@ class Slow extends Builder {
   }
   override flat(...a: Parameters<Builder['flat']>) {
     this.ops.push(() => super.flat(...a));
+  }
+  /** Someone's cup and dish before every other chair that stands at a table. */
+  override chair(...a: Parameters<Builder['chair']>) {
+    super.chair(...a);
+    if (this.r() < 0.4) return;
+    const [u, v, t] = a, x = u + Math.sin(t) * 0.52, z = v + Math.cos(t) * 0.52;
+    this.cyl('aqDoll', x, 0.722, z, 0.1, 0.07, 0.025, 12);
+    this.cyl(this.r() < 0.5 ? 'aqCream' : 'aqBarrel', x + 0.03, 0.735, z, 0.036, 0.03, 0.09, 8);
   }
   *flush(): Generator<void> {
     for (let i = 0; i < this.ops.length; i++) {
@@ -397,6 +408,7 @@ export function* buildFloor(k: number): Generator<void, Built> {
       else if (q.kind === 'food') food(U, R);
       else furnish(R.kind, U, R, [-1.6, 1.6, -1, 2]);
       yield;
+      yield* dress(U, R, q, own, over, i + k * 3);
       yield* take(U, q.name);
       yield;
     }
@@ -421,6 +433,12 @@ export function* buildFloor(k: number): Generator<void, Built> {
       B.counterBlock(-30.4, -28.2, -0.5, 0.5, 1.05, 'aqWood', 'aqCream');
       B.spot(B.staff, -29.3, 0.95, PI);
       B.quad(nameTex('안내 INFORMATION', '#33302c', '#f0dca8'), -29.3, 0.6, -0.515, 1.9, 0.35, PI);
+      // on it: a screen, leaflets in their stand, a bell, a pot
+      B.box('blackMetal', -28.75, 1.05, 0.1, 0.44, 0.34, 0.04);
+      for (let i = 0; i < 4; i++) pack(B, -30.2 + i * 0.16, 1.05, -0.3, 0.13, 0.24, 0.05);
+      B.cyl('steel', -29.4, 1.05, -0.3, 0.05, 0.06, 0.05, 10);
+      B.cyl('aqBarrel', -29.9, 1.05, 0.2, 0.11, 0.08, 0.16, 10);
+      leaves(B, -29.9, 1.4, 0.2, 0.2, 0.4, 20);
     } else {
       for (const [a, b] of [[9, 11.65], [12.75, 14.65], [15.75, 25]]) wall('aqWall', a, b, -3.12, -3, 0, Hw);
       wall('aqWall', 11.65, 15.75, -3.12, -3, 2.12, Hw, 1.2, false);
@@ -469,6 +487,7 @@ export function* buildFloor(k: number): Generator<void, Built> {
     }
     yield;
     if (!ground) lounges(B, k, flat);
+    yield* concourse(B, k, HC);
     yield* take(B, 'mall');
   }
   yield;
@@ -496,7 +515,20 @@ export function* buildFloor(k: number): Generator<void, Built> {
   // ---- what one stands on
   const floors: Surface[] = [];
   if (!ground) for (const r of hotel ? HOTEL : plates(k)) floors.push(rectSurface(r, y, pad));
-  return { k, group, solids, floors, seats, staff, browse, y, tris: Math.round(tris) };
+  // (nobody inside what stands there)
+  const clear = browse.filter((p) => !solids.some((s) => p.x > s.x0 - 0.2 && p.x < s.x1 + 0.2 && p.z > s.z0 - 0.2 && p.z < s.z1 + 0.2 && inOutline(s.pts, p.x, p.z, 0.2)));
+  return { k, group, solids, floors, seats, staff, browse: clear, outside: ground ? outsideSpots() : [], y, tris: Math.round(tris) };
+}
+
+/** (x, z) in a convex outline of four corners, or within r of it. */
+function inOutline(p: ArrayLike<number>, x: number, z: number, r: number) {
+  const mx = (p[0] + p[4]) / 2, mz = (p[1] + p[5]) / 2;
+  for (let i = 0; i < 4; i++) {
+    const j = ((i + 1) % 4) * 2, ex = p[j] - p[i * 2], ez = p[j + 1] - p[i * 2 + 1], l = Math.hypot(ex, ez) || 1;
+    const c = (ex * (z - p[i * 2 + 1]) - ez * (x - p[i * 2])) / l, s = Math.sign(ex * (mz - p[i * 2 + 1]) - ez * (mx - p[i * 2])) || 1;
+    if (c * s < -r) return false;
+  }
+  return true;
 }
 
 /** What the concourse's lamps show in and on. */

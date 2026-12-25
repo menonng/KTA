@@ -183,6 +183,37 @@ export const STANDS: [number, number, number, number, number][] = [
   [-37.6, -7.0, 0.12, 0.55, 2.1],
   [56.4, -12.9, 0.5, 0.12, 2.1],
 ];
+/**
+ * What fills the paving round the ground floor (render/aqdense.ts draws it): u, v, half u, half v,
+ * height. The hedge and iron rail along the forest trail stand between its trees, open every tree.
+ */
+export const DRESS: ['hedge' | 'rail' | 'names' | 'screen' | 'banner' | 'bin' | 'boxes' | 'cone' | 'bench' | 'pot' | 'bikes', number, number, number, number, number][] = [
+  ...[-28, -16, -4, 8, 32, 44].flatMap((u): (typeof DRESS)[number][] => [['hedge', u, 18.62, 4.4, 0.24, 0.55], ['rail', u, 19.02, 4.4, 0.03, 0.95]]),
+  ['names', -38.2, -5.9, 0.23, 0.23, 2.05],
+  ['names', 55.7, -3.4, 0.23, 0.23, 2.05],
+  ['names', 21.2, 13.5, 0.23, 0.23, 2.05],
+  ['screen', 55.3, 3.0, 0.1, 0.31, 1.8],
+  ['screen', -38.0, 3.9, 0.1, 0.31, 1.8],
+  ['screen', 14.6, 13.4, 0.31, 0.1, 1.8],
+  ['banner', -38.6, -14.0, 0.11, 0.38, 2.0],
+  ['banner', 40.4, -15.3, 0.38, 0.11, 2.0],
+  ['banner', -14.0, 13.3, 0.38, 0.11, 2.0],
+  ['banner', 31.6, 13.3, 0.38, 0.11, 2.0],
+  ['banner', 55.4, -8.0, 0.11, 0.38, 2.0],
+  ['bin', -46.6, 13.4, 0.48, 0.2, 0.95],
+  ['bin', 12.6, 13.2, 0.48, 0.2, 0.95],
+  ['boxes', 32.9, -7.0, 0.8, 0.36, 1.3],
+  // the square before the front, off its guide lines and the way to the doors
+  ['bench', -59.6, 13.9, 0.9, 0.22, 0.46],
+  ['bench', -61.2, -4.6, 0.22, 0.9, 0.46],
+  ['bench', -61.2, -8.0, 0.22, 0.9, 0.46],
+  ['bikes', -55.2, -11.2, 1.7, 0.85, 1.05],
+  ...([[-49.6, -6.6], [-49.6, 14.2], [-36.9, -8.4], [-36.9, -9.6], [-36.9, -10.8], [-37.0, 4.4], [-36.9, 11.6]] as const).map(([u, v]): (typeof DRESS)[number] => ['pot', u, v, 0.3, 0.3, 1.25]),
+  ...([[55.0, -5.2], [55.0, -6.6], [40.0, -15.1], [45.9, -15.1]] as const).map(([u, v]): (typeof DRESS)[number] => ['pot', u, v, 0.28, 0.28, 1.2]),
+  ['cone', 7.6, -13.6, 0.16, 0.16, 0.7],
+  ['cone', 12.6, -14.2, 0.16, 0.16, 0.7],
+  ['cone', 25.4, -14.2, 0.16, 0.16, 0.7],
+];
 export const SCULPTURES: [number, number][] = [[-43.5, 4.2]];
 
 /**
@@ -303,6 +334,7 @@ export function aqColliders(entrances: ArrayLike<number>): number[] {
   for (const [u, v, r] of COLUMNS) box(u - r * 0.92, u + r * 0.92, v - r * 0.92, v + r * 0.92, 5.6);
   for (const [u, v, hu, hv, h] of STANDS) box(u - hu, u + hu, v - hv, v + hv, h);
   for (const [u, v, hu, hv] of PLANTERS) box(u - hu, u + hu, v - hv, v + hv, 0.75);
+  for (const [, u, v, hu, hv, h] of DRESS) box(u - hu, u + hu, v - hv, v + hv, h);
   for (const [u, v] of SCULPTURES) box(u - 0.9, u + 0.9, v - 0.9, v + 0.9, 3.2);
   for (const [u, v] of [...BOLLARDS, ...PARK_BOLLARDS]) box(u - BOLLARD_R, u + BOLLARD_R, v - BOLLARD_R, v + BOLLARD_R, 0.85);
   // the park lawn's low rail (left open round exit 3)

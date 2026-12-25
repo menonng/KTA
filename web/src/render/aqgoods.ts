@@ -100,7 +100,7 @@ export function plush(B: Builder, u: number, y: number, v: number, s: number) {
 }
 const CLOTH = ['aqKnit', 'aqDenim', 'aqCheck', 'aqClothA', 'aqClothB', 'aqClothC', 'aqClothD'];
 /** A dressed mannequin on its plate. */
-function mannequin(B: Builder, u: number, v: number, y = 0) {
+export function mannequin(B: Builder, u: number, v: number, y = 0) {
   const top = CLOTH[Math.floor(B.r() * CLOTH.length)], low = B.r() < 0.6 ? 'aqDenim' : 'vinylBlack';
   B.cyl('steel', u, y, v, 0.2, 0.2, 0.02, 14);
   for (const q of [-0.09, 0.09]) B.cyl(low, u + q, y + 0.06, v, 0.085, 0.06, 0.82, 8);
@@ -117,6 +117,8 @@ export function shelves(B: Builder, u: number, v: number, w: number, a: number, 
   for (let k = 0; k < n; k++) {
     const t = -w / 2 + step * (k + 0.5);
     B.quad(key, u + fu * (dep * 0.5 + 0.004) + (side ? 0 : t), h / 2 + 0.03, v + fv * (dep * 0.5 + 0.004) + (side ? t : 0), step - 0.04, h - 0.06, a);
+    // the back, seen through the street's glass: window posters
+    B.quad('aqBack', u - fu * 0.004 + (side ? 0 : t), h / 2 + 0.03, v - fv * 0.004 + (side ? t : 0), step, h + 0.04, a + PI);
   }
   const boards = key === 'aqCapsule' || key === 'aqBooth' ? 0 : 5;
   for (let j = 0; j <= boards; j++) {
@@ -541,7 +543,7 @@ const FIT: Record<Mid, (B: Builder, u: number, v: number, i: number) => void> = 
 };
 
 /** What stands in the window or on the low cases against the street's glass: small, on something h high. */
-function shown(B: Builder, m: Mid, u: number, y: number, v: number, big: boolean) {
+export function shown(B: Builder, m: Mid, u: number, y: number, v: number, big: boolean) {
   const r = B.r;
   if (m === 'bread') big ? (baguettes(B, u - 0.25, y, v), baguettes(B, u + 0.28, y, v - 0.1)) : loaf(B, u, y, v, 0.11, 1.4, r());
   else if (m === 'plush') big ? (plush(B, u, y, v, 0.85), plush(B, u + 0.42, y, v - 0.2, 0.4)) : plush(B, u, y, v, 0.42);

@@ -10,12 +10,14 @@
 //     within a tread's length.
 //   - A lift is a floor that moves (as play/towers.ts): E calls it, E inside picks the floor (again
 //     for the next one up), and it leaves when no more is pressed.
+import { Q } from '../settings';
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import type { Walker } from '../render/humans';
 import { polySurface, type Climb, type Surface } from './climb';
 import { level } from './level';
-import { AQ_LIVE, FLOORS, HOTEL_Y, aqLocal, aqPad, aqWorld } from '../render/aqsite';
+import { setRoomLight } from '../render/lampgrid';
+import { AQ, AQ_LIVE, FLOORS, HOTEL_Y, aqLocal, aqPad, aqWorld } from '../render/aqsite';
 import { CAR, HOTEL, HOTEL_F, IN, LIFTS, buildFloor, buildLane, frame, lanes, plates, rectSurface, wellCap, type Built, type Lane, type LiftPlan } from '../render/aqmall';
 import { Builder } from '../render/interiors';
 import { indicatorCanvas, mat, setInteriorGlow } from '../render/intex';
@@ -39,7 +41,7 @@ const NEAR_0 = 75, NEAR_UP = 30, FAR = 120;
 /** An escalator's speed along the ground (m/s). */
 const ESC = 0.55;
 /** People drawn at once, and how near. */
-const PEOPLE = 26, PEOPLE_R = 38;
+const PEOPLE = Q.shader >= 2 ? 52 : 26, PEOPLE_R = 42;
 const ORDER = [0, 1, 2, 3, 4, HOTEL_F];
 const CEIL: Record<number, number> = { 0: 6.0, 1: 4.1, 2: 4.1, 3: 4.1, 4: 4.5, [HOTEL_F]: 4.6 };
 const yOf = (f: number) => (f === HOTEL_F ? HOTEL_Y : FLOORS[f]);
@@ -312,6 +314,15 @@ export class Mall {
   }
 
   // ------------------------------------------------------------------ people
+  private litFloor: number | null = null;
+  /** The ceiling lamps' light on the people of floor k and of those seen up and down the well. */
+  private lightRoom(k: number | null) {
+    if (k === this.litFloor) return;
+    this.litFloor = k;
+    if (k === null) return setRoomLight(null);
+    const [mx, mz] = aqWorld(9, 0), [ax, az] = aqWorld(1, 0), y = this.floorAt(k, mx, mz);
+    setRoomLight({ x: AQ.x, z: AQ.z, ax: ax - AQ.x, az: az - AQ.z, ...(k ? { u0: IN.u0, u1: IN.u1, v0: IN.v0, v1: IN.v1, y0: y - 6, y1: y + 10 } : { u0: -36, u1: 54, v0: -14.6, v1: 12.5, y0: y - 1, y1: y + 12 }) });
+  }
   private body(seed: number, role: string): Walker {
     return { x: 0, y: 0, z: 0, yaw: 0, v: 0, u: rnd(seed), seed: rnd(seed + 1), scale: 0.93 + rnd(seed + 2) * 0.12, civ: true, role };
   }
@@ -325,16 +336,25 @@ export class Mall {
       f.people.push(w);
     };
     f.staff.forEach((p, i) => put(p, f.k * 997 + i * 7, 'clerk'));
-    f.browse.forEach((p, i) => rnd(f.k * 131 + i * 11) < 0.42 * busy && put(p, f.k * 503 + i * 5 + 90001, 'passenger'));
+    f.browse.forEach((p, i) => rnd(f.k * 131 + i * 11) < 0.5 * busy && put(p, f.k * 503 + i * 5 + 90001, 'passenger'));
     const acts = [ACT.talk, ACT.text, ACT.none, ACT.read, ACT.coffee];
     f.seats.forEach((q, i) => {
-      if (rnd(f.k * 77 + i * 3 + 5) < 0.38 * busy) f.taken.set(i, riderPose(1, acts[Math.floor(rnd(i * 9 + f.k) * acts.length)], rnd(i * 5 + 2) < 0.7 ? 0 : 4));
+      if (rnd(f.k * 77 + i * 3 + 5) < 0.6 * busy) f.taken.set(i, riderPose(1, acts[Math.floor(rnd(i * 9 + f.k) * acts.length)], rnd(i * 5 + 2) < 0.7 ? 0 : 4));
     });
+    f.outside.forEach((p, i) => rnd(i * 13 + 7) < 0.25 + 0.7 * busy && put(p, i * 23 + 70001, 'passenger'));
+    // in from the square by the front doors and out again
+    if (f.k === 0)
+      for (let i = 0; i < 7; i++) {
+        if (rnd(i + 900) > busy) continue;
+        const w = this.body(i * 29 + 60000, 'passenger') as Walker & { walk?: object }, lane = i % 3;
+        w.walk = lane < 2 ? { a: -64 + rnd(i) * 4, b: lane ? -14 : -38.5, v: lane ? -1.6 : -4.6, s: rnd(i * 7 + 3) * 90, sp: 0.95 + rnd(i + 70) * 0.45 } : { a: -30, b: 50, v: 14.6, s: rnd(i * 7 + 3) * 150, sp: 1 + rnd(i + 71) * 0.4 };
+        f.people.push(w);
+      }
     // strolling along the concourse, clear of its benches and of the well
     if (f.k !== HOTEL_F)
-      for (let i = 0; i < 9; i++) {
+      for (let i = 0; i < 20; i++) {
         if (rnd(f.k * 17 + i) > busy) continue;
-        const south = i % 3 === 2, v = south ? 1.2 + rnd(i) * 0.35 : -1.05 - rnd(i + f.k * 3) * 0.7; // (inside what the shops put out)
+        const south = i % 3 === 2, v = south ? 1.15 + rnd(i) * 0.35 : -1.2 - rnd(i + f.k * 3) * 0.55; // (inside what the shops put out)
         const [a, b] = !south ? [-33, 47] : i % 2 ? [3, 47] : [-33, -13];
         const w = this.body(f.k * 211 + i * 19 + 50000, 'passenger') as Walker & { walk?: object };
         w.walk = { a, b, v, s: rnd(i * 3 + f.k) * 2 * (b - a), sp: 0.75 + rnd(i + 40) * 0.5 };
@@ -347,7 +367,7 @@ export class Mall {
       if (!q) continue;
       const L = q.b - q.a;
       q.s = (q.s + q.sp * dt) % (2 * L);
-      const out = q.s < L, u = out ? q.a + q.s : q.b - (q.s - L), v = q.v + (out ? 0 : 0.5);
+      const out = q.s < L, u = out ? q.a + q.s : q.b - (q.s - L), v = q.v + (out ? 0 : 0.35);
       const [x, z] = aqWorld(u, v), [x1, z1] = aqWorld(u + (out ? 1 : -1), v);
       (w.x = x), (w.z = z), (w.v = q.sp), (w.yaw = Math.atan2(x1 - x, z1 - z)), (w.y = this.floorAt(f.k, x, z));
     }
@@ -417,6 +437,7 @@ export class Mall {
     if (!this.near) {
       this.drop();
       this.cur = this.here = null;
+      this.lightRoom(null);
       this.feet.visible = false;
       return;
     }
@@ -440,6 +461,7 @@ export class Mall {
     }
     if (cur === null && dist > 4) this.told = -1;
     this.cur = cur;
+    this.lightRoom(below ? null : (cur ?? 0));
     // night and day: the lamps, how many people
     this.hourT -= dt;
     if (this.hourT <= 0) {

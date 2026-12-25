@@ -1431,3 +1431,43 @@ export const mark: Draw = (g, w, h) => {
   fit(g, 'AQ&', 800, h * 0.4, w * 0.7);
   g.fillText('AQ&', w / 2, h * 0.53);
 };
+
+/** Names stuck to the big window's glass, 2 x 2 cells of 2 : 1. */
+export function windowSigns(lit: boolean): Draw {
+  return (g, w, h) => {
+    const cells: [string, string, [number, number, number]][] = [['MWOSINSA', '4F', [150, 52, 66]], ['무늬없는살림', '3F 생활잡화', [92, 44, 40]], ['최애상점', '2F 캐릭터 굿즈', [182, 142, 52]], ['라멘등대', '5F 식당가', [44, 60, 72]]];
+    cells.forEach(([a, b, c], i) => {
+      const x = ((i % 2) * w) / 2, y = (Math.floor(i / 2) * h) / 2;
+      g.fillStyle = lit ? rgb(c[0] * 0.35, c[1] * 0.35, c[2] * 0.35) : rgb(...c);
+      g.fillRect(x, y, w / 2, h / 2);
+      g.fillStyle = lit ? 'rgba(255,248,236,1)' : rgb(238, 232, 218);
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      fit(g, a, 900, h * 0.2, w * 0.42);
+      g.fillText(a, x + w / 4, y + h * 0.21);
+      fit(g, b, 700, h * 0.08, w * 0.4);
+      g.fillText(b, x + w / 4, y + h * 0.39);
+    });
+  };
+}
+
+/** Six cubes of shop names with their floors, on the stone by the doors. */
+export function nameCubes(lit: boolean): Draw {
+  return (g, w, h) => {
+    const n = ['MWOSINSA', '만화세시반', '무늬없는살림', '최애상점', '올리브올드', '도트문구'], f = ['4F', '5F', '3F', '2F', '1F', '2F'];
+    g.fillStyle = lit ? '#000' : rgb(120, 118, 112);
+    g.fillRect(0, 0, w, h);
+    n.forEach((s, i) => {
+      const x = ((i % 2) * w) / 2 + 3, y = (Math.floor(i / 2) * h) / 3 + 3;
+      g.fillStyle = lit ? rgb(150, 146, 136) : rgb(214, 210, 200);
+      g.fillRect(x, y, w / 2 - 6, h / 3 - 6);
+      g.fillStyle = rgb(40, 38, 36);
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      fit(g, s, 900, h * 0.12, w * 0.42);
+      g.fillText(s, x + w / 4 - 3, y + h * 0.13);
+      fit(g, f[i], 700, h * 0.075, w * 0.3);
+      g.fillText(f[i], x + w / 4 - 3, y + h * 0.25);
+    });
+  };
+}

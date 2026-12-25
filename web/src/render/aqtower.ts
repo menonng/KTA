@@ -340,6 +340,8 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     ...Object.fromEntries(SHOP_SIGNS.map(([name, bg], i) => [`shop${i}`, sign(256, 32, T.fascia(name, bg, false), T.fascia(name, bg, true))])),
     address: keep(new THREE.MeshStandardMaterial({ map: tex.make(128, 102, T.address, { repeat: false, full: true }), roughness: 0.4 })),
     parking: sign(128, 180, T.parking, T.parking),
+    windows: sign(1024, 512, T.windowSigns(false), T.windowSigns(true)),
+    names: sign(384, 256, T.nameCubes(false), T.nameCubes(true)),
     plaza: sign(384, 192, T.aqPlaza(false), T.aqPlaza(true)),
     tenants: sign(2048, 232, T.tenants(false), T.tenants(true)),
     roofName: sign(256, 64, T.roofName(false), T.roofName(true)),
@@ -387,6 +389,14 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
       if (kind === 'stone') {
         slab(L.granite, 0, l, 0, 3.4, -0.1, 0.1);
         slab(L.bronze, 0, l, 3.4, F, -0.1, 0.1);
+        // the plaza's name on the stone, the shops' lit cubes beside it
+        const put = (g: Geo, s0: number, s1: number, y0: number, y1: number, o: number) => {
+          const p = (s: number, y: number): [number, number, number] => [at(s, o)[0], y, at(s, o)[1]];
+          g.quad(p(s0, y0), p(s1, y0), p(s1, y1), p(s0, y1), [0, 0], [1, 0], [1, 1], [0, 1]);
+        };
+        put(L.s_plaza, l * 0.5 - 2.6, l * 0.5 + 0.8, 1.55, 3.25, 0.108);
+        slab(L.steel, l * 0.5 + 1.2, l * 0.5 + 2.9, 1.95, 3.08, 0.1, 0.26);
+        put(L.s_names, l * 0.5 + 1.2, l * 0.5 + 2.9, 1.95, 3.08, 0.264);
         return;
       }
       const a = at(0), b = at(l), shade = [at(l, -1.3), at(0, -1.3)];
@@ -525,6 +535,11 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     G.tall.wall(u1, w0, u1, w1, wy, YT, tw, th, v1 - w0, YC);
     G.green.wall(u1, w1, u1, v0, YC, YT, 3, 4.9, 0, YC);
     G.rail.wall(u1, w0, u1, w1, YC, wy, 1.5, 1.5);
+    // the shops' names stuck to that glass: two bays wide, a floor each
+    for (const [i, b, y] of [[0, 1, 17.2], [1, 4, 12.6], [2, 0, 9.4], [3, 5, 17.4]]) {
+      const bay = (w0 - w1) / 8, a = w0 - b * bay - 0.06, e = a - bay * 2 + 0.12, U = (i % 2) / 2, V = i < 2 ? 0.5 : 0, x = u1 + 0.12;
+      G.s_windows.quad([x, y, a], [x, y, e], [x, y + 1.46, e], [x, y + 1.46, a], [U, V], [U + 0.5, V], [U + 0.5, V + 0.5], [U, V + 0.5]);
+    }
     shut.upper.wall(u1 - 0.4, w0, u1 - 0.4, w1, YC, wy, 2.5, 7);
     for (let v = w1; v <= w0 + 0.01; v += (w0 - w1) / 8) G.bronze.box(u1 - 0.08, u1 + 0.1, YC, wy, v - 0.05, v + 0.05, 1);
     for (const y of [YC, 11.6, 16.5, 21.4]) G.bronze.box(u1 - 0.1, u1 + 0.12, y - 0.06, y + (y === YC ? 0.14 : 0.5), w1, w0, 1, true);
@@ -1055,7 +1070,8 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
       if (shutUpper) shutUpper.visible = !AQ_LIVE.upper;
       M.lamp.emissiveIntensity = 0.5 + n * 3.5;
       // (dark letters on the stone by day: any light in them then makes them the stone's own grey)
-      for (const s of signs) s.emissiveIntensity = (s === S.tenants ? 0 : 0.08) + n * 1.9;
+      // (at night a lit face with a light ground, a poster box or the round mark, burns out sooner than letters on a dark one)
+      for (const s of signs) s.emissiveIntensity = (s === S.tenants ? 0 : 0.08) + n * (s === S.board ? 0.4 : s === S.mark || s === S.parking || s === S.billboard ? 0.6 : s === S.tenants || s === S.plaza || s === S.names ? 1.1 : 1.6);
       // the LED board holds its own against daylight, a little softer after dark
       S.led.emissiveIntensity = 0.55 + n * 0.35;
     },
