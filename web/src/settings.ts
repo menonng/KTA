@@ -106,6 +106,11 @@ export interface QualitySpec {
    * depth-marched for parallax), fetched after the first frames. Fixed per page load (a #define).
    */
   interiors: 0 | 1;
+  /**
+   * Shop signs next to the player painted again at full size (render/signhd.ts): 0 the atlas alone
+   * (22 pixels to the metre), 1 (최상). About 90 MB on the card. Fixed per page load.
+   */
+  signHd: 0 | 1;
 }
 
 export const QUALITY: Record<QualityId, QualitySpec> = {
@@ -114,28 +119,28 @@ export const QUALITY: Record<QualityId, QualitySpec> = {
     pixelRatio: 1, supersample: 1, scale: 0.6, minScale: 0.5, shadow: 0, shadowEvery: 2, ao: false, aoFull: false, ssrSteps: 0, bloom: 0, msaa: 0, fxaa: false,
     lensDrops: false, shafts: false, texSkip: 3, aniso: 1, shader: 0, ibl: 0.35, crowd: 60, traffic: 0.5, particles: 0.3, far: 420, fog: 2.6, lod: 0.45, kit: 0, clutter: 0,
     minLod: 2, animFps: 10, gaze: false, lean: false, retro: 1,
-    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, shadowBox: 38, farShadow: 0, tone: false, nightLight: false, beams: false, relief: 0, hdTex: false, interiors: 0,
+    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, shadowBox: 38, farShadow: 0, tone: false, nightLight: false, beams: false, relief: 0, hdTex: false, interiors: 0, signHd: 0,
   },
   basic: {
     id: 'basic', label: '기본', note: '2000년대 중반 오픈월드 느낌 · 평면 창문, 흐린 텍스처, 그림자 대신 발밑 음영',
     pixelRatio: 1, supersample: 1, scale: 0.8, minScale: 0.6, shadow: 0, shadowEvery: 2, ao: false, aoFull: false, ssrSteps: 0, bloom: 0.5, msaa: 0, fxaa: true,
     lensDrops: false, shafts: false, texSkip: 2, aniso: 2, shader: 1, ibl: 0.5, crowd: 100, traffic: 0.75, particles: 0.5, far: 700, fog: 1.8, lod: 0.7, kit: 0, clutter: 0,
     minLod: 1, animFps: 15, gaze: false, lean: false, retro: 0.6,
-    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, shadowBox: 38, farShadow: 0, tone: false, nightLight: false, beams: false, relief: 0, hdTex: false, interiors: 0,
+    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, shadowBox: 38, farShadow: 0, tone: false, nightLight: false, beams: false, relief: 0, hdTex: false, interiors: 0, signHd: 0,
   },
   high: {
     id: 'high', label: '높음', note: '권장 · 실내가 보이는 창, 그림자, 주변광 차폐, 젖은 노면 반사',
     pixelRatio: 1, supersample: 1, scale: 1, minScale: 0.6, shadow: 2048, shadowEvery: 2, ao: true, aoFull: false, ssrSteps: 18, bloom: 1, msaa: 4, fxaa: true,
     lensDrops: true, shafts: false, texSkip: 0, aniso: 4, shader: 2, ibl: 1, crowd: 160, traffic: 1, particles: 1, far: 1600, fog: 1, lod: 1, kit: 60, clutter: 0.55,
     minLod: 0, animFps: 0, gaze: true, lean: true, retro: 0,
-    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, shadowBox: 38, farShadow: 0, tone: true, nightLight: true, beams: true, relief: 2, hdTex: true, interiors: 0,
+    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, shadowBox: 38, farShadow: 0, tone: true, nightLight: true, beams: true, relief: 2, hdTex: true, interiors: 0, signHd: 0,
   },
   ultra: {
     id: 'ultra', label: '최상', note: '고사양 그래픽카드용 · 고해상도 렌더, TAA, 부드러운 4K 그림자, 지평선 AO, 볼류메트릭 빛, 먼 거리까지 세밀',
     pixelRatio: 2, supersample: 1.25, scale: 1, minScale: 0.75, shadow: 4096, shadowEvery: 1, ao: true, aoFull: true, ssrSteps: 32, bloom: 1, msaa: 4, fxaa: true,
     lensDrops: true, shafts: true, texSkip: 0, aniso: 16, shader: 2, ibl: 1, crowd: 240, traffic: 1.3, particles: 1.6, far: 2200, fog: 1, lod: 1.8, kit: 90, clutter: 1,
     minLod: 0, animFps: 0, gaze: true, lean: true, retro: 0,
-    taa: true, gtao: true, contact: true, pcss: true, volSteps: 16, film: true, shadowBox: 52, farShadow: 260, tone: true, nightLight: true, beams: true, relief: 3, hdTex: true, interiors: 1,
+    taa: true, gtao: true, contact: true, pcss: true, volSteps: 16, film: true, shadowBox: 52, farShadow: 260, tone: true, nightLight: true, beams: true, relief: 3, hdTex: true, interiors: 1, signHd: 1,
   },
 };
 export const QUALITY_ORDER: QualityId[] = ['low', 'basic', 'high', 'ultra'];
@@ -183,6 +188,7 @@ export const CUSTOM: CustomField[] = [
   { key: 'aniso', group: '표면 · 텍스처', label: '이방성 필터', choices: [1, 2, 4, 8, 16].map((v) => [v, v === 1 ? '끔' : `${v}배`]) },
   { key: 'shader', group: '표면 · 텍스처', label: '건물 창과 실내', choices: [[0, '평면'], [1, '그린 창'], [2, '실내가 보이는 창']] },
   { key: 'interiors', group: '표면 · 텍스처', label: '창 너머 실내', note: '구운 방: 시작 뒤 약 7 MB를 받습니다', choices: [[0, '상자 방'], [1, '구운 방 24종']] },
+  { key: 'signHd', group: '표면 · 텍스처', label: '가까운 간판 글자', note: '가까이 있는 간판을 다시 또렷하게 그립니다. 시작 뒤 약 1 MB를 받습니다', choices: [[0, '보통'], [1, '또렷하게']] },
   { key: 'relief', group: '표면 · 텍스처', label: '표면 요철', choices: [[0, '끔'], [1, '음영만'], [2, '시차'], [3, '시차와 그림자']] },
   { key: 'ssrSteps', group: '표면 · 텍스처', label: '젖은 노면 반사', choices: [[0, '끔'], [18, '보통'], [32, '높게']] },
   { key: 'far', group: '거리 · 밀도', label: '시야 거리', choices: [420, 700, 1000, 1600, 2200, 3000].map((v) => [v, `${v} m`]) },
