@@ -705,6 +705,8 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, ext?: Uint8
   // other carriageway that begins there out of nothing.
   const begins = edges.flatMap((e) => [0, 1].filter((d) => e.base[d] >= 0 && !entries.has(e.base[d])).map((d) => ({ base: e.base[d], n: e.off[d].length, h: head(lanes[e.base[d]], false) })));
   for (const q of dangling) {
+    // (no turning back up on a deck or down in a tunnel either)
+    if (Math.abs(heightAt(lanes[q.base], true)) > 0.3) continue;
     const own = edges[q.e].base[1 - q.d];
     let to = own >= 0 ? { base: own, n: edges[q.e].off[1 - q.d].length } : null;
     let bd = 45;
