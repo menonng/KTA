@@ -817,7 +817,7 @@ export function* fineHall(B: Fine, h: FineHall): Generator<void> {
   for (const s of ends.slice(1, -1)) (post(ba, s), post(-ba, s));
   yield;
   if (gate) {
-    B.shade = 0.66;
+    B.shade = 0.46;
     yield* gateInner(B, h, front, top, rr, post);
     B.shade = 1;
     return;
@@ -969,7 +969,7 @@ function* gateInner(B: Fine, h: FineHall, xs: number[], top: number, rr: number,
     B.quad('paint', [x - 0.1, top - 0.42, bb], [x - 0.1, top - 0.42, -bb], [x + 0.1, top - 0.42, -bb], [x + 0.1, top - 0.42, bb], [uvP('salmon', 0, 0), uvP('salmon', 0, 1), uvP('salmon', 1, 1), uvP('salmon', 1, 0)], 0.7);
   }
   yield;
-  B.shade = 0.92;
+  B.shade = 0.8;
   // board ramps through the side bays: up from one court, level over the sill, down into the other
   for (const i of [0, n - 1]) {
     const c = (xs[i] + xs[i + 1]) / 2, w = Math.min(0.95, (xs[i + 1] - xs[i]) * 0.36), run = bb + 2.6, y = sill + 0.05, pr: [number, number][] = [[-run, 0.02], [-bb * 0.2 - 0.9, y], [bb * 0.2 + 0.9, y], [run, 0.02]];

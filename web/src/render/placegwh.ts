@@ -47,7 +47,7 @@ function* tunnel(K: Kit): Generator<void> {
     for (let j = 0; j <= m; j++) {
       const f = j / m, p: V3 = [xs + (xe - xs) * f, Y + 4 * h * f * (1 - f), z];
       if (was) {
-        const d = Math.hypot(p[0] - was[0], p[1] - was[1]), tx = (p[0] - was[0]) / d, ty = (p[1] - was[1]) / d, w = 0.03 + 0.024 * f, u = [v0 + len / 2, v0 + (len + d) / 2], nx = -ty * w, ny = tx * w;
+        const d = Math.hypot(p[0] - was[0], p[1] - was[1]), tx = (p[0] - was[0]) / d, ty = (p[1] - was[1]) / d, w = 0.032 + 0.02 * f, u = [v0 + len / 2, v0 + (len + d) / 2], nx = -ty * w, ny = tx * w;
         K.quad('beads', [was[0] - nx, was[1] - ny, z], [was[0] + nx, was[1] + ny, z], [p[0] + nx, p[1] + ny, z], [p[0] - nx, p[1] - ny, z], [[0, u[0]], [1, u[0]], [1, u[1]], [0, u[1]]], 1, UPS);
         if (!(j & 1)) K.quad('beads', [was[0], was[1], z - w], [was[0], was[1], z + w], [p[0], p[1], z + w], [p[0], p[1], z - w], [[0, u[0]], [1, u[0]], [1, u[1]], [0, u[1]]], 1, UPS);
         len += d;
@@ -120,7 +120,7 @@ function* round(K: Kit): Generator<void> {
   K.ring('darkwet', 0, Y + 0.006, 0, r - 0.97, r, 1.6, 72);
   K.ring('black', 0, Y + 0.008, 0, r, r + 0.045, 1, 72, 0.35);
   yield;
-  const n = 40;
+  const n = 56;
   for (let i = 0; i < n; i++) {
     const a = ((i + 0.5) / n) * 6.2832, px = Math.cos(a) * (r - 0.48), pz = Math.sin(a) * (r - 0.48), h = 1.0 + 0.45 * hash(i * 3.9);
     K.disc('plate', px, Y + 0.016, pz, 0.19, 16);
@@ -304,9 +304,9 @@ export function pictures(M: PlaceMats) {
         // (from the top course down: the lower edge of each lies on the next)
         const p = new Path2D();
         p.moveTo(x + 2, y - rh);
-        p.lineTo(x + 2, y + rh * 0.15);
-        p.bezierCurveTo(x + 2, y + rh * 0.86, x + s * 0.25, y + rh, x + s / 2, y + rh);
-        p.bezierCurveTo(x + s * 0.75, y + rh, x + s - 2, y + rh * 0.86, x + s - 2, y + rh * 0.15);
+        p.lineTo(x + 2, y - rh * 0.1);
+        p.bezierCurveTo(x + 2, y + rh * 0.45, x + s * 0.3, y + rh * 0.92, x + s / 2, y + rh);
+        p.bezierCurveTo(x + s * 0.7, y + rh * 0.92, x + s - 2, y + rh * 0.45, x + s - 2, y - rh * 0.1);
         p.lineTo(x + s - 2, y - rh);
         p.closePath();
         g.globalCompositeOperation = 'destination-over';
@@ -316,9 +316,9 @@ export function pictures(M: PlaceMats) {
       }
       for (const q of SC.splice(0).reverse()) {
         const f = g.createLinearGradient(0, q.y - rh * 0.2, 0, q.y + rh);
-        f.addColorStop(0, `rgb(${78 * q.k},${49 * q.k},${37 * q.k})`);
-        f.addColorStop(0.45, `rgb(${122 * q.k},${79 * q.k},${60 * q.k})`);
-        f.addColorStop(1, `rgb(${148 * q.k},${98 * q.k},${76 * q.k})`);
+        f.addColorStop(0, `rgb(${66 * q.k},${49 * q.k},${42 * q.k})`);
+        f.addColorStop(0.45, `rgb(${112 * q.k},${84 * q.k},${72 * q.k})`);
+        f.addColorStop(1, `rgb(${142 * q.k},${108 * q.k},${94 * q.k})`);
         g.fillStyle = f;
         g.fill(q.p);
         g.strokeStyle = 'rgba(36,20,13,0.85)';
@@ -359,8 +359,8 @@ export function pictures(M: PlaceMats) {
       const c = w / 3, r = rand(56);
       for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) {
         const k = 0.86 + r() * 0.24, f = g.createLinearGradient(0, j * c, c * 0.4, (j + 1) * c);
-        f.addColorStop(0, `rgb(${34 * k},${84 * k},${138 * k})`);
-        f.addColorStop(1, `rgb(${24 * k},${64 * k},${112 * k})`);
+        f.addColorStop(0, `rgb(${40 * k},${70 * k},${104 * k})`);
+        f.addColorStop(1, `rgb(${22 * k},${42 * k},${70 * k})`);
         g.fillStyle = f;
         g.fillRect(i * c, j * c, c, c);
         g.fillStyle = 'rgba(8,16,26,0.85)';
@@ -425,14 +425,14 @@ export function pictures(M: PlaceMats) {
     lamp: [16, 32, (g, w, h) => ((g.fillStyle = '#f4e6c4'), g.fillRect(0, 0, w, h))],
   }, {
     soil: { pict: 'soil', rough: 1, snow: true },
-    mirror: { pict: 'pathway', color: 0x9c968a, rough: 0.035, metal: 0.12, env: 1.7, bias: -3 },
+    mirror: { pict: 'pathway', color: 0x6d675c, rough: 0.11, metal: 0.05, env: 0.5, bias: -3 },
     ashlar: { pict: 'ashlar', snow: true },
-    cream: { pict: 'cream', snow: true },
-    buff: { pict: 'buff', snow: true },
+    cream: { pict: 'cream', color: 0xe2e0e0, snow: true },
+    buff: { pict: 'buff', color: 0xd6d6dc, snow: true },
     scale: { pict: 'scale', rough: 0.5, metal: 0.3, env: 1 },
     scallop: { pict: 'scallop', rough: 0.55, metal: 0.3, cut: true, both: true },
     weather: { pict: 'weather', rough: 0.7, metal: 0.25, snow: true },
-    blue: { pict: 'blue', rough: 0.06, metal: 0.35, env: 1.3, lit: 0.5 },
+    blue: { pict: 'blue', rough: 0.08, metal: 0.08, env: 0.9, lit: 0.5 },
     clock: { pict: 'clock', rough: 0.6, lit: 0.8 },
     cafe: { pict: 'cafe', rough: 0.5, lit: 2 },
     lamp: { pict: 'lamp', lit: 2 },

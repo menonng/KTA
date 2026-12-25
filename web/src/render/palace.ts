@@ -320,8 +320,10 @@ const limeTex = () =>
   wrap(
     canvasTexture(128, 128, (g) => {
       const r = rng(23);
-      g.fillStyle = '#dcd8cd';
+      g.fillStyle = '#b4afa3';
       g.fillRect(0, 0, 128, 128);
+      // (weathered: grey runs down the lime)
+      for (let i = 0; i < 60; i++) ((g.fillStyle = `rgba(82,78,70,${r() * 0.22})`), g.fillRect(r() * 128, r() * 60, 1 + r() * 4, 20 + r() * 70));
       for (let i = 0; i < 700; i++) {
         const k = r();
         g.fillStyle = k < 0.7 ? `rgba(110,102,88,${r() * 0.12})` : `rgba(255,255,250,${r() * 0.25})`;
@@ -375,7 +377,7 @@ class Mats {
       case 'lime': return snowTop(pic(limeTex()));
       case 'red': {
         const t = own('gwh_red');
-        t.color.setRGB(t.color.r * 1.75, t.color.g * 1.7, t.color.b * 1.6); // (석간주 posts read dark red, not black, in the eaves' shade)
+        t.color.setRGB(t.color.r * 1.2, t.color.g * 1.15, t.color.b * 1.1); // (석간주 posts read dark red, not black, in the eaves' shade)
         return t;
       }
       case 'beam': return own('gwh_beam');
@@ -402,7 +404,7 @@ class Mats {
       m.emissive.setHex(0xffd9a8).multiply(m.color);
     }
     // (a little by day as well: under deep eaves the light comes up from the pale ground)
-    m.emissiveIntensity = lit * this.night + (k === 'under' || k === 'beam' || k === 'wall' ? 0.14 : 0.05) * (1 - this.night);
+    m.emissiveIntensity = lit * this.night + (k === 'under' || k === 'beam' || k === 'wall' ? 0.07 : 0.03) * (1 - this.night);
   }
   setNight(n: number) {
     this.night = n;

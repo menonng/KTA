@@ -248,14 +248,14 @@ function pictures(M: PlaceMats) {
     jbrown: [128, 128, (g, w, h) => ((g.fillStyle = '#3a2a22'), g.fillRect(0, 0, w, h), grain(g, w, h, 1500, 0.6, rand(74)))],
     jslat: [64, 256, (g, w, h) => {
       const r = rand(75);
-      g.fillStyle = '#9a7a4e';
+      g.fillStyle = '#8f7a5b';
       g.fillRect(0, 0, w, h);
       for (let i = 0; i < 50; i++) ((g.fillStyle = r() < 0.5 ? 'rgba(60,40,20,0.2)' : 'rgba(220,186,130,0.16)'), g.fillRect(r() * w, 0, 1 + r() * 3, h));
     }],
     jcopper: [256, 256, (g, w, h) => {
-      g.fillStyle = '#8c5128';
+      g.fillStyle = '#7a5a45';
       g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 16; i++) ((g.fillStyle = i & 1 ? tint('#8c5128', 1.1) : tint('#8c5128', 0.86)), g.fillRect((i * w) / 16, 0, w / 16 - 2, h));
+      for (let i = 0; i < 16; i++) ((g.fillStyle = i & 1 ? tint('#7a5a45', 1.1) : tint('#7a5a45', 0.86)), g.fillRect((i * w) / 16, 0, w / 16 - 2, h));
       grain(g, w, h, 5000, 0.6, rand(76));
     }],
     jblue: [512, 512, (g, w, h) => {

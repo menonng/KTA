@@ -67,7 +67,7 @@ function* stone(K: Kit): Generator<void> {
       K.holed('sstone', 0, L, -1, H, 0, hs, 2.4);
       for (const [q, h] of hs.entries()) (K.reveal('sstone', h, 0, 0.35, 2.4), K.face('sdark', h[0], h[1], h[2], h[3], -0.35, 5.2, h[3] - h[2]));
       K.box('black', 0, L, 4.0, 4.12, 0, 0.05, 1);
-      if (L > 7) K.card('sname', L * 0.3, L * 0.3 + 3.8, 5.0, 5.9, 0.03);
+      if (L > 7 && w.z < -655) K.card('sname', L * 0.3, L * 0.3 + 3.8, 5.0, 5.9, 0.03);
     } else K.face('sstone', 0, L, -1, H, 0, 2.4);
     // the balustrade of glass round the terrace
     K.box('sglass', 0, L, H, H + 1.05, -0.1, -0.07, 2);
@@ -98,7 +98,7 @@ function* pale(K: Kit): Generator<void> {
       const y = f * F + 1.1;
       hs.push([L * 0.24, L * 0.24 + 1.35, y, y + 1.15], [L * 0.36, L * 0.36 + 1.2, y, y + 1.15], [L * 0.52, L * 0.52 + 0.62, y, y + 1.15], [L * 0.86, L * 0.86 + 0.5, y, y + 0.8]);
     }
-    const cut = L * 0.7;
+    const cut = L * 0.72;
     K.holed('spale', 0, east ? cut : L, -1, H, 0, east ? hs.filter((h) => h[1] < cut) : hs, 6, 6.7);
     if (east) K.holed('stile', cut, L, -1, H, 0.02, hs.filter((h) => h[0] > cut), 3);
     for (const h of hs) {
@@ -112,7 +112,7 @@ function* pale(K: Kit): Generator<void> {
     if (east) {
       // the fire stair on its near edge: a landing each storey, flights between with solid parapets
       K.frame(w.x, w.z, w.ux, w.uz, pad);
-      const a = L - 0.05, W = 3.4;
+      const a = -3.35, W = 3.4;
       for (let f = 1; f < n; f++) {
         const y = f * F, up = f & 1;
         K.box('spale', a - 0.1, a + W, y - 0.16, y, -2.7, 0.1, 6, 0.9, '');
@@ -127,8 +127,8 @@ function* pale(K: Kit): Generator<void> {
         }
         if (f % 4 === 3) yield;
       }
-      K.box('spale', a + W - 0.12, a + W + 0.1, 0, H, -2.7, -2.4, 6);
-      K.box('spale', a + W - 0.12, a + W + 0.1, 0, H, -0.14, 0.1, 6);
+      K.box('spale', a - 0.1, a + 0.12, 0, H, -2.7, -2.4, 6);
+      K.box('spale', a - 0.1, a + 0.12, 0, H, -0.14, 0.1, 6);
     }
   }
   roofOf(K, 'concrete', PALE, H, pad);
@@ -180,13 +180,13 @@ function pictures(M: PlaceMats) {
   common(M);
   M.add({
     swhite: plain('#c4c4bf', 101),
-    sband: plain('#7c9c8a', 102),
+    sband: plain('#6f8a7c', 102),
     irender2: plain('#8f8b83', 103, 3000),
     sstone: [512, 512, (g, w, h) => slabs(g, w, h, 4, 2, '#8e8f8e', '#646564', 0.05, 104, 0.5, 2, 20000)],
-    sgreen: panes([116, 160, 146], [70, 106, 98], 4, '#dfe3df', 105),
+    sgreen: panes([112, 142, 134], [62, 88, 84], 4, '#dfe3df', 105),
     sdark: panes([40, 46, 54], [22, 26, 32], 5, '#101214', 106),
     spale: [512, 512, (g, w, h) => {
-      g.fillStyle = '#a5a69f';
+      g.fillStyle = '#9c9d98';
       g.fillRect(0, 0, w, h);
       grain(g, w, h, 30000, 0.6, rand(107), 30);
       g.fillStyle = 'rgba(82,84,80,0.6)';
@@ -198,7 +198,7 @@ function pictures(M: PlaceMats) {
     }],
     stile: [256, 256, (g, w, h) => slabs(g, w, h, 6, 3, '#aeb4b6', '#868c8e', 0.05, 109, 0, 2, 4000)],
     sstripe: [512, 512, (g, w, h) => {
-      g.fillStyle = '#bcbdb9';
+      g.fillStyle = '#b4b5b2';
       g.fillRect(0, 0, w, h);
       grain(g, w, h, 14000, 0.6, rand(110), 10);
       const r = rand(111);
@@ -237,7 +237,7 @@ function pictures(M: PlaceMats) {
       g.fillText('칼국수 손만두', w / 2, h / 2 + 2);
     }],
     scut: [256, 72, (g, w, h) => {
-      g.fillStyle = '#7c9c8a';
+      g.fillStyle = '#6f8a7c';
       g.fillRect(0, 0, w, h);
       g.fillStyle = '#2d4238';
       g.textAlign = 'center';
@@ -263,7 +263,7 @@ function pictures(M: PlaceMats) {
     sstone: { pict: 'sstone' },
     sgreen: { pict: 'sgreen', rough: 0.1, metal: 0.2, env: 1.1, lit: 0.8 },
     sdark: { pict: 'sdark', rough: 0.08, metal: 0.3, env: 1.1, lit: 0.9 },
-    sglass: { pict: 'sgreen', color: 0x9fb0b0, rough: 0.08, metal: 0.2, env: 1.2 },
+    sglass: { pict: 'sdark', color: 0xffffff, rough: 0.08, metal: 0.2, env: 1.2 },
     spale: { pict: 'spale' },
     stile: { pict: 'stile', rough: 0.35, env: 0.8 },
     sstripe: { pict: 'sstripe' },

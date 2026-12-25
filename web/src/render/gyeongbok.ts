@@ -553,19 +553,19 @@ export function gwhMaterial(name: string, glb = true): { m: THREE.MeshStandardMa
     case 'gwh_red': {
       const m = bmMaterial('wood_planks_grey', 1, 1, name === 'wood_coral' ? 0xb0705a : name === 'gwh_green' ? 0x4c7359 : 0x8a3a2a, vc);
       m.envMapIntensity = 1;
-      return { m, lit: 0.85, soft: true, day: name === 'gwh_red' ? 0.3 : 0.32 };
+      return { m, lit: 0.85, soft: true, day: name === 'gwh_red' ? 0.16 : 0.1 };
     }
     case 'gwh_beam':
-      return { m: pic(beamTex()), lit: 0.95, soft: true, day: 0.16 };
+      return { m: pic(beamTex()), lit: 0.95, soft: true, day: 0.05 };
     case 'gwh_wall':
-      return { m: pic(wallTex()), lit: 0.95, soft: true, day: 0.16 };
+      return { m: pic(wallTex()), lit: 0.95, soft: true, day: 0.05 };
     case 'gwh_flower':
       return { m: pic(flowerTex()), lit: 0.4 };
     case 'gwh_lattice':
       return { m: pic(latticeTex()), lit: 0.4 };
     case 'gwh_door':
     case 'gwh_sash':
-      return { m: pic(leafTex(name === 'gwh_sash')), lit: 0.6, soft: true, day: 0.1 };
+      return { m: pic(leafTex(name === 'gwh_sash')), lit: 0.6, soft: true, day: 0.03 };
     case 'gwh_ceil_c':
     case 'gwh_ceil_e':
     case 'gwh_ceil_w':
@@ -624,10 +624,10 @@ function copingGeo() {
 const turfTex = () => {
   const t = lazyCanvasTexture(1024, 1024, (g) => {
     const r = rng(61), N = 1024;
-    g.fillStyle = '#7c8a3a';
+    g.fillStyle = '#7f8248';
     g.fillRect(0, 0, N, N);
     for (let i = 0; i < 70; i++) {
-      const x = r() * N, y = r() * N, R = 40 + r() * 110, c = r() < 0.32 ? '52,78,34' : r() < 0.6 ? '146,152,66' : '156,140,84', a = 0.16 + r() * 0.3;
+      const x = r() * N, y = r() * N, R = 40 + r() * 110, c = r() < 0.32 ? '52,78,34' : r() < 0.6 ? '146,146,84' : '156,140,84', a = 0.16 + r() * 0.3;
       for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) {
         if (x + ox + R < 0 || x + ox - R > N || y + oy + R < 0 || y + oy - R > N) continue;
         const f = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, R);
@@ -637,7 +637,7 @@ const turfTex = () => {
         g.fillRect(x + ox - R, y + oy - R, 2 * R, 2 * R);
       }
     }
-    const tone = ['rgba(120,142,52,0.8)', 'rgba(150,166,70,0.7)', 'rgba(74,98,36,0.75)', 'rgba(176,164,96,0.6)', 'rgba(52,72,28,0.7)', 'rgba(136,150,58,0.8)'];
+    const tone = ['rgba(118,128,62,0.8)', 'rgba(152,154,86,0.7)', 'rgba(78,92,46,0.75)', 'rgba(176,164,96,0.6)', 'rgba(52,72,28,0.7)', 'rgba(140,140,74,0.8)'];
     g.lineWidth = 1.5;
     // (a colour at a time: one path each)
     for (let k = 0; k < 24; k++) {

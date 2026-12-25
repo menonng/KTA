@@ -76,7 +76,7 @@ function* street(K: Kit): Generator<void> {
   K.disc('istone', 0, 0.6, 0, 2.6, 40);
   yield;
   // the brush, upright on its spread tip: hair, ferrule, handle with its knob; a heavy bronze gone black
-  const B: [number, number][] = [[1.02, 0.58], [1.06, 0.68], [0.98, 0.86], [0.93, 1.3], [0.9, 1.9], [0.86, 2.35], [0.8, 2.72], [0.83, 2.78], [0.83, 2.9], [0.76, 2.96], [0.7, 3.6], [0.64, 4.4], [0.58, 5.2], [0.53, 5.9], [0.47, 6.3], [0.38, 6.55], [0.3, 6.66], [0.29, 6.8], [0.34, 6.88], [0.32, 7.0], [0.24, 7.06], [0.24, 7.16], [0.33, 7.3], [0.33, 7.5], [0.24, 7.64], [0.0, 7.68]];
+  const B: [number, number][] = [[0.755, 0.58], [0.784, 0.68], [0.725, 0.86], [0.688, 1.3], [0.666, 1.9], [0.636, 2.35], [0.592, 2.72], [0.614, 2.78], [0.614, 2.9], [0.562, 2.96], [0.518, 3.6], [0.474, 4.4], [0.429, 5.2], [0.392, 5.9], [0.348, 6.3], [0.281, 6.55], [0.222, 6.66], [0.215, 6.8], [0.252, 6.88], [0.237, 7.0], [0.178, 7.06], [0.178, 7.16], [0.244, 7.3], [0.244, 7.5], [0.178, 7.64], [0, 7.68]];
   K.lathe('ibrush', 0, 0, B, 28, 2);
   // the stroke it has drawn: a long smear of black over the stone
   const S: V3[] = [[0.6, 0.62, 0.5], [2.0, 0.63, 1.2], [3.2, 0.47, 1.0], [4.2, 0.46, 0.2]];
@@ -86,8 +86,8 @@ function* street(K: Kit): Generator<void> {
   }
   for (let k = 0; k < 40; k++) {
     // hairs of the tip, a little apart
-    const a = (k / 40) * 6.283, r = 1.02, s = 0.06;
-    K.tube('ibrush', [[Math.cos(a) * 0.92, 1.4, Math.sin(a) * 0.92], [Math.cos(a) * (r - 0.02), 0.95, Math.sin(a) * (r - 0.02)], [Math.cos(a + s) * (r + 0.06 + 0.06 * hash(k)), 0.6, Math.sin(a + s) * (r + 0.06)]], [0.03, 0.045, 0.015], 5);
+    const a = (k / 40) * 6.283, r = 0.76, s = 0.06;
+    K.tube('ibrush', [[Math.cos(a) * 0.68, 1.4, Math.sin(a) * 0.68], [Math.cos(a) * (r - 0.02), 0.95, Math.sin(a) * (r - 0.02)], [Math.cos(a + s) * (r + 0.06 + 0.06 * hash(k)), 0.6, Math.sin(a + s) * (r + 0.06)]], [0.03, 0.045, 0.015], 5);
   }
   yield;
   for (const [i, [a, b]] of ([[5103.2, -1990.6], [5107.5, -1985.2], [5095.6, -1979.5], [5083.4, -1980.8], [5112.8, -1991.8]] as P2[]).entries()) {
@@ -109,7 +109,7 @@ function* street(K: Kit): Generator<void> {
   yield;
   // three boards on castors, pushed together across half the lane
   for (let i = 0; i < 3; i++) {
-    const cx = -4.3 + i * 1.92, cz = 1.3 + i * 0.62, a = -0.28;
+    const cx = -1.2 + i * 1.5, cz = 3.6 - i * 1.15, a = -0.55; // (nearer to the right, one overlapping the next)
     K.frame(x + ux * cx - uz * cz, z + uz * cx + ux * cz, Math.cos(a), Math.sin(a));
     const w = 0.9, t = 0.022;
     K.tube('steel', [[-w, 0.2, 0], [-w, 1.32, 0], [-w + 0.1, 1.42, 0], [w - 0.1, 1.42, 0], [w, 1.32, 0], [w, 0.2, 0]], t, 8, 1, 0.9);
@@ -269,8 +269,8 @@ function pictures(M: PlaceMats) {
     ired: [32, 32, (g, w, h) => ((g.fillStyle = '#7d2a26'), g.fillRect(0, 0, w, h))],
     inavy: [32, 32, (g, w, h) => ((g.fillStyle = '#1b2536'), g.fillRect(0, 0, w, h))],
     jwhite2: [32, 32, (g, w, h) => ((g.fillStyle = '#c9c7c0'), g.fillRect(0, 0, w, h))],
-    irender: [512, 512, (g, w, h) => ((g.fillStyle = '#6b6a68'), g.fillRect(0, 0, w, h), grain(g, w, h, 30000, 0.6, rand(86), 24))],
-    igran: [512, 512, (g, w, h) => slabs(g, w, h, 3, 2, '#45464a', '#25262a', 0.08, 87, 0, 3, 24000)],
+    irender: [512, 512, (g, w, h) => ((g.fillStyle = '#5e5d5c'), g.fillRect(0, 0, w, h), grain(g, w, h, 30000, 0.6, rand(86), 24))],
+    igran: [512, 512, (g, w, h) => slabs(g, w, h, 3, 2, '#323338', '#25262a', 0.08, 87, 0, 3, 24000)],
     ipanel: [512, 256, (g, w, h) => {
       g.fillStyle = '#827f79';
       g.fillRect(0, 0, w, h);
@@ -381,7 +381,7 @@ function pictures(M: PlaceMats) {
       g.fillStyle = '#d8cfbc';
       g.textAlign = 'center';
       g.font = `600 54px Georgia, serif`;
-      g.fillText('cafe mokhwa  꽃마루', 384, 50);
+      g.fillText('꽃마루 카페', 384, 50);
     }),
   }, {
     ipave: { pict: 'ipave', snow: true, bias: -2 },

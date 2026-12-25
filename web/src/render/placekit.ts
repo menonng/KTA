@@ -75,7 +75,7 @@ export class Kit {
     }
   }
   /** A box; `U`: metres a repeat; `skip`: faces left out (f b l r t u). */
-  box(m: string, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, U = 1, k = 1, skip = 'u') {
+  box(m: string, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, U = 1, k = 1, skip = y0 > 1.2 ? '' : 'u') {
     const s = (c: string) => !skip.includes(c);
     if (s('f')) this.face(m, x0, x1, y0, y1, z1, U, U, k);
     if (s('b')) this.quad(m, [x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [[x1 / U, y0 / U], [x0 / U, y0 / U], [x0 / U, y1 / U], [x1 / U, y1 / U]], k * 0.94);
@@ -223,6 +223,7 @@ export const rand = (seed: number) => {
 };
 /** Fine grain and a few soft stains over the whole picture. */
 export function grain(g: G, w: number, h: number, n: number, dark: number, r: () => number, stains = 10) {
+  dark = Math.min(dark, 0.24);
   for (let i = 0; i < n; i++) {
     g.fillStyle = r() < 0.55 ? `rgba(0,0,0,${dark * r()})` : `rgba(255,255,255,${dark * r()})`;
     g.fillRect(r() * w, r() * h, 1 + r() * 1.4, 1 + r() * 1.4);
@@ -232,7 +233,7 @@ export function grain(g: G, w: number, h: number, n: number, dark: number, r: ()
     // (wrapped, so the tiles do not show)
     for (const [ox, oy] of [[0, 0], [w, 0], [-w, 0], [0, h], [0, -h]]) {
       const f = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, q);
-      f.addColorStop(0, `rgba(0,0,0,${dark * 0.5})`);
+      f.addColorStop(0, `rgba(0,0,0,${dark * 0.16})`);
       f.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = f;
       g.fillRect(x + ox - q, y + oy - q, q * 2, q * 2);
@@ -326,13 +327,14 @@ export const PICT: Record<string, [number, number, (g: G, w: number, h: number) 
   beads: [64, 1024, (g, w, h) => {
     const r = rand(77);
     g.clearRect(0, 0, w, h);
-    for (let y = 0; y < h; y += 20 + r() * 30) {
-      const x = w / 2 + (r() - 0.5) * 18, a = 7 + r() * 9, b = a * (1 + r() * 0.9);
+    for (let y = 0; y < h; y += 13 + r() * 24) {
+      const x = w / 2 + (r() - 0.5) * 26, a = 3.5 + r() * 7, b = a * (0.9 + r() * 0.9);
       for (const oy of [0, -h]) {
         const f = g.createRadialGradient(x - a * 0.3, y + oy - b * 0.35, 1, x, y + oy, b);
         f.addColorStop(0, '#ffffff');
-        f.addColorStop(0.45, '#c4ced4');
-        f.addColorStop(1, '#8a99a3');
+        f.addColorStop(0.3, '#aebac2');
+        f.addColorStop(0.75, '#66757f');
+        f.addColorStop(1, '#b8c4ca');
         g.fillStyle = f;
         g.beginPath();
         g.ellipse(x, y + oy, a, b, (r() - 0.5) * 0.6, 0, 7);
@@ -409,9 +411,9 @@ interface MatOf { pict: string; color?: number; rough?: number; metal?: number; 
 export const MATS: Record<string, MatOf> = {
   slab: { pict: 'slab', rough: 0.9, bias: -2, snow: true },
   dark: { pict: 'dark', rough: 0.85, bias: -3, snow: true },
-  darkwet: { pict: 'dark', color: 0x8b8f92, rough: 0.12, env: 1.3, bias: -3 },
-  wet: { pict: 'pathway', color: 0xb9b4a8, rough: 0.1, env: 1.35, bias: -3 },
-  puddle: { pict: 'puddle', color: 0x8d8b86, rough: 0.12, env: 1.2, cut: true, bias: -5 },
+  darkwet: { pict: 'dark', color: 0x4e4e4d, rough: 0.2, env: 0.62, bias: -3 },
+  wet: { pict: 'pathway', color: 0x6b655a, rough: 0.2, env: 0.62, bias: -3 },
+  puddle: { pict: 'puddle', color: 0x55524c, rough: 0.3, env: 0.35, cut: true, bias: -5 },
   slots: { pict: 'slots', rough: 0.7, bias: -4 },
   plate: { pict: 'plate', rough: 0.3, metal: 0.75, cut: false, bias: -5 },
   granite: { pict: 'granite', rough: 0.88, snow: true },
@@ -420,7 +422,7 @@ export const MATS: Record<string, MatOf> = {
   wood: { pict: 'wood', rough: 0.8, snow: true },
   leaf: { pict: 'leaf', rough: 0.9, env: 0.4, cut: true, both: true },
   bloom: { pict: 'bloom', rough: 0.9, env: 0.4, cut: true, both: true },
-  beads: { pict: 'beads', rough: 0.25, cut: true, both: true, env: 1.4 },
+  beads: { pict: 'beads', color: 0xdfe6ea, rough: 0.2, cut: true, both: true, env: 0.8 },
   spout: { pict: 'spout', rough: 0.25, cut: true, both: true, env: 1.4 },
   black: { pict: 'metal', color: 0x2a2b2c, rough: 0.6, metal: 0.35, snow: true },
   bronze: { pict: 'metal', color: 0x3c332d, rough: 0.55, metal: 0.35, snow: true },

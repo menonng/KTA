@@ -47,7 +47,7 @@ export class PhotoPlaces {
 
   static async load(region: string, d: ConstructorParameters<typeof PhotoPlaces>[1] & { scene: THREE.Object3D }) {
     if (region !== 'seoul') return null;
-    const list = (await Promise.all([import('./placegwh'), import('./placejongno'), import('./placeinsa'), import('./placesejong')])).flatMap((m) => m.PLACES);
+    const list = (await Promise.all([import('./placegwh'), import('./placethrone'), import('./placescreen'), import('./placejongno'), import('./placeinsa'), import('./placesejong')])).flatMap((m) => m.PLACES);
     const p = new PhotoPlaces(list, d);
     d.scene.add(p.group);
     return p;
@@ -109,6 +109,8 @@ export class PhotoPlaces {
     const beads = this.mats.pict('beads'), spout = this.mats.pict('spout');
     beads.offset.y = -((this.time * 2.6) % 1);
     spout.offset.y = 0;
+    // the great screen turns to its next picture
+    if ([...this.at.keys()].some((p) => p.id === 'screen')) this.mats.pict('screen').offset.y = Math.floor(this.time / 14) / 3;
     const off = !!this.d.cold?.();
     for (const g of this.at.values()) for (const o of g.children) if (o.name === 'place:beads' || o.name === 'place:spout') o.visible = !off;
     while (this.job && performance.now() - t0 < SLICE) if (this.job.it.next().done) this.job = null;
