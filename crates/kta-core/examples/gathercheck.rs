@@ -71,7 +71,11 @@ fn main() {
                     w.step(0.05, 0, f);
                     if n % 400 == 0 {
                         let seen = |r: f32| (0..crowd).filter(|&i| { let v = [w.crowd.out[i * 4] - p[0], w.crowd.out[i * 4 + 1] - p[1]]; let d = v[0].hypot(v[1]); d < r && v[0] * f[0] + v[1] * f[1] > 0.6 * d }).count();
-                        println!("{:3} s ({:.0}, {:.0}): ahead within 30/60/100 m {:?}", n / 20, p[0], p[1], [30.0, 60.0, 100.0].map(seen));
+                        // (and what the others do: standing within 60 m by why, indoors)
+                        let mut why = [0; 8];
+                        (0..crowd).filter(|&i| (w.crowd.out[i * 4] - p[0]).hypot(w.crowd.out[i * 4 + 1] - p[1]) < 60.0).for_each(|i| why[(w.crowd.info[i] & 7) as usize] += 1);
+                        let inside = (0..crowd * 2 / 3).filter(|&i| w.crowd.out[i * 4] >= kta_core::sim::PARKED).count();
+                        println!("{:3} s ({:.0}, {:.0}): ahead within 30/60/80/100 m {:?}, round 60 m by standing {why:?}, not out {inside}", n / 20, p[0], p[1], [30.0, 60.0, 80.0, 100.0].map(seen));
                     }
                     n += 1;
                 }

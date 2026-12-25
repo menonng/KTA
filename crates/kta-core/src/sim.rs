@@ -535,6 +535,8 @@ pub const BODY_R: f32 = 0.27;
 const RECYCLE: f32 = 215.0;
 /// Beyond this people are not drawn at any quality setting.
 const UNSEEN: f32 = 200.0;
+/// In a crowded street (`press` above 1) people may be put down even in view this far off (m).
+const FAR_ENOUGH: f32 = 110.0;
 const DCELL: f32 = 16.0;
 const SCELL: f32 = 40.0;
 
@@ -1102,6 +1104,12 @@ impl Crowd {
         (0.2 + 0.045 * doors as f32 + if near { 0.4 } else { 0.0 }).min(1.0)
     }
 
+    /// How far round the player a crowded street's people are kept when he does not see them (m):
+    /// the more crowded, the nearer.
+    fn reach(&self) -> f32 {
+        (UNSEEN / self.press.max(1.0).sqrt()).max(100.0)
+    }
+
     /// Put agent `i` on a walkway point 25..200 m from `c` and out of sight. False if none found.
     fn respawn(&mut self, i: usize, c: P2) -> bool {
         if self.sgrid.is_empty() {
@@ -1138,7 +1146,7 @@ impl Crowd {
         for n in 0..32 {
             // a point in the ring (even over its area), then a walkway segment in its square
             let u = rng(&mut self.seed);
-            let r = if busy { from + u * (UNSEEN - from) } else { (25.0f32 * 25.0 + u * (UNSEEN * UNSEEN - 25.0 * 25.0)).sqrt() };
+            let r = if busy { from + u * (FAR_ENOUGH + 45.0 - from) } else { (25.0f32 * 25.0 + u * (UNSEEN * UNSEEN - 25.0 * 25.0)).sqrt() };
             let th = rng(&mut self.seed) * std::f32::consts::TAU;
             let q = [c[0] + r * th.cos(), c[1] + r * th.sin()];
             let Some(l) = self.sgrid.get(&scell(q)) else { continue };
@@ -1166,7 +1174,11 @@ impl Crowd {
             {
                 continue;
             }
-            if !self.hidden(p) {
+            // (in a crowded street somebody more a hundred metres off among all the others is not noticed)
+            if busy && d > if self.hidden(p) { self.reach() } else { UNSEEN } {
+                continue;
+            }
+            if !self.hidden(p) && !(busy && d > FAR_ENOUGH) {
                 if d > 150.0 && fallback.is_none() {
                     fallback = Some((path, seg, t));
                 }
@@ -1214,8 +1226,15 @@ impl Crowd {
             return None;
         }
         let j = lo + ((rng(&mut self.seed) * (hi - lo) as f32) as usize).min(hi - lo - 1);
-        let (q, qv) = self.junc[j];
-        Some((q as usize, qv as usize))
+        let (q, qv) = (self.junc[j].0 as usize, self.junc[j].1 as usize);
+        // (few of a shopping street's crowd turn up a back lane)
+        if self.press > 1.0 && !at_end {
+            let on = |p: usize, v: usize| self.paths[p][if v + 2 < self.paths[p].len() { v + 2 } else { v.saturating_sub(2) }];
+            if self.pull(on(q, qv)) < 0.6 * self.pull(self.paths[path][v]) && rng(&mut self.seed) > 0.2 {
+                return None;
+            }
+        }
+        Some((q, qv))
     }
 
     /// On to the next segment of the walkway, from where they are: on a wide road the pavement's
@@ -1444,8 +1463,8 @@ impl Crowd {
                 let cur = [self.out[o], self.out[o + 1]];
                 let d = dist(cur, c);
                 // (in a crowded street also whoever has gone up a back lane or far off, behind him)
-                let strayed = self.press > 1.0 && d > 45.0 && cur[0] < PARKED && self.hidden(cur) && (a.lead == NO_LEAD || dist(cur, [self.out[a.lead as usize * 4], self.out[a.lead as usize * 4 + 1]]) > 30.0) && (d > 130.0 || self.pull(cur) < 0.5);
-                if cur[0] < PARKED && (d > RECYCLE || strayed) && i < active {
+                let strayed = self.press > 1.0 && d > 45.0 && cur[0] < PARKED && self.hidden(cur) && (a.lead == NO_LEAD || dist(cur, [self.out[a.lead as usize * 4], self.out[a.lead as usize * 4 + 1]]) > 30.0) && (d > self.reach() + 15.0 || self.pull(cur) < 0.5);
+                if cur[0] < PARKED && (d > if self.press > 1.0 { FAR_ENOUGH + 70.0 } else { RECYCLE } || strayed) && i < active {
                     a.retry -= dt;
                     if a.retry <= 0.0 && budget > 0 {
                         budget -= 1;
