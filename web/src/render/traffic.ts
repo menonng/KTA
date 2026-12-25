@@ -15,7 +15,7 @@ import { carParts, CAR_TYPES, paintFor } from './cars';
 import { BUS_ROUTES, pickRoute } from './busRoutes';
 import { GREEN, RED, type Signals } from './signals';
 import { damageAttributes, damageMaterial } from './damage';
-import { curveTo, EASE, laneAt, linkCurve, type Curve, type Lane, type Link } from './lanenet';
+import { curveTo, EASE, laneAt, layCurve, linkCurve, type Curve, type Lane, type Link } from './lanenet';
 
 export { buildLanes, laneAt, type Lane } from './lanenet';
 
@@ -1231,7 +1231,7 @@ export class Traffic {
         }
         // (still between two lanes: from where it is)
         let curve = linkCurve(this.lanes, L, t);
-        if (Math.abs(c.side) > 0.3) curve = this.bent(curveTo(L, this.lanes[t.to], curve.into), c.side);
+        if (Math.abs(c.side) > 0.3) curve = layCurve(this.lanes, L, this.lanes[t.to], this.bent(curveTo(L, this.lanes[t.to], curve.into), c.side));
         c.curve = curve;
         c.clen = curve.len;
         c.cu = 0;
