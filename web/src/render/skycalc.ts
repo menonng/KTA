@@ -47,7 +47,7 @@ export type Glows = Float32Array;
  */
 export const GLOW: [number, number, number][] = [[0.72, 0.76, 0.8], [0.98, 0.62, 0.32], [0.92, 0.67, 0.42], [0.8, 0.73, 0.64], [0.26, 0.31, 0.46], [0.88, 0.68, 0.46]];
 /** The board over the front (share of the front's light), and the windows upstairs, in the mean. */
-const BOARD = 0.5, UP: [number, number, number] = [0.045, 0.037, 0.027];
+const BOARD = 0.5, UP: [number, number, number] = [0.018, 0.015, 0.011];
 /** Top of the shop glass and of the boards over the street (m). */
 const GLASS_TOP = 2.75, BOARD_TOP = 3.7;
 

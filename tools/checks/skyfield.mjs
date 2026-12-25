@@ -63,7 +63,7 @@ const box = (x0, z0, x1, z1, top, rgb = [0.3, 0.3, 0.3]) => ({ pts: new Float32A
     const m = get(b, i, j, 0, 0, k), d = [1, 2, 3].map((q) => get(b, i, j, 0, q, k) / Math.max(m, 1e-6)), r = Math.max(Math.hypot(...d), 1e-4), p = 1 + 2 * r, a = (1 - r) / (1 + r);
     return m * (a + (1 - a) * (p + 1) * (0.5 + (0.5 * d[1]) / r) ** p);
   };
-  const want = GLOW[5][0] * ((1 - cs(2.75)) / 2 + (0.5 * (cs(2.75) - cs(3.7))) / 2) + (0.045 * (cs(3.7) - cs(12))) / 2;
+  const want = GLOW[5][0] * ((1 - cs(2.75)) / 2 + (0.5 * (cs(2.75) - cs(3.7))) / 2) + (0.018 * (cs(3.7) - cs(12))) / 2;
   ok('shop light, 3 m out, from the moments', 4 * get(b, 30, 31, 0, 2, 0), want, want * 0.12);
   ok('shop light, 3 m out, as drawn', up1(30, 31, 0), want, want * 0.3);
   ok('shop light behind the row', up1(30, 62, 0) < want * 0.12 ? 1 : 0, 1, 0);
