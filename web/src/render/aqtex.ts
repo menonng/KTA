@@ -1239,3 +1239,157 @@ export const lamp: Draw = (g, w, h) => {
   g.fillStyle = grd;
   g.fillRect(0, 0, w, h);
 };
+
+/** Tall pale metal panels of the mall's long sides (4.2 m x 9.8 m): two widths, one joint each floor. */
+export const tall: Draw = (g, w, h) => {
+  const r = rng(211), xs = [0, 0.29, 0.5, 0.79, 1];
+  for (let j = 0; j < 2; j++)
+    for (let i = 0; i < 4; i++) {
+      const k = 0.94 + r() * 0.09, x = xs[i] * w, y = (j * h) / 2;
+      const grd = g.createLinearGradient(x, y, x + (xs[i + 1] - xs[i]) * w, y);
+      grd.addColorStop(0, rgb(196 * k, 199 * k, 198 * k));
+      grd.addColorStop(1, rgb(184 * k, 188 * k, 188 * k));
+      g.fillStyle = grd;
+      g.fillRect(x, y, (xs[i + 1] - xs[i]) * w + 1, h / 2);
+    }
+  speckle(g, w, h, [186, 190, 190], 24, r, 0.06, 0.35);
+  streaks(g, w, h, r, 22, 0.06);
+  g.fillStyle = rgb(92, 97, 100);
+  for (const x of xs) g.fillRect(x * w - 1.6, 0, 3.2, h);
+  for (let j = 0; j <= 2; j++) g.fillRect(0, (j * h) / 2 - 1.6, w, 3.2);
+};
+
+/** Back-painted glass panels, a grey green (3 m x 4.9 m: two by two). */
+export const green: Draw = (g, w, h) => {
+  const r = rng(223);
+  for (let j = 0; j < 2; j++)
+    for (let i = 0; i < 2; i++) {
+      const k = 0.92 + r() * 0.12, x = (i * w) / 2, y = (j * h) / 2;
+      const grd = g.createLinearGradient(x, y, x + w / 2, y + h / 2);
+      grd.addColorStop(0, rgb(178 * k, 186 * k, 182 * k));
+      grd.addColorStop(0.5, rgb(152 * k, 163 * k, 159 * k));
+      grd.addColorStop(1, rgb(170 * k, 179 * k, 175 * k));
+      g.fillStyle = grd;
+      g.fillRect(x, y, w / 2, h / 2);
+    }
+  g.fillStyle = rgb(74, 86, 84);
+  for (let i = 0; i <= 2; i++) g.fillRect((i * w) / 2 - 1.5, 0, 3, h);
+  for (let j = 0; j <= 2; j++) g.fillRect(0, (j * h) / 2 - 1.5, w, 3);
+};
+
+/** The arcade's soffit: white panels, holes growing towards one side, a lamp in each (3 m square). */
+export function perforated(lit: boolean): Draw {
+  return (g, w, h) => {
+    g.fillStyle = lit ? '#000' : rgb(214, 213, 208);
+    g.fillRect(0, 0, w, h);
+    if (!lit) {
+      g.fillStyle = rgb(86, 88, 90);
+      const n = 26;
+      for (let j = 0; j < n; j++)
+        for (let i = 0; i < n; i++) {
+          const x = ((i + (j % 2 ? 0.5 : 0)) * w) / n, y = (j * h) / n, q = 0.5 + 0.5 * Math.sin((x / w) * Math.PI * 2 + (y / h) * Math.PI * 2);
+          const s = (w / n) * (0.1 + 0.26 * q);
+          g.beginPath();
+          for (let k = 0; k < 6; k++) g.lineTo(x + Math.cos((k * Math.PI) / 3) * s, y + Math.sin((k * Math.PI) / 3) * s);
+          g.fill();
+        }
+      g.fillStyle = rgb(120, 122, 122);
+      g.fillRect(0, 0, w, 3);
+      g.fillRect(0, 0, 3, h);
+    }
+    for (const [cx, cy] of [[0.25, 0.5], [0.75, 0.5]]) {
+      g.fillStyle = lit ? 'rgba(255,240,214,1)' : rgb(248, 244, 234);
+      g.beginPath();
+      g.arc(cx * w, cy * h, w * 0.035, 0, 7);
+      g.fill();
+    }
+  };
+}
+
+/** Dark bronze metal of the door frames and portals. */
+export const bronze: Draw = (g, w, h) => {
+  const r = rng(227);
+  g.fillStyle = rgb(70, 60, 51);
+  g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 200; i++) {
+    g.fillStyle = `rgba(${r() < 0.5 ? '190,166,136' : '20,16,12'},${r() * 0.1})`;
+    g.fillRect(0, r() * h, w, 1);
+  }
+};
+
+/** The parking tower's ribbed steel door (2.6 m x 3 m), and the yard's yellow-black posts. */
+export const carDoor: Draw = (g, w, h) => {
+  const r = rng(229);
+  g.fillStyle = rgb(150, 158, 161);
+  g.fillRect(0, 0, w, h);
+  for (let y = 0; y < h; y += h / 20) {
+    g.fillStyle = 'rgba(255,255,255,0.18)';
+    g.fillRect(0, y, w, h / 80);
+    g.fillStyle = 'rgba(24,30,34,0.3)';
+    g.fillRect(0, y + h / 28, w, h / 80);
+  }
+  speckle(g, w, h, [120, 128, 132], 40, r, 0.2, 0.3);
+  g.save();
+  g.beginPath();
+  g.rect(0, h * 0.88, w, h * 0.12);
+  g.clip();
+  g.fillStyle = rgb(222, 178, 62);
+  g.fillRect(0, h * 0.88, w, h * 0.12);
+  g.fillStyle = rgb(38, 40, 42);
+  for (let x = -w * 0.2; x < w * 1.2; x += w * 0.16) {
+    g.beginPath();
+    g.moveTo(x, h);
+    g.lineTo(x + w * 0.08, h);
+    g.lineTo(x + w * 0.18, h * 0.88);
+    g.lineTo(x + w * 0.1, h * 0.88);
+    g.fill();
+  }
+  g.restore();
+  g.fillStyle = rgb(34, 48, 56);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  fit(g, '입고 · 기계식 주차', 800, h * 0.075, w * 0.86);
+  g.fillText('입고 · 기계식 주차', w / 2, h * 0.24);
+  fit(g, '시동을 끄고 내린 뒤 문이 닫힙니다', 600, h * 0.04, w * 0.86);
+  g.fillText('시동을 끄고 내린 뒤 문이 닫힙니다', w / 2, h * 0.33);
+};
+export const hazard: Draw = (g, w, h) => {
+  g.fillStyle = rgb(222, 178, 62);
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = rgb(36, 38, 40);
+  g.fillRect(0, h * 0.1, w, h * 0.22);
+  g.fillRect(0, h * 0.6, w, h * 0.22);
+};
+
+/** A directory board of the walkway (1.1 m x 2.1 m): what is on which floor. */
+export function board(lit: boolean): Draw {
+  return (g, w, h) => {
+    g.fillStyle = lit ? 'rgba(255,248,232,0.35)' : rgb(44, 40, 37);
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = lit ? 'rgba(255,214,120,1)' : rgb(226, 180, 62);
+    g.beginPath();
+    g.arc(w / 2, h * 0.11, w * 0.13, 0, 7);
+    g.fill();
+    g.textBaseline = 'middle';
+    const rows: [string, string][] = [['17F', '뭐신사 테라스'], ['8-17F', '사무실'], ['7F', '위크데이 인 로비'], ['5F', '만화 · 피규어 · 식당가'], ['4F', '패션 · 전시'], ['3F', '생활 · 취미'], ['2F', '캐릭터 · 팬 굿즈 · 사무동 로비'], ['1F', '뷰티 · 카페 · 편의점'], ['B2', '홍대입구역']];
+    rows.forEach(([f, t], i) => {
+      const y = h * (0.26 + i * 0.08);
+      g.fillStyle = lit ? 'rgba(255,248,232,1)' : rgb(238, 232, 220);
+      g.textAlign = 'left';
+      g.font = `800 ${h * 0.034}px Pretendard, sans-serif`;
+      g.fillText(f, w * 0.08, y);
+      fit(g, t, 500, h * 0.03, w * 0.62);
+      g.fillText(t, w * 0.32, y);
+    });
+  };
+}
+/** The mall's round yellow mark (a disc cut from it). */
+export const mark: Draw = (g, w, h) => {
+  g.fillStyle = rgb(228, 182, 66);
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = rgb(46, 40, 34);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  fit(g, 'AQ&', 800, h * 0.4, w * 0.7);
+  g.fillText('AQ&', w / 2, h * 0.53);
+};

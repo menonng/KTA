@@ -22,7 +22,7 @@ import { asmMaterial } from './assemblytex';
 import { buildGyeongbok, gwhMaterial, gwhPad, gwhSurfaces } from './gyeongbok';
 import { polySurface, type Surface } from '../play/climb';
 import { buildElevated } from './elevated';
-import { AQ, aqColliders, aqTrees } from './aqsite';
+import { AQ, aqColliders, aqPad, aqTrees } from './aqsite';
 import type { AqBuilt } from './aqtower';
 
 export interface Landmark {
@@ -551,7 +551,7 @@ export class Landmarks {
     try {
       const { buildAqTower } = await import('./aqtower');
       const b = await buildAqTower(this.nightU, this.game.entrances());
-      padTree(b.group, s.g);
+      padTree(b.group, s.g, aqPad());
       if (this.onModel) await this.onModel(b.group);
       s.g.add(b.group);
       s.built = b;

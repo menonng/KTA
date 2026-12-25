@@ -26,6 +26,7 @@ node tools/checks/signcheck.mjs 0,0,1                       # 간판이 달 수 
 
 node tools/checks/slopecheck.mjs 2,-1,1                      # 비탈에서 벽에 붙은 간판·셔터·외벽 부품이 벽을 따르는지 (브라우저 없이 5초, 고친 뒤 모두 >0.3 m가 1.2 % 이하)
 node tools/checks/streamcut.mjs 5173 -3,7                     # 하천 위 거리가 구간마다 열려 있는지 화면 픽셀로 봄 (가까이 1 m 창·멀리 4 m 창, 이동 직후 몇 프레임 만에 열리는지. 끝줄 ok여야 함. -1,-2는 불광천·홍제천, -4,2는 안양천)
+node tools/checks/mallcheck.mjs                               # 애겸타워 쇼핑몰: 모든 층의 가게·문·에스컬레이터·승강기에 걸어서 닿는지, 짓는 한 걸음의 시간 (브라우저 없이 1분, 끝줄 ok여야 함)
 node tools/checks/streamsteps.mjs                             # 하천을 짓는 한 걸음마다 걸리는 시간 (브라우저 없이. 3 ms 넘는 걸음 수로 끝남, 기계가 바쁘면 몇 개가 넘을 수 있음. 한강에 맞춰 자르는 걸음은 재지 않음)
 ```
 

@@ -5,9 +5,13 @@
 //
 // After the reference photographs (Panoramax 2019 from the south-east, Wikimedia Commons
 // 2019-2024 of the exits; looked at only) and OpenStreetMap's outline (ODbL):
-//  - a five-floor mall (5.3 m floors) over the whole 110 x 33 m plot, its north-west end open
-//    under a low dark entrance on round cream columns at the ends (the public walkway, floor in a
-//    rail motif), exit 4 going down under it;
+//  - a five-floor mall over the whole 110 x 33 m plot, its ground floor set back all round under
+//    it on round cream columns: the public walkway at the north-west end (floor in a rail motif)
+//    with exit 4 before the doors, an arcade along the forest trail, the mall's and the hotel's
+//    doors on the south-east lane, the parking tower's yard on 신촌로2길; the ground floor's glass
+//    is clear, the shops behind it are render/aqmall.ts';
+//  - its long sides in tall pale panels with a shallow fold, green glass panels, a sunk balcony and
+//    square black louvres; a big dark window on the south-east end;
 //  - the north-west front after the user's street photo (2026-08, looked at only): grey-white
 //    stone, a deep picture frame holding a big yellow LED board over a strip of glazing, the AQ
 //    PLAZA letter box above it, a thick canopy slab across the front at the third floor and the
@@ -20,14 +24,14 @@
 //  - at its south-east end the lower pale blue-grey panel mass with the black glass slit;
 //  - the 17th floor's glass volume set back for the roof terrace (deck, planting, glass rails),
 //    the plant screen and the obstruction lamps above;
-//  - band signs AQ& at both ends, the hotel's upright sign on the north-east face, the hotel
-//    door and canopy and the car park ramp on 신촌로2길, the mall lobby behind the front doors;
+//  - band signs AQ& at both ends, the hotel's upright sign on the north-east face;
 //  - exits 4 and 5 under curved steel canopies with glass sides and granite name posts.
 // Estimated (no source found): the window layout of each face, the mall's glazing, the hotel
-// door, the car park ramp, the lobby, the night lighting, the roof plant.
+// door's place on its side, the spacing of the columns, the night lighting, the roof plant.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { AQ, BOLLARDS, BOLLARD_R, COLUMNS, COLUMN_R, GROVE, H, LAWN_Y, P, PARK, PARK_BOLLARDS, PLANTERS, POST_X, POST_Z, SCULPTURES, TACTILE, aqLocal, ownCanopy, parkExitZones, parkRail } from './aqsite';
+import { AQ, AQ_LIVE, BOLLARDS, BOLLARD_R, CAR_LIFTS, COLUMNS, GROUND, GROVE, H, LAWN_Y, P, PARK, PARK_BOLLARDS, PLANTERS, POST_X, POST_Z, SCULPTURES, SOFFIT, STANDS, TACTILE, WELLS, aqLocal, aqWorld, doorPosts, fitY, ownCanopy, parkExitZones, parkRail } from './aqsite';
+import { padGeometry, wallBase } from './terrain';
 import * as T from './aqtex';
 import { ENT, entranceHalf } from './entrance';
 import { glass as glazing } from './weathering';
@@ -148,6 +152,26 @@ function outward(pts: V2[]): V2[] {
   }
   return a > 0 ? [...pts].reverse() : pts;
 }
+
+/**
+ * The ground floor's shop names over the glass: name, board colour, the piece of `GROUND`, how far
+ * along it the middle is and how wide (the shops behind: render/aqmall.ts).
+ */
+const SHOP_SIGNS: [string, [number, number, number], number, number, number][] = [
+  ['올리브올드', [36, 65, 74], 2, 4.6, 5.2],
+  ['올리브올드', [36, 65, 74], 3, 5.2, 6.0],
+  ['스타덕스', [59, 42, 34], 3, 16.7, 6.0],
+  ['이달의 팝업', [150, 74, 60], 3, 31.2, 7.0],
+  ['빵굽는고래', [70, 92, 110], 3, 45.4, 6.0],
+  ['SQ텔레콤', [176, 86, 46], 5, 5.8, 6.0],
+  ['포도창고', [84, 42, 52], 5, 16.6, 5.0],
+  ['GG24', [40, 84, 120], 5, 28.4, 6.0],
+  ['GG24', [40, 84, 120], 6, 5.2, 6.0],
+  ['우산정류장', [62, 88, 84], 13, 3.6, 4.4],
+  ['키링정거장', [196, 150, 70], 17, 8.0, 6.0],
+  ['기가커피', [58, 52, 48], 17, 22.4, 6.0],
+  ['한입도넛', [186, 108, 104], 17, 34.4, 6.0],
+];
 
 const idle = () => new Promise<void>((r) => setTimeout(r, 0));
 
@@ -278,34 +302,41 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     // (on the season: straw in winter, snow lying; render/seasonveg.ts)
     lawn: keep(seasonLawn(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.lawn), roughness: 0.96, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))),
     steel: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.steel), roughness: 0.4, metalness: 0.6 })),
-    ramp: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.ramp), roughness: 0.85 })),
+    tall: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 512, T.tall), roughness: 0.48, metalness: 0.3, envMapIntensity: 0.8 })),
+    green: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.green), roughness: 0.14, metalness: 0.4, envMapIntensity: 1.1 })),
+    perf: keep(new THREE.MeshStandardMaterial({ map: tex.make(512, 512, T.perforated(false)), emissiveMap: tex.make(256, 256, T.perforated(true)), emissive: 0xfff0dc, emissiveIntensity: 0.3, roughness: 0.6, side: THREE.DoubleSide })),
+    bronze: keep(new THREE.MeshStandardMaterial({ map: tex.make(128, 128, T.bronze), roughness: 0.38, metalness: 0.6 })),
+    carDoor: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 320, T.carDoor), roughness: 0.5, metalness: 0.4 })),
+    hazard: keep(new THREE.MeshStandardMaterial({ map: tex.make(32, 128, T.hazard), roughness: 0.6 })),
     tunnel: keep(new THREE.MeshStandardMaterial({ map: tex.make(128, 128, T.tunnel), emissiveMap: null, roughness: 0.9 })),
-    lobbyFloor: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.lobbyFloor), roughness: 0.18, metalness: 0.05, envMapIntensity: 0.6 })),
-    ceiling: keep(new THREE.MeshStandardMaterial({ map: tex.make(256, 256, T.ceiling(false)), emissiveMap: tex.make(128, 128, T.ceiling(true)), emissive: 0xfff6e8, emissiveIntensity: 0.9, roughness: 0.7, side: THREE.DoubleSide })),
-    lobbyShops: keep(new THREE.MeshStandardMaterial({ map: tex.make(1024, 256, T.lobbyShops(false)), emissiveMap: tex.make(512, 128, T.lobbyShops(true)), emissive: 0xffeedd, emissiveIntensity: 0.6, roughness: 0.5 })),
-    escalator: keep(new THREE.MeshStandardMaterial({ map: tex.make(128, 256, T.escalator), roughness: 0.4, metalness: 0.6 })),
     sculpture: keep(new THREE.MeshStandardMaterial({ map: tex.make(128, 128, T.sculpture), roughness: 0.45, metalness: 0.6 })),
     post: keep(new THREE.MeshStandardMaterial({ map: tex.make(128, 128, T.postSide), roughness: 0.7 })),
     postFace: keep(new THREE.MeshStandardMaterial({ map: tex.make(64, 256, T.namePost, { repeat: false, full: true }), roughness: 0.7 })),
     lamp: keep(new THREE.MeshStandardMaterial({ map: tex.make(32, 32, T.lamp, { full: true }), emissive: 0xff2a1a, emissiveIntensity: 0.4, roughness: 0.3 })),
     // glass as in the exit canopies (same program: render/weathering.ts, key 'entrance')
     glass: keep(glazing({ key: 'entrance', tint: 0x5d6d69, dirt: 0.55 })),
-    // the glass rails round the terraces
+    // the ground floor's shop glass, clearer; the glass rails round the terraces
+    shopGlass: keep(glazing({ key: 'entrance', tint: 0x9fb0ac, dirt: 0.2 })),
     rail: keep(glazing({ key: 'entrance', tint: 0x6a7e7c, dirt: 0.35 })),
   };
   M.rail.side = THREE.DoubleSide;
+  M.shopGlass.side = THREE.DoubleSide;
   M.glass.side = THREE.DoubleSide;
   M.tunnel.side = THREE.DoubleSide;
   await idle();
   /** Signs: own canvas each; letters glow at night. */
   const sign = (w: number, h: number, day: T.Draw, lit: T.Draw) =>
     keep(new THREE.MeshStandardMaterial({ map: tex.make(w, h, day, { repeat: false, full: true }), emissiveMap: tex.make(w / 2, h / 2, lit, { repeat: false, full: true }), emissive: 0xffffff, emissiveIntensity: 0.1, roughness: 0.45, metalness: 0.2 }));
-  const S = {
+  const S: Record<string, THREE.MeshStandardMaterial> = {
     band: sign(1024, 134, T.aqBand(false), T.aqBand(true)),
     hotel: sign(128, 744, T.hotelSign(false), T.hotelSign(true)),
     hotelDoor: sign(512, 64, T.wordStrip('WEEKDAY INN EXPRESS', '위크데이 인 익스프레스 홍대', false, false), T.wordStrip('WEEKDAY INN EXPRESS', '위크데이 인 익스프레스 홍대', false, true)),
     terrace: sign(768, 94, T.wordStrip('MWOSINSA TERRACE', '', true, false), T.wordStrip('MWOSINSA TERRACE', '', true, true)),
-    info: sign(256, 64, T.wordStrip('INFORMATION', '안내', true, false), T.wordStrip('INFORMATION', '안내', true, true)),
+    board: sign(192, 366, T.board(false), T.board(true)),
+    mark: sign(96, 96, T.mark, T.mark),
+    word: sign(256, 64, T.wordStrip('AQ PLAZA', '', true, false), T.wordStrip('AQ PLAZA', '', true, true)),
+    balcony: sign(256, 64, T.wordStrip('5F 하늘마당', '', true, false), T.wordStrip('5F 하늘마당', '', true, true)),
+    ...Object.fromEntries(SHOP_SIGNS.map(([name, bg], i) => [`shop${i}`, sign(256, 32, T.fascia(name, bg, false), T.fascia(name, bg, true))])),
     address: keep(new THREE.MeshStandardMaterial({ map: tex.make(128, 102, T.address, { repeat: false, full: true }), roughness: 0.4 })),
     parking: sign(128, 180, T.parking, T.parking),
     plaza: sign(384, 192, T.aqPlaza(false), T.aqPlaza(true)),
@@ -326,40 +357,185 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
 
   // ---------------------------------------------------------------- the building, local frame
   const G = Object.fromEntries([...Object.keys(M), ...Object.keys(S).map((k) => 's_' + k)].map((k) => [k, new Geo()])) as Record<string, Geo>;
+  /** The same materials for what stands on the land rather than on the level tower (`fitY`). */
+  const L = Object.fromEntries(Object.keys(G).map((k) => [k, new Geo()])) as Record<string, Geo>;
+  /** Painted shops behind the ground floor's glass, and a dark floor behind the big window, until the mall is built (play/mall.ts). */
+  const shut = { ground: new Geo(), upper: new Geo() };
   const { u0, u1, v0, v1 } = P;
   // Outline with the north corner cut on the diagonal, as surveyed.
   const outline: V2[] = [[u0, v1], [u1, v1], [u1, v0], [P.notchU, v0], [-42, P.notchV], [u0, P.notchV]];
-  const mall: V2[] = [[P.front, v1], [u1, v1], [u1, v0], [P.front, v0]];
 
-  // Ground floor of the mall: shop glazing all round, the lobby's front left open (its own
-  // glass is drawn with the lobby), the car park ramp's mouth cut into the north-east side.
+  // The ground floor: glass in steel frames between the doors, shop names over the transom, the
+  // doors' leaves standing open, the yard's walls; all of it on the land, up to the level soffit.
   {
-    const F = 5.3;
-    const g = G.shop;
-    g.wall(P.front, v1, u1, v1, 0, F, 6, F); // south-west (the forest trail)
-    g.wall(u1, v1, u1, v0, 0, F, 6, F); // south-east
-    g.wall(u1, v0, P.ramp1, v0, 0, F, 6, F);
-    g.wall(P.ramp0, v0, P.front, v0, 0, F, 6, F); // north-east (신촌로2길), the hotel door in it
-    g.wall(P.front, v0, P.front, P.lobbyV0, 0, F, 6, F);
-    g.wall(P.front, P.lobbyV1, P.front, v1, 0, F, 6, F);
-    // over the ramp mouth and the lobby front: the slab edge up to the first floor
-    G.panel.wall(P.ramp1, v0, P.ramp0, v0, 4.2, F, 6, 6);
+    const F = SOFFIT;
+    GROUND.forEach((w, wi) => {
+      const [ua, va, ub, vb, kind] = w, l = Math.hypot(ub - ua, vb - va), du = (ub - ua) / l, dv = (vb - va) / l;
+      // (outward: -dv, du)
+      const at = (s: number, o = 0): V2 => [ua + du * s - dv * o, va + dv * s + du * o];
+      const slab = (g: Geo, s0: number, s1: number, y0: number, y1: number, o0: number, o1: number, k = 1) => {
+        g.ring([at(s0, o0), at(s1, o0), at(s1, o1), at(s0, o1)], y0, y1, k, k);
+        g.cap([at(s0, o0), at(s1, o0), at(s1, o1), at(s0, o1)], y1, k);
+        if (y0 > 0.5) g.cap([at(s0, o0), at(s1, o0), at(s1, o1), at(s0, o1)], y0, k, true);
+      };
+      if (kind === 'yard') {
+        L.granite.wall(ua, va, ub, vb, 0, 1.2, 1, 1);
+        L.panel.wall(ua, va, ub, vb, 1.2, F, 6, 6);
+        return;
+      }
+      if (kind === 'stone') {
+        slab(L.granite, 0, l, 0, 3.4, -0.1, 0.1);
+        slab(L.bronze, 0, l, 3.4, F, -0.1, 0.1);
+        return;
+      }
+      const a = at(0), b = at(l), shade = [at(l, -1.3), at(0, -1.3)];
+      shut.ground.wall(shade[1][0], shade[1][1], shade[0][0], shade[0][1], 0, F, 6, 5.3);
+      if (kind === 'glass') {
+        const n = Math.max(1, Math.round(l / 2.1));
+        slab(L.granite, 0, l, 0, 0.22, -0.08, 0.08);
+        L.shopGlass.wall(a[0], a[1], b[0], b[1], 0.22, F - 0.15, 1.5, 3);
+        for (let k = 0; k <= n; k++) slab(L.steel, (l * k) / n - 0.035, (l * k) / n + 0.035, 0.2, F, -0.08, 0.08);
+        slab(L.bronze, 0, l, 3.45, 4.35, -0.06, 0.1, 1);
+      } else {
+        const p = doorPosts(w), m = l / (p.length - 1);
+        slab(L.bronze, -0.25, l + 0.25, 2.65, 4.35, -0.5, 0.55, 1);
+        L.shopGlass.wall(a[0], a[1], b[0], b[1], 4.35, F - 0.15, 1.5, 3);
+        for (let k = 0; k < p.length; k++) {
+          const s = k * m;
+          slab(L.bronze, s - 0.05, s + 0.05, 0, 2.65, -0.09, 0.09);
+          // the leaf turned open on the post, in and out
+          for (const o of [-1, 1]) {
+            const q0 = at(s, o * 0.1), q1 = at(s, o * 0.45 * 1.0);
+            L.shopGlass.wall(q0[0], q0[1], q1[0], q1[1], 0.1, 2.5, 1, 1);
+            slab(L.bronze, s - 0.025, s + 0.025, 0.05, 2.55, o < 0 ? -0.47 : 0.41, o < 0 ? -0.41 : 0.47);
+          }
+        }
+        // the round mark over the doors
+        if (wi !== 9) {
+          const c = at(l > 6 ? l / 2 : l * 0.22, 0.58), R = 0.62, N = 24;
+          for (let k = 0; k < N; k++) {
+            const t0 = (k / N) * Math.PI * 2, t1 = ((k + 1) / N) * Math.PI * 2;
+            const q = (t: number): V3 => [c[0] + du * Math.cos(t) * R, 3.5 + Math.sin(t) * R, c[1] + dv * Math.cos(t) * R];
+            L.s_mark.tri([c[0], 3.5, c[1]], q(t0), q(t1), [0.5, 0.5], [0.5 + Math.cos(t0) / 2, 0.5 + Math.sin(t0) / 2], [0.5 + Math.cos(t1) / 2, 0.5 + Math.sin(t1) / 2]);
+          }
+        }
+        const word = wi === 9 ? L.s_hotelDoor : L.s_word, side = wi === 9 ? [0.2, l - 0.2] : l > 6 ? [l / 2 + 0.9, l - 0.2] : [l * 0.22 + 0.8, l - 0.15];
+        const c0 = at(side[0], 0.57), c1 = at(side[1], 0.57), hh = ((side[1] - side[0]) * (wi === 9 ? 64 / 512 : 0.25)) / 2;
+        word.quad([c0[0], 3.5 - hh, c0[1]], [c1[0], 3.5 - hh, c1[1]], [c1[0], 3.5 + hh, c1[1]], [c0[0], 3.5 + hh, c0[1]], [0, 0], [1, 0], [1, 1], [0, 1]);
+      }
+      SHOP_SIGNS.forEach(([, , gi, mid, wide], i) => {
+        if (gi !== wi) return;
+        const p = at(mid - wide / 2, 0.12), q = at(mid + wide / 2, 0.12), hh = wide / 16;
+        L[`s_shop${i}`].quad([p[0], 3.9 - hh, p[1]], [q[0], 3.9 - hh, q[1]], [q[0], 3.9 + hh, q[1]], [p[0], 3.9 + hh, p[1]], [0, 0], [1, 0], [1, 1], [0, 1]);
+      });
+    });
+    // the yard on 신촌로2길: the parking tower's three doors, posts with a chain between them, the
+    // pay machine, a loading dock with its shutter in the south-east wall
+    for (const u of CAR_LIFTS) {
+      L.bronze.box(u - 1.55, u + 1.55, 0, 3.35, -6.12, -5.9, 1);
+      L.carDoor.quad([u + 1.3, 0.05, -6.14], [u - 1.3, 0.05, -6.14], [u - 1.3, 3.1, -6.14], [u + 1.3, 3.1, -6.14], [0, 0], [1, 0], [1, 1], [0, 1]);
+      L.lamp.box(u + 1.6, u + 1.75, 3.0, 3.15, -6.2, -6.05, 0.3);
+    }
+    L.s_parking.quad([5.9, 3.6, -6.13], [4.5, 3.6, -6.13], [4.5, 5.6, -6.13], [5.9, 5.6, -6.13], [0, 0], [1, 0], [1, 1], [0, 1]);
+    for (const u of [6.6, 14.75, 23.25, 31]) {
+      L.hazard.cylinder(u, -8.2, 0.09, 0, 0.95, 0.95, 10);
+      L.hazard.cap(Array.from({ length: 10 }, (_, k) => [u + Math.cos(k * 0.628) * 0.09, -8.2 - Math.sin(k * 0.628) * 0.09] as V2), 0.95, 1);
+    }
+    for (const [a, b] of [[4.2, 6.6], [31, 33.8]]) for (let k = 0; k < 6; k++) {
+      const q = (t: number): V3 => [a + (b - a) * t, 0.82 - 0.22 * Math.sin(Math.PI * t), -8.2];
+      L.hazard.beam(q(k / 6), q((k + 1) / 6), 0.035, 0.035, 0.3);
+    }
+    L.steel.box(31.2, 32.2, 0, 1.6, -8.4, -7.6, 1);
+    L.s_board.quad([32.1, 0.7, -8.41], [31.3, 0.7, -8.41], [31.3, 1.5, -8.41], [32.1, 1.5, -8.41], [0, 0.5], [1, 0.5], [1, 0.95], [0, 0.95]);
+    L.granite.box(32.6, 34, 0, 1.0, -13.6, -9.4, 1); // the dock
+    L.grille.quad([33.88, 1.0, -13.4], [33.88, 1.0, -9.6], [33.88, 4.0, -9.6], [33.88, 4.0, -13.4], [0, 0], [1.9, 0], [1.9, 1.5], [0, 1.5]);
+    for (const v of [-13.2, -9.8]) L.hazard.box(32.5, 32.62, 0.2, 0.9, v - 0.12, v + 0.12, 1);
   }
   await idle();
-  // Mall floors 2-5 (and the band over the walkway from its ceiling up), the cornice, the roof.
+  // The mall over it: a band of white panels and a stone cornice round its foot, tall pale panels
+  // on the long sides with the shallow fold, the green glass panels towards the south-east, the
+  // sunk balcony, the square louvres; on the south-east end the big dark window.
   {
-    // the south-east end is panel-clad like the mass above it; the north-west end (the front,
-    // the cut corner) is stone, drawn below
     const front = (i: number) => frontEdge(outline, i);
-    G.podium.ring(outline, H.piloti, H.podium, 6, 5.3, 0, (i) => outwardIndex(outline, i) === 'se' || front(i));
-    G.panel.wall(u1, v1, u1, v0, H.piloti, H.podium, 6, 6);
-    G.podium.ring(mall, 5.3, H.piloti, 6, 5.3, 0, (i) => outwardIndex(mall, i) === 'se');
-    G.panel.wall(u1, v1, u1, v0, 5.3, H.piloti, 6, 6);
-    G.panel.ring(outline, H.podium, H.podiumTop, 6, 6, H.podium, front);
-    G.stone.ring(outline, H.piloti, H.podiumTop, 6, 6, 0, (i) => !front(i) || outwardIndex(outline, i) === 'nw');
-    G.roof.cap(outline, H.podiumTop, 4);
-    // the walkway's ceiling, low and dark behind the tenants' band
-    G.soffit.cap([[u0, P.notchV], [-42, P.notchV], [P.notchU, v0], [P.front, v0], [P.front, v1], [u0, v1]], H.piloti, 3, true);
+    const Y0 = H.piloti, YB = 8.0, YC = 8.35, YT = H.podiumTop;
+    G.panel.ring(outline, Y0, YB, 3, 3, Y0, front);
+    G.stone.box(P.front, u1 + 0.3, YB, YC, v1, v1 + 0.3, 3, true);
+    G.stone.box(P.notchU, u1 + 0.3, YB, YC, v0 - 0.3, v0, 3, true);
+    G.stone.box(u0, P.front, YB, YC, v1, v1 + 0.3, 3, true);
+    G.stone.box(u1, u1 + 0.3, YB, YC, v0, v1, 3, true);
+    G.stone.ring(outline, Y0, YT, 6, 6, 0, (i) => !front(i) || outwardIndex(outline, i) === 'nw');
+    G.roof.cap(outline, YT, 4);
+    const tw = 4.2, th = 9.8;
+    // along the forest trail
+    const B = { u0: 22, u1: 33, y0: 16.9, y1: 25.6, d: 2.2 };
+    G.tall.wall(u0, v1, B.u0, v1, YC, YT, tw, th, 0, YC);
+    G.tall.wall(B.u0, v1, B.u1, v1, YC, B.y0, tw, th, B.u0 - u0, YC);
+    G.tall.wall(B.u0, v1, B.u1, v1, B.y1, YT, tw, th, B.u0 - u0, YC);
+    G.tall.wall(B.u1, v1, 38, v1, YC, YT, tw, th, B.u1 - u0, YC);
+    G.green.wall(38, v1, u1, v1, YC, YT, 3, 4.9, 0, YC);
+    // the fold: two planes leaning out to 1 m at the top corner
+    {
+      const a = -22, b = 12, o = 1.0, e = 0.03;
+      const uv = (u: number, y: number): V2 => [(u - u0) / tw, (y - YC) / th];
+      const A: V3 = [a, YC, v1 + e], C: V3 = [b, YC, v1 + e], D: V3 = [b, YT, v1 + o], E: V3 = [a, YT, v1 + e];
+      G.tall.tri(A, C, D, uv(a, YC), uv(b, YC), uv(b, YT));
+      G.tall.tri(A, D, E, uv(a, YC), uv(b, YT), uv(a, YT));
+      G.tall.tri(C, [b, YT, v1], D, [0, 0], [0, 2], [0.25, 2]);
+      G.steel.tri([a, YT, v1 - 0.2], D, [b, YT, v1 - 0.2], [0, 0], [8, 1], [8, 0]);
+    }
+    // the sunk balcony over two floors: its glass front, sides, floor, name, rail
+    {
+      const vb = v1 - B.d;
+      G.podium.wall(B.u0, vb, B.u1, vb, B.y0, B.y1, 6, 5.3, 0, B.y0);
+      G.tall.wall(B.u1, vb, B.u1, v1, B.y0, B.y1, tw, th);
+      G.tall.wall(B.u0, v1, B.u0, vb, B.y0, B.y1, tw, th);
+      const q: V2[] = [[B.u0, vb], [B.u1, vb], [B.u1, v1], [B.u0, v1]];
+      G.perf.cap(q, B.y1, 3, true);
+      G.deck.cap(q, B.y0, 2);
+      G.deck.box(B.u0, B.u1, B.y0 + 4.6, B.y0 + 4.9, vb, v1 - 0.4, 2, true);
+      G.rail.wall(B.u0, v1 - 0.06, B.u1, v1 - 0.06, B.y0, B.y0 + 1.15, 1.5, 1.15);
+      G.rail.wall(B.u0, v1 - 0.46, B.u1, v1 - 0.46, B.y0 + 4.9, B.y0 + 6.0, 1.5, 1.15);
+      G.steel.beam([B.u0, B.y0 + 1.17, v1 - 0.06], [B.u1, B.y0 + 1.17, v1 - 0.06], 0.06, 0.05);
+      G.s_balcony.quad([25.5, 24.0, vb + 0.06], [29.5, 24.0, vb + 0.06], [29.5, 25.0, vb + 0.06], [25.5, 25.0, vb + 0.06], [0, 0], [1, 0], [1, 1], [0, 1]);
+    }
+    // 신촌로2길's side: the tall panels, ribbon windows in the middle floors, a green panel field
+    G.tall.wall(u1, v0, 34, v0, YC, YT, tw, th, 0, YC);
+    G.green.wall(34, v0, 4, v0, YC, 13.2, 3, 4.9, 0, YC);
+    G.podium.wall(34, v0, 4, v0, 13.2, 23.8, 6, 5.3, 0, 13.2);
+    G.tall.wall(34, v0, 4, v0, 23.8, YT, tw, th, 24.3, YC);
+    G.tall.wall(4, v0, P.notchU, v0, YC, YT, tw, th, 54.3, YC);
+    // the square black louvres near the top
+    const sq = (a: V3, b: V3) => {
+      G.steel.quad(a, b, [b[0], b[1] + 2.7, b[2]], [a[0], a[1] + 2.7, a[2]], [0, 0], [2, 0], [2, 2], [0, 2]);
+      const m = (p: V3, q: V3, t: number, y: number, o: number): V3 => {
+        const l = Math.hypot(q[0] - p[0], q[2] - p[2]), nx = -(q[2] - p[2]) / l, nz = (q[0] - p[0]) / l;
+        return [p[0] + (q[0] - p[0]) * t + nx * o, p[1] + y, p[2] + (q[2] - p[2]) * t + nz * o];
+      };
+      G.slit.quad(m(a, b, 0.04, 0.1, 0.03), m(a, b, 0.96, 0.1, 0.03), m(a, b, 0.96, 2.6, 0.03), m(a, b, 0.04, 2.6, 0.03), [0, 0], [1, 0], [1, 1], [0, 1]);
+      for (let k = 0; k < 7; k++) G.steel.beam(m(a, b, 0.05, 0.4 + k * 0.33, 0.08), m(a, b, 0.95, 0.4 + k * 0.33, 0.08), 0.1, 0.04);
+    };
+    for (const u of [-46, -31, 15.5, 41, 50.5]) sq([u, 23.6, v1 + 0.05], [u + 2.7, 23.6, v1 + 0.05]);
+    for (const u of [52, 41, -8, -22]) sq([u, 23.6, v0 - 0.05], [u - 2.7, 23.6, v0 - 0.05]);
+    sq([u1 + 0.05, 18.6, -10.6], [u1 + 0.05, 18.6, -13.3]);
+    // the south-east end: tall panels at the south corner, the window over three floors with the
+    // mall's lounges behind it, green panels beside it
+    const w0 = 13.6, w1 = 1.4, wy = 21.9;
+    G.tall.wall(u1, v1, u1, w0, YC, YT, tw, th, 0, YC);
+    G.tall.wall(u1, w0, u1, w1, wy, YT, tw, th, v1 - w0, YC);
+    G.green.wall(u1, w1, u1, v0, YC, YT, 3, 4.9, 0, YC);
+    G.rail.wall(u1, w0, u1, w1, YC, wy, 1.5, 1.5);
+    shut.upper.wall(u1 - 0.4, w0, u1 - 0.4, w1, YC, wy, 2.5, 7);
+    for (let v = w1; v <= w0 + 0.01; v += (w0 - w1) / 8) G.bronze.box(u1 - 0.08, u1 + 0.1, YC, wy, v - 0.05, v + 0.05, 1);
+    for (const y of [YC, 11.6, 16.5, 21.4]) G.bronze.box(u1 - 0.1, u1 + 0.12, y - 0.06, y + (y === YC ? 0.14 : 0.5), w1, w0, 1, true);
+    // soffits: dark fins over the walkway, white perforated panels over the arcades and the yard
+    const hole = ([a, b, c, d]: (typeof WELLS)[number]): V2[] => [[a, c], [b, c], [b, d], [a, d]];
+    G.soffit.cap([[u0, P.notchV], [-42, P.notchV], [P.notchU, v0], [P.front, v0], [P.front, v1], [u0, v1]], H.piloti, 3, true, [hole(WELLS[0])]);
+    G.perf.cap([[P.front, 12.5], [54, 12.5], [54, v0], [u1, v0], [u1, v1], [P.front, v1]], H.piloti, 3, true, [hole(WELLS[1])]);
+    G.perf.cap([[4, v0], [34, v0], [34, -6], [4, -6]], H.piloti, 3, true);
+    // (and over the shops, over their own ceiling: no sky through the glass before they are built)
+    G.perf.cap([[P.front, 12.5], [54, 12.5], [54, -6], [P.front, -6]], H.piloti, 3, true, [WELLS[2], [11.2, 16.2, -5.2, -3.3] as (typeof WELLS)[number]].map(hole));
+    for (const [a, b] of [[P.front, 4], [34, 54]]) G.perf.cap([[a, -6], [b, -6], [b, -14.6], [a, -14.6]], H.piloti, 3, true);
+    for (const [a, b] of [[P.front, 4], [34, 54]]) G.perf.cap([[a, v0], [b, v0], [b, -14.6], [a, -14.6]], H.piloti, 3, true);
   }
   await idle();
   // The north-west front (u = u0, facing north-west; v from the cut corner to the south-west side):
@@ -540,106 +716,48 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
 
   // ---------------------------------------------------------------- the walkway under the north-west end
   {
-    for (const [u, v] of COLUMNS) {
-      G.column.cylinder(u, v, COLUMN_R, 0, H.piloti, 5.4, hi ? 28 : 16);
-      G.granite.cylinder(u, v, COLUMN_R + 0.04, 0, 0.12, 1, hi ? 28 : 16);
+    for (const [u, v, r] of COLUMNS) {
+      L.column.cylinder(u, v, r, 0, SOFFIT, 5.4, hi ? 28 : 16);
+      L.granite.cylinder(u, v, r + 0.04, 0, 0.12, 1, hi ? 28 : 16);
+    }
+    // the directory boards on the pavement
+    for (const [u, v, hu, hv, h] of STANDS) {
+      L.bronze.box(u - hu, u + hu, 0, h, v - hv, v + hv, 1);
+      if (hu < hv) L.s_board.quad([u - hu - 0.01, 0.1, v - hv + 0.05], [u - hu - 0.01, 0.1, v + hv - 0.05], [u - hu - 0.01, h - 0.05, v + hv - 0.05], [u - hu - 0.01, h - 0.05, v - hv + 0.05], [0, 0], [1, 0], [1, 1], [0, 1]);
+      else for (const q of [-1, 1]) L.s_board.quad([u - q * (hu - 0.05), 0.1, v + q * (hv + 0.01)], [u + q * (hu - 0.05), 0.1, v + q * (hv + 0.01)], [u + q * (hu - 0.05), h - 0.05, v + q * (hv + 0.01)], [u - q * (hu - 0.05), h - 0.05, v + q * (hv + 0.01)], [0, 0], [1, 0], [1, 1], [0, 1]);
     }
     // the address number on the column by exit 4
     {
       const [u, v] = COLUMNS[1];
-      const a = Math.atan2(-1, -0.3), cx = u + Math.cos(a) * (COLUMN_R + 0.02), cz = v + Math.sin(a) * (COLUMN_R + 0.02);
+      const a = Math.atan2(-1, -0.3), cx = u + Math.cos(a) * (COLUMNS[1][2] + 0.02), cz = v + Math.sin(a) * (COLUMNS[1][2] + 0.02);
       const tx = -Math.sin(a) * 0.25, tz = Math.cos(a) * 0.25;
-      G.s_address.quad([cx + tx, 2.0, cz + tz], [cx - tx, 2.0, cz - tz], [cx - tx, 2.4, cz - tz], [cx + tx, 2.4, cz + tz], [0, 0], [1, 0], [1, 1], [0, 1]);
+      L.s_address.quad([cx + tx, 2.0, cz + tz], [cx - tx, 2.0, cz - tz], [cx - tx, 2.4, cz - tz], [cx + tx, 2.4, cz + tz], [0, 0], [1, 0], [1, 1], [0, 1]);
     }
     // planters with benches along their walkway sides, and the sculptures
     for (const [u, v, hu, hv] of PLANTERS) {
-      G.granite.ring([[u - hu, v + hv], [u + hu, v + hv], [u + hu, v - hv], [u - hu, v - hv]], 0, 0.75, 1, 1);
-      G.shrub.cap([[u - hu, v - hv], [u + hu, v - hv], [u + hu, v + hv], [u - hu, v + hv]], 0.7, 2);
-      G.shrub.ring([[u - hu + 0.1, v + hv - 0.1], [u + hu - 0.1, v + hv - 0.1], [u + hu - 0.1, v - hv + 0.1], [u - hu + 0.1, v - hv + 0.1]], 0.75, 1.15, 2, 2);
+      L.granite.ring([[u - hu, v + hv], [u + hu, v + hv], [u + hu, v - hv], [u - hu, v - hv]], 0, 0.75, 1, 1);
+      L.shrub.cap([[u - hu, v - hv], [u + hu, v - hv], [u + hu, v + hv], [u - hu, v + hv]], 0.7, 2);
+      L.shrub.ring([[u - hu + 0.1, v + hv - 0.1], [u + hu - 0.1, v + hv - 0.1], [u + hu - 0.1, v - hv + 0.1], [u - hu + 0.1, v - hv + 0.1]], 0.75, 1.15, 2, 2);
       // timber seat on the planter's long side
-      G.deck.box(u - hu + 0.1, u + hu - 0.1, 0.44, 0.5, v - hv - 0.45, v - hv, 2, true);
+      L.deck.box(u - hu + 0.1, u + hu - 0.1, 0.44, 0.5, v - hv - 0.45, v - hv, 2, true);
     }
     for (const [i, [u, v]] of SCULPTURES.entries()) {
       // an abstract steel figure: a leaning ring on a plinth (the mall's mascot-like pieces)
-      G.granite.box(u - 0.8, u + 0.8, 0, 0.4, v - 0.8, v + 0.8, 1);
+      L.granite.box(u - 0.8, u + 0.8, 0, 0.4, v - 0.8, v + 0.8, 1);
       const n = 18, R = 1.25, cy = 1.85, lean = i ? 0.4 : -0.3;
       for (let k = 0; k < n; k++) {
         const a0 = (k / n) * Math.PI * 2, a1 = ((k + 1) / n) * Math.PI * 2;
         const p = (a: number): V3 => [u + Math.cos(a) * R * Math.cos(lean), cy + Math.sin(a) * R, v + Math.cos(a) * R * Math.sin(lean)];
-        G.sculpture.beam(p(a0), p(a1), 0.28, 0.28, 0.5);
+        L.sculpture.beam(p(a0), p(a1), 0.28, 0.28, 0.5);
       }
-      G.sculpture.beam([u, 0.4, v], [u, cy - R + 0.1, v], 0.24, 0.24, 0.5);
+      L.sculpture.beam([u, 0.4, v], [u, cy - R + 0.1, v], 0.24, 0.24, 0.5);
     }
   }
   await idle();
 
-  // ---------------------------------------------------------------- the mall lobby behind the front doors
-  {
-    const { lobbyBack: lb, lobbyV0: a, lobbyV1: b, front: f, door0, door1 } = P;
-    const F = 5.3;
-    G.lobbyFloor.cap([[f, a], [lb, a], [lb, b], [f, b]], 0.04, 3.2);
-    // ceiling with the escalators' opening at the back, and a dark well over it
-    const hole: V2 = [-29.6, lb];
-    G.ceiling.cap([[f, a], [hole[0], a], [hole[0], b], [f, b]], F, 4, true);
-    G.ceiling.cap([[hole[0], a], [lb, a], [lb, a + 1.2], [hole[0], a + 1.2]], F, 4, true);
-    G.ceiling.cap([[hole[0], b - 1.2], [lb, b - 1.2], [lb, b], [hole[0], b]], F, 4, true);
-    G.tunnel.ring([[hole[0], a + 1.2], [hole[0], b - 1.2], [lb, b - 1.2], [lb, a + 1.2]], F, F + 3, 4, 4);
-    G.tunnel.cap([[hole[0], a + 1.2], [lb, a + 1.2], [lb, b - 1.2], [hole[0], b - 1.2]], F + 3, 4, true);
-    // shop fronts on the side walls (inward), the back wall
-    // (the strip holds four 4 m fronts: 16 m a repeat)
-    G.lobbyShops.wall(f, a, lb, a, 0, F, 16, F, 0); // faces +v, into the lobby
-    G.lobbyShops.wall(lb, b, f, b, 0, F, 16, F, 8); // faces -v
-    G.lobbyShops.wall(lb, a, lb, b, 0, F, 16, F, 4);
-    // escalators up through the opening: two flights along v, side by side
-    for (const [ua, ub] of [[-29.3, -28.0], [-27.7, -26.4]]) {
-      const ya = 0.05, yb = F + 0.2, va = a + 1.4, vb = b - 1.4;
-      G.escalator.quad([ua, ya, va], [ua, yb, vb], [ub, yb, vb], [ub, ya, va], [0, 0], [0, 4], [1, 4], [1, 0]);
-      for (const uu of [ua, ub]) {
-        G.glass.quad([uu, ya + 0.1, va], [uu, yb + 0.1, vb], [uu, yb + 1.05, vb], [uu, ya + 1.05, va], [0, 0], [6, 0], [6, 1], [0, 1]);
-        G.steel.beam([uu, ya + 1.05, va], [uu, yb + 1.05, vb], 0.08, 0.06, 1);
-      }
-      G.steel.quad([ua, ya - 0.6, va], [ub, ya - 0.6, va], [ub, yb - 0.6, vb], [ua, yb - 0.6, vb], [0, 0], [1, 0], [1, 4], [0, 4]);
-    }
-    // the information desk with its board
-    G.granite.box(-31.2, -29.6, 0, 1.05, -0.2, 3.0, 1);
-    G.s_info.quad([-31.22, 0.5, -0.2], [-31.22, 0.5, 3.0], [-31.22, 0.95, 3.0], [-31.22, 0.95, -0.2], [0, 0], [1, 0], [1, 1], [0, 1]);
-    // the front: glass in steel frames, the automatic doors standing open in the middle
-    for (const [va, vb] of [[a, door0], [door1, b]]) {
-      G.glass.wall(f, va, f, vb, 0, F, 1.5, F);
-      for (let v = va; v <= vb + 1e-3; v += (vb - va) / Math.max(1, Math.round((vb - va) / 1.8))) G.steel.box(f - 0.06, f + 0.06, 0, F, v - 0.05, v + 0.05, 1);
-    }
-    G.steel.box(f - 0.08, f + 0.08, 2.6, 2.75, a, b, 1, true);
-    G.steel.box(f - 0.08, f + 0.08, F - 0.2, F, a, b, 1, true);
-    // door leaves slid aside behind the fixed glass
-    G.glass.wall(f + 0.2, door0 - 1.9, f + 0.2, door0, 0, 2.6, 1.5, 2.6);
-    G.glass.wall(f + 0.2, door1, f + 0.2, door1 + 1.9, 0, 2.6, 1.5, 2.6);
-  }
-  await idle();
-
-  // ---------------------------------------------------------------- 신촌로2길 side: hotel door, car park ramp
-  {
-    const { hotel0: ha, hotel1: hb, ramp0: ra, ramp1: rb, rampV: rv } = P;
-    // the hotel's door: a steel canopy over the pavement with the name on its fascia
-    G.steel.box(ha - 0.5, hb + 0.5, 4.0, 4.35, v0 - 3.4, v0, 2, true);
-    G.s_hotelDoor.quad([hb + 0.5, 3.98, v0 - 3.42], [ha - 0.5, 3.98, v0 - 3.42], [ha - 0.5, 4.37, v0 - 3.42], [hb + 0.5, 4.37, v0 - 3.42], [0, 0], [1, 0], [1, 1], [0, 1]);
-    for (const u of [ha - 0.2, hb + 0.2]) G.steel.beam([u, 4.35, v0 - 3.2], [u, 8.2, v0 - 0.05], 0.06, 0.06, 1);
-    // glass doors with the warm lift lobby behind (drawn over the shop glazing)
-    G.glass.wall(hb - 1.5, v0 - 0.05, ha + 1.5, v0 - 0.05, 0, 3.0, 1.5, 3.0);
-    // the hotel's upright sign on the slab's north-east face, 7th floor and up
-    G.s_hotel.quad([5.2, H.f6 + 1.5, P.sv0 - 0.12], [2.8, H.f6 + 1.5, P.sv0 - 0.12], [2.8, H.f6 + 15.5, P.sv0 - 0.12], [5.2, H.f6 + 15.5, P.sv0 - 0.12], [0, 0], [1, 0], [1, 1], [0, 1]);
-    G.steel.box(2.7, 5.3, H.f6 + 1.4, H.f6 + 15.6, P.sv0 - 0.1, P.sv0, 1);
-    // the ramp: down into the building, concrete walls, the dark mouth, the barrier
-    G.ramp.quad([rb, 0.03, v0], [ra, 0.03, v0], [ra, -1.3, rv], [rb, -1.3, rv], [0, 0], [2, 0], [2, 1.2], [0, 1.2]);
-    G.ramp.wall(ra, rv, ra, v0, -1.4, 5.3, 4, 4); // faces +u... into the mouth
-    G.ramp.wall(rb, v0, rb, rv, -1.4, 5.3, 4, 4);
-    G.tunnel.wall(rb, rv, ra, rv, -1.4, 4.2, 7, 5.6, 0, -1.4);
-    G.ramp.cap([[ra, rv], [rb, rv], [rb, v0], [ra, v0]], 4.2, 4, true);
-    G.s_parking.quad([ra - 0.2, 2.6, v0 - 0.06], [ra - 1.2, 2.6, v0 - 0.06], [ra - 1.2, 4.0, v0 - 0.06], [ra - 0.2, 4.0, v0 - 0.06], [0, 0], [1, 0], [1, 1], [0, 1]);
-    for (const u of [ra + 0.2, rb - 0.2]) G.steel.box(u - 0.12, u + 0.12, 0, 1.1, v0 - 0.12, v0 + 0.12, 1);
-    // the gate arm, striped
-    G.ramp.box(ra + 0.3, rb - 0.3, 0.92, 1.0, v0 - 0.04, v0 + 0.04, 4);
-  }
-  await idle();
+  // the hotel's upright sign on the slab's north-east face, 7th floor and up
+  G.s_hotel.quad([5.2, H.f6 + 1.5, P.sv0 - 0.12], [2.8, H.f6 + 1.5, P.sv0 - 0.12], [2.8, H.f6 + 15.5, P.sv0 - 0.12], [5.2, H.f6 + 15.5, P.sv0 - 0.12], [0, 0], [1, 0], [1, 1], [0, 1]);
+  G.steel.box(2.7, 5.3, H.f6 + 1.4, H.f6 + 15.6, P.sv0 - 0.1, P.sv0, 1);
 
   // ---------------------------------------------------------------- ground: pavement round it, the walkway's rail floor
   // Holes where the two exits' stairs open (render/entrance.ts frame: x across, z down the stair).
@@ -669,22 +787,22 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     const inside = (h: V2[]) => h.every((p) => inPoly(p, pave));
     // a stair reaching past the pavement's edge (exit 5 by the kerb): its hole stops at the edge
     const keepIn = (h: V2[]) => h.map(([u, v]) => [Math.min(60.95, Math.max(-67.95, u)), Math.min(19.25, Math.max(-19.45, v))] as V2);
-    G.paving.cap(pave, 0.03, 4.8, false, holes.map(keepIn).filter(inside));
+    L.paving.cap(pave, 0.03, 4.8, false, holes.map(keepIn).filter(inside));
     // the walkway floor: the exit stair's hole cut where it reaches in
     const walkHoles = holes.filter((h) => h.some((p) => inPoly(p, walk)));
     if (walkHoles.length) {
       // the stair crosses the walkway's north-west edge: take the walkway's edge round it
       const clip = (h: V2[]) => h.map(([u, v]) => [Math.max(u, u0 + 0.05), v] as V2);
-      G.rails.cap(walk, 0.045, 9.6, false, walkHoles.map(clip));
-    } else G.rails.cap(walk, 0.045, 9.6);
+      L.rails.cap(walk, 0.045, 9.6, false, walkHoles.map(clip));
+    } else L.rails.cap(walk, 0.045, 9.6);
     // tactile guide lines (0.3 m blocks, bars along the walk) with stop blocks at ends and turns
     const TW = 0.3, TY = 0.06;
     const strip = (a: V2, b: V2) => {
       const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
       const nx = (-dz / l) * (TW / 2), nz = (dx / l) * (TW / 2);
-      G.tactile.quad([a[0] + nx, TY, a[1] + nz], [b[0] + nx, TY, b[1] + nz], [b[0] - nx, TY, b[1] - nz], [a[0] - nx, TY, a[1] - nz], [0, 0], [l / TW, 0], [l / TW, 1], [0, 1]);
+      L.tactile.quad([a[0] + nx, TY, a[1] + nz], [b[0] + nx, TY, b[1] + nz], [b[0] - nx, TY, b[1] - nz], [a[0] - nx, TY, a[1] - nz], [0, 0], [l / TW, 0], [l / TW, 1], [0, 1]);
     };
-    const stop = ([u, v]: V2) => G.tactileDot.cap([[u - TW, v - TW], [u + TW, v - TW], [u + TW, v + TW], [u - TW, v + TW]], TY + 0.002, TW);
+    const stop = ([u, v]: V2) => L.tactileDot.cap([[u - TW, v - TW], [u + TW, v - TW], [u + TW, v + TW], [u - TW, v + TW]], TY + 0.002, TW);
     for (const line of TACTILE) {
       for (let i = 0; i + 1 < line.length; i++) {
         const a = line[i], b = line[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -696,11 +814,11 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     }
     // stone bollards with a steel band
     for (const [u, v] of [...BOLLARDS, ...PARK_BOLLARDS]) {
-      G.granite.cylinder(u, v, BOLLARD_R, 0, 0.62, 1, 10);
-      G.bollard.cylinder(u, v, BOLLARD_R + 0.005, 0.62, 0.78, 0.16, 10);
-      G.granite.cylinder(u, v, BOLLARD_R, 0.78, 0.85, 1, 10);
+      L.granite.cylinder(u, v, BOLLARD_R, 0, 0.62, 1, 10);
+      L.bollard.cylinder(u, v, BOLLARD_R + 0.005, 0.62, 0.78, 0.16, 10);
+      L.granite.cylinder(u, v, BOLLARD_R, 0.78, 0.85, 1, 10);
       const oct: V2[] = Array.from({ length: 10 }, (_, k) => [u + Math.cos((k / 10) * Math.PI * 2) * BOLLARD_R, v - Math.sin((k / 10) * Math.PI * 2) * BOLLARD_R] as V2);
-      G.granite.cap(oct, 0.85, 0.5);
+      L.granite.cap(oct, 0.85, 0.5);
     }
   }
   await idle();
@@ -711,19 +829,20 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
   {
     const zones = parkExitZones(entrances);
     const cut = (poly: V2[]) => zones.reduce<V2[][]>((acc, z) => acc.flatMap((p) => minusQuad(p, z)), [poly]).filter((p) => p.length >= 3 && Math.abs(area(p)) > 0.05);
-    for (const p of cut(PARK)) G.paving.cap(p, 0.05, 4.8);
+    for (const p of cut(PARK)) L.paving.cap(p, 0.05, 4.8);
     for (const p of cut(GROVE)) {
-      G.granite.ring(p, 0.03, LAWN_Y, 1, 1);
-      G.lawn.cap(p, LAWN_Y, 4);
+      L.granite.ring(p, 0.03, LAWN_Y, 1, 1);
+      L.lawn.cap(p, LAWN_Y, 4);
     }
     for (const [a, b] of parkRail(entrances)) {
-      G.steel.beam([a[0], 0.62, a[1]], [b[0], 0.62, b[1]], 0.05, 0.05, 1);
-      G.steel.beam([a[0], 0.32, a[1]], [b[0], 0.32, b[1]], 0.035, 0.035, 1);
-      for (const q of [a, b]) G.steel.box(q[0] - 0.04, q[0] + 0.04, LAWN_Y - 0.05, 0.66, q[1] - 0.04, q[1] + 0.04, 1);
+      L.steel.beam([a[0], 0.62, a[1]], [b[0], 0.62, b[1]], 0.05, 0.05, 1);
+      L.steel.beam([a[0], 0.32, a[1]], [b[0], 0.32, b[1]], 0.035, 0.035, 1);
+      for (const q of [a, b]) L.steel.box(q[0] - 0.04, q[0] + 0.04, LAWN_Y - 0.05, 0.66, q[1] - 0.04, q[1] + 0.04, 1);
     }
   }
   await idle();
 
+  const beside = new Map<string, Geo>();
   // ---------------------------------------------------------------- the neighbours' details
   // What the facade table (data/seoul.facades.json) cannot say, after the street photos: the
   // officetel across 양화로 by exit 3 (map building 247) with its green louvre strip, the tall
@@ -732,25 +851,30 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
   // cafe's fascia north-east of the tower. Faces from the map's outlines, in this local frame.
   {
     /** A quad on the wall line p -> q (its outward side to the left: Geo.wall's facing). */
-    const onFace = (g: Geo, p: V2, q: V2, s0: number, s1: number, y0: number, y1: number, off: number, su = 0, sv = 0) => {
+    const onFace = (k: string, p: V2, q: V2, s0: number, s1: number, y0: number, y1: number, off: number, su = 0, sv = 0) => {
       const dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz), tx = dx / l, tz = dz / l, nx = -tz * off, nz = tx * off;
       const A: V3 = [p[0] + tx * s0 + nx, y0, p[1] + tz * s0 + nz], B: V3 = [p[0] + tx * s1 + nx, y0, p[1] + tz * s1 + nz];
       const uw = su ? (s1 - s0) / su : 1, vh = sv ? (y1 - y0) / sv : 1;
+      // (each on the building it is on: hung at the tower's height they stood off their walls)
+      const [ax, az] = aqWorld((p[0] + q[0]) / 2 + (tz * 0.6), (p[1] + q[1]) / 2 - tx * 0.6);
+      const pad = Math.round(wallBase(ax, az, y0, ax, az) * 100) / 100, id = `${k}|${pad}`;
+      let g = beside.get(id);
+      if (!g) beside.set(id, (g = new Geo()));
       g.quad(A, B, [B[0], y1, B[2]], [A[0], y1, A[2]], [0, 0], [uw, 0], [uw, vh], [0, vh]);
     };
     const se: [V2, V2] = [[-113.9, 50.3], [-110.5, 11.6]];
     const ne: [V2, V2] = [[-110.5, 11.6], [-117.5, 10.7]];
     // (the louvres up the crossing face's north-east end, the brick core round the corner with
     // the billboard hung on it, toward the park)
-    onFace(G.louver, ...se, 33.2, 38.6, 7.5, 53.5, 0.3, 2, 2);
-    onFace(G.s_drugstore, ...se, 18, 33, 3.5, 4.5, 0.2);
-    onFace(G.brick, ...ne, 0.2, 6.9, 7.5, 55.2, 0.15, 2, 2);
-    onFace(G.steel, ...ne, 0.8, 6.3, 11.6, 34.4, 0.3, 1, 1);
-    onFace(G.s_billboard, ...ne, 1.0, 6.1, 12, 34, 0.45);
-    onFace(G.s_cinema, [-62.4, 24.9], [-64.1, 51.4], 4, 14, 63.5, 66.0, 0.3);
+    onFace('louver', ...se, 33.2, 38.6, 7.5, 53.5, 0.3, 2, 2);
+    onFace('s_drugstore', ...se, 18, 33, 3.5, 4.5, 0.2);
+    onFace('brick', ...ne, 0.2, 6.9, 7.5, 55.2, 0.15, 2, 2);
+    onFace('steel', ...ne, 0.8, 6.3, 11.6, 34.4, 0.3, 1, 1);
+    onFace('s_billboard', ...ne, 1.0, 6.1, 12, 34, 0.45);
+    onFace('s_cinema', [-62.4, 24.9], [-64.1, 51.4], 4, 14, 63.5, 66.0, 0.3);
     // the cafe on the corner block north-east of the tower (map building 69030), on 양화로
-    onFace(G.s_cafe, [-60.9, -34.8], [-62.1, -22.9], 1.5, 11, 3.7, 4.6, 0.25);
-    onFace(G.steel, [-62.4, 24.9], [-64.1, 51.4], 3.8, 14.2, 63.3, 66.2, 0.2, 1, 1);
+    onFace('s_cafe', [-60.9, -34.8], [-62.1, -22.9], 1.5, 11, 3.7, 4.6, 0.25);
+    onFace('steel', [-62.4, 24.9], [-64.1, 51.4], 3.8, 14.2, 63.3, 66.2, 0.2, 1, 1);
   }
   await idle();
 
@@ -827,12 +951,36 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
     nearTris += geo.getAttribute('position').count / 3;
     return m;
   };
-  const shadowless = new Set(['paving', 'rails', 'tactile', 'tactileDot', 'lawn', 'glass', 'rail', 'lobbyFloor', 'ceiling', 'lobbyShops', 'shrub', 'tunnel', 'soffit', 'escalator', 'lamp']);
+  const shadowless = new Set(['paving', 'rails', 'tactile', 'tactileDot', 'lawn', 'glass', 'shopGlass', 'rail', 'shrub', 'tunnel', 'soffit', 'perf', 'lamp']);
+  const clear = new Set(['glass', 'shopGlass', 'rail']);
+  /** Standing on the land: heights over 3 m stretched to the level soffit. */
+  const land = (g: THREE.BufferGeometry | null) => {
+    if (!g) return null;
+    const p = g.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) if (p.getY(i) > 3) p.setY(i, fitY(...(([x, z]) => [x, p.getY(i), z] as [number, number, number])(aqWorld(p.getX(i), p.getZ(i)))));
+    return g;
+  };
+  const onLand = (m: THREE.Mesh | null) => {
+    if (m) m.userData.onLand = true;
+    return m;
+  };
   for (const k of Object.keys(M) as (keyof typeof M)[]) {
     const m = add(G[k].geometry(), M[k], !shadowless.has(k));
-    if (m && (k === 'glass' || k === 'rail')) m.renderOrder = 2;
+    if (m && clear.has(k)) m.renderOrder = 2;
+    const q = onLand(add(land(L[k].geometry()), M[k], !shadowless.has(k)));
+    if (q && clear.has(k)) q.renderOrder = 2;
+    await idle();
   }
-  for (const k of Object.keys(S) as (keyof typeof S)[]) add(G['s_' + k].geometry(), S[k], false);
+  for (const k of Object.keys(S)) {
+    add(G['s_' + k].geometry(), S[k], false);
+    onLand(add(land(L['s_' + k].geometry()), S[k], false));
+  }
+  for (const [id, g] of beside) {
+    const [k, pad] = id.split('|'), geo = g.geometry()!;
+    padGeometry(geo, +pad);
+    onLand(add(geo, k.startsWith('s_') ? S[k.slice(2)] : M[k as keyof typeof M], false));
+  }
+  const shutGround = onLand(add(land(shut.ground.geometry()), M.shop, false)), shutUpper = add(shut.upper.geometry(), M.slit, false);
   const cm = add(canopy.geometry(), M.steel, true);
   const cg = add(canopyGlass.geometry(), M.glass, false);
   if (cg) cg.renderOrder = 2;
@@ -845,8 +993,9 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
   far.name = 'aq-far';
   let farTris = 0;
   {
-    const f = { podium: new Geo(), panel: new Geo(), stone: new Geo(), curtain: new Geo(), top: new Geo(), roof: new Geo() };
-    f.podium.ring(outline, 0, H.podium, 6, 5.3, 0, (i) => frontEdge(outline, i));
+    const f = { shop: new Geo(), tall: new Geo(), podium: new Geo(), panel: new Geo(), stone: new Geo(), curtain: new Geo(), top: new Geo(), roof: new Geo() };
+    f.shop.ring([[P.front, 12.5], [54, 12.5], [54, -14.6], [P.front, -14.6]], 0, H.piloti, 6, 5.3);
+    f.tall.ring(outline, H.piloti, H.podium, 4.2, 9.8, 0, (i) => frontEdge(outline, i));
     f.panel.ring(outline, H.podium, H.podiumTop, 6, 6, H.podium, (i) => frontEdge(outline, i));
     f.stone.ring(outline, H.piloti, H.podiumTop, 6, 6, 0, (i) => !frontEdge(outline, i));
     // (the front as near: the stone pier on the north-east side, glazing to the south-west edge)
@@ -893,8 +1042,9 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
       M.shop.emissiveIntensity = 0.12 + n * (0.25 + 1.35 * shopOpen);
       M.podium.emissiveIntensity = n * (0.15 + 1.1 * shopOpen);
       M.soffit.emissiveIntensity = 0.1 + n * 1.8;
-      M.ceiling.emissiveIntensity = 0.8 + n * 0.8;
-      M.lobbyShops.emissiveIntensity = 0.45 + n * 0.9;
+      M.perf.emissiveIntensity = 0.25 + n * 2.2;
+      if (shutGround) shutGround.visible = !AQ_LIVE.ground;
+      if (shutUpper) shutUpper.visible = !AQ_LIVE.upper;
       M.lamp.emissiveIntensity = 0.5 + n * 3.5;
       for (const s of signs) s.emissiveIntensity = 0.08 + n * 1.9;
       // the LED board holds its own against daylight, a little softer after dark
