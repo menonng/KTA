@@ -44,6 +44,8 @@ export const SKY_U = {
   ktaSkyF: { value: new THREE.Vector4(0, 0, 0, GAIN) },
   /** Light returned by the city past the grid, on a wall; strength of all returned light. */
   ktaSkyB: { value: new THREE.Vector4() },
+  /** The part of that strength that is the street's own light after dark. */
+  ktaSkyN: { value: 0 },
 };
 
 const v4 = (f: (i: number) => number, o: number) => `vec4(${[0, 1, 2, 3].map((k) => f(o + k).toFixed(3)).join(', ')})`;
@@ -56,6 +58,7 @@ uniform highp sampler3D ktaSky;
 uniform highp vec4 ktaSkyR;
 uniform highp vec4 ktaSkyF;
 uniform vec4 ktaSkyB;
+uniform float ktaSkyN;
 uniform float ktaIn;
 vec4 ktaSkyTap(vec3 q, float group) { return textureLod(ktaSky, vec3(q.xy, (q.z + group * ${LAYERS.toFixed(1)}) / ${DEPTH.toFixed(1)}), 0.0); }
 `;
@@ -96,7 +99,7 @@ if (ktaSkyB.w > 0.001 && ktaIn < 0.5) {
       // (what the game's own sky light gives in the open: half on a wall, all of it on the ground)
       vis = mix(vis, min(e.a / max(0.5 + 0.5 * ktaNs.y, 0.25), 1.15), near);
       ray = mix(ray, r.a, near);
-      if (ktaSkyF.z < ktaSkyB.w * 0.5) {
+      if (ktaSkyN > 0.0) {
         // After dark the light comes low, from one side: the sum above gives the ground half as much
         // again as it should. The mean spread by how one-sided the light is (a lobe that is flat for
         // an even light and a cosine for a single lamp; its direction by the luminance).
@@ -105,7 +108,7 @@ if (ktaSkyB.w > 0.001 && ktaIn < 0.5) {
         vec3 d1 = vec3(dot(gx.rgb, W), dot(gy.rgb, W), dot(gz.rgb, W)) / m0;
         float r1 = clamp(length(d1), 1e-4, 0.999), p1 = 1.0 + 2.0 * r1, a1 = (1.0 - r1) / (1.0 + r1);
         float lobe = a1 + (1.0 - a1) * (p1 + 1.0) * pow(clamp(0.5 + 0.5 * dot(ktaNs, d1) / r1, 0.0, 1.0), p1);
-        e.rgb = mix(m.rgb * lobe, e.rgb, clamp(ktaSkyF.z / max(ktaSkyB.w * 0.5, 1e-3), 0.0, 1.0));
+        e.rgb = mix(m.rgb * lobe, e.rgb, clamp(1.0 - ktaSkyN / ktaSkyB.w, 0.0, 1.0));
       }
       back = mix(back, e.rgb * PI, near);
       backR = mix(backR, r.rgb, near);
@@ -116,7 +119,7 @@ if (ktaSkyB.w > 0.001 && ktaIn < 0.5) {
       #if defined( RE_IndirectSpecular )
         float sees = smoothstep(0.06, 0.42, ray);
         // (by day in place of the sky a wall hides, after dark on top of what little there is)
-        float ktaN = max(ktaB - ktaSkyF.w * ktaK, 0.0);
+        float ktaN = ktaSkyN * ktaE;
         radiance = mix(radiance, radiance * sees + backR * (1.0 - sees), ktaK) + backR * ktaN;
         #ifdef USE_CLEARCOAT
           clearcoatRadiance = mix(clearcoatRadiance, clearcoatRadiance * sees + backR * (1.0 - sees), ktaK) + backR * ktaN;
@@ -323,15 +326,17 @@ export class SkyField {
   }
 
   /** Every frame, before the picture is drawn. */
-  update(dt: number, x: number, z: number, env: { sun: THREE.DirectionalLight; hemi: THREE.HemisphereLight; sunDirection: THREE.Vector3; night: { value: number } }, on: boolean) {
+  update(dt: number, x: number, z: number, env: { sun: THREE.DirectionalLight; hemi: THREE.HemisphereLight; sunDirection: THREE.Vector3; night: { value: number }; twilight: number }, on: boolean) {
     this.last = [x, z, env, on];
     const day = 1 - env.night.value;
     const F = SKY_U.ktaSkyF.value, now = performance.now();
     if (now > this.scanAt) (this.scanAt = now + 400), this.indoors();
     this.grow = this.farOn && on && !this.off ? Math.min(1, this.grow + dt / 2) : 0;
-    F.z = this.grow * day;
+    // (the last of the dusk is sky light too: in the alleys it goes out first)
+    F.z = this.grow * Math.max(day, 0.7 * env.twilight);
     // (the shops still open: the light of the shut ones goes out with the hour)
-    SKY_U.ktaSkyB.value.w = this.grow * (day * F.w + (1 - day) * NIGHT_MIX.value.z);
+    SKY_U.ktaSkyN.value = this.grow * (1 - day) * NIGHT_MIX.value.z;
+    SKY_U.ktaSkyB.value.w = this.grow * day * F.w + SKY_U.ktaSkyN.value;
     F.w = THREE.MathUtils.lerp(GAIN_LOW, GAIN, THREE.MathUtils.smoothstep(env.sunDirection.y, 0.12, 0.36));
     if (!this.ready || !on) return;
     if (day > 0 && now > this.probeAt) (this.probeAt = now + 700), this.probe(env.hemi);

@@ -190,6 +190,8 @@ export class Environment {
    * (its share), heavy (a cloudburst or a blizzard), fog, haze (humid or dusty air), dust (황사).
    */
   readonly now = { cloud: 0, fall: 0, snow: 0, heavy: 0, fog: 0, haze: 0, dust: 0, cover: 0.3, set: false };
+  /** How much of the light in the streets is the dusk's (0 by day and at night, 1 soon after sunset; less under cloud). */
+  twilight = 0;
   private skyMat: THREE.ShaderMaterial;
   private lutMat: THREE.ShaderMaterial;
   private lutScene = new THREE.Scene();
@@ -411,6 +413,7 @@ export class Environment {
     const lit = L(1.6, 1, fair) + 0.5 * n.fog; // cloud, fog and dust hand the city's light back
     (u.uCity.value as THREE.Color).setRGB(0.08, 0.053, 0.034).multiplyScalar(lit);
     if (NATURAL_NIGHT) (u.uCity.value as THREE.Color).copy(NIGHT_CITY).lerp(NIGHT_CITY_FAIR, fair).multiplyScalar(lit);
+    this.twilight = THREE.MathUtils.smoothstep(elDeg, -15, -5) * night;
     if (NATURAL_NIGHT) vaultGlow(elDeg, u.uTwi.value).multiplyScalar(0.25 + 0.75 * fair);
     // Preetham radiance grows fast with sun height while our sun light does
     // not: scale the sky down at midday and under overcast to keep them in balance.

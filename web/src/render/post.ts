@@ -141,6 +141,7 @@ uniform vec3 uAirGlow;
 uniform float uKey;
 uniform sampler2D tAO;
 uniform float uAO;
+uniform float uAOPow;
 uniform sampler2D tDepth;
 uniform sampler2D tSkyLUT;
 uniform mat4 uProjInvC;
@@ -290,7 +291,7 @@ void main() {
   // the hero and the street all went darker on the top tier), and contact shadows only darken
   // what is lit (in a building's shade the sun is already gone: they darkened it twice).
   float litK = uLitAO * smoothstep(0.45, 1.5, dot(c, vec3(0.2126, 0.7152, 0.0722)) / max(texture2D(tAdapt, vec2(0.5)).r, 1e-4));
-  float ao = mix(1.0, texture2D(tAO, uv).r, uAO * (1.0 - 0.6 * litK));
+  float ao = mix(1.0, pow(texture2D(tAO, uv).r, uAOPow), uAO * (1.0 - 0.6 * litK));
 #ifdef CONTACT
   ao *= mix(1.0, texture2D(tAO, uv).g, uContactK * litK);
 #endif
@@ -484,6 +485,8 @@ export class Post {
   private ao!: THREE.WebGLRenderTarget;
   private aoBlur!: THREE.WebGLRenderTarget;
   aoStrength = 0.9;
+  /** The half-size AO finds a nook but half its depth: things on the ground looked afloat in the shade. */
+  aoPow = ULTRA.gtao || Q.shader < 2 ? 1 : 1.7;
   /** How dark the screen-space sun contact shadows go (share of the light taken). */
   contactK = 0.45;
   /** Debug (A/B): 0 scales the whole pixel by the AO and contact terms, as before 2026-12-19. */
@@ -706,6 +709,7 @@ export class Post {
     const cu = this.compMat.uniforms;
     cu.tAO = { value: null };
     cu.uAO = { value: 0.75 };
+    cu.uAOPow = { value: 1 };
     cu.tDepth = { value: null };
     cu.tSkyLUT = { value: null };
     cu.uProjInvC = { value: new THREE.Matrix4() };
@@ -995,6 +999,7 @@ export class Post {
     u.tAO.value = this.aoBlur.texture;
     // (GTAO at full size finds about a third more occlusion than the half-size kernel AO of the
     // tiers below: the same strength left the shaded street about 10 % darker on the top tier)
+    u.uAOPow.value = this.aoPow;
     u.uAO.value = Q.ao ? this.aoStrength * (ULTRA.gtao ? 0.7 : 1) : 0;
     u.tDepth.value = this.scene.depthTexture;
     u.tSkyLUT.value = this.atmo.lut;
