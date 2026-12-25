@@ -92,7 +92,7 @@ export class CityFronts {
   private rev = -1;
   private at: XZ = [Infinity, Infinity];
   private stale = false;
-  readonly stats = { cells: 0, fronts: 0, skipped: 0, tris: 0, farTris: 0, buildMs: 0, longest: 0, over2: 0, steps: 0, kinds: {} as Record<string, number> };
+  readonly stats = { cells: 0, fronts: 0, skipped: 0, tris: 0, farTris: 0, buildMs: 0, longest: 0, over2: 0, steps: 0, kinds: {} as Record<string, number>, why: {} as Record<string, number> };
 
   constructor(private d: CityHooks, shops: readonly CityShop[]) {
     for (const s of shops) {
@@ -183,18 +183,24 @@ export class CityFronts {
     return hit;
   }
 
+  /** No front there, and why (counted for the check). */
+  private no(why: string): null {
+    this.stats.why[why] = (this.stats.why[why] ?? 0) + 1;
+    return null;
+  }
   private plan(s: CityShop, B: readonly Bld[], on: Map<string, { s: CityShop; u: number }[]>): Plan | null {
     const h = this.wall(s, B);
-    if (!h || SURVEYED.ids.has(h.b.id)) return null;
+    if (!h) return this.no('no shop wall behind the sign');
+    if (SURVEYED.ids.has(h.b.id)) return this.no('surveyed');
     const { b, k } = h, P = b.pts, [p, q] = [P[k], P[(k + 1) % P.length]], L = Math.hypot(q[0] - p[0], q[1] - p[1]);
     const list = on.get(`${b.id},${k}`)!, i = list.findIndex((e) => e.s === s);
-    if (i < 0) return null; // (a second sign over the same shop)
+    if (i < 0) return this.no('second sign of one shop');
     // its share of the wall: half way to its neighbours, or as far as a shop goes
     const half = Math.max(2.2, Math.min(4.6, s.g.w / 2 + 1));
     let u0 = Math.max(0.22, i ? (list[i - 1].u + h.u) / 2 : 0, h.u - half), u1 = Math.min(L - 0.22, i + 1 < list.length ? (list[i + 1].u + h.u) / 2 : L, h.u + half);
     if (!i && u0 < 1.8) u0 = 0.22;
     if (i === list.length - 1 && L - u1 < 1.8) u1 = L - 0.22;
-    if (u1 - u0 < 1.7) return null;
+    if (u1 - u0 < 1.7) return this.no('narrow');
     const t: XZ = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], at = (u: number): XZ => [p[0] + t[0] * u, p[1] + t[1] * u];
     let A = at(u0), C = at(u1);
     const mid = at((u0 + u1) / 2);
@@ -208,13 +214,13 @@ export class CityFronts {
       if (![A, mid, C].every((c, j) => inPoly(P, c[0] - nx * d + (mid[0] - c[0]) * (j === 1 ? 0 : 0.06), c[1] - nz * d + (mid[1] - c[1]) * (j === 1 ? 0 : 0.06)))) break;
       depth = d;
     }
-    if (depth < 1.2) return null;
+    if (depth < 1.2) return this.no('shallow building');
     // the land along it against the building's foot
     const pad = terrainOn() ? padOf(P.flat()) : 0, w = site(parts(), pad, null as unknown as SignSheet, [], [], this.world);
     const G = [A, mid, C].map((c) => w.ground(c[0] + nx * 0.4, c[1] + nz * 0.4)), y = Math.max(G[1] + 0.03, 0.05);
-    if (Math.max(...G) - Math.min(...G) > 0.5 || Math.max(...G) > y + 0.3 || Math.min(...G) < -1.4) return null;
+    if (Math.max(...G) - Math.min(...G) > 0.5 || Math.max(...G) > y + 0.3 || Math.min(...G) < -1.4) return this.no('sloping street');
     const under = s.g.y - s.g.h / 2 - 0.04, hg = Math.min(b.ground - 0.02, Math.max(2.8, Math.min(3.2, under + 0.12))), lid = Math.min(hg - 0.1, Math.max(2.2, under));
-    if (lid - y < 1.9) return null;
+    if (lid - y < 1.9) return this.no('low');
     const seed = seedOf(s.g.x, s.g.z), r = rng(seed || 7);
     for (let j = 0; j < 3; j++) r();
     const kind = kindOf(s.cat, r()), K = KINDS[kind], j = K.open === 'glass' ? K.make?.[Math.floor(r() * K.make.length)] ?? 'alu' : undefined;
@@ -324,6 +330,13 @@ export class CityFronts {
     setFrontMask(this.at[0], this.at[1], list);
     this.d.gaps(gaps);
     Object.assign(this.stats, { cells: this.live.size, fronts, tris, farTris });
+  }
+  /** The cell at (x, z) built at once, and what stands there (tools/checks/cityfronts.entry.ts). */
+  probe(x: number, z: number) {
+    const q = this.slots.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`);
+    if (!q) return null;
+    if (q.state === 'none') for (const g = this.make(q); !g.next().done; );
+    return { plans: q.plans ?? [], tris: q.cell?.tris ?? { all: 0, far: 0 } };
   }
   /** Debug: everything within reach at once. */
   async flush(cam: { x: number; z: number }) {
