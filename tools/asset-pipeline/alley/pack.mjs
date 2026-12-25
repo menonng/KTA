@@ -128,6 +128,9 @@ const FIX = {
 };
 
 /** Plastic, paper and plants whose source files call them metal: [least roughness 0-255]. */
+// painted sheet steel is no metal either; bare steel stands mostly in shade here, where a full metal
+// is black: [most metalness 0-255, least roughness, colour gain]
+const STEEL = { acwall: [0, 150, 1.28], keg: [90, 110, 1.2], bucket: [70, 130, 1], ladder: [90, 110, 1], bike: [70, 120, 1.1] };
 const PLAIN = { can: 100, crate: 100, chair: 105, baga: 85, bagb: 85, bin: 110, cone: 120, boxes: 190, dracena: 120, shrub: 130, flowers: 140 };
 
 async function atlas() {
@@ -137,6 +140,14 @@ async function atlas() {
     const rd = async (t) => sharp(join(work, `${name}_${t}.png`)).ensureAlpha().raw().toBuffer();
     const pa = await rd('a'), po = await rd('o');
     await FIX[name]?.(pa, s, po);
+    if (STEEL[name]) {
+      const [m, r, k] = STEEL[name];
+      for (let i = 0; i < po.length; i += 4) {
+        po[i + 2] = Math.min(po[i + 2], m);
+        po[i + 1] = Math.max(po[i + 1], r);
+        for (let c = 0; c < 3; c++) pa[i + c] = Math.min(255, pa[i + c] * k);
+      }
+    }
     if (PLAIN[name]) for (let i = 0; i < po.length; i += 4) (po[i + 2] = 0), (po[i + 1] = Math.max(po[i + 1], PLAIN[name]));
     for (let r = 0; r < s; r++) pa.copy(a, ((y + r) * W + x) * 4, r * s * 4, (r + 1) * s * 4);
     const h = s / 2;

@@ -13,7 +13,6 @@
   "lpg": {"uid": "8ec8302a", "size": ["y", 1.2], "tile": 512, "tris": [1722, 460]},
   "bucket": {"uid": "ca65bbda", "size": ["y", 0.3], "tile": 512, "tris": [1100, 140]},
   "dish": {"uid": "929f056a", "size": ["x", 0.62], "tile": 512, "tris": [1500, 320], "wall": true},
-  "cctv": {"uid": "ac20acbb", "size": ["z", 0.42], "bake": true, "tile": 512, "tris": [2000, 420], "wall": true},
   "dracena": {"leafy": true, "uid": "c2207e3e", "size": ["y", 1.15], "bake": true, "decimate": 5000, "tile": 1024, "tris": [5000, 500]},
   "shrub": {"leafy": true, "uid": "6ca94653", "size": ["y", 0.9], "bake": true, "tile": 1024, "tris": [6000, 1500], "decimate": 8000},
   "flowers": {"leafy": true, "uid": "e114ab02", "size": ["x", 0.62], "bake": true, "tile": 1024, "tris": [6000, 1500], "decimate": 8000},

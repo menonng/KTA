@@ -31,6 +31,40 @@ function disposeArray(this: THREE.BufferAttribute) {
   (this as unknown as { array: unknown }).array = null;
 }
 
+/** What the core still draws of a few primitives though the kit has the real thing: refuse bags
+ * (three icosahedra a pile) and scooters along a wall (three boxes). Kit ids of their places. */
+export const K_HEAP = 100, K_SCOOTER = 101;
+/** Vertex alphas of the bag film and of the scooter's saddle (kta_core::props `tl`: 254 - layer). */
+const A_BAG = 254 - 40, A_SADDLE = 254 - 43;
+
+/** Those primitives taken out of a cell's triangles, and kit records for where they were. */
+function takeCrude(pos: Float32Array, nrm: Int8Array, col: Uint8Array, idx: Uint32Array): { idx: Uint32Array<ArrayBuffer>; recs: number[] } | null {
+  const n = pos.length / 3, dead = new Uint8Array(n), recs: number[] = [];
+  const mid = (a: number, b: number) => {
+    let x = 0, z = 0;
+    for (let v = a; v < b; v++) (x += pos[v * 3]), (z += pos[v * 3 + 2]);
+    return [x / (b - a), z / (b - a)];
+  };
+  for (let v = 0; v < n; ) {
+    const a = col[v * 4 + 3];
+    // (20 faces of 3 vertices a bag; 6 of 4 a box, the first two facing +z and -z of its own)
+    const len = a === A_BAG ? 180 : a === A_SADDLE ? 24 : 0;
+    if (!len || v + len > n || (a === A_SADDLE && (v < 24 || v + 48 > n))) {
+      v++;
+      continue;
+    }
+    const [x, z] = mid(v, v + len);
+    if (a === A_BAG) recs.push(K_HEAP, x, 0, z, 0, 0, 0, 0);
+    else recs.push(K_SCOOTER, x, 0, z, Math.atan2(nrm[v * 3], nrm[v * 3 + 2]), 0, 0, 0);
+    dead.fill(1, a === A_BAG ? v : v - 24, a === A_BAG ? v + len : v + 48);
+    v += a === A_BAG ? len : 48;
+  }
+  if (!recs.length) return null;
+  const out: number[] = [];
+  for (let i = 0; i < idx.length; i += 3) if (!dead[idx[i]]) out.push(idx[i], idx[i + 1], idx[i + 2]);
+  return { idx: Uint32Array.from(out), recs };
+}
+
 export class PropStreamer {
   private available = new Map<string, [number, number]>();
   private loaded = new Map<string, { mesh: THREE.Mesh | null; bytes: number }>();
@@ -111,7 +145,7 @@ export class PropStreamer {
     const [cx, cz] = this.available.get(key)!;
     const flat = this.game.prop_cell_instances(cx, cz);
     // kit records (ids 64 and up) go to the kitbash layer, the rest are models
-    let nk = 0;
+    let nk = 0, recs: Float32Array | null = null;
     for (let i = 0; i + 7 < flat.length; i += 8) if (flat[i] >= 64) nk++;
     if (nk) {
       const kit = new Float32Array(nk * 8), rest = new Float32Array(flat.length - nk * 8);
@@ -121,12 +155,13 @@ export class PropStreamer {
         else rest.set(flat.subarray(i, i + 8), (b++) * 8);
       }
       this.models?.set('cell:' + key, ModelLayer.fromFlat(rest));
-      this.kit?.load(key, kit);
+      recs = kit;
     } else {
       this.models?.set('cell:' + key, ModelLayer.fromFlat(flat));
     }
     const d = this.game.build_prop_cell(cx, cz);
     if (d[1] === 0) {
+      if (recs) this.kit?.load(key, recs);
       this.loaded.set(key, { mesh: null, bytes: 0 });
       return;
     }
@@ -134,7 +169,18 @@ export class PropStreamer {
     const pos = new Float32Array(buf, d[0], d[1]).slice();
     const nrm = new Int8Array(buf, d[2], d[3]).slice();
     const col = new Uint8Array(buf, d[4], d[5]).slice();
-    const idx32 = new Uint32Array(buf, d[6], d[7]);
+    let idx32: Uint32Array = new Uint32Array(buf, d[6], d[7]);
+    if (this.kit && Q.kit > 0) {
+      const t = takeCrude(pos, nrm, col, idx32);
+      if (t) {
+        const all = new Float32Array((recs?.length ?? 0) + t.recs.length);
+        if (recs) all.set(recs);
+        all.set(t.recs, recs?.length ?? 0);
+        recs = all;
+        idx32 = t.idx;
+      }
+    }
+    if (recs) this.kit?.load(key, recs);
     const idx = pos.length / 3 < 65536 ? Uint16Array.from(idx32) : idx32.slice();
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));

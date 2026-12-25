@@ -30,7 +30,7 @@ type C3 = readonly [number, number, number];
 const MODELS = {
   acwall: { r: 0, far: 95 }, can: { r: 0.17, far: 60 }, crate: { r: 0.2, far: 70 }, keg: { r: 0.2, far: 60 }, chair: { r: 0.28, far: 55 },
   baga: { r: 0.22, far: 60 }, bagb: { r: 0.25, far: 60 }, bin: { r: 0.34, far: 80 }, cone: { r: 0.2, far: 70 }, boxes: { r: 0.5, far: 80 },
-  lpg: { r: 0.23, far: 75 }, bucket: { r: 0, far: 40 }, dish: { r: 0, far: 80 }, cctv: { r: 0, far: 45 }, dracena: { r: 0.18, far: 65 },
+  lpg: { r: 0.23, far: 75 }, bucket: { r: 0, far: 40 }, dish: { r: 0, far: 80 }, dracena: { r: 0.18, far: 65 },
   shrub: { r: 0.3, far: 65 }, flowers: { r: 0.3, far: 55 }, truck: { r: 0.25, far: 60 }, ladder: { r: 0.2, far: 60 }, kick: { r: 0.2, far: 60 },
   ext: { r: 0, far: 35 }, bike: { r: 0.3, far: 70 }, metera: { r: 0, far: 45 }, meterb: { r: 0, far: 45 }, meterc: { r: 0, far: 45 }, meterd: { r: 0, far: 45 }, gas: { r: 0, far: 45 },
 } as const;
@@ -458,7 +458,7 @@ export class AlleyDress {
     // a grating across the lane, as where the water of a side runs over it
     if (hash(w.ax, w.az, 1131) < 0.12 && c.half > 1.4 && len > 5) {
       const u = w.u0 + len * (0.3 + 0.4 * hash(w.ax, w.az, 1133)), n = Math.ceil((c.half * 2) / 0.62), L = (c.half * 2) / n;
-      for (let i = 0; i < n; i++) lay('grate', u, strip + (i + 0.5) * L, L - 0.01, 0.3, GREY(0.9), Math.PI / 2, 0.02);
+      for (let i = 0; i < n; i++) lay('grate', u, strip + (i + 0.5) * L, L - 0.01, 0.3, GREY(0.62), Math.PI / 2, 0.02);
       this.note('grating');
     }
     yield;
@@ -540,7 +540,14 @@ export class AlleyDress {
           this.note('meter');
         }
       }
-      if (H(uc, 967) < 0.09 && lk.groundH > 2.7) { hang('cctv', uc - 0.5, 2.65, 0, 0.75, GREY(0.95), 0.1); tube(out.solid, frame(uc - 0.5), 'rubber', [[0, 2.7, 0.012], [0, top + 0.2, 0.012]], 0.008, 4); }
+      if (H(uc, 967) < 0.09 && lk.groundH > 2.7) { 
+        // a bullet camera on its bracket, hood forward, looking along the wall
+        const f = frame(uc - 0.5), way = H(uc, 968) < 0.5 ? -1 : 1, at = (t: number, y: number): V3 => [way * t, y, 0.13 + t * 0.35];
+        box(out.solid, f, 'paint', -0.045, 2.61, 0, 0.09, 0.09, 0.025, GREY(0.85));
+        tube(out.solid, f, 'paint', [[0, 2.655, 0.02], [0, 2.655, 0.1], at(0.03, 2.7)], 0.012, 5, GREY(0.85));
+        tube(out.solid, f, 'paint', [at(-0.05, 2.735), at(0.13, 2.705)], 0.034, 8, GREY(0.92));
+        tube(out.solid, f, 'rubber', [at(0.128, 2.705), at(0.136, 2.704)], 0.027, 8);
+        tube(out.solid, frame(uc - 0.5), 'rubber', [[0, 2.7, 0.012], [0, top + 0.2, 0.012]], 0.008, 4); }
     }
     // telephone and coaxial wires tacked along under the first floor
     if (!w.shop && kHs(s, 971) < 0.65 && lk.fH > 3.4) {
@@ -586,15 +593,16 @@ export class AlleyDress {
     };
 
     // ---- the kerb line: jerrycans, crates and cones that keep cars off the frontage
-    const guard = H(w.u0, 1031);
+    const guard = H(w.u0, 1031), deep = strip >= 2;
     if (guard < 0.34 && w.u1 - w.u0 > 3) {
-      const d = Math.max(0.55, Math.min(strip + 0.15, 2.2));
+      // on the edge of the owner's ground: the gutter line of an alley, the kerb of a deep footway
+      const d = strip < 2 ? Math.max(0.55, strip + 0.15) : strip - 0.3;
       const n = Math.min(5, 1 + Math.floor((w.u1 - w.u0) / 2.4));
-      const kind = guard < 0.16 ? 0 : guard < 0.26 ? 1 : 2;
+      const kind = guard < 0.16 ? 0 : guard < 0.24 && !deep ? 1 : 2;
       for (let i = 0; i < n; i++) {
         const u = w.u0 + 0.9 + ((w.u1 - w.u0 - 1.8) * (i + 0.5)) / n + (H(w.u0 + i, 1033) - 0.5) * 0.5;
         const yaw = (H(u, 1035) - 0.5) * 0.9;
-        const k = H(u, 1037) < 0.2 ? (kind + 1) % 3 : kind;
+        const k = H(u, 1037) < 0.2 ? (deep ? 2 - kind : (kind + 1) % 3) : kind;
         if (k === 0) {
           if (!stand('can', u, d, yaw + Math.PI / 2, 1, GREY(0.9 + 0.1 * H(u, 1038)), 0.4)) continue;
           // the owner's lettering on the side to the lane

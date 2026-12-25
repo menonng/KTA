@@ -36,6 +36,9 @@ export const K = {
   TANK: 78,
   ROOFROOM: 79,
   BOLLARD: 80,
+  // (not the core's: render/props.ts K_HEAP, K_SCOOTER)
+  HEAP: 100,
+  SCOOTER: 101,
 } as const;
 
 /** Height above ground the pole part is built for (the 16 m equipment pole, parts.ts). */
@@ -506,6 +509,26 @@ export class AlleyKit {
         const ax = Math.cos(yaw), az = -Math.sin(yaw);
         const px = x + ax * 0.65, pz = z + az * 0.65;
         if (this.free(px, pz, 0.42)) pile(px, pz, yaw, 30, true);
+      } else if (m === K.HEAP) {
+        // its back to whatever wall is nearest
+        let yw = 0;
+        for (let k = 0; k < 8; k++) {
+          const a = (k * Math.PI) / 4;
+          if (!this.free(x - Math.sin(a) * 0.5, z - Math.cos(a) * 0.5, 0.25)) {
+            yw = a;
+            if (this.free(x + Math.sin(a) * 0.5, z + Math.cos(a) * 0.5, 0.25)) break;
+          }
+        }
+        pile(x, z, yw, 60, false);
+      } else if (m === K.SCOOTER) {
+        const k = (q: number) => hash(x, z, 80 + q);
+        const t = SCOOTER_TINT[Math.floor(k(1) * SCOOTER_TINT.length) % SCOOTER_TINT.length];
+        let parts = k(2) < 0.45 ? 1 : k(2) < 0.6 ? 32 : 0;
+        if (k(3) < 0.4) parts |= 2;
+        if (this.winter && k(4) < 0.4) parts |= 4;
+        if (this.winter && k(5) < 0.25) parts |= 8;
+        if (k(6) < 0.6) parts |= 16;
+        put(ex, T.SCOOTER, x, w.ground_y(x, z), z, yaw + (k(0) < 0.5 ? Math.PI : 0), 0, 0, 0, parts, t[0], t[1], t[2], 0, 0, 0.09);
       } else if (m === K.CLOTHBIN) {
         if (recs[i + 7] >= dens || hash(x, z, 14) > 0.35) continue;
         const ax = Math.cos(yaw), az = -Math.sin(yaw);
