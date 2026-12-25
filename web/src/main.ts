@@ -2969,13 +2969,15 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     if (!params.has('nopalace')) palace = await Palace.load(here.id, { game, scene, climb: free.climb, compile: lms.onModel });
     Object.assign(api, { palace });
     if (!params.has('novisitors')) {
-      const v = await import('./sim/visitors'), { GWH_PLAZA } = await import('./render/plazas');
+      const v = await import('./sim/visitors'), { GWH_PLAZA, SEOUL_RING } = await import('./render/plazas');
       visitors = new v.Visitors({
         game, people, hour: () => hours, rate: () => climate.air.rate, feels: () => feelsLike(climate.air),
         raised: (x, z) => free.climb.support(x, z, 0, 40).top > 0.06,
       });
       if (palace) visitors.places.push({ id: 'palace', ring: palace.doc.park as [number, number][], hours: v.PALACE_HOURS, sights: palace.doc.names.map(([x, z]) => [x, z] as const), hanbok: 0.24 });
       visitors.places.push({ id: 'plaza', ring: GWH_PLAZA as [number, number][], hours: v.PLAZA_HOURS, sights: [[4540, -1540], [4528, -1700], [4530, -2060]], hanbok: 0.04 });
+      // 서울광장: over the lawn too, the old city hall and the towers round it to look at.
+      visitors.places.push({ id: 'cityhall', ring: SEOUL_RING as [number, number][], hours: v.PLAZA_HOURS, sights: [[4628, -1010], [4700, -900], [4560, -960]], hanbok: 0.01 });
       Object.assign(api, { visitors });
     }
     if (palace) {
