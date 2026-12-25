@@ -42,6 +42,7 @@ export const game_crowd_release: (a: number, b: number) => void;
 export const game_crowd_sat: (a: number) => number;
 export const game_crowd_seated: (a: number) => [number, number];
 export const game_crowd_set_doors: (a: number, b: number, c: number) => void;
+export const game_door_steps: (a: number) => [number, number];
 export const game_downtown_grid: (a: number) => [number, number];
 export const game_entrance_halves: (a: number) => [number, number];
 export const game_entrances: (a: number) => [number, number];

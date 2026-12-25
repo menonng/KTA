@@ -14,9 +14,13 @@ World metres: x east, z south, origin as in the tiles. Heights are metres under 
 the stream (its bank level), so a new height field under the map does not break them.
 """
 import json
+import os
+import struct
 import math
 import sys
 import xml.etree.ElementTree as ET
+
+from PIL import Image
 
 LAT0, LON0 = 37.5572933, 126.9254895
 KX, KZ = 88248.3, 110574.0
@@ -25,6 +29,8 @@ R = math.hypot
 
 # name -> OSM ways upstream to mouth, bank form, half of the low-water channel (m), terrace over
 # the bed (m), half of the water (m), how deep the bed's groove is, piers under overhanging streets.
+# `on`: the way on past the survey's end out into the Han (`HAN`); `wide`: half of the low channel
+# there and the length over which it widens to that.
 # form 0: retaining wall over a block revetment (도림천 river plan 2002, sections NO.29-31)
 # form 1: sloped block revetment / grass from the street down (불광천: 한국조경학회지 40(2) 2012, fig. 6)
 # No river plan at hand (the park's own drawings are not public): ESTIMATES, read off photographs (mediahub.seoul.go.kr
@@ -33,19 +39,39 @@ R = math.hypot
 # end -> bed under the island's street, half of the water, half of the low channel, half width of
 # the floor to the south and to the north.
 SAETGANG = [(690, 5.6, 4.0, 8.0, 60, 30), (900, 5.8, 5.0, 9.0, 70, 60), (1300, 6.0, 5.5, 9.5, 90, 120), (1800, 6.4, 6.0, 10.0, 90, 160), (2300, 6.6, 6.0, 10.0, 90, 160), (2900, 7.2, 7.0, 11.0, 90, 160), (3500, 7.9, 8.5, 12.5, 90, 160), (4300, 8.6, 11.0, 15.0, 90, 160), (4860, 9.1, 12.0, 16.0, 60, 90)]
+# Without a published section (`tab`): metres along OSM's line from its upper end -> depth under the
+# street, half of the water, half of the low channel, half of the opening where no street bounds it.
+# ESTIMATES from the breadths of OSM's water and bridges and from photographs.
+# 구파발천 by the station: a flight of some 25 steps and walls of about eight courses in the photographs
+GUPABAL = [(0, 2.6, 1.6, 2.6, 9), (900, 3.0, 1.9, 3.0, 13), (1700, 3.8, 2.4, 3.6, 14), (2300, 4.3, 2.8, 4.1, 14), (3400, 4.5, 3.0, 4.4, 15)]
+CHANGNEUNG = [(0, 4.2, 7.0, 13.0, 34), (2300, 4.6, 9.0, 17.0, 42), (4900, 5.0, 11.0, 20.0, 46)]
+# (난지천 runs on for 1.8 km west of the built map)
+NANJI = [(0, 1.7, 1.4, 2.2, 7), (700, 1.9, 1.8, 2.8, 8), (2200, 2.2, 2.0, 3.0, 9)]
+# No stream stands under the water it runs into: the level at its mouth (the Han's as
+# render/hanriver.ts has it, -8.5; 안양천's and 홍제천's where 도림천 and 불광천 join them) and the fall
+# upstream of there (ESTIMATE). The heights left the levees out, so banks taken from the river plans
+# would put the bed that much too low.
+MOUTH = {'안양천': (-8.5, 0.0001), '홍제천': (-8.45, 0.0004), '도림천': (-7.95, 0.0004), '불광천': (-8.4, 0.0004)}
 STREAMS = [
     dict(name='도림천', ways=[389628717, 877773357, 835202027, 835202026], form=0, low=12.0, berm=1.15, water=3.4, groove=0.45),
     dict(name='불광천', ways=[779883035], form=1, low=10.5, berm=2.2, water=6.0, groove=0.35),
     dict(name='홍제천', ways=[331765550], form=0, low=12.5, berm=1.3, water=9.5, groove=0.35),
-    dict(name='안양천', ways=[361035206], form=1, low=36.0, berm=3.0, water=32.0, groove=0.5),
+    dict(name='안양천', ways=[361035206], form=1, low=36.0, berm=2.2, water=32.0, groove=0.5,
+         on=[(-4291.0, 310.0), (-4297.0, 255.0), (-4303.0, 200.0)], wide=(64.0, 500.0)),
     # 여의도 샛강: the old arm of the Han south of the island, a park of 130 m x 4.6 km
     # (hangang.seoul.go.kr) with a winding brook, willow woods and paths on its floor; the water
     # meanders inside it, so the sections stand across the valley, not across the brook
     dict(name='샛강', ways=[299177452, 1339883010, 612097310, 1339883012, 612097309], form=2, low=10.0, berm=2.1, water=6.0, groove=0.7,
          axis=22, reach=175, taper=6, rows=SAETGANG, sides=(1,)),  # (올림픽대로 along the south: no way down from it),
+    dict(name='구파발천', ways=[545602109], form=1, low=4.0, berm=0.55, water=2.6, groove=0.25, tab=GUPABAL),
+    dict(name='창릉천', ways=[461454926], form=1, low=20.0, berm=1.6, water=11.0, groove=0.4, tab=CHANGNEUNG, end=4900),
+    dict(name='난지천', ways=[877766253, 877766252, 877766255, 877766254, 877758838, 877758837, 463302687], form=1, low=3.0, berm=0.45, water=2.0, groove=0.2, tab=NANJI, end=380),
 ]
 # 도림천 river plan (서울특별시 2002) read off its tables: metres from the mouth -> bank EL, bed EL, top width
 DORIM = [(2600, 14.9, 7.57, 64), (2910, 15.2, 8.21, 64), (3150, 15.3, 8.7, 64.3), (3300, 15.5, 8.6, 63), (3450, 15.8, 8.7, 61), (3700, 16.2, 9.31, 60), (3900, 16.6, 9.58, 62), (4000, 16.8, 9.8, 64.7), (4250, 17.2, 10.3, 71)]
+
+# Heads of flights where something of the street stands in the way (examples/streamcheck found them)
+AVOID = [(87.4, -8348.3), (1048.5, -10504.9)] + [(-709.0 - k * 0.6, -8733.0 - k * 12) for k in range(12)] + [(-3427.0, 2880.5), (-3957.2, 866.3), (-4066.6, 623.0), (-4036.9, 706.9)]
 
 BRIDGE = 16
 FOOT = 7
@@ -57,6 +83,35 @@ def xz(lat, lon):
 
 def lerp(a, b, t):
     return a + (b - a) * t
+
+
+def heights(path):
+    """T at a point: <region>.terrain.bin (nearest cell)."""
+    b = open(path, 'rb').read()
+    x0, z0, step = struct.unpack('<3f', b[8:20])
+    nx, nz = struct.unpack('<2I', b[20:28])
+    u = struct.unpack('<f', b[28:32])[0]
+
+    def at(x, z):
+        i, j = max(0, min(nx - 1, round((x - x0) / step))), max(0, min(nz - 1, round((z - z0) / step)))
+        return struct.unpack_from('<H', b, 36 + (j * nx + i) * 2)[0] * u
+    return at
+
+
+def river(png, box, cell):
+    """Signed distance to the Han's bank top, m, > 0 over the river (as hanriver.ts RiverField)."""
+    im = Image.open(png)
+    w, h = im.size
+    px = im.convert('RGB').load()
+
+    def at(x, z):
+        fx, fz = (x - box[0]) / cell - 0.5, (z - box[1]) / cell - 0.5
+        if not (0 <= fx < w - 1 and 0 <= fz < h - 1):
+            return -32.0
+        i, j = int(fx), int(fz)
+        v = lerp(lerp(px[i, j][0], px[i + 1, j][0], fx - i), lerp(px[i, j + 1][0], px[i + 1, j + 1][0], fx - i), fz - j)
+        return (v - 128) / 4
+    return at
 
 
 def table(rows, s):
@@ -257,7 +312,8 @@ def verges(out, roads, blds, exits):
             sg = 1 if side else -1
             gaps = [t[1] for t in out['stairs'] if t[0] == si and t[2] == side]
             w, i = [], 0
-            for k in range(int(s[-1] / 3) + 1):
+            last = min([m[1 + side] - 4 for m in out['mouths'] if m[0] == si] or [s[-1]])  # (none over the Han)
+            for k in range(int(last / 3) + 1):
                 v = k * 3.0
                 while i + 2 < len(s) and s[i + 1] <= v:
                     i += 1
@@ -284,6 +340,10 @@ def verges(out, roads, blds, exits):
 
 def main():
     water, survey, dumpf, stepsf, outf = sys.argv[1:6]
+    base = os.path.join(os.path.dirname(outf), 'seoul.')  # (the heights and the Han's banks beside it)
+    terr = heights(base + 'terrain.bin')
+    bank = json.load(open(base + 'riverbank.json'))
+    han = river(base + 'riversdf.png', bank['box'], bank['cell'])
     root = ET.parse(water).getroot()
     nodes = {n.get('id'): xz(float(n.get('lat')), float(n.get('lon'))) for n in root.iter('node')}
     ways = {int(w.get('id')): [nodes[q.get('ref')] for q in w.iter('nd') if q.get('ref') in nodes] for w in root.iter('way')}
@@ -315,9 +375,12 @@ def main():
                 A, B = ax[max(0, i - 1)], ax[min(len(q) - 1, i + 1)]
                 L = R(B[0] - A[0], B[1] - A[1])
                 nrm.append((-(B[1] - A[1]) / L, (B[0] - A[0]) / L))
-        rows = [] if own else survey[S['name']]['rows']
-        a = 0 if own else min(range(len(q)), key=lambda i: R(q[i][0] - rows[0][0], q[i][1] - rows[0][1]))
-        b = len(q) - 1 if own else min(range(len(q)), key=lambda i: R(q[i][0] - rows[-1][0], q[i][1] - rows[-1][1]))
+        tab = S.get('tab')
+        if tab:
+            q = split(p, 4.0)[:int(S.get('end', 1e6) / 4)]
+        rows = [] if own or tab else survey[S['name']]['rows']
+        a = 0 if own or tab else min(range(len(q)), key=lambda i: R(q[i][0] - rows[0][0], q[i][1] - rows[0][1]))
+        b = len(q) - 1 if own or tab else min(range(len(q)), key=lambda i: R(q[i][0] - rows[-1][0], q[i][1] - rows[-1][1]))
         q = q[min(a, b):max(a, b) + 1]
         if a > b:
             q = q[::-1]
@@ -325,6 +388,9 @@ def main():
             q = resample(q, STEP / 2)
             q = list(zip(gauss([c[0] for c in q], 5), gauss([c[1] for c in q], 5)))
             q = resample(q, STEP)
+        if S.get('on'):
+            q = resample(q + S['on'], STEP)
+            q = resample(list(zip(gauss([c[0] for c in q], 2), gauss([c[1] for c in q], 2))), STEP)
         mouth = [(r[2], r[4], r[3], r[5]) for r in reversed(rows)]
         for turn in range(4):
             ln = Frame(q, nrm, 175.0) if own else Line(q)
@@ -341,6 +407,10 @@ def main():
                 A, B = q[max(0, i - 1)], q[min(n - 1, i + 1)]
                 L = R(B[0] - A[0], B[1] - A[1])
                 u = ((B[0] - A[0]) / L, (B[1] - A[1]) / L)
+                if tab:
+                    v = table(tab, tab[0][0] + min(ln.s[i], 1e6))
+                    sec.append(dict(c=c, n=(-u[1], u[0]), dm=0, depth=v[0], water=v[1], low=v[2], half=v[3]))
+                    continue
                 r = min(rows, key=lambda r: R(r[0] - c[0], r[1] - c[1]))
                 dm = r[2]
                 bank, bed, top = table(mouth, dm)
@@ -350,7 +420,7 @@ def main():
             # roads: which run alongside (they bound the opening) and which cross
             along = [[], []]
             for rd in roads:
-                if rd['k'] == FOOT or min(rd['y']) > 3.0:
+                if rd['k'] == FOOT or min(rd['y']) > 3.0 or (S.get('on') and rd['flags'] & BRIDGE):
                     continue
                 sp = split([tuple(v) for v in rd['pts']], 2.0)
                 sd = [ln.at(v) for v in sp]
@@ -413,7 +483,7 @@ def main():
         for bd, pts, sc in bl:
             i = min(max(int(round(sc[0] / total * (n - 1))), 0), n - 1)
             side = 1 if sc[1] > 0 else 0
-            if abs(sc[1]) < free[side][i] - 2.0 and not (own and abs(sc[1]) > 45):  # (a house on a valley's bank stays)
+            if abs(sc[1]) < free[side][i] - 2.0 and not (own and abs(sc[1]) > 45) and not (S.get('tab') and abs(sc[1]) > sec[i]['low'] + 5):  # (a house on the bank stays: the edge goes round it)
                 m = split(pts + pts[:1], 2.0)
                 ins = [abs(v[1]) < free[1 if v[1] > 0 else 0][min(max(int(round(v[0] / total * (n - 1))), 0), n - 1)] for v in map(ln.at, m) if v]
                 if sum(ins) > 0.6 * len(m):
@@ -454,6 +524,11 @@ def main():
         op = [under(f, 1.6) for f in free]
         half = [[e['side'][k] for e in sec] for k in (0, 1)] if own else [gauss([e['half'] for e in sec], 3)] * 2
         dep = gauss([e['depth'] for e in sec], 3)
+        if S['name'] in MOUTH:
+            lv, fall = MOUTH[S['name']]
+            T = [terr(*e['c']) for e in sec]
+            T = [sum(T[max(0, i - 3):i + 4]) / len(T[max(0, i - 3):i + 4]) for i in range(n)]
+            dep = gauss([min(d, T[i] + S['groove'] - 0.1 - lv - fall * (total - ln.s[i])) for i, d in enumerate(dep)], 2)
         rowsout = []
         for i, e in enumerate(sec):
             o = [op[0][i], op[1][i]]
@@ -469,7 +544,12 @@ def main():
                 if not covered and (S['form'] >= 1 or not street or W[k] - o[k] < 3.0):
                     W[k] = o[k]
             low = min([e.get('low', S['low']), (W[0] + W[1]) * 0.21] + [v * 0.53 for v in o])
-            rowsout.append([e['c'][0], e['c'][1], e['n'][0], e['n'][1], o[0], o[1], W[0], W[1], dep[i], S['berm'], low, min(e.get('water', S['water']), low * 0.8), S['groove']])
+            water = S['water']
+            if S.get('wide'):
+                k = max(0.0, 1 - (total - ln.s[i]) / S['wide'][1])
+                low = max(low, min(lerp(low, S['wide'][0], k * k * (3 - 2 * k)), min(o) * 0.6))
+                water = max(water, low - 3.0)
+            rowsout.append([e['c'][0], e['c'][1], e['n'][0], e['n'][1], o[0], o[1], W[0], W[1], dep[i], S['berm'], low, min(e.get('water', water), low * (0.95 if S.get('wide') and low > S['low'] else 0.8)), S['groove']])
         for k in (6, 7):  # the walls run smooth
             v = gauss([r[k] for r in rowsout], 2)
             for r, w in zip(rowsout, v):
@@ -501,12 +581,20 @@ def main():
             sd = [ln.at(v) for v in sp]
             if not any(sd):
                 continue
-            for run in runs(sp, sd, 1.5):
+            rs = runs(sp, sd, 1.5)
+            if S.get('on') and rd['flags'] & BRIDGE and max(rd['y']) > 3.0:  # (a ramp: a slab only under its low end)
+                hy = {}
+                for k, v in enumerate(sp):
+                    x_ = k / max(1, len(sp) - 1) * (len(rd['y']) - 1)
+                    j = min(int(x_), len(rd['y']) - 2)
+                    hy[v] = lerp(rd['y'][j], rd['y'][j + 1], x_ - j)
+                rs = [q_ for q_ in ([e_ for e_ in run if hy[e_[0]] < 1.2] for run in rs) if len(q_) > 1]
+            for run in rs:
                 L = sum(R(b[0][0] - a[0][0], b[0][1] - a[0][1]) for a, b in zip(run, run[1:]))
                 i = min(max(int(round(run[len(run) // 2][1][0] / total * (n - 1))), 0), n - 1)
                 O = rowsout[i][4] + rowsout[i][5]
                 k0 = min(range(len(sp)), key=lambda k: R(sp[k][0] - run[0][0][0], sp[k][1] - run[0][0][1]))
-                y = rd['y'][min(len(rd['y']) - 1, int(k0 / max(1, len(sp) - 1) * (len(rd['y']) - 1) + 0.5))]
+                y = 0.0 if S.get('on') and rd['flags'] & BRIDGE and max(rd['y']) > 3.0 else rd['y'][min(len(rd['y']) - 1, int(k0 / max(1, len(sp) - 1) * (len(rd['y']) - 1) + 0.5))]
                 if rd['k'] == FOOT:
                     if (spans(run) and L < 1.7 * O + 8 and (rd['flags'] & BRIDGE or L < 1.25 * O + 6)) or (rd['flags'] & BRIDGE and L < 60 and y > 0.5):
                         kind = 1
@@ -577,6 +665,7 @@ def main():
                 m = int((b_ - a_) // 260)
                 for k in range(m):
                     st.append((a_ + (b_ - a_) * (k + 1) / (m + 1), side, 1))
+        near_house = {(int(c[0] // 3), int(c[1] // 3)) for _, pts, _ in bl for c in split(pts + pts[:1], 1.5)}
         def deck_near(s, side, dr):
             """A deck over the opening's edge from the landing to the foot of the flight."""
             os_ = []
@@ -594,6 +683,15 @@ def main():
                     return True
                 d = (lerp(A[4 + side], B[4 + side], t) - 1.3) * (1 if side else -1)
                 P = (lerp(A[0], B[0], t) + lerp(A[2], B[2], t) * d, lerp(A[1], B[1], t) + lerp(A[3], B[3], t) * d)
+                if S.get('tab') and f == 0:  # (room at the head: not against a house)
+                    d = (os_[-1] + 1.6) * (1 if side else -1)
+                    h_ = (lerp(A[0], B[0], t) + lerp(A[2], B[2], t) * d, lerp(A[1], B[1], t) + lerp(A[3], B[3], t) * d)
+                    if any((int(h_[0] // 3) + i_, int(h_[1] // 3) + j_) in near_house for i_ in (-1, 0, 1) for j_ in (-1, 0, 1)):
+                        return True
+                if S.get('on') and han(*P) > -6:
+                    return True
+                if any(R(q_[0] - P[0], q_[1] - P[1]) < 8 for q_ in AVOID):
+                    return True
                 if any(abs(q_[0] - P[0]) < 3.6 and abs(q_[1] - P[1]) < 3.6 for q_ in dump['piers']):
                     return True
                 for dk in out['decks']:
@@ -622,7 +720,7 @@ def main():
         s = 150.0
         while s < total - 60:
             i = int(s / total * (n - 1))
-            if rowsout[i][4] > 9 and not deck_near(s, 0, 1) and not deck_near(s, 1, 1):
+            if rowsout[i][4] > 9 and rowsout[i][11] < 36 and not deck_near(s, 0, 1) and not deck_near(s, 1, 1):
                 out['stones'].append([si, round(s, 1)])
                 s += 380
             else:
@@ -630,6 +728,26 @@ def main():
         # sections with no street of the map near are left out at the ends
         out['streams'].append({'name': S['name'], 'form': S['form'], 'rows': [[round(v, 3 if 2 <= k <= 3 else 2) for k, v in enumerate(r)] for r in rowsout]})
         rep[S['name']] = dict(sections=n, length=round(total), covered=sum(1 for r in rowsout if r[4] == 0), decks=nd, low=nl, stairs=ns)
+    # where the edges of a stream's opening meet the Han's bank: stream, then the distance along it
+    # on either side (no parapet beyond, no wall across the end)
+    out['mouths'] = []
+    for si, S in enumerate(STREAMS):
+        if S.get('on'):
+            rows = out['streams'][si]['rows']
+            m = [si]
+            for side in (0, 1):
+                s = 0.0
+                for i, e in enumerate(rows):
+                    if i:
+                        s += R(e[0] - rows[i - 1][0], e[1] - rows[i - 1][1])
+                    d = e[4 + side] * (1 if side else -1)
+                    v, was = han(e[0] + e[2] * d, e[1] + e[3] * d), v if i else -32
+                    if v > 0.3:
+                        s -= STEP * (v - 0.3) / max(0.1, v - was)
+                        break
+                m.append(round(s, 1))
+            out['mouths'].append(m)
+            print(S['name'], 'mouth', m)
     out['verges'] = verges(out, roads, blds, dump['exits'])
     flat = [len(out['streams'])]
     for q in out['streams']:
@@ -637,7 +755,7 @@ def main():
     flat.append(len(out['decks']))
     for q in out['decks']:
         flat += q[:4] + [(len(q) - 4) // 2] + q[4:]
-    for k in ('stairs', 'stones', 'drop', 'verges'):
+    for k in ('stairs', 'stones', 'drop', 'verges', 'mouths'):
         flat.append(len(out[k]))
         flat += [v for q in out[k] for v in q]
     json.dump({'version': 1, 'source': out['source'], 'names': [q['name'] for q in out['streams']], 'flat': flat}, open(outf, 'w'), ensure_ascii=False, separators=(',', ':'))

@@ -34,9 +34,18 @@ fn main() {
         }
         let l = (path[1][0] - o[0]).hypot(path[1][1] - o[1]);
         let d = [(path[1][0] - o[0]) / l, (path[1][1] - o[1]) / l];
-        println!("exit ({:.1}, {:.1}), in towards ({:.2}, {:.2}), to {:.1}: {}", o[0], o[1], d[0], d[1], w.under.exit_runs[i][4], if opens { "open" } else if mouth { "SHUT at its foot" } else { "SHUT" });
+        let of = w.map.plans.as_ref().and_then(|q| q.exits.iter().map(|&(_, p, k)| (&q.list[p], &q.list[p].exits[k])).find(|(_, x)| x.path.last().is_some_and(|t| (t[0] - o[0]).hypot(t[1] - o[1]) < 0.25)));
+        if let Some((p, x)) = of {
+            print!("{} {:?} exit {}{}: ", p.name, p.lines, x.no.0, if x.no.1 > 0 { format!("-{}", x.no.1) } else { String::new() });
+        }
+        println!("exit ({:.1}, {:.1}), in towards ({:.2}, {:.2}), to {:.1}: {}", o[0], o[1], d[0], d[1], w.under.exit_runs[i][4], if opens { "open" } else if mouth { "SHUT at its foot" } else if w.exit_built_over(i) { "SHUT, a building on it" } else { "SHUT" });
         if list.is_none() {
             continue;
+        }
+        // (what a body meets from 5 m out to 3 m in, a row for each 0.25 m across)
+        for u in (-14..=14).map(|u| u as f32 * 0.25) {
+            let row: String = (-20..=12).map(|t| t as f32 * 0.25).map(|t| w.contact_at(o[0] + d[0] * t + d[1] * u, o[1] + d[1] * t - d[0] * u, 0.27)[0] as u32).map(|c| if c == 0 { '.' } else { char::from_digit(c, 36).unwrap_or('?') }).collect();
+            println!("    {u:+.2} {row}");
         }
         for t in [-1.5f32, 0.0, 2.0, 5.0] {
             let p = [o[0] + d[0] * t, o[1] + d[1] * t];

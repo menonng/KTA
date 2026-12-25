@@ -42,13 +42,13 @@ SURFACES = []  # levels to stand on (`stand`)
 
 
 # ---------------------------------------------------------------- primitives (no bpy.ops: fast)
-def _ob(bm, m, chamfer=0.0):
+def _ob(bm, m, chamfer=0.0, wound=False):
     me = bpy.data.meshes.new('m')
     bm.to_mesh(me)
     bm.free()
     ob = bpy.data.objects.new('m', me)
     bpy.context.scene.collection.objects.link(ob)
-    return finish_mesh(ob, m, chamfer)
+    return finish_mesh(ob, m, chamfer, wound)
 
 
 def box(size, loc, m, chamfer=0.03, rot=(0, 0, 0)):
@@ -437,9 +437,9 @@ class Bat:
     tint (0: as the texture is; below 0: darker and a little warmer), which the export multiplies
     into the vertex colours after the ambient occlusion: the stones of a wall are not one colour."""
 
-    def __init__(self, m, chamfer=0.0):
+    def __init__(self, m, chamfer=0.0, wound=False):
         self.bm = bmesh.new()
-        self.m, self.ch = m, chamfer
+        self.m, self.ch, self.wound = m, chamfer, wound
         self.t = self.bm.faces.layers.float.new('tint')
 
     def _tint(self, verts, tint):
@@ -487,7 +487,7 @@ class Bat:
         if not self.bm.verts:
             self.bm.free()
             return None
-        return _ob(self.bm, self.m, self.ch)
+        return _ob(self.bm, self.m, self.ch, self.wound)
 
 
 def _rng(seed):
@@ -1392,7 +1392,9 @@ def station_old():
 # ---------------------------------------------------------------- 한국은행 옛 본관 (1912)
 def bok():
     reset()
-    R_ = rect(-27, -18, 33, 30)
+    R_ = rect(-24, -18, 30, 30)  # (the mapped outline, 54 m along the street: OSM way 348489095)
+    # seoul.landmarks.json sets it 9.5 m south-west of its mapped place, along the front: the map's
+    # 24 m wide 소공로 would otherwise run through the east end.
     Bs = dict(h=2.4, s=0.8, w=1.0, ww=1.3, m='stone_block_wall')
     F1 = dict(h=5.6, s=1.1, w=3.5, ww=1.6, arch=True)
     F2 = dict(h=5.0, s=1.0, w=2.9, ww=1.6)
@@ -1411,10 +1413,10 @@ def bok():
         n = int(math.hypot(x1 - x0, y1 - y0) / 0.9)
         for k in range(n + 1):
             box((0.2, 0.2, 0.7), (x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n, top + 1.1), 'granite_tile', 0)
-    gable_roof(-27, 33, -18, 30, top + 0.3, 5.2, 'copper', hip=16.0, over=-1.6)
+    gable_roof(-24, 30, -18, 30, top + 0.3, 5.2, 'copper', hip=16.0, over=-1.6)
     # End pavilions and the centre bay stand forward and carry pediments.
     cx = 3.0
-    for x0, x1, out in ((-27.0, -17.0, 1.2), (23.0, 33.0, 1.2), (cx - 7.5, cx + 7.5, 1.8)):
+    for x0, x1, out in ((-24.0, -14.0, 1.2), (20.0, 30.0, 1.2), (cx - 7.5, cx + 7.5, 1.8)):
         r_ = rect(x0, -18 - out, x1, -17)
         walls(r_, 0, [Bs, F1, F2], (x1 - x0) / 3, 'granite_wall', body='brushed_concrete', skip=(2,))
         courses(r_)
@@ -1424,8 +1426,8 @@ def bok():
         prism([(x0 + 1.4, top + 0.95), (x1 - 1.4, top + 0.95), (xm, top + 0.25 + rise)], -18 - out - 0.52, -18 - out - 0.4, 'granite_tile')
         gable_roof(x0, x1, -18 - out, -8, top + 0.6, rise, 'copper', along='y', over=0.3)
     # Round corner turrets with copper domes.
-    for tx in (-27.6, 33.6):
-        ty = -17.0
+    for tx in (-26.2, 32.2):  # (behind the front, round the ends of the side walls)
+        ty = -11.2
         cyl(3.9, top, (tx, ty, top / 2), 'granite_wall', 28)
         for zz, hh, oo in ((2.4, 0.3, 0.2), (8.0, 0.32, 0.2), (top, 0.6, 0.45)):
             cyl(3.9 + oo, hh, (tx, ty, zz + hh / 2), 'granite_tile', 28)
@@ -2135,15 +2137,26 @@ def name_board(text_w, h, y, z, tilt=-12):
     anchor('plaque', (0, y - 0.075, z - 0.015), text_w, h, rot=rot)
 
 
-def flight(b, R, x0, x1, y_top, z0, z1, out, n, depth=0.34, slab=None):
-    """Stone steps down from z1 at y_top (model y) to z0, going out (-1: to the front, +1: back)."""
+def flight(b, R, x0, x1, y_top, z0, z1, out, n, depth=0.34, slab=None, tread=None):
+    """Stone steps down from z1 at y_top (model y) to z0, going out (-1: to the front, +1: back).
+    `tread`: a batch of its own for the treads, whose material gives them the tone of the risers where they
+    are thinner than a pixel (landmarks.ts `floodlit`); the steps are then sheets without joints."""
     rise = (z1 - z0) / n
     for k in range(n - 1):
         top, ya, yb = z1 - rise * (k + 1), y_top + out * depth * k, y_top + out * depth * (k + 1)
         m = max(1, round((x1 - x0) / 1.6))
         for q in range(m):
             w = (x1 - x0) / m
-            b.box((w - 0.008, depth + 0.03, top - z0 + 0.4), (x0 + (q + 0.5) * w, (ya + yb) / 2, (top + z0 - 0.4) / 2), tint=-0.05 - 0.12 * R())
+            t = -0.05 - 0.12 * R()
+            if tread is None:
+                b.box((w - 0.008, depth + 0.03, top - z0 + 0.4), (x0 + (q + 0.5) * w, (ya + yb) / 2, (top + z0 - 0.4) / 2), tint=t)
+                continue
+            xa, xb, u, v = x0 + q * w, x0 + (q + 1) * w, min(ya, yb), max(ya, yb)
+            tread.faces([(xa, u, top), (xb, u, top), (xb, v, top), (xa, v, top)], [(0, 1, 2, 3)], t)
+            lo = top - rise - (0.4 if k == n - 2 else 0.0)
+            for y_, z_ in ((yb, top),) + (((ya, z1),) if k == 0 else ()):
+                f = [(xa, y_, lo if y_ == yb else top), (xb, y_, lo if y_ == yb else top), (xb, y_, z_), (xa, y_, z_)]
+                b.faces(f, [(0, 1, 2, 3) if out < 0 else (3, 2, 1, 0)], t)
         stand(x0, x1, min(ya, yb), max(ya, yb), top)
     ye = y_top + out * depth * (n - 1)
     for x in (x0 - 0.2, x1 + 0.2):  # the cheeks
@@ -3334,7 +3347,539 @@ def assemblymuseum():
     export('assemblymuseum', split=9.0, level=-0.05, floor=lambda f, m: {'asm_stone': 0.5, 'asm_panel': 0.6, 'asm_teal': 0.6, 'asm_roof': 0.65, 'asm_bronze': 0.45}.get(m), keep=('asm_teal', 'asm_stone', 'asm_panel', 'asm_roof', 'asm_bronze'))
 
 
-BUILD = {'sungnyemun': sungnyemun, 'daehanmun': daehanmun, 'cityhall_old': cityhall_old, 'cityhall_new': cityhall_new, 'station_old': station_old, 'bok': bok, 'cathedral': cathedral, 'gwanghwamun': gwanghwamun, 'geunjeongjeon': geunjeongjeon, 'geunjeongmun': geunjeongmun, 'geonchunmun': geonchunmun, 'dongsipjagak': dongsipjagak, 'assembly': assembly, 'sotonggwan': sotonggwan, 'nalibrary': nalibrary, 'assemblymembers': assemblymembers, 'assemblymuseum': assemblymuseum}
+def great_eaves(x0, x1, y0, y1, z, k, ribs, soffit, back=0.6):
+    """세종문화회관's roof over one of its halls: a concrete beam round the top of the columns, a
+    ribbed underside running out from it, a leaning fascia as deep as a storey, and a low hip.
+    z: the underside of the beam; k: how far everything stands out, against the great hall's."""
+    prof = [(-0.6, 0.0, 'sj_conc'), (2.5, 0.1, 'sj_conc'), (2.8, 2.1, 'sj_conc'), (2.0, 2.2, 'sj_soffit'), (7.4, 4.3, 'sj_conc'), (7.5, 4.6, 'sj_conc'), (4.4, 8.0, 'sj_roof'), (-16.0, 9.4, None)]
+
+    def ring(o, dz):
+        o = o * k if o > 0 else max(o, -(x1 - x0) * 0.42)
+        b = min(o, back)
+        return [(x0 - o, y0 - o, z + dz * k), (x1 + o, y0 - o, z + dz * k), (x1 + o, y1 + b, z + dz * k), (x0 - o, y1 + b, z + dz * k)]
+
+    # (the winding is given: open sheets, whose outside nothing else tells)
+    B_ = {m: Bat(m, 0, True) for m in ('sj_conc', 'sj_soffit', 'sj_roof', soffit)}
+    for (o0, z0, m), (o1, z1, _) in zip(prof, prof[1:]):
+        B_[m].faces(ring(o0, z0) + ring(o1, z1), [(i, (i + 1) % 4, 4 + (i + 1) % 4, 4 + i) for i in range(4)])
+    B_['sj_roof'].faces(ring(*prof[-1][:2]), [(0, 1, 2, 3)])
+    B_[soffit].faces(ring(-0.6, 0.0), [(3, 2, 1, 0)])
+    for b in B_.values():
+        b.done()
+    # the ribs under the overhang, front and both sides
+    A, B = (2.1 * k, z + 2.42 * k), (7.0 * k, z + 4.3 * k)
+    n = round((x1 - x0) / 1.15)
+    for i in range(n + 1):
+        x = x0 + (x1 - x0) * i / n
+        ribs.beam((x, y0 - A[0], A[1]), (x, y0 - B[0], B[1]), 0.34, 0.6 * k, -0.05)
+    n = round((y1 - y0) / 1.15)
+    for i in range(n + 1):
+        y = y0 + (y1 - y0) * i / n
+        for e, x in ((-1, x0), (1, x1)):
+            ribs.beam((x + e * A[0], y, A[1]), (x + e * B[0], y, B[1]), 0.34, 0.6 * k, -0.05)
+
+
+def sejong():
+    """세종문화회관 (Um Deok-mun, 1978): the great hall with its six swelling columns between two
+    blocks of granite, the smaller hall to the south, the wing on two rows of paired slits that
+    joins them, and the broad stair up to the deck between. The outline is OpenStreetMap's (ways
+    223158436, 223158439, 543729862); heights are proportions of the city archive's photograph of
+    1978 against the mapped fronts, the stage tower the register's. The flying figures of the
+    corner blocks are an artist's work and are left out."""
+    reset()
+    tr = Bat('sj_tread', 0, True)
+    st, cc, dk, gl, sc, rb = Bat('sj_stone', 0, True), Bat('sj_conc', 0.02), Bat('paint_dark'), Bat('sj_glass'), Bat('asm_screen'), Bat('sj_conc')
+    R = _rng(1978)
+    TOP, DECK, BASE, DEEP = 19.0, 5.6, 1.2, 2.5
+
+    def frame(a, b):
+        L = math.hypot(b[0] - a[0], b[1] - a[1])
+        tx, ty = (b[0] - a[0]) / L, (b[1] - a[1]) / L
+        # (seen from outside b lies to the right of a; o: out of the wall)
+        return L, (0, 0, math.atan2(ty, tx)), lambda s, o, z: (a[0] + tx * s + ty * o, a[1] + ty * s - tx * o, z)
+
+    def stone(a, b, z0, z1, solid=True, w=2.4, h=1.2):
+        """Granite laid in large panels."""
+        L, r, at = frame(a, b)
+        st.box((L - 0.12, 0.4, z1 - z0), at(L / 2, -0.24, (z0 + z1) / 2), r, -0.3)
+        n, m = max(1, round(L / w)), max(1, round((z1 - z0) / h))
+        for j in range(m):
+            for i in range(n):
+                # (the face alone: the sides of a joint would catch the sun where no shadow falls)
+                u0, u1, v0, v1 = i * L / n + 0.01 * (i > 0), (i + 1) * L / n - 0.01 * (i < n - 1), z0 + j * (z1 - z0) / m + 0.01, z0 + (j + 1) * (z1 - z0) / m - 0.01
+                st.faces([at(u0, 0, v0), at(u1, 0, v0), at(u1, 0, v1), at(u0, 0, v1)], [(0, 1, 2, 3)], -0.06 * R())
+        if solid:
+            c = at(L / 2, -0.5, 0)
+            collider(c[0], c[1], L / 2, 0.5, max(z1, 15.0) if z0 < 0 and z1 < 6 else z1, r[2])
+
+    def slits(a, b, z0, z1, rows, bay=2.9):
+        """Granite with pairs of tall slits, really cut."""
+        L, r, at = frame(a, b)
+        n = max(1, round(L / bay))
+        gl.box((L, 0.05, z1 - z0), at(L / 2, -0.42, (z0 + z1) / 2), r)
+        zs = [z0] + [v for q in rows for v in q] + [z1]
+        for q0, q1 in zip(zs[::2], zs[1::2]):
+            for i in range(n):
+                st.box((L / n, 0.36, q1 - q0), at((i + 0.5) * L / n, -0.18, (q0 + q1) / 2), r, -0.05 * R())
+        for q0, q1 in rows:
+            for i in range(n):
+                c, e = (i + 0.5) * L / n, L / n / 2
+                for u0, u1 in ((-e, -0.85), (-0.3, 0.3), (0.85, e)):
+                    st.box((u1 - u0, 0.36, q1 - q0), at(c + (u0 + u1) / 2, -0.18, (q0 + q1) / 2), r, -0.05 * R())
+
+    def col(x, y, z0, z1, r):
+        """A column with its swelling, and the four-armed cap under the beam."""
+        n, h, N = 9, z1 - z0 - 1.7, 20
+        rad = lambda t: r * (0.94 + 0.09 * math.sin(PI * min(1, t * 1.15 + 0.12)) - 0.2 * t ** 2.2)
+        vs = [(x + rad(k / n) * math.cos(2 * PI * i / N), y + rad(k / n) * math.sin(2 * PI * i / N), z0 + h * k / n) for k in range(n + 1) for i in range(N)]
+        poly_mesh(vs, [(k * N + i, k * N + (i + 1) % N, (k + 1) * N + (i + 1) % N, (k + 1) * N + i) for k in range(n) for i in range(N)], 'sj_stone')
+        cyl(rad(1) * 1.12, 0.22, (x, y, z0 + h), 'sj_stone', 20)
+        for j, (w, q) in enumerate(((1.15, 0.42), (1.55, 0.42), (2.0, 0.45))):
+            for a_ in (0, PI / 2):
+                st.box((2 * r * w, r * 0.95, q), (x, y, z0 + h + 0.3 + 0.44 * j), (0, 0, a_), -0.05)
+        st.box((r * 2.5, r * 2.5, 0.16), (x, y, z1 - 0.1), (0, 0, 0), -0.05)
+        collider(x, y, r, r, z1)
+
+    def recess(a, b, z0, z1, bays, gilt=False, door=0.0):
+        """The wall behind a colonnade: doors of dark glass, brown brick laid open over them and
+        bronze frames; `gilt`: the lattice screens of the side."""
+        L, r, at = frame(a, b)
+        zz = z0 + door
+        if door:
+            gl.box((L, 0.05, door), at(L / 2, -0.2, z0 + door / 2), r)
+            for i in range(bays * 4 + 1):
+                dk.box((0.1, 0.2, door), at(min(max(L * i / bays / 4, 0.05), L - 0.05), -0.12, z0 + door / 2), r)
+            dk.box((L, 0.24, 0.5), at(L / 2, -0.1, zz), r)
+        for i in range(bays):
+            c, w = (i + 0.5) * L / bays, L / bays
+            if gilt:
+                gl.box((w, 0.05, z1 - zz), at(c, -0.3, (zz + z1) / 2), r)
+                sc.box((w - 0.9, 0.06, z1 - zz - 0.6), at(c, -0.12, (zz + z1) / 2), r)
+            else:
+                br.box((w - 0.5, 0.34, z1 - zz - 3.4), at(c, -0.15, (zz + 3.4 + z1) / 2), r, -0.04 * R())
+                gl.box((w, 0.05, z1 - zz), at(c, -0.3, (zz + z1) / 2), r)
+                dk.box((w, 0.34, 0.24), at(c, -0.12, zz + 3.3), r)
+                for q in (0.25, 0.5, 0.75):
+                    dk.box((0.09, 0.14, 3.1), at(c - w / 2 + w * q, -0.2, zz + 1.75), r)
+            dk.box((0.45, 0.4, z1 - zz), at(c - w / 2, -0.12, (zz + z1) / 2), r)
+        c = at(L / 2, -0.6, 0)
+        collider(c[0], c[1], L / 2, 0.6, z1, r[2])
+
+    br = Bat('sj_brick')
+
+    def block(x0, x1, y0, y1, faces, z1=TOP):
+        """A corner block: granite, its foot cut back under a bevel. faces: 'f' front, 'b', 'l', 'r'."""
+        E = {'f': ((x0, y0), (x1, y0)), 'r': ((x1, y0), (x1, y1)), 'b': ((x1, y1), (x0, y1)), 'l': ((x0, y1), (x0, y0))}
+        for q in faces:
+            stone(*E[q], 4.4, z1, solid=False)
+        i = 1.5
+        a = [(x0, y0, 4.4), (x1, y0, 4.4), (x1, y1, 4.4), (x0, y1, 4.4)]
+        b = [(x0 + i, y0 + i, 2.6), (x1 - i, y0 + i, 2.6), (x1 - i, y1 - i, 2.6), (x0 + i, y1 - i, 2.6)]
+        st.faces(b + a, [(n_, (n_ + 1) % 4, 4 + (n_ + 1) % 4, 4 + n_) for n_ in range(4)])
+        st.box((x1 - x0 - 2 * i, y1 - y0 - 2 * i, 2.6 + DEEP), ((x0 + x1) / 2, (y0 + y1) / 2, (2.6 - DEEP) / 2), (0, 0, 0), -0.16)
+        collider((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2 - 0.4, (y1 - y0) / 2 - 0.4, z1)
+
+    # ---- the great hall's front: blocks, the raised floor, six columns, the doors behind
+    HX = 36.5
+    block(-HX, -27.6, 0, 13, 'flb')
+    block(27.6, HX, 0, 13, 'frb')
+    for sx in (-1, 1):  # the inner cheeks of the blocks
+        stone(*(((-27.6, 0.02), (-27.6, 6.2)) if sx < 0 else ((27.6, 6.2), (27.6, 0.02))), 4.4, TOP, solid=False)
+    st.box((55.2, 7.4, BASE + DEEP), (0, 3.2, (BASE - DEEP) / 2 - 0.01), (0, 0, 0), -0.2)
+    stand(-27.6, 27.6, -0.5, 6.2, BASE)
+    flight(st, R, -27.2, 27.2, -0.5, 0.0, BASE, -1, 7, 0.36, tread=tr)
+    for i in range(6):
+        col(-19.65 + 7.86 * i, 1.9, BASE, TOP, 1.12)
+    recess((-27.6, 6.2), (27.6, 6.2), BASE, TOP, 7, door=3.9)
+    # ---- its south side over the deck, and the north side
+    for sx in (-1, 1):
+        x, xi = sx * HX, sx * (HX - 5.2)
+        z0 = DECK if sx < 0 else BASE
+        y1 = 38.4 if sx < 0 else 33.0
+        st.box((5.6, y1 - 13, z0 + DEEP), (sx * (HX - 2.5), (13 + y1) / 2, (z0 - DEEP) / 2), (0, 0, 0), -0.12)
+        q = ((xi, y1), (xi, 13)) if sx < 0 else ((xi, 13), (xi, y1))
+        recess(*q, z0, TOP, 4 if sx < 0 else 3, gilt=True, door=0.0 if sx < 0 else 3.4)
+        for i in range(4 if sx < 0 else 3):
+            col(sx * (HX - 1.6), 16.4 + 6.2 * i, z0, TOP, 1.0)
+        stand(min(x, xi) - 0.1, max(x, xi) + 0.1, 13.0, y1, z0)  # (over the deck's edge: no seam to fall through)
+    for k, w in enumerate((0.0, 0.25)):  # the parapet of the terrace, down to the stair
+        st.box((0.35 + w, 8.6 + w, 1.0 if k == 0 else 0.16), (-HX - 0.1, 17.3, DECK + (0.5 if k == 0 else 1.05)), (0, 0, 0), -0.05)
+    collider(-HX - 0.1, 17.3, 0.2, 4.3, DECK + 1.1)
+    # ---- behind: the auditorium, the stage and its tower, the workshops
+    side = ((HX, 33.0), (35.1, 75.8))
+    stone(*side, -0.5, 5.0)
+    slits(*side, 5.0, 13.0, ((6.0, 8.2), (9.6, 11.8)))
+    stone(*side, 13.0, TOP, solid=False)
+    back = [(35.1, 75.8), (29.2, 75.6), (28.8, 100.6), (30.4, 100.7), (30.0, 123.7), (0.5, 123.1), (0.6, 116.2), (-10.8, 116.0), (-10.9, 121.5), (-44.5, 120.8), (-43.9, 93.7), (-43.6, 72.9)]
+    for a, b in zip(back, back[1:]):
+        if math.hypot(a[0] - b[0], a[1] - b[1]) > 12:
+            stone(a, b, -0.5, 4.6)
+            slits(a, b, 4.6, 16.0, ((5.8, 7.9), (9.4, 11.5), (12.9, 14.6)))
+        else:
+            stone(a, b, -0.5, 16.0)
+    slab(back + [(-36.4, 60), (HX - 0.4, 60)], 15.6, 15.9, 'sj_roof')
+    for a, b in zip(back, back[1:]):
+        L, r, at = frame(a, b)
+        cc.box((L, 0.7, 1.1), at(L / 2, -0.25, 16.4), r, -0.05)
+    for x0, x1, y0, y1, z0, z1 in ((-30, 33, 62.6, 74, 15.8, 25.0), (-19, 23, 74, 94, 15.8, 45.0), (-32, -19, 76, 96, 15.8, 24.0)):
+        P = rect(x0, y0, x1, y1)
+        for a, b in zip(P, P[1:] + P[:1]):
+            stone(a, b, z0, z1, solid=False, w=3.6, h=2.2)
+        slab(P, z1 - 0.6, z1 - 0.5, 'sj_roof')
+    great_eaves(-HX, HX, 0.0, 62.0, TOP, 1.0, rb, 'sj_soffit')
+    # ---- the wing that joins the halls, on the deck
+    WX0, WX1, WY = -70.8, -36.2, 38.4
+    slits((WX0, WY), (WX1, WY), 7.4, 15.2, ((8.9, 11.0), (12.2, 14.2)))
+    slab(rect(WX0, WY + 0.35, WX1, 73), 7.0, 7.4, 'sj_soffit')
+    slab(rect(WX0, WY + 0.35, WX1, 73), 14.9, 15.2, 'sj_roof')
+    gl.box((WX1 - WX0, 0.1, 1.6), ((WX0 + WX1) / 2, 46.0, 6.3))
+    for i in range(12):
+        dk.box((0.14, 0.24, 1.6), (WX0 + 1.4 + i * 2.9, 45.95, 6.3))
+    collider((WX0 + WX1) / 2, 46.6, (WX1 - WX0) / 2, 0.6, 15.0)
+    st.box((-WX0 - 36.0, 25.6, DECK + DEEP), ((WX0 - 36.0) / 2, 33.6, (DECK - DEEP) / 2), (0, 0, 0), -0.18)
+    stand(WX0, -36.5, 20.8, 46.0, DECK)
+    flight(st, R, -63.6, -37.4, 20.8, 0.0, DECK, -1, 34, 0.36, tread=tr)
+    # the broad cheek beside the stair, by the smaller hall
+    stone((-70.4, 9.8), (-64.1, 9.8), -0.5, 7.0)
+    stone((-64.1, 9.8), (-64.1, 21.0), -0.5, 7.0)
+    slab(rect(-70.4, 10.2, -64.5, 29), 6.6, 6.8, 'sj_roof')
+    stone((-64.1, 21.0), (-64.1, 29.0), DECK, 7.0)
+    stone((-64.1, 29.0), (-70.4, 29.0), DECK, 7.0)
+    # ---- the smaller hall
+    X0, X1, SLAB = -100.5, -70.6, 5.0
+    top = TOP - 1.4
+    for i in range(4):
+        x = X0 + 2.2 + (X1 - X0 - 4.4) * i / 3
+        col(x, 1.8, SLAB + 1.4, top, 0.95)
+        vs = [(x + sx * w, 0.4 + sy * w, z) for z, w in ((-0.5, 0.95), (SLAB, 0.65)) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        poly_mesh(vs, [(j, (j + 1) % 4, 4 + (j + 1) % 4, 4 + j) for j in range(4)], 'sj_conc')
+        collider(x, 0.4, 0.9, 0.9, SLAB)
+    box((X1 - X0 + 1.6, 33.0, 1.4), ((X0 + X1) / 2, 14.6, SLAB + 0.7), 'sj_conc', 0.04)
+    for i in range(16):  # the seams of the cast band
+        dk.box((0.03, 0.02, 1.3), (X0 + 1.0 + i * 1.95, -1.91, SLAB + 0.7))
+    recess((X0, 5.0), (X1, 5.0), 0.1, SLAB, 6, door=4.4)
+    st.box((X1 - X0, 8.0, DEEP + 0.1), ((X0 + X1) / 2, 2.0, (0.1 - DEEP) / 2), (0, 0, 0), -0.2)
+    recess((X0 + 4.4, 5.2), (X1 - 4.4, 5.2), SLAB + 1.4, top, 3)
+    for sx, x in ((-1, X0), (1, X1)):
+        q = ((x, 34.0), (x, 5.2)) if sx < 0 else ((x, 5.2), (x, 34.0))
+        stone(*q, 0.0, SLAB)
+        w = ((x + 4.4, 34.0), (x + 4.4, 5.2)) if sx < 0 else ((x - 4.4, 5.2), (x - 4.4, 34.0))
+        recess(*w, SLAB + 1.4, top, 4)
+        for i in range(1, 5):
+            col(x - sx * 1.7, 1.8 + 7.4 * i, SLAB + 1.4, top, 0.95)
+    great_eaves(X0, X1, 0.0, 36.0, top, 0.82, rb, 'sj_soffit')
+    rear = [(-70.8, 72.6), (-100.9, 72.2), (-100.5, 34.0)]
+    for a, b in zip(rear, rear[1:]):
+        stone(a, b, -0.5, 4.6)
+        slits(a, b, 4.6, 16.0, ((5.8, 7.9), (9.4, 11.5), (12.9, 14.6)))
+    stone((-43.6, 72.9), (-70.8, 72.6), -0.5, 15.2)
+    P = rect(-97, 37.5, -72, 62)
+    slab([(-100.9, 72.2), (-100.5, 35), (-70.8, 35), (-70.8, 72.6)], 15.7, 16.0, 'sj_roof')
+    for a, b in zip(P, P[1:] + P[:1]):
+        stone(a, b, 15.8, 31.0, solid=False, w=3.6, h=2.2)
+    slab(P, 30.4, 30.5, 'sj_roof')
+    for b in (st, tr, cc, dk, gl, sc, rb, br):
+        b.done()
+    F = {'sj_stone': 0.5, 'sj_tread': 0.5, 'sj_conc': 0.5, 'sj_soffit': 0.35, 'sj_brick': 0.5, 'sj_glass': 0.6, 'asm_screen': 0.5, 'sj_roof': 0.65}
+    export('sejong', split=9.0, level=-0.05, floor=lambda f, m: F.get(m), keep=tuple(F))
+
+
+def ccw(pts):
+    return pts if sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1])) > 0 else pts[::-1]
+
+
+def on_wall(a, b):
+    """Along a wall seen from outside with b to the right of a: its length, its turn, and a point
+    s along it, o out of it, z up."""
+    L = math.hypot(b[0] - a[0], b[1] - a[1])
+    tx, ty = (b[0] - a[0]) / L, (b[1] - a[1]) / L
+    return L, (0, 0, math.atan2(ty, tx)), lambda s, o, z: (a[0] + tx * s + ty * o, a[1] + ty * s - tx * o, z)
+
+
+def kyobo():
+    """생명보험빌딩: the long slab at the square's corner (1980, renewed 2008): 21 even bands of tan
+    tile and glass under one plain band, a fine grid of mullions over both, the ends all of glass
+    between two dark slots, and a loggia of brown frames cut out of the front for its first five
+    storeys. The outline is OpenStreetMap's way 141957172 with its height of 87.1 m; the plant on
+    the roof reaches the register's 97.2 m. The front is the west side (-y)."""
+    reset()
+    H, BAND, N, DEEP = 87.1, 3.1, 21, 2.0
+    fl = (H - BAND) / N
+    tile, gl, dk, br = Bat('ky_tile', 0, True), Bat('ky_glass', 0, True), Bat('paint_dark'), Bat('ky_brown', 0.02)
+
+    def quad_(b, at, s0, s1, z0, z1, o, t=0.0):
+        b.faces([at(s0, o, z0), at(s1, o, z0), at(s1, o, z1), at(s0, o, z1)], [(0, 1, 2, 3)], t)
+
+    def banded(a, b, z0=0.0, solid=True, foot=True):
+        """Tile and glass in turn, every storey: the glass 0.14 m back."""
+        L, r, at = on_wall(a, b)
+        k0 = round(z0 / fl)
+        for k in range(k0, N):
+            z = k * fl
+            t1 = z + fl * 0.5
+            quad_(tile, at, 0, L, z, t1, 0)
+            tile.faces([at(0, 0, t1), at(L, 0, t1), at(L, -0.14, t1), at(0, -0.14, t1)], [(0, 1, 2, 3)])
+            quad_(gl, at, 0, L, t1, z + fl, -0.14)
+            tile.faces([at(0, -0.14, z + fl), at(L, -0.14, z + fl), at(L, 0, z + fl), at(0, 0, z + fl)], [(0, 1, 2, 3)], -0.3)
+        quad_(tile, at, 0, L, H - BAND, H + 0.9, 0)
+        if z0 == 0:
+            quad_(tile, at, 0, L, -DEEP, 0, 0, -0.1)
+        n = max(1, round(L / 1.54))
+        for i in range(n + 1):
+            dk.box((0.055, 0.1, H + 0.9 - z0), at(min(max(L * i / n, 0.03), L - 0.03), 0.02, (H + 0.9 + z0) / 2), r)
+        if solid:
+            c = at(L / 2, -0.5, 0)
+            collider(c[0], c[1], L / 2, 0.5, H, r[2])
+
+    def glazed(a, b):
+        """An end: glass from the ground up, two dark slots with a landing at every storey."""
+        L, r, at = on_wall(a, b)
+        cuts = [0.0, 0.9, L * 0.3, L * 0.3 + 2.7, L * 0.62, L * 0.62 + 2.7, L - 0.9, L]
+        for i, (s0, s1) in enumerate(zip(cuts, cuts[1:])):
+            if i in (0, 6):
+                quad_(tile, at, s0, s1, -DEEP, H + 0.9, 0)
+            elif i in (2, 4):
+                quad_(br, at, s0, s1, -DEEP, H, -1.6, -0.2)
+                for s in (s0, s1):
+                    br.box((0.3, 1.8, H + 0.9), at(s, -0.75, H / 2 + 0.4), r, -0.1)
+                for k in range(1, N + 1):
+                    br.box((s1 - s0, 1.4, 0.35), at((s0 + s1) / 2, -0.8, k * fl), r)
+            else:
+                quad_(gl, at, s0, s1, 0, H + 0.4, -0.06)
+                quad_(tile, at, s0, s1, -DEEP, 0, 0)
+                m = max(1, round((s1 - s0) / 1.54))
+                for j in range(m + 1):
+                    dk.box((0.055, 0.1, H + 0.4), at(s0 + (s1 - s0) * j / m, 0, H / 2 + 0.2), r)
+                for k in range(N + 1):
+                    dk.box((s1 - s0, 0.09, 0.1), at((s0 + s1) / 2, 0, k * fl + 0.05), r)
+        c = at(L / 2, -0.9, 0)
+        collider(c[0], c[1], L / 2, 0.9, H, r[2])
+
+    X0, X1, D, W0, W1, WD = -46.4, 46.2, 33.5, -24.2, 12.3, 54.2
+    LX0, LX1, LH = -36.0, 5.0, 5 * fl  # the loggia
+    # ---- the front: beside the loggia, and over it
+    banded((X0, 0), (LX0, 0))
+    banded((LX1, 0), (X1, 0))
+    banded((LX0, 0), (LX1, 0), LH, solid=False)
+    # the loggia: glass far back, three storeys of galleries, brown posts down to the pavement
+    L = LX1 - LX0
+    BK = 7.0
+    quad_(gl, lambda s, o, z: (LX0 + s, BK - o, z), 0, L, 0, LH, 0)
+    for s, e in ((LX0, 1), (LX1, -1)):
+        q = [(s, 0, 0), (s, BK, 0), (s, BK, LH), (s, 0, LH)]
+        br.faces(q, [(0, 1, 2, 3) if e > 0 else (3, 2, 1, 0)], -0.1)
+    br.faces([(LX0, BK, LH), (LX1, BK, LH), (LX1, 0, LH), (LX0, 0, LH)], [(0, 1, 2, 3)], -0.2)
+    slab(rect(LX0, 0.0, LX1, BK), -DEEP, 0.02, 'granite_tile')
+    n = 5
+    for i in range(n + 1):
+        x = min(max(LX0 + L * i / n, LX0 + 0.6), LX1 - 0.6)
+        br.box((1.1, 1.1, LH + DEEP), (x, 0.62, (LH - DEEP) / 2))
+        collider(x, 0.62, 0.55, 0.55, LH)
+        for k in range(2, 5):
+            br.beam((x, 1.1, k * fl - 0.3), (x, BK, k * fl - 0.3), 0.6, 0.7)
+    for k in range(2, 5):
+        br.box((L, 5.6, 0.3), ((LX0 + LX1) / 2, 4.2, k * fl))
+        br.box((L, 0.3, 1.0), ((LX0 + LX1) / 2, 1.3, k * fl + 0.4))
+        br.box((L, 0.5, 0.75), ((LX0 + LX1) / 2, 0.45, k * fl - 0.3))
+    for i in range(27):
+        dk.box((0.08, 0.14, 2 * fl), (LX0 + L * (i + 0.5) / 27, BK - 0.05, fl))
+    collider((LX0 + LX1) / 2, BK + 0.6, L / 2, 0.6, LH)
+    for x in (LX0 - 0.4, LX1 + 0.4):
+        collider(x, BK / 2 + 0.6, 0.4, BK / 2, LH)
+    # the board on it
+    bx, bz, bw, bh = LX0 + L * 0.5, 3.35 * fl, 15.6, 7.0
+    box((bw + 0.4, 0.3, bh + 0.4), (bx, -0.18, bz), 'paint_white', 0.02)
+    K_ = [(bx - bw / 2, -0.35, bz - bh / 2), (bx + bw / 2, -0.35, bz - bh / 2), (bx + bw / 2, -0.35, bz + bh / 2), (bx - bw / 2, -0.35, bz + bh / 2)]
+    poly_mesh(K_ + [(bx, -0.2, bz)], [(0, 1, 2, 3)], 'ky_board', uvs=[(0, 0), (1, 0), (1, 1), (0, 1), (0.5, 0.5)])
+    # ---- the ends, the back, the wing behind
+    glazed((X1, 0), (X1, D))
+    glazed((X0, D), (X0, 0))
+    banded((X1, D), (W1, D))
+    banded((W0, D), (X0, D))
+    banded((W1, D), (W1, WD))
+    glazed((W1, WD), (W0, WD))
+    banded((W0, WD), (W0, D))
+    slab(rect(X0 + 0.1, 0.1, X1 - 0.1, D - 0.1), H, H + 0.2, 'asm_roof')
+    slab(rect(W0 + 0.1, D - 0.4, W1 - 0.1, WD - 0.1), H, H + 0.2, 'asm_roof')
+    for x0, y0, x1, y1, h in ((-30, 9, 28, 25, 10.1), (-18, 32, 8, 49, 6.0)):
+        P = rect(x0, y0, x1, y1)
+        for a, b in zip(P, P[1:] + P[:1]):
+            L_, r, at = on_wall(a, b)
+            quad_(tile, at, 0, L_, H, H + h, 0, -0.05)
+            for k in range(int(h / 0.6)):
+                dk.box((L_ - 3.0, 0.08, 0.12), at(L_ / 2, 0.02, H + 0.8 + k * 0.6), r)
+        slab(P, H + h - 0.3, H + h, 'asm_roof')
+    for b in (tile, gl, dk, br):
+        b.done()
+    F = {'ky_tile': 0.65, 'ky_glass': 0.75, 'ky_brown': 0.5, 'ky_board': 0.8, 'asm_roof': 0.65}
+    export('kyobo', split=16.0, level=-0.05, floor=lambda f, m: F.get(m), keep=tuple(F))
+
+
+def jongno():
+    """종각타워 (Rafael Vinoly, 1999): a lens of green glass to 50 m with a canopy of white steel
+    round its brow, a flat slab of offices over it to 90 m, and 30 m of open air above that the
+    top storey, a ring of trusses 64 m long lifted there by jacks in 1998, on three cores alone.
+    Two cores are lattices of white tube, the third is wrapped in louvres. Outlines and heights are
+    OpenStreetMap's (ways 142096703, 1203368744, 1203368746, 1203371172, 1206228046), the depth of
+    the top the press reports'. The model stands unturned: +x is east, -y south."""
+    reset()
+    X, Z = 5128.0, -1486.0
+    loc = lambda pts: [(x - X, Z - z) for x, z in pts]
+    LOW, SLAB, T0, T1, DEEP = 50.0, 90.0, 120.0, 130.0, 2.0
+    gl, st, dk, fin = Bat('jt_glass', 0, True), Bat('jt_steel'), Bat('paint_dark'), Bat('jt_steel', 0.02)
+    body = ccw(loc([(5104.3, -1503.8), (5111.8, -1510.1), (5115.3, -1513.5), (5126.0, -1512.9), (5139.3, -1507.0), (5146.3, -1499.7), (5152.2, -1488.6), (5155.2, -1475.8), (5154.2, -1469.4), (5152.5, -1465.4), (5147.6, -1460.3), (5142.7, -1456.7), (5132.4, -1460.7), (5127.1, -1463.5), (5120.7, -1467.9), (5115.8, -1472.4), (5111.0, -1477.7), (5106.6, -1484.1), (5103.3, -1491.0), (5101.6, -1496.5), (5100.7, -1503.2)]))
+    top = ccw(loc([(5104.4, -1505.6), (5106.3, -1496.0), (5113.5, -1481.0), (5126.4, -1468.1), (5133.8, -1463.2), (5146.7, -1458.7), (5154.8, -1465.9), (5156.7, -1476.9), (5154.8, -1487.1), (5150.1, -1498.2), (5143.0, -1506.7), (5129.9, -1513.3), (5121.6, -1514.8), (5109.6, -1514.9)]))
+    office = ccw(loc([(5107.5, -1501.0), (5140.2, -1463.2), (5153.7, -1471.7), (5116.7, -1511.9)]))
+    cores = [loc([(5150.3, -1462.8)])[0], loc([(5108.0, -1509.7)])[0], loc([(5143.6, -1501.6)])[0]]
+
+    def smooth(P, step):
+        """The outline again in even steps, its corners eased."""
+        d = [0.0]
+        for a, b in zip(P, P[1:] + P[:1]):
+            d.append(d[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+        n = max(3, round(d[-1] / step))
+        out = []
+        for i in range(n):
+            s, k = d[-1] * i / n, 0
+            while d[k + 1] < s:
+                k += 1
+            a, b = P[k], P[(k + 1) % len(P)]
+            t = (s - d[k]) / (d[k + 1] - d[k])
+            out.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+        return [tuple((out[i - 1][k] + 2 * out[i][k] + out[(i + 1) % n][k]) / 4 for k in (0, 1)) for i in range(n)]
+
+    def off(P, o):
+        n, r = len(P), []
+        for i in range(n):
+            a, b = P[i - 1], P[(i + 1) % n]
+            L = math.hypot(b[0] - a[0], b[1] - a[1]) or 1
+            r.append((P[i][0] + (b[1] - a[1]) / L * o, P[i][1] - (b[0] - a[0]) / L * o))
+        return r
+
+    def sheet(b, P, z0, Q, z1, t=0.0):
+        n = len(P)
+        b.faces([(x, y, z0) for x, y in P] + [(x, y, z1) for x, y in Q], [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], t)
+
+    def shelf(P, z, out, h=0.28, back=0.2):
+        """A white line of steel round the glass at a floor."""
+        A, B = off(P, -back), off(P, out)
+        sheet(ring, B, z - h / 2, B, z + h / 2)
+        sheet(ring, B, z + h / 2, A, z + h / 2)
+        sheet(ring, A, z - h / 2, B, z - h / 2)
+
+    ring = Bat('jt_steel', 0, True)
+    B = smooth(body, 3.0)
+    # ---- the lens
+    sheet(gl, B, 0.0, B, LOW)
+    sheet(ring, off(B, 0.05), -DEEP, off(B, 0.05), 0.5, -0.2)
+    fl = 4.15
+    zs = [9.0 + (LOW - 9.0) * k / 10 for k in range(11)]
+    for z in zs:
+        shelf(B, z, 0.55)
+    for a, b in zip(zs, zs[1:]):  # two fine louvres in every storey
+        shelf(B, a + (b - a) * 0.36, 0.26, 0.2)
+        shelf(B, a + (b - a) * 0.68, 0.26, 0.2)
+    shelf(B, 4.6, 0.12, 0.12)
+    for p in off(B, 0.03):
+        dk.box((0.09, 0.09, LOW), (p[0], p[1], LOW / 2))
+    for i, p in enumerate(off(B, -1.7)):  # the round columns inside the tall ground floor
+        if i % 3 == 0:
+            cyl(0.55, 9.0, (p[0], p[1], 4.5), 'jt_steel', 14)
+    slab(off(B, -0.1), LOW - 0.1, LOW + 0.1, 'asm_roof')
+    # the brow over the street side: a tilted ring of tube on struts
+    hub = lambda P, f: [i for i, p in enumerate(P) if f(p)]
+    inn, mid, far = off(B, 0.3), off(B, 2.4), off(B, 4.4)
+    street = hub(B, lambda p: p[0] * 0.68 + p[1] * 0.73 < 4)
+    n = len(B)
+    for i in street:
+        j = (i + 1) % n
+        st.rod((*far[i], LOW + 4.2), (*far[j], LOW + 4.2), 0.42, 8) if j in street else None
+        st.rod((*mid[i], LOW + 1.6), (*mid[j], LOW + 1.6), 0.26, 6) if j in street else None
+        st.rod((*inn[i], LOW + 0.2), (*far[i], LOW + 4.2), 0.24, 6)
+        if j in street:
+            st.rod((*mid[i], LOW + 1.6), (*far[j], LOW + 4.2), 0.16, 6)
+            q = [(*off(B, 0.3)[i], LOW + 3.4), (*off(B, 0.3)[j], LOW + 3.4), (*far[j], LOW + 4.5), (*far[i], LOW + 4.5)]
+            ring.faces([(x, y, z + 0.06) for x, y, z in q] + q, [(3, 2, 1, 0), (4, 5, 6, 7)])
+    # ---- the slab of offices
+    P = office
+    for a, b in zip(P, P[1:] + P[:1]):
+        L, r, at = on_wall(a, b)
+        gl.faces([at(0, 0, LOW), at(L, 0, LOW), at(L, 0, SLAB), at(0, 0, SLAB)], [(0, 1, 2, 3)])
+        m = round(L / 1.5)
+        for i in range(m + 1):
+            fin.box((0.12, 0.12, SLAB - LOW), at(L * i / m, 0.03, (SLAB + LOW) / 2), r)
+        for k in range(1, 11):
+            fin.box((L, 0.16, 0.34), at(L / 2, 0.04, LOW + (SLAB - LOW) * k / 10), r)
+    slab(P, SLAB - 0.3, SLAB + 0.05, 'asm_roof')
+    # ---- the cores: two lattices of tube
+    for cx, cy in cores[:2]:
+        R, N, M = 4.9, 6, 20
+        cyl(2.5, 131.0, (cx, cy, 65.5), 'jt_glass', 14)
+        pt = lambda i, z: (cx + R * math.cos(2 * PI * (i + 0.5) / N), cy + R * math.sin(2 * PI * (i + 0.5) / N), z)
+        for i in range(N):
+            st.rod(pt(i, -1.0), pt(i, 133.0), 0.42, 8)
+            for k in range(M + 1):
+                z = 1.0 + 131.6 * k / M
+                st.rod(pt(i, z), pt(i + 1, z), 0.24, 6)
+                if k < M:
+                    z1 = 1.0 + 131.6 * (k + 1) / M
+                    st.rod(pt(i, z), pt(i + 1, z1), 0.2, 6)
+                    st.rod(pt(i + 1, z), pt(i, z1), 0.2, 6)
+        collider(cx, cy, 4.6, 4.6, 133)
+    # the third: a shaft in louvres
+    cx, cy = cores[2]
+    cyl(4.0, 131.0, (cx, cy, 65.5), 'jt_glass', 18)
+    C = [(cx + 4.4 * math.cos(2 * PI * i / 18), cy + 4.4 * math.sin(2 * PI * i / 18)) for i in range(18)]
+    for k in range(78):
+        z = 3.0 + k * 1.5
+        A, F_ = off(C, -0.35), off(C, 0.45)
+        sheet(ring, A, z + 0.62, F_, z, -0.02)  # (tilted blades, seen from below and above)
+        sheet(ring, F_, z, A, z + 0.5, -0.06)
+    collider(cx, cy, 4.2, 4.2, 133)
+    # ---- the top
+    T = smooth(top, 3.6)
+    n = len(T)
+    if n % 2:
+        T, n = smooth(top, 3.6 * n / (n + 1)), n + 1
+    ctr = (sum(p[0] for p in T) / n, sum(p[1] for p in T) / n)
+    hole = [(ctr[0] + (p[0] - ctr[0]) * 0.36, ctr[1] + (p[1] - ctr[1]) * 0.36) for p in T]
+    under = Bat('jt_under', 0, True)
+    sheet(under, hole, T0 - 1.6, T, T0 + 0.4)  # the shallow bowl of its underside
+    sheet(gl, hole[::-1], T0 - 1.6, hole[::-1], T1 - 0.6)
+    I = off(T, -3.2)
+    sheet(gl, I, T0, I, T1 - 1.0)
+    roof = Bat('jt_roof', 0, True)
+    sheet(roof, T, T1, hole, T1 + 0.8)
+    for i in range(n):
+        j = (i + 1) % n
+        for z, r in ((T0 + 0.4, 0.42), (T1, 0.5)):
+            st.rod((*T[i], z), (*T[j], z), r, 8)
+        st.rod((*T[i], T0 + 0.4), (*T[i], T1), 0.22, 6)
+        a, b = (T0 + 0.4, T1) if i % 2 else (T1, T0 + 0.4)
+        st.rod((*T[i], a), (*T[j], b), 0.26, 6)
+        st.rod((*hole[i], T0 - 1.6), (*hole[j], T0 - 1.6), 0.3, 6)
+        if i % 2 == 0:  # ribs under the bowl
+            st.rod((*T[i], T0 + 0.35), (*hole[i], T0 - 1.7), 0.2, 6)
+            m0 = tuple((T[(i + 1) % n][k] + hole[(i + 1) % n][k]) / 2 for k in (0, 1))
+            st.rod((*T[i], T0 + 0.35), (*m0, T0 - 0.65), 0.14, 6)
+            st.rod((*m0, T0 - 0.65), (*T[(i + 2) % n], T0 + 0.35), 0.14, 6)
+    # ---- the door towards the crossing: a deep box of metal
+    a, b = loc([(5108.5, -1481.3)])[0], loc([(5113.4, -1475.0)])[0]
+    L, r, at = on_wall(a, b)
+    st.box((L + 1.6, 4.0, 0.7), at(L / 2, 1.2, 5.0), r)
+    for s in (-0.3, L + 0.3):
+        st.box((0.7, 3.2, 4.8), at(s, 0.9, 2.4), r)
+    dk.box((L - 0.6, 0.3, 4.4), at(L / 2, 0.2, 2.2), r)
+    for i in range(5):
+        st.box((0.1, 0.2, 4.2), at(0.5 + (L - 1.0) * i / 4, 0.45, 2.1), r)
+    for b_ in (gl, st, dk, fin, ring, under, roof):
+        b_.done()
+    collide_poly(body, 50, 1.2)
+    F = {'jt_glass': 0.75, 'jt_steel': 0.6, 'jt_under': 0.5, 'jt_roof': 0.7, 'asm_roof': 0.65}
+    export('jongno', split=16.0, level=-0.05, floor=lambda f, m: F.get(m), keep=tuple(F))
+
+
+BUILD = {'sungnyemun': sungnyemun, 'daehanmun': daehanmun, 'cityhall_old': cityhall_old, 'cityhall_new': cityhall_new, 'station_old': station_old, 'bok': bok, 'cathedral': cathedral, 'gwanghwamun': gwanghwamun, 'geunjeongjeon': geunjeongjeon, 'geunjeongmun': geunjeongmun, 'geonchunmun': geonchunmun, 'dongsipjagak': dongsipjagak, 'assembly': assembly, 'sotonggwan': sotonggwan, 'nalibrary': nalibrary, 'assemblymembers': assemblymembers, 'assemblymuseum': assemblymuseum, 'sejong': sejong, 'kyobo': kyobo, 'jongno': jongno}
 
 if __name__ == '__main__':
     for name, f in BUILD.items():

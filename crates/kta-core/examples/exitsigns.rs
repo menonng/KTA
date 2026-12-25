@@ -21,7 +21,9 @@ fn main() {
         let signs: Vec<_> = m.signs.iter().filter(|s| w.map.exit_labels.iter().any(|q| q.1 == s.label)).collect();
         let mut wrong = 0;
         for s in &signs {
-            let ok = w.map.entrances.iter().any(|e| w.map.exit_labels.contains(&(e.exit_no, s.label)) && (s.x - e.x).hypot(s.z - e.z) < 4.4 && ((s.yaw - e.yaw).cos() + 1.0).abs() < 0.01 && (s.x - e.x) * e.yaw.sin() + (s.z - e.z) * e.yaw.cos() < -4.0);
+            // (an exit on to a road off the ground has its sign on the front of its doorway)
+            let door = w.map.road_doors().iter().any(|d| (s.x - d.0[0]).hypot(s.z - d.0[1]) < 0.3 && (s.y - d.3 - 3.15).abs() < 0.01 && s.yaw.sin() * d.1[0] + s.yaw.cos() * d.1[1] > 0.99);
+            let ok = door || w.map.entrances.iter().any(|e| w.map.exit_labels.contains(&(e.exit_no, s.label)) && (s.x - e.x).hypot(s.z - e.z) < 4.4 && ((s.yaw - e.yaw).cos() + 1.0).abs() < 0.01 && (s.x - e.x) * e.yaw.sin() + (s.z - e.z) * e.yaw.cos() < -4.0);
             wrong += !ok as u32;
         }
         (signs.len(), wrong)

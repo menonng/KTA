@@ -99,7 +99,8 @@ fn main() {
         let house = |v: &[P2]| walls.iter().find(|b| v.iter().any(|&q| point_in_polygon(q, &b.pts)));
         let r = deep(&grid([0.0; 2], half, 0.0));
         let i = w.under.exit_paths.iter().position(|q| dist2(q[0], o) < 0.25);
-        let open = i.is_some_and(|i| w.exit_opens(i));
+        // (the whole width of it, not one lane alone)
+        let open = i.is_some_and(|i| w.exit_opens(i)) && house(&grid([0.0; 2], x.w * 0.5, -0.8)).is_none();
         let b = house(&grid([0.0; 2], half, -3.0));
         wet += (r.0 > 0.0) as u32;
         shut += !open as u32;

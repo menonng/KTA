@@ -211,9 +211,9 @@ export class Landmarks {
         break;
       }
       default: {
-        const own = gwhMaterial(name) ?? asmMaterial(name); // (광화문's paintings and stone: render/gyeongbok.ts; 국회's: render/assemblytex.ts)
+        const own: ReturnType<typeof asmMaterial> = gwhMaterial(name) ?? asmMaterial(name); // (광화문's paintings and stone: render/gyeongbok.ts; 국회's: render/assemblytex.ts)
         if (own) {
-          if (own.lit) this.floodlit(own.m, own.lit, own.soft, own.day);
+          if (own.lit) this.floodlit(own.m, own.lit, own.soft, own.day, own.tread);
           own.m.emissive.multiply(own.m.color); // (paint keeps its colour under the lamps)
           m = own.m;
           break;
@@ -228,19 +228,23 @@ export class Landmarks {
   /**
    * Night floodlighting from lamps at the foot of the walls: the surface's own colour, strongest
    * low down and fading with height, and kept out of the corners the baked AO marks as hidden.
+   * `tread`: the depth in metres of the stair treads this is. A sunny tread thinner than a pixel over
+   * a riser in shade shows as broken white dashes; there it takes the tone of the riser instead.
    * `day`: a little of it by day too, for what is lit by the pale ground under deep eaves.
    */
-  private floodlit(m: THREE.MeshStandardMaterial, k: number, soft = false, day = 0) {
+  private floodlit(m: THREE.MeshStandardMaterial, k: number, soft = false, day = 0, tread = 0) {
     m.emissive = new THREE.Color(0xffd9a8);
     m.emissiveMap = m.map;
     m.emissiveIntensity = 0;
     m.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vLmY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLmY = (modelMatrix * vec4(transformed, 1.0)).y;');
+      sh.uniforms.uTread = { value: tread };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLmP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLmP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vLmY;')
-        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance *= ${soft ? 'sqrt(vColor.rgb)' : 'vColor.rgb'} * mix(1.7, 0.7, smoothstep(0.0, 30.0, vLmY));`);
+        .replace('#include <common>', '#include <common>\nvarying vec3 vLmP;\nuniform float uTread;')
+        .replace('#include <opaque_fragment>', 'float lmFoot = max(length(dFdx(vLmP.xz)), length(dFdy(vLmP.xz)));\nif (uTread > 0.0) outgoingLight *= mix(0.16, 1.0, smoothstep(0.5, 1.5, uTread / max(lmFoot, 1e-4)));\n#include <opaque_fragment>')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance *= ${soft ? 'sqrt(vColor.rgb)' : 'vColor.rgb'} * mix(1.7, 0.7, smoothstep(0.0, 30.0, vLmP.y));`);
     };
-    m.customProgramCacheKey = () => `kta-flood2-${soft ? 1 : 0}`;
+    m.customProgramCacheKey = () => `kta-flood3-${soft ? 1 : 0}`;
     this.flood.push({ m, k, day });
   }
 

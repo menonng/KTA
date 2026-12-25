@@ -107,7 +107,8 @@ p['surface'] = {
         part([(-40.6, -40), (-52.5, -47.7), (-48.1, -54.5), (-36.2, -46.8)], 10.6, 11.4),
         part([(9, -35.1), (12.1, -43.6), (19.7, -40.8), (16.2, -31.5)], 10.6, 11.4, 6.1),
         part([(12.1, -43.6), (17.1, -56.7), (24.6, -53.8), (19.7, -40.8)], 10.6, 11.4)]},
-    'canopy': canopy, 'tracks': [{'line': 1, 'platform': len(p['platforms']) - 1, 'map': [w(0, 4.75), w(0, 7.7)], 'drop': []}], 'clear': [], 'walls': []}
+    'canopy': canopy, 'tracks': [{'line': 1, 'platform': len(p['platforms']) - 1, 'map': [w(0, 4.75), w(0, 7.7)], 'drop': []}],
+    'clear': [[-2977.0, 5455.0]], 'walls': []}           # the register's small house on the stair of exit 2
 p['guess'] = [g for g in p['guess'] if 'hall over the tracks' not in g and 'line 1' not in g] + [
     'line 1: heights (hall 7.0 m over the rails, small hall 12.8, roofs)', "line 1: trains only on the middle pair of tracks (platforms 2 and 3), standing between u -69 and 131",
     "hall over the tracks: the map's building outline; inside it gates, paid part, rooms and lifts laid in the operator's map's order", 'lifts between hall and platforms 2 and 3 stand apart from those to the hall below (one shaft on the map)',

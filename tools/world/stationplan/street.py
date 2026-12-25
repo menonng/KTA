@@ -12,6 +12,9 @@ import json, math, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__)); TABLE = os.path.join(HERE, "street.json")
 
+# Exits whose place comes from a photograph, to be left where they are.
+LEAVE = {("홍대입구", "3")}
+
 def same(a, b, r=.3): return len(a) == len(b) and all(math.dist(p, q) < r for p, q in zip(a, b))
 
 def table():
@@ -38,6 +41,7 @@ def main():
             if l[0] != "{": continue
             s = json.loads(l); t = s["to"]; name = depth.get(s["name"], s["name"])
             if not t: print("nowhere to go:", name, s["no"]); continue
+            if (name, s["no"]) in LEAVE: print("left as it is:", name, s["no"]); continue
             # (two plans may have one name, two exits one number)
             at = [(p, e) for p in plans.values() if p["name"] == name for e in p["exits"] if str(e["no"]) == s["no"] and same(e["path"], s["was"])]
             if len(at) != 1: print("which is it:", name, s["no"]); continue

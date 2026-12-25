@@ -172,7 +172,8 @@ export class River {
   // ------------------------------------------------------------------------------------------
 
   private floorAt(x: number, z: number) {
-    const b = bankFloor(this.d.han.sdf(x, z));
+    const s = this.d.han.mouthFloor(x, z), h = bankFloor(this.d.han.sdf(x, z));
+    const b = s < h ? s : h; // (a stream's channel opening into the river; NaN: none)
     const i = this.d.han.islandFloor(x, z);
     const f = i === null ? b : Math.max(b, i);
     return this.d.han.dockAt(x, z) ? Math.max(f, DOCK_TOP) : f;
@@ -180,7 +181,7 @@ export class River {
 
   /** Is the rail between the land and (x, z)? (inside its line, not where a deck crosses) */
   private railAt(x: number, z: number) {
-    return this.d.han.sdf(x, z) < 0.75 && !this.d.han.onDeck(x, z, 0.4, undefined, 0);
+    return this.d.han.sdf(x, z) < 0.75 && !(this.d.han.mouthFloor(x, z) < 0) && !this.d.han.onDeck(x, z, 0.4, undefined, 0);
   }
 
   /** Unit vector pointing up the field (towards the river); [0, 0] where it is flat. */
@@ -398,7 +399,8 @@ export class River {
     if (this.mode === 'off') {
       this.boats.update(dt, 0, pv[0], pv[2]);
       if (play.driving || play.state !== 'play' || rideBusy || game.underground()) return;
-      if (pv[1] < -1) return;
+      // (out of a stream's channel into the river, on foot or wading)
+      if (pv[1] < -1 && !(han.mouthFloor(pv[0], pv[2]) < pv[1] + 0.6)) return;
       if (han.sdf(pv[0], pv[2]) <= 0.8 || han.onDeck(pv[0], pv[2], 0.15, undefined, pv[1])) return;
       this.enter(pv, Math.max(0, this.d.moves.lift), this.d.moves.act === 'air' ? this.d.moves.vy : 0);
     }
@@ -507,6 +509,12 @@ export class River {
     }
     // back over the rail where a bridge crosses (no rail there), onto the land
     const s = this.d.han.sdf(this.x, this.z);
+    if (s < 0.55 && this.d.han.mouthFloor(this.x, this.z) < 0) {
+      // up a stream: on its bed or terrace, the core's again
+      this.exit(null);
+      this.d.game.place_player(this.x, this.z, this.yaw, Math.hypot(this.vx, this.vz));
+      return;
+    }
     if (s < 0.55 && this.y > -0.4) return this.exit([this.x, this.z]);
     // deep enough to swim
     if (Y_WATER - this.floorAt(this.x, this.z) > STAND_DEPTH && this.y <= Y_WATER) this.toSwim(0);

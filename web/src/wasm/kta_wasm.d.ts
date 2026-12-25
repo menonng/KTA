@@ -144,6 +144,11 @@ export class Game {
      */
     crowd_set_doors(d: Float32Array | number[]): void;
     /**
+     * The steps up to entrance halls over falling ground (kta_core::World::door_steps): x, z, nx,
+     * nz, half, pad, steps, foot each.
+     */
+    door_steps(): Float32Array;
+    /**
      * Downtown office share per 100 m cell (kta_core::props::Downtown::raster): x0, z0, cell,
      * width, height, then the shares row by row. 0.3 and up is downtown.
      */
@@ -306,7 +311,7 @@ export class Game {
     player_ptr(): number;
     /**
      * The plinths under buildings lifted on their downhill side (kta_core::World::plinths):
-     * ax, az, bx, bz, pad, foot per wall. Call after `set_hill` (its houses are left out).
+     * ax, az, bx, bz, pad, foot, plain per wall. Call after `set_hill` (its houses are left out).
      */
     plinths(): Float32Array;
     /**
@@ -871,6 +876,7 @@ export interface InitOutput {
     readonly game_crowd_sat: (a: number) => number;
     readonly game_crowd_seated: (a: number) => [number, number];
     readonly game_crowd_set_doors: (a: number, b: number, c: number) => void;
+    readonly game_door_steps: (a: number) => [number, number];
     readonly game_downtown_grid: (a: number) => [number, number];
     readonly game_entrance_halves: (a: number) => [number, number];
     readonly game_entrances: (a: number) => [number, number];

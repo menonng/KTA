@@ -9,7 +9,7 @@ import { kHc, kHs } from './kit/facade';
 const f = Math.fround;
 
 /** Heights and hashes the ground floor needs of a building (kit/facade.ts Look and Bld). */
-export interface GroundLook { floorH: number; groundH: number; colW: number; fH: number; winW: number; home: boolean }
+export interface GroundLook { floorH: number; groundH: number; colW: number; fH: number; winW: number; home: boolean; form: number }
 export interface GroundBld { seed: number; zone: number; kind: number; gf: GroundPlan }
 export interface GroundPlan {
   /** 0 none, 1, or 2: under a use site's own canopy (render/uses.ts). */
@@ -35,6 +35,12 @@ export function groundClass(gf: GroundPlan, i: number, shop: boolean) {
 /** Bays from the entrance at bay k (the shader knows the entrance's bay modulo 32). */
 export const fromDoor = (gf: GroundPlan, k: number) => ((((k - gf.bay + 16) % 32) + 32) % 32) - 16;
 export const isLobby = (gf: GroundPlan) => gf.garage === 3;
+/** The front hall of a public building over one storey: glazed over several bays, a wider canopy. */
+export const bigLobby = (b: GroundBld, lk: GroundLook) => b.zone === 5 && lk.fH > 7;
+const lobbyHalf = (b: GroundBld, lk: GroundLook) => (bigLobby(b, lk) ? Math.max((lk.fH > 20 ? 2.2 : 1.2) * lk.colW, 3.4) : 2.2);
+/** Where a lobby's glazing ends to either side of the entrance's middle, and its height (m). */
+export const lobbyEdge = (b: GroundBld, lk: GroundLook) => (bigLobby(b, lk) ? (Math.floor(lobbyHalf(b, lk) / lk.colW) + 0.5) * lk.colW : 2.2);
+export const lobbyTop = (b: GroundBld, lk: GroundLook) => Math.min(lk.groundH - 0.45, bigLobby(b, lk) ? 3.4 : 2.9);
 /** The shutter's bay from the entrance's, or 0. */
 export const garageStep = (gf: GroundPlan) => (gf.garage === 1 ? 2 : gf.garage === 2 ? -2 : 0);
 export const garageWidth = (seed: number) => 2.4 + 0.4 * kHs(seed, 815);
@@ -51,9 +57,9 @@ export function groundWin(b: GroundBld, lk: GroundLook, c: number, k: number): G
   let wm = 0, sill = 0, hm = 0;
   const lob = c === 3 && isLobby(b.gf);
   const d = c === 3 ? fromDoor(b.gf, k) * lk.colW : 99;
-  if (lob && Math.abs(d) < f(2.2)) return { w: 0.94, sill: 0.04, h: Math.min(lk.groundH - 0.45, 2.9) - 0.04, lobby: true };
+  if (lob && Math.abs(d) < f(lobbyHalf(b, lk))) return { w: 0.94, sill: 0.04, h: lobbyTop(b, lk) - 0.04, lobby: true };
   if (civic(b, lk)) {
-    if (h < f(street ? 0.85 : 0.6)) (wm = lk.winW * lk.colW), (sill = 0.9), (hm = 1.6);
+    if (h < f(lk.form === 3 ? 0.3 : street ? 0.85 : 0.6)) (wm = lk.winW * lk.colW), (sill = 0.9), (hm = 1.6);
   } else if (b.zone === 4 || b.kind === 7) {
     if (h < 0.5) (wm = 1.4), (sill = lk.groundH - 1.3), (hm = 0.7);
   } else if (lk.fH <= lk.groundH + 0.3 * lk.floorH + 0.9) {
@@ -100,7 +106,7 @@ export function groundClear(b: GroundBld, lk: GroundLook, w: { i: number; shop: 
   }
   if (c === 3) {
     const d = u - (b.gf.bay + 0.5) * lk.colW, g = garageStep(b.gf);
-    if (Math.abs(d) < r + (isLobby(b.gf) ? 2.4 : 1) || (g && Math.abs(d - g * lk.colW) < r + 1.65)) return false;
+    if (Math.abs(d) < r + (isLobby(b.gf) ? lobbyEdge(b, lk) + 0.2 : 1) || (g && Math.abs(d - g * lk.colW) < r + 1.65)) return false;
   }
   return true;
 }

@@ -404,6 +404,8 @@ export interface Station {
   stops: { name: string; line: number; platform: { x: number; z: number; yaw: number; y: number }; concourse: { x: number; z: number; yaw: number; y: number } }[];
   /** Ground openings over the street stairs (inside the canopies): cx, cz, cos, sin / hx, hz. */
   holes: Rect[];
+  /** The doorways of planned exits on to a road off the ground: `y` their floor. */
+  doors: (Rect & { y: number })[];
   /** Under the canopy (street stair top): the camera may rise above the ground there. */
   openAt(x: number, z: number): boolean;
   /** Platform centre (debug teleport). */
@@ -553,7 +555,7 @@ interface LazyCtl {
 /** `plans`: the files of the stations with a plan of their real shape (public/data/stations), those the core was given. */
 export function startStation(game: Game, scene: THREE.Scene, plans: PlanFile[] = []): { station: Station; step(ms: number): boolean; slowest: number } {
   const station: Station = {
-    group: new THREE.Group(), stops: [], holes: [], openAt: () => false, platform: null, concourse: null, update: () => {}, solids: [], events: [], setTrainTime: () => {}, shops: { points: [], clerks: [], list: [] },
+    group: new THREE.Group(), stops: [], holes: [], doors: [], openAt: () => false, platform: null, concourse: null, update: () => {}, solids: [], events: [], setTrainTime: () => {}, shops: { points: [], clerks: [], list: [] },
     boxes: [], train: () => ({ t: 0, z: null, door: 0 }), trainPhase: () => {}, nameBoard: () => new THREE.Texture(),
     hideCar: () => {}, mouths: () => {}, fareGates: null, ensure: () => {}, addPlan: () => {}, shapes: [], planStats: () => [],
   };
@@ -852,6 +854,11 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     const a = at(-2.6) ?? s.path[0], b = at(0.1);
     if (!b) continue;
     station.holes.push({ cx: (a[0] + b[0]) / 2, cz: (a[1] + b[1]) / 2, yaw: Math.atan2(b[0] - a[0], b[1] - a[1]), hx: s.w / 2 + 0.05, hz: Math.hypot(b[0] - a[0], b[1] - a[1]) / 2 });
+  }
+  for (const p of plansOf) for (const e of p.exits ?? []) {
+    if (!e.road) continue;
+    const [b, a] = e.path.slice(-2);
+    station.doors.push({ cx: a[0], cz: a[1], yaw: Math.atan2(a[0] - b[0], a[1] - b[1]), hx: e.w / 2, hz: 0.5, y: a[2] });
   }
   const holesAt = rectIndex(station.holes);
   /** The escalators one rides (F_RIDE) and the walkways: middle, floor, half length. */

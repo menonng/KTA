@@ -33,7 +33,7 @@ export interface SurfacePlan {
   name: string;
   floors: { id: string; line: number; y: number; role: string; clear: number; open?: boolean; outline: P2[]; axis?: P2; grade?: [[number, number, number], [number, number, number]] }[];
   stairs: { from: string; to: string; path: [number, number, number][]; w: number }[];
-  exits: { no: string; path: [number, number, number][]; w: number }[];
+  exits: { no: string; path: [number, number, number][]; w: number; /** Opens on a road off the ground. */ road?: boolean }[];
   columns: { floor: string; at: P2; size: number }[];
   platforms: { floors: string[]; axis: P2[]; edge: number }[];
   surface: SurfaceBlock;
@@ -164,6 +164,9 @@ export class SurfacePlans {
   private jobs = new Map<Site, Generator<void, THREE.Group, void>>();
   stats = { built: 0, dropped: 0, ms: 0 };
 
+  /** The loose ends of the cuttings' walls at the doorways into them, by station: x, z. */
+  private jambs = new Map<string, P2[]>();
+
   constructor(plans: unknown[], scene: THREE.Scene, game: Game) {
     this.group.matrixAutoUpdate = false;
     for (const p of plans as SurfacePlan[]) {
@@ -179,7 +182,20 @@ export class SurfacePlans {
       }
       if (solid.length) game.add_obstacles(new Float32Array(solid));
     }
+    this.findJambs(game);
     scene.add(this.group);
+  }
+
+  /** The two ends of the cutting's wall beside each doorway into it (the core leaves the wall out there). */
+  private findJambs(game: Game) {
+    const doors = this.sites.flatMap((s) => s.plan.exits.filter((x) => x.road && x.path[x.path.length - 1][2] < -1).map((x) => ({ key: `${s.plan.name}|${x.no}`, t: x.path[x.path.length - 1], w: x.w })));
+    if (!doors.length) return;
+    const W = game.level_walls(), ends = doors.map(() => [] as { p: P2; d: number }[]);
+    for (let i = 0; i < W.length; i += 3 + W[i + 2] * 3) for (const o of [i + 3, i + W[i + 2] * 3]) doors.forEach((q, k) => {
+      const d = Math.hypot(W[o] - q.t[0], W[o + 2] - q.t[1]);
+      if (d < q.w / 2 + 2.5 && Math.abs(W[o + 1] - q.t[2]) < 1.5) ends[k].push({ p: [W[o], W[o + 2]], d });
+    });
+    doors.forEach((q, k) => { if (ends[k].length > 1) this.jambs.set(q.key, ends[k].sort((a, b) => a.d - b.d).slice(0, 2).map((e) => e.p)); });
   }
 
   update(x: number, z: number, budget = SLICE_MS) {
@@ -407,6 +423,7 @@ export class SurfacePlans {
       }
       yield;
       if (!q.hall) continue;
+      const turn = q.poly.reduce((s, r, k) => s + r[0] * q.poly[(k + 1) % q.poly.length][1] - q.poly[(k + 1) % q.poly.length][0] * r[1], 0) > 0 ? 1 : -1;
       q.poly.forEach((a, i) => {
         const b = q.poly[(i + 1) % q.poly.length], m: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
         // a hall on the platforms' own level: walls from the ground, open to a platform and at the exits
@@ -416,10 +433,11 @@ export class SurfacePlans {
             return [-0.6, 0.6].some((o) => decks.some((f) => inPoly(f.outline, c[0] + nx * o, c[1] + nz * o)))
               || p.exits.some((x) => { const e = x.path[0]; return Math.hypot(e[0] - c[0], e[1] - c[1]) < Math.hypot(x.w / 2, 0.8); });
           };
+          const out = (k: number): P2 => { const c = at(k); return [c[0] + ((b[1] - a[1]) / l) * 0.16 * turn, c[1] - ((b[0] - a[0]) / l) * 0.16 * turn]; };
           for (let k = 0, s = -1; k <= n; k++) {
             const shut = k < n && !gap(k);
             if (shut && s < 0) s = k;
-            if (!shut && s >= 0) { face('outer', at(s), at(k), 0, q.under + 0.05, 6, 5.7); s = -1; }
+            if (!shut && s >= 0) { face('outer', out(s), out(k), 0, q.under + 0.05, 6, 5.7); s = -1; }
           }
           return;
         }
@@ -436,10 +454,27 @@ export class SurfacePlans {
           if (way) wayE.add(i);
           if (both) return;
         }
-        if (!near || way) return;
-        // (nothing where the block stands against the great hall: that side of it is the hall's own wall)
-        const n = Math.max(1, Math.ceil(l)), at = (k: number): P2 => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n];
-        const free = (k: number) => { const c = at(k + 0.5); return q === own[0] || !gf || ![-1, 1].some((o) => inPoly(gf.outline, c[0] - ((b[1] - a[1]) / l) * o, c[1] + ((b[0] - a[0]) / l) * o)); };
+        // (round the great hall's blocks the walls stand only where a hall is behind them)
+        if (q === own[0] ? way || !near : gf && !near) return;
+        const n = Math.max(1, Math.ceil(l / 0.5));
+        // (a hand's breadth outside the hall's own wall, which has the same line)
+        const off = gf ? 0 : 0.16 * turn, at = (k: number): P2 => { const u = k / n + (gf ? 0 : k === 0 ? -0.16 / l : k === n ? 0.16 / l : 0); return [a[0] + (b[0] - a[0]) * u + ((b[1] - a[1]) / l) * off, a[1] + (b[1] - a[1]) * u - ((b[0] - a[0]) / l) * off]; };
+        // where the exits' ways cross this wall: [along it, half the opening]
+        const gaps: P2[] = [];
+        for (const x of p.exits) for (let k = 1; k < x.path.length; k++) {
+          const [r, t] = [x.path[k - 1], x.path[k]], side = (v: number[]) => ((v[0] - a[0]) * (b[1] - a[1]) - (v[1] - a[1]) * (b[0] - a[0])) / l, [c, d] = [side(r), side(t)];
+          if (c * d > 0 || c === d || Math.max(r[2], t[2]) < q.hall! - 1) continue;
+          const f = c / (c - d), v = [r[0] + (t[0] - r[0]) * f, r[1] + (t[1] - r[1]) * f];
+          gaps.push([((v[0] - a[0]) * (b[0] - a[0]) + (v[1] - a[1]) * (b[1] - a[1])) / l, x.w / 2 + 0.4]);
+        }
+        const free = (k: number) => {
+          const c = at(k + 0.5), u = ((k + 0.5) * l) / n, on = (f: { outline: P2[] }, o: number) => inPoly(f.outline, c[0] - ((b[1] - a[1]) / l) * o, c[1] + ((b[0] - a[0]) / l) * o);
+          if (gaps.some((g) => Math.abs(u - g[0]) < g[1])) return false;
+          // (nothing across a hall that goes on through the joint of two blocks, nor where the block stands
+          // against the great hall: that side of it is the hall's own wall)
+          if (hall.some((f) => on(f, -0.7)) && hall.some((f) => on(f, 0.7))) return false;
+          return q === own[0] || !gf || ![-1, 1].some((o) => on(gf, o));
+        };
         for (let k = 0, s = -1; k <= n; k++) {
           const shut = k < n && free(k);
           if (shut && s < 0) s = k;
@@ -447,6 +482,26 @@ export class SurfacePlans {
         }
       });
       yield;
+    }
+
+    // --- doorways into an underpass: a concrete frame standing out of the cutting's wall, that
+    // wall closed over it, and the barrier along the street above
+    for (const x of p.exits) {
+      const J = this.jambs.get(`${p.name}|${x.no}`), n = x.path.length;
+      if (!x.road || !J) continue;
+      const t = x.path[n - 1], q = x.path[n - 2], l = Math.hypot(t[0] - q[0], t[1] - q[1]), d = [(t[0] - q[0]) / l, (t[1] - q[1]) / l], y = t[2];
+      const at = (s: number, u: number): P2 => [t[0] + d[0] * s - d[1] * u, t[1] + d[1] * s + d[0] * u], h = x.w / 2, H = h + 0.3, D = Math.min(l, 2.6), top = y + 3.5, low = y + 2.8;
+      for (const s of [-1, 1]) {
+        face('concrete', at(-D, s * H), at(0.05, s * H), y - 0.2, top, 4, 4);
+        face('concrete', at(0.05, s * h), at(0.05, s * H), y - 0.2, top, 4, 4);
+        face('concrete', at(0.05, s * h), at(-0.25, s * h), y - 0.05, low, 4, 4);
+      }
+      face('concrete', at(0.05, -h), at(0.05, h), low, top, 4, 4);
+      const lid = (k: Key, v: number, a: number, b: number) => { const r = [at(a, -H), at(b, -H), at(b, H), at(a, H)]; quad(k, r.map((c) => [c[0], v, c[1]]), [[0, 0], [(b - a) / 4, 0], [(b - a) / 4, H / 2], [0, H / 2]]); };
+      lid('concrete', top, -D, 0.05);
+      lid('concrete', low, -0.25, 0.05);
+      face('concrete', J[0], J[1], low, 0.02, 4, 4);
+      bar('concrete', [J[0][0] - d[0] * 0.3, 0.4, J[0][1] - d[1] * 0.3], [J[1][0] - d[0] * 0.3, 0.4, J[1][1] - d[1] * 0.3], 0.3, 0.82);
     }
 
     // --- passages in the air, outside the blocks: seen from the street

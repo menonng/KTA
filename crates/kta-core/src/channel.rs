@@ -99,6 +99,9 @@ pub struct Channels {
     pub stairs: Vec<Stair>,
     pub stones: Vec<(usize, f32)>,
     drop: Vec<[f32; 3]>,
+    /// Streams that open into the big river: stream, distance along it where either edge meets the
+    /// river's bank (no parapet beyond, no wall across the end).
+    mouths: Vec<(usize, [f32; 2])>,
     landings: Vec<P2>,
     grid: FastMap<(i32, i32), Vec<(u16, u16)>>,
     dgrid: FastMap<(i32, i32), Vec<(u16, u16)>>,
@@ -183,7 +186,7 @@ fn cells(lo: P2, hi: P2) -> impl Iterator<Item = (i32, i32)> {
 impl Channels {
     /// Decode the flat numbers of <region>.streams.json: [streams, (form, sections, 13 each)..,
     /// decks, (stream, kind, left, right, points, x z ..).., stairs, 4 each, stones, 2 each,
-    /// buildings to drop, 3 each].
+    /// buildings to drop, 3 each, verges, mouths, 3 each].
     pub fn new(f: &[f32], land: Option<&crate::terrain::Terrain>) -> Option<Channels> {
         let mut at = 0usize;
         let mut take = |n: usize| -> Option<&[f32]> {
@@ -239,6 +242,15 @@ impl Channels {
         for _ in 0..take(1)?[0] as usize {
             let h = take(3)?;
             o.drop.push([h[0], h[1], h[2]]);
+        }
+        // (the verges are the renderer's)
+        for _ in 0..take(1).map_or(0, |v| v[0] as usize) {
+            let n = take(4)?[3] as usize;
+            take(n)?;
+        }
+        for _ in 0..take(1).map_or(0, |v| v[0] as usize) {
+            let h = take(3)?;
+            o.mouths.push((h[0] as usize, [h[1], h[2]]));
         }
         for j in 0..o.stairs.len() {
             let q = o.stairs[j];
@@ -592,7 +604,7 @@ impl Channels {
         m
     }
 
-    fn open_at(&self, stream: usize, s: f32, side: usize) -> (f32, f32) {
+    pub fn open_at(&self, stream: usize, s: f32, side: usize) -> (f32, f32) {
         let st = &self.streams[stream];
         let i = st.s.partition_point(|&v| v <= s).clamp(1, st.s.len() - 1) - 1;
         let t = ((s - st.s[i]) / (st.s[i + 1] - st.s[i]).max(1e-3)).clamp(0.0, 1.0);
@@ -733,6 +745,23 @@ impl Channels {
         }
     }
 
+    /// Is the parapet of stream `k` open between its points `i` and `i + 1` of `n` (1.5 m apart)?
+    fn wade_in(&self, k: usize, i: usize, n: usize) -> bool {
+        let st = &self.streams[k];
+        st.form == 1 && i % 24 == 12 && st.secs[i * (st.secs.len() - 1) / n.max(1)].depth < 2.0
+    }
+
+    /// Those ways into a shallow brook: stream, distance along it.
+    pub fn wade_ins(&self) -> Vec<(usize, f32)> {
+        let mut out = Vec::new();
+        for (k, st) in self.streams.iter().enumerate() {
+            let total = st.s[st.s.len() - 1];
+            let n = (total / 1.5).ceil() as usize;
+            out.extend((0..n).filter(|&i| self.wade_in(k, i, n)).map(|i| (k, total * (i as f32 + 0.5) / n as f32)));
+        }
+        out
+    }
+
     /// Everything solid: fills `columns`, `feet`, `parapets` and `low`, returns the street's part
     /// (parapets, stair rails) as obstacle boxes. `piers`: viaduct piers (centre, direction, half
     /// along, half across) that may stand in the bed.
@@ -785,7 +814,8 @@ impl Channels {
                         segs.push([self.point(k, s0, sg * w), self.point(k, s1, sg * w1)]);
                     }
                 }
-                for e in [&st.secs[0], &st.secs[st.secs.len() - 1]] {
+                let mouth = self.mouths.iter().find(|q| q.0 == k).map(|q| q.1[side]);
+                for e in [&st.secs[0], &st.secs[st.secs.len() - 1]].iter().take(if mouth.is_some() { 1 } else { 2 }) {
                     segs.push([e.c, [e.c[0] + e.n[0] * e.w[side] * sg, e.c[1] + e.n[1] * e.w[side] * sg]]);
                 }
                 // the parapet along the opening, broken at decks and stairs
@@ -796,13 +826,17 @@ impl Channels {
                     let (o, _) = self.open_at(k, s, side);
                     let p = self.point(k, s, sg * (o + 0.16));
                     let gap = self.stairs.iter().any(|q| q.stream == k && q.side == side && (q.s - s).abs() < if st.form == 0 { LANDING } else { SLOPE_STAIR });
-                    if o < 1.0 || gap || on_road(p) || self.deck_at(p, 0.1).is_some() {
+                    if o < 1.0 || gap || mouth.is_some_and(|m| s > m) || on_road(p) || self.deck_at(p, 0.1).is_some() {
                         if cur.len() > 1 {
                             parapets.push((0u8, std::mem::take(&mut cur)));
                         }
                         cur.clear();
                     } else {
                         cur.push(p);
+                        // (a shallow brook in a park: a way in for people every 36 m, too narrow for a car)
+                        if self.wade_in(k, i, n) && cur.len() > 1 {
+                            parapets.push((0, std::mem::take(&mut cur)));
+                        }
                     }
                 }
                 if cur.len() > 1 {
