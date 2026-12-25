@@ -2590,6 +2590,17 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         geometries: renderer.info.memory.geometries,
       };
     },
+    /** What each layer of the scene costs in this view: draws, triangles, shaded fragments (render/budget.ts). */
+    layerCosts: async (w = 480, h = 270) => {
+      const { layerCosts } = await import('./render/budget');
+      const begin = () => placeCull.begin(camera, camera.position.y < -0.5, false, false), end = () => placeCull.end();
+      return layerCosts(renderer, scene, camera, () => {
+        renderer.shadowMap.needsUpdate = true;
+        begin();
+        post.render(scene, camera, env.grade);
+        end();
+      }, begin, end, w, h);
+    },
     /** Draw calls and triangles of the next frame by object name / material type (all passes). */
     callBreakdown: () =>
       new Promise<Record<string, [number, number]>>((resolve) => {
