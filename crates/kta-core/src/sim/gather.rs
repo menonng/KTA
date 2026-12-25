@@ -139,7 +139,7 @@ impl Crowd {
         }
         // Someone walking out of sight stands at a free place out of sight from now on: company is
         // there before it is seen, also when its place was only named after everybody was out.
-        if let (Some((c, _)), n @ 1..) = (self.view, self.active) {
+        if let (Some((c, _)), n @ 1.., false) = (self.view, self.active, self.gather.spots.is_empty()) {
             let i = ((rng(&mut self.seed) * n as f32) as usize).min(n - 1);
             let a = &self.agents[i];
             let p = [self.out[i * 4], self.out[i * 4 + 1]];
