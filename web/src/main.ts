@@ -3775,7 +3775,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     if (Q.shafts) {
       post.sun.dir.copy(env.sunDirection);
       post.sun.color.copy(env.sun.color);
-      post.sun.strength = under ? 0 : (1 - env.night.value) * env.fog.sunGlow * 0.5;
+      post.sun.strength = under ? 0 : (1 - env.night.value) * env.fog.beams * 0.5;
     }
     provoke.draw(camera, window.innerWidth, window.innerHeight);
     busRide.drawSay(dt, camera, window.innerWidth, window.innerHeight);

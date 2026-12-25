@@ -103,6 +103,18 @@ interface WeatherLook {
   shadow: number;
   sat: number;
 }
+/** What the `fog` numbers below are counted in: light lost per metre near the ground. */
+const FOG_UNIT = 0.0006;
+/**
+ * Light lost per metre (1/m) in dry air of this much fine dust (PM10, µg/m³) and relative humidity
+ * (0..1): what dust scatters, more once damp swells it, and a little for the air itself. The visual
+ * range is 3.9 over it: 45 µg/m³ at 55 % gives 23 km, 100 at 70 % 9 km, 150 at 85 % 4 km. (An
+ * estimate: about 3 m²/g dry. Seoul counted 21 days of 24 with 20 km or more in October 2013.)
+ */
+function extinction(pm10: number, humidity: number): number {
+  return 1.2e-5 + 3e-6 * pm10 * Math.sqrt(0.6 / (1 - Math.min(Math.max(humidity, 0.4), 0.95)));
+}
+const CLEAN = 1.7e-4;
 const LOOK: Record<Weather, WeatherLook> = {
   clear: { turbidity: 3.0, rayleigh: 3.0, sun: 1.0, fog: 1.0, shadow: 1.0, sat: 1.0 },
   cloudy: { turbidity: 11, rayleigh: 1.4, sun: 0.42, fog: 1.6, shadow: 0.55, sat: 0.9 },
@@ -174,7 +186,7 @@ export class Environment {
   /** Equirect sky (no sun disc) for fog colour and IBL. */
   readonly lut: THREE.WebGLRenderTarget;
   /** Height-fog parameters read by the post pass. */
-  readonly fog = { density: 0.0028, falloff: 0.011, sunGlow: 0.5 };
+  readonly fog = { density: 0.0028, falloff: 0.011, sunGlow: 0.5, beams: 0.5 };
   /** The coarse state of the air now (older code asks for it; the full state is `air`). */
   weather: Weather = 'clear';
   /** The air and the ground as the climate has them (main.ts hands them over each frame). */
@@ -189,7 +201,7 @@ export class Environment {
    * rather than cuts: cloud (how overcast the light is), fall (rain or snow, by how hard), snow
    * (its share), heavy (a cloudburst or a blizzard), fog, haze (humid or dusty air), dust (황사).
    */
-  readonly now = { cloud: 0, fall: 0, snow: 0, heavy: 0, fog: 0, haze: 0, dust: 0, cover: 0.3, set: false };
+  readonly now = { cloud: 0, fall: 0, snow: 0, heavy: 0, fog: 0, haze: 0, air: CLEAN, dust: 0, cover: 0.3, set: false };
   /** How much of the light in the streets is the dusk's (0 by day and at night, 1 soon after sunset; less under cloud). */
   twilight = 0;
   private skyMat: THREE.ShaderMaterial;
@@ -323,7 +335,7 @@ export class Environment {
   }
 
   /** Where the picture's air is heading, from the climate's air (or the held coarse state). */
-  private aim(out: { cloud: number; fall: number; snow: number; heavy: number; fog: number; haze: number; dust: number; cover: number }) {
+  private aim(out: { cloud: number; fall: number; snow: number; heavy: number; fog: number; haze: number; air: number; dust: number; cover: number }) {
     const a = this.air;
     const ss = THREE.MathUtils.smoothstep;
     if (!a) {
@@ -332,9 +344,11 @@ export class Environment {
       out.fall = w === 'rain' || w === 'snow' ? 1 : 0;
       out.snow = w === 'snow' ? 1 : 0;
       out.heavy = out.fog = out.haze = out.dust = 0;
+      out.air = CLEAN;
       out.cover = w === 'clear' ? 0.35 : 1;
       return;
     }
+    out.air = extinction(a.pm10, a.humidity);
     out.cover = a.cloud;
     out.cloud = ss(a.cloud, 0.42, 0.92);
     out.fall = a.rate > 0 ? Math.pow(ss(a.rate, 0, 3), 0.6) : 0;
@@ -344,7 +358,7 @@ export class Environment {
     out.dust = Math.min(1, a.yellow * 0.8 + ss(a.pm10, 110, 320) * 0.25);
     out.haze = a.rate > 0 ? 0 : Math.min(1, ss(a.pm10, 45, 150) * 0.8 + ss(a.humidity, 0.66, 0.92) * 0.4);
   }
-  private aimed = { cloud: 0, fall: 0, snow: 0, heavy: 0, fog: 0, haze: 0, dust: 0, cover: 0.3 };
+  private aimed = { cloud: 0, fall: 0, snow: 0, heavy: 0, fog: 0, haze: 0, air: CLEAN, dust: 0, cover: 0.3 };
   private look: WeatherLook = { ...LOOK.clear };
 
   /** hours in [0, 24). */
@@ -365,6 +379,7 @@ export class Environment {
     n.fog += (to.fog - n.fog) * ease;
     n.haze += (to.haze - n.haze) * ease;
     n.dust += (to.dust - n.dust) * ease;
+    n.air += (to.air - n.air) * ease;
     n.cover += (to.cover - n.cover) * ease;
     // The look: fair to overcast by the cloud, on to rain or snow by what falls, then the
     // extremes the four presets do not reach (cloudburst, blizzard, fog, dust).
@@ -375,7 +390,10 @@ export class Environment {
     }
     look.sun *= (1 - 0.4 * n.heavy) * (1 - 0.72 * n.fog) * (1 - 0.3 * n.dust);
     look.shadow *= (1 - 0.6 * n.heavy) * (1 - 0.85 * n.fog) * (1 - 0.35 * n.dust) * (1 - 0.2 * n.haze);
-    look.fog = look.fog * (1 + L(0.7, 1.3, n.snow) * n.heavy) + n.fog * n.fog * 26 + n.haze * 2.4 + n.dust * 5;
+const thick = n.fog * n.fog * 26 + n.dust * 5, heavier = 1 + L(0.7, 1.3, n.snow) * n.heavy;
+    const nightFog = look.fog * heavier + thick + n.haze * 2.4;
+    // By day dry air is as clear as its dust and damp make it; rain, snow, fog and yellow dust keep their looks.
+    look.fog = L((n.air / FOG_UNIT) * (1 + 0.5 * n.cloud), L(LOOK.rain.fog, LOOK.snow.fog, n.snow), n.fall) * heavier + thick + n.dust * 2.4;
     look.turbidity = Math.min(20, look.turbidity + n.fog * 8 + n.haze * 5 + n.dust * 8);
     look.sat *= (1 - 0.22 * n.fog) * (1 - 0.06 * n.haze) * (1 - 0.1 * n.dust);
     const fair = 1 - Math.max(n.cloud, n.fall); // 1 under an open sky
@@ -449,10 +467,12 @@ export class Environment {
     this.scene.environmentIntensity = THREE.MathUtils.lerp(DAY.ibl * Q.ibl, NATURAL_NIGHT ? NIGHT_FILL.ibl : 1.5 * Math.max(Q.ibl, 0.75), night) * (1 + overcast * 0.25);
 
     // Thicker air at dawn and dusk (the low sun lights it, which is where the depth comes from) and by night.
-    const fogScale = look.fog * THREE.MathUtils.lerp(1 + 0.6 * gold, 1.4, night);
-    this.fog.density = 0.0006 * fogScale * Q.fog;
+    const fogScale = THREE.MathUtils.lerp(look.fog * (1 + 0.6 * gold), nightFog * 1.4, night);
+    this.fog.density = FOG_UNIT * fogScale * Q.fog;
     this.fog.falloff = L(L(0.011, 0.006, n.fall), 0.0045, Math.max(n.fog, n.dust));
     this.fog.sunGlow = look.sun;
+    // (the beams towards the sun are light in the dust: clean air shows next to none)
+    this.fog.beams = look.sun * Math.min(1, this.fog.density / 0.001);
 
     // Wet / snowy surfaces: what the ground holds (it stays wet after the rain, the snow lies
     // until it melts), and what is falling on it now.
