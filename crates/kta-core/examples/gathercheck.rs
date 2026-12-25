@@ -50,6 +50,30 @@ fn main() {
         }
         // (they reach the core half a second after the first jump, as in the game)
         let mut places = std::env::var("PLACES").ok().map(nums);
+        // WALK=x,z;x,z;..: on foot along these points first (1.4 m/s, looking ahead): who is in view.
+        if let Ok(t) = std::env::var("WALK") {
+            let t: Vec<[f32; 2]> = t.split(';').map(|p| p.split_once(',').map(|(x, z)| [x.parse().unwrap(), z.parse().unwrap()]).unwrap()).collect();
+            w.spawn(t[0][0], t[0][1]);
+            let mut n = 0;
+            for e in t.windows(2) {
+                let l = (e[1][0] - e[0][0]).hypot(e[1][1] - e[0][1]);
+                let f = [(e[1][0] - e[0][0]) / l, (e[1][1] - e[0][1]) / l];
+                for k in 0..(l / 0.07) as usize {
+                    let p = [e[0][0] + f[0] * k as f32 * 0.07, e[0][1] + f[1] * k as f32 * 0.07];
+                    w.player.state[0] = p[0];
+                    w.player.state[2] = p[1];
+                    if let Some(l) = places.take_if(|_| n == 10) {
+                        w.crowd.set_gather(&l[0], &l[1]);
+                    }
+                    w.step(0.05, 0, f);
+                    if n % 400 == 0 {
+                        let seen = |r: f32| (0..crowd).filter(|&i| { let v = [w.crowd.out[i * 4] - p[0], w.crowd.out[i * 4 + 1] - p[1]]; let d = v[0].hypot(v[1]); d < r && v[0] * f[0] + v[1] * f[1] > 0.6 * d }).count();
+                        println!("{:3} s ({:.0}, {:.0}): ahead within 30/60/100 m {:?}", n / 20, p[0], p[1], [30.0, 60.0, 100.0].map(seen));
+                    }
+                    n += 1;
+                }
+            }
+        }
         for q in j.split(';') {
             let q: Vec<f32> = q.split(',').map(|v| v.parse().unwrap()).collect();
             w.spawn(q[0], q[1]);

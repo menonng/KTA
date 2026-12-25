@@ -5,6 +5,7 @@ use crate::cellgrid::CellGrid;
 use crate::data::{road, MapData};
 use crate::geom::{closest_on_segment, FastMap, P2};
 
+mod ahead;
 pub mod aside;
 pub mod bench;
 pub mod gather;
@@ -431,6 +432,9 @@ pub struct Crowd {
     /// `target` plus those the station holds (`held`), so the street keeps its numbers while
     /// some of its people are down in the subway.
     active: usize,
+    /// Where the player was a step ago, and seconds until more people come out ahead (sim/ahead.rs).
+    eye_was: Option<P2>,
+    fill_t: f32,
     target: usize,
     /// First flattened vertex index of each path, and for every vertex (CSR: junc_off, junc) the
     /// other paths' vertices at the same place: the junctions.
@@ -817,6 +821,8 @@ impl Crowd {
             seed: s,
             active,
             target: active,
+            eye_was: None,
+            fill_t: 0.0,
             voff,
             junc_off,
             junc,
@@ -1328,6 +1334,15 @@ impl Crowd {
         self.active = (self.target + held).min(self.agents.len());
         let active = self.active;
         let mut budget = 48; // respawn attempts this frame
+        let new_scene = self.new_scene(player);
+        let view = self.view;
+        if new_scene {
+            budget = self.agents.len();
+            self.view = None;
+            self.agents.iter_mut().for_each(|a| a.retry = 0.0);
+        } else {
+            self.fill_ahead(dt);
+        }
         self.player_moved(player, dt);
         self.tick = self.tick.wrapping_add(1);
         for i in 0..self.agents.len() {
@@ -1356,7 +1371,8 @@ impl Crowd {
                     self.agents[i] = a;
                     continue;
                 }
-            } else if a.away || (player.is_some() && self.out[o] >= PARKED && a.mode != INSIDE) {
+            } else if a.away || (player.is_some() && self.out[o] >= PARKED && !matches!(a.mode, INSIDE | OUT_DOOR)) {
+                // (OUT_DOOR: just coming out of a door, still written down as gone)
                 // Back out: somewhere near the player, out of sight.
                 a.retry -= dt;
                 let ok = if let Some(c) = player {
@@ -1515,6 +1531,9 @@ impl Crowd {
             if l != NO_LEAD && (self.info[i] & IN_GROUP) != 0 {
                 self.info[l as usize] |= IN_GROUP | GROUP_LEAD;
             }
+        }
+        if new_scene {
+            self.view = view;
         }
     }
 
@@ -1991,6 +2010,32 @@ mod tests {
             run(&mut c, 100);
             assert!(out(&c) >= 28, "only {} of 30 out", out(&c));
         }
+    }
+
+    #[test]
+    fn people_come_out_of_the_shops_ahead() {
+        // Walking along a shopping street, away from everybody who was put out of sight.
+        let m = MapData { roads: vec![crate::data::Road { pts: vec![[-600.0, 0.0], [600.0, 0.0]], kind: road::PEDESTRIAN, width: 6.0, name: 0 }], ..Default::default() };
+        let mut c = Crowd::new(&m, 80, 5);
+        c.set_doors((0..240).map(|k| Door { p: [k as f32 * 5.0 - 600.0, 5.0], kind: DOOR_SHOP }).collect());
+        let mut seen = 0;
+        for n in 0..3000 {
+            let x = -400.0 + n as f32 * 0.14;
+            c.set_view([x - 4.0, 0.0], [1.0, 0.0]);
+            let was = c.out.clone();
+            c.step(0.1, Some([x, 0.0]));
+            // nobody turns up in the open before his eyes, only at a door
+            for i in 0..80 {
+                let (p, q) = ([was[i * 4], was[i * 4 + 1]], [c.out[i * 4], c.out[i * 4 + 1]]);
+                if n > 0 && p[0] >= PARKED && q[0] < PARKED && !c.hidden(q) {
+                    assert!((q[1] - 5.0).abs() < 0.6, "{q:?} out of nowhere");
+                }
+            }
+            if n % 100 == 99 {
+                seen += (0..80).filter(|&i| (x + 5.0..x + 60.0).contains(&c.out[i * 4])).count();
+            }
+        }
+        assert!(seen > 30 * 5, "only {:.1} within 60 m ahead", seen as f32 / 30.0);
     }
 
     #[test]
