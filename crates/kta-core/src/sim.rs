@@ -1074,7 +1074,6 @@ impl Crowd {
         ([x, z], (d[0] * a.dir).atan2(d[1] * a.dir))
     }
 
-    /// Put agent `i` on a walkway point 25..200 m from `c` and out of sight. False if none found.
     /// How many of the people who could be at `p` are, 0..1: by the shops and station exits within
     /// some 25 m, and company standing there. A back lane has a fifth of a shopping street's.
     fn pull(&self, p: P2) -> f32 {
@@ -1087,6 +1086,7 @@ impl Crowd {
         (0.2 + 0.045 * doors as f32 + if near { 0.4 } else { 0.0 }).min(1.0)
     }
 
+    /// Put agent `i` on a walkway point 25..200 m from `c` and out of sight. False if none found.
     fn respawn(&mut self, i: usize, c: P2) -> bool {
         if self.sgrid.is_empty() {
             return false;
@@ -1323,7 +1323,8 @@ impl Crowd {
     }
 
     pub fn step(&mut self, dt: f32, player: Option<P2>) {
-        let held = self.agents.iter().filter(|a| a.held).count();
+        // (let go by the station but not back on the street yet: still somebody else's turn)
+        let held = self.agents.iter().filter(|a| a.held || a.mode == INSIDE && a.dkind == DOOR_NONE).count();
         self.active = (self.target + held).min(self.agents.len());
         let active = self.active;
         let mut budget = 48; // respawn attempts this frame
@@ -1970,6 +1971,26 @@ mod tests {
         }
         let near = (0..40).filter(|&i| c.out[i * 4] < PARKED && dist([c.out[i * 4], c.out[i * 4 + 1]], me) < UNSEEN).count();
         assert!(near >= 36, "only {near} of 40 near the player");
+    }
+
+    #[test]
+    fn the_street_keeps_its_numbers_when_the_station_lets_people_go() {
+        let m = MapData { roads: vec![crate::data::Road { pts: vec![[-300.0, 0.0], [300.0, 0.0]], kind: road::PEDESTRIAN, width: 6.0, name: 0 }], ..Default::default() };
+        let mut c = Crowd::new(&m, 60, 5);
+        let me = [0.0, 0.0];
+        c.set_active(30);
+        c.set_view(me, [1.0, 0.0]);
+        let run = |c: &mut Crowd, n: usize| (0..n).for_each(|_| c.step(0.1, Some(me)));
+        let out = |c: &Crowd| (0..60).filter(|&i| c.out[i * 4] < PARKED).count();
+        run(&mut c, 100);
+        let gone: Vec<i32> = (0..12).map(|_| c.borrow()).filter(|&i| i >= 0).collect();
+        assert!(gone.len() >= 8);
+        run(&mut c, 100);
+        gone.iter().for_each(|&i| c.release(i as usize));
+        for _ in 0..20 {
+            run(&mut c, 100);
+            assert!(out(&c) >= 28, "only {} of 30 out", out(&c));
+        }
     }
 
     #[test]

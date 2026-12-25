@@ -40,6 +40,32 @@ fn main() {
         }
         return;
     }
+    // JUMPS=x,z,seconds;...: how many of the street's people are out, and near, after each jump.
+    if let Ok(j) = std::env::var("JUMPS") {
+        w.crowd.set_active(crowd * 2 / 3);
+        let nums = |p: String| -> Vec<Vec<f32>> { std::fs::read_to_string(p).unwrap().lines().map(|l| l.split(',').filter_map(|v| v.parse().ok()).collect()).collect() };
+        // DOORS=<file>: the client's doors (x, z, kind, ..); PLACES=<file>: its places, as for GATHER.
+        if let Ok(p) = std::env::var("DOORS") {
+            w.crowd.set_doors(nums(p)[0].chunks_exact(3).map(|c| kta_core::sim::Door { p: [c[0], c[1]], kind: c[2] as u8 }).collect());
+        }
+        if let Ok(p) = std::env::var("PLACES") {
+            let l = nums(p);
+            w.crowd.set_gather(&l[0], &l[1]);
+        }
+        for q in j.split(';') {
+            let q: Vec<f32> = q.split(',').map(|v| v.parse().unwrap()).collect();
+            w.spawn(q[0], q[1]);
+            for n in 0..=(q[2] / 0.05) as usize {
+                if n % 100 == 0 {
+                    let at = |i: usize| [w.crowd.out[i * 4], w.crowd.out[i * 4 + 1]];
+                    let near = |r: f32| (0..crowd).filter(|&i| (at(i)[0] - q[0]).hypot(at(i)[1] - q[1]) < r).count();
+                    println!("({}, {}) {:3} s: out {} of {}, within 30/60/100/200 m {:?}", q[0], q[1], n / 20, near(1e5), crowd * 2 / 3, [30.0, 60.0, 100.0, 200.0].map(near));
+                }
+                w.step(0.05, 0, [0.0, 1.0]);
+            }
+        }
+        return;
+    }
     // The ring as sim/gather.ts lays it out (without its gaps).
     let (sx, sz) = (x - yaw.sin() * 1.5, z - yaw.cos() * 1.5);
     let mut s = Vec::new();
