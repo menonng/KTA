@@ -24,15 +24,15 @@ export const TONE = {
   /** Weight of the meter at the picture's edge and on the sky (1 in the middle). */
   edge: 0.35, sky: 0.3,
   /** Local tone: EV held back per EV over the average, lifted per EV under it, and the limits. */
-  hold: 0.2, lift: 0.28, localMin: -0.8, localMax: 1.4,
+  hold: 0.2, lift: 0.14, localMin: -0.8, localMax: 1.4,
   /** Variance (EV squared) round a pixel at which half of its own value counts as surroundings. */
   mixed: 0.6,
   /** The curve: straight up to here, white at this many times white; share of the hue-keeping one. */
-  knee: 0.25, white: 3, hue: 0.55, toe: 0.004,
+  knee: 0.25, white: 3, hue: 0.55, toe: 0.02,
   /** Share of the grade's colour cast taken back. */
   whiteBalance: 0.65,
   /** Over the day's saturation and contrast (environment.ts DAY); contrast turns about `pivot` on the screen. */
-  sat: 0.918, contrast: 1.182, pivot: 0.42,
+  sat: 1, contrast: 1.24, pivot: 0.42,
 };
 
 const f = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
@@ -90,6 +90,7 @@ export const toneGlsl = /* glsl */ `
 uniform sampler2D tWide;
 uniform vec2 uWideSize;
 uniform float uTone;
+uniform vec4 uToneP; // lift, toe, contrast, saturation (TONE; tried out as __kta.post.toneP)
 // Cubic B-spline over a coarse grid in four bilinear lookups: no cell shows.
 vec2 wideAt(vec2 uv) {
   vec2 p = uv * uWideSize - 0.5, i = floor(p), t = p - i, t2 = t * t, t3 = t2 * t;
@@ -100,7 +101,8 @@ vec2 wideAt(vec2 uv) {
        + (textureLod(tWide, vec2(a.x, b.y), 0.0).xy * g0.x + textureLod(tWide, b, 0.0).xy * g1.x) * g1.y;
 }
 vec3 toneCurve(vec3 x) {
-  const float A = ${f(TONE.knee)}, W = ${f((TONE.white - TONE.knee) / (1 - TONE.knee))}, T = ${f(TONE.toe)};
+  const float A = ${f(TONE.knee)}, W = ${f((TONE.white - TONE.knee) / (1 - TONE.knee))};
+  float T = uToneP.y;
   vec3 t = max(x - A, 0.0) / (1.0 - A);
   vec3 hi = A + (1.0 - A) * t * (1.0 + t / (W * W)) / (1.0 + t);
   vec3 lo = x * x / (x + T) * ((A + T) / A);
@@ -115,17 +117,17 @@ vec3 tonePicture(vec3 c, vec2 uv, float metered) {
   float d = mix(wide.x, own, var / (var + ${f(TONE.mixed)})) - 3.0 - metered;
   float base = uExposure / 0.6;
   float ev = clamp((log2(${f(TONE.target)} / base) - metered) * ${f(TONE.follow)}, ${f(TONE.evMin)}, ${f(TONE.evMax)});
-  ev += clamp(-d * (d > 0.0 ? ${f(TONE.hold)} : ${f(TONE.lift)}), ${f(TONE.localMin)}, ${f(TONE.localMax)});
+  ev += clamp(-d * (d > 0.0 ? ${f(TONE.hold)} : uToneP.x), ${f(TONE.localMin)}, ${f(TONE.localMax)});
   c *= base * exp2(ev) * pow(uTint, vec3(${f(1 - TONE.whiteBalance)}));
   c *= mix(uShadow, uHigh, smoothstep(0.02, 0.8, dot(c, vec3(0.2126, 0.7152, 0.0722))));
   float m = max(max(c.r, c.g), max(c.b, 1e-6));
   c = mix(toneCurve(c), c / m * toneCurve(vec3(m)).x, ${f(TONE.hue)});
   float g = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  return clamp(mix(vec3(g), c, uSat * ${f(TONE.sat)}), 0.0, 1.0);
+  return clamp(mix(vec3(g), c, uSat * uToneP.w), 0.0, 1.0);
 }
 /** Contrast on the screen's own scale, about its middle: neither end is cut off. */
 vec3 toneContrast(vec3 s) {
   const float P = ${f(TONE.pivot)};
-  float k = uContrast * ${f(TONE.contrast)};
+  float k = uContrast * uToneP.z;
   return mix(P * pow(s / P, vec3(k)), 1.0 - (1.0 - P) * pow((1.0 - s) / (1.0 - P), vec3(k)), step(P, s));
 }`;

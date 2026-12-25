@@ -12,7 +12,7 @@ import { SKY_U } from './skyfield';
 import { ULTRA, JITTER, BAD, taaFs, filmFs, gtaoFs, aoBlurDepthFs, volGlsl, VOL_LAMPS } from './post-ultra';
 import { frameNoise } from './ultramat';
 import { lampStrength, nearestLamps } from './lampgrid';
-import { TONE_ON, meterGlsl, toneGlsl, wideFs } from './tonecurve';
+import { TONE, TONE_ON, meterGlsl, toneGlsl, wideFs } from './tonecurve';
 
 export interface Grade {
   exposure: number;
@@ -485,6 +485,8 @@ export class Post {
   private ao!: THREE.WebGLRenderTarget;
   private aoBlur!: THREE.WebGLRenderTarget;
   aoStrength = 0.9;
+  /** Lift of the shade, toe, contrast and saturation of the day's picture (render/tonecurve.ts), to try others out. */
+  readonly toneP = new THREE.Vector4(TONE.lift, TONE.toe, TONE.contrast, TONE.sat);
   /** The half-size AO finds a nook but half its depth: things on the ground looked afloat in the shade. */
   aoPow = ULTRA.gtao || Q.shader < 2 ? 1 : 1.7;
   /** How dark the screen-space sun contact shadows go (share of the light taken). */
@@ -748,7 +750,7 @@ export class Post {
       this.wideMat = new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: BAD + wideFs, uniforms: { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 1 } }, depthTest: false, depthWrite: false });
       this.adaptMat.defines = { TONE: 1 };
       Object.assign(this.adaptMat.uniforms, { tWide: { value: null }, tDepth: { value: null }, uToneDt: { value: 0 } });
-      Object.assign(cu, { tWide: { value: null }, uWideSize: { value: new THREE.Vector2(1, 1) }, uTone: { value: 0 } });
+      Object.assign(cu, { tWide: { value: null }, uWideSize: { value: new THREE.Vector2(1, 1) }, uTone: { value: 0 }, uToneP: { value: this.toneP } });
     }
     const small = (w: number, h: number) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     this.lum = small(32, 18);

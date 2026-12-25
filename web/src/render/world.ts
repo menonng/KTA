@@ -465,7 +465,13 @@ vec3 skyRefl;
   float az = atan(rr.x, rr.z);
   float sky = 0.06 + 0.22 * kN(vec2(az * 7.0, 1.0)) + 0.1 * step(0.7, kN(vec2(az * 23.0, 4.0)));
   vec3 skyC = mix(uHorizon, uTop, pow(clamp(rr.y, 0.0, 1.0), 0.55)) * 1.1;
-  vec3 bld = mix(vec3(0.16, 0.16, 0.17), vec3(0.012, 0.012, 0.018), uNight);
+  // By day the house across the street (some 16 m off, about as tall as this one) stands in the
+  // panes below its roof line: its wall and its rows of windows, not the pale sky low down.
+  float rh = max(length(rr.xz), 1e-3), over = clamp(fH, 9.0, 45.0) * (0.55 + 0.6 * kN(vec2(az * 5.0, 8.0))) - fV;
+  sky = max(sky, over / sqrt(over * over + 256.0));
+  vec2 op = vec2(az * 6.0, (fV + rr.y / rh * 16.0) / 3.3), opw = fwidth(op);
+  float panes = mix(smoothstep(0.3, 0.36, fract(op.y)) * step(0.35, kH2(floor(vec2(op.x * 1.7, op.y)))), 0.42, smoothstep(0.15, 0.5, max(opw.x, opw.y)));
+  vec3 bld = mix(mix(vec3(0.15, 0.13, 0.12), vec3(0.32, 0.3, 0.27), kN(vec2(az * 3.0, 21.0))) * (1.0 - 0.6 * panes), vec3(0.012, 0.012, 0.018), uNight);
   // (lit windows across the street: small, and even out where they are finer than a pixel)
   vec2 wg = vec2(az * 130.0, rr.y * 170.0), wfw = fwidth(wg);
   float wfa = smoothstep(0.35, 0.9, max(wfw.x, wfw.y));
