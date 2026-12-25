@@ -55,6 +55,8 @@ const slotOf = (set: WearSet, s: CrowdShape) => CROWD_SETS[set].indexOf(s);
 const BARE_LEGS = 1 << 8, BARE_ARMS = 1 << 9;
 /** With BARE_LEGS: dark tights on the legs under a skirt. */
 const TIGHTS = 1 << 10;
+/** Gloves in the cold (the hands painted, no mesh). */
+const GLOVES = 1 << 11;
 
 /** Rough lightness (0..1) of a '#rrggbb' colour. */
 const lum = (hex: string) => {
@@ -542,6 +544,8 @@ export class CrowdWardrobe {
     // Bare legs under shorts; bare arms under a tee with nothing over it.
     if (on.includes('shorts')) mask |= BARE_LEGS;
     if (tights) mask |= BARE_LEGS | TIGHTS;
+    // Gloves near and below freezing (few: a phone wants bare fingers; an estimate).
+    if (d.set === 'cold' && !clerk && R(12) < (age === 'old' ? 0.45 : age === 'child' ? 0.5 : 0.22) * (1 - sstep(-3, 7, t))) mask |= GLOVES;
     if (on.includes('tee') && !on.some((s) => s === 'shirt' || s === 'light' || s === 'trench')) mask |= BARE_ARMS;
     const r = [mask, p1, p2] as const;
     this.memo.set(key, r);

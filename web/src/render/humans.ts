@@ -451,6 +451,12 @@ if (uYouth > 0.5 && aBare > 0.0) {
   for (int i = 0; i < 4; i++) kLegs += aBones[i] > 13.5 ? aWeights[i] : 0.0;
   if (kBit(aWear.x, kLegs > 0.5 ? 8.0 : 9.0) < 0.5) vBare = -1.0;
 }
+// (bit 11: gloves, on the hands: below -2 to CLOTH_FS)
+if (uYouth > 0.5 && kBit(aWear.x, 11.0) > 0.5) {
+  float kHd = 0.0;
+  for (int i = 0; i < 4; i++) kHd += abs(aBones[i] - 9.0) < 0.5 || abs(aBones[i] - 13.0) < 0.5 ? aWeights[i] : 0.0;
+  if (kHd > 0.5) vBare = -3.0;
+}
 // (bit 10: legs under a skirt in dark tights: r < 0 says so to CLOTH_FS)
 vWearCol = vec3(kBit(aWear.x, 10.0) > 0.5 ? -1.0 : 0.0, 0.0, 0.0);
 // (far off: the colour, and the piece's thickness on the body: garment/crowd.ts palette)
@@ -541,6 +547,10 @@ const CLOTH_FS = /* glsl */ `
 if (vHide > 0.0) {
   if (vWearCol.r + vWearCol.g + vWearCol.b <= 0.0) discard;
   diffuseColor.rgb = vWearCol * (0.6 + 0.8 * dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));
+} else if (vBare < -2.0) {
+  // Gloves: knit in black, charcoal, oatmeal or brown leather, by the person.
+  float kg = fract(vShade * 53.0), kL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+  diffuseColor.rgb = (kg < 0.5 ? vec3(0.013, 0.013, 0.015) : kg < 0.7 ? vec3(0.055, 0.057, 0.062) : kg < 0.86 ? vec3(0.4, 0.35, 0.27) : vec3(0.085, 0.045, 0.025)) * (0.55 + 1.3 * kL);
 } else if (vBare > 0.0 && vWearCol.r < -0.5) {
   // Tights: only where the leg's own texture is skin (not the skirt, not the shoes).
   vec3 kc = diffuseColor.rgb;
@@ -597,7 +607,7 @@ function skinnedMaterial(kind: HumanKind, upper = false, hero = upper): THREE.Me
       // which turned the strands into grey plates. Blank reads as flat.
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('#if defined( USE_PACKED_NORMALMAP )', 'if (mapN.x + mapN.y < -1.5) mapN.xy = vec2(0.0);\n#if defined( USE_PACKED_NORMALMAP )'));
   };
-  mat.customProgramCacheKey = () => (upper ? 'kta-person-7u' : 'kta-person-7');
+  mat.customProgramCacheKey = () => (upper ? 'kta-person-8u' : 'kta-person-8');
   return mat;
 }
 
@@ -1315,7 +1325,7 @@ export class People {
       const st = this.heroSeat;
       const clip = st.sit && this.hero.kind.clipFrames.sit !== undefined ? 'sit' : st.crank !== undefined && this.hero.kind.clipFrames.cycle ? 'cycle' : st.ride ? 'ride' : 'drive';
       const [ra, rb, f] = this.hero.rows(clip, clip === 'cycle' ? st.crank! : this.idleU);
-      this.hero.add(0, st.x, st.y - 0.5, st.z, st.yaw, ra, rb, f, 1, 1, 0, 0, st.lean ?? 0);
+      this.hero.add(0, st.x, st.y - 0.5, st.z, st.yaw, ra, rb, f, 1, 1, 0, 0, st.lean ?? 0, st.ride ? -(st.pitch ?? 0) : 0, 0.5);
     } else if (this.heroBody.rag && this.heroBody.rag.ver > 0) {
       // Down as a ragdoll (or getting up from it).
       const hb = this.heroBody;

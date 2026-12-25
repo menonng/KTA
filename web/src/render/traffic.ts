@@ -209,6 +209,8 @@ export interface CarInst {
   y?: number;
   /** Nose-up pitch (radians) on stairs. */
   pitch?: number;
+  /** Two-wheelers: the front wheel lifted (radians), about the rear hub. */
+  up?: number;
   /** In the subway station (player's vehicle, or one left there). */
   under?: boolean;
   /** Crush per face and dent centres (render/damage.ts). */
@@ -254,6 +256,11 @@ export const SEATS: { d: [number, number, number]; p: [number, number, number]; 
 ];
 const RIDER_RANGE = 45;
 export const RIDER_DRIVE = 0, RIDER_SIT = 1, RIDER_STAND = 2, RIDER_RIDE = 3, RIDER_CYCLE = 4;
+/** A point (height, ahead) of a two-wheeler with its front wheel up by `u`: it turns about the rear hub. */
+export function lifted(t: number, u: number, y: number, z: number): [number, number] {
+  const r = WHEEL_R[t], c = Math.cos(u), s = Math.sin(u), dy = y - r, dz = z + 0.55;
+  return [r + dy * c + dz * s, -0.55 + dz * c - dy * s];
+}
 /** How far round a bicycle's cranks are (0..1): with the wheels as drawn (render/cars.ts CRANK). */
 export const crankOf = (c: CarInst) => {
   const u = (((c as CarInst & { roll?: number }).roll ?? 0) / WHEEL_R[c.t]) * (CRANK / (Math.PI * 2));
@@ -1637,9 +1644,15 @@ export class CarLayer {
       const tm = this.types[ti];
       const k = fill[ti];
       if (k >= tm.cap && !c.shell) return;
-      if (c.lean || c.pitch) this.q.setFromEuler(this.eul.set(-(c.pitch ?? 0), c.yaw, -(c.lean ?? 0), 'YXZ'));
+      if (c.lean || c.pitch || c.up) this.q.setFromEuler(this.eul.set(-(c.pitch ?? 0) - (c.up ?? 0), c.yaw, -(c.lean ?? 0), 'YXZ'));
       else this.q.setFromAxisAngle(this.up, c.yaw);
       this.v.set(c.x, c.y ?? 0, c.z);
+      if (c.up) {
+        const [oy, oz] = lifted(c.t, c.up, 0, 0);
+        this.v.x += Math.sin(c.yaw) * oz;
+        this.v.y += oy;
+        this.v.z += Math.cos(c.yaw) * oz;
+      }
       if (!c.shell) {
         this.s.setScalar(sc);
         this.m.compose(this.v, this.q, this.s);
