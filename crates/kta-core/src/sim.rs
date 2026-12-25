@@ -1249,6 +1249,8 @@ impl Crowd {
         a.dir = dir;
         a.lateral = lat;
         a.lat_to = lat;
+        // (where they were stepping round somebody is in `lat` already: counted twice, it was a leap)
+        a.dodge = 0.0;
         a.checked = false;
         let target = [vtx[0] + n[0] * lat, vtx[1] + n[1] * lat];
         if dist(target, pos) > 0.25 {
@@ -2218,6 +2220,26 @@ mod tests {
         assert!((noon - speed).abs() < 0.05, "noon {noon}");
         assert!(eve > 2.0 * speed, "evening {eve}");
         assert_eq!(c.info[0] & JOGGING, JOGGING);
+    }
+
+    #[test]
+    fn nobody_leaps_at_a_junction_while_stepping_round_the_player() {
+        // Two walkways in a line, the player standing where they meet.
+        let r = |a: P2, b: P2| crate::data::Road { pts: vec![a, b], kind: road::FOOTWAY, width: 5.0, name: 0 };
+        let m = MapData { roads: vec![r([-60.0, 0.0], [20.0, 0.0]), r([20.0, 0.0], [100.0, 0.0])], ..Default::default() };
+        let mut c = Crowd::new(&m, 40, 5);
+        let pl = Some([20.4, 0.1]);
+        c.step(0.0, pl);
+        let at = |c: &Crowd| (0..40).map(|i| [c.out[i * 4], c.out[i * 4 + 1]]).collect::<Vec<P2>>();
+        let mut last = at(&c);
+        for _ in 0..60 * 120 {
+            c.step(1.0 / 60.0, pl);
+            let now = at(&c);
+            for (a, b) in last.iter().zip(&now).filter(|(a, b)| a[0] < PARKED && b[0] < PARKED) {
+                assert!(dist(*a, *b) < 0.26, "a leap: {a:?} -> {b:?}");
+            }
+            last = now;
+        }
     }
 
     #[test]
