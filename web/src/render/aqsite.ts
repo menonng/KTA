@@ -170,9 +170,10 @@ export const COLUMNS: [number, number, number][] = [
 
 /** Planters with benches along them and the sculptures in the walkway (u, v, half u, half v). */
 export const PLANTERS: [number, number, number, number][] = [
-  // (clear of exit 4's canopy, and of the way from the corner entrance to the doors)
-  [-42.6, 10.6, 2.2, 1.0],
-  [-44, 16.0, 1.6, 0.7],
+  // (between the south-west columns: exit 4 opens this way, its people walk out along v 8; clear
+  // of the way from there to the doors)
+  [-44, 15.0, 2.2, 0.9],
+  [-38, 16.0, 1.4, 0.7],
   // the green strip between the arcade's columns, along the forest trail
   ...[-27.8, -19.4, -11, -2.6, 5.8, 28.2, 36.6, 45].map((u) => [u, 16.2, 2.6, 0.45] as [number, number, number, number]),
 ];
@@ -185,12 +186,12 @@ export const STANDS: [number, number, number, number, number][] = [
 export const SCULPTURES: [number, number][] = [[-43.5, 4.2]];
 
 /**
- * Tactile guide lines (polylines, local u v): from exit 4's open end out to the 양화로 pavement,
- * and from there under the building to the lobby doors. Stop blocks go at the ends and turns.
+ * Tactile guide lines (polylines, local u v): from exit 4's open end (it faces the building)
+ * round its stair out to the 양화로 pavement, and from the turn under the building to the lobby doors. Stop blocks go at the ends and turns.
  */
 export const TACTILE: [number, number][][] = [
-  [[-54.6, 8.25], [-67.2, 8.25]],
-  [[-56.2, 8.25], [-56.2, -2.6], [-36.5, -2.6]],
+  [[-52.4, 7.9], [-50.4, 7.9], [-50.4, 3.0], [-67.2, 3.0]],
+  [[-50.4, 3.0], [-50.4, -2.6], [-36.5, -2.6]],
 ];
 
 /**
@@ -200,7 +201,7 @@ export const TACTILE: [number, number][][] = [
 export const BOLLARDS: [number, number][] = (() => {
   const out: [number, number][] = [];
   // 1.7 m in from the 양화로 footway's centre line (it runs u -66.9 at v -13.5 to u -69.2 at v 8.9)
-  for (let v = -13; v <= 15; v += 1.6) if (Math.abs(v - 8.25) > 1.0) out.push([-66.9 - ((v + 13.5) * 2.3) / 22.4 + 1.7, v]);
+  for (let v = -13; v <= 15; v += 1.6) if (Math.abs(v - 3.0) > 1.0) out.push([-66.9 - ((v + 13.5) * 2.3) / 22.4 + 1.7, v]);
   for (let u = -24; u <= -3; u += 1.7) out.push([u, -19.1]);
   for (let u = 1.5; u <= 5; u += 1.7) out.push([u, -19.1]);
   return out;
@@ -353,7 +354,7 @@ export function aqTrees(entrances: ArrayLike<number> = []): ModelInst[] {
     out.push({ m, x, y, z, yaw: (u * 1.7 + v * 0.9) % 6.283, sx: k, sy: k * 1.05, sz: k });
   };
   // the planters in the walkway
-  t(TREE.maple, -43.8, 10.6, 0.75, 0.62);
+  t(TREE.maple, -45.0, 15.0, 0.75, 0.62);
   // the plaza before the front (broad green crowns in the photo; the game's winter leaves the
   // deciduous kinds bare, so evergreen pines stand in), the forest trail side, the north-east pavement
   t(TREE.pine, -63.5, 12.6, 0, 1.15);

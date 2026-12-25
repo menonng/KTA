@@ -16,6 +16,11 @@ pub const MAIN: u8 = 3;
 /// A street wall facing only back streets (residential, service, pedestrian, footways).
 pub const MINOR: u8 = 4;
 
+/// A street wall on a pedestrian street wide enough to shop in (레드로드, 명동): a back street to the
+/// facade, a main one to the shops' signs.
+pub const WALK: u8 = 5;
+const WALK_W: f32 = 5.5;
+
 const BIN: f32 = 32.0;
 /// How far the probe may lie from a road's edge (as kta-datatool marks the street walls).
 const REACH: f32 = 3.0;
@@ -54,7 +59,7 @@ impl<'a> Roads<'a> {
         Roads { map, bins }
     }
 
-    /// MAIN or MINOR for the wall from a to b (outward normal on its right, as the shop walls),
+    /// MAIN, MINOR or WALK for the wall from a to b (outward normal on its right, as the shop walls),
     /// 0 when no road lies in front of it.
     pub fn faces(&self, a: P2, b: P2) -> u8 {
         self.probe(a, b, &[4.0, 9.0, 14.0, 19.0], |_| false)
@@ -84,7 +89,9 @@ impl<'a> Roads<'a> {
                     if is_main(r.kind, r.width) {
                         return MAIN;
                     }
-                    out = MINOR;
+                    if out != WALK {
+                        out = if r.kind & !ONEWAY == road::PEDESTRIAN && r.width >= WALK_W { WALK } else { MINOR };
+                    }
                     carriage |= !is_walk(r.kind);
                 }
             }

@@ -46,6 +46,26 @@ bool kOpening(vec3 p, float lift, vec3 n) {
 }
 `;
 
+/** GLSL for a vertex shader: does the bay of a shop front centred at c (local x, z), h to either
+ * side, reach into an opening? (render/kit/layer.ts: the kit's joinery gives way to the room's.) */
+export const OPENINGS_BAY = /* glsl */ `
+uniform vec4 uOpenC;
+uniform vec4 uOpenA[${MAX}];
+uniform vec4 uOpenB[${MAX}];
+bool kOpenBay(vec2 c, float h) {
+  vec2 q = c - uOpenC.xy;
+  if (uOpenC.w < 0.5 || dot(q, q) > uOpenC.z + 25.0) return false;
+  for (int i = 0; i < ${MAX}; i++) {
+    if (float(i) >= uOpenC.w) break;
+    vec4 a = uOpenA[i];
+    float hw = uOpenB[i].w;
+    vec2 d = c - a.xy;
+    if (abs(dot(d, a.zw)) * hw < hw + h * 0.8 && abs(d.x * a.w - d.y * a.z) * hw < 0.6) return true;
+  }
+  return false;
+}
+`;
+
 export interface Opening {
   /** Middle of the front at the wall, its floor. */
   x: number; z: number; y: number;

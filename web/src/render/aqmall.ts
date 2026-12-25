@@ -5,7 +5,7 @@
 // the lifts and the escalators and puts the people in.
 //
 // After photographs of the mall's floors and the published floor guides (looked at only; the shops
-// are fictional, docs/brand-bible.md 3.17): cosmetics first behind the front doors, cafes and a
+// are fictional, docs/brand-bible.md 3.18): cosmetics first behind the front doors, cafes and a
 // bakery along the forest trail and the convenience store at the south-east corner on the first
 // floor; characters and fans' goods on the second beside the offices' lobby in white marble;
 // living and hobbies on the third; fashion and the exhibition on the fourth; figures, comics,

@@ -779,7 +779,7 @@ impl World {
     }
 
     /// The street each wall `facade_cell` lists faces, in the same order, one byte a wall:
-    /// crate::streetwall::MAIN, MINOR, or 0 (not a street wall). Unlike facade_cell's flags this
+    /// crate::streetwall::MAIN, MINOR, WALK, or 0 (not a street wall). Unlike facade_cell's flags this
     /// covers the shop fronts too (the sign fill sets a main road's shops thicker, docs (75)).
     /// Bits 3-4: the building's shopsense::site (`settle_signs`).
     pub fn wall_roads(&self, cx: i32, cz: i32) -> Vec<u8> {
@@ -826,7 +826,7 @@ impl World {
                 } else if b.shop && street {
                     1
                 } else if plain && street {
-                    road
+                    if road == streetwall::WALK { streetwall::MINOR } else { road }
                 } else {
                     0
                 };
