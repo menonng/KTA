@@ -127,6 +127,9 @@ const FIX = {
   async ladder(p, s) { const g = await grime(s, 12); for (let j = 0; j < s * s; j++) for (let c = 0; c < 3; c++) p[j * 4 + c] *= 0.62 + 0.3 * (g[j] / 255); },
 };
 
+/** Plastic, paper and plants whose source files call them metal: [least roughness 0-255]. */
+const PLAIN = { can: 100, crate: 100, chair: 105, baga: 85, bagb: 85, bin: 110, cone: 120, boxes: 190, dracena: 120, shrub: 130, flowers: 140 };
+
 async function atlas() {
   const a = Buffer.alloc(W * W * 4, 255), n = Buffer.alloc((W / 2) ** 2 * 4, 255), o = Buffer.alloc((W / 2) ** 2 * 4, 255);
   for (let i = 0; i < n.length; i += 4) (n[i] = 128), (n[i + 1] = 128);
@@ -134,6 +137,7 @@ async function atlas() {
     const rd = async (t) => sharp(join(work, `${name}_${t}.png`)).ensureAlpha().raw().toBuffer();
     const pa = await rd('a'), po = await rd('o');
     await FIX[name]?.(pa, s, po);
+    if (PLAIN[name]) for (let i = 0; i < po.length; i += 4) (po[i + 2] = 0), (po[i + 1] = Math.max(po[i + 1], PLAIN[name]));
     for (let r = 0; r < s; r++) pa.copy(a, ((y + r) * W + x) * 4, r * s * 4, (r + 1) * s * 4);
     const h = s / 2;
     const half = (buf) => sharp(buf, { raw: { width: s, height: s, channels: 4 } }).resize(h, h, { kernel: 'cubic' }).raw().toBuffer();

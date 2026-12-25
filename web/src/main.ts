@@ -1207,7 +1207,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       .then(() => new Promise((r) => setTimeout(r, 8000)))
       .then(() => import('./render/alleyprops'))
       .then(async (m) => {
-        alley = await m.AlleyProps.load({ game, scene, kitLayer: kit.layer, season: () => climate.season, compile: lms.onModel });
+        alley = await m.AlleyProps.load({ game, scene, renderer, kitLayer: kit.layer, kitProps: (fn) => kit.alley.setModels(fn), season: () => climate.season, compile: lms.onModel });
         Object.assign((window as unknown as { __kta: object }).__kta, { alley: { stats: () => alley!.info(), flush: () => alley!.flush(camera.position), boxes: () => alley!.boxes(), buildAround: (x: number, z: number, r: number) => alley!.buildAround(x, z, r) } });
       });
   let overpass: Overpass | null = null;
