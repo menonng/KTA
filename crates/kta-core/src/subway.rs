@@ -196,6 +196,11 @@ impl Space {
         [self.c[0] + ax[0] * l[0] + az[0] * l[1], self.c[1] + ax[1] * l[0] + az[1] * l[1]]
     }
     pub fn contains(&self, p: P2, margin: f32) -> bool {
+        // (most asked are far off: no turning into its own axes for those)
+        let (dx, dz, r) = (p[0] - self.c[0], p[1] - self.c[1], self.hx + self.hz + 2.0 * margin.max(0.0) + 0.1);
+        if dx * dx + dz * dz > r * r {
+            return false;
+        }
         let l = self.local(p);
         l[0].abs() <= self.hx + margin && l[1].abs() <= self.hz + margin && self.outline.as_ref().map_or(true, |o| o.contains(p, margin))
     }
@@ -206,6 +211,10 @@ impl Space {
         let l = self.local(p);
         let t = ((l[1] + self.hz) / (2.0 * self.hz)).clamp(0.0, 1.0);
         self.y0 + (self.y1 - self.y0) * t
+    }
+    /// Whether its floor is anywhere within `lo` below and `hi` above the height y.
+    fn passes(&self, y: f32, lo: f32, hi: f32) -> bool {
+        self.y0.max(self.y1) > y - lo - 0.01 && self.y0.min(self.y1) < y + hi + 0.01
     }
     pub fn corners(&self) -> [P2; 4] {
         [self.world([-self.hx, -self.hz]), self.world([self.hx, -self.hz]), self.world([self.hx, self.hz]), self.world([-self.hx, self.hz])]
@@ -3091,7 +3100,7 @@ impl Underground {
     fn joined_near(&self, near: &[usize], i: usize, p: P2, y: f32) -> bool {
         near.iter().any(|&j| {
             let s = &self.spaces[j];
-            j != i && (s.level == self.spaces[i].level || s.kind == PLAT_STAIR || self.spaces[i].kind == PLAT_STAIR || self.is_link(j) || self.is_link(i)) && s.contains(p, 0.0) && (s.floor(p) - y).abs() < 0.4 && !self.in_hole_near(near, j, p)
+            j != i && s.passes(y, 0.4, 0.4) && (s.level == self.spaces[i].level || s.kind == PLAT_STAIR || self.spaces[i].kind == PLAT_STAIR || self.is_link(j) || self.is_link(i)) && s.contains(p, 0.0) && (s.floor(p) - y).abs() < 0.4 && !self.in_hole_near(near, j, p)
         })
     }
 
@@ -3113,6 +3122,10 @@ impl Underground {
             .copied()
             .filter(|&j| {
                 let s = &self.spaces[j];
+                let (dx, dz, far) = (s.c[0] - c[0], s.c[1] - c[1], s.hx + s.hz + h[0].abs() + h[1].abs() + 1.1);
+                if dx * dx + dz * dz > far * far {
+                    return false;
+                }
                 let l = s.local(c);
                 let (sn, cs) = s.yaw.sin_cos();
                 let r = [(h[0] * cs - h[1] * sn).abs(), (h[0] * sn + h[1] * cs).abs()];
@@ -3160,7 +3173,7 @@ impl Underground {
         if self.planned(i) && s.kind != EXIT_STAIR && s.kind != PLAT_STAIR {
             // (a planned flight leaves a hall or platform through its wall, under its ceiling)
             let y = s.floor(p);
-            return near.iter().filter(|&&j| self.planned(j)).map(|&j| &self.spaces[j]).any(|t| t.contains(p, 0.0) && {
+            return near.iter().filter(|&&j| self.planned(j)).map(|&j| &self.spaces[j]).any(|t| t.passes(y, 2.4, s.clear) && matches!(t.kind, EXIT_STAIR | PLAT_STAIR | LANDING) && t.contains(p, 0.0) && {
                 let (f, top) = (t.floor(p), t.y0.max(t.y1));
                 if t.y0 != t.y1 && (t.kind == EXIT_STAIR || t.kind == PLAT_STAIR) {
                     // (one that comes up to end on this floor crosses its edge a head's height
@@ -3360,6 +3373,11 @@ impl Underground {
             let Some(o) = s.outline.as_deref().filter(|_| s.kind != PLATFORM && s.kind != PLAT_STAIR && s.kind != EXIT_STAIR) else { continue };
             for (a, b, out) in &o.edges {
                 let near = self.along(&near[i], *a, *b);
+                // (no flight by this edge that could be over its floor)
+                let flights: Vec<usize> = near.iter().copied().filter(|&j| self.planned(j) && matches!(self.spaces[j].kind, PLAT_STAIR | EXIT_STAIR | LANDING)).collect();
+                if flights.is_empty() {
+                    continue;
+                }
                 let n = (dist2(*a, *b).sqrt() / 0.25).ceil().max(1.0) as usize;
                 let at = |t: f32| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
                 for k in 0..n {
@@ -3369,7 +3387,7 @@ impl Underground {
                         continue;
                     }
                     // (the flight's underside at q: the lowest over the floor by a step or more)
-                    let over = |q: P2| near.iter().filter(|&&j| self.planned(j)).map(|&j| &self.spaces[j]).filter(|t| matches!(t.kind, PLAT_STAIR | EXIT_STAIR | LANDING) && t.contains(q, 0.05)).map(|t| t.floor(q) - 0.2).filter(|f| *f > y + 0.3 && *f < y + s.clear).fold(f32::MAX, f32::min);
+                    let over = |q: P2| flights.iter().map(|&j| &self.spaces[j]).filter(|t| t.passes(y, 0.0, s.clear + 0.2) && t.contains(q, 0.05)).map(|t| t.floor(q) - 0.2).filter(|f| *f > y + 0.3 && *f < y + s.clear).fold(f32::MAX, f32::min);
                     let q = [m[0] + out[0] * 0.05, m[1] + out[1] * 0.05];
                     let f = over(q);
                     if f == f32::MAX || self.joined_near(&near, i, q, y) || !self.stair_through_near(&near, i, q) {

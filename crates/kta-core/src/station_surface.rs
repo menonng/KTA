@@ -241,9 +241,16 @@ fn settle_buildings(m: &mut MapData, plan: &Plan, b: &Block) -> Vec<Lifted> {
         }
         gone.extend(old.map(|q| q.pts));
     }
+    // (all that is asked of a building lies on the floors, flights and points of the plan: what
+    // stands clear of their bounds, nearly the whole city, is not looked at)
+    let mut near = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    let mut reach = |p: P2, r: f32| near = [near[0].min(p[0] - r), near[1].min(p[1] - r), near[2].max(p[0] + r), near[3].max(p[1] + r)];
+    plan.floors.iter().flat_map(|f| &f.outline).for_each(|p| reach(*p, 0.1));
+    plan.exits.iter().for_each(|x| x.path.iter().for_each(|p| reach([p[0], p[1]], x.w * 0.5 + 0.4)));
+    b.clear.iter().for_each(|c| reach(*c, 0.1));
     let on_deck = |p: P2| plan.floors.iter().any(|f| f.open && point_in_polygon(p, &f.outline));
     m.buildings.retain(|q| {
-        if q.pts.len() < 3 {
+        if q.pts.len() < 3 || (0..2).any(|k| q.pts.iter().all(|p| p[k] < near[k]) || q.pts.iter().all(|p| p[k] > near[k + 2])) {
             return true;
         }
         let n = q.pts.len() as f32;
