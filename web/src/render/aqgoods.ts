@@ -849,7 +849,7 @@ float mallLine(vec2 p) {
   if (mn.y > 0.5) {
     float mh = (vMall.y < 3.0 ? 6.2 : 4.1) / max(mr.y, 0.04);
     float mw = 0.07 + 0.03 * mh, md = mallLine(mp + mh * vec2(dot(mr.xz, vec2(${f(ux - AQ.x)}, ${f(uz - AQ.z)})), dot(mr.xz, vec2(${f(vx - AQ.x)}, ${f(vz - AQ.z)}))));
-    float fr = 0.09 + 0.75 * pow(1.0 - clamp(mr.y, 0.0, 1.0), 4.0);
+    float fr = 0.05 + 0.42 * pow(1.0 - clamp(mr.y, 0.0, 1.0), 4.0);
     // (the joints do not shine; a wide glow round each line's sharp image)
     float js = smoothstep(0.18, 0.42, diffuseColor.g);
     totalEmissiveRadiance += vec3(1.0, 0.94, 0.83) * js * fr * (0.75 * exp(-md * md / (mw * mw)) + 0.18 * exp(-md / 0.9)) * step(abs(mp.y), 3.6);

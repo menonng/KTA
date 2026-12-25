@@ -735,10 +735,11 @@ export async function buildAqTower(night: { value: number }, entrances: ArrayLik
       L.s_address.quad([cx + tx, 2.0, cz + tz], [cx - tx, 2.0, cz - tz], [cx - tx, 2.4, cz - tz], [cx + tx, 2.4, cz + tz], [0, 0], [1, 0], [1, 1], [0, 1]);
     }
     // the paving's trees: a grating over each pit, a stone rim
+    // (over the paving's own bends on the land, as the guide lines are)
     for (const [u, v] of pitTrees()) {
       const q = TREE_PIT, e = q + 0.09;
-      L.grate.quad([u - q, 0.035, v + q], [u + q, 0.035, v + q], [u + q, 0.035, v - q], [u - q, 0.035, v - q], [0, 0], [1, 0], [1, 1], [0, 1]);
-      for (const [a, b, c, d] of [[-e, e, -e, -q], [-e, e, q, e], [-e, -q, -q, q], [q, e, -q, q]]) L.granite.box(u + a, u + b, 0, 0.045, v + c, v + d, 1);
+      L.grate.quad([u - q, 0.062, v + q], [u + q, 0.062, v + q], [u + q, 0.062, v - q], [u - q, 0.062, v - q], [0, 0], [1, 0], [1, 1], [0, 1]);
+      for (const [a, b, c, d] of [[-e, e, -e, -q], [-e, e, q, e], [-e, -q, -q, q], [q, e, -q, q]]) L.granite.box(u + a, u + b, 0, 0.075, v + c, v + d, 1);
     }
     // planters with benches along their walkway sides, and the sculptures
     for (const [u, v, hu, hv] of PLANTERS) {

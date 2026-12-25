@@ -688,10 +688,10 @@ defineTex('aqLounge', 128, 128, (g, r, w, h) => {
   speckle(g, r, w, h, 2000, '#47524e', 0.35, 1);
 }, true, { rough: 0.95 });
 defineTex('aqLeaf', 128, 128, (g, r, w, h) => {
-  g.fillStyle = '#365a34';
+  g.fillStyle = '#33482b';
   g.fillRect(0, 0, w, h);
   for (let i = 0; i < 260; i++) {
-    g.fillStyle = `rgb(${46 + r() * 60},${92 + r() * 74},${44 + r() * 44})`;
+    g.fillStyle = `rgba(${44 + r() * 42},${66 + r() * 44},${34 + r() * 26},0.6)`;
     g.beginPath();
     g.ellipse(r() * w, r() * h, 8, 3, r() * 6.3, 0, 7);
     g.fill();

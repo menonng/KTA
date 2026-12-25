@@ -361,7 +361,7 @@ export function aqTrees(entrances: ArrayLike<number> = []): ModelInst[] {
   // the plaza before the front (broad green crowns in the photo; the game's winter leaves the
   // deciduous kinds bare, so evergreen pines stand in), the forest trail side, the north-east pavement
   t(TREE.pine, -63.5, 12.6, 0, 1.15);
-  t(TREE.pine, -62.5, 3.2, 0, 0.95);
+  t(TREE.pine, -62.5, 0.4, 0, 0.95); // (off the guide line of exit 4)
   t(TREE.pine, -63.5, -10, 0, 1.1);
   t(TREE.pine, -61.0, -4.5, 0, 0.9);
   for (let u = -34; u <= 50; u += 12) t(TREE.ginkgo, u, 18.7, 0, 0.78 + ((u * 7) % 5) * 0.03);
