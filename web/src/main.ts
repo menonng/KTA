@@ -458,7 +458,7 @@ async function boot() {
     .map(({ g, i }) => {
       const meta = atlas.signs[g.label];
       const cat = shopCategory(meta?.c ?? 'retail', meta?.t ?? '');
-      return { g, cat, week: hoursFor(cat, i * 2654435761 + g.label), up: NaN };
+      return { g, cat, week: hoursFor(cat, i * 2654435761 + g.label), up: NaN, front: undefined as { x: number; z: number; w: number; h: number } | undefined };
     })
     .filter((s) => !['rent', 'church', 'stack', 'exit'].includes(s.cat));
   setShopPlans(shops.map(({ g, cat }) => ({ x: g.x, z: g.z, yaw: g.yaw, w: g.w, cat })));
@@ -492,6 +492,8 @@ async function boot() {
       closed.map((s) => {
         const g = s.g, hgt = Math.min(3.2, g.y - g.h / 2 - 0.05), w = Math.min(g.w, 9);
         if (s.up !== s.up) s.up = hung(g); // (asked once: the core looks the building up)
+        const f = s.front; // (the shutter of a front that stands there is as wide as its opening)
+        if (f) return { m: MODEL.shutter, x: f.x, y: 0.05 + s.up, z: f.z, yaw: g.yaw, sx: f.w / 1.08, sy: f.h / 2.4, sz: 1, level: f.w / 2, color: shutterPaint(g.x, g.z) };
         return { m: MODEL.shutter, x: g.x, y: 0.05 + s.up, z: g.z, yaw: g.yaw, sx: w / 1.08, sy: hgt / 2.4, sz: 1, level: w / 2, color: shutterPaint(g.x, g.z) };
       }),
     );
@@ -1253,6 +1255,20 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       .then((m) => {
         fronts = new m.Fronts({ game, scene, climb: free.climb, leave: (l) => world.stream.leave(l), gaps: (g) => free.gaps.set('fronts', g), compile: lms.onModel, px: Q.interiors ? 512 : 256 }, SURVEYED.list);
         Object.assign((window as unknown as { __kta: object }).__kta, { fronts });
+      });
+  // The same parts for every other shop of the map near the player (render/fronts/city.ts;
+  // ?nocityfronts: off), on the settings that draw the street close up.
+  let cityFronts: import('./render/fronts/city').CityFronts | null = null;
+  if (Q.kit > 0 && Q.relief > 0 && !params.has('nocityfronts'))
+    void framesDrawn
+      .then(() => import('./render/fronts/city'))
+      .then((m) => {
+        const ultra = Q.relief > 2;
+        cityFronts = new m.CityFronts({
+          game, scene, climb: free.climb, gaps: (g) => free.gaps.set('cityfronts', g), compile: lms.onModel, px: Q.interiors ? 512 : 256, reach: ultra ? 95 : 70, near: ultra ? 48 : 32,
+          changed: () => ((closedKey = ''), (shuttersAt = -1)),
+        }, shops);
+        Object.assign((window as unknown as { __kta: object }).__kta, { cityFronts });
       });
   // The furniture of the paved back streets (render/streetset.ts: 레드로드; ?nostreetset: off): 8.5 s
   // in; it draws with the kit's program.
@@ -3662,6 +3678,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     alley?.update(camera.position);
     frontage?.update(camera.position);
     fronts?.update(camera.position, env.night.value, hours);
+    cityFronts?.update(camera.position);
     streetSet?.update(camera.position);
     mark('kit');
     updateLampGrid(camera.position.x, camera.position.z, under ? 0 : env.night.value);

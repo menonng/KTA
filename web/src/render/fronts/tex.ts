@@ -47,7 +47,14 @@ export const F = {
   POSTER: 39, // sixteen posters, 8 x 2
   NOTICE: 40, // sixty-four notices and price cards, 8 x 8
   SCRAWL: 41, // paint on a wall (cut out)
-  COUNT: 42,
+  TIMBER: 42, // varnished wood, grain along u, 1.4 m (tinted)
+  CHALK: 43, // a blackboard of drinks and prices, 1.6 x 1 m
+  WORDS: 44, // thirty-two words for glass (cut out), 2 x 16
+  WASHERS: 45, // washing machines two high, 2 x 2 m
+  CVSGOODS: 46, // shelves packed with packets, 2 m
+  MIRRORS: 47, // salon mirrors with their lamps, 1.3 m a bay
+  LINEN: 48, // folded clothes and boxes on shelves, 2 m
+  COUNT: 49,
 } as const;
 
 /** Metres of one repeat, for faces mapped in metres. */
@@ -55,7 +62,7 @@ export const SCALE: Record<number, number> = {
   [F.PLASTER]: 3, [F.BRICK]: 1.6, [F.TILE]: 1.6, [F.STONE]: 2.4, [F.SHEET]: 1, [F.PLANK]: 1.2, [F.PANEL]: 2.4, [F.CONC]: 3, [F.ROOF]: 3,
   [F.CLOTH]: 0.6, [F.CHECK]: 1.2, [F.FLOOR]: 2, [F.CEIL]: 1.2, [F.SHUTTER]: 1.2, [F.GRANITE]: 1, [F.CURTAIN]: 1, [F.METAL]: 1, [F.LIT]: 1,
   [F.CARDS]: 2, [F.BEAUTY]: 2, [F.CLOTHES]: 2, [F.SHOES]: 2, [F.PEGS]: 2, [F.BAGS]: 2, [F.BOOKS]: 2, [F.PLUSH]: 1, [F.FOOD]: 1, [F.BOXES]: 1, [F.DRINKS]: 1,
-  [F.STRIPS]: 1,
+  [F.STRIPS]: 1, [F.TIMBER]: 1.4, [F.WASHERS]: 2, [F.CVSGOODS]: 2, [F.MIRRORS]: 2.6, [F.LINEN]: 2,
 };
 
 type G = CanvasRenderingContext2D;
@@ -824,7 +831,144 @@ const PAINT: Record<number, Painter> = {
     noise(g, r, 2500, 0.04);
     return 0.35;
   },
+  [F.TIMBER]: (g, r) => {
+    fill(g, '#e2ddd6');
+    for (let i = 0; i < 260; i++) {
+      const y = r() * U, h = 0.6 + r() * 2.4, a = 0.05 + r() * 0.16;
+      g.strokeStyle = r() < 0.72 ? `rgba(58,34,16,${a})` : `rgba(255,250,240,${a})`;
+      g.lineWidth = h;
+      g.beginPath();
+      g.moveTo(-4, y);
+      for (let x = 0; x <= U; x += 64) g.lineTo(x, y + Math.sin((x / U) * 6.283 + i) * 3);
+      g.stroke();
+    }
+    for (let i = 0; i < 5; i++) {
+      const x = r() * U, y = r() * U;
+      for (let q = 5; q > 0; q--) (g.fillStyle = `rgba(66,38,18,${0.1})`), g.beginPath(), g.ellipse(x, y, q * 3.2, q * 1.5, 0, 0, 7), g.fill();
+    }
+    noise(g, r, 1200, 0.05);
+    return 0.42;
+  },
+  [F.CHALK]: (g, r) => {
+    fill(g, '#23282a');
+    stains(g, r, 12, 0.12, '170,180,180');
+    const n = ['아메리카노', '카페라떼', '바닐라라떼', '유자차', '생강차', '치즈케이크', '크루아상', '레몬에이드'];
+    txt(g, '오늘의 메뉴', U / 2, 52, 44, '#f3ead2');
+    g.strokeStyle = '#d9c78e';
+    g.lineWidth = 3;
+    g.strokeRect(12, 12, U - 24, U - 24);
+    g.beginPath();
+    g.moveTo(90, 86);
+    g.quadraticCurveTo(256, 100, 422, 84);
+    g.stroke();
+    n.forEach((t, i) => {
+      const y = 128 + i * 45;
+      txt(g, t, 44, y, 29, i % 3 ? '#efeee8' : '#f1c98d', false, 'left');
+      txt(g, `${(3.5 + Math.floor(r() * 8) / 2).toFixed(1)}`, 466, y, 29, '#efeee8', false, 'right');
+      for (let x = 250; x < 390; x += 12) fill(g, 'rgba(239,238,232,0.4)', x, y + 6, 3, 3);
+    });
+    return 0.8;
+  },
+  [F.WORDS]: (g) => {
+    const w = ['당기세요', 'OPEN 11:00', '영업중', '어서오세요', '매일 11:00 – 22:00', '연중무휴', '미세요', 'WELCOME',
+      '직접 볶은 커피', '핸드드립 · 라떼', '매일 굽는 빵', '포장 할인', '생크림 케이크', '점심 특선', '포장 · 배달', '단체 예약 환영',
+      '수제맥주 · 하이볼', '심야 영업', '커트 · 펌 · 염색', '두피 관리', '신상품 입고', 'SALE 30%', '24시간 영업', '택배 접수',
+      '예약 문의 환영', '와이파이 무료', '처방 조제', '건강 상담', '셀프 빨래방', '운동화 세탁', '매매 · 전세 · 월세', '무료 상담'];
+    w.forEach((t, k) => txt(g, t, (k % 2) * 256 + 128, Math.floor(k / 2) * 32 + 17, 26, '#ffffff', true, 'center', 248));
+    return 0.4;
+  },
+  [F.WASHERS]: (g, r) => {
+    fill(g, '#d9dcdd');
+    for (let j = 0; j < 2; j++) for (let i = 0; i < 3; i++) {
+      const x = i * 170.67, y = j * 256;
+      fill(g, '#c4c9cb', x + 4, y + 4, 162, 248);
+      fill(g, '#eef0f0', x + 8, y + 8, 154, 240);
+      fill(g, '#2f5f7a', x + 18, y + 18, 134, 34);
+      txt(g, `${i * 2 + j + 1}`, x + 38, y + 36, 24, '#ffffff');
+      fill(g, '#9ff0c0', x + 96, y + 28, 44, 14);
+      for (const [q, c] of [[66, '#9aa2a6'], [56, '#f4f6f6'], [47, '#1d2428']] as const) (g.fillStyle = c), g.beginPath(), g.arc(x + 85, y + 146, q, 0, 7), g.fill();
+      for (let k = 0; k < 6; k++) (g.fillStyle = `hsl(${r() * 360},${20 + r() * 25}%,${35 + r() * 30}%)`), g.beginPath(), g.ellipse(x + 68 + r() * 34, y + 150 + r() * 26, 16, 9, r() * 3, 0, 7), g.fill();
+      (g.fillStyle = 'rgba(255,255,255,0.22)'), g.beginPath(), g.ellipse(x + 70, y + 126, 20, 9, -0.6, 0, 7), g.fill();
+    }
+    return 0.35;
+  },
+  [F.CVSGOODS]: (g, r) => {
+    fill(g, '#eceeee');
+    const C = ['#d8443c', '#f0b52e', '#2f73b8', '#3f9a57', '#f2efe6', '#e8863c', '#7a4a8c', '#e7a9bd', '#7a4a30', '#30353c', '#8cc3d6'];
+    for (let j = 0; j < 6; j++) {
+      const y = j * 85.33, base = y + 74;
+      for (let x = 0; x < U; ) {
+        const w = 13 + r() * 21, n = 2 + Math.floor(r() * 4), h = 34 + r() * 32, c = pick(r, C), d = pick(r, C);
+        for (let k = 0; k < n && x < U; k++, x += w + 1) {
+          fill(g, c, x, base - h, w, h);
+          fill(g, d, x + 2, base - h * 0.72, w - 4, h * 0.3);
+          fill(g, 'rgba(255,255,255,0.75)', x + 3, base - h * 0.32, w - 6, 3);
+          fill(g, 'rgba(0,0,0,0.22)', x + w - 2, base - h, 2, h);
+          fill(g, 'rgba(255,255,255,0.3)', x, base - h, w, 2);
+        }
+      }
+      fill(g, '#ffffff', 0, base, U, 11);
+      for (let x = 6; x < U; x += 34) fill(g, r() < 0.3 ? '#f4cf3a' : '#dfe6ea', x, base + 2, 22, 7);
+      under(g, y, 16, 0.35);
+    }
+    return 0.4;
+  },
+  [F.MIRRORS]: (g, r) => {
+    fill(g, '#e9e4dc');
+    noise(g, r, 1500, 0.04);
+    for (let i = 0; i < 2; i++) {
+      const x = i * 256;
+      fill(g, '#ffffff', x + 34, 74, 188, 262);
+      const q = g.createLinearGradient(x + 42, 82, x + 214, 328);
+      q.addColorStop(0, '#aebfc4');
+      q.addColorStop(0.5, '#d9e1e1');
+      q.addColorStop(1, '#8d9ca2');
+      g.fillStyle = q;
+      g.fillRect(x + 44, 84, 168, 242);
+      fill(g, 'rgba(60,54,48,0.5)', x + 92, 170, 72, 156);
+      fill(g, '#7b5a40', x + 20, 356, 216, 14);
+      for (let k = 0; k < 9; k++) fill(g, pick(r, ['#2b2c30', '#d6c2a0', '#f2f2ee', '#a3444a', '#4a7a86']), x + 34 + k * 21, 356 - 22 - r() * 26, 11, 60), fill(g, '#7b5a40', x + 20, 356, 216, 14);
+      fill(g, '#cfc8bc', x + 20, 370, 216, 142);
+    }
+    return 0.3;
+  },
+  [F.LINEN]: (g, r) => {
+    fill(g, '#cbb89c');
+    for (let j = 0; j < 5; j++) {
+      const y = j * 102.4;
+      for (let i = 0; i < 6; i++) {
+        const x = i * 85.3 + 6;
+        if (r() < 0.24) { fill(g, pick(r, ['#b88e5c', '#8a6a4a', '#e9e4da']), x + 6, y + 34, 60, 54), fill(g, 'rgba(255,255,255,0.7)', x + 22, y + 52, 28, 14); continue; }
+        for (let k = 0; k < 4 + r() * 4; k++) {
+          const v = y + 82 - k * 10;
+          if (v < y + 12) break;
+          fill(g, pick(r, GARMENT), x, v, 72, 9), fill(g, 'rgba(0,0,0,0.25)', x, v + 8, 72, 1.5);
+        }
+      }
+      fill(g, '#6b4a30', 0, y + 90, U, 12);
+      under(g, y, 18, 0.4);
+    }
+    return 0.7;
+  },
 };
+
+interface Shared { tex: THREE.DataArrayTexture; ready: boolean; steps(): Generator<void> }
+let one: Shared | null = null;
+/** The one texture of all the fronts; `steps` paints what is left (nothing once it is ready). */
+export function frontTexture(N: number): Shared {
+  if (one) return one;
+  const t = startTexture(N), g = t.run();
+  const q: Shared = {
+    tex: t.tex, ready: false,
+    *steps() {
+      while (!q.ready) {
+        if (g.next().done) q.ready = true;
+        yield;
+      }
+    },
+  };
+  return (one = q);
+}
 
 /** The texture, painted a few milliseconds at a time by `step` (true: done). */
 export function startTexture(N: number) {

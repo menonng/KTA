@@ -6,6 +6,8 @@ import { F } from './tex';
 import { MB, type Mat, type P3 } from './geo';
 import { GOODS, KINDS, ceilingLamps, letters, rng, seedOf, sign, type Out } from './goods';
 import { FILL, dressFace, dressRoof, dressShop, glassLetters, run, scrawl } from './dress';
+import { joinery, word, WORDS_OF, type Make } from './joinery';
+import { furnish } from './rooms';
 import type { Blade, Face, Section, Surveyed, Unit, Upper } from './data';
 
 const CLAD: Record<string, number> = { plaster: F.PLASTER, brick: F.BRICK, tile: F.TILE, stone: F.STONE, sheet: F.SHEET, plank: F.PLANK, panel: F.PANEL, conc: F.CONC };
@@ -39,7 +41,7 @@ function simplify(P: XZ[], tol: number): XZ[] {
     p.splice(k, 1);
   }
 }
-interface Edge { a: XZ; b: XZ; nx: number; nz: number; len: number }
+export interface Edge { a: XZ; b: XZ; nx: number; nz: number; len: number }
 /** Edges with a at the left as the street sees it. */
 function edgesOf(P: XZ[]): Edge[] {
   let A = 0;
@@ -121,7 +123,7 @@ export function* buildSite(s: Surveyed, S: Site): Generator<void> {
         if (f) used.add(f), (spec = f);
         else if (dot < -0.7) spec = sec.back;
         // a narrow chamfer beside the front goes on as the front does, without its boards
-        else if (dot > 0.3 && e.len < 3) spec = { up: sec.up?.map((q) => (Array.isArray(q) ? q[0] : q)).map((q) => ({ ...q, w: 1, n: undefined })) };
+        else if (dot > 0.3 && e.len < 3) spec = { up: sec.up?.map((q) => (Array.isArray(q) ? q[0] : q)).map((q) => ({ ...q, w: 1, n: undefined, a: undefined })) };
       }
       const near0 = d2(e.a) <= d2(e.b);
       yield* face(S, e, sec, spec, !near0, hg, hs, onMain ? depth * (sec.back ? 0.48 : 0.9) : Math.min(3, sec.back && dot < -0.7 ? depth * 0.48 : 2.4));
@@ -238,6 +240,7 @@ function sideWall(S: Site, e: Edge, sec: Section, floors: number, hg: number, hs
   const n = Math.max(1, Math.floor(L / 3.4)), col = r() < 0.5;
   scrawl(S, L, y0, r);
   for (let u = 0.4; u < L - 0.5; u += 1 + r() * 1.8) run(S.near, bodyMat(sec), u, u + 0.25 + r() * 0.5, Math.max(1.2, sec.h - 1.2 - r() * 2.2), sec.h - 0.02, 0.6 + r() * 0.15);
+  wallFoot(S, L, y0, r, drain);
   for (let k = 0; k < floors; k++) {
     const y = k ? hg + (k - 1) * hs : 0;
     if (y + 2.4 > sec.h) break;
@@ -245,7 +248,7 @@ function sideWall(S: Site, e: Edge, sec: Section, floors: number, hg: number, hs
     m.m({ l: F.PANEL, c: '#e4e2da' }).box(gas - 1.08, y + 1.92, 0, gas - 0.8, y + 2.24, 0.17, 'b');
     for (let i = 0; i < n; i++) {
       const u = drain + 0.7 + ((gas - 1.3 - drain - 0.7) * (i + 0.5)) / n, what = r();
-      const w = i % 2 === (col ? 0 : 1) || n === 1 ? 0.62 : 1.3, h = w > 1 ? 1.1 : 0.72, v = y + (w > 1 ? 1.05 : 1.45);
+      const w = i % 2 === (col ? 0 : 1) || n === 1 ? 0.62 : 1.3, h = w > 1 && k ? 1.1 : 0.62, v = y + (k ? (w > 1 ? 1.05 : 1.45) : 2.25);
       if (what > 0.82 || u - w / 2 < drain + 0.15 || u + w / 2 > gas - 0.2) {
         // a vent with its hood
         m.m({ l: F.METAL, c: '#c4c8ca' }).box(u - 0.14, y + 2.0, 0, u + 0.14, y + 2.25, 0.16, 'b');
@@ -267,6 +270,37 @@ function sideWall(S: Site, e: Edge, sec: Section, floors: number, hg: number, hs
       }
     }
   }
+}
+const CLOTHS: [string, string, string, string][] = [
+  ['연습실 · 합주실', '당일 예약 / 지하 1층', '#f4f1e8', '#b3261e'], ['2층 보드게임', '음료 포함 2시간', '#1f4e79', '#ffffff'], ['상가 임대', '1층 · 2층 문의', '#ffffff', '#c22a22'],
+  ['겨울옷 정리', '전 품목 50%까지', '#c8302b', '#fff3c4'], ['4컷 사진', '골목 안 30 m', '#f3c6d2', '#5a2338'], ['타로 · 사주', '늦은 밤까지', '#3a2354', '#f1d98c'],
+];
+/** The foot of a blank wall is where the street pastes, hangs and leaves things: a run of posters
+ * one over the other, a printed cloth on its cords, a tenants' board, a bench or crates. */
+function wallFoot(S: Site, L: number, y: number, r: () => number, from: number) {
+  const o = outOf(S, S.near, r);
+  for (let u = from + 0.3; u < L - 1.2; ) {
+    const k = r(), room = L - u - 0.6;
+    if (k < 0.36 && room > 2.3) {
+      const w = Math.min(room, 2.2 + r() * 1.2), h = 0.82, v = y + 1.35 + r() * 0.4, c = CLOTHS[Math.floor(r() * CLOTHS.length)];
+      sign(o, { t: c[0], t2: c[1], w, h, bg: c[2], ink: c[3], k: 'panel' }, u, v, 0.075, 0);
+      for (const [a, b] of [[u, v], [u + w, v], [u, v + h], [u + w, v + h]]) S.near.m({ l: F.METAL, c: '#8c8a84' }).bar([a, b, 0.07], [a + (a > u ? 0.14 : -0.14), b + (b > v ? 0.1 : -0.1), 0.01], 0.006);
+      u += w + 0.45;
+    } else if (k < 0.72) {
+      // paste-ups, two rows, some of last month's still under them
+      const n = Math.min(Math.floor(room / 0.5), 3 + Math.floor(r() * 4));
+      for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) if (r() < 0.86) {
+        const p = Math.floor(r() * 16), x = u + i * 0.47 + r() * 0.03, v = y + 0.72 + j * 0.68 + r() * 0.04;
+        S.skin.m({ l: F.POSTER, ao: 0.82 + r() * 0.18 }).face(x, v, x + 0.45, v + 0.65, 0.04 + i * 0.0015, [(p % 8) / 8, p > 7 ? 0 : 0.5, (p % 8) / 8 + 0.125, p > 7 ? 0.5 : 1]);
+      }
+      u += n * 0.47 + 0.5;
+    } else {
+      S.skin.m({ l: F.METAL, c: '#34373a' }).box(u, y + 1.0, 0, u + 0.72, y + 2.0, 0.07, 'b');
+      for (let j = 0; j < 5; j++) S.skin.m({ l: F.NOTICE }).face(u + 0.05, y + 1.05 + j * 0.185, u + 0.67, y + 1.22 + j * 0.185, 0.073, [((j * 3) % 8) / 8, 0.25, ((j * 3) % 8) / 8 + 0.125, 0.33]);
+      u += 1.15;
+    }
+  }
+  goodsOut(S, r() < 0.5 ? ['crate', 'plant', 'stool'] : ['plant', 'crate'], from + 0.3, L - 0.6, 0.12, r);
 }
 function acUnit(m: MB, u: number, y: number, o: number) {
   m.m({ l: F.METAL, c: '#dddbd3' }).box(u - 0.42, y, o, u + 0.42, y + 0.58, o + 0.32, '', { m: { l: F.ACFRONT }, t: [0, 0, 1, 1] });
@@ -492,7 +526,7 @@ function roof(S: Site, sec: Section, Q: XZ[], e: Edge, D: number) {
 }
 
 // ---- a shop on the street ------------------------------------------------------------------------
-function unit(S: Site, e: Edge, sec: Section, q: Unit, a: number, b: number, hg: number, depth: number, r: () => number) {
+export function unit(S: Site, e: Edge, sec: Section, q: Unit, a: number, b: number, hg: number, depth: number, r: () => number) {
   if (q.box) {
     // a container stood before the wall: the shop's front is the container's, its room goes on into the building
     const d = q.bd ?? 1.2, off = (p: XZ): XZ => [p[0] + e.nx * d, p[1] + e.nz * d], h = Math.min(hg, 3.35);
@@ -519,11 +553,13 @@ function unit(S: Site, e: Edge, sec: Section, q: Unit, a: number, b: number, hg:
     return;
   }
   const K = KINDS[q.k] ?? KINDS.clothes, fc = q.f ?? K.frame, st = q.st ?? 0;
-  const g = S.ground(...m.xz((a + b) / 2, 0.4)), y = g + 0.03 + st * 0.16;
-  const top = Math.min(hg - 0.8, y + 2.6), pier = K.open === 'door' ? Math.max(0.12, (W - 1.5) / 2) : 0.13;
+  const g = S.ground(...m.xz((a + b) / 2, 0.4)), city = q.lid !== undefined;
+  // (a city shop's floor is never under its building's foot, where the foundation wall shows)
+  const y = Math.max(g + 0.03 + st * 0.16, city ? 0.05 : -1e9);
+  const top = city ? q.lid! : Math.min(hg - 0.8, y + 2.6), pier = K.open === 'door' ? Math.max(0.12, (W - 1.5) / 2) : 0.13;
   const u0 = a + pier, u1 = b - pier, w = u1 - u0, D = Math.min(depth, K.depth ?? 2.6), glow = K.glow ?? 1;
   // piers and the band over the opening
-  const fm: Mat = { l: K.open === 'door' ? CLAD[sec.body[0]] ?? F.PLASTER : F.METAL, c: K.open === 'door' ? sec.body[1] : fc };
+  const fm: Mat = { l: q.j === 'timber' ? F.TIMBER : K.open === 'door' ? CLAD[sec.body[0]] ?? F.PLASTER : F.METAL, c: K.open === 'door' ? sec.body[1] : fc };
   m.m(fm).box(a, g - 0.5, -0.22, u0, hg, 0.03, 'bdt').box(u1, g - 0.5, -0.22, b, hg, 0.03, 'bdt');
   m.m(fm).box(u0, top, -0.22, u1, hg, 0.03, 'blrt');
   for (let i = 0; i < st; i++) m.m({ l: F.GRANITE }).box(a + 0.02, g - 0.3, 0, b - 0.02, g + (st - i) * 0.16, 0.05 + (i + 1) * 0.3, 'bd');
@@ -589,23 +625,20 @@ function unit(S: Site, e: Edge, sec: Section, q: Unit, a: number, b: number, hg:
   // ---- what closes it
   const gl = S.gl, frame = { l: F.METAL, c: fc };
   let door = [u0, u1];
+  let foot = 0;
   if (K.open === 'glass') {
-    const dw = Math.min(1.3, w * 0.45), du = u0 + (w - dw) * (r() < 0.5 ? 0.12 : 0.88) * 1;
-    door = [du, du + dw];
-    m.m(frame).box(u0, y + 2.15, -0.12, u1, y + 2.22, -0.05, 'lr');
-    for (const [p, q2] of [[u0, du], [du + dw, u1]]) {
-      if (q2 - p < 0.15) continue;
-      gl.m({ l: F.LIT }).face(p, y + 0.12, q2, top, -0.085);
-      m.m(frame).box(p, y, -0.12, q2, y + 0.12, -0.04, 'lrdb');
-      const n = Math.max(1, Math.round((q2 - p) / 1.3));
-      for (let i = 0; i <= n; i++) m.box(p + ((q2 - p) * i) / n - 0.025, y, -0.12, p + ((q2 - p) * i) / n + 0.025, top, -0.045, 'btd');
-      if (q.k === 'estate') S.near.m({ l: F.PAPERS, glow: 0.3 }).face(p + 0.08, y + 0.95, q2 - 0.08, y + 1.85, -0.075, [0, 0, Math.max(0.17, Math.round((q2 - p) * 4) / 6), 1]);
-      else if (q.k === 'cvs' || q.k === 'cosmetics') S.near.m({ l: F.LIT, c: bc === '#ffffff' ? '#d8465a' : bc, glow: 0.3 }).face(p + 0.03, y + 0.14, q2 - 0.03, y + 0.42, -0.075);
+    const J = joinery(m, S.near, gl, { make: (q.j ?? K.make?.[Math.floor(r() * K.make.length)] ?? 'alu') as Make, c: fc, ajar: !city }, u0, u1, y, top, r);
+    door = J.door;
+    foot = J.foot;
+    const own = WORDS_OF[K.set ?? q.k] ?? [];
+    for (const [p, t] of [[u0, door[0]], [door[1], u1]]) {
+      if (t - p < 0.15) continue;
+      if (q.k === 'estate') S.near.m({ l: F.PAPERS, glow: 0.3 }).face(p + 0.08, y + 0.95, t - 0.08, y + 1.85, -0.07, [0, 0, Math.max(0.17, Math.round((t - p) * 4) / 6), 1]);
+      else if (q.k === 'cvs' || q.k === 'cosmetics') S.near.m({ l: F.LIT, c: bc === '#ffffff' ? '#d8465a' : bc, glow: 0.3 }).face(p + 0.03, y + 0.14, t - 0.03, y + 0.42, -0.07);
+      if (own.length && t - p > 1.1 && r() < 0.75) word(S.near, r, (p + t) / 2 - 0.5, y + 1.38 + r() * 0.25, 1.0, -0.068, own[Math.floor(r() * own.length)]);
     }
-    // the door stands open
-    const hd = -1;
-    m.m(frame).bar([du, y + 0.03, -0.08], [du, y + 0.03, -0.08 + hd * dw * 0.9], 0.03).bar([du, y + 2.12, -0.08], [du, y + 2.12, -0.08 + hd * dw * 0.9], 0.03).bar([du, y, -0.08 + hd * dw * 0.9], [du, y + 2.15, -0.08 + hd * dw * 0.9], 0.03);
-    gl.m({ l: F.LIT }).side(du + 0.01, y + 0.05, y + 2.1, -0.08 + hd * dw * 0.9, -0.08, 1);
+  } else if (K.open === 'door' && city) {
+    door = joinery(m, S.near, gl, { make: 'steel', c: '#2c2e31', ajar: false }, u0, u1, y, top, r).door;
   } else if (K.open === 'hatch') {
     m.m({ l: F.PANEL, c: bc }).box(u0, y, -0.45, u1, y + 1.02, 0.02, 'lrd').m({ l: F.METAL, c: '#d5d8da' }).box(u0 - 0.02, y + 1.02, -0.5, u1 + 0.02, y + 1.07, 0.16);
     for (let i = 0, n = Math.floor(w / 0.72); i < n; i++) {
@@ -631,7 +664,8 @@ function unit(S: Site, e: Edge, sec: Section, q: Unit, a: number, b: number, hg:
   }
   // inside, front to back
   let oi = D > 3 ? 0.9 : 0.55;
-  const list = K.inside ?? [];
+  const furnished = K.set && !dn && furnish(o, R, K.set, { u0, u1, y, H, D, door: door as [number, number], foot }, r, glow);
+  const list = furnished ? [] : K.inside ?? [];
   if (q.k === 'claw' || q.k === 'photo') {
     let u = u0 + 0.1;
     for (const k of list) {
@@ -650,11 +684,11 @@ function unit(S: Site, e: Edge, sec: Section, q: Unit, a: number, b: number, hg:
     oi += gd + 0.35;
   }
   const out = q.g ?? K.out;
-  goodsOut(S, [...out, FILL[Math.floor(r() * FILL.length)], ...(K.open === 'glass' ? [FILL[Math.floor(r() * FILL.length)]] : [])], a, b, 0.12 + st * 0.3, r, K.open === 'glass' ? door : undefined);
+  if (!city) goodsOut(S, [...out, FILL[Math.floor(r() * FILL.length)], ...(K.open === 'glass' ? [FILL[Math.floor(r() * FILL.length)]] : [])], a, b, 0.12 + st * 0.3, r, K.open === 'glass' ? door : undefined);
   put(S, e);
   if (!dn) dressShop(S, o, q.k, { a, b, u0, u1, y, top, hg, D, door, open: K.open, glow }, r);
   // walking in: the hole in the wall, the room's own walls
-  if (door[1] - door[0] > 0.7) {
+  if (door[1] - door[0] > 0.7 && !(city && K.open !== 'open')) {
     // (the hole is in the building's own wall, behind a container)
     const p = m.xz(door[0], -(q.bd ?? 0)), t = m.xz(door[1], -(q.bd ?? 0));
     S.gaps.push(p[0], p[1], t[0], t[1], 2.4);

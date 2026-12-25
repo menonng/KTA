@@ -13,6 +13,7 @@ import { NIGHT_GLOW } from '../nightlook';
 import { levelInstance, terrainOn } from '../terrain';
 import { L } from './tex';
 import { OPENINGS, OPENINGS_BAY } from '../openings';
+import { FRONT_MASK, FRONT_HEAD } from '../frontmask';
 
 /** Floats per instance record: x, y, z, yaw, pitch, roll, sx, sy, sz, parts, r, g, b, layer offset. */
 export const STRIDE = 14;
@@ -55,7 +56,8 @@ if (aM.z > 0.5 && mod(floor(aKS.w / exp2(aM.z - 1.0) + 0.001), 2.0) < 0.5) trans
 const KIT_FRONT = /* glsl */ `
 if (mod(floor(aKS.w / ${FRONT_BIT}.0 + 0.00001), 2.0) > 0.5) {
   vec3 kBm = (instanceMatrix * vec4(aKS.x * 0.5, 0.0, 0.0, 1.0)).xyz;
-  if (kOpenBay(kBm.xz, aKS.x * 0.5)) transformed = vec3(0.0);
+  vec2 kBn = normalize((instanceMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xz);
+  if (kOpenBay(kBm.xz, aKS.x * 0.5) || kFrontTop(kBm.xz, kBn) > 0.5) transformed = vec3(0.0);
 }
 `;
 const KIT_UV = /* glsl */ `
@@ -139,9 +141,9 @@ function kitMaterial(tex: THREE.Texture, fade: THREE.Vector4, night: { value: nu
     s.uniforms.uKitWet = SURFACE.uWet;
     s.uniforms.uKitNight = night;
     s.uniforms.uNightMix = NIGHT_MIX;
-    Object.assign(s.uniforms, OPENINGS);
+    Object.assign(s.uniforms, OPENINGS, FRONT_MASK);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\n${KIT_VERT_PARS}\n${OPENINGS_BAY}`)
+      .replace('#include <common>', `#include <common>\n${KIT_VERT_PARS}\n${OPENINGS_BAY}\n${FRONT_HEAD}`)
       .replace('#include <begin_vertex>', KIT_BEGIN + KIT_FRONT)
       .replace('#include <uv_vertex>', '#include <uv_vertex>')
       .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n${KIT_UV}`);
@@ -151,7 +153,7 @@ function kitMaterial(tex: THREE.Texture, fade: THREE.Vector4, night: { value: nu
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${KIT_ROUGH}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${KIT_EMIT}`);
   };
-  m.customProgramCacheKey = () => 'kta-kit-4';
+  m.customProgramCacheKey = () => 'kta-kit-5';
   snowTop(m);
   // Splash grime near the ground, rain streaks, chips (world space, on top of the drawn wear).
   weather(m, 0.55, 'kit');

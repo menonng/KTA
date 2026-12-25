@@ -30,6 +30,11 @@ export interface Unit {
   /** A freight container set before the wall as the shop: its paint, and how far it stands out (m). */
   box?: string;
   bd?: number;
+  /** Make of the glazing (joinery.ts), if not the trade's own. */
+  j?: string;
+  /** One of the city's shops (city.ts): it stands under the map's own sign with its door shut; the
+   * height over the floor where its opening ends. */
+  lid?: number;
 }
 /** A stretch of wall on an upper floor. */
 export interface Upper {

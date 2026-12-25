@@ -74,12 +74,16 @@ export interface Opening {
 }
 
 const open = new Map<object, Opening>();
+/** Counts up when the openings change; `openingsNow` lists them (render/fronts/city.ts gives way to them). */
+export const openingsRev = { n: 0 };
+export const openingsNow = (): Opening[] => [...open.values()].slice(0, MAX);
 
 /** The opening of `key` (a shop's site), or none. */
 export function setOpening(key: object, o: Opening | null) {
   if (o ? open.get(key) === o : !open.has(key)) return;
   if (o) open.set(key, o);
   else open.delete(key);
+  openingsRev.n++;
   const list = [...open.values()].slice(0, MAX), n = list.length;
   const C = OPENINGS.uOpenC.value;
   let cx = 0, cz = 0, r = 0;

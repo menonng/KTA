@@ -41,6 +41,9 @@ export class MB {
   // frame
   private ox = 0; private oz = 0; private nx = 0; private nz = 1; private y0 = 0;
   pad = 0;
+  /** The bay everything from now on belongs to: middle x, z and half width (city.ts); it gives way to a walk-in room. */
+  bay: [number, number, number] | null = null;
+  private bays: Float32Array | null = null;
   padded = false;
   /** Light falling on everything put in from now on (goods before a lit shop). */
   lit = 0;
@@ -89,6 +92,10 @@ export class MB {
     this.uv[i * 2] = u; this.uv[i * 2 + 1] = v;
     this.tint[i * 4] = c[0] * ao; this.tint[i * 4 + 1] = c[1] * ao; this.tint[i * 4 + 2] = c[2] * ao; this.tint[i * 4 + 3] = Math.min(255, this.glow * 40);
     this.lay[i] = this.l;
+    if (this.bay) {
+      this.bays ??= new Float32Array(this.cap * 3);
+      this.bays[i * 3] = this.bay[0]; this.bays[i * 3 + 1] = this.bay[1]; this.bays[i * 3 + 2] = this.bay[2];
+    }
     if (this.padded) (this.lift[i * 2] = this.pad), (this.lift[i * 2 + 1] = PAD_ON);
     return i;
   }
@@ -105,6 +112,7 @@ export class MB {
     if (cap > this.cap) {
       this.pos = g(this.pos, cap * 3); this.nor = g(this.nor, cap * 3); this.uv = g(this.uv, cap * 2);
       this.tint = g(this.tint, cap * 4); this.lay = g(this.lay, cap); this.lift = g(this.lift, cap * 2);
+      if (this.bays) this.bays = g(this.bays, cap * 3);
       this.cap = cap;
     }
     if (icap > this.icap) (this.idx = g(this.idx, icap)), (this.icap = icap);
@@ -115,6 +123,7 @@ export class MB {
     this.room(Math.max(this.cap, n), Math.max(this.icap, ni));
     this.pos.set(o.pos.subarray(0, o.n * 3), this.n * 3); this.nor.set(o.nor.subarray(0, o.n * 3), this.n * 3); this.uv.set(o.uv.subarray(0, o.n * 2), this.n * 2);
     this.tint.set(o.tint.subarray(0, o.n * 4), this.n * 4); this.lay.set(o.lay.subarray(0, o.n), this.n); this.lift.set(o.lift.subarray(0, o.n * 2), this.n * 2);
+    if (o.bays) (this.bays ??= new Float32Array(this.cap * 3)).set(o.bays.subarray(0, o.n * 3), this.n * 3);
     for (let i = 0; i < o.ni; i++) this.idx[this.ni + i] = o.idx[i] + this.n;
     this.n = n;
     this.ni = ni;
@@ -232,6 +241,7 @@ export class MB {
     g.setAttribute('uv', new THREE.BufferAttribute(this.uv.slice(0, n * 2), 2));
     g.setAttribute('aTint', new THREE.BufferAttribute(this.tint.slice(0, n * 4), 4, true));
     g.setAttribute('aLay', new THREE.BufferAttribute(this.lay.slice(0, n), 1));
+    if (this.bays) g.setAttribute('aBay', new THREE.BufferAttribute(this.bays.slice(0, n * 3), 3));
     if (this.padded) g.setAttribute('ktaPad', new THREE.BufferAttribute(this.lift.slice(0, n * 2), 2));
     const idx = this.idx.subarray(0, this.ni);
     g.setIndex(new THREE.BufferAttribute(n < 65536 ? Uint16Array.from(idx) : idx.slice(), 1));

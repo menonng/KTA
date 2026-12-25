@@ -8,7 +8,7 @@ import type { Game } from '../../wasm/kta_wasm';
 import { polySurface, type Climb, type Surface } from '../../play/climb';
 import { buildCell, OWN, type Cell } from './cell';
 import type { Surveyed } from './data';
-import { startTexture } from './tex';
+import { frontTexture } from './tex';
 
 const CELL = 60, BUILD = 520, DROP = 800, NEAR = 95, STEP_MS = 1.5;
 
@@ -35,7 +35,6 @@ interface Slot {
 
 export class Fronts {
   private slots: Slot[] = [];
-  private tex: ReturnType<typeof startTexture> | null = null;
   private work: Generator<void, unknown> | null = null;
   readonly stats = { cells: 0, tris: 0, farTris: 0, buildMs: 0, longest: 0, over2: 0, steps: 0 };
 
@@ -87,12 +86,10 @@ export class Fronts {
 
   private *make(q: Slot): Generator<void, void> {
     q.state = 'building';
-    if (!this.tex) {
-      this.tex = startTexture(this.d.px);
-      yield* this.tex.run();
-    }
+    const T = frontTexture(this.d.px);
+    yield* T.steps();
     const { game } = this.d;
-    q.cell = yield* buildCell(q.list, this.tex.tex, this.d.px, {
+    q.cell = yield* buildCell(q.list, T.tex, this.d.px, {
       pave: (x, z) => game.ground_y(x, z),
       free: (x, z, r) => game.contact_at(x, z, r)[0] === 0,
     }, 'surface:fronts');

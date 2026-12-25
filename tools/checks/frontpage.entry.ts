@@ -1,8 +1,9 @@
 // The page of frontpage.mjs: the surveyed fronts (web/src/render/fronts/) alone under a plain sky.
 import * as THREE from 'three';
 import { RoomEnvironment } from '../../web/node_modules/three/examples/jsm/environments/RoomEnvironment.js';
-import { buildCell, OWN } from '../../web/src/render/fronts/cell';
-import { startTexture } from '../../web/src/render/fronts/tex';
+import { buildCell, assemble, parts, site, OWN } from '../../web/src/render/fronts/cell';
+import { unit } from '../../web/src/render/fronts/build';
+import { rng, startTexture } from '../../web/src/render/fronts/tex';
 import type { FrontsDoc, Surveyed } from '../../web/src/render/fronts/data';
 import { inPoly } from '../../web/src/render/fronts/data';
 
@@ -46,6 +47,20 @@ void (async () => {
   for (const [k, l] of cells) {
     const c = time(buildCell(l, tex.tex, 512, { pave: () => 0, free: () => true }, 'surface:fronts'), `cell ${k} (${l.length})`);
     T[`tris ${k}`] = c.tris;
+    scene.add(c.group);
+  }
+  // the city's fronts, every glazed trade in three makes, along z = 1000 from x = 1000
+  {
+    const P = parts(), S = site(P, 0, null as never, [], [], { pave: () => 0, free: () => true });
+    const K = ['cafe', 'food', 'wear', 'bakery', 'cvs', 'salon', 'pub', 'books', 'office', 'pharmacy', 'laundry', 'cosmetics', 'stair', 'souvenir'], M = ['timber', 'steel', 'alu', 'bare', 'fold'];
+    const C: Record<string, string> = { timber: '#7a4a2b', steel: '#26282b', alu: '#c4c8ca', bare: '#2a2b2e', fold: '#4a3022' };
+    for (let j = 0; j < 3; j++) K.forEach((k, i) => {
+      const j0 = M[(i + j * 2) % 5], z = 1000 + j * 40, x = 1000 + i * 5.2;
+      unit(S, { a: [x, z], b: [x + 5, z], nx: 0, nz: 1, len: 5 }, { w: 5, h: 3, body: ['stone', '#b9b5ad'], u: [] }, { k, w: 5, s: 'none', g: [], j: j0, f: C[j0], lid: 2.75 }, 0, 5, 3, 3.5, rng(77 + i * 13 + j * 999));
+      T[k] = Math.max(Number(T[k] ?? 0), Object.values(P).reduce((a, m) => a + m.tris, 0));
+    });
+    const c = time(assemble(P, null, tex.tex, 'surface:cityfronts', { gaps: [], solids: [], x: 0, z: 0 }), 'city parts');
+    T['tris city parts (42)'] = c.tris;
     scene.add(c.group);
   }
   window.T = T;

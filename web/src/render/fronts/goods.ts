@@ -24,33 +24,44 @@ export interface Kind {
   /** Things inside, front to back. */
   inside?: string[];
   depth?: number;
+  /** The room's furnishing (rooms.ts) and the makes of its glazing (joinery.ts). */
+  set?: string;
+  make?: string[];
 }
 
 export const KINDS: Record<string, Kind> = {
   phone: { name: '폰케이스·필름', open: 'open', back: F.CARDS, side: F.CARDS, floor: F.PANEL, light: '#ffffff', frame: '#8f1f55', neon: '#ffd7ec', out: ['spinner', 'cards', 'spinner'], inside: ['spinner', 'gondola'] },
-  cosmetics: { name: '화장품', open: 'glass', back: F.BEAUTY, side: F.BEAUTY, floor: F.PANEL, light: '#ffffff', glow: 1.1, frame: '#e8e6e2', out: ['bin', 'banner', 'bin', 'banner'], inside: ['gondola', 'gondola'], depth: 3.4 },
+  cosmetics: { name: '화장품', open: 'glass', back: F.BEAUTY, side: F.BEAUTY, floor: F.PANEL, light: '#ffffff', glow: 1.1, frame: '#e8e6e2', out: ['bin', 'banner', 'bin', 'banner'], inside: ['gondola', 'gondola'], depth: 3.4, make: ['bare', 'alu'] },
   clothes: { name: '옷', open: 'open', back: F.CLOTHES, side: F.CLOTHES, floor: F.FLOOR, light: '#ffe2b8', frame: '#5c4630', out: ['rail', 'dress', 'rail'], inside: ['rail', 'mannequin'] },
   accessory: { name: '액세서리·양말', open: 'open', back: F.PEGS, side: F.PEGS, floor: F.PANEL, light: '#fff2ea', frame: '#d98aa0', neon: '#ff7ab8', out: ['pegs', 'basket', 'pegs'], inside: ['pegs'] },
   shoes: { name: '신발', open: 'open', back: F.SHOES, side: F.SHOES, floor: F.FLOOR, light: '#fff0d8', frame: '#7a5a38', out: ['shoerack', 'shoerack'], inside: ['shoerack'] },
   bags: { name: '가방·모자', open: 'open', back: F.BAGS, side: F.BAGS, floor: F.FLOOR, light: '#ffe6c2', frame: '#4c3828', out: ['bagrail', 'basket'], inside: ['bagrail'] },
   claw: { name: '인형뽑기', open: 'open', back: F.PLUSH, side: F.LIT, floor: F.CHECK, light: '#b98cff', glow: 1.3, frame: '#3a1f63', neon: '#c86bff', out: [], inside: ['claw', 'claw', 'claw'] },
   photo: { name: '셀프사진관', open: 'open', back: F.STRIPS, side: F.LIT, floor: F.FLOOR, light: '#ff9ec0', glow: 1.2, frame: '#e2718f', out: [], inside: ['booth', 'mirror'], depth: 2.6 },
-  estate: { name: '부동산', open: 'glass', back: F.PLASTER, side: F.PLASTER, floor: F.STONE, light: '#f4fbff', frame: '#a51e2a', out: [], inside: ['desk'] },
+  estate: { name: '부동산', open: 'glass', back: F.PLASTER, side: F.PLASTER, floor: F.STONE, light: '#f4fbff', frame: '#a51e2a', out: [], inside: ['desk'], set: 'office', make: ['alu', 'bare'] },
   tarot: { name: '타로·사주', open: 'door', back: F.CURTAIN, side: F.CURTAIN, floor: F.CHECK, light: '#d9a0ff', glow: 0.7, frame: '#221a2a', out: ['fortune'] },
   stair: { name: '위층 계단', open: 'door', back: F.PLASTER, side: F.PLASTER, floor: F.GRANITE, light: '#fff0d0', glow: 0.6, frame: '#2d2d30', out: [], inside: ['stairs'], depth: 3 },
   basement: { name: '지하 계단', open: 'door', back: F.CLOTHES, side: F.PLASTER, floor: F.GRANITE, light: '#ffd9a0', glow: 0.8, frame: '#1f1d1b', out: ['rail'], inside: ['down'], depth: 3 },
   snack: { name: '분식·간식', open: 'hatch', back: F.MENU, side: F.PANEL, floor: F.CHECK, light: '#ffe9b8', glow: 1.2, frame: '#e0a81e', out: ['stool'], inside: ['cook'] },
   drink: { name: '음료 창구', open: 'hatch', back: F.DRINKS, side: F.PANEL, floor: F.CHECK, light: '#f4fbff', glow: 1.1, frame: '#f0ede6', out: ['board'], inside: ['cook'] },
-  cafe: { name: '카페', open: 'glass', back: F.WINCAFE, side: F.PLANK, floor: F.FLOOR, light: '#ffd9a2', frame: '#3a2c20', out: ['table', 'board'], inside: ['table', 'desk'], depth: 3.4 },
-  food: { name: '음식점', open: 'glass', back: F.MENU, side: F.PLANK, floor: F.CHECK, light: '#ffe0b0', frame: '#6a3b22', out: ['board'], inside: ['table', 'table'], depth: 3.4 },
+  cafe: { name: '카페', open: 'glass', back: F.WINCAFE, side: F.PLANK, floor: F.FLOOR, light: '#ffd9a2', frame: '#3a2c20', out: ['table', 'board'], inside: ['table', 'desk'], depth: 3.4, set: 'cafe', make: ['timber', 'timber', 'steel', 'fold'] },
+  food: { name: '음식점', open: 'glass', back: F.MENU, side: F.PLANK, floor: F.CHECK, light: '#ffe0b0', frame: '#6a3b22', out: ['board'], inside: ['table', 'table'], depth: 3.4, set: 'food', make: ['timber', 'steel', 'alu'] },
   bbq: { name: '고깃집', open: 'open', back: F.MENU, side: F.SHEET, floor: F.CONC, light: '#ffcf8e', frame: '#b5321f', neon: '#ff5a2a', out: ['drum', 'drum'], inside: ['drum', 'drum'], depth: 3.4 },
-  pub: { name: '술집', open: 'glass', back: F.DRINKS, side: F.PLANK, floor: F.FLOOR, light: '#ffb765', glow: 0.8, frame: '#2b1b12', neon: '#ffb13b', out: ['board', 'stool'], inside: ['table', 'desk'], depth: 3.4 },
-  cvs: { name: '편의점', open: 'glass', back: F.DRINKS, side: F.BOXES, floor: F.PANEL, light: '#ffffff', glow: 1.3, frame: '#dfe4e6', out: ['table'], inside: ['gondola', 'gondola', 'desk'], depth: 3.6 },
+  pub: { name: '술집', open: 'glass', back: F.DRINKS, side: F.PLANK, floor: F.FLOOR, light: '#ffb765', glow: 0.8, frame: '#2b1b12', neon: '#ffb13b', out: ['board', 'stool'], inside: ['table', 'desk'], depth: 3.4, set: 'pub', make: ['timber', 'steel', 'fold'] },
+  cvs: { name: '편의점', open: 'glass', back: F.DRINKS, side: F.BOXES, floor: F.PANEL, light: '#ffffff', glow: 1.3, frame: '#dfe4e6', out: ['table'], inside: ['gondola', 'gondola', 'desk'], depth: 3.6, set: 'cvs', make: ['alu'] },
   stationery: { name: '문구·팬시', open: 'open', back: F.BOXES, side: F.PEGS, floor: F.PANEL, light: '#ffffff', frame: '#3b8aa0', out: ['basket', 'plush', 'spinner'], inside: ['gondola'] },
   souvenir: { name: '기념품', open: 'open', back: F.BOXES, side: F.PEGS, floor: F.PANEL, light: '#ffffff', frame: '#b8862b', out: ['plush', 'basket', 'spinner'], inside: ['gondola'] },
   flowers: { name: '꽃집', open: 'open', back: F.CONC, side: F.PLANK, floor: F.CONC, light: '#fff3dc', frame: '#3c4d3a', out: ['bucket', 'bucket', 'bucket'], inside: ['bucket', 'desk'] },
   pet: { name: '반려동물', open: 'glass', back: F.BOXES, side: F.PLUSH, floor: F.PANEL, light: '#ffffff', frame: '#4c8f86', out: ['board'], inside: ['gondola', 'plush'] },
   piercing: { name: '피어싱', open: 'glass', back: F.PEGS, side: F.PANEL, floor: F.PANEL, light: '#ffffff', frame: '#1d1d20', neon: '#ffffff', out: ['board'], inside: ['desk'] },
+  bakery: { name: '빵집', open: 'glass', back: F.TILE, side: F.TIMBER, floor: F.FLOOR, light: '#ffdca6', frame: '#6b4526', out: [], depth: 3.4, set: 'bakery', make: ['timber', 'timber', 'bare'] },
+  wear: { name: '옷가게(유리)', open: 'glass', back: F.PLASTER, side: F.PLASTER, floor: F.FLOOR, light: '#ffecd0', frame: '#26272a', out: [], depth: 3.4, set: 'wear', make: ['steel', 'bare', 'timber'] },
+  salon: { name: '미용실', open: 'glass', back: F.PLASTER, side: F.PLASTER, floor: F.PANEL, light: '#fff4e4', frame: '#e9e6df', out: [], depth: 3.4, set: 'salon', make: ['steel', 'alu', 'bare'] },
+  pharmacy: { name: '약국', open: 'glass', back: F.BEAUTY, side: F.BEAUTY, floor: F.PANEL, light: '#ffffff', glow: 1.2, frame: '#e4e8e9', out: [], depth: 3.2, set: 'pharmacy', make: ['alu', 'bare'] },
+  laundry: { name: '세탁소', open: 'glass', back: F.PANEL, side: F.PANEL, floor: F.CHECK, light: '#f6fbff', glow: 1.1, frame: '#dfe4e6', out: [], depth: 3.2, set: 'laundry', make: ['alu'] },
+  books: { name: '책방·만화', open: 'glass', back: F.BOOKS, side: F.BOOKS, floor: F.FLOOR, light: '#ffe6bd', frame: '#3b4a3a', out: [], depth: 3.2, set: 'books', make: ['timber', 'steel'] },
+  office: { name: '사무실·학원', open: 'glass', back: F.PLASTER, side: F.PLASTER, floor: F.PANEL, light: '#f6fbff', frame: '#9ea4a8', out: [], depth: 3.4, set: 'office', make: ['alu', 'bare', 'steel'] },
+  grocer: { name: '채소·과일', open: 'glass', back: F.CVSGOODS, side: F.CVSGOODS, floor: F.CONC, light: '#ffffff', glow: 1.15, frame: '#d9dcdc', out: [], depth: 3.4, set: 'cvs', make: ['alu'] },
   shut: { name: '닫힌 가게', open: 'shut', back: F.CONC, side: F.CONC, floor: F.CONC, light: '#ffffff', frame: '#8d3a22', out: [] },
 };
 

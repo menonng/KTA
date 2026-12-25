@@ -31,7 +31,7 @@ export function papers(m: MB, r: R, u0: number, u1: number, y: number, o: number
   }
 }
 
-const CLOTHY = ['clothes', 'bags', 'shoes'], GLASSY = ['cosmetics', 'estate', 'cafe', 'food', 'pub', 'cvs', 'piercing', 'pet'];
+const CLOTHY = ['clothes', 'bags', 'shoes'], GLASSY = ['bakery', 'office', 'salon', 'laundry', 'pharmacy', 'cosmetics', 'estate', 'cafe', 'food', 'pub', 'cvs', 'piercing', 'pet'];
 
 /** Everything about a shop's opening that is neither its goods nor its sign. */
 export function dressShop(S: Site, o: Out, k: string, b: { a: number; b: number; u0: number; u1: number; y: number; top: number; hg: number; D: number; door: number[]; open: string; glow: number }, r: R) {
