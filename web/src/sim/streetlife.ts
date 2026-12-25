@@ -10,6 +10,8 @@
 //   standing  at a window: looking in or at the phone; in an alley: smoking; at a corner: the
 //             phone or a call; behind the kerb, waiting to cross: many look at the phone, some just
 //             look across; in a group: talking; near a landmark: a photo, turned to it
+//   gathered  (sim/gather.ts) round a street singer: watching, filming, applause after the song;
+//             in a queue or waiting for somebody: the phone, a call, a look round
 //   at night  near the bar streets, groups in their twenties to fifties walk home swaying
 //
 // Choices hold for a while (a phone stays out for half a minute or so) and change in time slices
@@ -19,6 +21,7 @@
 import { ACT, ACT_NAME } from '../render/acts';
 import { SEATED, SKIPS, type People } from '../render/humans';
 import type { Families } from './families';
+import { LISTEN, QUEUE, type Gather } from './gather';
 
 const STAND_MASK = 7, STAND_WINDOW = 2, STAND_SMOKE = 3, STAND_WAIT = 4, STAND_CHAT = 5, STAND_SIGNAL = 6, STAND_SIT = 7;
 const IN_GROUP = 8, JOGGING = 16, GROUP_LEAD = 32, SKIPPING = 128;
@@ -43,6 +46,8 @@ export interface LifeDeps {
   offices(x: number, z: number): boolean;
   /** Who is out with a child (sim/families.ts). */
   families?: Families;
+  /** Who stands round a singer, in a queue, waiting at an exit (sim/gather.ts). */
+  gather?: Gather;
 }
 
 const hash = (a: number, b: number) => {
@@ -111,7 +116,15 @@ export class StreetLife {
       P.poseOf[i] = st === STAND_SIT ? SEATED : inf & SKIPPING ? SKIPS : 0;
       let sway = 0;
       if (inf & JOGGING) act = r < 0.4 ? ACT.buds : ACT.none;
-      else if (umb > 0 && !kid && hash(i, 991) < umb) act = st === STAND_SMOKE ? ACT.smoke : ACT.umbrella;
+      else if (this.d.gather?.kindOf[i] && !(umb > 0)) {
+        const g = this.d.gather, what = g.kindOf[i], sc = g.scene(i), grouped = inf & IN_GROUP;
+        if (what === LISTEN) {
+          act = sc === 'clap' ? (hash(i, 23) < 0.8 ? ACT.clap : ACT.none)
+            : sc === 'song' ? (!old && r < 0.24 ? ACT.photo : r < 0.32 ? ACT.shopping : r < 0.4 ? ACT.coffee : ACT.none)
+            : r < 0.35 ? ACT.text : grouped && r < 0.75 ? ACT.talk : ACT.none;
+        } else if (what === QUEUE) act = grouped ? (r < 0.55 ? ACT.talk : r < 0.75 ? ACT.text : ACT.none) : r < 0.5 ? ACT.text : r < 0.6 ? ACT.shopping : ACT.none;
+        else act = grouped && r < 0.4 ? ACT.talk : r < 0.58 ? ACT.text : r < 0.7 ? ACT.call : r < 0.76 ? ACT.coffee : ACT.none;
+      } else if (umb > 0 && !kid && hash(i, 991) < umb) act = st === STAND_SMOKE ? ACT.smoke : ACT.umbrella;
       else if (st) {
         // Standing.
         if (st === STAND_SMOKE) act = kid || old || pr.style === 'young' && age === '10s' ? ACT.text : ACT.smoke;

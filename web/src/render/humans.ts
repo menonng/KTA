@@ -15,6 +15,7 @@ import { blobTexture } from './traffic';
 import { ktx2Loader } from './ktx2';
 import { fetchBinz } from '../net';
 import { crowdWeights, pickDecade, DECADES, type Decade } from '../sim/regions';
+import { styleFits, visitorShare } from '../sim/regions';
 import { ACT_CLIP, ACT_PROP, RIDER_LOOK, type Prop } from './acts';
 import type { Kick, RagRest, RagView } from '../play/ragdoll';
 
@@ -410,7 +411,8 @@ vGrey = kGq / ${GREY_LEVELS.toFixed(1)} * (kScalp ? 1.0 : 0.0);
 // Not greying (under forty): the scalp hair and the face's skin, for the young look (GREY_FS).
 float kYoung = kGq < 0.5 ? 1.0 : 0.0;
 vHair = kYoung * (kScalp ? 1.0 : 0.0);
-vFace = kYoung * (kHead > 0.5 && kRel.z > 0.015 && kRel.y > -0.03 && kRel.y < 0.16 ? 1.0 : 0.0);
+// (0.7 on the forehead above that: tall heads end their face well over the brow)
+vFace = kYoung * (kHead > 0.5 && kRel.z > 0.015 && kRel.y > -0.03 && kRel.y < 0.24 ? (kRel.y < 0.16 ? 1.0 : 0.7) : 0.0);
 #ifdef KTA_UPPER
 // Under clothes: hidden (the cloth mesh is drawn over it), or far off painted in the colour of the
 // outermost piece over it. Interpolated, so the edge runs where the cloth mesh is cut.
@@ -443,11 +445,14 @@ if (uYouth > 0.5 && vHair + vFace > 0.0) {
     float kb = fract(vShade * 37.0) < 0.22 ? 1.0 : 0.0;
     vec3 kd = mix(vec3(0.035, 0.03, 0.028), vec3(0.11, 0.065, 0.04), kb);
     diffuseColor.rgb = kd * (0.55 + kl * 2.2);
-  } else if (vFace > 0.5 && kc.r > kc.g && kc.g > kc.b * 0.9 && kc.r - kc.b > 0.04 && kl > 0.05) {
-    float kt = max(kl, 0.4);
+  } else if (vFace > 0.0 && kc.r > kc.g && kc.g > kc.b * 0.9 && kc.r - kc.b > 0.04 && kl > 0.05) {
+    // (fading out down the neck and round the sides; on the forehead only skin, not brown hair)
+    float ku = clamp((1.0 - vFace) / 0.3, 0.0, 1.0);
+    float kw = smoothstep(0.1, 0.65, vFace) * mix(1.0, smoothstep(0.08, 0.15, kl), ku);
+    float kt = mix(kl, max(kl, 0.4), kw);
     vec3 kn = kc * mix(1.0, kt / kl, 0.6);
     // Red-shaded lids and creases: towards the skin's own hue.
-    kn = mix(kn, vec3(kt) * vec3(1.18, 0.98, 0.84), 0.25 * clamp((kc.r - kc.g) * 4.0 - 0.4, 0.0, 1.0));
+    kn = mix(kn, vec3(kt) * vec3(1.18, 0.98, 0.84), 0.25 * kw * clamp((kc.r - kc.g) * 4.0 - 0.4, 0.0, 1.0));
     diffuseColor.rgb = kn;
   }
 }
@@ -551,9 +556,12 @@ function skinnedMaterial(kind: HumanKind, upper = false, hero = upper): THREE.Me
       .replace('#include <common>', '#include <common>\nvarying float vShade;\nvarying float vGrey;\nvarying float vVest;\nvarying vec3 vRest;\nvarying float vHair;\nvarying float vFace;\nuniform float uYouth;\nuniform sampler2D uVestTxt;\n#ifdef KTA_UPPER\nvarying float vHide;\nvarying float vBare;\nvarying vec3 vWearCol;\nuniform vec3 uSkin;\n#endif')
       .replace('#include <map_fragment>', '#include <map_fragment>\n' + CLOTH_FS + GREY_FS + '\ndiffuseColor.rgb *= vShade;')
       // Specular map (normal atlas blue) -> roughness.
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.9, 0.38, texture2D(normalMap, vNormalMapUv).b);');
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.9, 0.38, texture2D(normalMap, vNormalMapUv).b);')
+      // Hair cards: their quarter of the shipped normal atlases is blank (0, not the flat 0.5),
+      // which turned the strands into grey plates. Blank reads as flat.
+      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('#if defined( USE_PACKED_NORMALMAP )', 'if (mapN.x + mapN.y < -1.5) mapN.xy = vec2(0.0);\n#if defined( USE_PACKED_NORMALMAP )'));
   };
-  mat.customProgramCacheKey = () => (upper ? 'kta-person-4u' : 'kta-person-4');
+  mat.customProgramCacheKey = () => (upper ? 'kta-person-5u' : 'kta-person-5');
   return mat;
 }
 
@@ -775,6 +783,42 @@ export async function loadHumans(renderer: THREE.WebGLRenderer): Promise<PeopleK
   })();
   return { hero, crowd, texturesReady };
 }
+
+/**
+ * The second set of crowd bodies (people_b.*: more faces and builds, some visitors from abroad),
+ * fetched well after the first frames. One body at a time, each handed over with its textures in.
+ */
+export async function loadMoreKinds(renderer: THREE.WebGLRenderer, onKind: (k: HumanKind) => void): Promise<void> {
+  const ktx2 = ktx2Loader(renderer);
+  const h = await fetch('models/people_b.json').then((r) => r.json() as Promise<Header>);
+  const more = await fetch('models/people_b_more.json').then((r) => r.json() as Promise<Header>);
+  const [bin, anim, extra] = await Promise.all([fetchBinz('models/people_b.binz'), fetchBinz('models/' + h.anim), fetchBinz('models/' + more.anim)]);
+  for (const n of Object.keys(h.variants)) {
+    const [c, nm] = await Promise.all(
+      [h.variants[n].colour, h.variants[n].normal].map(async (f) => {
+        const t = await ktx2.loadAsync('textures/' + f);
+        t.anisotropy = 4;
+        t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+        return t;
+      }),
+    );
+    const k = new HumanKind(h, bin, anim, n, c, nm);
+    k.addClips(more, extra);
+    onKind(k);
+    await new Promise((r) => setTimeout(r, 60));
+  }
+}
+
+/**
+ * Whose head a body wears, where several share one (tools/asset-pipeline/people/build_people.mjs):
+ * two of them side by side look like twins whatever they have on.
+ */
+const FACE: Record<string, string> = {
+  m_suit1: 'm09', m_hood1: 'm09', m_casual: 'm09', m_padding: 'm09', m_suit2: 'mb2', m_knit: 'mb2',
+  m_shirt: 'mb6', m_heavy2: 'mb6', m_blazer: 'm07', m_heavy1: 'm07', m_young: 'm10', m_tee: 'm10',
+  f_jacket: 'fs2', f_hood: 'fs2', f_suit: 'fs2', f_padding: 'fs2', f_padding2: 'fs2',
+  f_coat1: 'fb3', f_cardigan: 'fb3', f_heavy1: 'fb3', f_mid: 'fb3', f_old3: 'fb3', f_coat2: 'f11', f_knot: 'f11',
+};
 
 // ------------------------------------------------------------------ scene layer
 const smooth = (a: number, b: number, x: number) => {
@@ -1403,7 +1447,7 @@ export class People {
 
   /** Who can be drawn on a bench: 1 each (the bulky winter coats have no seated shape). */
   sitters(): Uint8Array {
-    for (let i = 0; i < this.count; i++) this.canSit[i] = this.seatable.includes(this.kindOf[i]) && this.layers[this.kindOf[i]].kind.clipFrames.sit !== undefined ? 1 : 0;
+    for (let i = 0; i < this.count; i++) this.canSit[i] = (this.seatable.includes(this.kindOf[i]) || this.sitsToo.has(this.kindOf[i])) && this.layers[this.kindOf[i]].kind.clipFrames.sit !== undefined ? 1 : 0;
     return this.canSit;
   }
 
@@ -1833,6 +1877,7 @@ export class People {
         if (alt.length) this.subKind[i] = alt[Math.floor(((Math.imul(i + 17, 2654435761) >>> 0) / 4294967296) * alt.length) % alt.length];
       }
     }
+    this.felt = temp;
     const sub = this.subKind!, base = this.baseKind;
     let on = 0;
     for (let i = 0; i < n; i++) {
@@ -1841,13 +1886,100 @@ export class People {
       const want = temp > thr ? sub[i] : base[i];
       if (want !== base[i]) on++;
       if (this.kindOf[i] === want || this.crowdFrame[i] === this.frameNo) continue;
-      this.kindOf[i] = want;
-      const ws = this.layers[want].kind.walks;
-      if (ws.length) this.walkOf[i] = ws[(Math.imul(i + 3, 2654435761) >>> 0) % ws.length];
-      if (this.wearOf) this.wearOf[i * 3] = -1;
+      this.setKind(i, want);
     }
     this.swapped = on;
   }
+
+  /** Bodies with a wardrobe (render/garment/crowd.ts); null while nobody has clothes of their own. */
+  dressed: Set<number> | null = null;
+  private felt = 5;
+  private sitsToo = new Set<number>();
+  private spreadAt = 0;
+  private faces: string[] = [];
+
+  /** One more crowd body (loadMoreKinds): drawn once `spread` gives it to people out of view. */
+  addKind(k: HumanKind) {
+    const i = this.layers.length;
+    const l = new HumanLayer(k, 96, 2, true, false);
+    this.layers.push(l);
+    for (const m of l.meshes) this.group.add(m);
+    // (not in the pools riders are picked from by seed: every rider would change at once)
+    if (k.clipFrames.sit !== undefined) this.sitsToo.add(i);
+  }
+
+  /**
+   * No twins in one view: a few people out of view at a time are given the body (of their sex and
+   * age) least seen about them, faces shared by several bodies counted too, and a share of them
+   * a visitor's by the place (sim/regions.ts). `cv` is the crowd: x, z, yaw, phase each.
+   */
+  spread(cv: Float32Array) {
+    const n = Math.min(this.count, this.active, cv.length >> 2), L = this.layers;
+    if (this.faces.length !== L.length) this.faces = L.map((l) => FACE[l.kind.variant] ?? l.kind.variant);
+    const F = this.faces, seen = new Float32Array(L.length);
+    this.used ??= new Uint16Array(256);
+    this.used.fill(0);
+    for (let i = 0; i < n; i++) this.used[this.kindOf[i]]++;
+    for (let q = 0; q < Math.min(n, 6); q++) {
+      const i = this.spreadAt++ % n;
+      const x = cv[i * 4], z = cv[i * 4 + 1];
+      if (!(x < 1e5) || this.crowdFrame[i] === this.frameNo) continue;
+      const me = L[this.kindOf[i]].kind;
+      if (me.style !== 'young' && me.style !== 'adult') continue;
+      seen.fill(0);
+      for (let j = 0; j < n; j++) {
+        if (j === i) continue;
+        const d = Math.hypot(cv[j * 4] - x, cv[j * 4 + 1] - z);
+        if (d > 32) continue;
+        const kj = this.kindOf[j], w = 1 / (1 + d / 10);
+        seen[kj] += w;
+        for (let k = 0; k < L.length; k++) if (k !== kj && F[k] === F[kj]) seen[k] += w * 0.7;
+      }
+      const u = (Math.imul(i + 71, 2654435761) >>> 0) / 4294967296;
+      const eth = u < visitorShare(x, z) ? 'other' : 'ea', age = DECADES[this.ageOf[i]];
+      const warm = this.felt > 9 + 10 * ((Math.imul(i + 911, 2246822519) >>> 0) / 4294967296);
+      let best = -1, least = Infinity;
+      for (let k = 0; k < L.length; k++) {
+        const o = L[k].kind;
+        if (o.sex !== me.sex || o.eth !== eth || !o.ready || (o.style !== 'young' && o.style !== 'adult') || !styleFits(age, o.style)) continue;
+        if (this.dressed && !this.dressed.has(k) && k !== this.kindOf[i]) continue;
+        if (warm && /padding|coat/.test(o.variant) || this.used[k] >= L[k].cap - 48) continue;
+        // (theirs already unless another is clearly rarer here)
+        const s = seen[k] + (k === this.kindOf[i] ? 0 : 0.12) + 0.25 * ((Math.imul(i * 97 + k + 5, 0x9e3779b1) >>> 0) / 4294967296);
+        if (s < least) (least = s), (best = k);
+      }
+      if (best < 0 || best === this.kindOf[i]) continue;
+      this.used[best]++;
+      this.setKind(i, best);
+      if (this.baseKind) (this.baseKind[i] = best), (this.subKind![i] = -1);
+    }
+  }
+  private used: Uint16Array | null = null;
+
+  private setKind(i: number, k: number) {
+    this.kindOf[i] = k;
+    const ws = this.layers[k].kind.walks;
+    if (ws.length) this.walkOf[i] = ws[(Math.imul(i + 3, 2654435761) >>> 0) % ws.length];
+    if (this.wearOf) this.wearOf[i * 3] = -1;
+  }
+
+  /**
+   * How alike the people within `r` m of a point are: people, bodies, faces, and the most who
+   * share one face.
+   */
+  likeness(cv: Float32Array, x: number, z: number, r = 25) {
+    const b = new Map<string, number>(), f = new Map<string, number>();
+    let n = 0;
+    for (let i = 0; i < Math.min(this.count, this.active, cv.length >> 2); i++) {
+      if (Math.hypot(cv[i * 4] - x, cv[i * 4 + 1] - z) > r) continue;
+      const v = this.layers[this.kindOf[i]].kind.variant, w = FACE[v] ?? v;
+      n++;
+      b.set(v, (b.get(v) ?? 0) + 1);
+      f.set(w, (f.get(w) ?? 0) + 1);
+    }
+    return { n, bodies: b.size, faces: f.size, mostBody: Math.max(0, ...b.values()), mostFace: Math.max(0, ...f.values()), of: Object.fromEntries(b) };
+  }
+
   private wearCrowd(layer: HumanLayer, i: number) {
     const wo = (this.wearOf ??= new Float32Array(this.count * 3).fill(-1));
     if (wo[i * 3] < 0) {

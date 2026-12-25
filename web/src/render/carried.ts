@@ -26,6 +26,8 @@ const R = {
   bag: [384, 128, 128, 128],
   white: [192, 128, 32, 32],
   pack: [0, 256, 128, 128],
+  mic: [128, 256, 64, 64],
+  mesh: [192, 256, 64, 64],
 } as const;
 type Region = keyof typeof R;
 
@@ -181,6 +183,21 @@ function paint(): { map: THREE.CanvasTexture; glow: THREE.CanvasTexture } {
     g.fillStyle = '#14161a';
     g.fillRect(x + 22, y + 60, w - 44, 2);
   }
+  // Microphone: a dark lacquered grip with a switch and a ring, a steel mesh head.
+  {
+    const [x, y, w, h] = R.mic;
+    g.fillStyle = '#1d1e21';
+    g.fillRect(x, y, w, h);
+    noise(x, y, w, h, 0.12);
+    g.fillStyle = '#85878a';
+    g.fillRect(x, y, w, 5);
+    g.fillRect(x + 28, y + 18, 8, 12);
+    const [a, b, c, d] = R.mesh;
+    g.fillStyle = '#6d6f72';
+    g.fillRect(a, b, c, d);
+    g.fillStyle = '#2c2d30';
+    for (let i = 0; i < c; i += 3) for (let j = (i / 3) % 2 ? 0 : 1.5; j < d; j += 3) g.fillRect(a + i, b + j, 1.6, 1.6);
+  }
   const map = new THREE.CanvasTexture(cv);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
@@ -217,7 +234,7 @@ function merged(parts: [THREE.BufferGeometry, Region][]) {
   return out;
 }
 
-type Kind = 'phone' | 'cup' | 'umb0' | 'umb1' | 'umb2' | 'book' | 'cig' | 'box' | 'bag' | 'bud' | 'pack';
+type Kind = 'phone' | 'cup' | 'umb0' | 'umb1' | 'umb2' | 'book' | 'cig' | 'box' | 'bag' | 'bud' | 'pack' | 'mic';
 
 export class Carried {
   readonly group = new THREE.Group();
@@ -253,6 +270,8 @@ export class Carried {
       bag: merged([[box(0.3, 0.34, 0.12).translate(0, -0.27, 0), 'bag'], [new THREE.TorusGeometry(0.06, 0.006, 4, 10, Math.PI).translate(0, -0.1, 0), 'bag']]),
       bud: merged([[new THREE.SphereGeometry(0.009, 6, 4), 'white']]),
       pack: merged([[box(0.3, 0.4, 0.14), 'pack']]),
+      // Microphone: axis +y, the hand round its middle, the head at the top.
+      mic: merged([[new THREE.CylinderGeometry(0.018, 0.012, 0.16, 10).translate(0, 0.01, 0), 'mic'], [new THREE.SphereGeometry(0.026, 10, 8).scale(1, 1.15, 1).translate(0, 0.112, 0), 'mesh']]),
     };
     for (const [k, g] of Object.entries(geos) as [Kind, THREE.BufferGeometry][]) {
       const im = new THREE.InstancedMesh(g, mat, k === 'bud' ? this.cap * 2 : this.cap);
@@ -332,11 +351,13 @@ export class Carried {
           break;
         }
         case 'cup':
+        case 'mic':
         case 'umb': {
           // Upright in the right fist: the axis along the thumb, centre off the palm.
           P.holdHand(h, 1, g0, f0, p0);
           t.crossVectors(p0.clone().multiplyScalar(-1), f0).normalize();
-          if (h.prop === 'cup') {
+          if (h.prop === 'mic') this.put('mic', g0.addScaledVector(p0, 0.02), this.frame(f0, t));
+          else if (h.prop === 'cup') {
             const c = g0.addScaledVector(p0, 0.024).addScaledVector(t, -0.05);
             this.put('cup', c, this.frame(f0, t));
           } else {

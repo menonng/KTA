@@ -51,7 +51,7 @@ globalThis.fetch = async (u) => {
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kta-sign-'));
 const out = path.join(tmp, 'check.mjs');
 await build({
-  input: path.join(here, 'signcheck.entry.ts'),
+  input: path.join(here, process.env.ENTRY ?? 'signcheck.entry.ts'),
   platform: 'browser',
   logLevel: 'silent',
   plugins: [{

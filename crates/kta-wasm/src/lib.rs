@@ -1111,6 +1111,17 @@ impl Game {
         self.w.crowd.set_seats(s);
     }
 
+    /// Places to stand with others (sim/gather.ts): x, z, yaw, way in x, z, company, kind, seconds
+    /// each; the circles passers-by walk round (x, z, radius each).
+    pub fn set_gather(&mut self, s: &[f32], circles: &[f32]) {
+        self.w.crowd.set_gather(s, circles);
+    }
+
+    /// Who stands at one: agent, kind, place, company each.
+    pub fn crowd_gathered(&self) -> Vec<f32> {
+        self.w.crowd.gathered()
+    }
+
     pub fn set_crowd_rest(&mut self, k: f32) {
         self.w.crowd.rest = k;
     }

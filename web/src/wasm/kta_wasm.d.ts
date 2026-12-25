@@ -122,6 +122,10 @@ export class Game {
      */
     crowd_events(): Float32Array;
     /**
+     * Who stands at one: agent, kind, place, company each.
+     */
+    crowd_gathered(): Float32Array;
+    /**
      * What each pedestrian is doing (one byte each, kta_core::sim::STAND_* | IN_GROUP | JOGGING
      * | GROUP_LEAD), same order as the crowd.
      */
@@ -441,6 +445,11 @@ export class Game {
      * Open or shut fare gate lane i (see under_gate_pieces).
      */
     set_gate_open(i: number, open: boolean): void;
+    /**
+     * Places to stand with others (sim/gather.ts): x, z, yaw, way in x, z, company, kind, seconds
+     * each; the circles passers-by walk round (x, z, radius each).
+     */
+    set_gather(s: Float32Array | number[], circles: Float32Array | number[]): void;
     /**
      * Lay out a hillside zone's small steps (kta_core::hill; the `flat` of <region>.hillside.json)
      * after `set_terrain`: returns the building chunks to mesh again.
@@ -870,6 +879,7 @@ export interface InitOutput {
     readonly game_crowd_count: (a: number) => number;
     readonly game_crowd_emerge: (a: number, b: number, c: number, d: number) => void;
     readonly game_crowd_events: (a: number) => [number, number];
+    readonly game_crowd_gathered: (a: number) => [number, number];
     readonly game_crowd_info_ptr: (a: number) => number;
     readonly game_crowd_ptr: (a: number) => number;
     readonly game_crowd_release: (a: number, b: number) => void;
@@ -950,6 +960,7 @@ export interface InitOutput {
     readonly game_set_crowd_speeds: (a: number, b: number, c: number) => void;
     readonly game_set_driving: (a: number, b: number) => void;
     readonly game_set_gate_open: (a: number, b: number, c: number) => void;
+    readonly game_set_gather: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_set_hill: (a: number, b: number, c: number) => [number, number];
     readonly game_set_kit_density: (a: number, b: number) => void;
     readonly game_set_movers: (a: number, b: number, c: number) => void;
