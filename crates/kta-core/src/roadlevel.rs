@@ -431,6 +431,31 @@ const HIGH: f32 = 3.0 * DECK;
 /// The steepest a street climbs back from a junction that an underpass beside it takes down.
 const STREET_GRADE: f32 = 0.12;
 
+/// A dead end of a path shorter than this is a kerb's piece, not a way (m).
+const STUB: f32 = 6.0;
+/// The steepest a flyover climbs, where at `GRADE` it would not clear the road under it: that road is
+/// at the ground (a real underpass is a tunnel in the map), and only what is still short is dug.
+const FLYOVER: f32 = 0.08;
+
+/// How high the flyovers in `want` have to be at each node of `region`, falling off at `FLYOVER`.
+fn peaks(adj: &[Vec<(u32, f32)>], want: &FastMap<u32, f32>, region: &FastMap<u32, f32>) -> FastMap<u32, f32> {
+    let mut best: FastMap<u32, f32> = FastMap::default();
+    let mut q: BinaryHeap<Item> = want.iter().map(|(&n, &v)| Item(v, n)).collect();
+    while let Some(Item(v, n)) = q.pop() {
+        if best.get(&n).is_some_and(|&b| b >= v) {
+            continue;
+        }
+        best.insert(n, v);
+        for &(m, l) in &adj[n as usize] {
+            let w = v - FLYOVER * l;
+            if w > 0.0 && region.contains_key(&m) && best.get(&m).map_or(true, |&b| b < w) {
+                q.push(Item(w, m));
+            }
+        }
+    }
+    best
+}
+
 /// Upper envelope `max(seed - GRADE·d)` (only values above 0 kept). Beyond the nodes in `stop`
 /// (junctions held at the street) it falls at `beyond` instead, or not at all there without one: a
 /// ramp that comes down to a junction says nothing about the streets beyond it, but a junction an
@@ -1384,8 +1409,10 @@ impl Levels {
         let wet = |p: P2| m.streams.as_ref().is_some_and(|c| c.ground(p, m.land.as_deref()).is_some());
         let park = |p: P2| m.land.as_ref().map_or(true, |l| l.at(p[0], p[1]) < crate::riverdeck::PARK);
         let mut hard: Vec<bool> = vec![false; adj.len()];
+        // (the upper ramps of the riverside expressways' interchanges climb over what they cross)
+        let ramp = |w: &Way| w.flags & (ext::RIVER | ext::BRIDGE | ext::MOTORROAD) == ext::RIVER | ext::BRIDGE | ext::MOTORROAD && w.layer >= 2;
         for (wi, w) in ways.iter().enumerate() {
-            if w.flags & ext::RIVER != 0 {
+            if w.flags & ext::RIVER != 0 && !ramp(w) {
                 for &(_, nd) in &wpts[wi] {
                     pin0[nd as usize] = true;
                 }
@@ -1431,7 +1458,8 @@ impl Levels {
         }
         let mut dips: FastMap<u32, f32> = FastMap::default();
         let mut h: Vec<f32> = vec![0.0; adj.len()];
-        let solve = |lift: &FastMap<u32, f32>, sink: &FastMap<u32, f32>, dips: &FastMap<u32, f32>, h: &mut Vec<f32>| {
+        let mut tall: FastMap<u32, f32> = FastMap::default();
+        let solve = |lift: &FastMap<u32, f32>, tall: &FastMap<u32, f32>, sink: &FastMap<u32, f32>, dips: &FastMap<u32, f32>, h: &mut Vec<f32>| {
             h.iter_mut().for_each(|v| *v = 0.0);
             let l = spread_max(&adj, lift, &pin0, None, &[]);
             let s = spread_max(&adj, sink, &pin0, None, &[]); // depths, positive
@@ -1442,10 +1470,12 @@ impl Levels {
                 region.insert(n, 0.0);
             }
             let d0 = distances(&adj, region.keys().filter(|&&n| pin0[n as usize]).map(|&n| (n, 0.0)), Some(&region), f32::MAX);
+            let peak = peaks(&adj, tall, &region);
             for (&n, _) in region.iter() {
                 let base = l.get(&n).copied().unwrap_or(0.0) - s.get(&n).copied().unwrap_or(0.0);
                 let g0 = d0.get(&n).map_or(f32::MAX, |&x| GRADE * x);
-                let up = g0.min(d.get(&n).map_or(f32::MAX, |&x| HIGH - x));
+                let far = d0.get(&n).map_or(f32::MAX, |&x| FLYOVER * x);
+                let up = g0.max(far.min(peak.get(&n).copied().unwrap_or(0.0))).min(d.get(&n).map_or(f32::MAX, |&x| HIGH - x));
                 let lo = -g0;
                 h[n as usize] = base.max(lo).min(up);
             }
@@ -1475,8 +1505,8 @@ impl Levels {
             let (a, b) = (w.pts[x.1 as usize], w.pts[x.1 as usize + 1]);
             (upper as usize) < nr && crate::riverdeck::crosses(ways[upper as usize].flags) && m.land.as_ref().is_some_and(|l| l.at(a[0] + (b[0] - a[0]) * x.2, a[1] + (b[1] - a[1]) * x.2) < crate::riverdeck::PARK)
         };
-        for round in 0..5 {
-            solve(&lift, &sink, &dips, &mut h);
+        for round in 0..6 {
+            solve(&lift, &tall, &sink, &dips, &mut h);
             let mut short = 0;
             for (xi, x) in xs.iter().enumerate() {
                 let (la, lb) = (layer_of(x.0), layer_of(x.3));
@@ -1491,11 +1521,15 @@ impl Levels {
                     short += 1;
                 }
                 let lower_way = if ub % 2 == 0 { x.0 } else { x.3 };
-                if round < 2 {
-                    // raise the upper road (not a track, not a river deck)
-                    if (upper_way as usize) < ways.len() && ways[upper_way as usize].flags & ext::RIVER == 0 && xnode[ua] != u32::MAX {
+                if round < 3 {
+                    // raise the upper road (not a track, not a river deck), in the end more steeply
+                    if (upper_way as usize) < ways.len() && (ways[upper_way as usize].flags & ext::RIVER == 0 || ramp(&ways[upper_way as usize])) && xnode[ua] != u32::MAX {
                         let e = lift.entry(xnode[ua]).or_insert(0.0);
                         *e = e.max(hl + x.6);
+                        if round == 2 && ways[upper_way as usize].flags & ext::BRIDGE != 0 {
+                            let e = tall.entry(xnode[ua]).or_insert(0.0);
+                            *e = e.max(hl + x.6);
+                        }
                     }
                 } else if (lower_way as usize) < ways.len() && xnode[ub] != u32::MAX && !hard[xnode[ub] as usize] && !under_bridge(x, upper_way) {
                     let e = dips.entry(xnode[ub]).or_insert(0.0);
@@ -1621,6 +1655,11 @@ impl Levels {
                 crossed.push((x.3 as usize, x.4 as usize, x.5, !over, x.0 as usize));
             }
             crossed.retain(|c| c.0 < nr);
+            for c in &mut crossed {
+                if (nr..ways.len()).contains(&c.4) {
+                    c.4 = usize::MAX; // (a tunnel)
+                }
+            }
             let node = |k: (i32, i32)| node_of_key.get(&k).map(|&n| laid.get(&n).copied().unwrap_or(h[n as usize]));
             let of_way: FastMap<usize, usize> = smooth.iter().enumerate().map(|(i, w)| (w.wi, i)).collect();
             let on = |wi: usize, p: P2| -> f32 {
@@ -1649,15 +1688,21 @@ impl Levels {
                     let Some(d) = of.get(&(up as usize)).map(|&i| &decks[i]) else { continue };
                     let (w, i) = (&ways[x.0 as usize], x.1 as usize);
                     let c = [w.pts[i][0] + (w.pts[i + 1][0] - w.pts[i][0]) * x.2, w.pts[i][1] + (w.pts[i + 1][1] - w.pts[i][1]) * x.2];
-                    if d.p.iter().zip(&d.y).min_by(|a, b| dist2(*a.0, c).total_cmp(&dist2(*b.0, c))).is_some_and(|(_, &y)| y >= x.6) {
-                        spare.remove(&xnode[slot]);
+                    if let Some(y) = d.p.iter().zip(&d.y).min_by(|a, b| dist2(*a.0, c).total_cmp(&dist2(*b.0, c))).map(|(_, &y)| y - x.6) {
+                        let was = dips[&xnode[slot]];
+                        if y >= -0.1 {
+                            spare.remove(&xnode[slot]);
+                        } else if y > was + 0.05 {
+                            // (as deep as still needed)
+                            spare.insert(xnode[slot], y);
+                        }
                     }
                 }
             }
-            if spare.len() < dips.len() {
+            if spare != dips {
                 let (mut was, mut now) = (h.clone(), h.clone());
-                solve(&lift, &sink, &dips, &mut was);
-                solve(&lift, &sink, &spare, &mut now);
+                solve(&lift, &tall, &sink, &dips, &mut was);
+                solve(&lift, &tall, &sink, &spare, &mut now);
                 // Every street it reaches moves by what the two smoothed profiles differ, and the
                 // ways that meet there meet at one height (on a deck: at the deck's).
                 let moved = |n: u32| (was[n as usize] - now[n as usize]).abs() > 0.02;
@@ -1817,6 +1862,14 @@ impl Levels {
                 }
             }
             if slope > STAIR_MAX {
+                // (a stub beside the road that leads nowhere lies down there with it)
+                if let [(n, d)] = padj[src][..] {
+                    if v < 0.0 && d < STUB && padj[n as usize].len() == 1 && pknown[n as usize].is_none() {
+                        py[src] = (v, PATH_GRADE);
+                        py[n as usize] = (v, PATH_GRADE);
+                        continue;
+                    }
+                }
                 // too short even for steps: the difference stays, unless it is a step's height
                 if v > 0.3 && up_paths.contains_key(&key(pat[src])) {
                     falls.insert(key(pat[src]), pat[src]);
