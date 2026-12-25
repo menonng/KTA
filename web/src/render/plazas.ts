@@ -285,6 +285,8 @@ export function buildPlazas(region: string, group: THREE.Group, free: (x: number
         }
       }
     }
+    // the row of trees by the tunnel fountain (OSM's own points; its bed: render/placegwh.ts)
+    for (const z of [-1567.8, -1572.8, -1575.8, -1582, -1588, -1592.7, -1597.6, -1601.6, -1608]) tree(TREE.zelkova, 4524.4, z, 0.2, 0.85 + 0.2 * hash(z, 1, 8));
     group.add(patch(GWH_LAWN, turf, 0.09, 5));
     // The floor fountain: wet, darker granite with a film of water.
     const wet = new THREE.MeshStandardMaterial({ color: 0x4d5a61, roughness: 0.1, metalness: 0.15, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });

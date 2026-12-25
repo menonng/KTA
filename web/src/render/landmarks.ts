@@ -55,7 +55,7 @@ const PLAQUES: Record<string, [string, string]> = {
 };
 
 /** True when the browser has a font with these characters (hanja on a name tablet). */
-function canDraw(text: string) {
+export function canDraw(text: string) {
   const c = document.createElement('canvas');
   c.width = c.height = 32;
   const g = c.getContext('2d', { willReadFrequently: true })!;
@@ -143,7 +143,7 @@ export class Landmarks {
         m = photo('roof_slates_02', 0xb9bec6);
         break;
       case 'giwa':
-        m = photo('grey_roof_tiles_02', 0x7b7f86, 0.2, {}, false, true);
+        m = photo('grey_roof_tiles_02', 0x7d7871, 0.2, {}, false, true);
         break;
       case 'plaster':
         m = photo('plastered_wall_04', 0xece4d2, 0.32);

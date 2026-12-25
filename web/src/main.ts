@@ -2845,6 +2845,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
 
   let campus: import('./render/campus').Campuses | null = null;
   let palace: import('./render/palace').Palace | null = null;
+  let places: import('./render/photoplaces').PhotoPlaces | null = null;
   let assembly: import('./render/assembly').AssemblyGrounds | null = null;
   void framesDrawn.then(async () => {
     // These go in one after another (each looks at what the one before changed), but their code and
@@ -2891,6 +2892,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       pins.place = [...pins.place, ...at.map((q) => ({ x: q.x, z: q.z, k: 'university', name: q.name }))];
       setPins();
     }
+    // Places built after street photographs (render/photoplaces.ts; ?noplaces: off).
+    if (!params.has('noplaces')) places = await (await import('./render/photoplaces')).PhotoPlaces.load(here.id, { game, scene, compile: lms.onModel, cold: () => climate.air.temp < -3 });
+    Object.assign(api, { places });
     // 경복궁 behind its wall: halls, corridors, courts (render/palace.ts; ?nopalace: off).
     const { Palace } = await import('./render/palace');
     if (!params.has('nopalace')) palace = await Palace.load(here.id, { game, scene, climb: free.climb, compile: lms.onModel });
@@ -3495,6 +3499,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     hillside?.update(dt, px, pz);
     campus?.update(dt, px, pz, env.night.value);
     palace?.update(px, pz, env.night.value);
+    places?.update(px, pz, env.night.value, dt);
     assembly?.update(px, pz, env.night.value);
     sub('sites.campus');
     lms.update(px, pz, env.night.value);
