@@ -325,7 +325,8 @@ if (fract(vX) > 0.5 + 0.03 * (cwN(vCw.xz * 9.0) - 0.5)) discard;
 // broken up at the asphalt's own grain, and what is left is filmed with rubber.
 float cwAge = 0.25 + 0.6 * cwH(floor(vCw.xz / 42.0) + 7.0);
 float cwPatch = 0.6 * cwN(vCw.xz * 0.9 + 3.0) + 0.4 * cwN(vCw.xz * 4.1);
-float cwGrain = mix(0.5, 0.45 * cwN(vCw.xz * 38.0) + 0.55 * cwN(vCw.xz * 95.0), 1.0 - smoothstep(0.006, 0.03, cwP));
+// (grain under a pixel: its share of the paint, dithered)
+float cwGrain = mix(0.15 + 0.7 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), 0.45 * cwN(vCw.xz * 38.0) + 0.55 * cwN(vCw.xz * 95.0), 1.0 - smoothstep(0.006, 0.03, cwP));
 float cwGone = cwAge * smoothstep(0.35, 0.85, cwPatch);
 if (cwGrain < cwGone * 0.85) discard;`)
   };

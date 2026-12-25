@@ -393,7 +393,7 @@ vec3 kTactile(vec3 c, vec2 p, vec2 pw, float ac, float at, inout vec3 n) {
   vec2 g = vec2(floor(p.x / 0.3), 0.0);
   float bF = 1.0 - smoothstep(0.25, 0.8, pw.x / 0.3);
   float h = mix(0.5, kH2(g + vec2(61.0, floor(ac) + 3.0)), bF);
-  vec3 y = vec3(0.4, 0.28, 0.055) * (0.66 + 0.5 * h) * (0.86 + 0.24 * kN(p * 1.7));
+  vec3 y = vec3(0.33, 0.232, 0.05) * (0.66 + 0.5 * h) * (0.86 + 0.24 * kN(p * 1.7));
   y = mix(y, vec3(0.3, 0.28, 0.24), step(h, 0.04) * bF * 0.8);
   float v = (ac - at) / 0.075, f = fract(v) - 0.5, w = pw.y / 0.075;
   float bars = kPulse(v, 0.26, 0.74, w);
@@ -423,7 +423,7 @@ vec3 kWalkPave(vec2 p, vec2 pw, int kind, out vec3 n, out float jt) {
   vec2 sz = vec2(0.2, 0.1);
   vec3 j = kBond(q, w, sz, 0.005, bi);
   float h = kH2(bi + 51.0), t = mix(0.5, kH2(bi * 1.31 + 9.0), j.y);
-  vec3 grey = vec3(0.265, 0.26, 0.247), red = vec3(0.185, 0.092, 0.068), dark = vec3(0.145, 0.143, 0.14);
+  vec3 grey = vec3(0.205, 0.201, 0.19), red = vec3(0.15, 0.078, 0.059), dark = vec3(0.115, 0.113, 0.11);
   float r = kind == 3 ? 0.78 : 0.15, d = 0.09;
   if (kind == 2) { // two courses of red every 1.8 m, a few blocks lost to repairs
     float band = kPulse(p.x / 1.8, 0.0, 0.2 / 1.8, max(pw.x / 1.8, 0.001));
