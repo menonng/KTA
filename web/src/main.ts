@@ -1138,7 +1138,6 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     mapLayers.setLines(game.rails(), (n) => LINES[n]?.color);
     const ringsOf = (k: string[]) => fetch(`data/${here.id}.places.json`).then((r) => r.json() as Promise<{ places: { k: string; poly: number[] }[] }>).then((d) => d.places.filter((q) => k.includes(q.k) && q.poly?.length >= 6).map((q) => q.poly));
     void ringsOf(['school', 'university']).then((r) => mapLayers.addYards(r, 'campus')).catch(() => undefined);
-    void fetch(`data/${here.id}.downtown.json`).then((r) => (r.ok ? r.json() : null)).then((d) => d && mapLayers.addStreams([d.cheonggye.centre])).catch(() => undefined);
   };
   wmap.onToggle = (open) => {
     if (open) fillMap();

@@ -19,7 +19,7 @@
 // One shader for all of them: the style is a byte per 2 m cell in a data texture (the core's
 // raster, plus the plaza and the palace wall painted in here), looked up with texelFetch and
 // branched on, so no new shader programs. Also here: the 청계천 channel mask, the ground and
-// the pavements are cut away over the stream (render/cheonggye.ts builds what is below).
+// the pavements are cut away over the stream (render/streams.ts builds what is below).
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 
@@ -128,20 +128,7 @@ export function distToOutline(x: number, z: number, p: [number, number][], close
   return d;
 }
 
-/** The channel mask (render/cheonggye.ts): 255 where the ground is cut away. */
-export function setChannelMask(data: Uint8Array, w: number, h: number, x0: number, z0: number, cell: number) {
-  channelSource = { data, w, h, x0, z0, cell };
-  if (channelHook) channelHook();
-  else applyChannelMask(data, w, h, x0, z0, cell);
-}
-/** The channel raster as given (render/overpass.ts folds it into its moving window of cuttings). */
-export let channelSource: { data: Uint8Array; w: number; h: number; x0: number; z0: number; cell: number } | null = null;
-/** Set by render/overpass.ts: it uploads the combined mask itself. */
-export let channelHook: (() => void) | null = null;
-export function setChannelHook(f: (() => void) | null) {
-  channelHook = f;
-}
-/** Upload a cut mask raster (255 = ground cut away) without keeping it as the channel source. */
+/** Upload a cut mask raster (255 = ground cut away). */
 export function applyChannelMask(data: Uint8Array, w: number, h: number, x0: number, z0: number, cell: number, far?: { data: Uint8Array; x0: number; z0: number; cell: number }) {
   if (far) {
     // a second, coarser window of the same size under the first (the streams far off)
@@ -198,7 +185,7 @@ int kBack(vec2 p, out float ang) {
   ang = float(c & 31) * 0.0490874;
   return 1 + ((c >> 5) & 3);
 }
-// Is p over the 청계천 channel (ground cut away)?
+// Is p over a channel or a cutting (ground cut away)?
 bool kChannel(vec2 p) {
   if (uChBox.z <= 0.0) return false;
   vec2 uv = (p - uChBox.xy) * uChBox.zw;

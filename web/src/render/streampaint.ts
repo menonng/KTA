@@ -4,12 +4,12 @@
 // 도림천, 불광천, 홍제천 and 안양천 (looked at only, docs/licenses.md).
 
 /** Layers, in the order they are painted. */
-export const L = { WALL: 0, STONE: 1, BLOCK: 2, PATH_A: 3, PATH_B: 4, PATH_C: 5, GRASS: 6, BED: 7, COPE: 8, SOFFIT: 9, COLUMN: 10, TREAD: 11, ROCK: 12, STEEL: 13 } as const;
-export const LAYERS = 14;
+export const L = { WALL: 0, STONE: 1, BLOCK: 2, PATH_A: 3, PATH_B: 4, PATH_C: 5, GRASS: 6, BED: 7, COPE: 8, SOFFIT: 9, COLUMN: 10, TREAD: 11, ROCK: 12, STEEL: 13, ASHLAR: 14, SLABS: 15, CONC: 16 } as const;
+export const LAYERS = 17;
 /** Metres a tile covers (u, v). */
-export const TILE: [number, number][] = [[3, 3], [3.2, 3.2], [2, 2], [3.8, 3.8], [3.8, 3.8], [3.8, 3.8], [4, 4], [3, 3], [2, 2], [4, 4], [2.4, 2.4], [1.2, 1.2], [1, 1], [2, 2]];
+export const TILE: [number, number][] = [[3, 3], [3.2, 3.2], [2, 2], [3.8, 3.8], [3.8, 3.8], [3.8, 3.8], [4, 4], [3, 3], [2, 2], [4, 4], [2.4, 2.4], [1.2, 1.2], [1, 1], [2, 2], [4.8, 3.2], [3.6, 7.2], [3.8, 7.6]];
 /** Height of the relief (m) between alpha 0 and 1. */
-export const RELIEF = [0.03, 0.055, 0.07, 0.008, 0.012, 0.008, 0.07, 0.1, 0.012, 0.03, 0.012, 0.012, 0.03, 0.01];
+export const RELIEF = [0.03, 0.055, 0.07, 0.008, 0.012, 0.008, 0.07, 0.1, 0.012, 0.03, 0.012, 0.012, 0.03, 0.01, 0.03, 0.004, 0.006];
 
 const hash = (x: number, y: number, s: number) => {
   let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(s, 1274126177);
@@ -189,6 +189,50 @@ const paintAt: ((o: RGBH, u: number, v: number) => void)[] = [
     grey(o, 214 + n * 22 + f * 6, 0);
     mixc(o, 128, 88, 60, smooth(0.78, 0.92, fbm(u, v, 12, 135)) * 0.6);
     o[3] = 0.5 + n * 0.2;
+  },
+  // 청계천's walls: long blocks of dressed granite, 0.4 m courses, buff to grey, picked faces with
+  // a smooth margin, dark open joints, rain streaks and moss in the lowest course
+  (o, u, v) => {
+    const x = u * 4.8, y = v * 3.2;
+    bond(x, y, 1.2, 0.4, 4, 8);
+    const e = vo.edge, id = vo.id, f = vn(u, v, 220, 141, 150), g = vn(u, v, 90, 143, 60), n = fbm(u, v, 6, 145);
+    const l = 146 + id * 40 + (n - 0.5) * 34 + (f - 0.5) * 40;
+    grey(o, l, 6 + ((id * 7.3) % 1) * 9);
+    if (g > 0.84) mixc(o, 84, 80, 76, 0.4);
+    mixc(o, 104, 100, 92, smooth(0.55, 0.9, vn(u, v, 40, 147, 3)) * 0.4);
+    mixc(o, 78, 86, 58, smooth(0.62, 0.85, fbm(u, v, 7, 149)) * 0.35);
+    const face = smooth(0.012, 0.045, e);
+    if (e < 0.007) mixc(o, 48, 45, 42, 0.85);
+    else mixc(o, 176, 170, 160, (1 - face) * 0.3);
+    o[3] = e < 0.007 ? 0 : 0.45 + face * (0.25 + (f - 0.5) * 0.35 + (n - 0.5) * 0.3);
+  },
+  // the walk by the square: granite slabs 0.6 x 0.9 m, a band of dark ones every 7.2 m
+  (o, u, v) => {
+    const x = u * 3.6, y = v * 7.2;
+    bond(y, x, 0.9, 0.6, 8, 6);
+    const e = vo.edge, id = vo.id, f = vn(u, v, 200, 151, 400), n = fbm(u, v, 5, 153);
+    grey(o, 158 + id * 30 + (n - 0.5) * 26 + (f - 0.5) * 34, 5);
+    if (y < 0.6) mixc(o, 78, 78, 80, 0.75);
+    mixc(o, 112, 106, 96, smooth(0.6, 0.9, fbm(u, v, 9, 155)) * 0.35);
+    if (e < 0.005) mixc(o, 70, 67, 62, 0.75);
+    o[3] = e < 0.005 ? 0 : 0.6 + (f - 0.5) * 0.3;
+  },
+  // the walk further down: buff concrete with washed gravel, a joint every 3.8 m, grass at both edges
+  (o, u, v) => {
+    const f = vn(u, v, 240, 161, 480), g = vn(u, v, 120, 163, 240), n = fbm(u, v, 4, 165), x = u * 3.8, y = mod(v * 7.6, 3.8);
+    o[0] = 158 + (n - 0.5) * 34 + (f - 0.5) * 34;
+    o[1] = 142 + (n - 0.5) * 32 + (f - 0.5) * 32;
+    o[2] = 116 + (n - 0.5) * 28 + (f - 0.5) * 28;
+    if (g > 0.8) mixc(o, 98, 92, 84, 0.45);
+    mixc(o, 108, 100, 86, smooth(0.58, 0.85, fbm(u, v, 5, 167)) * 0.4);
+    const j = Math.min(y, 3.8 - y);
+    if (j < 0.008) mixc(o, 74, 68, 58, 0.8);
+    // a thin crack that wanders across here and there
+    const c = Math.abs(v * 7.6 - 5.4 - (vn(u, v, 9, 169, 1) - 0.5) * 0.9);
+    if (c < 0.006) mixc(o, 80, 72, 60, 0.7);
+    const k = Math.min(x, 3.8 - x) + (vn(u, v, 6, 171, 60) - 0.5) * 0.16;
+    mixc(o, 92 + f * 40, 88 + f * 38, 52 + f * 20, smooth(0.14, 0.02, k));
+    o[3] = j < 0.008 ? 0 : 0.5 + (f - 0.5) * 0.4;
   },
 ];
 

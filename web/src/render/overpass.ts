@@ -7,7 +7,7 @@
 //             (over 4.5 m); under that the ramp stands on an embankment between retaining walls
 //   cuttings  the walls of an underpass's approach down to its road, a barrier along the top,
 //             and the ground cut away over it (the street shader's cut mask, a moving window
-//             around the camera folded with the 청계천 channel); a street at grade crossing
+//             around the camera); a street at grade crossing
 //             over gets a slab under it
 //   tunnels   the tunnel road, its walls and ceiling, and the portal headwall at each mouth
 //
@@ -16,7 +16,7 @@
 // nothing is downloaded and the first screen compiles nothing new. 400 m cells as LODs.
 import * as THREE from 'three';
 import { Geo, lineOf, sweep, JERSEY, barrierTexture, canvas, rng, tex, speckle } from './roadside';
-import { applyChannelMask, channelSource, setChannelHook } from './streetstyle';
+import { applyChannelMask } from './streetstyle';
 
 type Game = {
   stream_heights(xz: Float32Array, stairs: boolean): Float32Array;
@@ -597,7 +597,6 @@ export class Overpass {
       this.stats.cells++;
     }
     scene.add(this.group);
-    if (this.cuts.length) setChannelHook(() => this.redrawMask());
   }
 
   /** What closes a road off the ground at its sides, underneath and at its ends, all along it:
@@ -730,7 +729,6 @@ export class Overpass {
   /** Let the streams cut the street too; returns the call that draws the mask again. */
   attach(s: NonNullable<Overpass['streams']>) {
     this.streams = s;
-    setChannelHook(() => this.redrawMask());
     return () => this.redrawMask();
   }
 
@@ -749,18 +747,6 @@ export class Overpass {
     const x0 = Math.round(this.maskAt[0] - (N * C) / 2), z0 = Math.round(this.maskAt[1] - (N * C) / 2);
     const d = this.maskData;
     d.fill(0);
-    // the 청계천 channel where it overlaps the window
-    const ch = channelSource;
-    if (ch) {
-      for (let j = 0; j < N; j++) {
-        const cz = Math.floor((z0 + (j + 0.5) * C - ch.z0) / ch.cell);
-        if (cz < 0 || cz >= ch.h) continue;
-        for (let i = 0; i < N; i++) {
-          const cx = Math.floor((x0 + (i + 0.5) * C - ch.x0) / ch.cell);
-          if (cx >= 0 && cx < ch.w) d[j * N + i] = ch.data[cz * ch.w + cx];
-        }
-      }
-    }
     const k = this.cuts;
     for (let q = 0; q < k.length; q += 6) {
       const [cx, cz, ux, uz, hl, hw] = [k[q], k[q + 1], k[q + 2], k[q + 3], k[q + 4], k[q + 5]];
