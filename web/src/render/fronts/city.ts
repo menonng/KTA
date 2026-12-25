@@ -15,7 +15,7 @@ import { BLD_HEAD, storeysAt } from '../storey';
 import { padOf, terrainOn } from '../terrain';
 import { openingsNow, openingsRev } from '../openings';
 import { setFrontMask, type Marked } from '../frontmask';
-import { unit, type Edge, type Solid } from './build';
+import { bannerStand, unit, type Edge, type Solid } from './build';
 import { assemble, parts, site, type Cell } from './cell';
 import { SURVEYED, inPoly, type Unit } from './data';
 import { KINDS, seedOf } from './goods';
@@ -66,6 +66,7 @@ interface Slot {
   state: 'none' | 'building' | 'compiling' | 'in';
   cell?: Cell;
   plans?: Plan[];
+  stands?: { x: number; z: number; s: Surface }[];
   /** What of the gaps and solids belongs to which plan. */
   own?: { gaps: number[]; surfs: { x: number; z: number; s: Surface }[] }[];
 }
@@ -103,7 +104,7 @@ export class CityFronts {
     }
     d.climb.providers.push((x, z) => {
       const out: Surface[] = [];
-      for (const q of this.live) if (q.own && Math.abs(q.x - x) < CELL && Math.abs(q.z - z) < CELL) q.own.forEach((o, i) => {
+      for (const q of this.live) if (q.own && Math.abs(q.x - x) < CELL && Math.abs(q.z - z) < CELL) q.stands?.forEach((s) => Math.hypot(s.x - x, s.z - z) < 8 && out.push(s.s)), q.own.forEach((o, i) => {
         if (o.surfs.length && !this.yields(q.plans![i])) for (const s of o.surfs) if (Math.abs(s.x - x) < 8 && Math.abs(s.z - z) < 8) out.push(s.s);
       });
       return out;
@@ -270,7 +271,7 @@ export class CityFronts {
       const pad = terrainOn() ? padOf(p.pts.flat()) : 0, gaps: number[] = [], solids: Solid[] = [];
       const S = site(P, pad, null as unknown as SignSheet, gaps, solids, this.world);
       for (const m of Object.values(P)) m.bay = p.bay;
-      unit(S, p.e, { w: p.e.len, h: p.hg, body: ['stone', '#b9b5ad'], u: [] }, p.q, 0, p.e.len, p.hg, p.depth, rng(p.seed || 3));
+      yield* unit(S, p.e, { w: p.e.len, h: p.hg, body: ['stone', '#b9b5ad'], u: [] }, p.q, 0, p.e.len, p.hg, p.depth, rng(p.seed || 3));
       plans.push(p);
       own.push({
         gaps: p.walk ? gaps : [],
@@ -279,13 +280,15 @@ export class CityFronts {
       this.stats.kinds[p.q.k] = (this.stats.kinds[p.q.k] ?? 0) + 1;
       yield;
     }
-    if (!plans.length) {
+    const stands = yield* this.stands(q, B, P);
+    if (!plans.length && !stands.length) {
       (q.state = 'in'), (q.plans = []), (q.own = []);
       return;
     }
     q.cell = yield* assemble(P, null, T.tex, 'surface:cityfronts', { gaps: [], solids: [], x: q.x, z: q.z }, true);
     q.plans = plans;
     q.own = own;
+    q.stands = stands;
     q.state = 'compiling';
     void Promise.resolve(this.d.compile?.(q.cell.group)).catch(() => undefined).then(() => {
       if (q.state !== 'compiling') return;
@@ -296,12 +299,38 @@ export class CityFronts {
       this.d.changed?.();
     });
   }
+  /** Banner stands: before some of the long walls without shops on the main roads, where the
+   * pavement leaves room to pass. */
+  private *stands(q: Slot, B: readonly Bld[], P: ReturnType<typeof parts>): Generator<void, { x: number; z: number; s: Surface }[]> {
+    const out: { x: number; z: number; s: Surface }[] = [], free = this.world.free;
+    for (const m of Object.values(P)) m.bay = null;
+    for (const b of B) for (let k = 0; k < b.pts.length; k++) {
+      if (b.flag[k] !== 3 || SURVEYED.ids.has(b.id)) continue;
+      const [ax, az] = b.pts[k], [bx, bz] = b.pts[(k + 1) % b.pts.length], L = Math.hypot(bx - ax, bz - az), x = (ax + bx) / 2, z = (az + bz) / 2;
+      if (L < 9 || Math.floor(x / CELL) !== Math.floor(q.x / CELL) || Math.floor(z / CELL) !== Math.floor(q.z / CELL)) continue;
+      const r = rng(seedOf(x, z) || 11);
+      if (r() > 0.14) continue;
+      let nx = (bz - az) / L, nz = -(bx - ax) / L;
+      if (inPoly(b.pts, x + nx * 0.4, z + nz * 0.4)) (nx = -nx), (nz = -nz);
+      const w = Math.min(5.4, L - 2), tx = nz, tz = -nx, at = (u: number, o: number): XZ => [x + tx * u + nx * o, z + tz * u + nz * o];
+      // clear all along, and two metres of pavement left before it
+      if (![-0.5, -0.25, 0, 0.25, 0.5].every((f) => free(...at(w * f, 0.75), 0.25) && this.d.game.ground_y(...at(w * f, 2.6)) > 0.05)) continue;
+      const S = site(P, terrainOn() ? padOf(b.pts.flat()) : 0, null as unknown as SignSheet, [], [], this.world), g = [-w / 2, w / 2].map((u) => S.ground(...at(u, 0.75)));
+      if (Math.abs(g[0] - g[1]) > 0.35) continue;
+      for (const m of Object.values(P)) m.frame(x, z, nx, nz, 0);
+      bannerStand(S, 0, 0.75, Math.min(...g), w, r);
+      out.push({ x, z, s: polySurface('prop', new Float32Array([...at(-w / 2, 0.68), ...at(w / 2, 0.68), ...at(w / 2, 0.82), ...at(-w / 2, 0.82)]), 4.3, { solid: 3, tag: -62, level: Math.min(...g) + 4.3, stand: false }) });
+      this.stats.kinds.stand = (this.stats.kinds.stand ?? 0) + 1;
+      yield;
+    }
+    return out;
+  }
   private drop(q: Slot) {
     if (q.state === 'building') return; // (let it finish)
     for (const p of q.plans ?? []) p.s.front = undefined;
     if (q.plans?.length) this.d.changed?.();
     q.cell?.dispose();
-    q.cell = q.plans = q.own = undefined;
+    q.cell = q.plans = q.own = q.stands = undefined;
     q.state = 'none';
     this.live.delete(q);
     this.stale = true;

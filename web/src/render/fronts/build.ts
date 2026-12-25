@@ -162,7 +162,7 @@ function* face(S: Site, e: Edge, sec: Section, spec: { u?: Unit[]; up?: Section[
   let y = 0;
   if (spec?.u?.length) {
     for (const [q, a, b] of spans(spec.u, e.len, rev)) {
-      unit(S, e, sec, q, a, b, hg, depth, r);
+      yield* unit(S, e, sec, q, a, b, hg, depth, r);
       yield;
     }
     y = hg;
@@ -301,6 +301,30 @@ function wallFoot(S: Site, L: number, y: number, r: () => number, from: number) 
     }
   }
   goodsOut(S, r() < 0.5 ? ['crate', 'plant', 'stool'] : ['plant', 'crate'], from + 0.3, L - 0.6, 0.12, r);
+}
+/** The frame by the road where a district's printed cloths hang one under the other, w wide. */
+export function bannerStand(S: Site, u: number, o: number, y: number, w: number, r: () => number) {
+  const m = S.skin, H = 4.35, n = 5, h = 0.62;
+  m.m({ l: F.METAL, c: '#7c8a86' });
+  for (const s of [-1, 1]) m.tube([[u + (s * w) / 2, y - 0.2, o], [u + (s * w) / 2, y + H, o]], 0.055, 8).box(u + (s * w) / 2 - 0.16, y, o - 0.16, u + (s * w) / 2 + 0.16, y + 0.05, o + 0.16, 'd').tube([[u + (s * w) / 2, y + 0.03, o - 0.28], [u + (s * w) / 2, y + 1.3, o]], 0.03, 6);
+  m.m({ l: F.PANEL, c: '#2f6d62' }).box(u - w / 2, y + H - 0.02, o - 0.05, u + w / 2, y + H + 0.3, o + 0.05).m({ l: F.WORDS, c: '#ffffff' });
+  const first = Math.floor(r() * 8);
+  for (let i = 0; i < n; i++) {
+    const v = y + H - 0.12 - (i + 1) * (h + 0.1), k = (first + i * 3) % 8, sag = 0.03 + r() * 0.05;
+    m.m({ l: F.METAL, c: '#8d9894' }).bar([u - w / 2, v + h + 0.03, o], [u + w / 2, v + h + 0.03, o], 0.014);
+    if (r() < 0.12) continue;
+    // the cloth between its cords, a little slack in the middle
+    for (let j = 0; j < 4; j++) {
+      const a = u - w / 2 + 0.12 + ((w - 0.24) * j) / 4, b = a + (w - 0.24) / 4, f = (q: number) => -sag * Math.sin((q / 4) * Math.PI), t0 = 1 - k / 8 - 0.004, t1 = 1 - (k + 1) / 8 + 0.004;
+      for (const d of [1, -1]) {
+        const z = o + 0.02 * d + (d > 0 ? 0 : 0);
+        const uv: [number, number][] = d > 0 ? [[j / 4, t1], [(j + 1) / 4, t1], [(j + 1) / 4, t0], [j / 4, t0]] : [[1 - (j + 1) / 4, t1], [1 - j / 4, t1], [1 - j / 4, t0], [1 - (j + 1) / 4, t0]];
+        m.m({ l: F.BANNERS, ao: d > 0 ? 1 : 0.8 });
+        if (d > 0) m.quad([a, v + f(j), z], [b, v + f(j + 1), z], [b, v + h + f(j + 1) * 0.5, z], [a, v + h + f(j) * 0.5, z], uv);
+        else m.quad([b, v + f(j + 1), z], [a, v + f(j), z], [a, v + h + f(j) * 0.5, z], [b, v + h + f(j + 1) * 0.5, z], uv);
+      }
+    }
+  }
 }
 function acUnit(m: MB, u: number, y: number, o: number) {
   m.m({ l: F.METAL, c: '#dddbd3' }).box(u - 0.42, y, o, u + 0.42, y + 0.58, o + 0.32, '', { m: { l: F.ACFRONT }, t: [0, 0, 1, 1] });
@@ -526,13 +550,13 @@ function roof(S: Site, sec: Section, Q: XZ[], e: Edge, D: number) {
 }
 
 // ---- a shop on the street ------------------------------------------------------------------------
-export function unit(S: Site, e: Edge, sec: Section, q: Unit, a: number, b: number, hg: number, depth: number, r: () => number) {
+export function* unit(S: Site, e: Edge, sec: Section, q: Unit, a: number, b: number, hg: number, depth: number, r: () => number): Generator<void> {
   if (q.box) {
     // a container stood before the wall: the shop's front is the container's, its room goes on into the building
     const d = q.bd ?? 1.2, off = (p: XZ): XZ => [p[0] + e.nx * d, p[1] + e.nz * d], h = Math.min(hg, 3.35);
     put(S, e);
     wall(S, e, sec, h, hg, [], a, b);
-    unit(S, { ...e, a: off(e.a), b: off(e.b) }, { ...sec, body: ['sheet', q.box] }, { ...q, box: undefined, bd: d, f: q.f ?? q.box, c: q.c ?? q.box }, a + 0.04, b - 0.04, h, depth + d, r);
+    yield* unit(S, { ...e, a: off(e.a), b: off(e.b) }, { ...sec, body: ['sheet', q.box] }, { ...q, box: undefined, bd: d, f: q.f ?? q.box, c: q.c ?? q.box }, a + 0.04, b - 0.04, h, depth + d, r);
     put(S, e);
     const m = S.skin.m({ l: F.METAL, c: q.box });
     for (const [u, k] of [[a + 0.04, -1], [b - 0.04, 1]] as const) for (let o = 0; o < d - 0.02; o += 0.3) {
@@ -583,6 +607,7 @@ export function unit(S: Site, e: Edge, sec: Section, q: Unit, a: number, b: numb
     return;
   }
   // ---- the room
+  yield;
   const R = S.room, lc = K.light, dn = q.k === 'basement', up = q.k === 'stair';
   const back = -D, H = top + 0.04;
   if (dn) {
@@ -623,6 +648,7 @@ export function unit(S: Site, e: Edge, sec: Section, q: Unit, a: number, b: numb
   if (up) for (let i = 0; i < 9; i++) R.m({ l: F.GRANITE, glow: 0.4 }).box(u0, y, back - 0.2, u1, y + 0.18 * (i + 1), -0.35 - i * 0.29, 'blrd');
 
   // ---- what closes it
+  yield;
   const gl = S.gl, frame = { l: F.METAL, c: fc };
   let door = [u0, u1];
   let foot = 0;
@@ -635,7 +661,13 @@ export function unit(S: Site, e: Edge, sec: Section, q: Unit, a: number, b: numb
       if (t - p < 0.15) continue;
       if (q.k === 'estate') S.near.m({ l: F.PAPERS, glow: 0.3 }).face(p + 0.08, y + 0.95, t - 0.08, y + 1.85, -0.07, [0, 0, Math.max(0.17, Math.round((t - p) * 4) / 6), 1]);
       else if (q.k === 'cvs' || q.k === 'cosmetics') S.near.m({ l: F.LIT, c: bc === '#ffffff' ? '#d8465a' : bc, glow: 0.3 }).face(p + 0.03, y + 0.14, t - 0.03, y + 0.42, -0.07);
-      if (own.length && t - p > 1.1 && r() < 0.75) word(S.near, r, (p + t) / 2 - 0.5, y + 1.38 + r() * 0.25, 1.0, -0.068, own[Math.floor(r() * own.length)]);
+      if ((K.set === 'food' || K.set === 'pub') && t - p > 0.95 && r() < 0.6) {
+        // pictures of the dishes in lit frames on the glass
+        for (let i = 0, n = t - p > 2 ? 2 : 1; i < n; i++) {
+          const u = p + 0.12 + i * 0.68, v = Math.floor(r() * 4) * 0.25, h = Math.floor(r() * 2) * 0.5;
+          S.near.m({ l: F.METAL, c: '#26272a' }).box(u - 0.02, y + 0.72, -0.07, u + 0.6, y + 1.92, -0.03, 'b').m({ l: F.MENU, glow: 1 }).face(u, y + 0.74, u + 0.58, y + 1.9, -0.027, [v + 0.004, h + 0.004, v + 0.246, h + 0.496]);
+        }
+      } else if (own.length && t - p > 1.1 && r() < 0.75) word(S.near, r, (p + t) / 2 - 0.5, y + 1.38 + r() * 0.25, 1.0, -0.068, own[Math.floor(r() * own.length)]);
     }
   } else if (K.open === 'door' && city) {
     door = joinery(m, S.near, gl, { make: 'steel', c: '#2c2e31', ajar: false }, u0, u1, y, top, r).door;
@@ -663,6 +695,7 @@ export function unit(S: Site, e: Edge, sec: Section, q: Unit, a: number, b: numb
     m.m({ l: F.METAL, c: '#17130f' }).box((a + b) / 2 - 0.53, top - 0.01, 0.03, (a + b) / 2 + 0.53, top + h + 0.05, 0.235, 'b');
   }
   // inside, front to back
+  yield;
   let oi = D > 3 ? 0.9 : 0.55;
   const furnished = K.set && !dn && furnish(o, R, K.set, { u0, u1, y, H, D, door: door as [number, number], foot }, r, glow);
   const list = furnished ? [] : K.inside ?? [];
@@ -683,6 +716,7 @@ export function unit(S: Site, e: Edge, sec: Section, q: Unit, a: number, b: numb
     o.solid(u, -oi - gd / 2, gw / 2, gd / 2, y + gt);
     oi += gd + 0.35;
   }
+  yield;
   const out = q.g ?? K.out;
   if (!city) goodsOut(S, [...out, FILL[Math.floor(r() * FILL.length)], ...(K.open === 'glass' ? [FILL[Math.floor(r() * FILL.length)]] : [])], a, b, 0.12 + st * 0.3, r, K.open === 'glass' ? door : undefined);
   put(S, e);

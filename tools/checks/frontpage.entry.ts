@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from '../../web/node_modules/three/examples/jsm/environments/RoomEnvironment.js';
 import { buildCell, assemble, parts, site, OWN } from '../../web/src/render/fronts/cell';
-import { unit } from '../../web/src/render/fronts/build';
+import { bannerStand, unit } from '../../web/src/render/fronts/build';
 import { rng, startTexture } from '../../web/src/render/fronts/tex';
 import type { FrontsDoc, Surveyed } from '../../web/src/render/fronts/data';
 import { inPoly } from '../../web/src/render/fronts/data';
@@ -56,9 +56,11 @@ void (async () => {
     const C: Record<string, string> = { timber: '#7a4a2b', steel: '#26282b', alu: '#c4c8ca', bare: '#2a2b2e', fold: '#4a3022' };
     for (let j = 0; j < 3; j++) K.forEach((k, i) => {
       const j0 = M[(i + j * 2) % 5], z = 1000 + j * 40, x = 1000 + i * 5.2;
-      unit(S, { a: [x, z], b: [x + 5, z], nx: 0, nz: 1, len: 5 }, { w: 5, h: 3, body: ['stone', '#b9b5ad'], u: [] }, { k, w: 5, s: 'none', g: [], j: j0, f: C[j0], lid: 2.75 }, 0, 5, 3, 3.5, rng(77 + i * 13 + j * 999));
+      for (const g = unit(S, { a: [x, z], b: [x + 5, z], nx: 0, nz: 1, len: 5 }, { w: 5, h: 3, body: ['stone', '#b9b5ad'], u: [] }, { k, w: 5, s: 'none', g: [], j: j0, f: C[j0], lid: 2.75 }, 0, 5, 3, 3.5, rng(77 + i * 13 + j * 999)); !g.next().done; );
       T[k] = Math.max(Number(T[k] ?? 0), Object.values(P).reduce((a, m) => a + m.tris, 0));
     });
+    P.skin.frame(1050, 1040, 0, 1);
+    bannerStand(S, 0, 0.75, 0, 5.2, rng(5));
     const c = time(assemble(P, null, tex.tex, 'surface:cityfronts', { gaps: [], solids: [], x: 0, z: 0 }), 'city parts');
     T['tris city parts (42)'] = c.tris;
     scene.add(c.group);

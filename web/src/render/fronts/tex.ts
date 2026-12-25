@@ -54,7 +54,8 @@ export const F = {
   CVSGOODS: 46, // shelves packed with packets, 2 m
   MIRRORS: 47, // salon mirrors with their lamps, 1.3 m a bay
   LINEN: 48, // folded clothes and boxes on shelves, 2 m
-  COUNT: 49,
+  BANNERS: 49, // eight printed cloths, one over the other, the whole width
+  COUNT: 50,
 } as const;
 
 /** Metres of one repeat, for faces mapped in metres. */
@@ -931,6 +932,20 @@ const PAINT: Record<number, Painter> = {
       fill(g, '#cfc8bc', x + 20, 370, 216, 142);
     }
     return 0.3;
+  },
+  [F.BANNERS]: (g, r) => {
+    const T = [['주말 벼룩시장', '토 · 일 11시  숲길 광장', '#ffffff', '#1f5f8a', '#d2452f'], ['무료 건강검진', '주민센터 2층  예약 접수 중', '#1f6d5a', '#ffffff', '#f4d35e'], ['겨울 학기 수강생 모집', '기타 · 드럼 · 보컬', '#f7d64a', '#2a2523', '#b3261e'], ['골목 음악회', '이번 달 넷째 토요일 저녁 7시', '#2c2f5c', '#f3e6c4', '#f08a5d'],
+      ['김장 나눔 행사', '도와주신 분들께 감사드립니다', '#fdf3e3', '#b3261e', '#3d7a4a'], ['책 바꿔 보기', '작은도서관  매주 수요일', '#dfeaf2', '#22456b', '#22456b'], ['불법 주정차 단속 구간', '24시간 무인 단속', '#ffffff', '#c22a22', '#222222'], ['헬스 · 필라테스 새로 열었습니다', '첫 달 할인  3층', '#262a30', '#ffffff', '#8fd3c1']];
+    T.forEach(([a, b, bg, ink, two], i) => {
+      const y = i * 64;
+      fill(g, bg, 0, y, U, 64);
+      fill(g, two, 0, y, 9, 64), fill(g, two, U - 9, y, 9, 64);
+      txt(g, a, 24, y + 33, a.length > 11 ? 25 : 33, ink, true, 'left', 285);
+      txt(g, b, 496, y + 34, 16, two === bg ? ink : two, true, 'right', 178);
+      for (let x = 0; x < U; x += 6) fill(g, `rgba(0,0,0,${0.05 * r()})`, x, y, 6, 64);
+    });
+    noise(g, r, 1500, 0.04);
+    return 0.75;
   },
   [F.LINEN]: (g, r) => {
     fill(g, '#cbb89c');
