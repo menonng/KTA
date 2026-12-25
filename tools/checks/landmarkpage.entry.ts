@@ -9,6 +9,7 @@ import { Environment } from '../../web/src/render/environment';
 import { Post } from '../../web/src/render/post';
 import { Landmarks } from '../../web/src/render/landmarks';
 import { Palace } from '../../web/src/render/palace';
+import { doyOf } from '../../web/src/sim/climate';
 import { PhotoPlaces } from '../../web/src/render/photoplaces';
 import { installSpecularAA } from '../../web/src/render/specaa';
 const w = window as any;
@@ -38,7 +39,10 @@ async function boot() {
   const palace = await Palace.load('seoul', { game, scene });
   const places = await PhotoPlaces.load('seoul', { game, scene });
   (env as any).weather = 'clear';
-  env.setTime(Number(p.get('time') ?? 13));
+  // &date=MM-DD: the sun's path of that day, a clear one
+  const day = p.get('date')?.split('-').map(Number), hour = Number(p.get('time') ?? 13);
+  if (day) env.setAir({ doy: doyOf(day[0], day[1]), hour, temp: 24, humidity: 0.5, cloud: 0.2, rate: 0, falling: 'none', snowShare: 0, showery: 0, storm: 0, wind: 2, windTo: 0, fog: 0, pm10: 30, yellow: 0 }, { wet: 0, puddle: 0, snow: 0, roadSnow: 0, ice: 0 }, 0, doyOf(day[0], day[1]));
+  env.setTime(hour);
   (env as any).snap?.();
   const post = new Post(renderer);
   (post as any).light = env.sun;

@@ -148,8 +148,8 @@ function* round(K: Kit): Generator<void> {
 
 type P2 = [number, number];
 /** The map's outlines (render: b5327 and b5321), corner by corner. */
-const SCALE: P2[] = [[4490.8, -1536.7], [4479.4, -1536.4], [4478.3, -1550.2], [4484.1, -1553.8], [4490.3, -1555.3]];
-const GLASS: P2[] = [[4489.9, -1580.1], [4490.0, -1561.2], [4483.8, -1560.8], [4482.5, -1568.9], [4481.5, -1568.9], [4479.9, -1579.7]];
+export const SCALE: P2[] = [[4490.8, -1536.7], [4479.4, -1536.4], [4478.3, -1550.2], [4484.1, -1553.8], [4490.3, -1555.3]];
+export const GLASS: P2[] = [[4489.9, -1580.1], [4490.0, -1561.2], [4483.8, -1560.8], [4482.5, -1568.9], [4481.5, -1568.9], [4479.9, -1579.7]];
 
 /** The shop building: glazed below, a dark-framed box of copper scales above. */
 function* scales(K: Kit): Generator<void> {

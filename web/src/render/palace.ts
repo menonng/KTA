@@ -23,7 +23,7 @@ import { canvasTexture } from './bmtex';
 import { gwhMaterial } from './gyeongbok';
 import { canDraw } from './landmarks';
 import { Fine, fineHall, floors, halfLen, rise, SPECS, TREAD, turnUp, type FineHall, type FM, type RoofForm as Roof, type Spec } from './palacefine';
-import { blockTex, courtTex, gateFloorTex, PalaceArt, slabTex, wayTex } from './palacetex';
+import { blockTex, courtTex, gateFloorTex, netTex, PalaceArt, slabTex, wayTex } from './palacetex';
 import { Q } from '../settings';
 import { dropAfterUpload } from './lean';
 import { padOf, PAD_ON } from './terrain';
@@ -1073,6 +1073,11 @@ export class Palace {
   private fmat(k: FM) {
     if (k === 'floor' || k === 'tile' || k === 'lime' || k === 'outer' || k === 'red') return this.mats.get(k);
     let m = this.fmats.get(k);
+    if (!m && k === 'net') {
+      m = new THREE.MeshStandardMaterial({ map: netTex(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8, envMapIntensity: 0.5, vertexColors: true });
+      this.fmats.set(k, m);
+      return m;
+    }
     if (!m) {
       const map = k === 'paint' ? this.art.paint : k === 'join' ? this.art.join : k === 'block' ? blockTex() : k === 'slab' ? slabTex() : null;
       m = map ? new THREE.MeshStandardMaterial({ map, roughness: 0.85, envMapIntensity: k === 'paint' || k === 'join' ? 0.8 : 0.5, vertexColors: true }) : gwhMaterial('gwh_old', false)!.m;
@@ -1111,7 +1116,7 @@ export class Palace {
       geo.computeBoundingSphere();
       const m = new THREE.Mesh(geo, this.fmat(k));
       m.name = `palace:${k}`;
-      m.castShadow = k !== 'paint';
+      m.castShadow = k !== 'paint' && k !== 'net';
       m.receiveShadow = true;
       m.matrixAutoUpdate = false;
       tris += b.ni / 3;

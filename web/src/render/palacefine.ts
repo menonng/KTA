@@ -18,7 +18,7 @@ import { uvJ, uvP, type JoinCell, type PaintCell } from './palacetex';
 
 type V3 = [number, number, number];
 type UV = readonly [number, number];
-export type FM = 'paint' | 'join' | 'tile' | 'lime' | 'stone' | 'block' | 'slab' | 'floor' | 'outer' | 'red';
+export type FM = 'paint' | 'join' | 'tile' | 'lime' | 'stone' | 'block' | 'slab' | 'floor' | 'outer' | 'red' | 'net';
 
 /** Growing vertex data of one material: small types, indexed quads, nothing copied at the end. */
 export class FBuf {
@@ -533,6 +533,11 @@ function* eavesFine(B: Fine, R: RoofForm, ba: number, bb: number, iy: number, db
           B.quad('paint', Z.M2, cur.M2, cur.E, Z.E, [u(0, 0), u(1, 0), u(1, 0.5), u(0, 0.5)], 0.85);
           B.quad('paint', Z.M, cur.M, cur.M2, Z.M2, [uvP('edge', 0, 0), uvP('edge', 0.2, 0), uvP('edge', 0.2, 1), uvP('edge', 0, 1)], 0.8);
         }
+        // wire net against birds, stretched under the rafters of the greater halls
+        if (dbl) {
+          const w = (p: V3, d: number): V3 => [p[0], p[1] - d, p[2]], q = (p: V3): UV => [(d % 2 ? p[2] : p[0]) / 0.6, Math.hypot(p[0] - I[0], p[1] - I[1], p[2] - I[2]) / 0.6];
+          B.quad('net', w(Z.I, 0.14), w(cur.I, 0.14), w(cur.M, 0.13), w(Z.M, 0.13), [q(Z.I), q(cur.I), q(cur.M), q(Z.M)], 1);
+        }
         // the board the tiles lie on
         B.quad('paint', Z.E, cur.E, cur.X, Z.X, [uvP('edge', 0, 0), uvP('edge', 0.2, 0), uvP('edge', 0.2, 1), uvP('edge', 0, 1)], 1);
         // the rafter in the middle of this board
@@ -972,7 +977,7 @@ function* gateInner(B: Fine, h: FineHall, xs: number[], top: number, rr: number,
   B.shade = 0.8;
   // board ramps through the side bays: up from one court, level over the sill, down into the other
   for (const i of [0, n - 1]) {
-    const c = (xs[i] + xs[i + 1]) / 2, w = Math.min(0.95, (xs[i + 1] - xs[i]) * 0.36), run = bb + 2.6, y = sill + 0.05, pr: [number, number][] = [[-run, 0.02], [-bb * 0.2 - 0.9, y], [bb * 0.2 + 0.9, y], [run, 0.02]];
+    const c = (xs[i] + xs[i + 1]) / 2, w = Math.min(1.0, (xs[i + 1] - xs[i]) * 0.38), run = bb + 2.6, y = sill + 0.05, pr: [number, number][] = [[-run, 0.02], [-bb * 0.2 - 0.9, y], [bb * 0.2 + 0.9, y], [run, 0.02]];
     const o = zd * 0.5;
     for (let j = 0; j < 3; j++) {
       yield;

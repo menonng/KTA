@@ -769,13 +769,13 @@ const JOINERS: Record<JoinCell, (g: G, w: number, h: number) => void> = {
   wood(g, w, h) {
     // a bare, greyed ramp board
     const r = rng(78);
-    for (let i = 0; i < 4; i++) {
-      const t = 0.86 + r() * 0.22;
-      box(g, 0, (i * h) / 4, w, h / 4, `rgb(${168 * t},${152 * t},${128 * t})`);
-      shade(g, 0, (i * h) / 4, w, 2.5, 0.65);
-      for (let k = 0; k < 2; k++) (g.fillStyle = 'rgba(70,52,36,0.5)', g.beginPath(), g.ellipse(r() * w, ((i + 0.5) * h) / 4, 4, 2.4, 0, 0, 7), g.fill());
+    for (let i = 0; i < 6; i++) {
+      const t = 0.95 + r() * 0.1;
+      box(g, 0, (i * h) / 6, w, h / 6, `rgb(${184 * t},${160 * t},${126 * t})`);
+      shade(g, 0, (i * h) / 6, w, 1.6, 0.5);
+      for (let k = 0; k < 2; k++) (g.fillStyle = 'rgba(92,68,46,0.4)', g.beginPath(), g.ellipse(r() * w, ((i + 0.5) * h) / 6, 3, 1.8, 0, 0, 7), g.fill());
     }
-    age(g, w, h, 160, 79, 0.2);
+    age(g, w, h, 120, 79, 0.1);
   },
 };
 
@@ -947,3 +947,22 @@ export const wayTex = () =>
   });
 /** The worn stones a gate stands on, 3.6 m a repeat. */
 export const gateFloorTex = () => wrapped(512, 512, (g) => roughStones(g, 512, 512, 4, 3, 151, [142, 133, 118], '#544a3a', 7));
+
+/** Six-sided wire mesh with nothing between, 0.6 m a repeat. */
+export const netTex = () =>
+  wrapped(256, 256, (g) => {
+    g.clearRect(0, 0, 256, 256);
+    g.strokeStyle = 'rgba(38,40,36,1)';
+    g.lineWidth = 2.6;
+    const w = 256 / 12, h = 256 / 8; // (cells 5 cm wide, every other row half a cell over)
+    for (let j = -1; j < 9; j++) for (let i = -1; i < 13; i++) {
+      const x = i * w + (j & 1 ? w / 2 : 0), y = j * h;
+      g.beginPath();
+      g.moveTo(x, y + h * 0.33);
+      g.lineTo(x + w / 2, y);
+      g.lineTo(x + w, y + h * 0.33);
+      g.moveTo(x, y + h * 0.33);
+      g.lineTo(x, y + h);
+      g.stroke();
+    }
+  });
