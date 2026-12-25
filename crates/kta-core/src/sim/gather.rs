@@ -137,6 +137,16 @@ impl Crowd {
             let p = self.gather.spots[k].p;
             self.gather.spots[k].behind = dist(p, c) > 25.0 && grid.raycast([c[0], 1.6, c[1]], [p[0], 1.6, p[1]]) < 0.98;
         }
+        // Someone walking out of sight stands at a free place out of sight from now on: company is
+        // there before it is seen, also when its place was only named after everybody was out.
+        if let (Some((c, _)), n @ 1..) = (self.view, self.active) {
+            let i = ((rng(&mut self.seed) * n as f32) as usize).min(n - 1);
+            let a = &self.agents[i];
+            let p = [self.out[i * 4], self.out[i * 4 + 1]];
+            if a.mode == WALK && !a.away && !a.held && a.park <= 0.0 && a.lead == NO_LEAD && p[0] < PARKED && dist(p, c) > 60.0 && self.hidden(p) {
+                self.begin_at_place(i, c);
+            }
+        }
         // Out between the others, straight back or to a side; a moment later if nobody lets them.
         for n in 0..self.gather.outs.len() {
             let i = self.gather.outs[n] as usize;

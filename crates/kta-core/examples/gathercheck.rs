@@ -48,10 +48,8 @@ fn main() {
         if let Ok(p) = std::env::var("DOORS") {
             w.crowd.set_doors(nums(p)[0].chunks_exact(3).map(|c| kta_core::sim::Door { p: [c[0], c[1]], kind: c[2] as u8 }).collect());
         }
-        if let Ok(p) = std::env::var("PLACES") {
-            let l = nums(p);
-            w.crowd.set_gather(&l[0], &l[1]);
-        }
+        // (they reach the core half a second after the first jump, as in the game)
+        let mut places = std::env::var("PLACES").ok().map(nums);
         for q in j.split(';') {
             let q: Vec<f32> = q.split(',').map(|v| v.parse().unwrap()).collect();
             w.spawn(q[0], q[1]);
@@ -61,8 +59,14 @@ fn main() {
                     let near = |r: f32| (0..crowd).filter(|&i| (at(i)[0] - q[0]).hypot(at(i)[1] - q[1]) < r).count();
                     println!("({}, {}) {:3} s: out {} of {}, within 30/60/100/200 m {:?}", q[0], q[1], n / 20, near(1e5), crowd * 2 / 3, [30.0, 60.0, 100.0, 200.0].map(near));
                 }
+                if let Some(l) = places.take_if(|_| n == 10) {
+                    w.crowd.set_gather(&l[0], &l[1]);
+                }
                 w.step(0.05, 0, [0.0, 1.0]);
             }
+            let mut c = [0; 8];
+            w.crowd.gathered().chunks_exact(4).for_each(|q| c[q[3] as usize] += 1);
+            println!("standing at each company: {:?}", &c[..5]);
         }
         return;
     }
