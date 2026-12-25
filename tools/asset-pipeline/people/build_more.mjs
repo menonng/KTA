@@ -52,6 +52,10 @@ const SPECS = {
   guard: [0.8, 10, false, 'crowd'],
   box: [2, 4, false, 'crowd'],
   packs: [3, 3, false, 'crowd'],
+  pockets: [4, 3, false, 'crowd'],
+  fold: [5, 3, false, 'crowd'],
+  behind: [5, 3, false, 'crowd'],
+  lean: [8, 3, false, 'crowd'],
   // A street performance: the singer, and applause among those who stopped to listen.
   sing: [6, 5, false, 'crowd'],
   clap: [2, 14, false, 'crowd'],
