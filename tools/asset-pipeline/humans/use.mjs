@@ -402,6 +402,15 @@ const MODES = {
       R: { at: 'body', p: [-0.06, 1.2, 0.54], f: N(0.8, 0, 0.6), t: N(0, 1, 0.1), r: 0.02, pole: [-1, -0.5, 0] },
     };
   },
+  push: (u) => {
+    // Walking a bicycle at the left side (render/traffic.ts draws it 0.43 m out: sim/streetlife.ts
+    // `pushed`): the left hand on its near grip, the body a little over it.
+    const a = u * Math.PI * 2;
+    return {
+      lean: 7, yaw: -4 + 1.5 * Math.sin(a), neck: -3, head: 1 + 2 * Math.sin(a),
+      L: { at: 'body', p: [0.17, 0.995, 0.325], r: 0.018, f: N(0.05, -0.3, 0.95), t: N(-1, -0.1, 0.05), pole: [0.5, -0.6, -1] },
+    };
+  },
   packs: (u) => {
     // Thumbs hooked under a backpack's shoulder straps at the chest (students walking).
     const a = u * Math.PI * 2;

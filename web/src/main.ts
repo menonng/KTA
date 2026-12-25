@@ -3645,7 +3645,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     extras?.update();
     if (!game.underground()) insiders?.update(pv[0], pv[2]);
     mark('traffic');
-    carLayer.update(px, pz, drawn, env.night.value, camera);
+    carLayer.update(px, pz, people.pushers.length ? [...drawn, ...life.pushed()] : drawn, env.night.value, camera);
     jolt.restore();
     // Headlamp beams and tail glow on the road by night (made after the first frames: no new first-frame program).
     // 높음·최상: the nearest cars' low beams are real lights; their painted pools give way.

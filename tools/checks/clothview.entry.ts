@@ -93,7 +93,9 @@ export async function view(names: string[], worn: string[][], clip: string, u: n
             y = hub[v * 2] - 10 + a * Math.cos(th) - b * Math.sin(th);
             z = hub[v * 2 + 1] + a * Math.sin(th) + b * Math.cos(th);
           }
-          y += 0.5 - hy, z -= hz;
+          // (CLIP=push: walked along at the left side, sim/streetlife.ts BIKE_SIDE)
+          if (clip === 'push') x += 0.43, z -= 0.04;
+          else y += 0.5 - hy, z -= hz;
           A.set([x * rot[0] + z * rot[1], y, z * rot[0] - x * rot[1]], v * 3);
           B.set([nn[v * 3] * rot[0] + nn[v * 3 + 2] * rot[1], nn[v * 3 + 1], nn[v * 3 + 2] * rot[0] - nn[v * 3] * rot[1]], v * 3);
         }

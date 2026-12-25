@@ -17,7 +17,7 @@ import { fetchBinz } from '../net';
 import { crowdWeights, pickDecade, DECADES, type Decade } from '../sim/regions';
 import { styleFits, visitorShare } from '../sim/regions';
 import { buildOf, reshape } from './bodyshape';
-import { ACT_CLIP, ACT_PROP, RIDER_LOOK, type Prop } from './acts';
+import { ACT, ACT_CLIP, ACT_PROP, RIDER_LOOK, type Prop } from './acts';
 import type { Kick, RagRest, RagView } from '../play/ragdoll';
 
 /** Clip names: idle, run, walk0..walkN. */
@@ -1041,6 +1041,8 @@ export class People {
   speedOf: Float32Array;
   /** Age group of each pedestrian (index into DECADES). */
   ageOf: Uint8Array;
+  /** Drawn this frame walking a bicycle along (sim/streetlife.ts `pushed`). */
+  readonly pushers: { i: number; x: number; y: number; z: number; yaw: number }[] = [];
   /** What each pedestrian is doing with their hands (render/acts.ts ACT; set by sim/streetlife.ts). */
   actOf: Uint8Array;
   /** What the whole body does (sim/streetlife.ts): 0 stands or walks, SEATED, SKIPS; how far down onto the seat. */
@@ -1373,6 +1375,7 @@ export class People {
     this.holds.length = 0;
     this.nearPool.push(...this.near);
     this.near.length = 0;
+    this.pushers.length = 0;
     let vis = 0;
     for (let i = 0; i < Math.min(this.count, this.active); i++) {
       const o = i * 4;
@@ -1474,7 +1477,10 @@ export class People {
         this.upW[i] = Math.max(0, this.upW[i] - dt * 3);
         if (this.upW[i] <= 0) this.upAct[i] = want;
       } else this.upW[i] = Math.min(1, this.upW[i] + dt * 2.5);
+      // (a bicycle walked along is there from the first)
+      if (want === ACT.push) [this.upAct[i], this.upW[i]] = [want, 1];
       const act = this.upAct[i], uclip = ACT_CLIP[act];
+      if (act === ACT.push && want === act) this.pushers.push({ i, x, y, z, yaw: pyaw });
       const uw = uclip && lod < 2 && layer.kind.clipFrames[uclip] ? this.upW[i] : 0;
       const kLook = heed ? 1 : 1 - uw * 0.85;
       // A drunk walk home sways from side to side (sim/streetlife.ts sets `sway`).

@@ -21,6 +21,8 @@
 // elderly have their own, quieter mixes. Nobody's choice depends on anything but age, sex, build,
 // place, hour and weather.
 import { ACT, ACT_NAME } from '../render/acts';
+import { paintFor } from '../render/cars';
+import type { CarInst } from '../render/traffic';
 import { SEATED, SKIPS, type People } from '../render/humans';
 import type { Families } from './families';
 import { DOOR, RACK, RAIL, STOP } from './companies';
@@ -63,6 +65,11 @@ const hash = (a: number, b: number) => {
   return (h >>> 0) / 4294967296;
 };
 
+/** The bicycle's middle from its walker: out to the left, and back (m). */
+const BIKE_SIDE = 0.43, BIKE_BACK = -0.04;
+/** Adults on their own who walk a bicycle along (an estimate). */
+const PUSHING = 0.012;
+
 export class StreetLife {
   private t = 0;
   private slowT = 0;
@@ -72,6 +79,30 @@ export class StreetLife {
     this.near = new Uint8Array(d.people.count);
     // The upper-body clips arrive with the extra clip file (after the crowd's textures).
     void d.people.more();
+  }
+
+  private bikes = new Map<number, CarInst>();
+  /**
+   * The bicycles of those walking one along, as cars for the car layer (after people.update; drawn
+   * people only): at the left side, the bars at the hand (tools/asset-pipeline/humans/use.mjs
+   * `push`), the wheels turning with the way made.
+   */
+  pushed(): CarInst[] {
+    const out: CarInst[] = [];
+    for (const p of this.d.people.pushers) {
+      const s = Math.sin(p.yaw), c = Math.cos(p.yaw), x = p.x + c * BIKE_SIDE + s * BIKE_BACK, z = p.z - s * BIKE_SIDE + c * BIKE_BACK;
+      let b = this.bikes.get(p.i);
+      if (!b) {
+        const h = hash(p.i, 41);
+        b = { t: h < 0.35 ? 13 : 12, x, z, yaw: p.yaw, color: paintFor(h < 0.35 ? 'ttareungi' : 'bicycle', h * 13.7), seed: h, roll: 0 };
+        this.bikes.set(p.i, b);
+      }
+      const run = (x - b.x) * s + (z - b.z) * c;
+      if (Math.abs(run) < 1) b.roll = ((b.roll ?? 0) + run) % 1000;
+      Object.assign(b, { x, z, yaw: p.yaw, y: p.y });
+      out.push(b);
+    }
+    return out;
   }
 
   /** Per frame, before people.update: acts for everyone out, photo takers turned to the sight. */
@@ -137,7 +168,8 @@ export class StreetLife {
         else if (what === DOOR) act = r < 0.45 ? ACT.fold : r < 0.6 ? ACT.behind : r < 0.8 ? ACT.text : idleHands(r2);
         else if (what === STOP) act = grouped && r < 0.35 ? ACT.talk : r < (old ? 0.12 : 0.52) ? ACT.text : r < (old ? 0.2 : 0.6) ? ACT.buds : r < 0.66 ? ACT.packs : idleHands(r2);
         else act = grouped && r < 0.4 ? ACT.talk : r < 0.58 ? ACT.text : r < 0.7 ? ACT.call : r < 0.76 ? ACT.coffee : ACT.none;
-      } else if (umb > 0 && !kid && hash(i, 991) < umb) act = st === STAND_SMOKE ? ACT.smoke : ACT.umbrella;
+      } else if (!(umb > 0) && !kid && !(inf & IN_GROUP) && st !== STAND_SIT && st !== STAND_SMOKE && hash(i, 977) < PUSHING) act = ACT.push;
+      else if (umb > 0 && !kid && hash(i, 991) < umb) act = st === STAND_SMOKE ? ACT.smoke : ACT.umbrella;
       else if (st) {
         // Standing.
         if (st === STAND_SMOKE) act = kid || old || pr.style === 'young' && age === '10s' ? ACT.text : ACT.smoke;

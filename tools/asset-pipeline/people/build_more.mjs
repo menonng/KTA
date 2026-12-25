@@ -56,6 +56,7 @@ const SPECS = {
   fold: [5, 3, false, 'crowd'],
   behind: [5, 3, false, 'crowd'],
   lean: [8, 3, false, 'crowd'],
+  push: [3, 3, false, 'crowd'],
   // One turn of a bicycle's cranks (the game sets the phase from the wheels: render/traffic.ts).
   cycle: [1.2, 10, false, 'all'],
   // A street performance: the singer, and applause among those who stopped to listen.
