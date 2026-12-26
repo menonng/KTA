@@ -116,9 +116,11 @@ void main() {
     vec4 c = uProj * vec4(sp, 1.0);
     vec2 suv = c.xy / c.w * 0.5 + 0.5;
     if (suv.x < 0.0 || suv.y < 0.0 || suv.x > 1.0 || suv.y > 1.0) continue;
-    float sz = viewPos(suv).z;
-    float range = smoothstep(0.0, 1.0, rad / max(abs(p.z - sz), 1e-3));
-    occ += step(sp.z + 0.04 * rad, sz) * range;
+    vec3 q = viewPos(suv);
+    float range = smoothstep(0.0, 1.0, rad / max(abs(p.z - q.z), 1e-3));
+    // (only what stands out of the surface's own plane: at a grazing angle the depth of flat ground,
+    // one value a texel, passed for something in front of it and laid a dark band across the road)
+    occ += step(sp.z + 0.04 * rad, q.z) * step(0.05 * rad, dot(q - p, n)) * range;
   }
   float ao = 1.0 - occ / 12.0;
   gl_FragColor = vec4(ao, 1.0, ${SKY_ON ? 'skyOpen((uViewInv * vec4(p, 1.0)).xyz, mat3(uViewInv) * n, (dot(cell4, vec2(1.0, 4.0)) + 0.5) / 16.0) * 0.8' : '0.8'}, 1.0);

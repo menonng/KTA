@@ -1086,14 +1086,16 @@ export class FacadeKit {
           }
         }
         // air conditioners where the shader paints them
-        if (b.zone < 1.5) {
+        // (homes, and the upper floors of shopping streets)
+        const acP = b.zone < 1.5 ? 0.14 : b.zone < 2.5 && lk.fH <= 24 ? 0.2 : 0;
+        if (acP > 0) {
           const k0 = Math.ceil(w.u0 / lk.colW), k1 = Math.floor(w.u1 / lk.colW);
           for (let k = Math.max(0, k0 - 1); k <= k1; k++) {
             if (k === 0 && lk.stairOK) continue;
             // (over a shop front the first row would hang on its sign)
             for (let j = w.shop ? 2 : 1; (storeyY(lk, j) + 0.84) <= lk.fH - 0.9; j++) {
               const acS = kHc(s, k, j, 71);
-              if (acS >= 0.14 || covered.has(`${w.i}:${k}:${j}`)) continue;
+              if (acS >= acP || covered.has(`${w.i}:${k}:${j}`)) continue;
               const uc = (k + 0.5) * lk.colW - (acS - 0.1) * 3.0;
               if (uc - 0.45 < w.u0 || uc + 0.6 > w.u1 || !open(w, uc)) continue;
               const [x, z] = at(w, uc);

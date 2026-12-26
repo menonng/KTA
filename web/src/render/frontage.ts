@@ -545,7 +545,8 @@ export class Frontage {
     for (const L of lanes) L.u = Math.min(L.u, ends[L.e]);
     let put = 0;
     SETS[s.cat].forEach(([part, p, faces], k) => {
-      if (put >= 4 || h(k * 5) >= p * (0.35 + 0.65 * this.density)) return;
+      // (the photographs have more out than the first table gave: each stand gets a second chance)
+      if (put >= 6 || h(k * 5) >= (1 - (1 - p) * (1 - p)) * (0.6 + 0.4 * this.density)) return;
       const z = SIZE[part];
       // things to look at stand well out, goods against the wall; an alley pulls everything in
       for (const L of lanes) {

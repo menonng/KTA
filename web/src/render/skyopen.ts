@@ -68,9 +68,9 @@ float skyOpen(vec3 p, vec3 n, float turn) {
   if (w < 0.05) return 1.0;
   s /= w;
   // What hides the sky returns a part of its light. The image has houses up to about 25 degrees already.
-  float seen = mix(0.26, 1.0, s), usual = mix(0.26, 1.0, mix(0.48, 0.82, clamp(n.y, 0.0, 1.0)));
+  float seen = mix(0.34, 1.0, s), usual = mix(0.34, 1.0, mix(0.48, 0.82, clamp(n.y, 0.0, 1.0)));
   vec2 e = abs((p.xz - uRoofs.xy) * uRoofs.z - 0.5) * 2.0;
-  return mix(clamp(seen / usual, 0.3, 1.15), 1.0, smoothstep(0.75, 0.98, max(e.x, e.y)));
+  return mix(clamp(seen / usual, 0.5, 1.12), 1.0, smoothstep(0.75, 0.98, max(e.x, e.y)));
 }
 `;
 

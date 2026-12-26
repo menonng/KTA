@@ -116,7 +116,7 @@ const HOUSE_UP = 0.3;
 const SHEET_P = 0.15;
 const DOUBLE_P: Record<number, number> = { 1: 0.35, 2: 0.6, 4: 0.4 };
 /** A projecting sign on a let block that has none, on a main road / a back street. */
-const BLADE_MAIN = 0.42, BLADE_BACK = 0.3;
+const BLADE_MAIN = 0.8, BLADE_BACK = 0.55;
 /** Shop blocks of 3-8 storeys with a framed sign on the roof. */
 const ROOF_P = 0.06;
 

@@ -644,7 +644,10 @@ impl Crowd {
             }
             paths.push(r.pts.clone());
             path_roads.push(ri as u32);
-            widths.push(if main { r.width * 0.5 + 1.5 } else { (r.width * 0.5 - 0.6).max(0.0) });
+            // (over 3 m they keep to the two sides, off the carriageway: a pedestrian street has none,
+            // so there they are all over the middle however wide it is)
+            let half = (r.width * 0.5 - 0.6).max(0.0);
+            widths.push(if main { r.width * 0.5 + 1.5 } else if base == road::PEDESTRIAN { half.min(3.0) } else { half });
             right_only.push(if main && !(l && rt) { if rt { -1i8 } else { 1 } } else { 0 });
             kinds.push(base);
         }
@@ -1121,9 +1124,13 @@ impl Crowd {
             return true;
         }
         let mut fallback = None;
+        // (a street nobody has seen yet has people right round the player)
+        let from = if self.view.is_none() { 6.0 } else { 25.0f32 };
         for n in 0..32 {
-            // a point in the ring (even over its area), then a walkway segment in its square
-            let r = (25.0f32 * 25.0 + rng(&mut self.seed) * (UNSEEN * UNSEEN - 25.0 * 25.0)).sqrt();
+            // a point in the ring, then a walkway segment in its square: half of them within 90 m,
+            // where one sees who it is, the others even over the area
+            let u = rng(&mut self.seed);
+            let r = if n % 2 == 0 { from + (90.0 - from) * u.sqrt() } else { (from * from + u * (UNSEEN * UNSEEN - from * from)).sqrt() };
             let th = rng(&mut self.seed) * std::f32::consts::TAU;
             let q = [c[0] + r * th.cos(), c[1] + r * th.sin()];
             let Some(l) = self.sgrid.get(&scell(q)) else { continue };
@@ -1135,7 +1142,7 @@ impl Crowd {
             let t = (t0 + (rng(&mut self.seed) * 2.0 - 1.0) * (SCELL * 0.5 / len)).clamp(0.0, 1.0);
             let p = [pts[seg][0] + (pts[seg + 1][0] - pts[seg][0]) * t, pts[seg][1] + (pts[seg + 1][1] - pts[seg][1]) * t];
             let d = dist(p, c);
-            if !(25.0..UNSEEN).contains(&d) {
+            if !(from..UNSEEN).contains(&d) {
                 continue;
             }
             // (more of them where the shops are; anywhere rather than nowhere)

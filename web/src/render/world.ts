@@ -2,6 +2,7 @@
 // Building facades (windows, shopfronts, colors, lit windows at night) are
 // computed in the fragment shader, so the city uses no textures at all.
 
+import { DRESS_ON, WINDOW_DRESS } from './windowdress';
 import { Q } from '../settings';
 /** Second claddings on part of a wall (FACADE fMatW); `?nofacmix` leaves them out (to compare). */
 const FACMIX = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nofacmix') ? 0 : 1;
@@ -465,7 +466,17 @@ vec3 skyRefl;
   float az = atan(rr.x, rr.z);
   float sky = 0.06 + 0.22 * kN(vec2(az * 7.0, 1.0)) + 0.1 * step(0.7, kN(vec2(az * 23.0, 4.0)));
   vec3 skyC = mix(uHorizon, uTop, pow(clamp(rr.y, 0.0, 1.0), 0.55)) * 1.1;
-  vec3 bld = mix(vec3(0.16, 0.16, 0.17), vec3(0.012, 0.012, 0.018), uNight);
+  // (the houses opposite by day: pale and buff walls with rows of windows, bright where the sun
+  // stands on them, which is where the sun is behind this wall)
+  vec3 across = mix(vec3(0.27, 0.235, 0.19), vec3(0.33, 0.325, 0.31), kH1(floor(az * 11.0) * 3.1));
+#if KTA_RELIEF >= 2
+  across *= 0.24 + 0.8 * max(0.0, -dot(normalize(rr.xz + 1e-4), uSunL.xz));
+#else
+  across *= 0.5;
+#endif
+  float rowf = rr.y * 26.0;
+  across *= 1.0 - 0.4 * step(0.45, fract(rowf)) * (1.0 - smoothstep(0.35, 0.9, fwidth(rowf)));
+  vec3 bld = mix(across, vec3(0.012, 0.012, 0.018), uNight);
   // (lit windows across the street: small, and even out where they are finer than a pixel)
   vec2 wg = vec2(az * 130.0, rr.y * 170.0), wfw = fwidth(wg);
   float wfa = smoothstep(0.35, 0.9, max(wfw.x, wfw.y));
@@ -781,17 +792,21 @@ if (fRoof > 0.5) {
     fNt = normalize(vec3((fract(sq) - 0.5) * 0.12 * sF * (1.0 - grout), 1.0));
   }
   if (fFen < 2.5) fRough = fMatW > 6.5 ? (kH1(fSeed * 45.3) < 0.4 ? 0.3 : 0.5) : fMatW > 5.5 ? 0.36 : fMatW > 2.5 && fMatW < 4.5 ? 0.5 : 0.86;
+  // How soiled this building is: most walls are kept up, a few are let go. (One amount for the
+  // whole city laid a grey-brown film over every street.)
+  float fSoil = kHs(fSeed, 421u);
+  fSoil = 0.2 + 0.8 * fSoil * fSoil;
   float streak = kN(vec2(fU * 1.4, fV * 0.05) + fSeed * 2.0);
-  wcol *= 1.0 - 0.14 * smoothstep(0.62, 0.95, streak) * smoothstep(fH, fH - 6.0, fV);
+  wcol *= 1.0 - 0.16 * fSoil * smoothstep(0.62, 0.95, streak) * smoothstep(fH, fH - 6.0, fV);
   // Weathering: blotchy discolouration, grime rising from the pavement, darker under the roof edge.
-  wcol *= 0.9 + 0.2 * kN(vec2(fU, fV) * 0.18 + fSeed * 3.7);
-  wcol *= mix(0.74, 1.0, smoothstep(0.0, 1.4, fV + 0.4 * kN(vec2(fU * 2.0, 1.3))));
-  wcol *= 1.0 - 0.12 * smoothstep(fH - 1.6, fH - 0.3, fV) * (0.6 + 0.4 * kN(vec2(fU * 3.0, fSeed)));
+  wcol *= 1.0 + 0.24 * fSoil * (kN(vec2(fU, fV) * 0.18 + fSeed * 3.7) - 0.6);
+  wcol *= mix(1.0 - 0.34 * fSoil, 1.0, smoothstep(0.0, 1.4, fV + 0.4 * kN(vec2(fU * 2.0, 1.3))));
+  wcol *= 1.0 - 0.16 * fSoil * smoothstep(fH - 1.6, fH - 0.3, fV) * (0.6 + 0.4 * kN(vec2(fU * 3.0, fSeed)));
   // Per-building dirt: some walls are kept, many are not. Rain streaks run down from ledges
   // and sills, soot and damp gather low, the paint yellows unevenly.
   {
     float dirt = kH1(fSeed * 5.3);
-    dirt = (0.25 + 0.95 * dirt * dirt) * fKeep;
+    dirt = (0.1 + 0.95 * dirt * dirt) * fKeep;
     float rain = smoothstep(0.55, 0.95, kN(vec2(fU * 5.0, fV * 0.12) + fSeed * 1.9)) * (0.6 + 0.4 * kN(vec2(fU * 0.7, fV * 0.6)));
     wcol *= 1.0 - 0.22 * dirt * rain;
     float blot = smoothstep(0.5, 0.92, kN(vec2(fU, fV) * 0.45 + fSeed * 6.1));
@@ -803,6 +818,13 @@ if (fRoof > 0.5) {
   float band = kPulse(gp.y, 0.0, 0.03, gw.y);
   float under = kPulse(gp.y, -0.025, 0.0, gw.y) * (1.0 - farF);
   fCol = wcol * (1.0 - 0.14 * band) * (1.0 - 0.35 * under);
+#ifdef KTA_DRESS
+  // bills on the blank walls of shopping streets
+  if (fV < fGr && fV < 2.3 && fShopE < 0.5 && fZone > 1.5 && fZone < 2.5 && fKind != 5.0 && fTab < 0.5 && farF < 0.9) {
+    vec4 bill = kBills(vec2(fU, fV), fSeed, max(fwm.x, fwm.y));
+    fCol = mix(fCol, bill.rgb, bill.a * (1.0 - farF));
+  }
+#endif
   if (fZone > 5.5 && fZone < 6.5 && fBrick < 0.5) {
     // School paintwork: a band of colour along every floor under the windows (the spandrel)
     // and up the stair tower at one end of the block, as the 교사동 repaint schemes go.
@@ -879,6 +901,19 @@ if (fRoof > 0.5) {
       float roomF = K_ROOM_FADE(max(mwid, fVw / gH));
       if (roomF < 0.999) room = mix(kRoom(cell, rT, vec3(mw * nB, gH, lobby ? 9.0 : 7.0), shopI + fSeed, lobby ? 1.25 : 2.0, back), vec3(0.6, 0.55, 0.5), roomF);
       float trade = kPlan;
+      vec4 art = vec4(0.0);
+#ifdef KTA_DRESS
+      if (shop && roomF < 0.95) {
+        float wp = max(fwm.x, fwm.y), us = shopI * 5.13 + fSeed * 0.37, uW = mw * nB;
+        float tr = trade < -0.5 ? floor(kH1(us * 2.7) * 3.7) : trade;
+        vec2 wq = vec2(cell.x * uW, fV - gBot);
+        vec2 wd = wq + rT.xy / max(rT.z, 0.25) * 0.45;
+        vec4 sc = kShowcase(vec2(wd.x, wd.y + gBot), uW, us, tr, wp);
+        room = mix(room, sc.rgb, sc.a * (1.0 - roomF));
+        art = kGlassArt(wq, uW, gH, us, tr, wp);
+        art.a *= 1.0 - roomF;
+      }
+#endif
       kPlan = -1.0; // skip the ray-cast where it is faded out
       vec3 lightC = bs < 0.35 ? vec3(1.0, 1.0, 1.02) : bs < 0.7 ? vec3(1.0, 0.86, 0.66) : vec3(1.0, 0.74, 0.55);
       // The light by the trade: convenience stores, pharmacies and phone shops daylight white; food,
@@ -893,7 +928,7 @@ if (fRoof > 0.5) {
       {
         float openN = step(kH1(shopI * 3.31 + fSeed * 0.71), uNightMix.z);
         // (a room with its lights off is dim, not a black hole)
-        level = mix(0.2 * mix(0.4, 1.0, on), mix(KTA_SHUT, KTA_SHOP, openN * on), uNight);
+        level = mix(0.12 * mix(0.4, 1.0, on), mix(KTA_SHUT, KTA_SHOP, openN * on), uNight);
       }
       // <<< night window lighting
       fCol = mix(fCol, vec3(0.02), glass);
@@ -901,6 +936,10 @@ if (fRoof > 0.5) {
       fRough = mix(fRough, 0.06, glass);
       fres = max(fres, 0.06);
       fEmis = (inside * level * vec3(0.86, 0.92, 0.9) * (1.0 - fres) + skyRefl * fres) * glass;
+      // (print on the glass takes the street's light by day; at night the shop's comes through it)
+      fCol = mix(fCol, art.rgb, art.a * glass);
+      fRough = mix(fRough, 0.5, art.a * glass);
+      fEmis = mix(fEmis, art.rgb * lightC * level * 0.7 * uNight, art.a * glass);
       // [glass damage] broken / cracked shop fronts and lobbies (render/glassfx.ts)
       glG = glass; glF = vec2(fU, fV); glC = vec2(mw, gH); glO = gBot;
       glR = vec4((bay + pier) * mw, gBot, (bay + 1.0) * mw, gTop);
@@ -1266,7 +1305,7 @@ if (fRoof > 0.5) {
       float stone = sxw * (kPulse(fy, wS + winH, wS + winH + 0.055, gw.y) + kPulse(fy, max(wS - 0.055, 0.0), wS, gw.y)) * fBrick * (1.0 - farF) * (1.0 - kitK);
       fCol = mix(fCol, vec3(0.4, 0.39, 0.37) * (0.85 + 0.2 * kN(vec2(fU * 3.0, fV * 3.0))), stone * (1.0 - cov));
       float acS = kHc(fSeed, floor(gp), 71u);
-      if (fZone < 1.5 && acS < 0.14 && !gfl && !(shop && gp.y < 2.0) && stairB < 0.5 && kitK < 0.999 && fAptGab < 0.5 && aptCorr < 0.5) {
+      if ((fZone < 1.5 ? acS < 0.14 : fZone < 2.5 && fH <= 24.0 && acS < 0.2) && !gfl && !(shop && gp.y < 2.0) && stairB < 0.5 && kitK < 0.999 && fAptGab < 0.5 && aptCorr < 0.5) {
         vec2 ap = vec2((fract(gp.x) - 0.5) * colW + (acS - 0.1) * 3.0, fy * floorH - 0.28);
         float box = kPulse(ap.x, -0.4, 0.4, 0.01) * kPulse(ap.y, 0.0, 0.56, 0.01) * (1.0 - farF) * step(0.9, fH - fV) * (1.0 - kitK);
         if (box > 0.001) {
@@ -1320,7 +1359,7 @@ if (fRoof > 0.5) {
         float tv = lit * step(fract(rs * 29.3), 0.16) * step(fZone, 1.5);
         float fl = kN(vec2(uNightMix.w * 6.0, rs * 91.0));
         lightC = mix(lightC, vec3(0.55, 0.7, 1.0) * (0.45 + 0.9 * fl), tv);
-        level = mix(0.09, KTA_HOME * (1.0 - 0.3 * tv) * lit + 0.025, uNight);
+        level = mix(0.055, KTA_HOME * (1.0 - 0.3 * tv) * lit + 0.025, uNight);
         inside = mix(room * mix(vec3(1.0), lightC, uNight), mix(vec3(0.3, 0.27, 0.24), lightC * 0.62, uNight), farF);
       }
       // <<< night window lighting
@@ -2148,7 +2187,7 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_FACMIX ${FACMIX}\n#define KTA_SHOP ${NIGHT_GLOW.shop.toFixed(3)}\n#define KTA_SHUT ${NIGHT_GLOW.shut.toFixed(3)}\n#define KTA_HOME ${NIGHT_GLOW.home.toFixed(3)}\n#define KTA_OFFICE ${NIGHT_GLOW.office.toFixed(3)}\n#define KTA_CITY ${NIGHT_GLOW.city.toFixed(3)}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform sampler2D uFacPar;\nuniform vec4 uFacRect;\nvarying vec2 vFacade;\nflat varying vec4 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;\n#define kCamB (cameraPosition - vec3(0.0, vKPad, 0.0))\n${HASH}\n${reliefHead(false)}\n${roomHQHead()}\n${INTERIOR}\n${FACADE_GLASS_HEAD}\n${PILOTI_HEAD}\n${OPENINGS_HEAD}`,
+        `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_FACMIX ${FACMIX}\n${DRESS_ON ? '#define KTA_DRESS 1\n' : ''}#define KTA_SHOP ${NIGHT_GLOW.shop.toFixed(3)}\n#define KTA_SHUT ${NIGHT_GLOW.shut.toFixed(3)}\n#define KTA_HOME ${NIGHT_GLOW.home.toFixed(3)}\n#define KTA_OFFICE ${NIGHT_GLOW.office.toFixed(3)}\n#define KTA_CITY ${NIGHT_GLOW.city.toFixed(3)}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform sampler2D uFacPar;\nuniform vec4 uFacRect;\nvarying vec2 vFacade;\nflat varying vec4 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;\n#define kCamB (cameraPosition - vec3(0.0, vKPad, 0.0))\n${HASH}\n${reliefHead(false)}\n${roomHQHead()}\n${INTERIOR}\n${DRESS_ON ? WINDOW_DRESS : ''}\n${FACADE_GLASS_HEAD}\n${PILOTI_HEAD}\n${OPENINGS_HEAD}`,
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\nif (kOpening(vWP, vKPad, vWN)) discard;\n${FACADE}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = fRough;')

@@ -164,7 +164,7 @@ const LOOK: Record<Weather, WeatherLook> = {
  */
 const VIVID = Q.shader >= 2;
 const DAY = VIVID
-  ? { exposure: 0.85, exposureGold: 0.98, sat: 1.22, contrast: 1.1, sun: 3.3, sunGold: 2.6, hemi: 0, ibl: 0.45, iblGold: 0.68, aureole: 0.35, shadeBlue: 1.02 }
+  ? { exposure: 1.02, exposureGold: 1.08, sat: 1.22, contrast: 1.1, sun: 3.3, sunGold: 2.6, hemi: 0, ibl: 0.45, iblGold: 0.68, aureole: 0.35, shadeBlue: 1.02 }
   : { exposure: 0.66, exposureGold: 0.82, sat: 1.08, contrast: 1.06, sun: 2.6, sunGold: 1.9, hemi: 0, ibl: 0.6, iblGold: 0.9, aureole: 0.35, shadeBlue: 1.07 };
 
 /**
