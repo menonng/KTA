@@ -33,3 +33,4 @@ __pycache__/
 /data-src/osm/world.osm
 /data-src/osm/world_subway.json
 /data-src/station-maps/
+/tools/softgl/node_modules
