@@ -432,6 +432,25 @@ export interface Flash {
 }
 
 /**
+ * A weather history whose first day is fair from `hour` to the evening, after a dry day and a half:
+ * clean dry air, a few clouds. The weather then comes as it comes. `r` is a random number 0..1.
+ */
+export function fairSeed(doy0: number, pace: number, hour: number, r: number): number {
+  const from = Math.floor(r * 1e6);
+  for (let i = 0; i < 4000; i++) {
+    const seed = (from + i * 7919) % 1000003;
+    let ok = true;
+    for (let h = hour; ok && h <= hour + 6; h += 1.5) {
+      const a = airAt(h / 24, doy0 + (h / 24) * pace, seed);
+      ok = a.rate === 0 && a.cloud < 0.38 && a.pm10 < 42 && a.fog < 0.02 && a.humidity < 0.66;
+    }
+    for (let h = hour - 36; ok && h < hour; h += 3) ok = airAt(h / 24, doy0 + (h / 24) * pace, seed).rate === 0;
+    if (ok) return seed;
+  }
+  return from;
+}
+
+/**
  * The game's calendar and weather. `tick(hours, dt)` every frame with the clock; read `air`,
  * `ground` and the date.
  */

@@ -7,7 +7,8 @@
 //    own value takes over (the guided filter's weighting), so no glow runs round the edges;
 //  - a curve that is straight up to the middle and then rolls off to a white point well over 1,
 //    partly along the brightest channel, so bright brick stays brick and does not turn yellow-white;
-//  - the warm cast of the day's grade taken back a little: the sky is blue again, grey stays grey.
+//  - the day's colour (tint, split tone, contrast, saturation) is not set here but in environment.ts
+//    GRADE alone: two places multiplied into one another had each to undo part of the other's work.
 // By night the old path runs as it was (uTone 0); at dusk the two are mixed.
 import { Q } from '../settings';
 
@@ -24,15 +25,13 @@ export const TONE = {
   /** Weight of the meter at the picture's edge and on the sky (1 in the middle). */
   edge: 0.35, sky: 0.3,
   /** Local tone: EV held back per EV over the average, lifted per EV under it, and the limits. */
-  hold: 0.2, lift: 0.28, localMin: -0.8, localMax: 1.4,
+  hold: 0.16, lift: 0.14, localMin: -0.8, localMax: 1.4,
   /** Variance (EV squared) round a pixel at which half of its own value counts as surroundings. */
   mixed: 0.6,
   /** The curve: straight up to here, white at this many times white; share of the hue-keeping one. */
-  knee: 0.25, white: 3, hue: 0.55, toe: 0.004,
-  /** Share of the grade's colour cast taken back. */
-  whiteBalance: 0.4,
-  /** Over the day's saturation and contrast (environment.ts DAY); contrast turns about `pivot` on the screen. */
-  sat: 0.918, contrast: 1.182, pivot: 0.42,
+  knee: 0.25, white: 3, hue: 0.55, toe: 0.012,
+  /** The value on the screen that the day's contrast (environment.ts GRADE) turns about. */
+  pivot: 0.42,
 };
 
 const f = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
@@ -90,6 +89,8 @@ export const toneGlsl = /* glsl */ `
 uniform sampler2D tWide;
 uniform vec2 uWideSize;
 uniform float uTone;
+uniform vec3 uDayTint, uDayShadow, uDayHigh;
+uniform vec2 uDayGrade; // contrast, saturation
 // Cubic B-spline over a coarse grid in four bilinear lookups: no cell shows.
 vec2 wideAt(vec2 uv) {
   vec2 p = uv * uWideSize - 0.5, i = floor(p), t = p - i, t2 = t * t, t3 = t2 * t;
@@ -116,16 +117,16 @@ vec3 tonePicture(vec3 c, vec2 uv, float metered) {
   float base = uExposure / 0.6;
   float ev = clamp((log2(${f(TONE.target)} / base) - metered) * ${f(TONE.follow)}, ${f(TONE.evMin)}, ${f(TONE.evMax)});
   ev += clamp(-d * (d > 0.0 ? ${f(TONE.hold)} : ${f(TONE.lift)}), ${f(TONE.localMin)}, ${f(TONE.localMax)});
-  c *= base * exp2(ev) * pow(uTint, vec3(${f(1 - TONE.whiteBalance)}));
-  c *= mix(uShadow, uHigh, smoothstep(0.02, 0.8, dot(c, vec3(0.2126, 0.7152, 0.0722))));
+  c *= base * exp2(ev) * uDayTint;
+  c *= mix(uDayShadow, uDayHigh, smoothstep(0.02, 0.8, dot(c, vec3(0.2126, 0.7152, 0.0722))));
   float m = max(max(c.r, c.g), max(c.b, 1e-6));
   c = mix(toneCurve(c), c / m * toneCurve(vec3(m)).x, ${f(TONE.hue)});
   float g = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  return clamp(mix(vec3(g), c, uSat * ${f(TONE.sat)}), 0.0, 1.0);
+  return clamp(mix(vec3(g), c, uDayGrade.y), 0.0, 1.0);
 }
 /** Contrast on the screen's own scale, about its middle: neither end is cut off. */
 vec3 toneContrast(vec3 s) {
   const float P = ${f(TONE.pivot)};
-  float k = uContrast * ${f(TONE.contrast)};
+  float k = uDayGrade.x;
   return mix(P * pow(s / P, vec3(k)), 1.0 - (1.0 - P) * pow((1.0 - s) / (1.0 - P), vec3(k)), step(P, s));
 }`;

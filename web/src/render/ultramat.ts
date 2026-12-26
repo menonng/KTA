@@ -45,7 +45,59 @@ export function installShadowLookups() {
   );
 }
 
+/** Routes the sun's lookup (not the lamps' or the searchlight's) through both halves of its map. */
+function sunThroughHalves() {
+  for (const k of [...LIT, 'shadow'] as const) (THREE.ShaderLib[k].uniforms as Record<string, THREE.IUniform>).uKtaFar = { value: farMatrix };
+  const call = 'getShadow( directionalShadowMap[ i ]', end = 'vDirectionalShadowCoord[ i ] )';
+  for (const [name, nl] of [['lights_fragment_begin', 'max( dot( geometryNormal, directLight.direction ), dot( geometryClearcoatNormal, directLight.direction ) )'], ['shadowmask_pars_fragment', '1.0']] as const) {
+    const c = THREE.ShaderChunk[name];
+    if (!c.includes(call) || !c.includes(end)) throw new Error(`three changed: ${name}`);
+    THREE.ShaderChunk[name] = c.replace(call, 'ktaSunShadow( directionalShadowMap[ i ]').replace(end, `vDirectionalShadowCoord[ i ], ${nl} )`);
+  }
+}
+
+/**
+ * 높음: the plain filtered lookup over both halves (render/farshadow.ts). Five taps of four in the near
+ * half as before; past it five over 1.5 texels of the far one, and a mix of the two in the band between.
+ */
+function farPlain() {
+  const chunk = THREE.ShaderChunk.shadowmap_pars_fragment;
+  const at = chunk.indexOf('float getShadow( sampler2DShadow');
+  if (at < 0) return false;
+  const tap = (i: number, uv: string, z: string) => `textureLod( shadowMap, vec3( ktaHalf( ${uv} + vogelDiskSample( ${i}, 5, phi ) * r, side, tx ), ${z} ), 0.0 )`;
+  const five = (uv: string, z: string) => [0, 1, 2, 3, 4].map((i) => tap(i, uv, z)).join(' + ');
+  const fn = /* glsl */ `
+		uniform mat4 uKtaFar;
+		vec2 ktaHalf( vec2 q, float side, float tx ) { return vec2( ( clamp( q.x, tx, 1.0 - tx ) + side ) * 0.5, q.y ); }
+		float ktaSunShadow( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord, float nl ) {
+			vec3 c = shadowCoord.xyz / shadowCoord.w;
+			vec3 f = ( uKtaFar * vec4( c, 1.0 ) ).xyz;
+			c.z += shadowBias;
+			vec2 e = abs( c.xy - 0.5 ) * 2.0;
+			float away = c.z > 1.0 ? 1.0 : smoothstep( 0.86, 0.98, max( e.x, e.y ) );
+			float tx = 1.0 / shadowMapSize.x, phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;
+			float near = 1.0, far = 1.0;
+			if ( away < 1.0 ) {
+				float side = 0.0, r = shadowRadius * tx;
+				near = ( ${five('c.xy', 'c.z')} ) * 0.2;
+			}
+			vec2 g = abs( f.xy - 0.5 ) * 2.0;
+			if ( away > 0.0 && g.x < 1.0 && g.y < 1.0 && f.z < 1.0 ) {
+				float side = 1.0, r = 1.5 * tx;
+				// The taps and their filter reach 2.5 texels: as much depth as the surface can slope over them.
+				float slope = min( sqrt( max( 1.0 - nl * nl, 0.0 ) ) / max( nl, 0.05 ), 8.0 );
+				float z = f.z - ${(Q.farShadow * 2).toFixed(1)} * tx * ( 0.5 + 2.5 * slope ) / ${FAR_SPAN.toFixed(1)};
+				far = mix( ( ${five('f.xy', 'z')} ) * 0.2, 1.0, smoothstep( 0.88, 1.0, max( g.x, g.y ) ) );
+			}
+			return mix( 1.0, mix( near, far, away ), shadowIntensity );
+		}
+		`;
+  THREE.ShaderChunk.shadowmap_pars_fragment = chunk.slice(0, at) + fn + chunk.slice(at);
+  return true;
+}
+
 export function installUltraMaterials(renderer: THREE.WebGLRenderer) {
+  if (FAR_ON && !Q.pcss && farPlain()) sunThroughHalves();
   if (!Q.taa && !(Q.pcss && Q.shadow > 0)) return;
   for (const k of LIT) (THREE.ShaderLib[k].uniforms as Record<string, THREE.IUniform>).uKtaFrame = { value: frameNoise };
   // Declared once, in a chunk every material that samples it includes (common is in all of them).
@@ -134,15 +186,7 @@ function softShadows(renderer: THREE.WebGLRenderer) {
 	`;
   THREE.ShaderChunk.shadowmap_pars_fragment = chunk.slice(0, fnStart) + pcss + (FAR_ON ? withFar(pcss) : '') + chunk.slice(fnEnd);
   if (!FAR_ON) return;
-  for (const k of LIT) (THREE.ShaderLib[k].uniforms as Record<string, THREE.IUniform>).uKtaFar = { value: farMatrix };
-  (THREE.ShaderLib.shadow.uniforms as Record<string, THREE.IUniform>).uKtaFar = { value: farMatrix };
-  // The sun's lookup (not the lamps' or the searchlight's) goes through the two halves.
-  const call = 'getShadow( directionalShadowMap[ i ]', end = 'vDirectionalShadowCoord[ i ] )';
-  for (const [name, nl] of [['lights_fragment_begin', 'max( dot( geometryNormal, directLight.direction ), dot( geometryClearcoatNormal, directLight.direction ) )'], ['shadowmask_pars_fragment', '1.0']] as const) {
-    const c = THREE.ShaderChunk[name];
-    if (!c.includes(call) || !c.includes(end)) throw new Error(`three changed: ${name}`);
-    THREE.ShaderChunk[name] = c.replace(call, 'ktaSunShadow( directionalShadowMap[ i ]').replace(end, `vDirectionalShadowCoord[ i ], ${nl} )`);
-  }
+  sunThroughHalves();
 }
 
 /**

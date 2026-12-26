@@ -16,6 +16,7 @@ import { CellCull } from './render/cellcull';
 import { SAVING } from './render/savings';
 import { Occlusion } from './render/occlusion';
 import { installFarShadow } from './render/farshadow';
+import { SKY_ON, SkyOpen } from './render/skyopen';
 import { PlaceCull, markSurface } from './render/viewcull';
 import { startStation } from './render/station';
 import type { PlanFile } from './render/stationshape';
@@ -78,7 +79,7 @@ import { fromLatLon, loadWorld, pickRegion, regionAt, routesFrom, toLatLon } fro
 import { loadFacadeTable } from './render/facadetable';
 import { Precipitation } from './render/weather';
 import { type Weather } from './render/environment';
-import { Climate, FORCED, SEASON_DOY, dateOf, describe, doyOf, dustGrade, feelsLike, type ClimateSave, type Forced, type Season } from './sim/climate';
+import { Climate, FORCED, SEASON_DOY, dateOf, describe, doyOf, dustGrade, fairSeed, feelsLike, type ClimateSave, type Forced, type Season } from './sim/climate';
 import { shopCategory, hoursFor, isOpen } from './sim/hours';
 import { ACTIONS, Q, QUALITY, autoQuality, keyName, keyOf, lowerTier, onSettings, qualityForced, saveSettings, settings } from './settings';
 import { SettingsPanel } from './hud/settingsPanel';
@@ -142,6 +143,8 @@ const CROWD = Number(params.get('crowd') ?? Q.crowd);
 const CROWD_POOL = CROWD + 128;
 /** Where the player was when the quality tier was changed (the page reloads): picked up once. */
 const RESUME_KEY = 'kta.resume';
+/** The hour a new game begins at: broad daylight, the sun over the street (settings.today: 18:36). */
+const START_HOUR = 13;
 /** The game saved in this browser (?fresh starts over without it; benchmarks never use it). */
 const saved = params.has('fresh') || BENCH ? null : loadSave();
 const resume = (() => {
@@ -513,6 +516,8 @@ async function boot() {
     models.flush();
   });
   const post = new Post(renderer);
+  // The big shade between buildings (render/skyopen.ts): its map is drawn round the player, 0.7 ms a frame at most.
+  const skyOpen = SKY_ON ? new SkyOpen(game) : null;
   liftDuring(post); // drawn with the camera and the lights lifted by the land (render/terrain.ts)
   post.light = env.sun;
   // Vehicles: parked (solid, from the core) and moving traffic on main roads.
@@ -562,13 +567,16 @@ async function boot() {
   const breath = new Breath();
   scene.add(breath.group);
   let heroMouthY = 0;
-  // The calendar and the weather (sim/climate.ts). A new game begins on today's real date; each
+  // The calendar and the weather (sim/climate.ts). A new game begins on a clear 5 November (the
+  // settings screen can have it begin on today's real date instead); each
   // game day the calendar moves on `pace` days (?pace=, 7 by default: a year in about 52 game
   // days). ?date=MM-DD or ?season= picks the day, ?weather= holds one state (auto = as it comes).
   // A benchmark keeps the fixed late-November noon sky it always had, so its figures compare.
   const climate = (() => {
     const today = new Date();
-    const c = new Climate(resume?.climate ?? { doy0: doyOf(today.getMonth() + 1, today.getDate()), pace: 7, day: 0, seed: (Math.random() * 1e6) | 0 });
+    const doy0 = settings.today ? doyOf(today.getMonth() + 1, today.getDate()) : doyOf(11, 5);
+    const seed = settings.today ? (Math.random() * 1e6) | 0 : fairSeed(doy0, 7, START_HOUR, Math.random());
+    const c = new Climate(resume?.climate ?? { doy0, pace: 7, day: 0, seed });
     const pace = Number(params.get('pace'));
     if (pace > 0) c.pace = Math.min(60, pace);
     const date = /^(\d{1,2})-(\d{1,2})$/.exec(params.get('date') ?? '');
@@ -1449,7 +1457,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // A station hall built as the player comes near (render/station.ts): the same, before it is shown.
   station.compile = lms.onModel;
 
-  let hours = Number(params.get('time') ?? resume?.hours ?? 18.6);
+  let hours = Number(params.get('time') ?? resume?.hours ?? (settings.today ? 18.6 : START_HOUR));
   // 0 = Sunday. Day of week matters: weekends follow their own population and traffic curves.
   let dayIndex = Number(params.get('day') ?? resume?.day ?? 2);
   // Region the player is in (the loaded one; world.json lists the rest and the links to them).
@@ -2045,6 +2053,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     shopPoints: (r = 60) => station.shops.points.filter((q) => Math.hypot(q.x - pv[0], q.z - pv[2]) < r).map((q) => ({ x: q.x, z: q.z, shop: q.shop, trade: q.trade, name: station.shops.list[q.shop]?.name })),
     viralNow: () => provoke.viralNow(),
     setTime: (h: number) => (hours = h),
+    /** The light and the sky (render/environment.ts). */
+    env,
+    skyOpen: () => skyOpen?.info(camera.position.x, camera.position.z),
     /** Hold one weather ('clear', 'cloudy', 'drizzle', 'rain', 'storm', 'sleet', 'snow', 'blizzard', 'fog', 'dust'); no argument or 'auto' gives the real one back. */
     setWeather: (w?: Forced | 'auto' | null) => setWeather(!w || w === 'auto' ? null : w),
     /** The calendar and weather: `climate.state()`, `.date(m, d)`, `.season('summer')`, `.pace(n)`, `.forecast(hours, step)`, `.strike()`; `.raw` is the object itself. */
@@ -2149,6 +2160,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       env.follow(tx, tz);
       world.stream.update(ex, ez, Infinity);
       props.update(ex, ez, 0, true);
+      skyOpen?.update(ex, ez, 0, true);
       kit?.flush(camera.position);
       streetSet?.flush(camera.position);
       station.showAll = (ey < 0 && !streamAt(ex, ez)) || (ty < 0 && !streamAt(tx, tz));
@@ -3456,7 +3468,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       env.hemi.color.lerp(UNDER_SKY, k);
       env.hemi.groundColor.lerp(UNDER_GROUND, k);
       env.hemi.intensity = THREE.MathUtils.lerp(env.hemi.intensity, 1.28, k);
-      scene.environmentIntensity = THREE.MathUtils.lerp(scene.environmentIntensity, 0.45, k);
+      // (little of the sky's light: these rooms were lit while it came from straight above alone)
+      scene.environmentIntensity = THREE.MathUtils.lerp(scene.environmentIntensity, 0.12, k);
     }
     if (riding && ride.inK > 0.001) {
       // In the car with its doors shut: two lines of white tubes over cream panels, an even bright
@@ -3466,7 +3479,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       env.hemi.color.lerp(CAR_SKY, k);
       env.hemi.groundColor.lerp(CAR_GROUND, k);
       env.hemi.intensity = THREE.MathUtils.lerp(env.hemi.intensity, 1.35, k);
-      scene.environmentIntensity = THREE.MathUtils.lerp(scene.environmentIntensity, 0.4, k);
+      scene.environmentIntensity = THREE.MathUtils.lerp(scene.environmentIntensity, 0.11, k);
     }
     if (bm.here && bm.underK > 0.001) {
       // The basement (lit in its own shaders): the people down there get a murky warm bounce.
@@ -3474,7 +3487,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       env.hemi.color.lerp(BM_SKY, k);
       env.hemi.groundColor.lerp(BM_GROUND, k);
       env.hemi.intensity = THREE.MathUtils.lerp(env.hemi.intensity, 0.95, k);
-      scene.environmentIntensity = THREE.MathUtils.lerp(scene.environmentIntensity, 0.12, k);
+      scene.environmentIntensity = THREE.MathUtils.lerp(scene.environmentIntensity, 0.035, k);
     }
     fill.position.set(px + Math.sin(input.yaw) * 2.0, Math.max(0, py) + 3.2,pz + Math.cos(input.yaw) * 2.0);
     fill.intensity = env.night.value * 5;
@@ -3730,6 +3743,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
 
     // (stations and cellars keep the grade they were lit for)
     env.grade.tone *= 1 - underK;
+    skyOpen?.update(camera.position.x, camera.position.z);
+    post.skyOpen = skyOpen ? (1 - env.night.value) * (1 - underK) : 0;
     post.atmo.lut = env.lut.texture;
     post.atmo.density = env.fog.density * (1 - underK);
     post.atmo.falloff = env.fog.falloff;
@@ -3755,7 +3770,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     if (Q.shafts) {
       post.sun.dir.copy(env.sunDirection);
       post.sun.color.copy(env.sun.color);
-      post.sun.strength = under ? 0 : (1 - env.night.value) * env.fog.sunGlow * 0.5;
+      post.sun.strength = under ? 0 : (1 - env.night.value) * env.fog.beams * 0.5;
     }
     provoke.draw(camera, window.innerWidth, window.innerHeight);
     busRide.drawSay(dt, camera, window.innerWidth, window.innerHeight);

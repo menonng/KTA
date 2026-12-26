@@ -12,6 +12,7 @@ import { leanShadowMap } from './depthonly';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import type { Grade } from './post';
 import { SURFACE } from './surface';
+import { TERRAIN_U } from './terrain';
 import { Q } from '../settings';
 import { NATURAL_NIGHT, NIGHT_CITY, NIGHT_FILL, NIGHT_REFL_HOR, NIGHT_REFL_TOP } from './nightlook';
 import { CLOUD_BODY, CLOUD_HEAD, cloudState, type CloudState } from './clouds';
@@ -20,15 +21,32 @@ import { kindOf, sunOf, type Air, type Ground } from '../sim/climate';
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'snow';
 export const WEATHERS: Weather[] = ['clear', 'cloudy', 'rain', 'snow'];
 
+/**
+ * What the city sends back as light: mean colours of the ground (asphalt, brick and block paving)
+ * and of the walls, the share of the ground and of the walls facing the sun that stand in it between
+ * buildings, how high the houses opposite reach (sine of the elevation: all of the view up to the
+ * first, none over the second) and how closely they stand.
+ */
+const LAND = {
+  ground: new THREE.Vector3(0.2, 0.178, 0.152), houses: new THREE.Vector3(0.34, 0.31, 0.27),
+  sunlit: 0.4, sunlitWalls: 0.6, skyline: [0.22, 0.55], built: 0.8,
+  /** How much of the drawn sky's blue the light keeps (the picture's sky is richer than daylight measures). */
+  skyHue: 0.45,
+};
+
 const NIGHT_UNIFORMS = /* glsl */ `
 uniform float uNight;
 uniform vec3 uMoonDir;
 uniform vec3 uCity;
 uniform float uSkyScale;
+uniform vec3 uSkyTint;
 uniform float uStars;
 uniform float uDust;
 uniform float uMurk;
 uniform float uFlash;
+uniform vec4 uBounce; // rgb: sunlight the ground returns, w: 1 while the sky is drawn as light
+uniform vec3 uGround;
+uniform vec3 uHouses;
 float h21s(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 `;
 
@@ -66,11 +84,35 @@ texColor = mix(texColor, vec3(dot(texColor, vec3(0.3, 0.5, 0.2))) * vec3(1.2, 1.
 texColor += vec3(0.055, 0.06, 0.08) * uFlash * (0.45 + 0.55 * pow(1.0 - max(direction.y, 0.0), 2.0));
 `;
 
+// Below the horizon the shader repeats the horizon's own brightness, and the lowest sky, the brightest
+// of it, stands behind houses in a city: as light both shone into every shaded wall. Drawn as light
+// (uBounce.w) the lower half is the ground and the lowest sky the houses opposite: each returns its
+// share of the sky overhead and of the sun. The houses away from the sun are the ones it lights, so a
+// wall in the shade is lit blue from above and warm from across the street, as in the photographs.
+// By night the old glow stays: the lit street does send light up.
+const GROUND_DIR = `vec3 lookAt = direction;
+float solid = uBounce.w * (1.0 - smoothstep(${LAND.skyline[0].toFixed(3)}, ${LAND.skyline[1].toFixed(3)}, direction.y)) * mix(${LAND.built.toFixed(3)}, 1.0, step(direction.y, 0.0));
+bool asGround = direction.y < 0.0 && uBounce.w > 0.5;
+if (asGround) direction = normalize(vec3(-vSunDirection.x * 0.5, 0.8, -vSunDirection.z * 0.5));`;
+const GROUND_LIGHT = /* glsl */ `
+if (uBounce.w > 0.5) texColor = mix(vec3(dot(texColor, vec3(0.2126, 0.7152, 0.0722))), texColor, mix(${LAND.skyHue.toFixed(3)}, 1.0, uNight));
+if (solid > 0.0) {
+  // (the low sky is about twice as bright as the whole of it, and the houses opposite see half)
+  float face = max(0.0, -dot(normalize(lookAt.xz + vec2(1e-5)), vSunDirection.xz)); // how square the sun stands on the houses there
+  vec3 sunlit = uBounce.rgb / uSkyScale;
+  vec3 ground = uGround * (texColor + sunlit * max(vSunDirection.y, 0.0) * ${LAND.sunlit.toFixed(3)});
+  vec3 houses = uHouses * (texColor * 0.3 + sunlit * face * ${LAND.sunlitWalls.toFixed(3)});
+  vec3 land = asGround ? ground : houses;
+  vec3 glow = ${NATURAL_NIGHT ? 'vec3(0.0105, 0.0115, 0.017)' : 'vec3(0.016, 0.0145, 0.016)'} + uCity * 1.55;
+  texColor = mix(texColor, mix(land, glow, uNight), asGround ? 1.0 : solid * (1.0 - uNight));
+}
+`;
+
 // three.js' own cloud block (one noise layer) goes; ours (render/clouds.ts) takes its place.
 const SKY_PATCH = (frag: string) => {
   const a = frag.indexOf('// Clouds'), b = frag.indexOf('gl_FragColor = vec4( texColor, 1.0 );');
   if (a < 0 || b < a) throw new Error('sky shader: cloud block not found');
-  return (frag.slice(0, a) + NIGHT_SKY + CLOUD_BODY + SKY_AIR + 'gl_FragColor = vec4( texColor * uSkyScale, 1.0 );' + frag.slice(b + 'gl_FragColor = vec4( texColor, 1.0 );'.length))
+  return (frag.slice(0, a) + NIGHT_SKY + CLOUD_BODY + SKY_AIR + GROUND_LIGHT + 'gl_FragColor = vec4( texColor * uSkyTint * uSkyScale, 1.0 );' + frag.slice(b + 'gl_FragColor = vec4( texColor, 1.0 );'.length))
     .replace('void main() {', `${CLOUD_HEAD(Q.shader >= 2)}\nvoid main() {`)
     .replace('uniform float time;', `uniform float time;\n${NIGHT_UNIFORMS}`);
 };
@@ -96,6 +138,18 @@ interface WeatherLook {
   shadow: number;
   sat: number;
 }
+/** What the `fog` numbers below are counted in: light lost per metre near the ground. */
+const FOG_UNIT = 0.0006;
+/**
+ * Light lost per metre (1/m) in dry air of this much fine dust (PM10, µg/m³) and relative humidity
+ * (0..1): what dust scatters, more once damp swells it, and a little for the air itself. The visual
+ * range is 3.9 over it: 45 µg/m³ at 55 % gives 23 km, 100 at 70 % 9 km, 150 at 85 % 4 km. (An
+ * estimate: about 3 m²/g dry. Seoul counted 21 days of 24 with 20 km or more in October 2013.)
+ */
+function extinction(pm10: number, humidity: number): number {
+  return 1.2e-5 + 3e-6 * pm10 * Math.sqrt(0.6 / (1 - Math.min(Math.max(humidity, 0.4), 0.95)));
+}
+const CLEAN = 1.7e-4;
 const LOOK: Record<Weather, WeatherLook> = {
   clear: { turbidity: 3.0, rayleigh: 3.0, sun: 1.0, fog: 1.0, shadow: 1.0, sat: 1.0 },
   cloudy: { turbidity: 11, rayleigh: 1.4, sun: 0.42, fog: 1.6, shadow: 0.55, sat: 0.9 },
@@ -110,8 +164,19 @@ const LOOK: Record<Weather, WeatherLook> = {
  */
 const VIVID = Q.shader >= 2;
 const DAY = VIVID
-  ? { exposure: 0.8, exposureGold: 0.9, sat: 1.22, contrast: 1.1, sun: 2.45, hemi: 0.52, ibl: 1.12, shadeBlue: 1.02 }
-  : { exposure: 0.66, exposureGold: 0.82, sat: 1.08, contrast: 1.06, sun: 2.0, hemi: 0.36, ibl: 0.9, shadeBlue: 1.07 };
+  ? { exposure: 0.85, exposureGold: 0.98, sat: 1.22, contrast: 1.1, sun: 3.3, sunGold: 2.6, hemi: 0, ibl: 0.45, iblGold: 0.68, aureole: 0.35, shadeBlue: 1.02 }
+  : { exposure: 0.66, exposureGold: 0.82, sat: 1.08, contrast: 1.06, sun: 2.6, sunGold: 1.9, hemi: 0, ibl: 0.6, iblGold: 0.9, aureole: 0.35, shadeBlue: 1.07 };
+
+/**
+ * The colour of a day outdoors on the tiers with the metered picture (render/tonecurve.ts), the one
+ * place it is set: `noon` and `gold` (the sun low: before sunset, after sunrise) are tuned apart, the
+ * picture in between is their mix. shadow / high: the split tone of the dark and of the bright parts.
+ * The light itself carries most of the colour now (blue sky, warm sun), so the tint is a light hand.
+ */
+const GRADE = {
+  noon: { tint: [1.05, 1.0, 0.9], shadow: [0.98, 0.99, 1.02], high: [1.05, 1.0, 0.9], contrast: 1.18, sat: 1.18 },
+  gold: { tint: [1.07, 0.976, 0.85], shadow: [0.99, 0.985, 1.06], high: [1.12, 0.98, 0.82], contrast: 1.1, sat: 1.12 },
+};
 
 const TINT_OVERCAST = new THREE.Color(0.97, 1.0, 1.05);
 const GREY_DAY = new THREE.Color(0.55, 0.58, 0.62), GREY_NIGHT = new THREE.Color(0.08, 0.07, 0.08);
@@ -161,13 +226,16 @@ export class Environment {
     vignette: 0.35,
     tone: 1,
     bloom: 0.3,
+    day: { tint: new THREE.Color(1, 1, 1), shadow: new THREE.Color(1, 1, 1), high: new THREE.Color(1, 1, 1), contrast: 1, saturation: 1 },
   };
   /** Facade reflection colours (zenith / horizon). */
   readonly uniforms: Record<string, THREE.IUniform>;
   /** Equirect sky (no sun disc) for fog colour and IBL. */
   readonly lut: THREE.WebGLRenderTarget;
+  /** The same sky as light: the ground below the horizon, the glow round the sun left out. */
+  private light: THREE.WebGLRenderTarget;
   /** Height-fog parameters read by the post pass. */
-  readonly fog = { density: 0.0028, falloff: 0.011, sunGlow: 0.5 };
+  readonly fog = { density: 0.0028, falloff: 0.011, sunGlow: 0.5, beams: 0.5 };
   /** The coarse state of the air now (older code asks for it; the full state is `air`). */
   weather: Weather = 'clear';
   /** The air and the ground as the climate has them (main.ts hands them over each frame). */
@@ -182,7 +250,7 @@ export class Environment {
    * rather than cuts: cloud (how overcast the light is), fall (rain or snow, by how hard), snow
    * (its share), heavy (a cloudburst or a blizzard), fog, haze (humid or dusty air), dust (황사).
    */
-  readonly now = { cloud: 0, fall: 0, snow: 0, heavy: 0, fog: 0, haze: 0, dust: 0, cover: 0.3, set: false };
+  readonly now = { cloud: 0, fall: 0, snow: 0, heavy: 0, fog: 0, haze: 0, air: CLEAN, dust: 0, cover: 0.3, set: false };
   private skyMat: THREE.ShaderMaterial;
   private lutMat: THREE.ShaderMaterial;
   private lutScene = new THREE.Scene();
@@ -218,10 +286,14 @@ export class Environment {
         uMoonDir: { value: new THREE.Vector3(0.3, 0.6, 0.5) },
         uCity: { value: new THREE.Color(0.0075, 0.0042, 0.0022) },
         uSkyScale: { value: 0.5 },
+        uSkyTint: { value: new THREE.Vector3(1, 1, 1) },
         uStars: { value: 1 },
         uDust: { value: 0 },
         uMurk: { value: 0 },
         uFlash: { value: 0 },
+        uBounce: { value: new THREE.Vector4() },
+        uGround: { value: LAND.ground },
+        uHouses: { value: LAND.houses },
         uCloud: { value: new THREE.Vector4(0.3, 0, 0.3, 0.5) },
         uCloudK: { value: new THREE.Vector4(1, 0.6, 0.5, 0) },
         uWind: { value: new THREE.Vector2(0.0036, 0.0021) },
@@ -231,7 +303,7 @@ export class Environment {
       name: 'KtaSky',
       uniforms: skyUniforms,
       vertexShader: base.vertexShader,
-      fragmentShader: SKY_PATCH(base.fragmentShader),
+      fragmentShader: SKY_PATCH(base.fragmentShader).replace('vec3 direction = normalize( vWorldPosition - cameraPosition );', 'vec3 direction = normalize( vWorldPosition - cameraPosition );\nconst bool asGround = false; const float solid = 0.0; vec3 lookAt = direction;'),
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
@@ -253,7 +325,7 @@ export class Environment {
         .replace('varying vec3 vWorldPosition;', 'varying vec3 vWorldPosition;\nvarying vec2 vUvL;')
         .replace(
           'vec3 direction = normalize( vWorldPosition - cameraPosition );',
-          'float phiL = (vUvL.x - 0.5) * 6.2831853; float thL = (vUvL.y - 0.5) * 3.1415926;\nvec3 direction = vec3(cos(thL) * cos(phiL), sin(thL), cos(thL) * sin(phiL));',
+          `float phiL = (vUvL.x - 0.5) * 6.2831853; float thL = (vUvL.y - 0.5) * 3.1415926;\nvec3 direction = vec3(cos(thL) * cos(phiL), sin(thL), cos(thL) * sin(phiL));\n${GROUND_DIR}`,
         ),
       depthTest: false,
       depthWrite: false,
@@ -265,7 +337,12 @@ export class Environment {
     this.lut.texture.mapping = THREE.EquirectangularReflectionMapping;
     // wrap round the seam (due west): clamped, the fog's coarse mips leave a hard line on the Han
     this.lut.texture.wrapS = THREE.RepeatWrapping;
+    this.light = this.lut.clone();
+    this.light.texture.mapping = THREE.EquirectangularReflectionMapping;
     this.pmrem = new THREE.PMREMGenerator(renderer);
+    // (its box is never out of view, whatever height the culling takes the ground to have)
+    const box = (this.pmrem as unknown as { _boxMesh?: THREE.Mesh })._boxMesh;
+    if (box) box.frustumCulled = false;
 
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
     scene.add(this.hemi);
@@ -313,7 +390,7 @@ export class Environment {
   }
 
   /** Where the picture's air is heading, from the climate's air (or the held coarse state). */
-  private aim(out: { cloud: number; fall: number; snow: number; heavy: number; fog: number; haze: number; dust: number; cover: number }) {
+  private aim(out: { cloud: number; fall: number; snow: number; heavy: number; fog: number; haze: number; air: number; dust: number; cover: number }) {
     const a = this.air;
     const ss = THREE.MathUtils.smoothstep;
     if (!a) {
@@ -322,9 +399,11 @@ export class Environment {
       out.fall = w === 'rain' || w === 'snow' ? 1 : 0;
       out.snow = w === 'snow' ? 1 : 0;
       out.heavy = out.fog = out.haze = out.dust = 0;
+      out.air = CLEAN;
       out.cover = w === 'clear' ? 0.35 : 1;
       return;
     }
+    out.air = extinction(a.pm10, a.humidity);
     out.cover = a.cloud;
     out.cloud = ss(a.cloud, 0.42, 0.92);
     out.fall = a.rate > 0 ? Math.pow(ss(a.rate, 0, 3), 0.6) : 0;
@@ -334,7 +413,7 @@ export class Environment {
     out.dust = Math.min(1, a.yellow * 0.8 + ss(a.pm10, 110, 320) * 0.25);
     out.haze = a.rate > 0 ? 0 : Math.min(1, ss(a.pm10, 45, 150) * 0.8 + ss(a.humidity, 0.66, 0.92) * 0.4);
   }
-  private aimed = { cloud: 0, fall: 0, snow: 0, heavy: 0, fog: 0, haze: 0, dust: 0, cover: 0.3 };
+  private aimed = { cloud: 0, fall: 0, snow: 0, heavy: 0, fog: 0, haze: 0, air: CLEAN, dust: 0, cover: 0.3 };
   private look: WeatherLook = { ...LOOK.clear };
 
   /** hours in [0, 24). */
@@ -355,6 +434,7 @@ export class Environment {
     n.fog += (to.fog - n.fog) * ease;
     n.haze += (to.haze - n.haze) * ease;
     n.dust += (to.dust - n.dust) * ease;
+    n.air += (to.air - n.air) * ease;
     n.cover += (to.cover - n.cover) * ease;
     // The look: fair to overcast by the cloud, on to rain or snow by what falls, then the
     // extremes the four presets do not reach (cloudburst, blizzard, fog, dust).
@@ -365,7 +445,10 @@ export class Environment {
     }
     look.sun *= (1 - 0.4 * n.heavy) * (1 - 0.72 * n.fog) * (1 - 0.3 * n.dust);
     look.shadow *= (1 - 0.6 * n.heavy) * (1 - 0.85 * n.fog) * (1 - 0.35 * n.dust) * (1 - 0.2 * n.haze);
-    look.fog = look.fog * (1 + L(0.7, 1.3, n.snow) * n.heavy) + n.fog * n.fog * 26 + n.haze * 2.4 + n.dust * 5;
+    const thick = n.fog * n.fog * 26 + n.dust * 5, heavier = 1 + L(0.7, 1.3, n.snow) * n.heavy;
+    const nightFog = look.fog * heavier + thick + n.haze * 2.4;
+    // By day dry air is as clear as its dust and damp make it; rain, snow, fog and yellow dust keep their looks.
+    look.fog = L((n.air / FOG_UNIT) * (1 + 0.5 * n.cloud), L(LOOK.rain.fog, LOOK.snow.fog, n.snow), n.fall) * heavier + thick + n.dust * 2.4;
     look.turbidity = Math.min(20, look.turbidity + n.fog * 8 + n.haze * 5 + n.dust * 8);
     look.sat *= (1 - 0.22 * n.fog) * (1 - 0.06 * n.haze) * (1 - 0.1 * n.dust);
     const fair = 1 - Math.max(n.cloud, n.fall); // 1 under an open sky
@@ -407,6 +490,11 @@ export class Environment {
     // not: scale the sky down at midday and under overcast to keep them in balance.
     const overcastK = 1 - look.sun;
     u.uSkyScale.value = THREE.MathUtils.lerp(0.5, 0.24, THREE.MathUtils.smoothstep(elDeg, 4, 28)) * THREE.MathUtils.lerp(1, 0.55, overcastK);
+    // The sun low over a clear horizon: the model's sky falls off faster than the eye's and turns olive
+    // between the blue and the orange. Brighter, and its green taken back: rose over the houses, blue above.
+    const low = gold * (1 - THREE.MathUtils.smoothstep(elDeg, 3, 15)) * fair;
+    u.uSkyScale.value *= 1 + 1.6 * low;
+    (u.uSkyTint.value as THREE.Vector3).set(1 + 0.13 * low, 1 - 0.08 * low, 1 + 0.16 * low);
 
     // Facade reflection gradient (approximation of the sky above).
     const top = this.cTop.copy(PAL.dayTop).lerp(PAL.goldTop, gold).lerp(NATURAL_NIGHT ? NIGHT_REFL_TOP : PAL.nightTop, night);
@@ -422,7 +510,7 @@ export class Environment {
     const sunC = this.cSun.copy(PAL.sunDay).lerp(PAL.sunGold, gold).lerp(PAL.moon, night);
     this.sun.color.copy(sunC);
     // Daylight balance: a moderate sun with a strong blue sky fill (shadows stay readable, nothing glares).
-    this.sun.intensity = THREE.MathUtils.lerp(THREE.MathUtils.lerp(DAY.sun, 1.7, gold) * look.sun, 0.1, night);
+    this.sun.intensity = THREE.MathUtils.lerp(L(DAY.sun, DAY.sunGold, gold) * look.sun, 0.1, night);
     this.sun.shadow.intensity = THREE.MathUtils.lerp(look.shadow, 0.6, night);
     if (night > 0.5) this.sunDir.copy(u.uMoonDir.value);
     if (this.sunDir.y < 0.12) this.sunDir.y = 0.12;
@@ -434,13 +522,15 @@ export class Environment {
     this.hemi.intensity = THREE.MathUtils.lerp(DAY.hemi * (0.7 + 0.3 * look.sun), NATURAL_NIGHT ? NIGHT_FILL.hemi : 0.4, night) + this.flash * L(0.5, 2.2, night);
     // (the light tiers take a larger share of the sky glow by night, or their streets go black;
     // the natural night keeps the fill low and lets the lamps, signs and shops do the lighting)
-    this.scene.environmentIntensity = THREE.MathUtils.lerp(DAY.ibl * Q.ibl, NATURAL_NIGHT ? NIGHT_FILL.ibl : 1.5 * Math.max(Q.ibl, 0.75), night) * (1 + overcast * 0.25);
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(L(DAY.ibl, DAY.iblGold, gold) * Q.ibl, NATURAL_NIGHT ? NIGHT_FILL.ibl : 1.5 * Math.max(Q.ibl, 0.75), night) * (1 + overcast * 0.25);
 
     // Thicker air at dawn and dusk (the low sun lights it, which is where the depth comes from) and by night.
-    const fogScale = look.fog * THREE.MathUtils.lerp(1 + 0.6 * gold, 1.4, night);
-    this.fog.density = 0.0006 * fogScale * Q.fog;
+    const fogScale = THREE.MathUtils.lerp(look.fog * (1 + 0.6 * gold), nightFog * 1.4, night);
+    this.fog.density = FOG_UNIT * fogScale * Q.fog;
     this.fog.falloff = L(L(0.011, 0.006, n.fall), 0.0045, Math.max(n.fog, n.dust));
     this.fog.sunGlow = look.sun;
+    // (beams of sunlight show by the dust in the air: faint on a clear day)
+    this.fog.beams = look.sun * Math.min(1, Math.max(0.3, look.fog));
 
     // Wet / snowy surfaces: what the ground holds (it stays wet after the rain, the snow lies
     // until it melts), and what is falling on it now.
@@ -489,6 +579,13 @@ export class Environment {
       g.saturation *= 1 - 0.1 * snowing;
       g.bloom *= 1 + 0.8 * snowing;
     }
+    const dg = g.day, A = GRADE.noon, B = GRADE.gold;
+    for (const k of ['tint', 'shadow', 'high'] as const) dg[k].setRGB(L(A[k][0], B[k][0], gold), L(A[k][1], B[k][1], gold), L(A[k][2], B[k][2], gold));
+    if (overcast > 0.3) dg.tint.lerp(TINT_OVERCAST, overcast * 0.6);
+    if (n.dust > 0.01) dg.tint.lerp(TINT_DUST, n.dust * 0.55);
+    if (snowing > 0.01) dg.tint.lerp(TINT_SNOW, snowing * 0.55);
+    dg.contrast = L(A.contrast, B.contrast, gold) * (1 - overcast * 0.04) * (1 - 0.08 * snowing);
+    dg.saturation = L(A.sat, B.sat, gold) * look.sat * (1 - 0.1 * snowing);
     if (Q.retro > 0) {
       // Retro tiers: a warm, hazy, slightly over-saturated picture with no vignette.
       g.tint.r *= 1 + 0.05 * Q.retro;
@@ -519,12 +616,29 @@ export class Environment {
     const prev = r.getRenderTarget();
     r.setRenderTarget(this.lut);
     r.render(this.lutScene, this.lutCam);
+    // Sunlight as the ground and the walls return it (per unit of colour), in the units of this image,
+    // whose strength as light is environmentIntensity.
+    const sun = this.sun, k = (sun.intensity * (1 - this.night.value)) / Math.PI / Math.max(this.scene.environmentIntensity, 0.05);
+    const mie = u.mieCoefficient.value;
+    (u.uBounce.value as THREE.Vector4).set(sun.color.r * k, sun.color.g * k, sun.color.b * k, 1);
+    // (the glow round the sun is the sun's own light: as sky light no building would shade it)
+    u.mieCoefficient.value = mie * DAY.aureole;
+    r.setRenderTarget(this.light);
+    r.render(this.lutScene, this.lutCam);
+    u.mieCoefficient.value = mie;
+    (u.uBounce.value as THREE.Vector4).w = 0;
     r.setRenderTarget(prev);
     u.showSunDisc.value = disc;
     // Prefiltered into the same target each time: the environment texture stays the same object,
     // so the materials keep their programs (a new texture made three.js look every material's
     // program up again on that frame) and no new GPU memory is allocated.
-    const env = this.pmrem.fromEquirectangular(this.lut.texture, this.envRT ?? null);
+    // The prefilter draws a box round the origin with three.js' own vertex chunks, which the land
+    // bends (render/terrain.ts): lifted by the ground's height there the box left five of the six
+    // faces black, and no wall, car or pane got any light or reflection from the side. Flat meanwhile.
+    const land = TERRAIN_U.ktaTerrR.value, bent = land.w;
+    land.w = 0;
+    const env = this.pmrem.fromEquirectangular(this.light.texture, this.envRT ?? null);
+    land.w = bent;
     if (env !== this.envRT) {
       this.envRT?.dispose();
       this.envRT = env;

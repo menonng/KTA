@@ -76,7 +76,7 @@ export interface QualitySpec {
   film: boolean;
   /** Half width (m) of the square the sun shadow map covers around the player. */
   shadowBox: number;
-  /** Half width (m) of a second, coarser sun shadow square beyond it (render/farshadow.ts, with PCSS and TAA); 0 none. */
+  /** Half width (m) of a second, coarser sun shadow square beyond it (render/farshadow.ts; with PCSS only under TAA); 0 none. */
   farShadow: number;
   /**
    * 높음·최상 (render/nightlook.ts): night lit by its sources — little sky fill, lamps that fall
@@ -133,7 +133,7 @@ export const QUALITY: Record<QualityId, QualitySpec> = {
     pixelRatio: 1, supersample: 1, scale: 1, minScale: 0.6, shadow: 2048, shadowEvery: 2, ao: true, aoFull: false, ssrSteps: 18, bloom: 1, msaa: 4, fxaa: true,
     lensDrops: true, shafts: false, texSkip: 0, aniso: 4, shader: 2, ibl: 1, crowd: 160, traffic: 1, particles: 1, far: 1600, fog: 1, lod: 1, kit: 60, clutter: 0.55,
     minLod: 0, animFps: 0, gaze: true, lean: true, retro: 0,
-    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, shadowBox: 38, farShadow: 0, tone: true, nightLight: true, beams: true, relief: 2, hdTex: true, interiors: 0, signHd: 0,
+    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, shadowBox: 38, farShadow: 220, tone: true, nightLight: true, beams: true, relief: 2, hdTex: true, interiors: 0, signHd: 0,
   },
   ultra: {
     id: 'ultra', label: '최상', note: '고사양 그래픽카드용 · 고해상도 렌더, TAA, 부드러운 4K 그림자, 지평선 AO, 볼류메트릭 빛, 먼 거리까지 세밀',
@@ -170,7 +170,7 @@ export const CUSTOM: CustomField[] = [
   { key: 'shadow', group: '그림자 · 빛', label: '해 그림자', choices: [[0, '없음 (발밑 음영)'], [1024, '1024'], [2048, '2048'], [4096, '4096']] },
   { key: 'shadowEvery', group: '그림자 · 빛', label: '그림자 다시 그리기', choices: [[1, '매 프레임'], [2, '2프레임마다'], [3, '3프레임마다']] },
   { key: 'shadowBox', group: '그림자 · 빛', label: '세밀한 그림자 범위', choices: [[38, '38 m'], [52, '52 m'], [70, '70 m']] },
-  { key: 'farShadow', group: '그림자 · 빛', label: '먼 거리 그림자', note: '부드러운 그림자와 TAA가 켜져 있을 때', choices: [[0, '끔'], [180, '180 m'], [260, '260 m'], [400, '400 m']] },
+  { key: 'farShadow', group: '그림자 · 빛', label: '먼 거리 그림자', note: '부드러운 그림자를 켜면 TAA도 켜져 있을 때', choices: [[0, '끔'], [180, '180 m'], [220, '220 m'], [260, '260 m'], [400, '400 m']] },
   { key: 'pcss', group: '그림자 · 빛', label: '부드러운 그림자 (PCSS)', choices: onOff },
   { key: 'ao', group: '그림자 · 빛', label: '주변광 차폐 (AO)', choices: onOff },
   { key: 'aoFull', group: '그림자 · 빛', label: 'AO 전체 해상도', choices: onOff },
@@ -266,6 +266,8 @@ export interface Settings {
   voice: number;
   /** Controls hint line at the bottom of the screen. */
   hint: boolean;
+  /** A new game begins on today's real date and in the evening, instead of a clear autumn afternoon. */
+  today: boolean;
   /** Rendering techniques of the upper tiers the player switched off (QualitySpec field names; old saves, folded into `custom` on read). */
   techOff: string[];
   /**
@@ -276,7 +278,7 @@ export interface Settings {
 }
 
 const KEY = 'kta.settings.v1';
-const DEFAULTS: Settings = { quality: 'high', qualitySet: false, autoCap: null, keys: {}, sens: 1, invertY: false, master: 1, music: 1, voice: 1, hint: true, techOff: [], custom: {} };
+const DEFAULTS: Settings = { quality: 'high', qualitySet: false, autoCap: null, keys: {}, sens: 1, invertY: false, master: 1, music: 1, voice: 1, hint: true, today: false, techOff: [], custom: {} };
 
 function read(): Settings {
   try {

@@ -1,4 +1,4 @@
-// Sun shadows of the far street (최상): a second, wider shadow cascade.
+// Sun shadows of the far street (높음·최상): a second, wider shadow cascade.
 //
 // The sun's shadow map covers a square of Q.shadowBox metres round the player at a couple of
 // centimetres a texel. Past it nothing was shaded by the sun's occlusion: the far half of every
@@ -15,7 +15,9 @@
 import * as THREE from 'three';
 import { Q } from '../settings';
 
-export const FAR_ON = Q.farShadow > Q.shadowBox && Q.pcss && Q.taa && Q.shadow > 0; // (TAA averages the blend's noise)
+// (with the soft shadows the blend between the halves is noise, which only TAA averages out; the plain
+// filtered lookup of 높음 mixes the two instead)
+export const FAR_ON = Q.farShadow > Q.shadowBox && (Q.taa || !Q.pcss) && Q.shadow > 0;
 
 /** Near shadow coordinates to far ones (a plain array: three's uniform cloning keeps the reference). */
 export const farMatrix = new Float32Array(new THREE.Matrix4().elements);

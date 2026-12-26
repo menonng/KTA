@@ -263,6 +263,7 @@ export class SettingsPanel {
         ${slider('music', '라디오 음악')}
         ${slider('voice', '목소리 · 대사')}
         <label class="opt-check"><input type="checkbox" class="opt-hint"${settings.hint ? ' checked' : ''}> 화면 아래 조작 안내 보이기</label>
+        <label class="opt-check"><input type="checkbox" class="opt-today"${settings.today ? ' checked' : ''}> 새로 시작할 때 오늘 날짜의 저녁으로 (끄면 맑은 가을날 낮 1시)</label>
       </div>
       <p class="opt-note">대사와 지하철 안내방송 음성은 기계로 합성한 목소리입니다. 음악은 차 안과 지하철 안내방송에서 나옵니다.</p>
       ${this.climateHtml()}`;
@@ -276,6 +277,11 @@ export class SettingsPanel {
     const hint = this.body.querySelector<HTMLInputElement>('.opt-hint')!;
     hint.addEventListener('change', () => {
       settings.hint = hint.checked;
+      saveSettings();
+    });
+    const today = this.body.querySelector<HTMLInputElement>('.opt-today')!;
+    today.addEventListener('change', () => {
+      settings.today = today.checked;
       saveSettings();
     });
     const c = this.climate;

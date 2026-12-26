@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { GpuTimer } from './gputimer';
 import { FAR_ON, farMatrix } from './farshadow';
+import { SKY_ON, SKY_U, skyOpenGlsl } from './skyopen';
 import { SAVING } from './savings';
 import { Q } from '../settings';
 import { ULTRA, JITTER, BAD, taaFs, filmFs, gtaoFs, aoBlurDepthFs, volGlsl, VOL_LAMPS } from './post-ultra';
@@ -24,6 +25,8 @@ export interface Grade {
   bloom: number;
   /** Daylight share of the picture: how much of it goes through render/tonecurve.ts (0 by night). */
   tone: number;
+  /** The colour of that share (environment.ts GRADE); the fields above are the night's, and a station's. */
+  day: { tint: THREE.Color; shadow: THREE.Color; high: THREE.Color; contrast: number; saturation: number };
 }
 
 const vs = /* glsl */ `
@@ -80,6 +83,7 @@ uniform vec2 uTexel;
 uniform vec3 uKernel[12];
 uniform float uRadius;
 varying vec2 vUv;
+${SKY_ON ? `uniform mat4 uViewInv;\n${skyOpenGlsl}` : ''}
 vec3 viewPos(vec2 uv) {
   float d = textureLod(tDepth, uv, 0.0).x;
   vec4 v = uProjInv * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
@@ -117,7 +121,7 @@ void main() {
     occ += step(sp.z + 0.04 * rad, sz) * range;
   }
   float ao = 1.0 - occ / 12.0;
-  gl_FragColor = vec4(vec3(ao), 1.0);
+  gl_FragColor = vec4(ao, 1.0, ${SKY_ON ? 'skyOpen((uViewInv * vec4(p, 1.0)).xyz, mat3(uViewInv) * n, (dot(cell4, vec2(1.0, 4.0)) + 0.5) / 16.0) * 0.8' : '0.8'}, 1.0);
 }`;
 
 // 4x4 box blur of the AO term (kills the per-pixel rotation noise).
@@ -126,9 +130,9 @@ uniform sampler2D tAO;
 uniform vec2 uTexel;
 varying vec2 vUv;
 void main() {
-  float s = 0.0;
-  for (int x = -2; x < 2; x++) for (int y = -2; y < 2; y++) s += texture2D(tAO, vUv + (vec2(x, y) + 0.5) * uTexel).r;
-  gl_FragColor = vec4(vec3(s / 16.0), 1.0);
+  vec3 s = vec3(0.0);
+  for (int x = -2; x < 2; x++) for (int y = -2; y < 2; y++) s += texture2D(tAO, vUv + (vec2(x, y) + 0.5) * uTexel).rgb;
+  gl_FragColor = vec4(s / 16.0, 1.0);
 }`;
 
 const compFs = /* glsl */ `
@@ -159,6 +163,7 @@ uniform vec3 uSunCol;
 uniform float uShaft;
 uniform float uContactK;
 uniform float uLitAO;
+uniform float uSkyK;
 uniform float uExposure;
 uniform vec3 uTint;
 uniform vec3 uShadow;
@@ -292,6 +297,11 @@ void main() {
   float ao = mix(1.0, texture2D(tAO, uv).r, uAO * (1.0 - 0.6 * litK));
 #ifdef CONTACT
   ao *= mix(1.0, texture2D(tAO, uv).g, uContactK * litK);
+#endif
+#ifdef SKY_OPEN
+  // The share of the sky this place sees (render/skyopen.ts), over what the sky's image gives everywhere:
+  // the sun and the lamps are not the sky's, so a brightly lit pixel keeps its light. By day.
+  ao *= mix(1.0, texture2D(tAO, uv).b * 1.25, uSkyK * (1.0 - litK));
 #endif
   c *= ao;
   float dz = texture2D(tDepth, uv).x;
@@ -487,6 +497,8 @@ export class Post {
   contactK = 0.45;
   /** Debug (A/B): 0 scales the whole pixel by the AO and contact terms, as before 2026-12-19. */
   litAO = 1;
+  /** Strength of the big shade between buildings (render/skyopen.ts), 0..1: main.ts, by the daylight. */
+  skyOpen = 0;
   private lumMat!: THREE.ShaderMaterial;
   private adaptMat!: THREE.ShaderMaterial;
   private lum!: THREE.WebGLRenderTarget;
@@ -650,6 +662,7 @@ export class Post {
         ...(Q.ssrSteps > 24 ? { SSR_REFINE: 1 } : {}),
         ...(ULTRA.contact ? { CONTACT: 1 } : {}),
         ...(ULTRA.vol ? { VOL_STEPS: ULTRA.vol, ...(renderer.shadowMap.type === THREE.BasicShadowMap ? {} : { VOL_SHADOW_CMP: 1 }), ...(FAR_ON ? { VOL_FAR: 1 } : {}) } : {}),
+        ...(SKY_ON ? { SKY_OPEN: 1 } : {}),
       },
       depthTest: false,
       depthWrite: false,
@@ -670,6 +683,7 @@ export class Post {
       uniforms: {
         tDepth: { value: null }, uProj: { value: new THREE.Matrix4() }, uProjInv: { value: new THREE.Matrix4() }, uTexel: { value: new THREE.Vector2() }, uKernel: { value: kernel }, uRadius: { value: ULTRA.gtao ? 1.0 : 0.75 },
         uFrame: { value: 0 }, uSunV: { value: new THREE.Vector3(0, 1, 0) }, uContact: { value: 0 },
+        ...(SKY_ON ? { ...SKY_U, uViewInv: { value: new THREE.Matrix4() } } : {}),
       },
       depthTest: false,
       depthWrite: false,
@@ -724,6 +738,7 @@ export class Post {
     cu.uShaft = { value: 0 };
     cu.uContactK = { value: 0 };
     cu.uLitAO = { value: 1 };
+    cu.uSkyK = { value: 0 };
     cu.uSunM = { value: new THREE.Matrix4() };
     if (FAR_ON) cu.uKtaFar = { value: farMatrix };
     cu.uVolSun = { value: new THREE.Color(0, 0, 0) };
@@ -743,7 +758,7 @@ export class Post {
       this.wideMat = new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: BAD + wideFs, uniforms: { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 1 } }, depthTest: false, depthWrite: false });
       this.adaptMat.defines = { TONE: 1 };
       Object.assign(this.adaptMat.uniforms, { tWide: { value: null }, tDepth: { value: null }, uToneDt: { value: 0 } });
-      Object.assign(cu, { tWide: { value: null }, uWideSize: { value: new THREE.Vector2(1, 1) }, uTone: { value: 0 } });
+      Object.assign(cu, { tWide: { value: null }, uWideSize: { value: new THREE.Vector2(1, 1) }, uTone: { value: 0 }, uDayTint: { value: new THREE.Color(1, 1, 1) }, uDayShadow: { value: new THREE.Color(1, 1, 1) }, uDayHigh: { value: new THREE.Color(1, 1, 1) }, uDayGrade: { value: new THREE.Vector2(1, 1) } });
     }
     const small = (w: number, h: number) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     this.lum = small(32, 18);
@@ -801,7 +816,7 @@ export class Post {
     this.ao?.dispose();
     this.aoBlur?.dispose();
     const aoDiv = !Q.ao ? 16 : Q.aoFull ? 1 : 2;
-    const aoT = () => new THREE.WebGLRenderTarget(Math.ceil(w / aoDiv), Math.ceil(h / aoDiv), { type: THREE.UnsignedByteType, format: ULTRA.contact ? THREE.RGFormat : THREE.RedFormat, depthBuffer: false, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    const aoT = () => new THREE.WebGLRenderTarget(Math.ceil(w / aoDiv), Math.ceil(h / aoDiv), { type: THREE.UnsignedByteType, format: SKY_ON ? THREE.RGBAFormat : ULTRA.contact ? THREE.RGFormat : THREE.RedFormat, depthBuffer: false, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     this.ao = aoT();
     this.aoBlur = aoT();
     // 높음·최상: one more, wider level (1/32) for the broad halo round lit signs and lamps at night.
@@ -916,6 +931,7 @@ export class Post {
       au.uProj.value.copy(cam.projectionMatrix);
       au.uProjInv.value.copy(cam.projectionMatrixInverse);
       au.uTexel.value.set(1 / this.scene.width, 1 / this.scene.height);
+      if (SKY_ON) au.uViewInv.value.copy(cam.matrixWorld);
       if (ULTRA.gtao) {
         au.uFrame.value = this.frameNo;
         au.uContact.value = ULTRA.contact && sunK > 0.02 ? 1 : 0;
@@ -1022,6 +1038,10 @@ export class Post {
       u.tWide.value = this.wide[1].texture;
       u.uWideSize.value.set(this.wide[1].width, this.wide[1].height);
       u.uTone.value = g.tone;
+      u.uDayTint.value.copy(g.day.tint);
+      u.uDayShadow.value.copy(g.day.shadow);
+      u.uDayHigh.value.copy(g.day.high);
+      u.uDayGrade.value.set(g.day.contrast, g.day.saturation);
     }
     if (Q.shafts) {
       // Sun on screen (in front of the camera only); the shafts fade as it leaves the view.
@@ -1034,6 +1054,7 @@ export class Post {
     }
     u.uContactK.value = ULTRA.contact ? this.contactK * sunK : 0;
     u.uLitAO.value = this.litAO;
+    u.uSkyK.value = this.skyOpen;
     if (ULTRA.vol) {
       const map = sun?.shadow.map?.depthTexture ?? null;
       u.tSunDepth.value = map;
