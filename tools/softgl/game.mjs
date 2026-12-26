@@ -30,6 +30,7 @@ for (const v of V) {
   if (v.set) { const env = K.env, d = env.grade.day, sc = env.scene; eval(v.set); }
   stats.skip = false; stats.draws = 0; const f0 = Date.now(); for (let i = 0; i < +(process.env.N ?? 3); i++) K.frame(...a);
   fs.writeFileSync(`${OUT}/${v.name}${v.h != null ? '_' + v.h : ''}.jpg`, Buffer.from(document.querySelector('canvas').toDataURL('image/jpeg').split(',')[1], 'base64'));
+  if (process.env.AFTER) say('after', JSON.stringify(await eval(process.env.AFTER)));
   stats.skip = true; const s = K.stats(); say(v.name, `${Date.now() - f0} ms`, 'draws', stats.draws, 'tris', s.triangles, 'calls', s.calls);
 }
 process.exit(0);

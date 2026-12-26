@@ -85,7 +85,14 @@ uniform float uRadius;
 varying vec2 vUv;
 ${SKY_ON ? `uniform mat4 uViewInv;\n${skyOpenGlsl}` : ''}
 vec3 viewPos(vec2 uv) {
-  float d = textureLod(tDepth, uv, 0.0).x;
+  // One texel, and the point at that texel's own centre. At half size a pixel's centre falls on the
+  // line between two texels of the depth: which of them came back changed with rounding from row to
+  // row, a neighbour could be the same texel again, and the normal then faced the camera: rows of
+  // flat road shaded themselves, a dark band across the picture.
+  vec2 ts = vec2(textureSize(tDepth, 0));
+  vec2 k = clamp(floor(uv * ts + 0.01), vec2(0.0), ts - 1.0);
+  float d = texelFetch(tDepth, ivec2(k), 0).x;
+  uv = (k + 0.5) / ts;
   vec4 v = uProjInv * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
   return v.xyz / v.w;
 }
@@ -116,11 +123,9 @@ void main() {
     vec4 c = uProj * vec4(sp, 1.0);
     vec2 suv = c.xy / c.w * 0.5 + 0.5;
     if (suv.x < 0.0 || suv.y < 0.0 || suv.x > 1.0 || suv.y > 1.0) continue;
-    vec3 q = viewPos(suv);
-    float range = smoothstep(0.0, 1.0, rad / max(abs(p.z - q.z), 1e-3));
-    // (only what stands out of the surface's own plane: at a grazing angle the depth of flat ground,
-    // one value a texel, passed for something in front of it and laid a dark band across the road)
-    occ += step(sp.z + 0.04 * rad, q.z) * step(0.05 * rad, dot(q - p, n)) * range;
+    float sz = viewPos(suv).z;
+    float range = smoothstep(0.0, 1.0, rad / max(abs(p.z - sz), 1e-3));
+    occ += step(sp.z + 0.04 * rad, sz) * range;
   }
   float ao = 1.0 - occ / 12.0;
   gl_FragColor = vec4(ao, 1.0, ${SKY_ON ? 'skyOpen((uViewInv * vec4(p, 1.0)).xyz, mat3(uViewInv) * n, (dot(cell4, vec2(1.0, 4.0)) + 0.5) / 16.0) * 0.8' : '0.8'}, 1.0);
