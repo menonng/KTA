@@ -1300,6 +1300,17 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         laneLife = new m.LaneLife(game, scene, env.night, shops, kit, { ring: Math.max(80, Q.kit * 1.6), shadows: Q.shadow > 0, mural: Q.interiors ? 512 : 256 });
         Object.assign((window as unknown as { __kta: object }).__kta, { laneLife: { spots: laneLife.spots, stats: () => laneLife!.stats, flush: () => laneLife!.flush(camera.position) } });
       });
+  // Names on the towers, big panels, masts and decks on the roofs, stalls and sculptures on the
+  // pavement (render/cityface.ts; 높음·최상, ?nocityface: off): 10.5 s in.
+  let cityFace: import('./render/cityface').CityFace | null = null;
+  if (kit && Q.kit > 0 && !params.has('nocityface'))
+    void framesDrawn
+      .then(() => new Promise((r) => setTimeout(r, 10500)))
+      .then(() => import('./render/cityface'))
+      .then((m) => {
+        cityFace = new m.CityFace(game, scene, env.night, { near: Math.max(110, Q.kit * 1.8), far: Q.interiors ? 900 : 600, shadows: Q.shadow > 0, px: Q.interiors ? 4096 : 2048 });
+        Object.assign((window as unknown as { __kta: object }).__kta, { cityFace: { spots: cityFace.spots, stats: () => cityFace!.stats, flush: () => cityFace!.flush(camera.position) } });
+      });
   let overpass: Overpass | null = null;
   let laneMarks: LaneMarks | null = null;
   let railway: Railway | null = null;
@@ -3888,6 +3899,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     alley?.update(camera.position);
     frontage?.update(camera.position);
     laneLife?.update(camera.position);
+    cityFace?.update(camera.position);
     streetSet?.update(camera.position);
     mark('kit');
     updateLampGrid(camera.position.x, camera.position.z, under ? 0 : env.night.value);
