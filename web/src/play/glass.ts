@@ -331,7 +331,7 @@ export class Glass {
     if (v > fH - 0.05 || v < 0.05) return null;
     // (the other stretches of wall and what the terraces took away have no panes of their own)
     const top = topAt(b.mass, b.pts, fH, w.ax + (w.bx - w.ax) * t - w.nx * 0.3, w.az + (w.bz - w.az) * t - w.nz * 0.3);
-    if (v > top - 0.05 || (v >= gr && zoneAt(b.mass, w.i, u - w.u0))) return null;
+    if (v > top - 0.05 || (v >= gr && zoneAt(b.mass, w.i, u - w.u0, v, fH))) return null;
     const shop = w.shop;
     // apartment blocks (world.ts fAptGab, aptCorr): blank gable ends, open corridors, flats on
     // the ground floor

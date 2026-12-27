@@ -73,6 +73,9 @@
   {"at": [-293, 353], "mat": "red_brick", "win": "punch", "color": "#7d4436", "accent": "#dcd9d0", "bay": 2.8, "winW": 0.6, "winH": 0.48, "crown": "coping", "src": "estimate, no photograph: red brick", "conf": "estimated"},
   {"at": [-357, 537], "mat": "dark_brick", "win": "punch", "color": "#6b5a52", "accent": "#cfcfca", "bay": 2.6, "winW": 0.58, "winH": 0.46, "crown": "coping", "src": "estimate, no photograph: brown-grey brick", "conf": "estimated"},
   {"at": [-336, 604], "mat": "tile", "win": "punch", "color": "#c9c4b6", "accent": "#55585a", "bay": 2.4, "winW": 0.58, "winH": 0.46, "crown": "coping", "src": "estimate, no photograph: ivory tile", "conf": "estimated"},
-  {"at": [-346, 617], "mat": "metal", "win": "punch", "color": "#54585a", "accent": "#202224", "bay": 2.4, "winW": 0.76, "winH": 0.56, "crown": "none", "src": "estimate, no photograph: grey panels", "conf": "estimated"}
+  {"at": [-346, 617], "mat": "metal", "win": "punch", "color": "#54585a", "accent": "#202224", "bay": 2.4, "winW": 0.76, "winH": 0.56, "crown": "none", "src": "estimate, no photograph: grey panels", "conf": "estimated"},
+  {"at": [-340, 180], "mat": "metal", "win": "punch", "color": "#4b5157", "accent": "#2a2e32", "bay": 3.3, "storey": 3.55, "winW": 0.55, "winH": 0.7, "podium": "glass", "podiumStoreys": 1, "crown": "none", "src": "web: the architects' photographs of the hotel at 양화로 141 (masilwide, 건축문화 2020-06), looked at only", "conf": "observed"},
+  {"at": [-382, 325], "mat": "granite", "win": "punch", "color": "#33373c", "accent": "#16191c", "bay": 4.2, "storey": 3.6, "winW": 0.62, "winH": 0.72, "podium": "glass", "podiumStoreys": 1, "crown": "none", "src": "web: the architects' photographs of the hotel at 양화로 130 (scaaa.com), looked at only; which side is which after their text", "conf": "observed"},
+  {"at": [-273, 222], "mat": "metal", "win": "punch", "color": "#cfcfca", "accent": "#24282b", "bay": 3.0, "storey": 3.7, "winW": 0.5, "winH": 0.7, "podium": "glass", "podiumStoreys": 1, "crown": "none", "src": "web: one photograph of the hotel at 양화로 144 (ktriptips), looked at only; the back is a guess", "conf": "observed-approx"}
 ]
 }

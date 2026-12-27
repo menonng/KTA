@@ -21,7 +21,7 @@ import { FRONT_BIT, STRIDE, type KitLayer } from './layer';
 import { FACADE_ROWS } from '../facadetable';
 import { padKeyOf, padOf, padOverride, terrainOn, terrainT } from '../terrain';
 import { boxSurface, type Climb, type Surface } from '../../play/climb';
-import { massesOf, PART, plainRun, topAt, zoneAt, type Mass } from '../massing';
+import { backAt, massesOf, PART, plainRun, tiersOf, topAt, zoneAt, type Mass } from '../massing';
 import { BLD_HEAD, storeyOf, storeysAt, storeyY } from '../storey';
 import { garageHeight, garageStep, garageWidth, glazedDoor, groundClass, groundPlanAt, groundWin, bigLobby, isLobby, KIT_MAX, lobbyEdge, lobbyTop, plinth, type GroundPlan, type GroundWin } from '../groundfloor';
 
@@ -626,7 +626,7 @@ export class FacadeKit {
           }
           if (w) {
             const half = t === T.FRAME || t === T.BARS || t === T.RAIL || t === T.BAY || t === T.BALCONY || t === T.SLAB ? a[k + 6] / 2 : 0.25;
-            const kind = zoneAt(b.mass, w.i, u)?.kind;
+            const kind = zoneAt(b.mass, w.i, u, y, b.h)?.kind;
             const pipe = t === T.PIPE || t === T.FIT;
             if (pipe ? kind !== undefined && kind !== PART.SLAB && kind !== PART.SMALL : !plainRun(b.mass, w.i, u - half, u + half)) continue;
             const top = topAt(b.mass, b.pts, b.h, x - w.nx * (d + 0.4), z - w.nz * (d + 0.4));
@@ -677,7 +677,7 @@ export class FacadeKit {
       for (let i = 0; i + 1 < cuts.length; i++) {
         const len = cuts[i + 1] - cuts[i], mid = (cuts[i] + cuts[i + 1]) / 2;
         if (len < 0.3) continue;
-        const zn = zoneAt(m, w.i, mid);
+        const zn = zoneAt(m, w.i, mid, b.h, b.h);
         if (zn && zn.rise > 0.5) continue;
         const [x, z] = at(w, w.u0 + mid), top = topOf(w, mid);
         edge(x, z, yawOf(w), len, top, top < b.h - 0.1, (w.bx - w.ax) / w.len, (w.bz - w.az) / w.len);
@@ -686,9 +686,15 @@ export class FacadeKit {
     if (level < 2) return;
     yield;
     const box = (x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, c: number, layer: number) => put(p, T.SLAB, x, y, z, yaw, 0, 0, sx, sy, sz, 0, c, c, c, layer - L.RENDER);
+    const tiers = tiersOf(m, b.h);
     for (const zn of m.zones) {
       const w = W.find((o) => o.i === zn.wall);
       if (!w) continue;
+      const tier = zn.tier > 0 ? tiers[zn.tier - 1] : undefined;
+      if (zn.tier > 0) {
+        if (tier) yield* this.planTier(b, m, w, zn, tier, box, p);
+        continue;
+      }
       const yaw = yawOf(w), len = zn.u1 - zn.u0, mid = (zn.u0 + zn.u1) / 2;
       const [x, z] = at(w, w.u0 + mid);
       if (this.blocked(x + w.nx * 0.6, z + w.nz * 0.6, b)) continue;
@@ -726,6 +732,92 @@ export class FacadeKit {
       }
       yield;
     }
+  }
+
+  /**
+   * What stands out of a tower's wall in one of its blocks (core massing `tower`): the boxes round
+   * the rooms' windows, the swelling piers, the fins, the louvres, the slab edges and the frame of
+   * the shop floors. As the shader paints them (world.ts "towers"), where the wall stands there.
+   */
+  private *planTier(b: Bld, m: Mass, w: Wall, zn: Mass['zones'][number], tier: [number, number], box: (x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, c: number, layer: number) => void, p: Plan): Generator<void, void, void> {
+    const lk = look(b), s = b.seed, yaw = Math.atan2(w.nx, w.nz);
+    const back = backAt(m, w.i, tier[0]), ym = (tier[0] + tier[1]) / 2;
+    const y0 = Math.max(tier[0], lk.groundH), y1 = tier[1];
+    if (y1 - y0 < 1) return;
+    // the part of the stretch the block still has (its other walls may stand back too)
+    const there = (u: number) => {
+      const [x, z] = at(w, w.u0 + u);
+      return topAt(m, b.pts, b.h, x - w.nx * (back + 0.3), z - w.nz * (back + 0.3)) > ym;
+    };
+    let u0 = zn.u0, u1 = zn.u1;
+    while (u0 < u1 - 0.5 && !there(u0 + 0.05)) u0 += 0.25;
+    while (u1 > u0 + 0.5 && !there(u1 - 0.05)) u1 -= 0.25;
+    const len = zn.u1 - zn.u0;
+    if (u1 - u0 < 0.8) return;
+    const pos = (u: number): [number, number] => {
+      const [x, z] = at(w, w.u0 + u);
+      return [x - w.nx * back, z - w.nz * back];
+    };
+    const has = (u: number) => u > u0 - 0.05 && u < u1 + 0.05;
+    const [mx, mz] = pos((u0 + u1) / 2);
+    if (this.blocked(mx + w.nx * (back + 0.6), mz + w.nz * (back + 0.6), b) && back < 0.5) return;
+    const fl = lk.floorH, g = lk.groundH, k0 = Math.ceil((y0 - g) / fl - 0.05), k1 = Math.floor((y1 - g) / fl + 0.02);
+    const bar = (y: number, h: number, d: number, c: number, layer: number) => box(mx, y, mz, yaw, u1 - u0 + 0.1, h, d, c, layer);
+    if (zn.kind === PART.FOLD) {
+      const wave = zn.tint > 7.5, n = Math.max(1, Math.round(len / (wave ? 3.0 : 3.3))), bw = len / n;
+      if (!wave) for (let k = k0; k <= k1; k++) bar(g + k * fl - 0.1, 0.26, 0.42, 1.05, L.ACM);
+      for (let i = 0; i <= n; i++) {
+        const u = zn.u0 + i * bw;
+        if (!has(u)) continue;
+        const [x, z] = pos(u);
+        if (wave) {
+          // the pier floor by floor, wide where its neighbours are thin
+          for (let k = k0; k < k1; k++)
+            for (let q = 0; q < 4; q++) {
+              const t = Math.abs((((k + (q + 0.5) / 4) * 0.5 + i * 0.5) % 1) * 2 - 1);
+              box(x, g + (k + q / 4) * fl, z, yaw, bw * (0.24 + 0.36 * t), fl / 4 + 0.01, 0.2 + 0.16 * t, 1.12, L.ACM);
+            }
+        } else box(x, y0, z, yaw, 0.14, y1 - y0, 0.4, 0.9, L.ACM);
+        if (i % 6 === 5) yield;
+      }
+    } else if (zn.kind === PART.FINS) {
+      const n = Math.max(1, Math.round(len / 1.5)), pw = len / n, every = kHs(s, 961) < 0.5 ? 1 : 2, dark = kHs(s, 963) < 0.45;
+      for (let i = 0; i <= n; i += every) {
+        const u = zn.u0 + i * pw;
+        if (!has(u)) continue;
+        const [x, z] = pos(u);
+        box(x, y0, z, yaw, 0.09, y1 - y0 + (y1 > b.h - 0.1 ? 0.9 : 0), 0.3 + 0.12 * (every - 1), dark ? 0.5 : 1, dark ? L.ACM2 : L.ACM);
+        if (i % 12 === 11) yield;
+      }
+    } else if (zn.kind === PART.LOUVER) {
+      for (let y = y0 + 0.2; y < y1 - 0.1; y += 0.5) bar(y, 0.09, 0.16, 0.7, L.ACM);
+    } else if (zn.kind === PART.SHOW) {
+      for (let k = Math.max(1, k0); k <= k1; k++) bar(g + k * fl - 0.16, 0.34, 0.14, 1.05, L.ACM);
+      bar(y1 - 0.5, 0.62, 0.34, 1.08, L.ACM);
+      const n = Math.max(1, Math.round(len / 7.5));
+      for (let i = 0; i <= n; i++) {
+        const u = zn.u0 + (len * i) / n;
+        if (!has(u)) continue;
+        const [x, z] = pos(u);
+        box(x, y0, z, yaw, 0.2, y1 - y0, 0.16, 1.0, L.ACM);
+      }
+    } else if (zn.kind === PART.LATTICE) {
+      // an open steel frame in front of the top storeys, going on over the roof
+      const hi = y1 + (y1 > b.h - 0.1 ? 2.2 : 0), n = Math.max(1, Math.round(len / 3.4));
+      for (let i = 0; i <= n; i++) {
+        const [x, z] = pos(Math.min(u1, Math.max(u0, zn.u0 + (len * i) / n)));
+        box(x + w.nx * 0.5, y0, z + w.nz * 0.5, yaw, 0.16, hi - y0, 0.16, 0.45, L.ACM2);
+      }
+      for (let y = y0; y <= hi + 0.05; y += 2.1) box(mx + w.nx * 0.5, y, mz + w.nz * 0.5, yaw, u1 - u0, 0.14, 0.14, 0.45, L.ACM2);
+    } else if (zn.kind === PART.GLASS || zn.kind === PART.BLADES) {
+      for (const u of [u0, u1]) {
+        const [x, z] = pos(u);
+        box(x, y0, z, yaw, 0.18, y1 - y0, 0.14, 0.95, L.ACM);
+      }
+      for (let k = k0; k <= k1; k++) bar(g + k * fl - 0.03, 0.07, 0.09, 0.85, L.ACM);
+    }
+    void p;
+    yield;
   }
 
   /**

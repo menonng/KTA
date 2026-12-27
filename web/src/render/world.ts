@@ -1157,7 +1157,10 @@ if (fRoof > 0.5) {
     if (fPt > 0.5) {
       // (whole panes from end to end of the stretch; a stair's narrow ones)
       float sw = fSeg.y - fSeg.x;
-      pw = sw / max(1.0, floor(sw / (fPt < 2.5 ? 1.0 : pw) + 0.5));
+      // (towers: half a room, a pane between two fins, a shop window)
+      float wantW = fPt < 2.5 ? 1.0 : pw;
+      if (fPt > 7.5) wantW = fPt < 8.5 ? sw / max(1.0, floor(sw / (fPtT > 7.5 ? 3.0 : 3.3) + 0.5)) * 0.5 : fPt < 9.5 ? 1.5 : 2.5;
+      pw = sw / max(1.0, floor(sw / wantW + 0.5));
       cu = fU - fSeg.x;
     }
     vec2 cg = vec2(cu / pw, (fV - fGr) / floorH);
@@ -1167,6 +1170,11 @@ if (fRoof > 0.5) {
     float capW = (fTab > 0.5 ? mod(fFl, 2.0) > 0.5 : kHs(fSeed, 137u) < 0.3) ? 0.09 : 0.035;
     float spanOn = (fTab > 0.5 ? mod(floor(fFl / 2.0), 2.0) > 0.5 : kHs(fSeed, 133u) < 0.35) ? 0.0 : 1.0;
     float frm = clamp(kPulse(cg.x, 0.0, capW, cgw.x) + kPulse(cg.y, 0.0, 0.03, cgw.y) + spanOn * kPulse(cg.y, 0.24, 0.265, cgw.y), 0.0, 1.0) * (1.0 - farF * 0.7);
+    if (fPt > 7.5) {
+      spanOn = fPt > 8.5 && fPt < 9.5 ? spanOn : 0.0;
+      capW = fPt > 8.5 && fPt < 9.5 ? 0.09 : 0.03;
+      frm = clamp(kPulse(cg.x, 0.0, capW, cgw.x) + kPulse(cg.y, 0.0, fPt > 10.5 ? 0.08 : 0.03, cgw.y), 0.0, 1.0) * (1.0 - farF * 0.7);
+    }
     float span = spanOn * kPulse(cg.y, 0.03, 0.24, cgw.y) * (1.0 - frm);
     // blades: aluminium slats across the glass, 0.42 m apart, each with its shadow on the glass
     float blade = 0.0;
@@ -1236,7 +1244,61 @@ if (fRoof > 0.5) {
       fNt = normalize(mix(fNt, vec3(0.0, bl - 0.35, 1.0), blade * (1.0 - farF)));
       fEmis *= 1.0 - blade;
     }
-    if (fPt > 6.5) {
+    // Towers (core massing tower, the parts of render/kit/facade.ts planTier).
+    if (fPt > 7.5 && fPt < 8.5) {
+      // Room by room a box of metal round the window: two panes and beside them a panel leaning
+      // in, on the left or the right; under it a sloping sill. Or white piers that swell and thin.
+      float two = cu / (pw * 2.0), ix = floor(two + 1e-3), x = two - ix, iy = floor(cg.y), y = cg.y - iy, xw = cgw.x * 0.5;
+      float win, lean = 0.0, sill = 0.0;
+      vec3 skin;
+      if (fPtT > 7.5) {
+        float t0 = abs(fract(cg.y * 0.5 + ix * 0.5) * 2.0 - 1.0), t1 = 1.0 - t0;
+        float a = 0.12 + 0.18 * t0, c = 0.88 - 0.18 * t1;
+        win = smoothstep(a - xw, a + xw, x) * (1.0 - smoothstep(c - xw, c + xw, x));
+        lean = x < 0.5 ? -(1.0 - smoothstep(0.0, a, x)) * 0.5 - 0.25 : (smoothstep(c, 1.0, x)) * 0.5 + 0.25;
+        win *= 1.0 - kPulse(cg.y, 0.0, 0.06, cgw.y) * 0.5;
+        skin = vec3(0.72, 0.72, 0.7);
+      } else {
+        float side = step(0.5, kH2(vec2(ix * 1.7 + iy, fSeed + iy * 0.37)));
+        float q = side > 0.5 ? 1.0 - x : x; // the panel from 0.06 to 0.42 on one side
+        win = smoothstep(0.42 - xw, 0.42 + xw, q) * (1.0 - smoothstep(0.93 - xw, 0.93 + xw, q)) * kPulse(cg.y, 0.17, 0.93, cgw.y);
+        lean = (side > 0.5 ? 1.0 : -1.0) * -0.75 * step(0.05, q) * step(q, 0.42);
+        sill = kPulse(cg.y, 0.04, 0.17, cgw.y);
+        skin = mix(vec3(0.5, 0.52, 0.54), vec3(0.4, 0.42, 0.45), kH2(vec2(ix, iy * 3.0 + fSeed)));
+        skin *= 1.0 - 0.45 * kPulse(cg.y, 0.93, 1.0, cgw.y);
+      }
+      vec3 metal = skin;
+      fCol = mix(metal, fCol, win);
+      fEmis *= win;
+      fRough = mix(0.38, fRough, win);
+      vec3 nn = normalize(vec3(lean, sill * 0.9, 1.0));
+      fNt = normalize(mix(nn, fNt, win));
+    } else if (fPt > 9.5 && fPt < 10.5) {
+      // louvres
+      float lb = kPulse(fV / 0.25, 0.0, 0.45, fVw / 0.25);
+      fCol = mix(vec3(0.05), vec3(0.3, 0.31, 0.32), mix(lb, 0.45, farF));
+      fEmis = vec3(0.0);
+      fRough = 0.6;
+      fNt = normalize(vec3(0.0, 0.5 * lb * (1.0 - farF), 1.0));
+    } else if (fPt > 10.5) {
+      // shop floors behind clear glass: lit all day, a poster here and there
+      vec2 pc = vec2(floor(cu / (pw * 2.0)), floor(cg.y));
+      vec2 pq = vec2(fract(cu / (pw * 2.0)), fract(cg.y));
+      float ph = kH2(pc * vec2(3.1, 7.7) + fSeed);
+      float poster = step(0.6, ph) * kBand(pq.x, 0.12, 0.88, cgw.x * 0.5) * kBand(pq.y, 0.2, 0.9, cgw.y);
+      vec3 hue = ph < 0.79 ? vec3(0.62, 0.2, 0.17) : ph < 0.86 ? vec3(0.78, 0.74, 0.66) : ph < 0.93 ? vec3(0.14, 0.26, 0.36) : vec3(0.72, 0.56, 0.2);
+      hue = mix(hue, hue.bgr * 0.6 + 0.25, step(0.55, fract(pq.x * 1.3 + pq.y * 0.7 + ph * 5.0)));
+      // (the lit floor behind: lamps in rows under the slab, racks and people dark against it)
+      float dz = clamp(rT.y / max(rT.z, 0.2) * 0.35, -0.3, 0.3);
+      float hy = clamp(pq.y + dz * 0.2, 0.0, 1.0), rk = kH1(floor((cu + rT.x / max(rT.z, 0.2) * 1.2) / 0.85) * 1.9 + pc.y * 7.3 + fSeed);
+      vec3 hall = mix(vec3(0.16, 0.145, 0.13), vec3(0.5, 0.48, 0.44), smoothstep(0.1, 0.95, hy));
+      hall += vec3(0.9, 0.86, 0.78) * kBand(hy, 0.86, 0.9, cgw.y) * (1.0 - farF * 0.8);
+      hall *= 1.0 - 0.6 * step(hy, 0.16 + 0.34 * rk) * step(0.35, rk) * (1.0 - farF * 0.7);
+      fEmis = (hall * mix(0.24, KTA_OFFICE * 1.1 * max(uNightMix.x, 0.35), uNight) * (1.0 - fr3) + skyRefl * fr3 * 0.9) * glassC;
+      fCol = mix(fCol, hue * 0.8, poster * 0.85);
+      fEmis = mix(fEmis, fEmis * 0.35 + hue * mix(0.16, KTA_OFFICE * 0.35, uNight), poster);
+    }
+    if (fPt > 6.5 && fPt < 7.5) {
       // the frame of the signs: two posts and rungs of white tube over the glass
       float lx = (fU - fSeg.x) / (fSeg.y - fSeg.x), lw = fwidth(lx), ly = (fV - fGr) / 1.1;
       float tube = max(max(kBand(lx, 0.02, 0.14, lw), kBand(lx, 0.86, 0.98, lw)), kPulse(ly, 0.0, 0.09, fVw / 1.1));
@@ -2317,7 +2379,7 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmis;');
     s.fragmentShader = NIGHT_DECL + s.fragmentShader; // night window lighting (render/nightlight.ts)
   };
-  m.customProgramCacheKey = () => 'kta-facade-tex-23-q' + Q.shader + reliefKey() + roomHQKey();
+  m.customProgramCacheKey = () => 'kta-facade-tex-24-q' + Q.shader + reliefKey() + roomHQKey();
   return m;
 }
 

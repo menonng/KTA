@@ -561,15 +561,15 @@ fn blocks(mb: &mut MeshBuf, b: &crate::data::Building, h: f32, seed: u16, kf: [u
             let nn = [(dir[1] * 127.0) as i8, 0, (-dir[0] * 127.0) as i8];
             let w = a.wall as usize;
             let own = w < n; // (else the wall along a cut)
-            let base = if own { at[w] } else { 0.0 };
+            let base = at[a.of as usize];
             let (ua, ub) = (a.u, a.u + len);
             let shop = own && b.shop && b.street.get(w).copied().unwrap_or(false);
             let kf = if shop { kf_shop } else { kf_wall };
             mb.st = ground.pack(storeys, if own { ground.class(w, shop) } else { crate::groundfloor::NONE });
             // the wall's stretches here: [from, to, kind + 16 x tint, rise]
             let mut z: Vec<(f32, f32, u16, f32)> = Vec::new();
-            if own {
-                z.extend(mass.zones.iter().filter(|z| z.wall as usize == w).filter_map(|z| {
+            {
+                z.extend(mass.zones.iter().filter(|z| z.wall == a.of && (z.tier == 0 || z.tier as usize == ti + 1)).filter_map(|z| {
                     let (a, e) = (z.u0.max(ua), z.u1.min(ub));
                     (e - a > 0.05).then_some((a, e, z.kind as u16 | (z.tint as u16) << 4, z.rise))
                 }));

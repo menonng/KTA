@@ -28,6 +28,15 @@ pub mod part {
     pub const BLADES: u8 = 6;
     /// An open steel frame up the wall that carries the signs.
     pub const LATTICE: u8 = 7;
+    /// Room by room a deep box of metal panels round its window, leaning one way or the other
+    /// (tint + 8: white piers that swell and thin from floor to floor over strips of dark glass).
+    pub const FOLD: u8 = 8;
+    /// Curtain wall behind tall upright fins.
+    pub const FINS: u8 = 9;
+    /// Louvres: the plant storeys at the top of a tower.
+    pub const LOUVER: u8 = 10;
+    /// The shop floors of a tower's base: clear glass from slab to slab, lit, with posters.
+    pub const SHOW: u8 = 11;
 }
 
 /// A stretch of wall over the ground floor, `u0`..`u1` metres along it from its first corner.
@@ -41,9 +50,12 @@ pub struct Zone {
     pub tint: u8,
     /// How far it goes on over the roof (a stair head), metres.
     pub rise: f32,
+    /// Which block from the ground up (Mass::tiers, 1 the lowest), 0 all of them.
+    pub tier: u8,
 }
 
-/// Everything within `depth` of wall `wall` ends at `above`.
+/// Everything within `depth` of wall `wall` ends at `above`. With no depth nothing is taken off:
+/// the walls only change there (Zone::tier).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Step {
     pub wall: u16,
@@ -88,6 +100,9 @@ pub struct Mass {
     pub heads: Vec<Head>,
 }
 
+/// Depth of a step that takes nothing off.
+pub const SPLIT: f32 = -0.05;
+
 /// Metres a stair head stands back into the roof.
 pub const HEAD_DEEP: f32 = 3.4;
 
@@ -109,6 +124,9 @@ fn eligible(b: &Building, z: u8) -> bool {
 pub fn steps(b: &Building) -> Vec<Step> {
     if b.row > 0 {
         return parse(b, rows::ROWS[b.row as usize - 1].2).0.steps;
+    }
+    if tall(b) {
+        return tower(b).steps;
     }
     let area = signed_area(&b.pts).abs();
     if b.pts.len() < 4 || b.pts.len() > 24 || b.height < 16.0 || b.height > 70.0 || area < 150.0 || kind::housing(b.kind) || matches!(b.kind, kind::PUBLIC | kind::TRANSPORT | kind::INDUSTRIAL) {
@@ -153,10 +171,127 @@ pub fn steps(b: &Building) -> Vec<Step> {
     o
 }
 
+/// Offices, hotels and shop towers of some ten storeys and more: put together by `tower`.
+fn tall(b: &Building) -> bool {
+    b.pts.len() >= 4 && b.pts.len() <= 32 && b.height >= 34.0 && b.height < 260.0 && b.grounds == 0 && !kind::housing(b.kind) && !matches!(b.kind, kind::PUBLIC | kind::TRANSPORT | kind::INDUSTRIAL) && signed_area(&b.pts).abs() > 180.0
+}
+
+/// A tower: a base of shop floors in clear glass, now and then wider than what stands on it; the
+/// shaft in one of a few ways of building (boxes of panels room by room, swelling white piers,
+/// upright fins, plain curtain wall, or the building's own windows), a blank strip up a side wall
+/// where the lifts are; the top storeys in fins, louvres or an open frame, a plant room on the roof.
+/// From the building alone, like `steps`. After the towers on 양화로 (docs (126)); which building
+/// gets what is drawn, not known.
+fn tower(b: &Building) -> Mass {
+    let s = b.seed as u32 ^ 0x7a31;
+    let h = |q: u32| khs(s, 1500 + q);
+    let n = b.pts.len();
+    let mut m = Mass::default();
+    let fl = if b.levels >= 6 { (b.height / b.levels as f32).clamp(3.2, 4.6) } else { 3.8 };
+    let street = |i: usize| b.street.get(i).copied().unwrap_or(false);
+    // how deep the building is behind a wall, all along it
+    let deep = |i: usize| {
+        let (a, d, _) = wall(b, i);
+        b.pts.iter().map(|p| -((p[0] - a[0]) * d[1] - (p[1] - a[1]) * d[0])).fold(0.0f32, f32::max)
+    };
+    let way = h(0);
+    // (offices and hotels unlike shop blocks: more of the plain curtain wall)
+    let (shaft, tint) = if way < 0.08 {
+        (part::FOLD, 0u8)
+    } else if way < 0.13 {
+        (part::FOLD, 8)
+    } else if way < 0.34 {
+        (part::FINS, [0u8, 1, 4, 5][(h(1) * 4.0) as usize % 4])
+    } else if way < 0.64 {
+        (part::GLASS, [0u8, 1, 2, 4, 5, 3][(h(1) * 6.0) as usize % 6])
+    } else {
+        (part::PLAIN, 0)
+    };
+    // the base
+    let floors = 2.0 + (h(2) * 3.0).floor();
+    let base = if b.shop && h(3) < 0.78 { floors * fl + 1.4 } else { 0.0 };
+    let crown = b.height - fl * (1.0 + (h(4) * 1.9).floor()) - 0.4;
+    let mut tier = 1u8;
+    if base > 0.0 {
+        let set = 1.4 + 1.8 * h(5);
+        let mut any = false;
+        if h(6) < 0.55 {
+            for i in 0..n {
+                if street(i) && wall(b, i).2 > 12.0 && deep(i) > 17.0 {
+                    m.steps.push(Step { wall: i as u16, depth: set, above: base });
+                    any = true;
+                }
+            }
+        }
+        if !any {
+            m.steps.push(Step { wall: 0, depth: SPLIT, above: base });
+        }
+        tier = 2;
+    }
+    let top = h(7) < 0.8;
+    if top {
+        m.steps.push(Step { wall: 0, depth: SPLIT, above: crown });
+    }
+    let head = [part::FINS, part::LOUVER, part::LATTICE, part::LOUVER][(h(8) * 4.0) as usize % 4];
+    let mut long = (0.0f32, 0usize);
+    for i in 0..n {
+        let l = wall(b, i).2;
+        if l > long.0 {
+            long = (l, i);
+        }
+        if l < 1.2 {
+            continue;
+        }
+        let q = |k: u32| khs(s ^ (i as u32 + 1).wrapping_mul(0x9e37), 1540 + k);
+        let mut put = |u0: f32, u1: f32, kind: u8, tint: u8, tier: u8| {
+            if u1 - u0 > 0.6 {
+                m.zones.push(Zone { wall: i as u16, u0, u1, kind, tint, rise: 0.0, tier });
+            }
+        };
+        if base > 0.0 {
+            put(0.0, l, if street(i) { part::SHOW } else if q(0) < 0.6 { part::SLAB } else { part::SMALL }, if street(i) { 6 } else { 0 }, 1);
+        }
+        // the lifts and stairs behind a blank strip, on a wall that is not the front
+        let core = !street(i) && l > 9.0 && q(1) < 0.7;
+        let c = l * (0.24 + 0.14 * q(2));
+        let left = q(3) < 0.5;
+        for t in tier..=tier + u8::from(top) {
+            let last = top && t == tier + 1;
+            let (k, g) = if last { (head, if head == part::FINS { if shaft == part::FINS { tint } else { 5 } } else { 0 }) } else { (shaft, tint) };
+            let (a, e) = if !core { (0.0, l) } else if left { (c, l) } else { (0.0, l - c) };
+            if core {
+                let (x, y) = if left { (0.0, c) } else { (l - c, l) };
+                put(x, y, part::SLAB, 0, t);
+            }
+            if k != part::PLAIN {
+                if k == part::LATTICE && !street(i) {
+                    put(a, e, part::LOUVER, 0, t);
+                } else if k == part::FOLD && !street(i) && q(4) < 0.35 {
+                    put(a, e, part::SMALL, 0, t);
+                } else {
+                    put(a, e, k, g, t);
+                }
+            } else if !street(i) && q(5) < 0.4 {
+                put(a, e, part::SMALL, 0, t);
+            }
+        }
+    }
+    // the plant room, a little off the middle
+    let d = deep(long.1);
+    if long.0 > 12.0 && d > 11.0 {
+        let (a, w) = (0.22 + 0.2 * h(9), 0.32 + 0.16 * h(10));
+        m.heads.push(Head { wall: long.1 as u16, u0: long.0 * a, u1: long.0 * (a + w).min(0.86), d0: d * 0.28, d1: d * (0.6 + 0.14 * h(11)), rise: 3.4 + 2.6 * h(12), kind: if h(13) < 0.6 { part::LOUVER as u16 } else { part::SLAB as u16 } });
+    }
+    m
+}
+
 /// The make-up of a building: its row's, else one worked out.
 pub fn plan(b: &Building, z: u8, seed: u16, st: Storeys) -> Mass {
     if b.row > 0 {
         return parse(b, rows::ROWS[b.row as usize - 1].2).0;
+    }
+    if tall(b) {
+        return tower(b);
     }
     if !eligible(b, z) {
         return Mass::default();
@@ -185,7 +320,7 @@ pub fn plan(b: &Building, z: u8, seed: u16, st: Storeys) -> Mass {
         let h = |q: u32| khs(s ^ (i as u32).wrapping_mul(0x9e37), 920 + q);
         let push = |m: &mut Mass, u0: f32, u1: f32, k: u8, rise: f32| {
             if u1 - u0 > 0.6 {
-                m.zones.push(Zone { wall: i as u16, u0, u1, kind: k, tint, rise });
+                m.zones.push(Zone { wall: i as u16, u0, u1, kind: k, tint, rise, tier: 0 });
             }
         };
         if b.street.get(i).copied().unwrap_or(false) {
@@ -237,8 +372,8 @@ pub fn plan(b: &Building, z: u8, seed: u16, st: Storeys) -> Mass {
 
 /// A listed building's make-up. `t`: the number of zones, then five numbers each (the way the wall
 /// faces, in degrees from north clockwise; start and end as shares of its length from the left as
-/// seen from outside; kind + 16 x tint; rise), the number of steps, then three each (facing, depth,
-/// height), and the blocks on the roof, seven each (facing, start, end, from, to, rise, kind + 16 x
+/// seen from outside; kind + 16 x tint + 256 x tier; rise), the number of steps, then three each
+/// (facing, or below 0 for a change of walls alone; depth; height), and the blocks on the roof, seven each (facing, start, end, from, to, rise, kind + 16 x
 /// tint; these are optional). Returns how many numbers it took.
 pub fn parse(b: &Building, t: &[f32]) -> (Mass, usize) {
     let mut m = Mass::default();
@@ -254,14 +389,21 @@ pub fn parse(b: &Building, t: &[f32]) -> (Mass, usize) {
             .max_by(|a, c| a.0.total_cmp(&c.0))
             .map(|x| x.1)
     };
+    let along = |deg: f32| -> Vec<usize> {
+        let (sn, cs) = deg.to_radians().sin_cos();
+        (0..b.pts.len()).filter(|&i| { let (_, d, l) = wall(b, i); l > 0.6 && d[1] * sn + d[0] * cs > 0.8 }).collect()
+    };
     for _ in 0..t[0] as usize {
         let r = &t[o..o + 5];
         o += 5;
-        if let Some(i) = facing(r[0]) {
+        // (a stretch of the whole wall: every wall that looks that way, not the longest alone)
+        let walls: Vec<usize> = if r[1] <= 0.0 && r[2] >= 1.0 { along(r[0]) } else { facing(r[0]).into_iter().collect() };
+        for i in walls {
             let l = wall(b, i).2;
             // (outlines turn so that walls run from right to left as seen from outside)
             let (a, e) = (1.0 - r[2], 1.0 - r[1]);
-            m.zones.push(Zone { wall: i as u16, u0: a * l, u1: e * l, kind: r[3] as u8 & 15, tint: r[3] as u8 >> 4, rise: r[4] });
+            let c = r[3] as u32;
+            m.zones.push(Zone { wall: i as u16, u0: a * l, u1: e * l, kind: (c & 15) as u8, tint: (c >> 4 & 15) as u8, rise: r[4], tier: (c >> 8) as u8 });
         }
     }
     let n = t[o] as usize;
@@ -269,7 +411,9 @@ pub fn parse(b: &Building, t: &[f32]) -> (Mass, usize) {
     for _ in 0..n {
         let r = &t[o..o + 3];
         o += 3;
-        if let Some(i) = facing(r[0]) {
+        if r[0] < 0.0 {
+            m.steps.push(Step { wall: 0, depth: SPLIT, above: r[2] });
+        } else if let Some(i) = facing(r[0]) {
             m.steps.push(Step { wall: i as u16, depth: r[1], above: r[2] });
         }
     }
@@ -295,15 +439,20 @@ pub struct Corner {
     pub p: P2,
     pub wall: u16,
     pub u: f32,
+    /// The wall of the outline it stands for: itself, or the one a cut runs along.
+    pub of: u16,
 }
 
 /// The outline as corners.
 pub fn outline(b: &Building) -> Vec<Corner> {
-    (0..b.pts.len()).map(|i| Corner { p: b.pts[i], wall: i as u16, u: 0.0 }).collect()
+    (0..b.pts.len()).map(|i| Corner { p: b.pts[i], wall: i as u16, u: 0.0, of: i as u16 }).collect()
 }
 
 /// `c` without the strip within `s.depth` of the wall.
 pub fn cut(b: &Building, c: &[Corner], s: &Step, id: u16) -> Vec<Corner> {
+    if s.depth < 0.0 {
+        return c.to_vec();
+    }
     let (a, d, _) = wall(b, s.wall as usize);
     let n = [d[1], -d[0]];
     let side = |p: P2| -((p[0] - a[0]) * n[0] + (p[1] - a[1]) * n[1]) - s.depth;
@@ -320,10 +469,10 @@ pub fn cut(b: &Building, c: &[Corner], s: &Step, id: u16) -> Vec<Corner> {
             let l = ((x[0] - p.p[0]).powi(2) + (x[1] - p.p[1]).powi(2)).sqrt();
             if sp >= 0.0 {
                 // out over the line: from here along the cut
-                o.push(Corner { p: x, wall: id, u: 0.0 });
+                o.push(Corner { p: x, wall: id, u: ((x[0] - a[0]) * d[0] + (x[1] - a[1]) * d[1]).max(0.0), of: s.wall });
             } else {
                 // back in: the rest of this wall
-                o.push(Corner { p: x, wall: p.wall, u: p.u + l });
+                o.push(Corner { p: x, wall: p.wall, u: p.u + l, of: p.of });
             }
         }
     }
@@ -376,12 +525,12 @@ impl Mass {
         t
     }
 
-    /// For the client: the number of zones, six numbers each (wall, u0, u1, kind, tint, rise), the
+    /// For the client: the number of zones, seven numbers each (wall, u0, u1, kind, tint, rise, tier), the
     /// number of steps, three each (wall, depth, height).
     pub fn flatten(&self, o: &mut Vec<f32>) {
         o.push(self.zones.len() as f32);
         for z in &self.zones {
-            o.extend_from_slice(&[z.wall as f32, z.u0, z.u1, z.kind as f32, z.tint as f32, z.rise]);
+            o.extend_from_slice(&[z.wall as f32, z.u0, z.u1, z.kind as f32, z.tint as f32, z.rise, z.tier as f32]);
         }
         o.push(self.steps.len() as f32);
         for s in &self.steps {
@@ -435,6 +584,29 @@ mod tests {
             }
             for s in &m.steps {
                 assert!(s.above > 9.0 && s.above < b.height && !b.street[s.wall as usize]);
+            }
+        }
+    }
+
+    #[test]
+    fn a_tower_has_every_wall_of_every_block_once() {
+        for seed in 0..3000u32 {
+            let mut b = block();
+            for p in b.pts.iter_mut() {
+                *p = [p[0] * 1.4, p[1] * 1.7];
+            }
+            (b.seed, b.height, b.levels, b.shop, b.kind) = ((seed * 21 % 65536) as u16, 40.0 + (seed % 50) as f32, 12 + (seed % 9) as u8, seed % 3 > 0, kind::OFFICE);
+            assert!(tall(&b));
+            let m = tower(&b);
+            assert_eq!(m.steps, steps(&b));
+            let t = m.tiers(&b, b.height);
+            assert!(!t.is_empty() && t.len() <= 3 && t.iter().all(|t| t.to > t.from + 1.0 && t.c.len() >= 3), "seed {seed}");
+            for (i, z) in m.zones.iter().enumerate() {
+                assert!(z.tier >= 1 && z.tier as usize <= t.len(), "seed {seed}: {z:?} of {}", t.len());
+                assert!(z.u0 >= -1e-3 && z.u1 <= wall(&b, z.wall as usize).2 + 1e-3);
+                for y in &m.zones[i + 1..] {
+                    assert!(y.wall != z.wall || y.tier != z.tier || y.u0 >= z.u1 - 1e-3 || y.u1 <= z.u0 + 1e-3, "{z:?} {y:?}");
+                }
             }
         }
     }
