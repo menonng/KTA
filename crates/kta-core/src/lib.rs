@@ -117,6 +117,8 @@ pub struct World {
     pub barriers: Vec<roadside::Barrier>,
     /// Walls, piers and deck collision of the roads off the ground (crate::roadlevel).
     pub levels: Levelled,
+    /// Where the road tunnels lie open (render/overpass.ts draws them so).
+    pub open_cuts: roadlevel::OpenCuts,
     /// The player walks a road off the ground (a ramp, a deck, a cutting).
     pub on_level: bool,
     /// Falling into a stream's channel: from what height, how fast; how far the last landing was.
@@ -229,6 +231,7 @@ pub struct WorldBoot {
     barriers: Vec<roadside::Barrier>,
     barrier_from: usize,
     levels: Levelled,
+    open_cuts: roadlevel::OpenCuts,
 }
 
 /// The roads off the ground (crate::roadlevel) and what stands along and under them.
@@ -281,7 +284,7 @@ impl WorldBoot {
         drop(s);
         let ground = stream::GroundCache::default();
         ground.boot_bytes.set(boot_bytes);
-        Ok(WorldBoot { stage: 0, seed, crowd_n: crowd, map, lifted, chunk_plan: Vec::new(), zones: Vec::new(), styles: Vec::new(), lows: Vec::new(), crowd: None, props: None, cells: None, ground, grid: None, under: None, barriers: Vec::new(), barrier_from: usize::MAX, levels: Levelled::default() })
+        Ok(WorldBoot { stage: 0, seed, crowd_n: crowd, map, lifted, chunk_plan: Vec::new(), zones: Vec::new(), styles: Vec::new(), lows: Vec::new(), crowd: None, props: None, cells: None, ground, grid: None, under: None, barriers: Vec::new(), barrier_from: usize::MAX, levels: Levelled::default(), open_cuts: Default::default() })
     }
 
     /// The land's heights, before the stages run: the road decks are laid over them.
@@ -373,7 +376,10 @@ impl WorldBoot {
                 let s = prof::span("1 walls+piers+boxes");
                 let walls = lv.walls(&self.map);
                 let piers = lv.piers(&self.map);
-                let wall_boxes = lv.wall_boxes(&self.map, &walls);
+                let cuts = lv.open_cuts(&self.map);
+                let mut wall_boxes = lv.wall_boxes(&self.map, &walls, &cuts);
+                wall_boxes.extend(lv.mouth_boxes(&self.map, &cuts));
+                self.open_cuts = cuts;
                 drop(s);
                 // (the exits that open on a deck or in a cutting go through its wall; what the
                 // street has over a cutting's wall stays)
@@ -468,6 +474,7 @@ impl WorldBoot {
             obs_tag,
             barriers: self.barriers,
             levels: self.levels,
+            open_cuts: self.open_cuts,
             on_level: false,
             carried: false,
             map: self.map,
@@ -678,6 +685,9 @@ impl World {
                 c.insts.retain(|q| !out(q[1], q[3]));
                 c.prims.retain(|q| !out(q.pos[0], q.pos[2]));
             }
+            // (nothing stands over an underpass's open cutting)
+            c.insts.retain(|q| !self.open_cuts.over([q[1], q[3]], -0.2));
+            c.prims.retain(|q| !self.open_cuts.over([q.pos[0], q.pos[2]], -0.2));
             self.props.prim_count += c.prims.len();
             self.prop_cell = Some(c);
         }

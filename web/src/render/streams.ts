@@ -16,6 +16,7 @@
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm';
 import { Q } from '../settings';
+import { CUTTINGS, CUTTINGS_LIB, cuttingDiscard } from './streetstyle';
 import { SURFACE } from './surface';
 import { rippleSteps } from './hantex';
 import { cutTris, type RiverShape } from './mouth';
@@ -348,7 +349,11 @@ export class Streams {
       i += 2 + n * 2;
     }
     const tr = this.game.stream_trees();
-    for (let i = 0; i < tr.length; i += 5) owner(tr[i], tr[i + 1], 3)?.trees.push({ x: tr[i], y: NaN, z: tr[i + 1], h: tr[i + 2], kind: tr[i + 3], r: tr[i + 4] });
+    // (none in a road's cutting through the valley)
+    const roots = new Float32Array((tr.length / 5) * 2);
+    for (let i = 0; i < tr.length; i += 5) roots.set([tr[i], tr[i + 1]], (i / 5) * 2);
+    const cut = this.game.tunnel_over(roots, 1);
+    for (let i = 0; i < tr.length; i += 5) if (!cut[i / 5]) owner(tr[i], tr[i + 1], 3)?.trees.push({ x: tr[i], y: NaN, z: tr[i + 1], h: tr[i + 2], kind: tr[i + 3], r: tr[i + 4] });
     const rp = this.game.rail_piers();
     for (let i = 0; i < rp.length; i += 6) for (const k of rp[i + 4] > 7 ? [-4.5, 4.5] : [0]) this.railCols.push(rp[i] + rp[i + 3] * k, rp[i + 1] - rp[i + 2] * k);
     const cl = this.game.stream_columns();
@@ -399,16 +404,18 @@ export class Streams {
     const uni = { tStream: { value: null as THREE.Texture | null } };
     solid.userData.uni = uni;
     solid.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, VEG, uni);
+      Object.assign(s.uniforms, VEG, uni, CUTTINGS);
       s.vertexShader = s.vertexShader
         .replace('#include <common>', `#include <common>\n${LAYER_VERT}`)
         .replace('#include <uv_vertex>', '#include <uv_vertex>\nvLay = aLayer;\nvLuv = uv;')
         .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n${WORLD_VARYING}`);
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\n${LAYER_FRAG}`)
+        .replace('#include <common>', `#include <common>\n${CUTTINGS_LIB}\n${LAYER_FRAG}`)
         .replace(
           '#include <map_fragment>',
-          `vec4 kTx = texture(tStream, vec3(vLuv, vLay));
+          `// (a road's cutting goes on through the bank)
+          ${cuttingDiscard('vVegW.xz')}
+          vec4 kTx = texture(tStream, vec3(vLuv, vLay));
           int kL = int(vLay + 0.5);
           vec2 kGu = vVegW.xz * vec2(${(1 / TILE[L.GRASS][0]).toFixed(4)}, ${(1 / TILE[L.GRASS][1]).toFixed(4)}), kGx = dFdx(kGu), kGy = dFdy(kGu);
           float kTurf = 0.0;
@@ -469,6 +476,8 @@ export class Streams {
     const veg = this.plants.onBeforeCompile;
     this.plants.onBeforeCompile = (s, r) => {
       veg(s, r);
+      Object.assign(s.uniforms, CUTTINGS);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${CUTTINGS_LIB}`).replace('#include <map_fragment>', `${cuttingDiscard('vVegW.xz')}\n#include <map_fragment>`);
       s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
     };
     this.plants.customProgramCacheKey = () => 'stream-plants';

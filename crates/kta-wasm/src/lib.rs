@@ -832,6 +832,11 @@ impl Game {
         kta_core::roadlevel::Levels::flatten_walls(&self.w.levels.walls)
     }
 
+    /// Where the tunnels are too shallow for a roof and lie open: way, from, to (m along) each.
+    pub fn tunnel_open(&self) -> Vec<f32> {
+        self.w.open_cuts.runs.iter().flat_map(|r| [r.0 as f32, r.1, r.2]).collect()
+    }
+
     /// Piers under the open decks: x, z, direction x, z, deck half width, deck height (6 each).
     /// Not those of the bridges over the river (`river_piers`).
     pub fn level_piers(&self) -> Vec<f32> {
@@ -1047,10 +1052,16 @@ impl Game {
         self.w.map.streams.iter().flat_map(|c| c.trees.iter().flatten().copied()).collect()
     }
 
-    /// For points x, z ..: 1 over a stream's opening or within `pad` m of its edge (bridges over it count).
+    /// For points x, z ..: 1 over a stream's opening or an underpass's open cutting, or within `pad` m
+    /// of its edge (bridges over it count).
     pub fn stream_over(&self, xz: &[f32], pad: f32) -> Vec<u8> {
         let c = self.w.map.streams.as_ref();
-        xz.chunks_exact(2).map(|p| c.is_some_and(|c| c.in_opening([p[0], p[1]], -pad)) as u8).collect()
+        xz.chunks_exact(2).map(|p| (c.is_some_and(|c| c.in_opening([p[0], p[1]], -pad)) || self.w.open_cuts.over([p[0], p[1]], pad)) as u8).collect()
+    }
+
+    /// For points x, z ..: 1 over an underpass's open cutting or within `pad` m of its edge.
+    pub fn tunnel_over(&self, xz: &[f32], pad: f32) -> Vec<u8> {
+        xz.chunks_exact(2).map(|p| self.w.open_cuts.over([p[0], p[1]], pad) as u8).collect()
     }
 
     /// Depth of the stream's water at (x, z) (0: dry, or no stream).

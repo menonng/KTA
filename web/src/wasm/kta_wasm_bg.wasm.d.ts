@@ -163,6 +163,8 @@ export const game_surfaces_near: (a: number, b: number, c: number, d: number, e:
 export const game_tactile: (a: number) => [number, number];
 export const game_take_fall: (a: number) => number;
 export const game_take_wire_spans: (a: number) => [number, number];
+export const game_tunnel_open: (a: number) => [number, number];
+export const game_tunnel_over: (a: number, b: number, c: number, d: number) => [number, number];
 export const game_tunnels: (a: number) => [number, number];
 export const game_turn_player: (a: number, b: number) => void;
 export const game_under_belts: (a: number) => [number, number];

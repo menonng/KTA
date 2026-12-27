@@ -1526,7 +1526,8 @@ export class Game {
         return v7;
     }
     /**
-     * For points x, z ..: 1 over a stream's opening or within `pad` m of its edge (bridges over it count).
+     * For points x, z ..: 1 over a stream's opening or an underpass's open cutting, or within `pad` m
+     * of its edge (bridges over it count).
      * @param {Float32Array | number[]} xz
      * @param {number} pad
      * @returns {Uint8Array}
@@ -1682,6 +1683,31 @@ export class Game {
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
+    }
+    /**
+     * Where the tunnels are too shallow for a roof and lie open: way, from, to (m along) each.
+     * @returns {Float32Array}
+     */
+    tunnel_open() {
+        const ret = wasm.game_tunnel_open(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * For points x, z ..: 1 over an underpass's open cutting or within `pad` m of its edge.
+     * @param {Float32Array | number[]} xz
+     * @param {number} pad
+     * @returns {Uint8Array}
+     */
+    tunnel_over(xz, pad) {
+        const val2 = +pad;
+        const ptr0 = passArrayF32ToWasm0(xz, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.game_tunnel_over(this.__wbg_ptr, ptr0, len0, val2);
+        var v3 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v3;
     }
     /**
      * Tunnels: per tunnel kind, width, layer, n, then n (x, z).

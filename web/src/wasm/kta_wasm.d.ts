@@ -577,7 +577,8 @@ export class Game {
      */
     stream_mask(x0: number, z0: number, n: number, cell: number, range: number, on: Uint32Array | number[]): Uint8Array;
     /**
-     * For points x, z ..: 1 over a stream's opening or within `pad` m of its edge (bridges over it count).
+     * For points x, z ..: 1 over a stream's opening or an underpass's open cutting, or within `pad` m
+     * of its edge (bridges over it count).
      */
     stream_over(xz: Float32Array | number[], pad: number): Uint8Array;
     /**
@@ -637,6 +638,14 @@ export class Game {
      * sagging by `sag` at mid-span.
      */
     take_wire_spans(): Float32Array;
+    /**
+     * Where the tunnels are too shallow for a roof and lie open: way, from, to (m along) each.
+     */
+    tunnel_open(): Float32Array;
+    /**
+     * For points x, z ..: 1 over an underpass's open cutting or within `pad` m of its edge.
+     */
+    tunnel_over(xz: Float32Array | number[], pad: number): Uint8Array;
     /**
      * Tunnels: per tunnel kind, width, layer, n, then n (x, z).
      */
@@ -1011,6 +1020,8 @@ export interface InitOutput {
     readonly game_tactile: (a: number) => [number, number];
     readonly game_take_fall: (a: number) => number;
     readonly game_take_wire_spans: (a: number) => [number, number];
+    readonly game_tunnel_open: (a: number) => [number, number];
+    readonly game_tunnel_over: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_tunnels: (a: number) => [number, number];
     readonly game_turn_player: (a: number, b: number) => void;
     readonly game_under_belts: (a: number) => [number, number];

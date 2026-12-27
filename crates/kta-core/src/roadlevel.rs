@@ -52,7 +52,7 @@ pub struct Levels {
     half: Vec<f32>,
     grid: FastMap<(i32, i32), Vec<(u32, u32)>>,
     /// raised ways, sunk ways, crossings looked at, crossings left short of headroom
-    pub stats: [usize; 4],
+    pub stats: [usize; 5],
     /// The carriageways by cell near the ways off the ground, built once for walls, piers and
     /// wall boxes (it was built three times over the whole map: ~0.2 s of boot).
     ground: std::sync::OnceLock<FastMap<(i32, i32), Vec<(u32, u32)>>>,
@@ -285,6 +285,65 @@ fn under_streams(p: &[P2], g: &mut [f32], c: &crate::channel::Channels, land: Op
     }
 }
 
+/// How far along `p` from its start (m) the ways that start there too stay beside it, closer than
+/// both their halves and the wall between them. (Those that go off the other way do not count.)
+fn split_length<'a>(p: &[P2], half: f32, beside: impl Iterator<Item = (&'a [P2], f32)>) -> f32 {
+    let mut first = 0.0f32;
+    for (o, oh) in beside {
+        let (mut s, need) = (0.0, half + oh + WALL_OUT + 0.3);
+        let mut last = 0.0;
+        for q in p.windows(2) {
+            let len = dist2(q[0], q[1]).sqrt();
+            let k = (len / 1.5).ceil().max(1.0);
+            let mut near = false;
+            for j in 0..k as usize {
+                let u = (j as f32 + 1.0) / k;
+                let c = [q[0][0] + (q[1][0] - q[0][0]) * u, q[0][1] + (q[1][1] - q[0][1]) * u];
+                let d = o.windows(2).map(|e| {
+                    let (f, _) = crate::geom::closest_on_segment(c, e[0], e[1]);
+                    (dist2(c, f), dist2(f, p[0]))
+                }).min_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
+                // (abreast of it, not just near the common start)
+                near = d.0 < need * need && d.1 > 0.25;
+                if near {
+                    last = s + len * u;
+                }
+            }
+            s += len;
+            if !near && s > last + 6.0 || s > SPLIT_MAX {
+                break;
+            }
+        }
+        first = first.max(last.min(SPLIT_MAX));
+    }
+    first
+}
+/// The way down begins at most this far along a tunnel (m).
+const SPLIT_MAX: f32 = 60.0;
+
+/// Holds `g` at the street for `first` m, then lets it down to where it was at `TUNNEL_DIVE`. Not
+/// where it would not be back by the middle, or half a way down then.
+fn start_down_at(p: &[P2], g: &mut [f32], first: f32) -> bool {
+    let mut s = vec![0.0f32; p.len()];
+    for i in 1..p.len() {
+        s[i] = s[i - 1] + dist2(p[i - 1], p[i]).sqrt();
+    }
+    // (rounded over the crest: 8 m)
+    let y = |d: f32| if d <= 0.0 { 0.0 } else if d < 8.0 { -TUNNEL_DIVE * d * d / 16.0 } else { -TUNNEL_DIVE * (d - 4.0) };
+    let half = s[p.len() - 1] * 0.5;
+    if !(0..p.len()).any(|i| s[i] < half && s[i] > first && y(s[i] - first) <= g[i]) {
+        return false;
+    }
+    for i in 0..p.len() {
+        let v = y(s[i] - first);
+        if s[i] > first && v <= g[i] {
+            break;
+        }
+        g[i] = g[i].max(v);
+    }
+    true
+}
+
 /// One way's smoothed profile on its way into `Levels::prof`.
 struct Smooth {
     wi: usize,
@@ -505,8 +564,41 @@ pub const EDGE: f32 = 1.0;
 pub const END_WALL: f32 = 0.3;
 /// Edge walls stand this far outside the carriageway's half width (m).
 pub const WALL_OUT: f32 = 0.45;
-/// A tunnel deeper than this is covered: the street over it is whole (m).
-pub const COVER: f32 = 5.0;
+/// A tunnel deeper than this is covered: the street over it is whole (m). Shallower than that it is
+/// a cutting like any other, open to the sky, but for where a building stands over it. (OSM tags
+/// tunnels from the first metre of the ramp on, and a lane's own underpass has a low ceiling.)
+pub fn cover(half: f32) -> f32 {
+    if half <= 4.6 { 3.2 } else { 4.6 }
+}
+
+/// The ground is cut away over a road this far under it (render/overpass.ts SINK).
+const SINK: f32 = -0.19;
+/// Under this much of ramp (m) a footway's slab leaves room for a car.
+const FOOT_SLAB: f32 = 2.1;
+/// Where the tunnels lie open (`Levels::open_cuts`).
+#[derive(Default, Debug)]
+pub struct OpenCuts {
+    /// Way index, from and to (m along its profile).
+    pub runs: Vec<(u32, f32, f32)>,
+    /// Their middles every 2 m, by 8 m cell: the way, the point, how far the ground is cut away
+    /// either side of it (0 where the road is too near the street for that).
+    at: FastMap<(i32, i32), Vec<(u32, P2, f32)>>,
+}
+
+impl OpenCuts {
+    /// Is way `wi` open within `r` of `p`?
+    pub fn near(&self, wi: u32, p: P2, r: f32) -> bool {
+        let (x, z) = ((p[0] / 8.0).floor() as i32, (p[1] / 8.0).floor() as i32);
+        let k = (r / 8.0).ceil() as i32;
+        (-k..=k).any(|i| (-k..=k).any(|j| self.at.get(&(x + i, z + j)).is_some_and(|l| l.iter().any(|q| q.0 == wi && dist2(q.1, p) < r * r))))
+    }
+
+    /// Is the ground cut away within `pad` of `p`?
+    pub fn over(&self, p: P2, pad: f32) -> bool {
+        let (x, z) = ((p[0] / 8.0).floor() as i32, (p[1] / 8.0).floor() as i32);
+        (-2..=2).any(|i| (-2..=2).any(|j| self.at.get(&(x + i, z + j)).is_some_and(|l| l.iter().any(|q| q.2 > 0.0 && dist2(q.1, p) < (q.2 + pad) * (q.2 + pad)))))
+    }
+}
 /// Height band of the level collision grids (m).
 pub const BAND: f32 = 1.0;
 
@@ -849,11 +941,150 @@ impl Levels {
         o
     }
 
+    /// The stretches of the tunnels that are not deep enough for a roof under the street.
+    pub fn open_cuts(&self, m: &MapData) -> OpenCuts {
+        let mut o = OpenCuts::default();
+        // the samples shallow enough, then what buildings stand over them
+        let mut all: Vec<(u32, Vec<(f32, P2, bool, f32, f32)>)> = Vec::new();
+        let bc = |p: P2| ((p[0] / 48.0).floor() as i32, (p[1] / 48.0).floor() as i32);
+        let mut over: FastMap<(i32, i32), Vec<u32>> = FastMap::default();
+        for wi in self.nr..self.prof.len() {
+            let Some((pts, hs)) = &self.prof[wi] else { continue };
+            let deep = -cover(self.half[wi]);
+            let mut l = Vec::new();
+            let mut s0 = 0.0;
+            for i in 1..pts.len() {
+                let len = dist2(pts[i - 1], pts[i]).sqrt();
+                let k = (len / 2.0).ceil().max(1.0) as usize;
+                for j in 0..k {
+                    let u = (j as f32 + 0.5) / k as f32;
+                    let p = [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * u, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * u];
+                    let h = hs[i - 1] + (hs[i] - hs[i - 1]) * u;
+                    let open = h > deep;
+                    if open {
+                        over.entry(bc(p)).or_default();
+                    }
+                    l.push((s0 + len * u, p, open, if h < SINK { self.half[wi] + WALL_OUT } else { 0.0 }, h));
+                }
+                s0 += len;
+            }
+            all.push((wi as u32, l));
+        }
+        for (bi, b) in m.buildings.iter().enumerate() {
+            let (mut lo, mut hi) = (b.pts[0], b.pts[0]);
+            for p in &b.pts {
+                lo = [lo[0].min(p[0]), lo[1].min(p[1])];
+                hi = [hi[0].max(p[0]), hi[1].max(p[1])];
+            }
+            let (a, e) = (bc(lo), bc(hi));
+            for x in a.0..=e.0 {
+                for z in a.1..=e.1 {
+                    if let Some(l) = over.get_mut(&(x, z)) {
+                        l.push(bi as u32);
+                    }
+                }
+            }
+        }
+        // a footway goes on over the deep end of a ramp on a slab of its own
+        let mut paths: FastMap<(i32, i32), Vec<(P2, P2, f32)>> = FastMap::default();
+        for r in m.roads.iter().filter(|r| matches!(r.kind & !ONEWAY, road::FOOTWAY | road::PEDESTRIAN)) {
+            for s in r.pts.windows(2) {
+                let (a, b) = (bc([s[0][0].min(s[1][0]) - 4.0, s[0][1].min(s[1][1]) - 4.0]), bc([s[0][0].max(s[1][0]) + 4.0, s[0][1].max(s[1][1]) + 4.0]));
+                for x in a.0..=b.0 {
+                    for z in a.1..=b.1 {
+                        if over.contains_key(&(x, z)) {
+                            paths.entry((x, z)).or_default().push((s[0], s[1], r.width * 0.5));
+                        }
+                    }
+                }
+            }
+        }
+        for (wi, l) in &mut all {
+            let line: Vec<P2> = l.iter().map(|q| q.1).collect();
+            for i in 0..l.len() {
+                let (p, h) = (l[i].1, l[i].4);
+                if !l[i].2 || h > -FOOT_SLAB {
+                    continue;
+                }
+                let (a, b) = (line[i.saturating_sub(1)], line[(i + 1).min(line.len() - 1)]);
+                let t = [b[0] - a[0], b[1] - a[1]];
+                l[i].2 = !paths.get(&bc(p)).is_some_and(|v| v.iter().any(|&(a, b, w)| {
+                    let d = [b[0] - a[0], b[1] - a[1]];
+                    let sin = (t[0] * d[1] - t[1] * d[0]).abs() / ((t[0].hypot(t[1]) * d[0].hypot(d[1])).max(1e-3));
+                    sin > 0.5 && dist2(p, crate::geom::closest_on_segment(p, a, b).0).sqrt() < w + 1.2
+                }));
+            }
+            for q in l.iter_mut().filter(|q| q.2) {
+                q.2 = !over[&bc(q.1)].iter().any(|&b| crate::geom::point_in_polygon(q.1, &m.buildings[b as usize].pts));
+            }
+            let end = l.last().map_or(0.0, |q| q.0) + 1.0;
+            let mut i = 0;
+            while i < l.len() {
+                let k = i;
+                while i < l.len() && l[i].2 == l[k].2 {
+                    i += 1;
+                }
+                if !l[k].2 {
+                    continue;
+                }
+                let a = if k == 0 { 0.0 } else { (l[k - 1].0 + l[k].0) * 0.5 };
+                let b = if i == l.len() { end } else { (l[i - 1].0 + l[i].0) * 0.5 };
+                o.runs.push((*wi, a, b));
+                for q in &l[k..i] {
+                    o.at.entry(((q.1[0] / 8.0).floor() as i32, (q.1[1] / 8.0).floor() as i32)).or_default().push((*wi, q.1, q.3));
+                }
+            }
+        }
+        o
+    }
+
+    /// Low walls across the street over the mouths: where a cutting goes in under it.
+    pub fn mouth_boxes(&self, m: &MapData, cuts: &OpenCuts) -> Vec<([P2; 4], f32)> {
+        let ground = self.ground.get_or_init(|| road_grid(m, self));
+        let mut o = Vec::new();
+        let mut put = |c: P2, t: P2, w: f32| {
+            if !self.at_grade(m, ground, c, 1.0, u32::MAX) {
+                let n = [t[1] * w, -t[0] * w];
+                if let Some(q) = crate::geom::seg_box([c[0] - n[0], c[1] - n[1]], [c[0] + n[0], c[1] + n[1]], 0.3) {
+                    o.push((q, 1.0));
+                }
+            }
+        };
+        for wi in self.nr..self.prof.len() {
+            let Some((pts, hs)) = &self.prof[wi] else { continue };
+            let (w, deep) = (self.half[wi] + WALL_OUT + 0.3, cover(self.half[wi]));
+            let mut s = 0.0;
+            for i in 1..pts.len() {
+                let len = dist2(pts[i - 1], pts[i]).sqrt().max(1e-3);
+                let t = [(pts[i][0] - pts[i - 1][0]) / len, (pts[i][1] - pts[i - 1][1]) / len];
+                for r in cuts.runs.iter().filter(|r| r.0 == wi as u32) {
+                    for e in [r.1, r.2] {
+                        let u = (e - s) / len;
+                        let h = hs[i - 1] + (hs[i] - hs[i - 1]) * u;
+                        if u > 0.0 && u <= 1.0 && h < 0.4 - deep {
+                            put([pts[i - 1][0] + t[0] * u * len, pts[i - 1][1] + t[1] * u * len], t, w);
+                        }
+                    }
+                }
+                s += len;
+            }
+            // (deep from its first metre: the road before it is the cutting)
+            let last = pts.len() - 1;
+            for (i, j) in [(0, 1), (last, last - 1)] {
+                if hs[i] < -deep && (0..self.nr).any(|r| self.prof[r].as_ref().is_some_and(|(q, _)| dist2(q[0], pts[i]) < 0.01 || dist2(q[q.len() - 1], pts[i]) < 0.01)) {
+                    let len = dist2(pts[i], pts[j]).sqrt().max(1e-3);
+                    put(pts[i], [(pts[i][0] - pts[j][0]) / len, (pts[i][1] - pts[j][1]) / len], w);
+                }
+            }
+        }
+        o
+    }
+
     /// Thin boxes along the walls that block the street: retaining walls under low ramps and the
     /// walls of cuttings (open decks are passed under).
     /// Left out: where a carriageway at grade crosses over a cutting or under a ramp, and tunnels
-    /// deeper than `COVER` (the ground is whole over them).
-    pub fn wall_boxes(&self, m: &MapData, walls: &[Wall]) -> Vec<([P2; 4], f32)> {
+    /// where they are covered (`cuts`; the ground is whole over them).
+    pub fn wall_boxes(&self, m: &MapData, walls: &[Wall], cuts: &OpenCuts) -> Vec<([P2; 4], f32)> {
         let ground = self.ground.get_or_init(|| road_grid(m, self));
         let mut o = Vec::new();
         let mut keep: Vec<bool> = Vec::new();
@@ -862,10 +1093,10 @@ impl Levels {
             keep.clear();
             for (i, s) in w.pts.windows(2).enumerate() {
                 let (h0, h1) = (w.ys[i], w.ys[i + 1]);
-                // (a tunnel is covered all along: OSM tags the open approaches as plain roads)
                 let low = if w.end { END_WALL } else { EDGE };
-                let blocks = |h: f32| !tunnel && ((h > low && h < OPEN_UNDER) || h < -EDGE);
                 let c = [(s[0][0] + s[1][0]) * 0.5, (s[0][1] + s[1][1]) * 0.5];
+                let open = !tunnel || cuts.near(w.way, c, self.half[w.way as usize] + WALL_OUT + 1.6);
+                let blocks = |h: f32| open && ((h > low && h < OPEN_UNDER) || h < -EDGE);
                 // another carriageway near street level here: the ramps run side by side
                 keep.push((blocks(h0) || blocks(h1)) && !(self.at_grade(m, ground, c, 1.0, u32::MAX) || self.road_below(m, ground, c, 1.0, w.way, 3.0)));
             }
@@ -1888,6 +2119,34 @@ impl Levels {
                 lv.stats[1] += 1;
             }
             smooth.push(Smooth { wi, p: p2, g: h2, nodes: Vec::new() });
+        }
+        // Where the road splits into the tunnel and the street beside it, the way down begins past
+        // the split: before that the two are one carriageway.
+        {
+            let mut at_end: FastMap<(i32, i32), Vec<u32>> = FastMap::default();
+            for (wi, w) in ways.iter().enumerate().filter(|(_, w)| !w.tunnel && w.pts.len() >= 2) {
+                for p in [w.pts[0], w.pts[w.pts.len() - 1]] {
+                    at_end.entry(key(p)).or_default().push(wi as u32);
+                }
+            }
+            let sunk: std::collections::HashSet<usize> = smooth.iter().filter(|w| w.g.iter().any(|&y| y < -0.3)).map(|w| w.wi).collect();
+            for w in smooth.iter_mut().filter(|w| w.wi >= nr) {
+                for back in [false, true] {
+                    if back {
+                        w.p.reverse();
+                        w.g.reverse();
+                    }
+                    let beside = at_end.get(&key(w.p[0])).into_iter().flatten().filter(|&&o| !sunk.contains(&(o as usize))).map(|&o| (ways[o as usize].pts, ways[o as usize].half));
+                    let first = split_length(&w.p, lv.half[w.wi], beside);
+                    if first > 0.0 && w.g[0].abs() < 0.3 {
+                        lv.stats[4] += start_down_at(&w.p, &mut w.g, first) as usize;
+                    }
+                    if back {
+                        w.p.reverse();
+                        w.g.reverse();
+                    }
+                }
+            }
         }
         // The tunnels keep clear of the streams' beds.
         if let Some(c) = &m.streams {

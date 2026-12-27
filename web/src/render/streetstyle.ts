@@ -143,6 +143,20 @@ export let channelHook: (() => void) | null = null;
 export function setChannelHook(f: (() => void) | null) {
   channelHook = f;
 }
+/** The roads' cuttings alone, same window (render/overpass.ts): a valley's bank is cut away by them too. */
+export const CUTTINGS = { tCut: { value: null as THREE.Texture | null }, uCutBox: { value: new THREE.Vector4(0, 0, 0, 0) } };
+export const CUTTINGS_LIB = 'uniform sampler2D tCut;\nuniform vec4 uCutBox;';
+/** Discards what lies over a cutting (`xz`: the world position in GLSL). */
+export const cuttingDiscard = (xz: string) => `{ vec2 kCu = (${xz} - uCutBox.xy) * uCutBox.zw; if (uCutBox.z > 0.0 && all(greaterThan(kCu, vec2(0.0))) && all(lessThan(kCu, vec2(1.0))) && textureLod(tCut, kCu, 0.0).r > 0.5) discard; }`;
+export function setCuttings(data: Uint8Array, n: number, x0: number, z0: number, cell: number) {
+  const tex = new THREE.DataTexture(data, n, n, THREE.RedFormat, THREE.UnsignedByteType);
+  tex.magFilter = tex.minFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  CUTTINGS.tCut.value?.dispose();
+  CUTTINGS.tCut.value = tex;
+  CUTTINGS.uCutBox.value.set(x0, z0, 1 / (n * cell), 1 / (n * cell));
+}
 /** Upload a cut mask raster (255 = ground cut away) without keeping it as the channel source. */
 export function applyChannelMask(data: Uint8Array, w: number, h: number, x0: number, z0: number, cell: number, far?: { data: Uint8Array; x0: number; z0: number; cell: number }) {
   if (far) {

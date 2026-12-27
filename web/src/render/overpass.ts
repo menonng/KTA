@@ -9,14 +9,16 @@
 //             and the ground cut away over it (the street shader's cut mask, a moving window
 //             around the camera folded with the 청계천 channel); a street at grade crossing
 //             over gets a slab under it
-//   tunnels   the tunnel road, its walls and ceiling, and the portal headwall at each mouth
+//   tunnels   the tunnel road, its walls and ceiling, and the portal headwall at each mouth; where
+//             a tunnel is too shallow for a roof under the street it is a cutting like the others
+//             (kta_core::roadlevel::open_cuts), with a barrier on its walls and the sky over it
 //
 // Heights, deck depth and pier spacing are estimates (docs/implementation-plan.md 2026-12-10
 // (33)). Built after the first frames; every part has a procedural texture drawn here, so
 // nothing is downloaded and the first screen compiles nothing new. 400 m cells as LODs.
 import * as THREE from 'three';
 import { Geo, lineOf, sweep, JERSEY, barrierTexture, canvas, rng, tex, speckle } from './roadside';
-import { applyChannelMask, channelSource, setChannelHook } from './streetstyle';
+import { applyChannelMask, channelSource, setChannelHook, setCuttings } from './streetstyle';
 
 type Game = {
   stream_heights(xz: Float32Array, stairs: boolean): Float32Array;
@@ -24,6 +26,7 @@ type Game = {
   road_levels(): Float32Array;
   road_count(): number;
   level_walls(): Float32Array;
+  tunnel_open(): Float32Array;
   level_piers(): Float32Array;
   river_decks(): Uint32Array;
   minimap_roads(): Float32Array;
@@ -46,8 +49,9 @@ const WALL_OUT = 0.45;
 const SINK = -0.19;
 /** Embankments and closing walls go this far into the ground (m): the drawn ground is a mesh. */
 const ROOT = 0.4;
-/** Tunnel clear height (m). */
+/** Tunnel clear height (m), and how far under the street its ceiling stays whatever the depth. */
 const TUNNEL_H = 5.2;
+const LID = -0.42;
 /** Covered drives a landmark's own model builds (x, z, reach in metres): only the road is laid there,
  * no lining (its roof came up through the National Assembly's front platform). */
 const OWN_COVER: [number, number, number][] = [[-952, 2869.8, 12]];
@@ -323,6 +327,7 @@ export class Overpass {
     // (the tiles keep 5 cm: kta_core::data::vkey)
     const vkey = (x: number, z: number) => Math.round(x * 20) * 2097152 + Math.round(z * 20);
     const uses = new Map<number, number>();
+    const endsAt = new Map<number, number[]>();
     for (let i = 0, ri = 0; i < roads.length; ri++) {
       const n = roads[i], kind = roads[i + 1] & 0x7f, width = roads[i + 2];
       const at = i + 3;
@@ -330,6 +335,7 @@ export class Overpass {
       for (let k = 0; k < n; k++) {
         const key = vkey(roads[at + k * 2], roads[at + k * 2 + 1]);
         uses.set(key, (uses.get(key) ?? 0) + 1);
+        if (k === 0 || k === n - 1) (endsAt.get(key) ?? endsAt.set(key, []).get(key)!).push(ri);
       }
       if (profiled.has(ri) || kind === FOOTWAY || kind === PEDESTRIAN) continue;
       for (let k = 0; k + 1 < n; k++) {
@@ -340,14 +346,15 @@ export class Overpass {
             const key = gx * 100003 + gz;
             let l = grade.get(key);
             if (!l) grade.set(key, (l = []));
-            l.push(ax, az, bx, bz, width / 2);
+            l.push(ax, az, bx, bz, width / 2, ri);
           }
       }
     }
-    const atGrade = (x: number, z: number) => {
+    const atGrade = (x: number, z: number, but?: Set<number>) => {
       const l = grade.get(gkey(x, z));
       if (!l) return false;
-      for (let k = 0; k < l.length; k += 5) {
+      for (let k = 0; k < l.length; k += 6) {
+        if (but?.has(l[k + 5])) continue;
         const dx = l[k + 2] - l[k], dz = l[k + 3] - l[k + 1];
         const t = Math.max(0, Math.min(1, ((x - l[k]) * dx + (z - l[k + 1]) * dz) / (dx * dx + dz * dz || 1)));
         if (Math.hypot(x - l[k] - dx * t, z - l[k + 1] - dz * t) < l[k + 4]) return true;
@@ -363,6 +370,7 @@ export class Overpass {
       lining: new THREE.MeshStandardMaterial({ map: tunnelTexture(), roughness: 0.6, emissive: new THREE.Color(0x1a1812) }),
       troad: new THREE.MeshStandardMaterial({ map: tunnelRoadTexture(), roughness: 0.85 }),
     };
+    mats.lining.shadowSide = THREE.DoubleSide;
     type Cell = Record<keyof typeof mats, Geo>;
     const cells = new Map<string, Cell>();
     const cellOf = (x: number, z: number) => {
@@ -374,6 +382,24 @@ export class Overpass {
 
     // Walls: parapets and fascias on decks and ramps, retaining walls of cuttings.
     const walls = game.level_walls();
+    // the open stretches of the tunnels: way -> from, to (m along it)
+    const openOf = new Map<number, [number, number][]>();
+    const oc = game.tunnel_open();
+    for (let i = 0; i < oc.length; i += 3) (openOf.get(oc[i]) ?? openOf.set(oc[i], []).get(oc[i])!).push([oc[i + 1], oc[i + 2]]);
+    const profOf = new Map(profs.map((p) => [p.wi, p]));
+    /** Is the tunnel `way` open at the point of it nearest (x, z)? */
+    const isOpen = (way: number, x: number, z: number) => {
+      const l = openOf.get(way), p = profOf.get(way);
+      if (!l || !p) return false;
+      let best = Infinity, at = 0, s = 0;
+      for (let k = 0; k + 1 < p.x.length; k++) {
+        const dx = p.x[k + 1] - p.x[k], dz = p.z[k + 1] - p.z[k], len = Math.hypot(dx, dz);
+        const t = Math.max(0, Math.min(1, ((x - p.x[k]) * dx + (z - p.z[k]) * dz) / (len * len || 1))), d = Math.hypot(x - p.x[k] - dx * t, z - p.z[k] - dz * t);
+        if (d < best) (best = d), (at = s + t * len);
+        s += len;
+      }
+      return l.some(([a, b]) => at >= a - 0.05 && at <= b + 0.05);
+    };
     // (which edges of the sunk roads have one, by cell: way, side, x, z)
     const walled = new Map<number, number[]>();
     const hasWall = (wi: number, side: number, x: number, z: number) => {
@@ -384,12 +410,28 @@ export class Overpass {
         }
       return false;
     };
+    const runs: [number, number, number[]][] = [];
     for (let i = 0; i < walls.length; ) {
       const way = walls[i], side = walls[i + 1], n = walls[i + 2];
       const pts = Array.from(walls.subarray(i + 3, i + 3 + n * 3));
       i += 3 + n * 3;
+      if (n < 2 || river.has(way)) continue;
+      if (way < nr) {
+        runs.push([way, side, pts]);
+        continue;
+      }
       // (a covered tunnel has its lining: nothing of it stands in the street above)
-      if (n < 2 || way >= nr || river.has(way)) continue;
+      let run: number[] = [];
+      for (let k = 0; k <= n; k++) {
+        if (k < n && isOpen(way, pts[k * 3], pts[k * 3 + 2])) run.push(pts[k * 3], pts[k * 3 + 1], pts[k * 3 + 2]);
+        else {
+          if (run.length > 3) runs.push([way, side, run]);
+          run = [];
+        }
+      }
+    }
+    for (const [way, side, pts] of runs) {
+      const n = pts.length / 3;
       const L = lineOf(pts, side);
       const mid = Math.floor(n / 2);
       const c = cellOf(L.x[mid], L.z[mid]);
@@ -458,10 +500,48 @@ export class Overpass {
     };
 
     // Slab undersides, cuttings and tunnels from the profiles.
+    // (a tunnel goes in pieces: covered, open; `mouth`: at which of its ends it comes out)
+    const pieces: { p: Prof; kind: 'road' | 'bore' | 'cut'; mouth: [boolean, boolean] }[] = [];
     for (const p of profs) {
+      if (p.x.length < 2 || river.has(p.wi)) continue;
+      if (p.wi < nr) {
+        pieces.push({ p, kind: 'road', mouth: [false, false] });
+        continue;
+      }
+      const at = [0];
+      for (let k = 1; k < p.x.length; k++) at.push(at[k - 1] + Math.hypot(p.x[k] - p.x[k - 1], p.z[k] - p.z[k - 1]));
+      const end = at[at.length - 1], cuts = (openOf.get(p.wi) ?? []).map(([q, r]) => [Math.max(0, q), Math.min(end, r)]).sort((q, r) => q[0] - r[0]);
+      const part = (s0: number, s1: number): Prof => {
+        const o: Prof = { wi: p.wi, half: p.half, x: [], y: [], z: [] };
+        const put = (v: number) => {
+          let k = 1;
+          while (k + 1 < at.length && at[k] < v) k++;
+          const t = (v - at[k - 1]) / (at[k] - at[k - 1] || 1);
+          for (const c of ['x', 'y', 'z'] as const) o[c].push(p[c][k - 1] + (p[c][k] - p[c][k - 1]) * t);
+        };
+        put(s0);
+        // (close enough for the roof to follow a stream's bed over it)
+        for (let k = 1; k < at.length; k++) {
+          const m = Math.max(1, Math.ceil((at[k] - at[k - 1]) / 3));
+          for (let q = 1; q <= m; q++) {
+            const v = at[k - 1] + ((at[k] - at[k - 1]) * q) / m;
+            if (v > s0 + 0.2 && v < s1 - 0.2) put(v);
+          }
+        }
+        put(s1);
+        return o;
+      };
+      // (its own ends are mouths where a road of the street's carries on)
+      const out = [0, p.x.length - 1].map((k) => uses.has(vkey(p.x[k], p.z[k])));
+      let s0 = 0;
+      for (const [q, r] of [...cuts, [end, end]]) {
+        if (q - s0 > 0.3) pieces.push({ p: part(s0, q), kind: 'bore', mouth: [s0 > 0 || out[0], q < end || out[1]] });
+        if (r - q > 0.3) pieces.push({ p: part(q, r), kind: 'cut', mouth: [false, false] });
+        s0 = r;
+      }
+    }
+    for (const { p, kind, mouth } of pieces) {
       const n = p.x.length;
-      if (n < 2 || river.has(p.wi)) continue;
-      const tunnel = p.wi >= nr;
       const tx: number[] = [], tz: number[] = [];
       for (let k = 0; k < n; k++) {
         const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1);
@@ -471,7 +551,7 @@ export class Overpass {
       }
       const off = (k: number, o: number): [number, number] => [p.x[k] + tz[k] * o, p.z[k] - tx[k] * o];
       const W = p.half + WALL_OUT + 0.3;
-      if (tunnel) {
+      if (kind === 'bore') {
         // (the core takes it down below the streams' beds.) Where it comes out over a channel it is a
         // bridge: a slab, with no walls and no roof
         const bed = game.stream_heights(new Float32Array(p.x.flatMap((x, k) => [x, p.z[k]])), false);
@@ -489,7 +569,7 @@ export class Overpass {
         const [lx, lz] = L(H), [rx, rz] = L(-H);
         // (floors and roofs that overlap lie a few millimetres apart, or they would flicker)
         const ply = (plyOf.get(p.wi) ?? 0) * 0.006;
-        const floor = Y.map((y) => y + 0.07 + ply), roof = Y.map((y, k) => (wet[k] && !bridge[k] ? Math.min(y + TUNNEL_H, bed[k] - 0.3) : y + TUNNEL_H) - ply);
+        const floor = Y.map((y) => y + 0.07 + ply), roof = Y.map((y, k) => (wet[k] && !bridge[k] ? Math.min(y + TUNNEL_H, bed[k] - 0.3) : bridge[k] || y > -2.6 ? y + TUNNEL_H : Math.min(y + TUNNEL_H, LID)) - ply);
         // road (seen from above), walls and ceiling (seen from inside)
         strip(c.troad, rx, floor, rz, lx, floor, lz, () => [0, 1, 0], 8, 1, undefined, true);
         if (OWN_COVER.some(([x, z, r]) => p.x.some((q, k) => k > 0 && k < n - 1 && Math.hypot(q - x, p.z[k] - z) < r) || Math.hypot((p.x[0] + p.x[n - 1]) / 2 - x, (p.z[0] + p.z[n - 1]) / 2 - z) < r)) continue;
@@ -533,16 +613,24 @@ export class Overpass {
             c.lining.quad(v(ax, az, 0, 0), v(ax, az, 0, 1), v(bx, bz, 0.34, 0), v(bx, bz, 0.34, 1));
           }
         }
-        // portal headwalls above the mouths that are shallow enough to have an open approach
-        for (const k of [0, n - 1]) {
-          const y = Y[k];
-          if (wet[k] || y + TUNNEL_H > -0.3) continue;
-          const yaw = Math.atan2(tx[k], tz[k]);
-          box(c.retain, p.x[k], (y + TUNNEL_H + 0.3) / 2, p.z[k], 2 * H + 1.2, -(y + TUNNEL_H) + 0.3, 0.8, yaw, 1.5);
+        // portal headwalls over the mouths, up to a railing's height over the street
+        for (const [k, there] of [[0, mouth[0]], [n - 1, mouth[1]]] as const) {
+          if (wet[k] || !there || roof[k] > -0.3) continue;
+          const yaw = Math.atan2(tx[k], tz[k]), top = atGrade(p.x[k], p.z[k]) ? 0.02 : 0.95;
+          box(c.retain, p.x[k], (roof[k] + top) / 2, p.z[k], 2 * H + 1.2, top - roof[k], 0.35, yaw, 1.5);
         }
         continue;
       }
+      if (kind === 'cut') {
+        // the road of an open stretch (its walls and the hole in the street are the cuttings')
+        const c = cellOf(p.x[n >> 1], p.z[n >> 1]), H = p.half + 0.6, ply = (plyOf.get(p.wi) ?? 0) * 0.006;
+        const side = (o: number) => [p.x.map((_, k) => off(k, o)[0]), p.x.map((_, k) => off(k, o)[1])];
+        const [lx, lz] = side(H), [rx, rz] = side(-H), floor = p.y.map((y) => y + (kind === "cut" ? 0.11 : 0.03) + ply);
+        strip(c.troad, rx, floor, rz, lx, floor, lz, () => [0, 1, 0], 8, 1, undefined, true);
+      }
       this.flanks(p, off, W, cellOf, (wi, x, z, y, tol) => beside(wi, x, z, y, tol) || (Math.abs(y) < tol && atGrade(x, z)), under, (x, z) => (uses.get(vkey(x, z)) ?? 0) < 2, (wi, x, z, y) => beside(wi, x, z, y, 0.6), (x, z) => game.stream_void(x, z));
+      // (a street that starts where the underpass does does not cross it: the cutting is there first)
+      const whole = kind === 'cut' ? profOf.get(p.wi)! : null, forks = whole ? new Set([0, whole.x.length - 1].flatMap((k) => endsAt.get(vkey(whole.x[k], whole.z[k])) ?? [])) : undefined;
       // cuttings: the ground cut away over the open part, a slab under a street crossing over
       for (let k = 0; k + 1 < n; k++) {
         const L = Math.hypot(p.x[k + 1] - p.x[k], p.z[k + 1] - p.z[k]);
@@ -553,7 +641,7 @@ export class Overpass {
           if (y > SINK) continue;
           const x = p.x[k] + (p.x[k + 1] - p.x[k]) * u, z = p.z[k] + (p.z[k + 1] - p.z[k]) * u;
           const ux = (p.x[k + 1] - p.x[k]) / (L || 1), uz = (p.z[k + 1] - p.z[k]) / (L || 1);
-          if (atGrade(x, z)) {
+          if (atGrade(x, z, forks)) {
             const c = cellOf(x, z);
             box(c.deck, x, -0.65, z, 2 * W, 1.3, L / steps + 0.05, Math.atan2(ux, uz), 2);
           } else {
@@ -586,7 +674,12 @@ export class Overpass {
       const [cx, cz] = k.split(',').map(Number);
       const g = new THREE.Group();
       for (const key of Object.keys(mats) as (keyof typeof mats)[]) {
-        if (c[key].idx.length) g.add(new THREE.Mesh(c[key].build(), mats[key]));
+        if (!c[key].idx.length) continue;
+        const m = new THREE.Mesh(c[key].build(), mats[key]);
+        // (a tunnel's roof keeps the sun off its road, a deck shades the street under it)
+        m.castShadow = key === 'deck' || key === 'pier' || key === 'parapet' || key === 'lining';
+        m.receiveShadow = true;
+        g.add(m);
       }
       const lod = new THREE.LOD();
       lod.position.set((cx + 0.5) * CELL, 0, (cz + 0.5) * CELL);
@@ -761,7 +854,7 @@ export class Overpass {
         }
       }
     }
-    const k = this.cuts;
+    const k = this.cuts, own = new Uint8Array(N * N);
     for (let q = 0; q < k.length; q += 6) {
       const [cx, cz, ux, uz, hl, hw] = [k[q], k[q + 1], k[q + 2], k[q + 3], k[q + 4], k[q + 5]];
       const r = Math.hypot(hl, hw) + 2;
@@ -775,9 +868,11 @@ export class Overpass {
           if (e <= -2) continue;
           const v = Math.min(255, 128 + e * 63.5);
           if (v > d[j * N + i]) d[j * N + i] = v;
+          if (v > own[j * N + i]) own[j * N + i] = v;
         }
     }
     const s = this.streams;
+    setCuttings(own, N, x0, z0, C);
     if (s?.active) {
       s.maskInto(d, x0, z0, N, C);
       const F = 4, far = { data: new Uint8Array(N * N), x0: Math.round(this.maskAt[0] - (N * F) / 2), z0: Math.round(this.maskAt[1] - (N * F) / 2), cell: F };
