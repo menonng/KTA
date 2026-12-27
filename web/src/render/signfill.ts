@@ -117,6 +117,9 @@ const SHEET_P = 0.15;
 const DOUBLE_P: Record<number, number> = { 1: 0.35, 2: 0.6, 4: 0.4 };
 /** A projecting sign on a let block that has none, on a main road / a back street. */
 const BLADE_MAIN = 0.8, BLADE_BACK = 0.55;
+/** On a pedestrian shopping street: a projecting sign at each joint between two tenants, the 2nd
+ * floor's windows boarded over, and lit boxes rather than bare letters (photographs, docs (122)). */
+const BLADE_WALK = 0.7, BOARD_WALK = 0.4, BOX_WALK = 0.8;
 /** Shop blocks of 3-8 storeys with a framed sign on the roof. */
 const ROOF_P = 0.06;
 
@@ -402,7 +405,8 @@ export function makeSignFill(atlas: SignAtlas) {
     const tower = (lk.curtain && b.h > 24) || (z === 3 && b.h > 24) || (k === 6 && b.h > 20) || b.h > 40;
     // one make of sign and one height for the building
     const make = rnd(61);
-    const set = tower ? (office.length ? office : letters) : z === 4 && market.length && make < 0.6 ? market : make < 0.55 ? boxes : make < 0.78 && plates.length ? plates : letters.length ? letters : boxes;
+    const lane = fronts.some((q) => b.road[q.w.i] === 5) && !tower && rnd(69) < BOX_WALK;
+    const set = lane ? boxes : tower ? (office.length ? office : letters) : z === 4 && market.length && make < 0.6 ? market : make < 0.55 ? boxes : make < 0.78 && plates.length ? plates : letters.length ? letters : boxes;
     const full = !tower && rnd(63) < 0.75; // panels from one end of the unit to the other
     const tall = 0.74 + 0.22 * rnd(65); // of the band between the windows
     let added = 0;
@@ -441,7 +445,7 @@ export function makeSignFill(atlas: SignAtlas) {
         const [lo, hi] = band(s);
         const h = Math.min(1.35, tall * (hi - lo), hi - lo - 0.06), y = hi > b.h ? lo + 0.05 + h / 2 : (lo + hi) / 2;
         const y0 = Y(s + 0.3), y1 = Y(s + 0.3 + winH);
-        const board = !tower && s === 1 && lk.fH < 17 && y1 - y0 < 2.4 && rnd(1001 + salt) < (BOARD_P[z] ?? 0) * (main && !walk ? 2 : 1);
+        const board = !tower && s === 1 && lk.fH < 17 && y1 - y0 < 2.4 && rnd(1001 + salt) < (walk ? BOARD_WALK : (BOARD_P[z] ?? 0) * (main ? 2 : 1));
         for (let q = 0; q < units; q++) {
           const r = 1002 + salt * 8 + q * 101;
           if (let_ ? rnd(r) > 0.88 : rnd(r) > 0.05 * less || k === 1) continue;
@@ -451,7 +455,7 @@ export function makeSignFill(atlas: SignAtlas) {
           const clear = (u: number, sw: number, b0: number, b1: number) => !taken(w, [u - sw / 2, u + sw / 2, b0, b1], 0.12);
           if (board && y0 - 0.05 > FASCIA_TOP) {
             // over the whole window row, two tenants' boxes one on the other
-            const sw = uw - 0.3, h1 = (y1 - y0 + 0.1 - 0.1) / 2;
+            const sw = uw - (walk ? 0.85 : 0.3), h1 = (y1 - y0 + 0.1 - 0.1) / 2;
             if (clear(um, sw, y0 - 0.05, y1 + 0.05)) {
               const v = z === 4 && market.length ? market : boxes;
               if (h1 > 0.6) {
@@ -462,7 +466,7 @@ export function makeSignFill(atlas: SignAtlas) {
             }
           }
           const v = art(set, 7), natural = Math.max(2.4, h * v.aspect * 1.12 + 0.3);
-          const sw = tower ? Math.min(uw - 0.6, h * v.aspect) : full ? uw - 0.25 : Math.min(uw - 0.4, natural);
+          const sw = tower ? Math.min(uw - 0.6, h * v.aspect) : full ? uw - (walk ? 0.85 : 0.25) : Math.min(uw - 0.4, natural);
           const onGlass = wide && sheets.length > 0 && !tower;
           const lettering = () => {
             const g = art(sheets, 9), gh = Math.min(0.95, winH * fh - 0.35);
@@ -481,6 +485,23 @@ export function makeSignFill(atlas: SignAtlas) {
             stats.panels++;
             if (main && onGlass && rnd(r + 4) < (DOUBLE_P[z] ?? 0)) lettering();
           } else if (onGlass) lettering();
+        }
+      }
+    }
+
+    // ---- and on a pedestrian street, at the joints between its tenants
+    for (const { w } of fronts) {
+      if (b.road[w.i] !== 5 || tower || !blades.length || lk.fH < 5.5 || w.len < 4) continue;
+      const n = Math.max(1, Math.round(w.len / 6.5));
+      for (let q = 0; q <= n; q++) {
+        const r = 1500 + w.i * 32 + q * 5, u = Math.min(w.len - 0.55, Math.max(0.55, (w.len * q) / n));
+        if (rnd(r) > BLADE_WALK || shut(w, u)) continue;
+        const v = blades[Math.floor(rnd(r + 1) * blades.length)], sw = 0.62 + 0.2 * rnd(r + 2);
+        const y0 = FASCIA_TOP + 0.15 + 0.5 * rnd(r + 3), sh = Math.min(b.h - 0.15 - y0, sw * v.aspect);
+        if (sh < 1.3 || taken(w, [u - 0.3, u + 0.3, y0, y0 + sh], 0.05)) continue;
+        if (put({ x: 0, y: 0, z: 0, yaw: Math.atan2(w.nx, w.nz) - Math.PI / 2, w: sw, h: sh, label: v.l, vertical: true, mount: 0 }, w, u, 0.2 + sw / 2, y0 + sh / 2, sw, sh, { fill: 1 })) {
+          take(w, [u - 0.3, u + 0.3, y0, y0 + sh]);
+          stats.blades++;
         }
       }
     }

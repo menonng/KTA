@@ -62,7 +62,7 @@ export function streetTrades(data: Float32Array, art: Artwork[]) {
       let best = -1, score = 1e9;
       for (const c of set)
         for (const i of by.get(c) ?? []) {
-          const a = art[i], q = Math.abs(Math.log(a.iw / Math.max(0.5, was.iw))) + (a.st === was.st ? 0 : 0.25) + (a.g === was.g ? 0 : 0.35) + 0.5 * hash(x + i, z, 3);
+          const a = art[i], q = Math.abs(Math.log(a.iw / Math.max(0.5, was.iw))) + (a.g === 'face' ? 0 : a.g === was.g ? 0.45 : 0.7) + 0.5 * hash(x + i, z, 3);
           if (q < score) (score = q), (best = i);
         }
       if (best >= 0) (data[o + 6] = best), n++;

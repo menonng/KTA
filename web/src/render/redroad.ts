@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm.js';
 import { BLD_HEAD } from './storey';
-import { padGeometry, padOf } from './terrain';
+import { padGeometry, padOf, terrainT } from './terrain';
 
 /** Do a part of the work, then let the frame go on. */
 const step = async (f: () => void) => {
@@ -20,12 +20,14 @@ const step = async (f: () => void) => {
 };
 
 type V2 = [number, number];
-interface House { pts: number[]; h: number; pad: number }
+interface House { pts: number[]; shop: boolean[]; h: number; pad: number }
 
 const HOUSE: V2 = [-267, 375];
 const BLUE: V2 = [-287, 417];
 /** The narrow row's buildings (map m). */
 const ROW: V2[] = [[-276, 345], [-287, 367], [-297, 384], [-306, 404], [-313, 420], [-324, 448], [-333, 478], [-341, 495], [-345, 510], [-347, 527]];
+/** The low shop at the south end the map gives no shop wall. */
+const HATCHES: V2[] = [[-357, 558]];
 /** The poles, north to south, along the east side; every other one carries transformers. */
 const POLES: V2[] = [[-272, 389], [-290, 407], [-300, 447], [-313, 453], [-316, 487], [-325, 521], [-331, 546]];
 const UPY = new THREE.Vector3(0, 1, 0);
@@ -51,6 +53,9 @@ const R = {
   screenA: [512, 0, 256, 512],
   screenB: [768, 0, 256, 512],
   steel: [384, 384, 128, 128],
+  sweets: [0, 512, 512, 80],
+  counter: [0, 592, 512, 176],
+  stripes: [512, 512, 256, 128],
 } as const;
 type Tile = keyof typeof R;
 const SIZE = 1024;
@@ -136,6 +141,56 @@ async function paint() {
     g.fillRect(0, 0, w, h);
     grime(w, h, 24, '80,70,58', 0.4);
   });
+  // the low shops at the south end: a yellow fascia, their hatch with its cases, a striped cloth
+  await tile('sweets', (w, h) => {
+    g.fillStyle = 'rgb(222,172,34)';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgb(52,34,24)';
+    g.font = '800 44px Pretendard, sans-serif';
+    g.textBaseline = 'middle';
+    g.fillText('와플 · 아이스크림', 86, h / 2 + 2, w - 110);
+    g.beginPath();
+    g.arc(44, h / 2, 26, 0, 7);
+    g.fillStyle = 'rgb(250,244,230)';
+    g.fill();
+    g.strokeStyle = 'rgb(52,34,24)';
+    g.lineWidth = 4;
+    g.stroke();
+    grime(w, h, 12, '120,90,30', 0.2);
+  });
+  await tile('counter', (w, h) => {
+    g.fillStyle = 'rgb(58,48,42)';
+    g.fillRect(0, 0, w, h);
+    const lamp = g.createLinearGradient(0, 0, 0, h);
+    lamp.addColorStop(0, 'rgba(255,226,170,0.85)');
+    lamp.addColorStop(0.6, 'rgba(255,214,150,0.18)');
+    g.fillStyle = lamp;
+    g.fillRect(0, 0, w, h);
+    const hues = ['196,84,96', '232,190,96', '120,168,160', '240,222,200', '150,96,120', '214,140,80'];
+    for (let r = 0; r < 3; r++)
+      for (let x = 6; x < w - 20; ) {
+        const q = 12 + rnd() * 16, t = 18 + rnd() * 20;
+        g.fillStyle = `rgb(${hues[Math.floor(rnd() * hues.length)]})`;
+        g.fillRect(x, 62 + r * 46 - t, q, t);
+        x += q + 3;
+      }
+    g.fillStyle = 'rgb(226,220,208)';
+    for (let r = 0; r < 3; r++) g.fillRect(0, 62 + r * 46, w, 5);
+    for (let k = 0; k < 6; k++) {
+      g.fillStyle = `rgb(${hues[k]})`;
+      g.fillRect(10 + k * 84, 6, 74, 24);
+      g.fillStyle = 'rgba(255,255,255,0.85)';
+      g.fillRect(16 + k * 84, 12, 40, 4);
+      g.fillRect(16 + k * 84, 20, 28, 4);
+    }
+  });
+  await tile('stripes', (w, h) => {
+    for (let x = 0; x < w; x += 32) {
+      g.fillStyle = (x / 32) & 1 ? 'rgb(236,230,216)' : 'rgb(176,58,62)';
+      g.fillRect(x, 0, 32, h);
+    }
+    grime(w, h, 18, '80,64,50', 0.3);
+  });
   // two upright LED screens: slow colour fields and a word (made up, no brand)
   const screen = (t: Tile, a: string, b: string, d: string, word: string) =>
     tile(t, (w, h) => {
@@ -197,19 +252,20 @@ export class RedRoad {
       for (let j = -1; j <= 1; j++) {
         const d = this.game.facade_cell(cx + i, cz + j);
         for (let o = 0; o < d.length; ) {
-          const n = d[o + 1], h = d[o + 2], pts: number[] = [];
+          const n = d[o + 1], h = d[o + 2], pts: number[] = [], shop: boolean[] = [];
           o += BLD_HEAD;
-          for (let k = 0; k < n; k++, o += 3) pts.push(d[o], d[o + 1]);
-          if (inside(p[0], p[1], pts)) return { pts, h, pad: padOf(pts) };
+          for (let k = 0; k < n; k++, o += 3) pts.push(d[o], d[o + 1]), shop.push(d[o + 2] === 1);
+          if (inside(p[0], p[1], pts)) return { pts, shop, h, pad: padOf(pts) };
         }
       }
     return null;
   }
 
-  /** `pad`: metres the whole piece stands over the datum (a building's own, or the ground's). */
-  private add(g: THREE.BufferGeometry, t: Tile, pad: number, lit = false) {
+  /** `pad`: metres the whole piece stands over the datum (a building's own, or the land's at its
+   * foot); null: it bends with the land. */
+  private add(g: THREE.BufferGeometry, t: Tile, pad: number | null, lit = false) {
     const q = on(g, t);
-    padGeometry(q, pad);
+    padGeometry(q, pad ?? 0, pad !== null);
     (lit ? this.lit : this.solid).push(q);
   }
 
@@ -218,6 +274,7 @@ export class RedRoad {
     await step(() => this.gable());
     for (const b of ROW) await step(() => this.ducts(b));
     await step(() => this.screens());
+    for (const p of HATCHES) await step(() => this.hatch(p));
     await this.wires();
     const map = await paint();
     const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.72, metalness: 0.12 });
@@ -310,6 +367,29 @@ export class RedRoad {
     }
   }
 
+  /** A hatch to the street on each blank wall that looks east onto it. */
+  private hatch(p: V2) {
+    const b = this.house(p);
+    if (!b) return;
+    for (let i = 0, j = b.pts.length - 2; i < b.pts.length; j = i, i += 2) {
+      const dx = b.pts[i] - b.pts[j], dz = b.pts[i + 1] - b.pts[j + 1], l = Math.hypot(dx, dz);
+      if (l < 2.6 || b.shop[j / 2]) continue;
+      const mx = (b.pts[i] + b.pts[j]) / 2, mz = (b.pts[i + 1] + b.pts[j + 1]) / 2;
+      const s = inside(mx + (dz / l) * 0.2, mz - (dx / l) * 0.2, b.pts) ? -1 : 1, nx = (dz / l) * s, nz = (-dx / l) * s;
+      if (nx < 0.75 || this.game.contact_at(mx + nx * 1.2, mz + nz * 1.2, 0.2)[0] === 1) continue;
+      const yaw = Math.atan2(nx, nz), w = l - 0.3;
+      // (what stands on the ground keeps to it: the building's own lift is the plinth's)
+      const y0 = terrainT(mx + nx, mz + nz) + Math.max(0, this.game.ground_y(mx + nx, mz + nz)) - b.pad;
+      const put = (g: THREE.BufferGeometry, t: Tile, y: number, out: number, lit = false) => this.add(g.rotateY(yaw).translate(mx + nx * out, y, mz + nz * out), t, b.pad, lit);
+      put(new THREE.BoxGeometry(w, 0.95, 0.22), 'dark', y0 + 3.15, 0.11);
+      put(new THREE.PlaneGeometry(w - 0.04, 0.9), 'sweets', y0 + 3.15, 0.23, true);
+      put(new THREE.PlaneGeometry(w - 0.5, 1.45), 'counter', y0 + 1.85, 0.03, true);
+      put(new THREE.BoxGeometry(w - 0.4, 1.05, 0.55), 'steel', y0 + 0.52, 0.3);
+      put(new THREE.BoxGeometry(w, 0.03, 1.7).rotateX(0.24), 'stripes', y0 + 2.42, 0.9);
+      put(new THREE.PlaneGeometry(w, 0.22), 'stripes', y0 + 2.11, 1.73);
+    }
+  }
+
   /** Two upright screens on the rounded end of the blue building. */
   private screens() {
     const b = this.house(BLUE);
@@ -349,7 +429,7 @@ export class RedRoad {
     }
     for (const [i, p] of at.entries())
       await step(() => {
-        const g = p.g, P = (x: number, y: number, z: number) => V(p.x + x, y, p.z + z);
+        const g = p.g + terrainT(p.x, p.z), P = (x: number, y: number, z: number) => V(p.x + x, y, p.z + z);
         this.add(rod(0.17, P(0, 0, 0), P(0, 10.4, 0), 14, 0.11), 'pole', g);
         const a = Math.atan2(-0.95, 0.3), c = Math.cos(a), s = Math.sin(a);
         for (const y of [9.9, 9.1]) {
@@ -370,7 +450,7 @@ export class RedRoad {
     // from pole to pole, and from each pole to the fronts on both sides
     const cable = (a: THREE.Vector3, b: THREE.Vector3, sag: number, r: number) => {
       const n = 10, at2 = (k: number) => a.clone().lerp(b, k / n).setY(a.y + ((b.y - a.y) * k) / n - sag * 4 * (k / n) * (1 - k / n));
-      this.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: n + 1 }, (_, k) => at2(k))), n, r, 4), 'dark', 0);
+      this.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: n + 1 }, (_, k) => at2(k))), n, r, 4), 'dark', null);
       this.stats.cables++;
     };
     for (let i = 0; i < at.length; i++)
