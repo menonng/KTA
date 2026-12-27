@@ -279,6 +279,13 @@ export class AlleyKit {
     if (this.spans.delete(key)) this.ver++;
   }
 
+  /** More cables hung off a pole by render/lanelife.ts (7 floats each, as SPAN), or none. */
+  hang(key: string, spans: Float32Array | null) {
+    if (spans?.length) this.spans.set(`+${key}`, spans);
+    else if (!this.spans.delete(`+${key}`)) return;
+    this.ver++;
+  }
+
   private record(o: Out, m: number, x: number, y: number, z: number, yaw: number, s0: number, s1: number, s2: number) {
     const low = this.low;
     if (m === K.POLE) {

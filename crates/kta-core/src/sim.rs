@@ -1154,12 +1154,14 @@ impl Crowd {
             }
             // (more of them where the shops are, on the streets closed to cars above all; anywhere
             // rather than nowhere)
+            let pull = self.pull(p);
             let street = match self.kinds[path] {
                 road::PEDESTRIAN => 1.0,
                 road::PRIMARY | road::SECONDARY | road::TERTIARY => 0.8,
-                _ => 0.4,
+                // (a lane with a door every few steps, all of them open: nearly a street of its own)
+                _ => 0.35 + 0.55 * pull,
             };
-            if n < 34 && rng(&mut self.seed) > self.pull(p) * street {
+            if n < 34 && rng(&mut self.seed) > pull * street {
                 continue;
             }
             // (nobody starts out on a roadway: a junction, a footway drawn along a street)

@@ -14,14 +14,28 @@ interface Street {
   /** Share of the ground floors that keep to the trade, and what they sell (running totals). */
   share: number;
   mix: [number, string[]][];
+  /** Its shops keep the street's hours: all open by midday. */
+  day?: true;
 }
+/** Lanes of bars and grills. */
+const EVENING: [number, string[]][] = [[0.24, ['bbq']], [0.44, ['pocha', 'hof']], [0.6, ['izakaya', 'bar']], [0.72, ['chicken']], [0.84, ['restaurant', 'korean', 'gukbap']], [0.93, ['karaoke', 'coinkaraoke']], [1, ['club', 'pizza']]];
 const STREETS: Street[] = [
   {
     line: [[-270, 343], [-292, 395], [-309, 432], [-339, 543]],
     reach: 11,
+    day: true,
     share: 0.7,
     mix: [[0.5, ['clothes', 'vintage']], [0.62, ['shoes']], [0.74, ['bag']], [0.86, ['cosmetics']], [0.95, ['gift', 'souvenir', 'stationery']], [1, ['phone']]],
   },
+  // The lanes east and south of it: the bars and clubs (클럽거리, 잔다리로), the grills and eating
+  // houses between 홍익로 and 어울마당로. Named so in every guide of the quarter; the shares are
+  // estimates (docs (127)).
+  { line: [[-128, 515], [-234, 546], [-319, 541]], reach: 12, share: 0.55, mix: EVENING },
+  { line: [[-265, 543], [-265, 570], [-282, 600], [-312, 595], [-308, 541]], reach: 12, share: 0.55, mix: EVENING },
+  { line: [[-231, 480], [-234, 569], [-266, 644], [-268, 665]], reach: 11, share: 0.5, mix: EVENING },
+  { line: [[-339, 541], [-419, 552], [-518, 579]], reach: 11, share: 0.5, mix: EVENING },
+  { line: [[-302, 283], [-343, 330], [-449, 422]], reach: 11, share: 0.45, mix: EVENING },
+  { line: [[-297, 375], [-343, 330]], reach: 11, share: 0.45, mix: EVENING },
 ];
 
 interface Artwork { c?: string; st?: string; g?: string; iw: number }
@@ -32,8 +46,11 @@ const hash = (x: number, z: number, s: number) => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 
-/** Is (x, z) on a street of one trade? Its shops keep the street's hours: all open by midday. */
-export const onTradeStreet = (x: number, z: number) => STREETS.some((S) => beside(S, x, z));
+/** Is (x, z) on a street whose shops are all open by midday? */
+export const onTradeStreet = (x: number, z: number) => STREETS.some((S) => S.day && beside(S, x, z));
+
+/** Is (x, z) in a lane of bars and grills? Its shops are open through the evening. */
+export const onLateStreet = (x: number, z: number) => STREETS.some((S) => S.mix === EVENING && beside(S, x, z));
 
 function beside(S: Street, x: number, z: number) {
   return S.line.some(([ax, az], i) => {
@@ -47,8 +64,8 @@ function beside(S: Street, x: number, z: number) {
 /** Change the fascias in the core's sign list (8 floats a sign, render/signs.ts SignView). */
 export function streetTrades(data: Float32Array, art: Artwork[]) {
   let n = 0;
-  const by = new Map<string, number[]>();
   for (const S of STREETS) {
+    const by = new Map<string, number[]>();
     const kinds = new Set(S.mix.flatMap((m) => m[1]));
     for (let o = 0; o + 7 < data.length; o += 8) {
       const x = data[o], z = data[o + 2];

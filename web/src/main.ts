@@ -26,7 +26,7 @@ import { Gates } from './play/gates';
 import { setStationRegion } from './render/stationkit';
 import { buildSigns, loadSignTexture, SignView, type SignAtlas, type SignInst } from './render/signs';
 import { surveyedLooks } from './render/signfill';
-import { onTradeStreet, streetTrades } from './render/streettrade';
+import { onLateStreet, onTradeStreet, streetTrades } from './render/streettrade';
 import { loadHumans, loadMoreKinds, People } from './render/humans';
 import { Hud, placeName, setHudRegion, stationNear } from './hud/hud';
 import { Play, DRIVE_BY } from './play/play';
@@ -468,6 +468,8 @@ async function boot() {
       let week = hoursFor(cat, seed);
       // (on a street of one trade nobody has the shutter down at midday)
       if (onTradeStreet(g.x, g.z)) for (let k = 1; k < 12 && !(isOpen(week, 12.5, 'weekday', 'weekday') && isOpen(week, 20, 'weekday', 'weekday')); k++) week = hoursFor(k > 8 ? 'clothes' : cat, seed + k * 101);
+      // (nor in a lane of bars in the evening, but for one in six)
+      else if (seed % 6 && onLateStreet(g.x, g.z)) for (let k = 1; k < 12 && !(isOpen(week, 19, 'weekday', 'weekday') && isOpen(week, 22.8, 'weekday', 'weekday')); k++) week = hoursFor(k > 7 ? 'hof' : cat, seed + k * 101);
       return { g, cat, week, up: NaN };
     })
     .filter((s) => !['rent', 'church', 'stack', 'exit'].includes(s.cat));
@@ -1286,6 +1288,17 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         const r = new m.RedRoad(game, env.night);
         Object.assign((window as unknown as { __kta: object }).__kta, { redRoad: r });
         return r.build(scene);
+      });
+  // The ducts, cables, bulbs and painted walls of every lane of shops (render/lanelife.ts;
+  // 높음·최상, ?nolanelife: off): 9.5 s in.
+  let laneLife: import('./render/lanelife').LaneLife | null = null;
+  if (kit && Q.kit > 0 && !params.has('nolanelife'))
+    void framesDrawn
+      .then(() => new Promise((r) => setTimeout(r, 9500)))
+      .then(() => import('./render/lanelife'))
+      .then((m) => {
+        laneLife = new m.LaneLife(game, scene, env.night, shops, kit, { ring: Math.max(80, Q.kit * 1.6), shadows: Q.shadow > 0, mural: Q.interiors ? 512 : 256 });
+        Object.assign((window as unknown as { __kta: object }).__kta, { laneLife: { spots: laneLife.spots, stats: () => laneLife!.stats, flush: () => laneLife!.flush(camera.position) } });
       });
   let overpass: Overpass | null = null;
   let laneMarks: LaneMarks | null = null;
@@ -3874,6 +3887,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     kit?.update(camera.position, dt);
     alley?.update(camera.position);
     frontage?.update(camera.position);
+    laneLife?.update(camera.position);
     streetSet?.update(camera.position);
     mark('kit');
     updateLampGrid(camera.position.x, camera.position.z, under ? 0 : env.night.value);

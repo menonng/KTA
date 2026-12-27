@@ -92,4 +92,36 @@ pub const ROWS: &[([f32; 2], f32, &[f32])] = &[
         1.0,
         225.0, 0.3, 0.7, 6.0, 18.0, 3.6, 10.0,
     ]),
+    // 어울마당로 65, the arts centre at the crossing with 잔다리로: black glass to the street (the
+    // web of white ribs before it is render/redroad.ts), fair-faced concrete round the rest with a
+    // few small windows, its top coming down to the north in four terraces.
+    ([-391.0, 700.0], 28.1, &[
+        4.0,
+        90.0, 0.0, 1.0, 20.0, 0.0,
+        0.0, 0.0, 1.0, 3.0, 0.0,
+        180.0, 0.0, 1.0, 3.0, 0.0,
+        270.0, 0.0, 1.0, 3.0, 0.0,
+        3.0,
+        0.0, 4.5, 15.5,
+        0.0, 9.0, 19.5,
+        0.0, 13.5, 24.0,
+        0.0,
+    ]),
+    // Across the street: three shop floors of clear glass, a grid of deep tan frames over them, and the
+    // two top storeys left open behind the grid.
+    ([-355.0, 679.0], 27.8, &[
+        8.0,
+        270.0, 0.0, 1.0, 267.0, 0.0,
+        0.0, 0.0, 1.0, 267.0, 0.0,
+        180.0, 0.0, 1.0, 267.0, 0.0,
+        90.0, 0.0, 1.0, 3.0, 0.0,
+        225.0, 0.0, 1.0, 267.0, 0.0,
+        270.0, 0.0, 1.0, 775.0, 0.0,
+        0.0, 0.0, 1.0, 775.0, 0.0,
+        180.0, 0.0, 1.0, 775.0, 0.0,
+        2.0,
+        -1.0, 0.0, 12.4,
+        -1.0, 0.0, 21.0,
+        0.0,
+    ]),
 ];

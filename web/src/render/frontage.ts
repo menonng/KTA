@@ -268,7 +268,27 @@ function hang() {
   return k.build();
 }
 
-const P = { BOARD: 0, LED: 1, BANNER: 2, RACK: 3, STAND: 4, PRODUCE: 5, POT: 6, AIR: 7, CRATES: 8, HANG: 9 } as const;
+/** An oil-drum table with a fire in its lid and three or four round plastic stools (골목 포차). */
+function drum() {
+  const k = new KB();
+  k.s({ layer: FL.METAL, mode: 0, part: 0, ao: 1 });
+  k.lathe([0, 0, 0], [[0.27, 0], [0.285, 0.02], [0.28, 0.23], [0.292, 0.245], [0.28, 0.26], [0.28, 0.46], [0.292, 0.475], [0.28, 0.49], [0.285, 0.7]], 20);
+  k.lathe([0, 0, 0], [[0.4, 0.7], [0.405, 0.73], [0.15, 0.735]], 24);
+  k.lathe([0, 0, 0], [[0.15, 0.735], [0.14, 0.69], [0.001, 0.68]], 16);
+  for (let i = -3; i <= 3; i++) k.box([i * 0.04 - 0.004, 0.735, -Math.sqrt(0.0225 - (i * 0.04) ** 2)], [i * 0.04 + 0.004, 0.743, Math.sqrt(0.0225 - (i * 0.04) ** 2)]);
+  // on it: a kettle's worth of side dishes, a bottle and glasses
+  for (const [x, z, r] of [[0.27, 0.1, 0.055], [-0.24, 0.16, 0.05], [0.05, -0.29, 0.055]] as const) k.lathe([x, 0.735, z], [[r * 0.6, 0], [r, 0.03], [r * 0.9, 0.028], [r * 0.5, 0.01], [0.001, 0.01]], 10);
+  k.s({ layer: FL.POT });
+  k.lathe([-0.22, 0.735, -0.12], [[0.03, 0], [0.031, 0.13], [0.012, 0.18], [0.012, 0.215], [0.001, 0.216]], 9);
+  // the stools, 0.42 m: parts 1 all round, 2 the fourth
+  for (const [i, a] of [0.5, 2.5, 4.4, 5.6].entries()) {
+    k.s({ layer: FL.POT, part: i < 3 ? 0 : 1 });
+    k.lathe([Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62], [[0.165, 0], [0.16, 0.02], [0.125, 0.36], [0.15, 0.4], [0.145, 0.425], [0.001, 0.425]], 14);
+  }
+  return k.build();
+}
+
+const P = { BOARD: 0, LED: 1, BANNER: 2, RACK: 3, STAND: 4, PRODUCE: 5, POT: 6, AIR: 7, CRATES: 8, HANG: 9, DRUM: 10 } as const;
 type Part = keyof typeof P;
 /** Half width, half depth, height (0: nothing one can stand on or bump into), and how far out its
  * middle likes to be from the wall. `lit`: shines by itself after dark. */
@@ -283,6 +303,7 @@ const SIZE: Record<Part, { hw: number; hd: number; h: number; out: number; lit?:
   AIR: { hw: 0.3, hd: 0.3, h: 2.1, out: 1.15, lit: 1 },
   CRATES: { hw: 0.4, hd: 0.17, h: 0.6, out: 0.32, stays: 1 },
   HANG: { hw: 0.62, hd: 0.1, h: 0, out: 0.3 },
+  DRUM: { hw: 0.78, hd: 0.74, h: 0.7, out: 0.98 },
 };
 
 function partTypes(ring: number): PartType[] {
@@ -299,6 +320,7 @@ function partTypes(ring: number): PartType[] {
     { name: 'air', lods: [{ geom: air(0), far: near }, { geom: air(1), far: ring * 1.3 }], shadow: 0 },
     one('crates', crates(), ring * 0.7),
     one('hang', hang(), ring * 0.8),
+    one('drum', drum(), ring * 0.8),
   ];
 }
 
@@ -309,8 +331,8 @@ type Put = readonly [Part, number, readonly number[]];
 const CAFE: readonly Put[] = [['BOARD', 0.6, [0, 1]], ['POT', 0.55, []], ['LED', 0.18, [0]], ['BANNER', 0.12, [4]]];
 const RICE: readonly Put[] = [['LED', 0.42, [4]], ['BOARD', 0.4, [2, 3]], ['BANNER', 0.22, [1]], ['CRATES', 0.12, []]];
 const SNACK: readonly Put[] = [['LED', 0.3, [4]], ['BOARD', 0.45, [7]], ['BANNER', 0.2, [0, 1]]];
-const GRILL: readonly Put[] = [['LED', 0.45, [1]], ['AIR', 0.24, [0, 2]], ['CRATES', 0.3, []], ['BANNER', 0.22, [2]]];
-const PUB: readonly Put[] = [['LED', 0.4, [2]], ['BOARD', 0.35, [4]], ['AIR', 0.24, [1, 2]], ['CRATES', 0.3, []]];
+const GRILL: readonly Put[] = [['DRUM', 0.4, []], ['DRUM', 0.3, []], ['LED', 0.45, [1]], ['AIR', 0.24, [0, 2]], ['CRATES', 0.3, []], ['BANNER', 0.22, [2]]];
+const PUB: readonly Put[] = [['DRUM', 0.22, []], ['LED', 0.4, [2]], ['BOARD', 0.35, [4]], ['AIR', 0.24, [1, 2]], ['CRATES', 0.3, []]];
 const TABLE: readonly Put[] = [['BOARD', 0.35, [3]], ['LED', 0.35, [3]], ['POT', 0.35, []]];
 const WINE: readonly Put[] = [['LED', 0.35, [5]], ['BOARD', 0.3, [1]], ['POT', 0.5, []]];
 const CARE: readonly Put[] = [['BOARD', 0.3, [5]], ['BANNER', 0.25, [3]], ['POT', 0.3, []]];
@@ -568,7 +590,7 @@ export class Frontage {
         for (const q of this.cells.get(`${cx + i},${cz + j}`) ?? []) {
           if (q.i === idx) continue;
           const dx = q.s.g.x - c.x, dz = q.s.g.z - c.z, u = dx * tx + dz * tz, v = dx * nx + dz * nz;
-          if ((Math.abs(v) > 2 || Math.abs(Math.sin(q.s.g.yaw) * nx + Math.cos(q.s.g.yaw) * nz) < 0.7) && q.i < idx && Math.hypot(u, v) < half + 6) round.push(q.s.g);
+          if ((Math.abs(v) > 2 || Math.abs(Math.sin(q.s.g.yaw) * nx + Math.cos(q.s.g.yaw) * nz) < 0.7) && q.i < idx && Math.hypot(u, v) < half + 7) round.push(q.s.g);
           if (Math.abs(u) > half * 2 + 6 || Math.abs(v) > 2) continue;
           if (Math.abs(u) < 1.2 && q.i < idx) return;
           if (Math.abs(u) >= 1.2) ends[Math.sign(u)] = Math.min(ends[Math.sign(u)], Math.abs(u) / 2 - 0.05);
@@ -583,6 +605,7 @@ export class Frontage {
           if (this.free(x, zz, 0.08)) out.push({ part: 'HANG', shop: s, rec: [x, this.game.ground_y(x, zz), zz, yaw + (h(70 + q) - 0.5) * 0.06, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0], surf: null });
         }
     let put = 0;
+    const own: [number, number, number, number][] = []; // (what this front has out: along, out, half sizes)
     const row = (list: readonly Put[], k0: number, more: number, most: number) => list.forEach(([part, p, faces], i) => {
       const k = k0 + i;
       // (the photographs have more out than the first table gave: each stand gets a second chance)
@@ -602,7 +625,8 @@ export class Frontage {
           const r = Math.min(z.hw, z.hd) * 0.8;
           let ok = this.free(x, zz, r);
           for (let a = -z.hw + r; a <= z.hw - r + 0.01; a += Math.max(0.2, z.hw - r)) if (!this.free(x + tx * a, zz + tz * a, r)) ok = false;
-          if (!ok || round.some((q) => Math.hypot(q.x - x, q.z - zz) < q.w / 2 + 1.3)) continue;
+          if (own.some((q) => Math.abs(q[0] - L.e * u) < q[2] + z.hw + 0.08 && Math.abs(q[1] - d) < q[3] + z.hd + 0.08)) ok = false;
+          if (!ok || round.some((q) => Math.hypot(q.x - x, q.z - zz) < q.w / 2 + (z.hd > 0.5 ? 2.1 : 1.3))) continue;
           const turn = part === 'BOARD' || part === 'BANNER' || part === 'LED' ? (h(k * 5 + 2) - 0.5) * 0.5 : (h(k * 5 + 2) - 0.5) * 0.08;
           let mask = 0, t: V3 = [1, 1, 1];
           if (faces.length) mask = 1 << faces[Math.floor(h(k * 5 + 3) * faces.length) % faces.length];
@@ -626,10 +650,11 @@ export class Frontage {
             surf = polySurface('prop', pts, z.h, { solid: z.h, tag: -2, stand: z.h < 0.8 });
           }
           out.push({ part, shop: s, rec, surf });
+          own.push([L.e * u, d, z.hw, z.hd]);
           // (the plant untinted, a size of its own)
           if (part === 'POT') out.push({ part, shop: s, rec: [x, y, zz, yaw + h(k * 5 + 4) * 6, 0, 0, 0, 0, 0, 4, 1, 1, 1, 0], surf: null });
           // the next one beside it, a hand between; past a tall sign one can still see in
-          L.u = u - z.hw - 0.14 - h(k * 5 + 4) * 0.2;
+          L.u = u - z.hw - 0.2 - h(k * 5 + 4) * 0.2;
           put++;
           return;
         }

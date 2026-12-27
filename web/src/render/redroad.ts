@@ -1,6 +1,7 @@
 // 어울마당로 between 홍익로 and 와우산로21길, what its photographs show and no rule of the city makes:
 // the gabled house at its head, the silver ducts up the ends of the narrow row, the concrete poles
 // with their cross-arms and the black cables over the street, the screens on the blue corner.
+// And further south the arts centre at the crossing with 잔다리로: its web of white ribs (docs (127)).
 // (The walls themselves are rows of data/seoul.facades.json, the awnings and goods the kit's.)
 //
 // Read off three photographs, looked at only (docs (122)): the street from its head southwards
@@ -30,6 +31,8 @@ const ROW: V2[] = [[-276, 345], [-287, 367], [-297, 384], [-306, 404], [-313, 42
 const HATCHES: V2[] = [[-357, 558]];
 /** The poles, north to south, along the east side; every other one carries transformers. */
 const POLES: V2[] = [[-272, 389], [-290, 407], [-300, 447], [-313, 453], [-316, 487], [-325, 521], [-331, 546]];
+/** The arts centre, 어울마당로 65. */
+const ARTS: V2 = [-391, 700];
 const UPY = new THREE.Vector3(0, 1, 0);
 
 const hash = (a: number, b: number) => {
@@ -56,6 +59,8 @@ const R = {
   sweets: [0, 512, 512, 80],
   counter: [0, 592, 512, 176],
   stripes: [512, 512, 256, 128],
+  white: [768, 512, 64, 64],
+  rib: [832, 512, 192, 192],
 } as const;
 type Tile = keyof typeof R;
 const SIZE = 1024;
@@ -191,6 +196,16 @@ async function paint() {
     }
     grime(w, h, 18, '80,64,50', 0.3);
   });
+  await tile('white', (w, h) => {
+    g.fillStyle = 'rgb(250,248,242)';
+    g.fillRect(0, 0, w, h);
+  });
+  await tile('rib', (w, h) => {
+    g.fillStyle = 'rgb(206,200,190)';
+    g.fillRect(0, 0, w, h);
+    grime(w, h, 40, '122,114,102', 0.3);
+    grime(w, h, 20, '236,232,224', 0.4);
+  });
   // two upright LED screens: slow colour fields and a word (made up, no brand)
   const screen = (t: Tile, a: string, b: string, d: string, word: string) =>
     tile(t, (w, h) => {
@@ -275,6 +290,7 @@ export class RedRoad {
     for (const b of ROW) await step(() => this.ducts(b));
     await step(() => this.screens());
     for (const p of HATCHES) await step(() => this.hatch(p));
+    await step(() => this.ribs());
     await this.wires();
     const map = await paint();
     const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.72, metalness: 0.12 });
@@ -413,6 +429,64 @@ export class RedRoad {
       this.add(box(2.3, 4.4, 0.22, x + nx * 0.35, y, z + nz * 0.35, yaw), 'dark', b.pad);
       this.add(g, t, b.pad, true);
     }
+  }
+
+  /** The web of pale ribs before the arts centre's black glass: one slab from the ground to the
+   * stepped top with three arches cut in its foot and pointed openings in slanting rows above. The
+   * openings are laid out by rule (rows set half an opening off each other, leaning with the
+   * height), not traced from the building. A line of light along the top. */
+  private ribs() {
+    const b = this.house(ARTS);
+    if (!b) return;
+    let W = 0, x = 0, z = 0;
+    for (let i = 0, j = b.pts.length - 2; i < b.pts.length; j = i, i += 2) {
+      const dx = b.pts[i] - b.pts[j], dz = b.pts[i + 1] - b.pts[j + 1], l = Math.hypot(dx, dz);
+      const mx = (b.pts[i] + b.pts[j]) / 2;
+      // (the wall to the street, east; its left end as one faces it is the southern one)
+      if (Math.abs(dx) / l > 0.3 || mx < ARTS[0]) continue;
+      if (l > W) (W = l), ([x, z] = b.pts[i + 1] > b.pts[j + 1] ? [b.pts[i], b.pts[i + 1]] : [b.pts[j], b.pts[j + 1]]);
+    }
+    if (W < 15) return;
+    const top = (u: number) => (W - u < 4.5 ? 15.9 : W - u < 9 ? 19.9 : W - u < 13.5 ? 24.4 : b.h + 0.4);
+    const out: V2[] = [[0, 0]];
+    for (const [a, e, h] of [[0.6, 3.6, 3.2], [4.8, 13, 5.2], [14, W - 0.6, 3.6]])
+      for (let k = 0; k <= 16; k++) out.push([a + ((e - a) * (1 - Math.cos((Math.PI * k) / 16))) / 2, k === 0 || k === 16 ? 0 : 0.5 + (h - 0.5) * Math.sin((Math.PI * k) / 16)]);
+    out.push([W, 0], [W, top(W)], [W - 4.5, top(W)], [W - 4.5, top(W - 5)], [W - 9, top(W - 5)], [W - 9, top(W - 10)], [W - 13.5, top(W - 10)], [W - 13.5, top(0)], [0, top(0)]);
+    const shape = new THREE.Shape(out.map(([u, y]) => new THREE.Vector2(u, y)));
+    const keep = (p: V2[], f: (q: V2) => number) => {
+      const o: V2[] = [];
+      p.forEach((q, i) => {
+        const r = p[(i + 1) % p.length], a = f(q), c = f(r);
+        if (a >= 0) o.push(q);
+        if (a >= 0 !== c >= 0) o.push([q[0] + ((r[0] - q[0]) * a) / (a - c), q[1] + ((r[1] - q[1]) * a) / (a - c)]);
+      });
+      return o;
+    };
+    const ROW_H = 4.7, COL = 4.6;
+    for (let j = 0; j < 6; j++)
+      for (let i = -3; i < 6; i++) {
+        const s0 = (i + (j % 2) / 2) * COL + 1.4, y0 = 7.6 + j * ROW_H, q = 0.84 + 0.16 * hash(i + 9, j + 3), p: V2[] = [];
+        for (let k = 0; k < 24; k++) {
+          const a = (k / 24) * Math.PI * 2, v = Math.sin(a), y = y0 + v * ROW_H * 0.94 * q;
+          p.push([s0 + Math.sign(Math.cos(a)) * (1 - v * v) * COL * 0.292 * q + 0.42 * (y - 5) + 0.9 * Math.sin(y * 0.24), y]);
+        }
+        let c = keep(keep(p, (t) => t[0] - 0.5), (t) => W - 0.5 - t[0]);
+        if (c.length < 3) continue;
+        const roof = Math.min(...c.map((t) => top(t[0]))) - 0.6;
+        c = keep(keep(c, (t) => t[1] - 5.8), (t) => roof - t[1]);
+        let area = 0;
+        c.forEach((t, k) => (area += t[0] * c[(k + 1) % c.length][1] - c[(k + 1) % c.length][0] * t[1]));
+        if (c.length < 3 || Math.abs(area) / 2 < 1.2) continue;
+        // (the great arch reaches up to 5.2 m: nothing opens within 0.6 m of it)
+        shape.holes.push(new THREE.Path(c.map((t) => new THREE.Vector2(t[0], t[1]))));
+      }
+    const g = new THREE.ExtrudeGeometry(shape, { depth: 0.42, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 1, curveSegments: 1 });
+    const uv = g.getAttribute('uv') as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, Math.min(1, Math.max(0, uv.getX(i) / 40)), Math.min(1, Math.max(0, uv.getY(i) / 40)));
+    const yaw = Math.PI / 2, lift = Math.max(0, this.game.ground_y(x + 1, z - W / 2));
+    this.add(g.rotateY(yaw).translate(x + 0.14, lift, z), 'rib', b.pad);
+    for (const [u0, u1, y] of [[0, W - 13.5, top(0)], [W - 13.5, W - 9, top(W - 10)], [W - 9, W - 4.5, top(W - 5)], [W - 4.5, W, top(W)]])
+      this.add(box(0.07, 0.07, u1 - u0, x + 0.62, y + lift + 0.05, z - (u0 + u1) / 2), 'white', b.pad, true);
   }
 
   /** The poles and what hangs between them and the houses. */

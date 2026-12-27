@@ -123,6 +123,9 @@ const BLADE_MAIN = 0.8, BLADE_BACK = 0.55;
 /** On a pedestrian shopping street: a projecting sign at each joint between two tenants, the 2nd
  * floor's windows boarded over, and lit boxes rather than bare letters (photographs, docs (122)). */
 const BLADE_WALK = 0.7, BOARD_WALK = 0.4, BOX_WALK = 0.8;
+/** And in the lanes behind it, in the shopping quarters (zone 2): the projecting signs at the
+ * joints (photographs, docs (127)). */
+const BLADE_LANE = 0.45;
 /** Shop blocks of 3-8 storeys with a framed sign on the roof. */
 const ROOF_P = 0.06;
 
@@ -499,13 +502,14 @@ export function makeSignFill(atlas: SignAtlas) {
       }
     }
 
-    // ---- and on a pedestrian street, at the joints between its tenants
+    // ---- and on a pedestrian street and in the lanes round it, at the joints between its tenants
     for (const { w } of fronts) {
-      if (b.road[w.i] !== 5 || tower || !blades.length || lk.fH < 5.5 || w.len < 4) continue;
+      const rate = b.road[w.i] === 5 ? BLADE_WALK : b.road[w.i] === 4 && z === 2 && front ? BLADE_LANE : 0;
+      if (!rate || tower || !blades.length || lk.fH < 5.5 || w.len < 4) continue;
       const n = Math.max(1, Math.round(w.len / 6.5));
       for (let q = 0; q <= n; q++) {
         const r = 1500 + w.i * 32 + q * 5, u = Math.min(w.len - 0.55, Math.max(0.55, (w.len * q) / n));
-        if (rnd(r) > BLADE_WALK || shut(w, u)) continue;
+        if (rnd(r) > rate || shut(w, u)) continue;
         const v = blades[Math.floor(rnd(r + 1) * blades.length)], sw = 0.62 + 0.2 * rnd(r + 2);
         const y0 = FASCIA_TOP + 0.15 + 0.5 * rnd(r + 3), sh = Math.min(b.h - 0.15 - y0, sw * v.aspect);
         if (sh < 1.3 || taken(w, [u - 0.3, u + 0.3, y0, y0 + sh], 0.05)) continue;
