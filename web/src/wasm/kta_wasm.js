@@ -1841,6 +1841,19 @@ export class Game {
         return ret !== 0;
     }
     /**
+     * The station rooms at (x, z), 3 floats each: the space (as in under_spaces), its floor there
+     * and how high it is.
+     * @param {number} x
+     * @param {number} z
+     * @returns {Float32Array}
+     */
+    under_rooms_at(x, z) {
+        const ret = wasm.game_under_rooms_at(this.__wbg_ptr, x, z);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * The way on foot between two points of a planned station, x, y, z each: through the fare
      * gates' lanes, round everything solid, along the belts. Empty where there is none.
      * @param {number} x0

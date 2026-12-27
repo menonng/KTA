@@ -41,7 +41,11 @@ import { RideTunnel } from '../render/ridetunnel';
 import { LINES, LINE_LOOP, seqOf, stationDef } from './stations';
 import { doorX, edgeOf } from './platform';
 import { boxToLocal as toLocal, chordAt, doorS } from './boxline';
-import { RailNet, carArc, carPoseAt, crossBackPath, hopPath, straightPath, trackX, type HopPath, type Path, type Pose } from './metroroute';
+import { RailNet, carArc, carPoseAt, crossBackPath, hopPath, poseAt, straightPath, trackX, type HopPath, type Path, type Pose } from './metroroute';
+
+/** The views in a train, V one after the other. */
+export const RIDE_VIEWS = ['내 뒤', '객차 끝에서', '창가', '열차 앞 선로', '열차 밖', '1인칭'];
+const UP = new THREE.Vector3(0, 1, 0);
 
 /** Where the car's inside is simulated, off the map (the black market's room is at 9000, 9000). */
 export const RIDE_X = 9060, RIDE_Z = 9000;
@@ -1423,6 +1427,7 @@ export class Ride {
     if (tp) carPoseAt(tp, tunnelS, this.pose);
     this.setFrame();
     this.tunnel.setPath(tp);
+    this.at = tp ? { p: tp, s: tunnelS } : null;
     this.tunnel.update(tunnelS, IDENT, this.busy);
     this.tunnel.stepPasser(dt, tunnelS);
     const pa = this.tunnel.passerAt;
@@ -1935,6 +1940,77 @@ export class Ride {
   }
 
   /** The camera, placed in the room while riding, carried to the car's real place (call last). */
+  /** The path the train is on and where the player's car's middle is along it (m). */
+  private at: { p: Path; s: number } | null = null;
+  private post = { mode: 0, x: 0, z: 0 };
+
+  /** A view (RIDE_VIEWS) is turned to: the yaw to begin looking with (the car's room's), null: as it was. */
+  startView(mode: number): number | null {
+    this.post.mode = mode;
+    const h = this.hero ?? [0, 0];
+    if (mode === 1) {
+      // from the end of the car the player is further from, under the ceiling, along the whole of it
+      const e = h[1] > 0 ? -1 : 1;
+      this.post.x = 0;
+      this.post.z = e * (CAR_HL - 0.55);
+      return e > 0 ? 0 : Math.PI;
+    }
+    if (mode === 2) {
+      // at the window between two doors on the side away from the platforms
+      const w = -this.car.platSide || 1;
+      this.post.x = w * (CAR_HW - 0.34);
+      this.post.z = Math.max(-5, Math.min(5, Math.round(h[1] / 5) * 5)) + 0.85; // (beside the post between its two panes)
+      return w > 0 ? -Math.PI / 2 : Math.PI / 2;
+    }
+    if (mode === 3) return Math.PI;
+    if (mode === 4) return 0.3; // (from before it)
+    return null;
+  }
+
+  /**
+   * The views that do not go round the player (RIDE_VIEWS 1 to 4), once a frame after everything
+   * else has set the camera: `yaw`, `pitch` where he looks. Returns whether it is such a view.
+   */
+  placeView(mode: number, yaw: number, pitch: number, cam: THREE.Camera): boolean {
+    const at = this.at, out = mode === 3 || mode === 4;
+    const L = LINES[this.line] ?? LINES[2], ncar = this.ncarNow();
+    this.tunnel.showOwn(this.inside && out && mode === 4 && at && this.phase === 'run'
+      ? { s: at.s + this.pf * 20, ncar, skip: this.nextEnd ? [this.pf, this.pf - this.nextEnd] : [this.pf], color: this.line === 2 ? '#2f9a48' : L.color, badge: `${L.badge}  ${L.dest[0].replace(/행$/, '')}` }
+      : null);
+    if (!this.inside || mode < 1 || mode > 4 || (out && !at)) return false;
+    const cp = Math.cos(pitch), d = this.wv.set(-Math.sin(yaw) * cp, -Math.sin(pitch), -Math.cos(yaw) * cp), e = this.cv1;
+    if (!out) {
+      e.set(RIDE_X + this.post.x, this.fy + (mode === 1 ? 1.98 : 1.5), RIDE_Z + this.post.z).applyMatrix4(this.toW);
+      d.transformDirection(this.toW);
+    } else {
+      const { p, s } = at!, front = Math.min(p.len - 1, s + this.pf * 20 + 9.75), tail = Math.max(1, front - ncar * 20 + 0.5);
+      if (mode === 3) {
+        // the driver's window
+        const q = poseAt(p, front);
+        e.set(q.x + Math.sin(q.yaw) * 0.5, q.y + 1.75, q.z + Math.cos(q.yaw) * 0.5);
+        d.applyAxisAngle(UP, q.yaw);
+      } else if (this.pose.y < -2.5) {
+        // in a tunnel there is room only before and behind the train
+        const ahead = Math.cos(yaw) > 0, q = poseAt(p, ahead ? Math.min(p.len - 1, front + 11) : Math.max(0, tail - 11));
+        e.set(q.x + Math.cos(q.yaw) * Math.sin(yaw) * 1.2, q.y + 1.6 + Math.max(-1.6, Math.min(2.2, Math.sin(pitch) * 6)), q.z - Math.sin(q.yaw) * Math.sin(yaw) * 1.2);
+        const t = poseAt(p, ahead ? front : tail);
+        d.set(t.x - e.x, t.y + 1.3 - e.y, t.z - e.z).normalize();
+      } else {
+        // in the open: round the player's car
+        const r = 17;
+        d.applyAxisAngle(UP, this.pose.yaw);
+        e.set(this.pose.x, this.pose.y + 1.6, this.pose.z).addScaledVector(d, -r);
+        e.y = Math.max(e.y, this.pose.y - 1);
+        d.set(this.pose.x - e.x, this.pose.y + 1.6 - e.y, this.pose.z - e.z).normalize();
+      }
+    }
+    cam.position.copy(e);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(e.x + d.x, e.y + d.y, e.z + d.z);
+    cam.updateMatrixWorld(true);
+    return true;
+  }
+
   viewCamera(cam: THREE.Camera) {
     if (!this.inside) return;
     cam.updateMatrix();

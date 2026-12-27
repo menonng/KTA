@@ -701,6 +701,11 @@ export class Game {
     under_point(x: number, z: number, y: number, r: number): Float32Array;
     under_rebuild_step(work: number): boolean;
     /**
+     * The station rooms at (x, z), 3 floats each: the space (as in under_spaces), its floor there
+     * and how high it is.
+     */
+    under_rooms_at(x: number, z: number): Float32Array;
+    /**
      * The way on foot between two points of a planned station, x, y, z each: through the fare
      * gates' lanes, round everything solid, along the belts. Empty where there is none.
      */
@@ -1034,6 +1039,7 @@ export interface InitOutput {
     readonly game_under_plan_at: (a: number, b: number, c: number, d: number) => number;
     readonly game_under_point: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly game_under_rebuild_step: (a: number, b: number) => number;
+    readonly game_under_rooms_at: (a: number, b: number, c: number) => [number, number];
     readonly game_under_route: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly game_under_shape: (a: number, b: number) => [number, number];
     readonly game_under_shapes: (a: number) => number;

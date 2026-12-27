@@ -418,6 +418,12 @@ impl Game {
         self.w.under.wall_of.clone()
     }
 
+    /// The station rooms at (x, z), 3 floats each: the space (as in under_spaces), its floor there
+    /// and how high it is.
+    pub fn under_rooms_at(&self, x: f32, z: f32) -> Vec<f32> {
+        self.w.under.spaces.iter().enumerate().filter(|(_, s)| s.contains([x, z], 0.0)).flat_map(|(i, s)| [i as f32, s.floor([x, z]), s.clear]).collect()
+    }
+
     /// How many stations are laid from a plan of their real shape.
     pub fn under_shapes(&self) -> u32 {
         self.w.under.shapes.len() as u32

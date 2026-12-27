@@ -177,6 +177,7 @@ export const game_under_paid_at: (a: number, b: number, c: number, d: number) =>
 export const game_under_plan_at: (a: number, b: number, c: number, d: number) => number;
 export const game_under_point: (a: number, b: number, c: number, d: number, e: number) => [number, number];
 export const game_under_rebuild_step: (a: number, b: number) => number;
+export const game_under_rooms_at: (a: number, b: number, c: number) => [number, number];
 export const game_under_route: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
 export const game_under_shape: (a: number, b: number) => [number, number];
 export const game_under_shapes: (a: number) => number;

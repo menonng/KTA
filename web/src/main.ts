@@ -92,7 +92,7 @@ import { installSpecularAA } from './render/specaa';
 import { dayType, streetActivity, trafficLevel } from './sim/regions';
 import { stationCrowd } from './sim/metrotime';
 import { Commuters } from './sim/commuters';
-import { Ride, RIDE_X, RIDE_Z } from './sim/metro';
+import { Ride, RIDE_VIEWS, RIDE_X, RIDE_Z } from './sim/metro';
 import { doorX, edgeOf } from './sim/platform';
 import { boxToWorld, boxYaw, doorLz } from './sim/boxline';
 import { ARRIVE, CLOSE0, LEAVE1, OPEN1 } from './render/subwaytrain';
@@ -1527,6 +1527,14 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   /** V's fourth step: from the hero's own eyes. */
   const EYES = 3;
   let camStep = 0;
+  /** V in a train goes through the train's own views (RIDE_VIEWS; the last from his own eyes). */
+  let rideStep = -1;
+  const rideView = (n: number) => {
+    rideStep = ((n % RIDE_VIEWS.length) + RIDE_VIEWS.length) % RIDE_VIEWS.length;
+    const yaw = ride.startView(rideStep);
+    if (yaw !== null) (input.yaw = yaw), (input.pitch = rideStep === 1 ? 0.18 : rideStep === 4 ? 0.12 : 0);
+    hud.toast(`시점: ${RIDE_VIEWS[rideStep]} · 마우스로 둘러보기`, 1300);
+  };
   let menuOpen = false;
   const ITEMS = Object.keys(ITEM_NAMES) as ItemId[];
   const weaponList = () => {
@@ -1901,7 +1909,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       }
     }
     if ((code === 'KeyQ' || code === 'Period') && play.driving && audio.radio) hud.toast(`📻 ${audio.radio.cycle()}`, 1800);
-    if (code === 'KeyV') {
+    if (code === 'KeyV' && ride.inside) rideView(rideStep + 1);
+    else if (code === 'KeyV') {
       camStep = (camStep + 1) % FOOT_DIST.length;
       hud.toast(['시점: 보통', '시점: 가까이', '시점: 멀리', '시점: 1인칭'][camStep], 900);
     }
@@ -2192,6 +2201,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     scene,
     /** The test mode (play/testmode.ts), and the camera step of V (3: first person). */
     test,
+    rideView,
     view: (n?: number) => (n === undefined ? camStep : (camStep = n)),
     /** Work left out for the same picture, each with its switch (render/savings.ts). */
     saving: SAVING,
@@ -3526,7 +3536,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       mark('ragdoll');
     }
     // (seen from his own eyes he faces where he looks: only his legs know he steps aside)
-    const eyes = camStep === EYES && !BENCH && !test.flying && play.state === 'play' && !people.heroDown && !tumble?.onBody && (!river || river.mode === 'off');
+    if (ride.inside !== rideStep >= 0) rideStep = ride.inside ? (camStep === EYES ? RIDE_VIEWS.length - 1 : 0) : -1;
+    const eyes = (rideStep >= 0 ? rideStep === RIDE_VIEWS.length - 1 : camStep === EYES) && !BENCH && !test.flying && play.state === 'play' && !people.heroDown && !tumble?.onBody && (!river || river.mode === 'off');
     people.update(dt, wpx, wpy, wpz, eyes && !play.car ? input.yaw + Math.PI + ride.yawOff : wyaw, pv[4], cv, yv, camera);
     {
       // (the mouth a little under the eye of the rest pose)
@@ -3578,7 +3589,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     mark('misc');
     env.setTime(hours);
     updateNightMix(hours); // lit windows and open shops by the hour (render/nightlight.ts)
-    env.follow(px, pz);
+    if (rp) env.follow(rp.x, rp.z); // (the car's room is off the map: the sky and the shadows go with the train)
+    else env.follow(px, pz);
     mark('env');
     play.sheltered = riding;
     play.inMarket = !!bm.inside;
@@ -3677,7 +3689,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     if (riding && ride.inK > 0.001) {
       // In the car with its doors shut: two lines of white tubes over cream panels, an even bright
       // light (eased in from the station's as the doors close, and back as they open).
-      const k = ride.inK;
+      // (out over the street the day outside its windows keeps its light, all of it for a view from outside)
+      const k = ride.inK * (openRide ? (rideStep === 3 || rideStep === 4 ? 0 : 0.45) : 1);
       env.sun.intensity *= 1 - k;
       env.hemi.color.lerp(CAR_SKY, k);
       env.hemi.groundColor.lerp(CAR_GROUND, k);
@@ -3825,15 +3838,16 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     if (!pc) tumble?.camera(camTarget.x, camTarget.y, camTarget.z, dt, camTarget);
     // (thrown about: the camera goes round the body, wherever the core has the player)
     const [cpx, cpy, cpz] = tumble?.onBody ? [camTarget.x, camTarget.y - 1.45, camTarget.z] : [px, py, pz];
-    const fov = (eyes ? 68 : test.flying ? 60 : 55) + (pc ? 0 : moves.fov) - aimK * (eyes ? 24 : 13);
+    const fov = (eyes || (rideStep > 0 && rideStep < 4) ? 68 : test.flying ? 60 : 55) + (pc ? 0 : moves.fov) - aimK * (eyes ? 24 : 13);
     // (his own chest and hands, or the dashboard, are nearer than anything round the hero)
-    const nearAt = eyes ? 0.12 : 0.3;
+    const posted = rideStep > 0 && !eyes; // (a view in the train that does not go round him)
+    const nearAt = eyes || posted ? 0.12 : 0.3;
     if (camera.near !== nearAt) {
       camera.near = nearAt;
       camera.updateProjectionMatrix();
     }
-    input.pitchMin = eyes || test.flying ? -1.5 : -1.0;
-    input.pitchMax = eyes || test.flying ? 1.5 : 1.25;
+    input.pitchMin = eyes || posted || test.flying ? -1.5 : -1.0;
+    input.pitchMax = eyes || posted || test.flying ? 1.5 : 1.25;
     if (Math.abs(camera.fov - fov) > 0.01) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
@@ -3955,6 +3969,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     // In a train car: the camera, placed in the car's room, carried to where the car really is.
     ride.viewCamera(camera);
+    if (ride.placeView(test.flying || eyes ? 0 : Math.max(0, rideStep), camYaw, input.pitch, camera)) people.heroHidden = false;
     if (ride.traceBuf) ride.traceFrame(people.heroSeat?.x ?? wpx, people.heroSeat?.y ?? wpy, people.heroSeat?.z ?? wpz, camera);
     // Deep in a station, a tunnel or a cellar nothing of the street shows but a sliver up a stair
     // well: the view ends at 320 m there, so the city overhead (out to Q.far, 1.6 km on 높음) is
