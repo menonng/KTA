@@ -960,7 +960,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // People round a street singer, in a queue at a food cart, waiting at an exit (sim/gather.ts).
   const gather = new Gather({ game, people, air: () => climate.air, hour: () => hours });
   let stages: import('./render/streetstage').StreetStages | null = null;
+  let atTable: (x: number, z: number) => boolean = () => false;
   const life = new StreetLife({
+    atTable: (x, z) => atTable(x, z),
     people,
     families,
     gather,
@@ -1265,7 +1267,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       .then((m) => {
         frontage = new m.Frontage(game, scene, shops, free.climb, { ring: Math.max(60, Q.kit * 1.1), px: Q.interiors ? 512 : 256, shadows: Q.shadow > 0, density: Q.clutter });
         frontage.setClosed(shutNow);
-        Object.assign((window as unknown as { __kta: object }).__kta, { frontage: { stats: () => frontage!.info(), flush: () => frontage!.flush(camera.position) } });
+        Object.assign((window as unknown as { __kta: object }).__kta, { frontage: { stats: () => frontage!.info(), flush: () => frontage!.flush(camera.position), stools: () => frontage!.stools } });
       });
   // The furniture of the paved back streets (render/streetset.ts: 레드로드; ?nostreetset: off): 8.5 s
   // in; it draws with the kit's program.
@@ -3049,7 +3051,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   let uses: import('./render/uses').Uses | null = null;
   let parks: import('./render/parks').Parks | null = null;
   let plains: import('./render/plains').Plains | null = null;
-  const seats = new Seats({ game, people, models, parks: () => parks, air: () => climate.air });
+  const seats = new Seats({ game, people, models, parks: () => parks, air: () => climate.air, stools: () => frontage?.stools ?? [] });
+  atTable = (x, z) => seats.atTable(x, z);
   let hillside: import('./render/hillside').Hillside | null = null;
   // Foundation walls under buildings lifted on sloping ground (render/plinths.ts).
   let plinths: import('./render/plinths').Plinths | null = null;

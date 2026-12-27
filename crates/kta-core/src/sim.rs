@@ -1127,7 +1127,7 @@ impl Crowd {
                 return false;
             }
         }
-        if self.begin_at_place(i, c) {
+        if self.begin_at_place(i, c) || self.begin_seated(i, c) {
             return true;
         }
         let mut fallback = None;

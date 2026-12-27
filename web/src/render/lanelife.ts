@@ -40,7 +40,7 @@ const ELSEWHERE = 0.03;
 const KITCHEN = new Set(['restaurant', 'baekban', 'korean', 'gukbap', 'food', 'chinese', 'mala', 'noodle', 'snack', 'tteokbokki', 'burger', 'bbq', 'pocha', 'hof', 'izakaya', 'chicken', 'pizza', 'japanese', 'ramen', 'vietnamese', 'thai', 'western', 'italian', 'mexican']);
 const EVENING = new Set(['bbq', 'pocha', 'hof', 'bar', 'izakaya', 'chicken', 'club', 'pizza', 'mexican', 'western', 'italian', 'brunch', 'cafe']);
 
-export interface LaneShop { g: { x: number; z: number; yaw: number; w: number }; cat: string }
+export interface LaneShop { g: { x: number; z: number; yaw: number; w: number; y?: number; h?: number }; cat: string }
 interface House extends Bld { w: Wall[]; lk: Look }
 interface Seg { kind: number; half: number; ax: number; az: number; bx: number; bz: number; road: number }
 
@@ -59,12 +59,12 @@ const inside = (x: number, z: number, p: ArrayLike<number>) => {
   return c;
 };
 
-/** The metal picture, 256 x 128: the duct's rings, painted steel, black rubber. */
-const TILES = { duct: [0, 0, 128, 128], steel: [128, 0, 64, 128], dark: [192, 0, 64, 128] } as const;
+/** The picture, 512 x 128: the duct's rings, painted steel, black rubber; tarpaulins. */
+const TILES = { duct: [0, 0, 128, 128], steel: [128, 0, 64, 128], dark: [192, 0, 64, 128], blue: [256, 0, 64, 128], grey: [320, 0, 64, 128], stripe: [384, 0, 64, 128], orange: [448, 0, 64, 128] } as const;
 type Tile = keyof typeof TILES;
 function metal() {
   const c = document.createElement('canvas');
-  c.width = 256;
+  c.width = 512;
   c.height = 128;
   const g = c.getContext('2d')!;
   let s = 11;
@@ -81,8 +81,18 @@ function metal() {
   g.fillRect(128, 0, 64, 128);
   g.fillStyle = 'rgb(30,30,32)';
   g.fillRect(192, 0, 64, 128);
-  for (let i = 0; i < 90; i++) {
-    const x = rnd() * 256, y = rnd() * 128, r = 3 + rnd() * 16, q = g.createRadialGradient(x, y, 0, x, y, r);
+  // tarpaulins: worn blue, grey green, awning stripes, the orange hem of a wind screen
+  (['rgb(44,82,122)', 'rgb(98,108,102)', 'rgb(206,200,186)', 'rgb(206,98,34)'] as const).forEach((col, k) => {
+    g.fillStyle = col;
+    g.fillRect(256 + k * 64, 0, 64, 128);
+    if (k === 2) for (let x = 0; x < 64; x += 16) (g.fillStyle = 'rgb(122,46,38)'), g.fillRect(384 + x, 0, 8, 128);
+    for (let i = 0; i < 26; i++) {
+      g.fillStyle = `rgba(${rnd() < 0.55 ? '20,20,22' : '240,238,230'},${0.04 + rnd() * 0.09})`;
+      g.fillRect(256 + k * 64 + rnd() * 60, 0, 1 + rnd() * 5, 128);
+    }
+  });
+  for (let i = 0; i < 170; i++) {
+    const x = rnd() * 512, y = rnd() * 128, r = 3 + rnd() * 16, q = g.createRadialGradient(x, y, 0, x, y, r);
     q.addColorStop(0, `rgba(92,72,50,${0.4 * rnd()})`);
     q.addColorStop(1, 'rgba(92,72,50,0)');
     g.fillStyle = q;
@@ -96,7 +106,7 @@ function metal() {
 function on(g: THREE.BufferGeometry, t: Tile) {
   const q = g.index ? g.toNonIndexed() : g;
   const [x, y, w, h] = TILES[t], uv = q.getAttribute('uv') as THREE.BufferAttribute;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + 1 + frac(uv.getX(i) * 0.999) * (w - 2)) / 256, 1 - (y + 1 + (1 - uv.getY(i)) * (h - 2)) / 128);
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + 1 + frac(uv.getX(i) * 0.999) * (w - 2)) / 512, 1 - (y + 1 + (1 - uv.getY(i)) * (h - 2)) / 128);
   return q;
 }
 const rod = (r: number, a: THREE.Vector3, b: THREE.Vector3, seg = 10, open = false) => {
@@ -104,13 +114,16 @@ const rod = (r: number, a: THREE.Vector3, b: THREE.Vector3, seg = 10, open = fal
   return new THREE.CylinderGeometry(r, r, l, seg, 1, open).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UPY, d.normalize())).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
 };
 
-interface Cell { group: THREE.Group; n: { ducts: number; murals: number; strings: number } }
+/** Who sits under a tarpaulin on a steel frame, and how often (을지로; docs (129)). */
+const TARP: Record<string, number> = { hof: 0.34, pocha: 0.45, bbq: 0.18, chicken: 0.12, print: 0.4, tools: 0.6, lighting: 0.35, fabric: 0.3, kitchen: 0.45, mart: 0.35 };
+
+interface Cell { group: THREE.Group; n: { ducts: number; murals: number; strings: number; tarps: number } }
 
 export class LaneLife {
   readonly group = new THREE.Group();
   /** Where things were put (debug): kind, x, z and the way they face. */
   readonly spots: [string, number, number, number, number][] = [];
-  readonly stats = { cells: 0, ducts: 0, murals: 0, strings: 0, poles: 0, drops: 0, buildMs: 0, maxSliceMs: 0, tris: 0 };
+  readonly stats = { cells: 0, ducts: 0, murals: 0, strings: 0, tarps: 0, poles: 0, drops: 0, buildMs: 0, maxSliceMs: 0, tris: 0 };
   private big = new Map<string, Map<string, House[]>>();
   private shops = new Map<string, LaneShop[]>();
   private done = new Map<string, Cell>();
@@ -124,6 +137,7 @@ export class LaneLife {
   private ways = new Map<string, Seg[]>();
   private iron: THREE.MeshStandardMaterial;
   private bulbs: THREE.MeshStandardMaterial;
+  private vinyl: THREE.MeshStandardMaterial;
   private paint: THREE.MeshStandardMaterial | null = null;
 
   constructor(private game: Game, scene: THREE.Scene, private night: { value: number }, shops: readonly LaneShop[], private kit: { layer: KitLayer; alley: AlleyKit }, private o: { ring: number; shadows: boolean; mural: number }) {
@@ -134,6 +148,7 @@ export class LaneLife {
       else this.shops.set(k, [s]);
     }
     this.iron = new THREE.MeshStandardMaterial({ map: metal(), roughness: 0.55, metalness: 0.35 });
+    this.vinyl = new THREE.MeshStandardMaterial({ color: 0xdfe6e6, transparent: true, opacity: 0.2, roughness: 0.12, metalness: 0, side: THREE.DoubleSide, depthWrite: false });
     this.bulbs = new THREE.MeshStandardMaterial({ color: 0xe8dcc2, emissive: 0xffc27a, emissiveIntensity: 0, roughness: 0.3 });
     void paintMurals(o.mural).then((map) => (this.paint = new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, roughness: 0.88, metalness: 0 })));
     scene.add(this.group);
@@ -209,7 +224,8 @@ export class LaneLife {
 
   private *build(key: string): Generator<void, Cell, void> {
     const [cx, cz] = key.split(',').map(Number);
-    const cell: Cell = { group: new THREE.Group(), n: { ducts: 0, murals: 0, strings: 0 } };
+    const cell: Cell = { group: new THREE.Group(), n: { ducts: 0, murals: 0, strings: 0, tarps: 0 } };
+    const clear: THREE.BufferGeometry[] = [];
     const segs = this.roads(key);
     const iron: THREE.BufferGeometry[] = [], glow: THREE.BufferGeometry[] = [], art: THREE.BufferGeometry[] = [];
     const lane = (x: number, z: number) => {
@@ -306,6 +322,74 @@ export class LaneLife {
       yield;
     }
     if (this.paint) yield* this.yardWall(cx, cz, segs, iron, art, cell);
+    // ---- tarpaulins on steel frames over the pavement, with clear wind screens at the bars' ends
+    for (const s of this.shops.get(key) ?? []) {
+      const p = TARP[s.cat];
+      if (!p || hash(s.g.x, s.g.z, 51) > p || s.g.w < 2) continue;
+      const g = s.g;
+      let nx = Math.sin(g.yaw), nz = Math.cos(g.yaw);
+      if (this.game.contact_at(g.x + nx * 0.7, g.z + nz * 0.7, 0.3)[0] !== 0) (nx = -nx), (nz = -nz);
+      const l = lane(g.x + nx * 1.7, g.z + nz * 1.7);
+      if (l.kind !== 4 && l.kind !== 5 && l.kind !== 6) continue;
+      let wall = 0.6;
+      while (wall > -0.6 && this.game.contact_at(g.x + nx * (wall - 0.05), g.z + nz * (wall - 0.05), 0.04)[0] !== 1) wall -= 0.05;
+      const pub = s.cat === 'hof' || s.cat === 'pocha' || s.cat === 'bbq' || s.cat === 'chicken';
+      // (as far out as the lane leaves a van its way)
+      const out = Math.min(pub ? 1.9 : 1.5, l.kind === 6 ? 1.9 : l.d + 1.7 + 0.9), half = Math.min(g.w / 2, 3.2), yaw = Math.atan2(nx, nz);
+      if (wall <= -0.6 || out < 0.9) continue;
+      const tx = nz, tz = -nx;
+      let free = true;
+      for (const u of [-half, 0, half]) for (const d of [0.4, out]) free &&= this.game.contact_at(g.x + tx * u + nx * (wall + d), g.z + tz * u + nz * (wall + d), 0.12)[0] !== 1;
+      if (!free) continue;
+      const gy = Math.max(0, this.game.ground_y(g.x + nx * (wall + 0.5), g.z + nz * (wall + 0.5)));
+      const yt = Math.min(3.5, Math.max(2.65, (g.y ?? 3.3) - (g.h ?? 0.8) / 2 - 0.06)), yb = Math.max(2.2, yt - 0.16 - out * 0.22) , cloth: Tile = pub ? (hash(g.x, g.z, 52) < 0.4 ? 'stripe' : 'grey') : hash(g.x, g.z, 52) < 0.65 ? 'blue' : 'grey';
+      const ox = g.x + nx * wall, oz = g.z + nz * wall;
+      const put = (q: THREE.BufferGeometry, t: Tile) => {
+        const m = on(q.rotateY(yaw).translate(ox, gy, oz), t);
+        padGeometry(m, 0, false);
+        iron.push(m);
+      };
+      // the cloth sags between its rafters; seen from above and from below
+      const nu = Math.max(2, Math.round(half * 2 / 0.35)), nv = 4, sheet = new THREE.PlaneGeometry(half * 2, 1, nu, nv), sp = sheet.getAttribute('position') as THREE.BufferAttribute;
+      const bays = Math.max(1, Math.round((half * 2) / 1.4));
+      for (let i = 0; i < sp.count; i++) {
+        const u = sp.getX(i), v = 0.5 - sp.getY(i), sag = 0.07 * Math.abs(Math.sin(((u + half) / (half * 2)) * bays * Math.PI)) * Math.sin(v * Math.PI);
+        sp.setXYZ(i, u, yt + (yb - yt) * v - sag + 0.03, 0.02 + out * v);
+      }
+      sheet.computeVertexNormals();
+      const under = sheet.clone(), ix = under.index!;
+      for (let i = 0; i < ix.count; i += 3) {
+        const a = ix.getX(i);
+        ix.setX(i, ix.getX(i + 1));
+        ix.setX(i + 1, a);
+      }
+      const un = under.getAttribute('normal') as THREE.BufferAttribute;
+      for (let i = 0; i < un.count; i++) un.setXYZ(i, -un.getX(i), -un.getY(i), -un.getZ(i));
+      put(sheet, cloth);
+      put(under.translate(0, -0.008, 0), cloth);
+      put(new THREE.BoxGeometry(half * 2, 0.14, 0.012).translate(0, yb - 0.04, out + 0.025), cloth);
+      for (let i = 0; i <= bays; i++) {
+        const u = -half + (i * half * 2) / bays;
+        put(rod(0.014, V(u, yt - 0.03, 0.02), V(u, yb - 0.03, out), 6), 'steel');
+        put(rod(0.012, V(u, Math.max(2.1, yb - 0.55), 0.02), V(u, yt + (yb - yt) * 0.6 - 0.03, out * 0.6), 6), 'steel');
+      }
+      put(rod(0.016, V(-half, yb - 0.03, out), V(half, yb - 0.03, out), 6), 'steel');
+      if (pub && hash(g.x, g.z, 53) < 0.7) {
+        // the front screen rolled up under the edge, the two ends let down
+        put(rod(0.06, V(-half + 0.05, yb - 0.14, out - 0.03), V(half - 0.05, yb - 0.14, out - 0.03), 10), 'orange');
+        for (const u of [-half, half]) {
+          const shape = new THREE.Shape([new THREE.Vector2(0.05, 0.45), new THREE.Vector2(out - 0.05, 0.45), new THREE.Vector2(out - 0.05, yb - 0.05), new THREE.Vector2(0.05, yt - 0.08)]);
+          const q = new THREE.ShapeGeometry(shape).rotateY(-Math.PI / 2).translate(u, 0, 0).rotateY(yaw).translate(ox, gy, oz).toNonIndexed();
+          padGeometry(q, 0, false);
+          clear.push(q);
+          put(new THREE.BoxGeometry(0.012, 0.42, out - 0.1).translate(u, 0.25, out / 2), 'orange');
+          put(rod(0.014, V(u, 0, out - 0.03), V(u, yb, out - 0.03), 6), 'steel');
+        }
+      }
+      cell.n.tarps++;
+      this.spots.push(['tarp', g.x, g.z, nx, nz]);
+      yield;
+    }
     // ---- strings of bulbs from wall to wall over the lanes of bars
     const x0 = cx * CELL, z0 = cz * CELL;
     for (const s of segs) {
@@ -348,7 +432,7 @@ export class LaneLife {
       }
       yield;
     }
-    for (const [list, m, shadow] of [[iron, this.iron, this.o.shadows], [glow, this.bulbs, false], [art, this.paint, false]] as const) {
+    for (const [list, m, shadow] of [[iron, this.iron, this.o.shadows], [glow, this.bulbs, false], [art, this.paint, false], [clear, this.vinyl, false]] as const) {
       if (!list.length || !m) continue;
       yield;
       const g = mergeGeometries(list, false)!;
@@ -517,6 +601,7 @@ export class LaneLife {
     this.stats.ducts += c.n.ducts;
     this.stats.murals += c.n.murals;
     this.stats.strings += c.n.strings;
+    this.stats.tarps += c.n.tarps;
     if (this.shown.has(k)) this.show(k, true);
   }
 

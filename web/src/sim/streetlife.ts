@@ -46,6 +46,8 @@ export interface LifeDeps {
   offices(x: number, z: number): boolean;
   /** Who is out with a child (sim/families.ts). */
   families?: Families;
+  /** Seated at a table before a bar or a cafe (sim/seats.ts). */
+  atTable?(x: number, z: number): boolean;
   /** Who stands round a singer, in a queue, waiting at an exit (sim/gather.ts). */
   gather?: Gather;
 }
@@ -133,6 +135,8 @@ export class StreetLife {
         // Waiting to cross: the phone comes out, companions talk, the rest look across (the old
         // and children mostly do).
         else if (st === STAND_SIGNAL) act = kid ? ACT.none : inf & IN_GROUP ? (r < 0.5 ? ACT.talk : r < 0.7 ? ACT.text : ACT.none) : r < (old ? 0.12 : 0.5) ? ACT.text : r < (old ? 0.16 : 0.62) ? ACT.call : ACT.none;
+        // At a table: mostly talk, a drink, a glance at the phone.
+        else if (st === STAND_SIT && !kid && this.d.atTable?.(cv[i * 4], cv[i * 4 + 1])) act = r < 0.55 ? ACT.talk : r < 0.7 ? ACT.coffee : r < 0.8 ? ACT.text : ACT.none;
         // On a bench: the phone, a talk, a call, or just sitting.
         else if (st === STAND_SIT) act = kid ? ACT.none : inf & IN_GROUP ? (r < 0.6 ? ACT.talk : r < 0.75 ? ACT.text : ACT.none) : r < (old ? 0.1 : 0.55) ? ACT.text : r < (old ? 0.15 : 0.65) ? ACT.call : ACT.none;
         else if (st === STAND_WAIT) act = r < 0.5 ? ACT.text : r < 0.65 ? ACT.call : ACT.none;

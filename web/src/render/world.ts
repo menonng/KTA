@@ -1949,6 +1949,18 @@ if (rK > 8.5 && rK < 9.5) {
     // the seam between two lengths
     rc *= 1.0 - 0.4 * kPulse(bay, 0.0, 0.0014, max(rpW.x / 11.0, 0.0007)) * coat;
   }
+  if (rBk == 3) {
+    // a lane laid in setts from wall to wall (render/streetstyle.ts)
+    vec3 bn;
+    float bj;
+    rc = kBackPave(vGP.xz, rpF, rBk, rBa, bn, bj);
+    guv = vGP.xz;
+    gNt = bn;
+#if KTA_RELIEF >= 1
+    rJoint = bj;
+    rH = -0.005 * bj;
+#endif
+  }
 } else {
 #if KTA_RELIEF >= 2
   {

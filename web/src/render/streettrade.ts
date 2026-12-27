@@ -7,18 +7,28 @@
 // 어울마당로 77 (홍통거리, 레드로드 R3): "예쁘고 아담한 의류상점들이 즐비", 의류·액세서리 (Mapo-gu's
 // description of 레드로드; cable news, 2024-06; photographs, docs (122)). The shares are estimates.
 
+import { WORKSHOP_LANES, YEONNAM_LANES } from './tradelines';
+
 interface Street {
   /** Its middle line (map m) and how far to each side its shops stand. */
-  line: [number, number][];
+  line?: [number, number][];
+  lines?: [number, number][][];
   reach: number;
   /** Share of the ground floors that keep to the trade, and what they sell (running totals). */
   share: number;
   mix: [number, string[]][];
   /** Its shops keep the street's hours: all open by midday. */
   day?: true;
+  /** Its bars are open through the evening. */
+  late?: true;
+  box?: [number, number, number, number];
 }
 /** Lanes of bars and grills. */
 const EVENING: [number, string[]][] = [[0.24, ['bbq']], [0.44, ['pocha', 'hof']], [0.6, ['izakaya', 'bar']], [0.72, ['chicken']], [0.84, ['restaurant', 'korean', 'gukbap']], [0.93, ['karaoke', 'coinkaraoke']], [1, ['club', 'pizza']]];
+/** The workshops of 을지로: printers, tools, lamps. */
+const WORKSHOPS: [number, string[]][] = [[0.5, ['print']], [0.78, ['tools']], [0.86, ['lighting', 'fabric']], [0.93, ['kitchen', 'artshop']], [1, ['service']]];
+/** 연남동's lanes: small cafes, bakeries, workshops, clothes in old houses. */
+const HOUSES: [number, string[]][] = [[0.42, ['cafe']], [0.56, ['bakery', 'dessert']], [0.68, ['brunch', 'western', 'italian']], [0.78, ['books', 'gift', 'flower']], [0.9, ['clothes', 'vintage']], [1, ['bar', 'izakaya']]];
 const STREETS: Street[] = [
   {
     line: [[-270, 343], [-292, 395], [-309, 432], [-339, 543]],
@@ -36,6 +46,14 @@ const STREETS: Street[] = [
   { line: [[-339, 541], [-419, 552], [-518, 579]], reach: 11, share: 0.5, mix: EVENING },
   { line: [[-302, 283], [-343, 330], [-449, 422]], reach: 11, share: 0.45, mix: EVENING },
   { line: [[-297, 375], [-343, 330]], reach: 11, share: 0.45, mix: EVENING },
+  // 을지로3가 노가리골목 (을지로11길, 충무로9길, 충무로11길): beer houses among the tool shops; the
+  // printers' lanes round 을지로12길, 마른내로2길 and 충무로 (city news 2023-04, 비즈한국: photographs,
+  // docs (129)). The shares are estimates.
+  { line: [[5771, -1000], [5768, -1053], [5767, -1102], [5771, -1142]], reach: 12, share: 0.6, mix: [[0.62, ['hof']], [0.76, ['pocha', 'bbq']], [0.86, ['chicken']], [1, ['tools']]], late: true },
+  { line: [[5663, -1047], [5723, -1050], [5768, -1053], [5864, -1061]], reach: 12, share: 0.55, mix: [[0.55, ['hof']], [0.7, ['pocha', 'bbq']], [0.8, ['chicken']], [1, ['tools', 'print']]], late: true },
+  { line: [[5658, -1139], [5718, -1141], [5771, -1142]], reach: 12, share: 0.5, mix: WORKSHOPS, day: true },
+  { lines: WORKSHOP_LANES, reach: 11, share: 0.55, mix: WORKSHOPS, day: true },
+  { lines: YEONNAM_LANES, reach: 11, share: 0.45, mix: HOUSES },
 ];
 
 interface Artwork { c?: string; st?: string; g?: string; iw: number }
@@ -50,15 +68,21 @@ const hash = (x: number, z: number, s: number) => {
 export const onTradeStreet = (x: number, z: number) => STREETS.some((S) => S.day && beside(S, x, z));
 
 /** Is (x, z) in a lane of bars and grills? Its shops are open through the evening. */
-export const onLateStreet = (x: number, z: number) => STREETS.some((S) => S.mix === EVENING && beside(S, x, z));
+export const onLateStreet = (x: number, z: number) => STREETS.some((S) => (S.late || S.mix === EVENING) && beside(S, x, z));
 
 function beside(S: Street, x: number, z: number) {
-  return S.line.some(([ax, az], i) => {
+  const all = S.lines ?? [S.line!];
+  if (!S.box) {
+    const p = all.flat(), xs = p.map((q) => q[0]), zs = p.map((q) => q[1]);
+    S.box = [Math.min(...xs) - S.reach, Math.min(...zs) - S.reach, Math.max(...xs) + S.reach, Math.max(...zs) + S.reach];
+  }
+  if (x < S.box[0] || z < S.box[1] || x > S.box[2] || z > S.box[3]) return false;
+  return all.some((line) => line.some(([ax, az], i) => {
     if (!i) return false;
-    const [bx, bz] = S.line[i - 1], dx = ax - bx, dz = az - bz;
+    const [bx, bz] = line[i - 1], dx = ax - bx, dz = az - bz;
     const t = Math.min(1, Math.max(0, ((x - bx) * dx + (z - bz) * dz) / (dx * dx + dz * dz)));
     return Math.hypot(bx + dx * t - x, bz + dz * t - z) < S.reach;
-  });
+  }));
 }
 
 /** Change the fascias in the core's sign list (8 floats a sign, render/signs.ts SignView). */

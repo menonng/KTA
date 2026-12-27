@@ -14,6 +14,8 @@
 //   레드로드 (어울마당로)            pink-brown blocks 300 x 150 in running bond, some grey, a mint
 //                                  painted panel here and there (press and city photographs 2024-2026)
 //   홍대 축제거리 (its walking part)  ochre 200 mm blocks, wide dark joints, big coloured discs
+//   연남동 세모길 (동교로51길)      grey setts 200 x 100 mm, carriageway and all, laid in broad dark
+//                                  and light sweeps (경향신문 2021-03, photograph)
 //   (0 elsewhere downtown: the plain light slabs of world.ts kSlab)
 //
 // One shader for all of them: the style is a byte per 2 m cell in a data texture (the core's
@@ -328,8 +330,8 @@ vec3 kPave(vec2 p, vec2 pw, int st, float ac, float aw) {
 vec3 kBackPave(vec2 w, float pw, int bk, float ang, out vec3 n, out float jt) {
   float cA = cos(ang), sA = sin(ang);
   vec2 p = vec2(w.x * cA + w.y * sA, -w.x * sA + w.y * cA);
-  vec2 sz = bk == 2 ? vec2(0.2) : vec2(0.3, 0.15);
-  float gap = bk == 2 ? 0.009 : 0.005;
+  vec2 sz = bk == 2 ? vec2(0.2) : bk == 3 ? vec2(0.2, 0.1) : vec2(0.3, 0.15);
+  float gap = bk == 2 ? 0.009 : bk == 3 ? 0.011 : 0.005;
   vec2 q = p / sz;
   if (bk != 2) q.x += 0.5 * mod(floor(q.y), 2.0);
   vec2 bi = floor(q);
@@ -353,6 +355,12 @@ vec3 kBackPave(vec2 w, float pw, int bk, float ang, out vec3 n, out float jt) {
     float disc = (1.0 - smoothstep(-0.5 * pw, 0.5 * pw + 0.004, rd)) * step(k, 0.72);
     c = mix(c, (k < 0.4 ? vec3(0.135, 0.11, 0.165) : vec3(0.24, 0.105, 0.075)) * (0.8 + 0.4 * h), disc * 0.93);
     c = mix(c, vec3(0.1, 0.098, 0.095), 0.85 * kBand(rd, -0.012, 0.012, pw) * step(k, 0.72));
+  } else if (bk == 3) {
+    // dark and light sweeps some 2 m wide that bend slowly along the lane; every sett its own grey
+    float wv = p.y + 1.6 * sin(p.x * 0.16 + 3.0 * kN(w * 0.02 + 4.0)) + 1.1 * sin(p.x * 0.061 + 1.0);
+    float bd = smoothstep(0.42, 0.42 + 0.12 * bF + 0.02, abs(fract(wv / 4.6 + 0.12 * (h - 0.5) * bF) - 0.5) * 2.0);
+    c = mix(vec3(0.33, 0.315, 0.29), vec3(0.105, 0.108, 0.115), bd) * (0.72 + 0.56 * h);
+    c = mix(c, vec3(0.3, 0.255, 0.21), step(0.86, h2) * bF * 0.55 * (1.0 - bd));
   } else {
     c = vec3(0.225, 0.13, 0.112) * (0.8 + 0.4 * h);
     c = mix(c, mix(vec3(0.235, 0.135, 0.117), vec3(0.285, 0.2, 0.175), bF), step(h2, 0.16) * bF);
