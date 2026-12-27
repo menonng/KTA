@@ -637,6 +637,34 @@ if (fRoof > 0.5) {
     layer = 5.0; scale = 2.2;
     fTarget = prW < 0.3 ? vec3(0.55, 0.54, 0.52) : prW < 0.5 ? vec3(0.56, 0.5, 0.42) : prW < 0.62 ? vec3(0.54, 0.45, 0.4) : prW < 0.74 ? vec3(0.36, 0.36, 0.35) : prW < 0.84 ? vec3(0.62, 0.58, 0.5) : prW < 0.93 ? vec3(0.15, 0.15, 0.15) : vec3(0.36, 0.26, 0.21);
   }
+  // More photos for the same claddings (layers 9.., render/textures.ts withExtra), so that two brick
+  // or two stone buildings side by side are not of one brick or one stone: reclaimed brick, mixed
+  // brick slips, long upright tile, split and rough stone, ribbed sheet, old concrete. Which claddings
+  // stand on what is the core's (fMat); this only picks the piece. Each photo has its own joints.
+  float own = 0.0;
+  if (fFen < 2.5 && fKind != 5.0 && fZone < 5.5) {
+    float xr = kHs(fSeed, fMatW == fMat ? 431u : 433u), xs = 0.0;
+    if (fMatW > 0.5 && fMatW < 1.5) {
+      if (xr < 0.34) { xs = 1.7; layer = 10.0; tint = vec3(1.15, 1.05, 1.0) * (0.95 + 0.35 * pr); }
+      else if (xr < 0.5) { xs = 1.15; layer = 9.0; tint = vec3(1.1); }
+    } else if (fMatW > 1.5 && fMatW < 2.5) {
+      if (xr < 0.22) { xs = 1.15; layer = 9.0; fTarget = vec3(0.0); tint = prW < 0.5 ? vec3(0.85, 0.8, 0.78) : vec3(1.35, 1.2, 1.05); }
+      else if (xr < 0.44) { xs = 1.7; layer = 10.0; }
+    } else if (fMatW > 2.5 && fMatW < 3.5) {
+      if (xr < 0.4) { xs = 1.0; layer = 11.0; }
+    } else if (fMatW > 4.5 && fMatW < 5.5) {
+      if (prW <= 0.5 && xr < 0.6) { xs = 2.6; layer = 16.0; tint = vec3(1.5, 1.6, 1.7); }
+    } else if (fMatW > 5.5 && fMatW < 6.5) {
+      if (xr < 0.36) { xs = 2.0; layer = 15.0; }
+    } else if (fMatW > 6.5) {
+      if (xr < 0.16) { xs = 2.0; layer = 12.0; fTarget = mix(vec3(0.07, 0.075, 0.08), vec3(0.2, 0.2, 0.19), pr); }
+      else if (fV < fGr + floorH && xr < 0.34 || xr > 0.94) { xs = xr < 0.25 ? 2.0 : 1.7; layer = xr < 0.25 ? 13.0 : 14.0; }
+    }
+    if (xs > 0.0) {
+      own = 1.0;
+      scale = xs * float(textureSize(tWallA, 0).x) / 512.0;
+    }
+  }
   if (fTab > 0.5 && fP1.a > 0.5 && fFen < 2.5) fTarget = pow(fP1.rgb, vec3(2.2));
   if (fTarget.r + fTarget.g + fTarget.b > 0.0) tint = fTarget / max(textureLod(tWallA, vec3(0.5, 0.5, layer), 12.0).rgb, vec3(0.02));
   // Hard-used districts are dirtier, office districts kept clean.
@@ -649,13 +677,13 @@ if (fRoof > 0.5) {
   vec2 dwx = dFdx(wuv), dwy = dFdy(wuv);
   float joint = 0.0, unitTone = 1.0;
   vec2 unitTilt = vec2(0.0);
-  float units = fFen < 2.5 && (fMatW > 5.5 || (fMatW > 4.5 && prW > 0.5)) ? 1.0 : 0.0;
+  float units = fFen < 2.5 && (fMatW > 5.5 || (fMatW > 4.5 && prW > 0.5)) && (own < 0.5 || layer > 14.5) ? 1.0 : 0.0;
   if (units > 0.5) {
     float us = kH1(fSeed * 41.1);
     // granite 0.6 x 0.6 to 1.2 x 0.6 (some in running bond), panels 1.2-1.6 m by half a storey,
     // formwork 1.8 x 0.9
     // (low metal-clad houses and 원룸 blocks: horizontal siding strips 0.2 m high)
-    float siding = fMatW > 5.5 && fMatW < 6.5 && fH < 16.0 && fZone < 2.5 ? 1.0 : 0.0;
+    float siding = fMatW > 5.5 && fMatW < 6.5 && fH < 16.0 && fZone < 2.5 && own < 0.5 ? 1.0 : 0.0;
     vec2 usz = fMatW > 6.5 ? vec2(us < 0.3 ? 0.6 : us < 0.6 ? 0.9 : 1.2, us < 0.8 ? 0.6 : 0.45)
              : siding > 0.5 ? vec2(400.0, 0.2) : fMatW > 5.5 ? vec2(1.2 + 0.4 * us, floorH * 0.5) : vec2(1.8, 0.9);
     float bond = fMatW > 6.5 ? step(0.6, kH1(fSeed * 41.9)) : 0.0;
@@ -672,7 +700,7 @@ if (fRoof > 0.5) {
     if (siding > 0.5) unitTilt = vec2(0.0, (0.5 - fract(q.y)) * 0.5 * uF);
     // Dry-hung slabs and panels never sit quite flat: each catches the light a little differently.
     unitTilt = (vec2(h0, h1) - 0.5) * (fMatW > 5.5 ? 0.12 : 0.04) * uF;
-    wuv += vec2(h0, h1) * 3.0 * uF;
+    if (own < 0.5) wuv += vec2(h0, h1) * 3.0 * uF; // (the ribs of a sheet run on from panel to panel)
   }
 #if KTA_RELIEF >= 2
   // Parallax occlusion on the photo cladding (render/relief.ts kPomArr against the material's
@@ -746,7 +774,8 @@ if (fRoof > 0.5) {
     }
     if (fEra < 0.5 || fEra > 2.5) wcol *= 0.9 + 0.1 * kN(vec2(fU * 0.3, fV * 0.8) + fSeed);
   }
-  fNt = textureGrad(tWallN, vec3(wuv, layer), dwx, dwy).xyz * 2.0 - 1.0;
+  // (the extra layers repeat half as often in the normal map, which is half the size)
+  fNt = textureGrad(tWallN, vec3(wuv * (1.0 + own), layer), dwx * (1.0 + own), dwy * (1.0 + own)).xyz * 2.0 - 1.0;
   fNt.xy += unitTilt;
   wcol *= 1.0 - (fMatW > 5.5 && fMatW < 6.5 ? 0.75 : 0.5) * joint;
   if (fMatW > 4.5 && fMatW < 5.5 && prW > 0.5 && fFen < 2.5) {
@@ -774,7 +803,7 @@ if (fRoof > 0.5) {
     wcol = mix(tc, mc * 0.55 + 0.06, grout) * mix(1.0, grain, 0.35);
     fNt = normalize(vec3((fract(mq) - 0.5) * 0.3 * mF * (1.0 - grout), 1.0));
   }
-  if (fMatW > 2.5 && fMatW < 3.5 && fFen < 2.5 && kH1(fSeed * 44.3) < 0.55) {
+  if (fMatW > 2.5 && fMatW < 3.5 && fFen < 2.5 && own < 0.5 && kH1(fSeed * 44.3) < 0.55) {
     // Small square tiles (100-200 mm on grey joints) of the 원룸 blocks over the shops:
     // white, light grey, cream, beige.
     float tr = kH1(fSeed * 44.9);
@@ -820,7 +849,7 @@ if (fRoof > 0.5) {
   fCol = wcol * (1.0 - 0.14 * band) * (1.0 - 0.35 * under);
 #ifdef KTA_DRESS
   // bills on the blank walls of shopping streets
-  if (fV < fGr && fV < 2.3 && fShopE < 0.5 && fZone > 1.5 && fZone < 2.5 && fKind != 5.0 && fTab < 0.5 && farF < 0.9) {
+  if (fV < fGr && fV < 2.3 && fShopE < 0.5 && fZone > 1.5 && fZone < 2.5 && fKind != 5.0 && (fTab < 0.5 || fH < 24.0) && farF < 0.9) {
     vec4 bill = kBills(vec2(fU, fV), fSeed, max(fwm.x, fwm.y));
     fCol = mix(fCol, bill.rgb, bill.a * (1.0 - farF));
   }

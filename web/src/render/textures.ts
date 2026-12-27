@@ -62,11 +62,56 @@ function describe(t: THREE.Texture) {
   return `${img.width}x${img.height}x${img.depth ?? 1} f${t.format} ${(gpuBytes(t) / 1048576).toFixed(1)}MB`;
 }
 
+/**
+ * Wall layers 9.. (tools/asset-pipeline/walls_extra.py): 512 px each, laid out here as a repeat of
+ * themselves to the size of the array they join. Blocks are copied as they are, so nothing is
+ * decoded and the picture stays as sharp as its file; the shader takes the repeat back out by the
+ * array's size (render/world.ts WALLS2). A layer that cannot join (another GPU format, a failed
+ * download) is stood in for by one of the first nine.
+ */
+const STAND_IN = [1, 0, 3, 5, 5, 5, 7, 6];
+export function withExtra(base: THREE.Texture, extra: THREE.Texture | null): THREE.Texture {
+  const B = mipsOf(base), E = extra ? mipsOf(extra) : null;
+  const n0 = (base.image as { depth: number }).depth, nx = STAND_IN.length;
+  const fits = !!E && extra!.format === base.format && extra!.type === base.type && (extra!.image as { depth: number }).depth === nx && B[0].width % E[0].width === 0;
+  const raw = B[0].data.byteLength === B[0].width * B[0].height * 4 * n0; // (a GPU with no compressed format of ours)
+  const mipmaps = B.map((lv, i) => {
+    const one = lv.data.byteLength / n0;
+    const data = new Uint8Array(one * (n0 + nx));
+    data.set(lv.data);
+    const blocks = (w: number) => (raw ? w : Math.max(1, Math.ceil(w / 4)));
+    const wB = blocks(lv.width), size = one / (wB * blocks(lv.height));
+    for (let j = 0; j < nx; j++) {
+      const at = (n0 + j) * one;
+      // the level that many times smaller, side by side; at the last few, where it is less than a
+      // block, the extra's own level of that size
+      const k = fits ? (E![i] && (raw || E![i].width >= 4) ? i : E!.findIndex((e) => e.width === lv.width)) : -1;
+      if (k < 0) {
+        data.copyWithin(at, STAND_IN[j] * one, (STAND_IN[j] + 1) * one);
+        continue;
+      }
+      const src = E![k], w = blocks(src.width), h = blocks(src.height), len = src.data.byteLength / nx, row = w * size;
+      for (let y = 0; y < blocks(lv.height); y++)
+        for (let x = 0; x < wB; x += w) data.set(src.data.subarray(j * len + (y % h) * row, j * len + (y % h) * row + row), at + (y * wB + x) * size);
+    }
+    return { data, width: lv.width, height: lv.height };
+  });
+  const t = new THREE.CompressedArrayTexture(mipmaps as unknown as ImageData[], B[0].width, B[0].height, n0 + nx, base.format as THREE.CompressedPixelFormat, base.type);
+  t.minFilter = mipmaps.length > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = false;
+  base.dispose();
+  return t;
+}
+
 export async function loadTextures(renderer: THREE.WebGLRenderer): Promise<TextureSet> {
   const loader = ktx2Loader(renderer);
-  const [wallA, wallN, groundA, groundN] = await Promise.all(
-    ['walls_albedo', 'walls_normal', 'ground_albedo', 'ground_normal'].map((n) => loader.loadAsync(`textures/${n}.ktx2`)),
-  );
+  const more = (n: string) => loader.loadAsync(`textures/${n}.ktx2`).catch(() => null);
+  const [[wA, wN, groundA, groundN], xA, xN] = await Promise.all([
+    Promise.all(['walls_albedo', 'walls_normal', 'ground_albedo', 'ground_normal'].map((n) => loader.loadAsync(`textures/${n}.ktx2`))),
+    more('walls2_albedo'), more('walls2_normal'),
+  ]);
+  const wallA = withExtra(wA, xA), wallN = withExtra(wN, xN);
   const info = { walls: `${describe(wallA)} / ${describe(wallN)}`, ground: `${describe(groundA)} / ${describe(groundN)}` };
   let bytes = 0;
   bytes += prepare(wallA, renderer, true) + prepare(groundA, renderer, true);
@@ -124,8 +169,9 @@ export async function upgradeTextures(renderer: THREE.WebGLRenderer, set: Textur
     if (!res.ok) throw new Error(`index ${res.status}`);
     const index = (await res.json()) as { walls: string[]; ground: string[] };
     // One array at a time: keeps the transcoded copies in the JS heap to one array's worth.
-    const wallA = await assemble(renderer, index.walls.map((id) => `textures/hd/${id}_a.ktx2`));
-    const wallN = await assemble(renderer, index.walls.map((id) => `textures/hd/${id}_n.ktx2`));
+    const more = (n: string) => ktx2Loader(renderer).loadAsync(`textures/${n}.ktx2`).catch(() => null);
+    const wallA = withExtra(await assemble(renderer, index.walls.map((id) => `textures/hd/${id}_a.ktx2`)), await more('hd/walls2_a'));
+    const wallN = withExtra(await assemble(renderer, index.walls.map((id) => `textures/hd/${id}_n.ktx2`)), await more('walls2_normal'));
     const groundA = await assemble(renderer, index.ground.map((id) => `textures/hd/${id}_a.ktx2`));
     const groundN = await assemble(renderer, index.ground.map((id) => `textures/hd/${id}_n.ktx2`));
     const depth = (t: THREE.Texture) => (t.image as { depth: number }).depth;

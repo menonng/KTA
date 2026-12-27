@@ -26,6 +26,7 @@ import { Gates } from './play/gates';
 import { setStationRegion } from './render/stationkit';
 import { buildSigns, loadSignTexture, SignView, type SignAtlas, type SignInst } from './render/signs';
 import { surveyedLooks } from './render/signfill';
+import { onTradeStreet, streetTrades } from './render/streettrade';
 import { loadHumans, loadMoreKinds, People } from './render/humans';
 import { Hud, placeName, setHudRegion, stationNear } from './hud/hud';
 import { Play, DRIVE_BY } from './play/play';
@@ -53,6 +54,7 @@ import { Post } from './render/post';
 import { installShadowLookups, installUltraMaterials } from './render/ultramat';
 import { installTopSnow, topSnowState, updateTopSnow } from './render/topsnow';
 import { Breath } from './render/breath';
+import { installVista, VISTA_START, vistaYaw } from './render/vista';
 import { HD_NOW, loadTextures, upgradeTextures } from './render/textures';
 import { loadRoomHQ, roomHQ } from './render/interiors-ultra';
 import { PropStreamer, buildStreetDetails, updateLampCones } from './render/props';
@@ -405,7 +407,9 @@ async function boot() {
   // The artwork streams in after the first frames (about 15 MB of KTX2).
   const [cxDoc, useDoc, campusDoc, facDoc] = await overlayP;
   game.settle_signs(new Float32Array(cxDoc?.flat ?? []), new Float32Array((!params.has('nouses') && useDoc?.restyle) || []), new Float32Array((!params.has('nocampus') && campusDoc?.flat) || []));
-  const signs = SignView.all(game.signs());
+  const signList = game.signs();
+  if (!params.has('notrade')) streetTrades(signList, atlas.signs); // (render/streettrade.ts)
+  const signs = SignView.all(signList);
   const signLayer = buildSigns(atlas, signs, env.night);
   signLayer.setBuildings(game, surveyedLooks(facDoc, (la, lo) => fromLatLon(here, la, lo)));
   scene.add(markSurface(signLayer.group, 'signs'));
@@ -457,7 +461,11 @@ async function boot() {
     .map(({ g, i }) => {
       const meta = atlas.signs[g.label];
       const cat = shopCategory(meta?.c ?? 'retail', meta?.t ?? '');
-      return { g, cat, week: hoursFor(cat, i * 2654435761 + g.label), up: NaN };
+      const seed = i * 2654435761 + g.label;
+      let week = hoursFor(cat, seed);
+      // (on a street of one trade nobody has the shutter down at midday)
+      if (onTradeStreet(g.x, g.z)) for (let k = 1; k < 12 && !(isOpen(week, 12.5, 'weekday', 'weekday') && isOpen(week, 20, 'weekday', 'weekday')); k++) week = hoursFor(k > 8 ? 'clothes' : cat, seed + k * 101);
+      return { g, cat, week, up: NaN };
     })
     .filter((s) => !['rent', 'church', 'stack', 'exit'].includes(s.cat));
   setShopPlans(shops.map(({ g, cat }) => ({ x: g.x, z: g.z, yaw: g.yaw, w: g.w, cat })));
@@ -621,6 +629,7 @@ async function boot() {
   world.stream.update(resumeHere ? resumeHere.x : spawnAt.x, resumeHere ? resumeHere.z : spawnAt.z, Infinity);
   signLayer.update(resumeHere ? resumeHere.x : spawnAt.x, resumeHere ? resumeHere.z : spawnAt.z, Infinity);
   if (resumeHere) game.spawn_at(resumeHere.x, resumeHere.z, resumeHere.y ?? 0);
+  else if (spawnAt.no === 9) game.spawn(spawnAt.x + VISTA_START[0], spawnAt.z + VISTA_START[1]);
   else game.spawn(spawnAt.x + Math.cos(spawnAt.yaw) * 4, spawnAt.z - Math.sin(spawnAt.yaw) * 4);
   await pause('HUD');
 
@@ -1156,7 +1165,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   document.getElementById('minimap')!.addEventListener('click', () => wmap.toggle(...mapAt()));
 
   const input = new Input(canvas);
-  input.yaw = resumeHere ? resumeHere.yaw : spawnAt.yaw + Math.PI * 0.5;
+  // (out of exit 9 one looks down the avenue, at what stands at its end: render/vista.ts)
+  installVista(scene, game, env.night);
+  input.yaw = resumeHere ? resumeHere.yaw : spawnAt.no === 9 ? vistaYaw(spawnAt.x + VISTA_START[0], spawnAt.z + VISTA_START[1]) : spawnAt.yaw + Math.PI * 0.5;
   input.pitch = 0.16;
   input.dist = 5.2;
   {
@@ -1259,6 +1270,16 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         const s = (streetSet = new m.StreetSet(game, scene));
         free.climb.providers.push((x, z) => s.surfaces(x, z));
         Object.assign((window as unknown as { __kta: object }).__kta, { streetSet: { stats: () => s.info(), flush: () => s.flush(camera.position), boxes: () => s.boxes() } });
+      });
+  // What the photographs of 어울마당로 show beyond the rules (render/redroad.ts; ?noredroad: off).
+  if (kit && Q.kit > 0 && !params.has('noredroad'))
+    void framesDrawn
+      .then(() => new Promise((r) => setTimeout(r, 7500)))
+      .then(() => import('./render/redroad'))
+      .then((m) => {
+        const r = new m.RedRoad(game, env.night);
+        Object.assign((window as unknown as { __kta: object }).__kta, { redRoad: r });
+        return r.build(scene);
       });
   let overpass: Overpass | null = null;
   let laneMarks: LaneMarks | null = null;

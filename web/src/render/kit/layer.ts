@@ -120,9 +120,11 @@ if (abs(vKUV.z - ${L.WINGLASS}.0) < 0.5 && uKitNight > 0.0) {
 }
 // Door lamps' diffusers (uv mode 3): lit after dark, warm 3000 K-look or cool white
 if (vKGlow > 0.5 && uKitNight > 0.0) {
-  vec3 kGc = vKGlow < 1.5 ? vec3(1.0, 0.8, 0.56) : vec3(0.86, 0.92, 1.0);
+  vec3 kGc = vKGlow < 1.5 || (vKGlow > 1.6 && vKGlow < 1.9) ? vec3(1.0, 0.8, 0.56) : vec3(0.86, 0.92, 1.0);
   totalEmissiveRadiance += kTex.rgb * (vKGlow < 2.5 ? kGc * ${NIGHT_GLOW.lamp.toFixed(2)} : vec3(${NIGHT_GLOW.film.toFixed(2)})) * uKitNight;
 }
+// (1.75: a warm tube that burns by day too, under a deep awning)
+if (vKGlow > 1.6 && vKGlow < 1.9) totalEmissiveRadiance += kTex.rgb * vec3(1.0, 0.84, 0.6) * 0.95 * (1.0 - uKitNight);
 // (3: a printed film lit from behind, seen in the shade by day too; render/frontage.ts)
 if (vKGlow > 2.5) totalEmissiveRadiance += kTex.rgb * 0.22;
 `;

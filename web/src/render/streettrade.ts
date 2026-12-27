@@ -1,0 +1,72 @@
+// Streets of one trade. The map's shops are drawn by district, so a street known for one thing had
+// as many eating houses as any other. Here a street says what its ground floors sell, and that
+// share of the other shops gets the fascia of such a shop instead: the nearest in make and
+// proportion, chosen by place, before anything else reads the signs (the rooms, the goods outside,
+// the opening hours and the crowd all follow the fascia).
+//
+// 어울마당로 77 (홍통거리, 레드로드 R3): "예쁘고 아담한 의류상점들이 즐비", 의류·액세서리 (Mapo-gu's
+// description of 레드로드; cable news, 2024-06; photographs, docs (122)). The shares are estimates.
+
+interface Street {
+  /** Its middle line (map m) and how far to each side its shops stand. */
+  line: [number, number][];
+  reach: number;
+  /** Share of the ground floors that keep to the trade, and what they sell (running totals). */
+  share: number;
+  mix: [number, string[]][];
+}
+const STREETS: Street[] = [
+  {
+    line: [[-270, 343], [-292, 395], [-309, 432], [-339, 543]],
+    reach: 11,
+    share: 0.7,
+    mix: [[0.5, ['clothes', 'vintage']], [0.62, ['shoes']], [0.74, ['bag']], [0.86, ['cosmetics']], [0.95, ['gift', 'souvenir', 'stationery']], [1, ['phone']]],
+  },
+];
+
+interface Artwork { c?: string; st?: string; g?: string; iw: number }
+
+const hash = (x: number, z: number, s: number) => {
+  let h = (Math.imul(Math.round(x * 4) | 0, 73856093) ^ Math.imul(Math.round(z * 4) | 0, 19349663) ^ Math.imul(s, 83492791)) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+
+/** Is (x, z) on a street of one trade? Its shops keep the street's hours: all open by midday. */
+export const onTradeStreet = (x: number, z: number) => STREETS.some((S) => beside(S, x, z));
+
+function beside(S: Street, x: number, z: number) {
+  return S.line.some(([ax, az], i) => {
+    if (!i) return false;
+    const [bx, bz] = S.line[i - 1], dx = ax - bx, dz = az - bz;
+    const t = Math.min(1, Math.max(0, ((x - bx) * dx + (z - bz) * dz) / (dx * dx + dz * dz)));
+    return Math.hypot(bx + dx * t - x, bz + dz * t - z) < S.reach;
+  });
+}
+
+/** Change the fascias in the core's sign list (8 floats a sign, render/signs.ts SignView). */
+export function streetTrades(data: Float32Array, art: Artwork[]) {
+  let n = 0;
+  const by = new Map<string, number[]>();
+  for (const S of STREETS) {
+    const kinds = new Set(S.mix.flatMap((m) => m[1]));
+    for (let o = 0; o + 7 < data.length; o += 8) {
+      const x = data[o], z = data[o + 2];
+      const near = beside(S, x, z);
+      // (a shop's own fascia: flat on the wall over the ground floor, as main.ts takes the shops)
+      if (!near || Math.round(data[o + 7]) !== 0 || data[o + 1] > 5.5 || data[o + 1] - data[o + 5] / 2 < 2 || data[o + 4] < 1.5) continue;
+      const was = art[data[o + 6]];
+      if (!was || kinds.has(was.c ?? '') || ['exit', 'rent', 'stack', 'church'].includes(was.c ?? '') || hash(x, z, 1) > S.share) continue;
+      if (!by.size) art.forEach((a, i) => a.iw > 1.6 && a.c && kinds.has(a.c) && a.g !== 'none' && (by.get(a.c) ?? by.set(a.c, []).get(a.c)!).push(i));
+      const r = hash(x, z, 2), set = S.mix.find((m) => r < m[0])![1];
+      let best = -1, score = 1e9;
+      for (const c of set)
+        for (const i of by.get(c) ?? []) {
+          const a = art[i], q = Math.abs(Math.log(a.iw / Math.max(0.5, was.iw))) + (a.st === was.st ? 0 : 0.25) + (a.g === was.g ? 0 : 0.35) + 0.5 * hash(x + i, z, 3);
+          if (q < score) (score = q), (best = i);
+        }
+      if (best >= 0) (data[o + 6] = best), n++;
+    }
+  }
+  return n;
+}

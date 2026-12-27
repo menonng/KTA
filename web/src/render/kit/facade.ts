@@ -78,6 +78,9 @@ export interface Bld {
   gf: GroundPlan;
   pts: Float32Array;
   shop: Uint8Array;
+  /** Per wall: the street it faces (World::wall_roads: 3 main road, 4 back street, 5 a pedestrian
+   * shopping street); not read by every maker of these. */
+  road?: Uint8Array;
   cx: number;
   cz: number;
   r: number;
@@ -281,7 +284,7 @@ function inPoly(x: number, z: number, p: Float32Array, n: number) {
 /** Instance records of one building, per part type (typed once planned: copied fast). */
 type Plan = Map<number, number[] | Float32Array>;
 /** The part types the façade planner fills (handed to the layer in this order). */
-const ASSEMBLED = [T.FRAME, T.BARS, T.AC, T.BALCONY, T.RAIL, T.PIPE, T.FIT, T.EMETER, T.PRAIL, T.AWNING, T.SLAB, T.ENTRY, T.VNAME, T.BANNER, T.SHUTTER, T.BAY, T.EDGE, T.FRONT];
+const ASSEMBLED = [T.FRAME, T.BARS, T.AC, T.BALCONY, T.RAIL, T.PIPE, T.FIT, T.EMETER, T.PRAIL, T.AWNING, T.SLAB, T.ENTRY, T.VNAME, T.BANNER, T.SHUTTER, T.BAY, T.EDGE, T.FRONT, T.TUBE];
 /** Those that stand well out from the wall (0.3 m and more): level across their depth too. */
 const DEEP = new Set<number>([T.AC, T.BALCONY, T.RAIL, T.AWNING, T.ENTRY, T.BAY, T.PRAIL]);
 
@@ -347,16 +350,18 @@ export class FacadeKit {
     if (this.cells.has(key)) return;
     const d = this.game.facade_cell(cx, cz);
     const list: Bld[] = [];
-    let o = 0;
+    const rd = this.game.wall_roads(cx, cz); // (the same walls in the same order, a byte each)
+    let o = 0, wi = 0;
     while (o < d.length) {
       const id = d[o], n = d[o + 1];
-      const b: Bld = { id, n, h: d[o + 2], seed: d[o + 3], zone: Math.floor(d[o + 3] / 8192), kind: d[o + 4], style: d[o + 5], ...storeysAt(d, o), gf: groundPlanAt(d, o), pts: new Float32Array(n * 2), shop: new Uint8Array(n), cx: 0, cz: 0, r: 0 };
+      const b: Bld = { id, n, road: new Uint8Array(n), h: d[o + 2], seed: d[o + 3], zone: Math.floor(d[o + 3] / 8192), kind: d[o + 4], style: d[o + 5], ...storeysAt(d, o), gf: groundPlanAt(d, o), pts: new Float32Array(n * 2), shop: new Uint8Array(n), cx: 0, cz: 0, r: 0 };
       o += BLD_HEAD;
       let sx = 0, sz = 0;
       for (let i = 0; i < n; i++) {
         b.pts[i * 2] = d[o];
         b.pts[i * 2 + 1] = d[o + 1];
         b.shop[i] = d[o + 2];
+        b.road![i] = rd[wi++] & 7;
         sx += d[o];
         sz += d[o + 1];
         o += 3;
@@ -715,19 +720,25 @@ export class FacadeKit {
     }
 
     yield;
-    // ---- shop awnings
+    // ---- shop awnings. On a pedestrian shopping street nearly every front has one, reaching far
+    // out over the goods, lamp tubes under it (어울마당로, photographs of 2022-2024: docs (122)).
     for (const w of W) {
       if (!w.shop) continue;
-      const uw = lk.mw * lk.nB;
-      const i0 = Math.ceil((w.u0 + 0.1) / uw), i1 = Math.floor((w.u1 - 0.1) / uw) - 1;
+      // (on such a street the wall is cut into fronts of about five metres, whole to its ends)
+      const walk = b.road?.[w.i] === 5, cut = Math.max(1, Math.round(w.len / 5.2));
+      const uw = walk ? w.len / cut : lk.mw * lk.nB;
+      const i0 = walk ? 0 : Math.ceil((w.u0 + 0.1) / uw), i1 = walk ? (w.len > 2 ? cut - 1 : -1) : Math.floor((w.u1 - 0.1) / uw) - 1;
       for (let si = i0; si <= i1; si++) {
-        if (kH1(f(si * 1.7 + mul(s, 0.37))) > 0.45) continue;
-        const uc = (si + 0.5) * uw;
+        if (kH1(f(si * 1.7 + mul(s, 0.37) + (walk ? w.i * 0.71 : 0))) > (walk ? 0.88 : 0.45)) continue;
+        const uc = (si + 0.5) * uw + (walk ? w.u0 : 0);
         const [x, z] = at(w, uc);
         if (this.awningSigns.some(([ax, az, hw]) => Math.hypot(ax - x, az - z) < hw + uw * 0.5)) continue;
         const v = Math.floor(kH1(f(si * 3.1 + mul(s, 0.53))) * 4);
-        const proj = 1.05 + 0.4 * kH1(f(si * 2.3 + s));
-        put(p, T.AWNING, x, 2.98, z, yawOf(w), 0, 0, uw - 0.35, 0, proj, 0, 1, 1, 1, v);
+        const reach = kH1(f(si * 2.3 + s));
+        const proj = walk ? 1.6 + 0.8 * reach : 1.05 + 0.4 * reach;
+        put(p, T.AWNING, x, 2.98, z, yawOf(w), 0, 0, uw - (walk ? 0.12 : 0.35), 0, proj, 0, 1, 1, 1, v);
+        if (walk && level >= 2 && RELIEF)
+          for (const q of [0.38, 0.8]) put(p, T.TUBE, x + w.nx * proj * q, 2.98 - 0.36 * q - 0.22, z + w.nz * proj * q, yawOf(w), 0, 0, uw - 0.12, 0, 1.75, 0, 1, 1, 1, 0);
       }
     }
 

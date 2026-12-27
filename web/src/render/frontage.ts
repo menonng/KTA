@@ -252,7 +252,23 @@ function crates() {
   return k.build();
 }
 
-const P = { BOARD: 0, LED: 1, BANNER: 2, RACK: 3, STAND: 4, PRODUCE: 5, POT: 6, AIR: 7, CRATES: 8 } as const;
+/** Garments hung high at the shop's edge, a bar 1.2 m long under the awning: tee-shirts and dresses
+ * facing the street and the shop, over the rails that stand below. Origin on the ground. */
+function hang() {
+  const k = new KB();
+  k.s({ layer: FL.METAL, mode: 0, part: 0, ao: 1 });
+  k.tube([[-0.62, 2.46, 0], [0.62, 2.46, 0]], 0.012, 6);
+  for (const s of [-0.55, 0.55]) k.box([s - 0.006, 2.46, -0.006], [s + 0.006, 2.72, 0.006], { skip: 'yY' });
+  k.s({ layer: FL.CLOTH, mode: 1 });
+  for (const [z, u, lo] of [[0.05, 0.13, 1.62], [-0.05, 0.55, 1.7]] as const) {
+    k.at([0, 0, z], z > 0 ? 0 : Math.PI, 0.03);
+    k.plane([[-0.58, lo, 0], [0.58, lo, 0], [0.58, 2.46, 0], [-0.58, 2.46, 0]], [0, 0, 1], [[u, 0.2], [u + 1, 0.2], [u + 1, 1], [u, 1]]);
+    k.pop();
+  }
+  return k.build();
+}
+
+const P = { BOARD: 0, LED: 1, BANNER: 2, RACK: 3, STAND: 4, PRODUCE: 5, POT: 6, AIR: 7, CRATES: 8, HANG: 9 } as const;
 type Part = keyof typeof P;
 /** Half width, half depth, height (0: nothing one can stand on or bump into), and how far out its
  * middle likes to be from the wall. `lit`: shines by itself after dark. */
@@ -266,6 +282,7 @@ const SIZE: Record<Part, { hw: number; hd: number; h: number; out: number; lit?:
   POT: { hw: 0.23, hd: 0.23, h: 0.44, out: 0.38, stays: 1 },
   AIR: { hw: 0.3, hd: 0.3, h: 2.1, out: 1.15, lit: 1 },
   CRATES: { hw: 0.4, hd: 0.17, h: 0.6, out: 0.32, stays: 1 },
+  HANG: { hw: 0.62, hd: 0.1, h: 0, out: 0.3 },
 };
 
 function partTypes(ring: number): PartType[] {
@@ -281,6 +298,7 @@ function partTypes(ring: number): PartType[] {
     { name: 'pot', lods: [{ geom: pot(0), far: near }, { geom: pot(1), far: ring }], shadow: 0 },
     { name: 'air', lods: [{ geom: air(0), far: near }, { geom: air(1), far: ring * 1.3 }], shadow: 0 },
     one('crates', crates(), ring * 0.7),
+    one('hang', hang(), ring * 0.8),
   ];
 }
 
@@ -296,8 +314,8 @@ const PUB: readonly Put[] = [['LED', 0.4, [2]], ['BOARD', 0.35, [4]], ['AIR', 0.
 const TABLE: readonly Put[] = [['BOARD', 0.35, [3]], ['LED', 0.35, [3]], ['POT', 0.35, []]];
 const WINE: readonly Put[] = [['LED', 0.35, [5]], ['BOARD', 0.3, [1]], ['POT', 0.5, []]];
 const CARE: readonly Put[] = [['BOARD', 0.3, [5]], ['BANNER', 0.25, [3]], ['POT', 0.3, []]];
-const WEAR: readonly Put[] = [['RACK', 0.72, []], ['RACK', 0.4, []], ['STAND', 0.3, [1]], ['BOARD', 0.25, [6]]];
-const GIFT: readonly Put[] = [['STAND', 0.55, [0, 1]], ['STAND', 0.2, [1]], ['BOARD', 0.15, [6]], ['POT', 0.15, []]];
+const WEAR: readonly Put[] = [['RACK', 0.75, []], ['RACK', 0.55, []], ['STAND', 0.4, [1]], ['RACK', 0.35, []], ['STAND', 0.3, [0, 1]], ['BOARD', 0.25, [6]]];
+const GIFT: readonly Put[] = [['STAND', 0.65, [0, 1]], ['STAND', 0.45, [1]], ['STAND', 0.25, [0, 1]], ['BOARD', 0.15, [6]], ['POT', 0.15, []]];
 const FOOD: readonly Put[] = [['PRODUCE', 0.75, []], ['PRODUCE', 0.45, []], ['CRATES', 0.35, []]];
 const PLAY: readonly Put[] = [['BANNER', 0.4, [5]], ['AIR', 0.12, [3]], ['POT', 0.1, []]];
 const QUIET: readonly Put[] = [['POT', 0.2, []]];
@@ -543,6 +561,14 @@ export class Frontage {
           if (Math.abs(u) >= 1.2) ends[Math.sign(u)] = Math.min(ends[Math.sign(u)], Math.abs(u) / 2 - 0.05);
         }
     for (const L of lanes) L.u = Math.min(L.u, ends[L.e]);
+    // clothes hung over the shop's edge, clear of the door
+    if (SETS[s.cat] === WEAR)
+      for (const L of lanes)
+        for (let u = L.u - 0.66, q = 0; q < 3 && u - 0.62 > L.end; u -= 1.34, q++) {
+          if (h(60 + q + (L.e > 0 ? 4 : 0)) > 0.75) continue;
+          const d = wall + SIZE.HANG.out, x = c.x + tx * L.e * u + nx * d, zz = c.z + tz * L.e * u + nz * d;
+          if (this.free(x, zz, 0.08)) out.push({ part: 'HANG', shop: s, rec: [x, this.game.ground_y(x, zz), zz, yaw + (h(70 + q) - 0.5) * 0.06, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0], surf: null });
+        }
     let put = 0;
     SETS[s.cat].forEach(([part, p, faces], k) => {
       // (the photographs have more out than the first table gave: each stand gets a second chance)
