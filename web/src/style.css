@@ -601,3 +601,23 @@ body {
 .bz-cm b { color: #9ea4ad; font-weight: 600; margin-right: 6px; }
 .bz-cm small { display: block; color: #6f747d; margin-top: 2px; }
 .bz-back { padding: 10px 14px; color: #8d929b; }
+
+/* The test mode ("/", play/testmode.ts). */
+.tmode { position: fixed; left: 14px; top: 14px; width: 316px; max-height: calc(100vh - 250px); overflow-y: auto; display: none; z-index: 12; padding: 10px 12px; border-radius: 8px; background: rgba(14, 16, 19, 0.78); font: 500 12px/1.5 Pretendard, system-ui, sans-serif; color: #e4e2dc; user-select: none; }
+.tmode.on { display: block; }
+.tmode.bare, #hud.bare { visibility: hidden; }
+.tm-head b { font-size: 14px; }
+.tm-head span { display: block; color: #9b9a94; font-size: 11px; }
+.tm-info { margin: 6px 0; }
+.tm-info div { display: flex; gap: 8px; }
+.tm-info span { flex: none; width: 34px; color: #9b9a94; }
+.tm-info b { font-weight: 600; }
+.tm-row input { width: 100%; box-sizing: border-box; margin: 2px 0; }
+.tm-find { padding: 5px 8px; border: 1px solid #3a3d42; border-radius: 5px; background: #17191d; color: inherit; font: inherit; }
+.tm-list { max-height: 150px; overflow-y: auto; margin: 4px 0; }
+.tm-list button { display: block; width: 100%; padding: 2px 6px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tm-list button i { color: #9b9a94; font-style: normal; font-size: 11px; }
+.tm-list button:hover, .tm-keys button:hover { background: #2a2d32; }
+.tm-keys { display: flex; flex-wrap: wrap; gap: 3px; }
+.tm-keys button { padding: 2px 7px 2px 3px; border: 0; border-radius: 4px; background: #1e2125; color: inherit; font: inherit; font-size: 11px; cursor: pointer; }
+.tm-keys kbd { display: inline-block; min-width: 14px; padding: 0 3px; border-radius: 3px; background: #3a3d42; font: 600 11px/1.4 ui-monospace, monospace; text-align: center; }

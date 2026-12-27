@@ -81,6 +81,8 @@ import { fromLatLon, loadWorld, pickRegion, regionAt, routesFrom, toLatLon } fro
 import { loadFacadeTable } from './render/facadetable';
 import { Precipitation } from './render/weather';
 import { type Weather } from './render/environment';
+import BASELINE from '../../tools/baseline/scenes.json';
+import { TestMode, type TestPlace } from './play/testmode';
 import { Climate, FORCED, SEASON_DOY, dateOf, describe, doyOf, dustGrade, fairSeed, feelsLike, type ClimateSave, type Forced, type Season } from './sim/climate';
 import { shopCategory, hoursFor, isOpen } from './sim/hours';
 import { ACTIONS, Q, QUALITY, autoQuality, keyName, keyOf, lowerTier, onSettings, qualityForced, saveSettings, settings } from './settings';
@@ -1486,11 +1488,14 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // (while riding, the core has the player in the car's room off the map: the train's place counts)
   const regionAtPlayer = () => (here.areas?.length ? areaAt(...(mapAt().slice(0, 2) as [number, number])).id : here.id);
   let densityAt = -1;
+  let crowdHeld: number | null = null;
   let debugOn = params.has('debug') || BENCH;
   hud.debug.classList.toggle('on', debugOn);
   // GTA-style controls (see the hint in hud.ts). Camera distance steps on foot (V).
-  const FOOT_DIST = [5.2, 3.4, 8.0];
-  const CAR_K = [1, 0.78, 1.45];
+  const FOOT_DIST = [5.2, 3.4, 8.0, 3.4];
+  const CAR_K = [1, 0.78, 1.45, 0.78];
+  /** V's fourth step: from the hero's own eyes. */
+  const EYES = 3;
   let camStep = 0;
   let menuOpen = false;
   const ITEMS = Object.keys(ITEM_NAMES) as ItemId[];
@@ -1631,19 +1636,126 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     u.searchParams.delete('quality');
     location.replace(u);
   };
+  // The test mode ("/", play/testmode.ts): flying, going anywhere, the clock, the crowd.
+  const arrive = (x: number, z: number) => {
+    renderer.shadowMap.needsUpdate = true;
+    post.resetHistory();
+    props.update(x, z, 0, true);
+    kit?.flush(new THREE.Vector3(x, camera.position.y, z));
+    world.stream.update(x, z, Infinity);
+    signLayer.update(x, z, Infinity);
+  };
+  const testPlaces = (): TestPlace[] => [
+    ...(BASELINE.views as { note: string; eye: unknown[]; to: unknown[] }[]).filter((v) => typeof v.eye[0] === 'number').map((v) => {
+      const e = v.eye as number[], t = v.to as number[];
+      return { name: v.note, kind: '기준 장면', x: e[0], z: e[2], yaw: Math.atan2(e[0] - t[0], e[2] - t[2]) };
+    }),
+    ...station.stops.flatMap((s) => {
+      const L = LINES[s.line]?.ko ?? '';
+      return [
+        { name: s.name, kind: `${L} 승강장`, x: s.platform.x, z: s.platform.z, y: s.platform.y },
+        { name: s.name, kind: `${L} 대합실`, x: s.concourse.x, z: s.concourse.z, y: s.concourse.y },
+      ];
+    }),
+    ...entrances.map((e) => ({ name: `${stationNear(e.x, e.z).name} ${e.no}번 출구`, kind: '출구', x: e.x, z: e.z })),
+    ...lms.list.map((l) => ({ name: l.name, kind: '명소', x: l.x, z: l.z })),
+    ...fac.list.map((f) => ({ name: f.name, kind: '시설', x: f.door?.x ?? f.x, z: f.door?.z ?? f.z })),
+  ];
+  const test: TestMode = new TestMode({
+    root: document.getElementById('hud')!,
+    toast: (t, ms) => hud.toast(t, ms),
+    camera,
+    letGo: () => {
+      play.leaveNow();
+      if (ride.heroSeat >= 0) ride.stand();
+      ride.eject();
+      acts?.letGo();
+      river?.drop();
+      track?.letGo();
+      people.heroSeat = null;
+      game.set_driving(false);
+    },
+    put: (x, z, y) => {
+      // (busRide lets go by itself of someone gone from its bus)
+      play.ghost = false;
+      game.set_driving(false);
+      if (y !== undefined && y < -1 && stationReady) station.ensure(x, z);
+      if (!(y !== undefined && y < -1 && game.place_under(x, z, y))) {
+        const roof = y !== undefined && y > 1.2;
+        if (roof) game.spawn_at(x, z, y);
+        else game.spawn(x, z);
+      }
+      arrive(x, z);
+    },
+    look: (max) => {
+      const o = camera.position, d = camera.getWorldDirection(new THREE.Vector3());
+      const k = game.underground() ? 1 : game.camera_clear(o.x, o.y, o.z, o.x + d.x * max, o.y + d.y * max, o.z + d.z * max);
+      const far = k * max;
+      for (let t = 1; t < far; t += t < 60 ? 0.5 : 2) {
+        const y = o.y + d.y * t, x = o.x + d.x * t, z = o.z + d.z * t;
+        if (y <= game.floor_under(x, z, y + 1.2)) return { x, y, z };
+      }
+      return k < 1 ? { x: o.x + d.x * (far - 0.6), y: o.y + d.y * far, z: o.z + d.z * (far - 0.6) } : null;
+    },
+    where: () => {
+      const p = test.flying ? test.pos : { x: pv[0], y: pv[1], z: pv[2] };
+      return `${placeName(p.x, p.z)} · ${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}`;
+    },
+    setYaw: (y) => setYaw(y),
+    hours: () => hours,
+    setHours: (h) => {
+      hours = h;
+      climate.tick(hours, 0);
+      env.snap();
+    },
+    day: () => dayIndex,
+    setDay: (d) => (dayIndex = d),
+    weather: () => (climate.forced ? `${climate.label} (고정)` : climate.label) + ` ${Math.round(climate.air.temp)}°`,
+    nextWeather: () => input.onKey?.('F7'),
+    season: () => ({ spring: '봄', summer: '여름', autumn: '가을', winter: '겨울' })[climate.season],
+    nextSeason: () => input.onKey?.('F8'),
+    places: testPlaces,
+    heal: () => play.heal(),
+    counts: () => `거리 ${people.active}명 중 ${people.visible}명 보임 · 차 ${traffic.cars.length}대`,
+    freeCursor: () => document.pointerLockElement && document.exitPointerLock(),
+  });
+  test.onMap = () => wmap.toggle(...mapAt());
+  test.onHide = (v) => document.getElementById('hud')!.classList.toggle('bare', v);
+  test.onToggle = (on) => {
+    wmap.onJump = on
+      ? (x, z) => {
+          wmap.toggle(...mapAt());
+          test.go({ name: '', kind: '', x, z });
+        }
+      : null;
+    if (!on) play.god = play.ghost = false;
+  };
+  /** Flying: the core's player goes along under the camera, into the stations too. */
+  const flyStep = (dt: number) => {
+    const b = input.bits;
+    const q = test.step(dt, (b & BIT.FWD ? 1 : 0) - (b & BIT.BACK ? 1 : 0), (b & BIT.RIGHT ? 1 : 0) - (b & BIT.LEFT ? 1 : 0), (input.held('Space') ? 1 : 0) - (input.held('ControlLeft') ? 1 : 0), !!(b & BIT.RUN), input.yaw, input.pitch);
+    game.set_driving(true);
+    let y = q.y;
+    if (y < -1.2) {
+      if (game.place_under(q.x, q.z, y)) y = pv[1];
+    } else if (game.underground()) game.spawn(q.x, q.z);
+    game.carry_player(q.x, q.z, y, input.yaw + Math.PI, 0);
+  };
   // Controls line at the bottom: follows the key bindings.
   const hintText = () => {
     const k = (id: string) => keyName(keyOf(ACTIONS.find((a) => a.id === id)!));
     return (
       `도보: ${k('fwd')}${k('left')}${k('back')}${k('right')} 이동 · ${k('sprint')} 전력질주 · ${k('jump')} 점프 · ${k('roll')} 구르기 · 좌클릭 공격/사격 · 우클릭 조준 · 휠/${k('weapon')} 무기 · ${k('reload')} 재장전 · ${k('use')} 상호작용·줍기·앉기·택시 (길게: 붙잡기) · ${k('snatch')} 들고 튀기 · ${k('enter')} 차 타기 · ${k('snatch')} C4 기폭 · 1~8 무기 종류` +
       ` &nbsp;|&nbsp; 차량: ${k('gas')}/${k('brake')} 가속·브레이크 · ${k('handbrake')} 핸드브레이크 · ${k('horn')} 경적 · ${k('radio')} 라디오 · ${k('exit')} 내리기` +
-      ` &nbsp;|&nbsp; ${k('lookBack')} 뒤돌아보기 · ${k('camera')} 카메라 · ${k('phone')} 휴대폰 · ${k('bag')} 소지품 · ${k('map')} 지도 · Esc 설정`
+      ` &nbsp;|&nbsp; ${k('lookBack')} 뒤돌아보기 · ${k('camera')} 시점 · ${k('test')} 테스트 모드 · ${k('phone')} 휴대폰 · ${k('bag')} 소지품 · ${k('map')} 지도 · Esc 설정`
     );
   };
   const applyHint = () => hud.setHint(settings.hint ? hintText() : null);
   applyHint();
   onSettings(applyHint);
   input.onKey = (code) => {
+    if (code === 'Slash') return test.toggle();
+    if (test.on && code === 'KeyH' && test.key(code)) return;
     if (shop.open) {
       if (code === 'Escape' || code === 'KeyE') shop.toggle(false);
       return;
@@ -1657,6 +1769,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       return;
     }
     if (code === 'F10' || (code === 'Escape' && (opts.open || (!phone.open && !wmap.open)))) return opts.toggle();
+    if (!wmap.open && !phone.open && test.key(code)) return;
     // In the river (swimming, a car in the water): its own keys first.
     if (!wmap.open && river?.key(code, pv)) return;
     if (!wmap.open && track?.key(code, pv)) return;
@@ -1760,7 +1873,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     if ((code === 'KeyQ' || code === 'Period') && play.driving && audio.radio) hud.toast(`📻 ${audio.radio.cycle()}`, 1800);
     if (code === 'KeyV') {
       camStep = (camStep + 1) % FOOT_DIST.length;
-      hud.toast(['카메라: 보통', '카메라: 가까이', '카메라: 멀리'][camStep], 900);
+      hud.toast(['시점: 보통', '시점: 가까이', '시점: 멀리', '시점: 1인칭'][camStep], 900);
     }
     if (code === 'KeyF' && !wmap.open && busRide.aboard && !play.driving) {
       // In a bus: F by the cab takes it from the driver (he is pulled out); elsewhere a hint.
@@ -1787,6 +1900,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // hero to the crosshair first, as aiming does.
   const aimDir = new THREE.Vector3();
   const fire = () => {
+    if (test.flying) return;
     if (play.state !== 'play' || phone.open || wmap.open || shop.open) return;
     if (river?.blocksWeapon(play.arsenal.cur)) return;
     if (acts?.fire(input.yaw + Math.PI, camera.getWorldDirection(aimDir).clone(), pv)) return;
@@ -1815,6 +1929,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const wheel = new WeaponWheel(document.getElementById('hud')!);
   let wheelT = 0, wheelYaw = 0, wheelPitch = 0;
   input.onWheel = (dir) => {
+    if (test.wheel(dir)) return;
     if (play.state === 'play') play.arsenal.cycle(dir);
   };
   let aimK = 0;
@@ -1839,6 +1954,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   let yv = pedYView();
 
   const camTarget = new THREE.Vector3();
+  /** The first-person view: his eyes against his feet, the car's last heading. */
+  const eyeAt = new THREE.Vector3(), eyeOff = new THREE.Vector3(), eyeW = new THREE.Vector3(), eyeM = new THREE.Matrix4();
+  let eyeRest: THREE.Vector3 | null = null, eyeSeat = false, eyeWas = false, eyeCar = 0;
+  const hudBare = () => document.getElementById('hud')!.classList.contains('bare');
   let camDist = 5.2;
   const frameTimes: number[] = [];
   const fstats = new FrameStats();
@@ -2041,6 +2160,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
 
   const api = {
     scene,
+    /** The test mode (play/testmode.ts), and the camera step of V (3: first person). */
+    test,
+    view: (n?: number) => (n === undefined ? camStep : (camStep = n)),
     /** Work left out for the same picture, each with its switch (render/savings.ts). */
     saving: SAVING,
     occlusion,
@@ -3075,7 +3197,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         } else if (wheelT < 0.22) play.arsenal.cycle(1); // a tap: the next weapon
       }
     }
-    const dt = Math.min(elapsed / 1000, 0.1) * play.timeScale * (wheel.open ? 0.2 : 1);
+    const realDt = Math.min(elapsed / 1000, 0.1);
+    const dt = realDt * play.timeScale * (wheel.open ? 0.2 : 1) * (test.frozen ? 0 : 1);
     last = now;
     if (opts.open) {
       // Paused: the world stands still behind the settings screen.
@@ -3133,10 +3256,14 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     level.update(ride.inside, !!bm.inside);
     if (level.place === 'street' && !play.driving && play.state === 'play') (upAt.x = pv[0]), (upAt.z = pv[2]), (upAt.t = 1);
     // Driving, police, wanted level, health (before the core step: it places the player).
+    play.god = test.god;
+    play.ghost = test.flying;
     play.update(dt, input.bits, { brake: input.held('Space') }, pv, cv, yv);
     mark('play');
-    provoke.update(dt, pv, cv, yv);
-    resist.update(dt, pv);
+    if (!test.flying) {
+      provoke.update(dt, pv, cv, yv);
+      resist.update(dt, pv);
+    }
     mark('provoke');
     // Moving cars near the player are solid (pedestrians are handled in the core).
     {
@@ -3160,20 +3287,21 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     // Aiming (right mouse held): the hero stands, faces the crosshair and raises the gun; a punch
     // roots him for its 0.6 s. Tased: flat on the ground, no control until it wears off.
-    const aiming = !play.driving && !play.boarding && play.state === 'play' && play.stunT <= 0 && !tumble?.locked && input.mouseR && !phone.open && !wmap.open;
+    const aiming = !play.driving && !test.flying && !play.boarding && play.state === 'play' && play.stunT <= 0 && !tumble?.locked && input.mouseR && !phone.open && !wmap.open;
     aimK += ((aiming ? 1 : 0) - aimK) * Math.min(1, dt * 10);
-    const bits = play.stunT > 0 || tumble?.locked || play.heldT > 0 || aiming || play.punchT >= 0 || ride.busy || ride.heroSeat >= 0 || busRide.seat >= 0 || shop.open || shopping.open ? 0 : shopping.use.bits(input.bits | walkBits);
+    const bits = test.flying || play.stunT > 0 || tumble?.locked || play.heldT > 0 || aiming || play.punchT >= 0 || ride.busy || ride.heroSeat >= 0 || busRide.seat >= 0 || shop.open || shopping.open ? 0 : shopping.use.bits(input.bits | walkBits);
     // Automatic weapons keep firing while the button is held.
     if (input.mouseL && play.arsenal.spec.auto) fire();
     sub('pre.start');
-    free.pre(dt, pv);
+    if (!test.flying) free.pre(dt, pv);
     sub('pre.free');
-    acts?.pre(dt, pv, input.bits);
+    if (!test.flying) acts?.pre(dt, pv, input.bits);
     sub('pre.acts');
     moves.update(dt, pv[4], game.player_boost(), people.heroPhase, !play.driving && play.state === 'play' && play.stunT <= 0, pv[3]);
     if (glide) game.spawn(pv[0] + glide[0] * dt, pv[2] + glide[1] * dt);
+    if (test.flying) flyStep(realDt);
     // In a bus: carried with it since the last frame (the view turns with it) before walking.
-    if (!play.driving && play.state === 'play') busRide.pre(dt, pv, game, (a) => setYaw(input.yaw + a));
+    if (!play.driving && !test.flying && play.state === 'play') busRide.pre(dt, pv, game, (a) => setYaw(input.yaw + a));
     mark('pre');
     crossings.pre();
     game.step(dt, bits, fx, fz);
@@ -3183,19 +3311,19 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     people.spread(crowdView());
     stages?.update(pv[0], pv[2]);
     mark('core');
-    if (!play.driving && play.state === 'play') busRide.post(dt, pv, game);
-    free.post(dt, pv);
+    if (!play.driving && !test.flying && play.state === 'play') busRide.post(dt, pv, game);
+    if (!test.flying) free.post(dt, pv);
     play.onBus = busRide.aboard;
-    acts?.post(dt, pv, aiming);
+    if (!test.flying) acts?.post(dt, pv, aiming);
     // the card's clips before the first tap on a bus (stations warm them at the gates)
     if (!busCardWarm && busRide.door[0] > 0.5) {
       busCardWarm = true;
       card.warm();
     }
     // Past the Han's rail or off a bridge: the bank, the water, a car going in (play/swim.ts).
-    river?.update(dt, pv, wheel.open ? 0 : input.bits, fx, fz, input.held('ControlLeft') || input.held('KeyC'), input.held('Space'), ride.busy || busRide.aboard, camera);
+    if (!test.flying) river?.update(dt, pv, wheel.open ? 0 : input.bits, fx, fz, input.held('ControlLeft') || input.held('KeyC'), input.held('Space'), ride.busy || busRide.aboard, camera);
     if (!track && stationReady && game.underground()) void loadTrack();
-    track?.update(dt, pv, wheel.open ? 0 : input.bits, fx, fz);
+    if (!test.flying) track?.update(dt, pv, wheel.open ? 0 : input.bits, fx, fz);
     if (doorsDirty) {
       // Doors the crowd goes in at: open shops (just in front of the fascia sign) and stair tops.
       doorsDirty = false;
@@ -3217,7 +3345,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       if (cl) game.place_player(cl[0], cl[1], pv[3], pv[4]);
       // In and out of a train through its open doors: only the frame the player is simulated in
       // changes (the car's room or the station), nothing on screen moves.
-      if (!play.driving && play.state === 'play') ride.handover(game, pv, input.yaw, setYaw, dt);
+      if (!play.driving && !test.flying && play.state === 'play') ride.handover(game, pv, input.yaw, setYaw, dt);
     }
     mark('step');
     // Sound: drain the game's events, then the continuous voices (engine, siren, steps, radio).
@@ -3285,7 +3413,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // (in an elevated station the core walks its spaces as it does a station's under the street,
     // but it stands in the open: the sky, the sun and the weather stay)
     const aloft = game.underground() && !riding && py > 0.5;
-    const under = (game.underground() && !aloft) || riding;
+    // (flying in the ground between the stations: the tunnels' light, and the stations drawn)
+    const sunk = test.flying && test.pos.y < -1.5;
+    const under = (game.underground() && !aloft) || riding || sunk;
     const inside = !!bm.inside;
     // Streaming and traffic follow the door while the player is down in a black market, and the
     // train's place on the line while riding.
@@ -3330,8 +3460,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     shopping.update(dt, station.shops, wpx, wpy, wpz, { free: !play.driving && !play.boarding && play.state === 'play' && play.stunT <= 0 && play.heldT <= 0 && !aiming && play.punchT < 0 && ride.heroSeat < 0 && !moves.busy, yaw: pv[3], floor: py });
     // The card's reach and reader line; the fare gates (taps, flaps, evasion, machines).
     if (stationReady && !gates.ready) gates.init(station);
+    station.showAll = sunk;
     card.frame(dt);
-    gates.update(dt, px, py, pz, game.underground(), riding);
+    if (!test.flying) gates.update(dt, px, py, pz, game.underground(), riding);
     game.set_crowd_hour(hours);
     life.update(dt, cv);
     regard.update(dt, pv, input.yaw + Math.PI, cv, yv);
@@ -3348,24 +3479,26 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       if (hb.rag && hb.rag.rise < 0 && !riding) game.place_player(hb.x, hb.z, hb.yaw, 0);
       mark('ragdoll');
     }
-    people.update(dt, wpx, wpy, wpz, wyaw, pv[4], cv, yv, camera);
+    // (seen from his own eyes he faces where he looks: only his legs know he steps aside)
+    const eyes = camStep === EYES && !BENCH && !test.flying && play.state === 'play' && !people.heroDown && !tumble?.onBody && (!river || river.mode === 'off');
+    people.update(dt, wpx, wpy, wpz, eyes && !play.car ? input.yaw + Math.PI + ride.yawOff : wyaw, pv[4], cv, yv, camera);
     {
       // (the mouth a little under the eye of the rest pose)
       if (!heroMouthY) heroMouthY = people.heroRest().eye.y - 0.08;
       breath.setView(renderer.domElement.height * post.scale, camera.fov);
-      const hero = play.car || busRide.bus || play.state !== 'play' ? null : { x: wpx, y: wpy + heroMouthY, z: wpz, yaw: wyaw, speed: pv[4] };
+      const hero = play.car || busRide.bus || test.flying || play.state !== 'play' ? null : { x: wpx, y: wpy + heroMouthY, z: wpz, yaw: wyaw, speed: pv[4] };
       breath.update(dt, climate.air, under || inside || riding, camera.position, env.night.value, cv, yv, Math.min(people.active, cv.length >> 2), hero);
     }
     card.afterPeople();
     {
       camera.getWorldDirection(aimDir);
-      const show = !play.driving && !play.boarding && play.state === 'play' && play.stunT <= 0;
+      const show = !play.driving && !play.boarding && play.state === 'play' && play.stunT <= 0 && !test.flying;
       const w = play.arsenal.cur;
       held.update(w === 'fist' ? null : w, wpx, wpy, wpz, wyaw, aimK > 0.6 && wspec.ranged, Math.asin(THREE.MathUtils.clamp(aimDir.y, -1, 1)), 1, !show || !!acts?.hideHeld, acts?.swing(w) ?? -1);
     }
     mark('people');
 
-    const nextHours = (hours + (dt / 120) * (acts?.clockK ?? 1)) % 24; // 2 real seconds = 1 game minute (48-minute day, as in the GTA series)
+    const nextHours = (hours + (dt / 120) * (acts?.clockK ?? 1) * test.rate) % 24; // 2 real seconds = 1 game minute (48-minute day, as in the GTA series)
     if (nextHours < hours - 12) {
       dayIndex = (dayIndex + 1) % 7;
       climate.nextDay();
@@ -3382,10 +3515,11 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     weatherLife.update(dt, hours, { cover: game.underground() || ride.inside || bm.inside ? 1 : roofed ? 0.5 : 0, car: !!play.car || !!busRide.bus, walk: play.car ? 0 : pv[4], night: env.night.value > 0.5 });
     // Street crowd and traffic follow the hour (living population and traffic survey data).
     // A benchmark keeps them full so frame times stay comparable.
-    if (Math.abs(hours - densityAt) > 0.05 || densityAt < 0) {
+    if (Math.abs(hours - densityAt) > 0.05 || densityAt < 0 || test.crowd !== crowdHeld) {
       densityAt = hours;
+      crowdHeld = test.crowd;
       const dtp = dayType(dayIndex);
-      const active = BENCH ? CROWD : Math.round(CROWD * streetActivity(regionAtPlayer(), hours, dtp) * weatherLife.crowdK);
+      const active = BENCH ? CROWD : test.crowd !== null ? Math.min(CROWD_POOL, Math.round(CROWD * test.crowd)) : Math.round(CROWD * streetActivity(regionAtPlayer(), hours, dtp) * weatherLife.crowdK);
       game.set_crowd_active(active);
       people.active = active;
       traffic.target = BENCH ? Infinity : 72 * Q.traffic * trafficLevel(regionAtPlayer(), hours, dtp);
@@ -3607,7 +3741,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     mark('models');
     models.setNight(env.night.value);
     signals.update(dt);
-    if (!noTraffic && !trafficFrozen) traffic.update(dt, sx, sz, cv, py);
+    if (!noTraffic && !trafficFrozen && !test.held) traffic.update(dt, sx, sz, cv, py);
     overpass?.liftCars(game, traffic.cars);
     const drawn = busRide.view([...(noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars), ...play.movers()], dt);
     jolt.apply(drawn, dt); // blast heave, for drawing only (undone after the cars are drawn)
@@ -3632,7 +3766,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const pc = play.car;
     if (pc) {
       // (behind the way the car is going: a slide or a spin does not whip the view round)
-      input.yaw = chaseYaw(pc, input.yaw, dt);
+      if (eyes) input.yaw += Math.atan2(Math.sin(pc.yaw - eyeCar), Math.cos(pc.yaw - eyeCar));
+      else input.yaw = chaseYaw(pc, input.yaw, dt);
+      eyeCar = pc.yaw;
       input.dist = (7.5 + Math.min(Math.abs(pc.v), 30) * 0.08 + (pc.t === 5 ? 4 : pc.t === 4 ? 1.5 : 0)) * CAR_K[camStep];
     } else if (!BENCH) input.dist = FOOT_DIST[camStep] * (bm.inside ? 0.7 : riding ? 1 - 0.5 * ride.inK : busRide.camK);
     // On foot: the camera follows a jump part of the way, bobs with a sprint and dips on landing.
@@ -3641,7 +3777,15 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     if (!pc) tumble?.camera(camTarget.x, camTarget.y, camTarget.z, dt, camTarget);
     // (thrown about: the camera goes round the body, wherever the core has the player)
     const [cpx, cpy, cpz] = tumble?.onBody ? [camTarget.x, camTarget.y - 1.45, camTarget.z] : [px, py, pz];
-    const fov = 55 + (pc ? 0 : moves.fov) - aimK * 13;
+    const fov = (eyes ? 68 : test.flying ? 60 : 55) + (pc ? 0 : moves.fov) - aimK * (eyes ? 24 : 13);
+    // (his own chest and hands, or the dashboard, are nearer than anything round the hero)
+    const nearAt = eyes ? 0.12 : 0.3;
+    if (camera.near !== nearAt) {
+      camera.near = nearAt;
+      camera.updateProjectionMatrix();
+    }
+    input.pitchMin = eyes || test.flying ? -1.5 : -1.0;
+    input.pitchMax = eyes || test.flying ? 1.5 : 1.25;
     if (Math.abs(camera.fov - fov) > 0.01) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
@@ -3652,7 +3796,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const camYaw = input.yaw + (input.held('KeyC') ? Math.PI : 0);
     // The orbit stops just under level (the camera would sink into the road); past that the view
     // itself tilts up, so the sky, roofs and the helicopter can be looked at and aimed at.
-    const orbit = Math.max(input.pitch, -0.15), tilt = Math.max(0, -0.15 - input.pitch);
+    const orbit = Math.max(input.pitch, -0.15), tilt = eyes || test.flying ? 0 : Math.max(0, -0.15 - input.pitch);
     const cp = Math.cos(orbit);
     const ox = Math.sin(camYaw) * cp;
     const oy = Math.sin(orbit);
@@ -3671,6 +3815,34 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const allowed = Math.max(0.6, clear * (want + 0.5) - 0.5);
     camDist = allowed < camDist ? allowed : camDist + (allowed - camDist) * Math.min(1, dt * 2.5);
     camera.position.set(cpx + ox * camDist, Math.max(cpy + 0.35, 1.6 + cpy + oy * camDist), cpz + oz * camDist);
+    if (eyes) {
+      // From his own eyes: the head bone as posed this frame (its place against the body, eased a
+      // little so the gait does not shake the picture), a hand's breadth out in front of the face.
+      const seat = people.heroSeat, vy = camYaw + ride.yawOff;
+      const e = eyeAt;
+      if (seat) e.set(seat.x - wpx, seat.y + 0.72 - wpy, seat.z - wpz);
+      else if (people.heroBone(5, eyeM)) e.copy((eyeRest ??= people.heroRest().eye)).applyMatrix4(eyeM).sub(eyeW.set(wpx, wpy, wpz));
+      else e.set(0, 1.6, 0);
+      const flat = Math.hypot(e.x, e.z);
+      if (!seat && flat > 0.24) (e.x *= 0.24 / flat), (e.z *= 0.24 / flat);
+      if (eyeSeat !== !!seat || !eyeWas) eyeOff.copy(e);
+      else {
+        const k = seat ? 1 : 1 - Math.exp(-dt * 16);
+        eyeOff.lerp(e, k);
+      }
+      eyeSeat = !!seat;
+      const out = seat ? 0.06 : 0.1;
+      // (into the frame the camera is worked out in: the train car's room while riding)
+      const cs = Math.cos(ride.yawOff), sn = Math.sin(ride.yawOff);
+      const lx = eyeOff.x - Math.sin(vy) * out, lz = eyeOff.z - Math.cos(vy) * out;
+      camera.position.set(px + lx * cs - lz * sn, py + eyeOff.y, pz + lx * sn + lz * cs);
+    } else if (test.flying) camera.position.copy(test.pos);
+    eyeWas = eyes;
+    const ownEye = eyes || test.flying;
+    if (ownEye) {
+      const cq = Math.cos(input.pitch), k = 0.05;
+      camTarget.set(camera.position.x - Math.sin(camYaw) * cq * k, camera.position.y - Math.sin(input.pitch) * k, camera.position.z - Math.cos(camYaw) * cq * k);
+    }
     mark('cam');
     world.stream.update(rp ? rp.x : camera.position.x, rp ? rp.z : camera.position.z, 3);
     mark('ground');
@@ -3684,7 +3856,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     streetSet?.update(camera.position);
     mark('kit');
     updateLampGrid(camera.position.x, camera.position.z, under ? 0 : env.night.value);
-    if (under && !riding) {
+    if (under && !riding && !ownEye) {
       // Entering a street stair: the camera must not trail behind into the ground; pull it in
       // until it is inside the stair opening or low enough to stay under the street.
       let d = camDist;
@@ -3702,7 +3874,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       if (!station.openAt(camera.position.x, camera.position.z) && !bm.openAt(camera.position.x, camera.position.z)) top = Math.min(top, -0.15);
       camera.position.y = Math.max(Math.min(camera.position.y, top), py + 0.35);
     }
-    if (aimK > 0.01) {
+    if (aimK > 0.01 && !ownEye) {
       // Over the right shoulder while aiming: camera and target slide right together, the hero
       // stands left of the crosshair.
       const sh = 0.55 * aimK;
@@ -3713,11 +3885,12 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       camTarget.x += rx * k;
       camTarget.z += rz * k;
     }
-    {
+    if (ownEye) people.heroHidden = test.flying || Math.abs(Math.atan2(Math.sin(camYaw + Math.PI + ride.yawOff - (people.heroSeat?.yaw ?? camYaw + Math.PI + ride.yawOff)), Math.cos(camYaw + Math.PI + ride.yawOff - (people.heroSeat?.yaw ?? camYaw + Math.PI + ride.yawOff)))) > 1.1;
+    else {
       const d = Math.min(bm.cameraFix(camera.position, camTarget), track?.active ? track.cameraClamp(camera.position, camTarget) : ride.cameraClamp(camera.position, camTarget), play.driving ? Infinity : busRide.cameraClamp(camera.position, camTarget), play.driving ? Infinity : free.cameraClamp(camera.position, camTarget));
       people.heroHidden = d < 0.7;
     }
-    free.ceiling(camera.position, camTarget); // under a piloti car park's soffit or a street's through a building
+    if (!ownEye) free.ceiling(camera.position, camTarget); // under a piloti car park's soffit or a street's through a building
     camera.lookAt(camTarget);
     setFocus(camTarget.x, camTarget.y, camTarget.z);
     if (tilt > 0) camera.rotateX(tilt);
@@ -3760,7 +3933,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         mv.half.set(h[0] + 0.35, mc.t === 5 ? 3.8 : 2.6, h[1] + 0.35);
       }
     }
-    post.cut((riding ? 1 : 0) | (inside ? 2 : 0) | (under ? 4 : 0));
+    post.cut((eyes ? 8 : 0) | (test.flying ? 16 : 0) | (riding ? 1 : 0) | (inside ? 2 : 0) | (under ? 4 : 0));
 
     // (stations and cellars keep the grade they were lit for)
     env.grade.tone *= 1 - underK;
@@ -3816,10 +3989,11 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       const c = play.car;
       navHook.tick(dt, sx, sz, !!c, c ? Math.sin(c.yaw) : 0, c ? Math.cos(c.yaw) : 0, under || inside, camera.position.y, wmap.open);
     }
+    test.draw(now);
     if (now - lastHud > 100) {
       lastHud = now;
       hud.update(hours, dayIndex, play.money, riding ? wpx : sx, riding ? wpz : sz, pv[3] + ride.yawOff, input.yaw + ride.yawOff, airLine(), stationPlace());
-      hud.setReticle(aimK > 0.5 && wspec.ranged);
+      hud.setReticle((aimK > 0.5 && wspec.ranged) || (test.flying && !hudBare()));
       // From the hip (and from the driver's seat): a mark on whoever the next round would go to.
       const hipGun = wspec.ranged && play.state === 'play' && !phone.open && !wmap.open && (play.driving ? DRIVE_BY.has(play.arsenal.cur) : aimK < 0.5);
       const lockAt = hipGun ? play.hipTarget(input.yaw + Math.PI, wspec.range) : null;

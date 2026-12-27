@@ -663,6 +663,11 @@ export class Ride {
     this.toasts.push(`${L.ko} · ${to} · 빈자리에서 E: 앉기 · 문이 열려 있을 때 걸어 나가면 내립니다`);
   }
 
+  /** Out of the train wherever it is (play/testmode.ts puts the player elsewhere next). */
+  eject() {
+    if (this.inside) this.leave();
+  }
+
   /** Out on the platform: the car stays shown, with its people, until its train has gone. */
   private leave() {
     this.inside = false;

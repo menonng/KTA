@@ -105,6 +105,9 @@ export class Play {
   car: Car | null = null;
   hp = 100;
   stars = 0;
+  /** The test mode (play/testmode.ts): no harm and no police; flying as the camera alone. */
+  god = false;
+  ghost = false;
   money = 52000;
   /** Slow motion during the death / arrest screens. */
   timeScale = 1;
@@ -1248,6 +1251,7 @@ export class Play {
   }
 
   crime(stars: number, why: string) {
+    if (this.god || this.ghost) return;
     const before = this.stars;
     this.events.push({ k: 'crime', v: stars });
     this.stars = Math.min(5, Math.max(this.stars, Math.min(5, this.stars + stars)));
@@ -1260,6 +1264,7 @@ export class Play {
    * adding up with what the same blow already counted) and the police hurry.
    */
   report(stars: number, why: string) {
+    if (this.god || this.ghost) return;
     const before = this.stars;
     this.stars = Math.min(5, Math.max(this.stars, stars));
     this.unseen = 0;
@@ -1623,6 +1628,22 @@ export class Play {
     }
     level.update();
     this.d.traffic.playerBox = [0.4, 0.4];
+  }
+
+  /** Out of the vehicle at once, moving or not (play/testmode.ts). */
+  leaveNow() {
+    if (!this.car) return;
+    this.anim = null;
+    this.door.set(null, 0);
+    this.d.people.heroAct = null;
+    this.finishExit();
+  }
+
+  /** Whole again and not wanted. */
+  heal() {
+    this.hp = 100;
+    this.stars = 0;
+    this.d.hud.setWanted(0, false);
   }
 
   /** Debug: put the player in a new car of type `t` where they stand. */
@@ -2210,7 +2231,7 @@ export class Play {
     } else {
       // ---- on foot: cars hitting the player (not while he stands inside a city bus: sim/busride.ts)
       for (const o of this.d.traffic.cars as unknown as Car[]) {
-        if (Math.abs(o.v) < 4 || this.onBus) continue;
+        if (Math.abs(o.v) < 4 || this.onBus || this.ghost) continue;
         const [hw, hl] = CAR_HALF[o.t];
         const [lx, lz] = local(o, pv[0], pv[2]);
         if (Math.abs(lx) < hw + 0.35 && Math.abs(lz) < hl + 0.35 && this.clock - (o.hitT ?? -9) > 1.5 && Math.abs(pv[1] - ((o as { y?: number }).y || this.d.game.ground_y(o.x, o.z))) < 2) {
@@ -2642,7 +2663,7 @@ export class Play {
   }
 
   private hurt(n: number) {
-    if (n <= 0) return;
+    if (n <= 0 || this.god || this.ghost) return;
     this.hp -= n;
     this.hurtT = 0;
   }
@@ -2650,14 +2671,14 @@ export class Play {
   // ------------------------------------------------------------------ death / arrest
   /** Arrested on the spot (the police followed the player into a black market): `note` on the screen. */
   bust(note: string) {
-    if (this.state !== 'play') return;
+    if (this.state !== 'play' || this.god || this.ghost) return;
     this.arrestNote = note;
     this.begin('busted');
   }
 
   /** Shot dead on the spot, armour or not (the black-market dealer's submachine gun). */
   execute() {
-    if (this.state !== 'play') return;
+    if (this.state !== 'play' || this.god || this.ghost) return;
     this.armor = 0;
     this.hp = 0;
     this.hurtT = 0;
