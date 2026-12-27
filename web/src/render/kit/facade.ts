@@ -21,6 +21,7 @@ import { FRONT_BIT, STRIDE, type KitLayer } from './layer';
 import { FACADE_ROWS } from '../facadetable';
 import { padKeyOf, padOf, padOverride, terrainOn, terrainT } from '../terrain';
 import { boxSurface, type Climb, type Surface } from '../../play/climb';
+import { massesOf, PART, plainRun, topAt, zoneAt, type Mass } from '../massing';
 import { BLD_HEAD, storeyOf, storeysAt, storeyY } from '../storey';
 import { garageHeight, garageStep, garageWidth, glazedDoor, groundClass, groundPlanAt, groundWin, bigLobby, isLobby, KIT_MAX, lobbyEdge, lobbyTop, plinth, type GroundPlan, type GroundWin } from '../groundfloor';
 
@@ -81,6 +82,8 @@ export interface Bld {
   /** Per wall: the street it faces (World::wall_roads: 3 main road, 4 back street, 5 a pedestrian
    * shopping street); not read by every maker of these. */
   road?: Uint8Array;
+  /** Stretches of other kinds of wall, storeys set back (render/massing.ts). */
+  mass?: Mass;
   cx: number;
   cz: number;
   r: number;
@@ -351,10 +354,11 @@ export class FacadeKit {
     const d = this.game.facade_cell(cx, cz);
     const list: Bld[] = [];
     const rd = this.game.wall_roads(cx, cz); // (the same walls in the same order, a byte each)
+    const masses = massesOf(this.game, cx, cz);
     let o = 0, wi = 0;
     while (o < d.length) {
       const id = d[o], n = d[o + 1];
-      const b: Bld = { id, n, road: new Uint8Array(n), h: d[o + 2], seed: d[o + 3], zone: Math.floor(d[o + 3] / 8192), kind: d[o + 4], style: d[o + 5], ...storeysAt(d, o), gf: groundPlanAt(d, o), pts: new Float32Array(n * 2), shop: new Uint8Array(n), cx: 0, cz: 0, r: 0 };
+      const b: Bld = { id, n, road: new Uint8Array(n), h: d[o + 2], seed: d[o + 3], zone: Math.floor(d[o + 3] / 8192), kind: d[o + 4], style: d[o + 5], ...storeysAt(d, o), gf: groundPlanAt(d, o), pts: new Float32Array(n * 2), shop: new Uint8Array(n), mass: masses.get(id), cx: 0, cz: 0, r: 0 };
       o += BLD_HEAD;
       let sx = 0, sz = 0;
       for (let i = 0; i < n; i++) {
@@ -492,7 +496,7 @@ export class FacadeKit {
       if (this.entries.get(b.id)?.level === lv) continue; // (the one just finished)
       if (performance.now() - t0 > ms) break;
       const p: Plan = new Map(), solids: Solid[] = [];
-      this.job = { b, lv, p, solids, it: this.planRaw(b, lv, p, solids) };
+      this.job = { b, lv, p, solids, it: this.planAll(b, lv, p, solids) };
       more = run();
     }
     if (ms < 1e8) this.frameMax = Math.max(this.frameMax, performance.now() - t0);
@@ -556,7 +560,7 @@ export class FacadeKit {
   /** The parts of one building: big ones (level 1), or all of them (level 2). */
   private plan(b: Bld, level: number, solids: Solid[] = []): Plan {
     const p: Plan = new Map();
-    for (const _ of this.planRaw(b, level, p, solids));
+    for (const _ of this.planAll(b, level, p, solids));
     return this.finish(b, p);
   }
 
@@ -590,6 +594,138 @@ export class FacadeKit {
     }
     for (const [t, a] of p) if (Array.isArray(a)) p.set(t, new Float32Array(a));
     return p;
+  }
+
+  private *planAll(b: Bld, level: number, p: Plan, solids: Solid[]): Generator<void, void, void> {
+    yield* this.planRaw(b, level, p, solids);
+    if (!b.mass) return;
+    yield;
+    this.unplan(b, p);
+    yield;
+    yield* this.planMass(b, b.mass, level, p);
+  }
+
+  /** Take off what was planned on a stretch of wall of another kind, or over a terrace. */
+  private unplan(b: Bld, p: Plan) {
+    const W = walls(b), lk = look(b);
+    for (const [t, src] of p) {
+      if (t === T.EDGE || t === T.PRAIL || t === T.FRONT || t === T.AWNING || t === T.TUBE) continue;
+      const a = src as number[], out: number[] = [];
+      for (let k = 0; k < a.length; k += STRIDE) {
+        const x = a[k], y = a[k + 1], z = a[k + 2];
+        const tall = t === T.PIPE && y <= 0.5 && a[k + 5] === 0;
+        let sy = a[k + 7];
+        if (tall || y > lk.groundH - 0.15) {
+          // the wall it is on: the nearest
+          let w: Wall | null = null, u = 0, d = 1e9;
+          for (const q of W) {
+            const ex = (q.bx - q.ax) / q.len, ez = (q.bz - q.az) / q.len;
+            const v = Math.max(0, Math.min(q.len, (x - q.ax) * ex + (z - q.az) * ez));
+            const e = Math.hypot(x - q.ax - ex * v, z - q.az - ez * v);
+            if (e < d) (d = e), (w = q), (u = v);
+          }
+          if (w) {
+            const half = t === T.FRAME || t === T.BARS || t === T.RAIL || t === T.BAY || t === T.BALCONY || t === T.SLAB ? a[k + 6] / 2 : 0.25;
+            const kind = zoneAt(b.mass, w.i, u)?.kind;
+            const pipe = t === T.PIPE || t === T.FIT;
+            if (pipe ? kind !== undefined && kind !== PART.SLAB && kind !== PART.SMALL : !plainRun(b.mass, w.i, u - half, u + half)) continue;
+            const top = topAt(b.mass, b.pts, b.h, x - w.nx * (d + 0.4), z - w.nz * (d + 0.4));
+            if (tall) sy = Math.min(sy, top - y + 0.4);
+            else if (y + (t === T.FRAME ? a[k + 7] : 0) > top - 0.5 && top < b.h - 0.1) continue;
+          }
+        }
+        for (let q = 0; q < STRIDE; q++) out.push(q === 7 ? sy : a[k + q]);
+      }
+      p.set(t, out);
+    }
+  }
+
+  /** The parts of the other stretches (blades, the stair's fins, the signs' steel frame), the
+   * copings and railings along roofs and terraces. */
+  private *planMass(b: Bld, m: Mass, level: number, p: Plan): Generator<void, void, void> {
+    const W = walls(b), lk = look(b), s = b.seed;
+    const yawOf = (w: Wall) => Math.atan2(w.nx, w.nz);
+    const inside = (w: Wall, u: number, d: number): [number, number] => {
+      const [x, z] = at(w, w.u0 + u);
+      return [x - w.nx * d, z - w.nz * d];
+    };
+    const topOf = (w: Wall, u: number) => topAt(m, b.pts, b.h, ...inside(w, u, 0.25));
+    const metal = lk.crown === 2 || lk.curtain || kHs(s, 757) < 0.5;
+    const lo = metal ? L.ACM - L.RENDER : L.BASE - L.RENDER;
+    const rail = kHs(s, 951) < 0.6;
+    // a coping on every edge, a railing on the terraces
+    let q = 0;
+    const edge = (x: number, z: number, yaw: number, len: number, y: number, terrace: boolean, dx: number, dz: number) => {
+      if (level >= 2) put(p, T.EDGE, x, y + 0.9 + (q++ % 2) * 0.004, z, yaw, 0, 0, len + 0.12, 1, 1, 1, 1, 1, 1, lo);
+      if (!terrace || !rail) return;
+      const nseg = Math.max(1, Math.round(len / 2.8)), sl = len / nseg;
+      for (let i = 0; i < nseg; i++) put(p, T.PRAIL, x + dx * ((i / nseg - 0.5) * len), y + 0.9 + 0.45, z + dz * ((i / nseg - 0.5) * len), Math.atan2(-dz, dx), 0, 0, sl, 0.45, 0, i === nseg - 1 ? 1 : 0, 1, 1, 1, 0);
+    };
+    for (const w of W) {
+      const cuts = [0, w.len];
+      for (const z of m.zones) if (z.wall === w.i && z.rise > 0.5) cuts.push(z.u0, z.u1);
+      // (where a set-back's line meets the wall: by halves)
+      const N = Math.ceil(w.len / 0.8);
+      for (let i = 0; i < N && m.steps.length; i++) {
+        let a = (i / N) * w.len, c = ((i + 1) / N) * w.len;
+        const ta = topOf(w, a);
+        if (ta === topOf(w, c)) continue;
+        for (let k = 0; k < 8; k++) topOf(w, (a + c) / 2) === ta ? (a = (a + c) / 2) : (c = (a + c) / 2);
+        cuts.push((a + c) / 2);
+      }
+      cuts.sort((a, c) => a - c);
+      for (let i = 0; i + 1 < cuts.length; i++) {
+        const len = cuts[i + 1] - cuts[i], mid = (cuts[i] + cuts[i + 1]) / 2;
+        if (len < 0.3) continue;
+        const zn = zoneAt(m, w.i, mid);
+        if (zn && zn.rise > 0.5) continue;
+        const [x, z] = at(w, w.u0 + mid), top = topOf(w, mid);
+        edge(x, z, yawOf(w), len, top, top < b.h - 0.1, (w.bx - w.ax) / w.len, (w.bz - w.az) / w.len);
+      }
+    }
+    if (level < 2) return;
+    yield;
+    const box = (x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, c: number, layer: number) => put(p, T.SLAB, x, y, z, yaw, 0, 0, sx, sy, sz, 0, c, c, c, layer - L.RENDER);
+    for (const zn of m.zones) {
+      const w = W.find((o) => o.i === zn.wall);
+      if (!w) continue;
+      const yaw = yawOf(w), len = zn.u1 - zn.u0, mid = (zn.u0 + zn.u1) / 2;
+      const [x, z] = at(w, w.u0 + mid);
+      if (this.blocked(x + w.nx * 0.6, z + w.nz * 0.6, b)) continue;
+      const foot = Math.max(lk.groundH, storeyY(lk, Math.max(1, lk.podStoreys))), top = topOf(w, mid) + (zn.rise > 0.5 ? zn.rise : 0);
+      if (zn.kind === PART.BLADES) {
+        // (as the shader paints them)
+        const few = zn.tint > 7.5, S = few ? 1.1 : 0.42, hi = few ? 0.12 * S : 0.3 * S;
+        if (few) {
+          const n = Math.ceil(len / 4.4);
+          for (let r = Math.ceil(foot / S); r * S + hi < top; r++)
+            for (let i = 0; i < n; i++) {
+              if (kHc(s, i, Math.floor(r / 3), 943) < f(0.35)) continue;
+              const a = i * 4.4, c = Math.min(len, a + 4.4);
+              if (c - a < 0.3) continue;
+              const [bx, bz] = at(w, w.u0 + zn.u0 + (a + c) / 2);
+              box(bx, r * S, bz, yaw, c - a - 0.06, hi, 0.24, 0.5, L.ACM2);
+            }
+        } else for (let r = Math.ceil(foot / S); r * S + hi < top; r++) box(x, r * S, z, yaw, len, hi, 0.16, 1.0, L.ACM);
+      } else if (zn.kind === PART.STAIR || zn.kind === PART.GLASS) {
+        // the cheeks of the strip, or the frame round the bay
+        for (const u of [zn.u0, zn.u1]) {
+          const [bx, bz] = at(w, w.u0 + u);
+          box(bx, foot, bz, yaw, 0.16, top - foot, 0.12, 0.95, L.ACM);
+        }
+      } else if (zn.kind === PART.LATTICE) {
+        for (const u of [zn.u0 + 0.08, zn.u1 - 0.08]) {
+          const [bx, bz] = at(w, w.u0 + u);
+          for (const d of [0.12, 0.62]) box(bx + w.nx * d, foot, bz + w.nz * d, yaw, 0.09, top - foot - 0.4, 0.09, 1.0, L.PAINT);
+        }
+        for (let y = foot; y < top - 0.6; y += 1.1) for (const d of [0.12, 0.62]) box(x + w.nx * d, y, z + w.nz * d, yaw, len, 0.07, 0.07, 1.0, L.PAINT);
+      } else if (zn.kind === PART.SLAB && len > 2.5 && kHs(s, 953) < 0.6) {
+        // a square downpipe in the corner of the panels
+        const [bx, bz] = at(w, w.u0 + zn.u0 + 0.3);
+        box(bx, 0.3, bz, yaw, 0.12, top - 0.3, 0.1, 0.8, L.ACM);
+      }
+      yield;
+    }
   }
 
   /**
@@ -1016,7 +1152,7 @@ export class FacadeKit {
     yield;
     // ---- the roof edge: a coping on the parapet head (flat roofs with a parapet), and on the
     // buildings whose shader paints a cornice band (crown 1) a real stepped cornice over it.
-    if (RELIEF && b.h > 5 && b.style === 0) {
+    if (RELIEF && b.h > 5 && b.style === 0 && !b.mass) {
       const cr = kHs(s, 757);
       const metal = lk.crown === 2 || lk.curtain;
       const lo = metal ? L.ACM - L.RENDER : cr < f(0.5) ? 0 : cr < f(0.8) ? L.BASE - L.RENDER : L.ACM - L.RENDER;
@@ -1031,7 +1167,7 @@ export class FacadeKit {
     }
 
     // ---- railing on the parapet
-    if (b.h > 5 && b.style !== 2 && lk.fH < 30 && !lk.curtain && kH1(mul(s, 71.3)) < (b.zone <= 1 ? 0.3 : 0.14)) {
+    if (b.h > 5 && b.style !== 2 && lk.fH < 30 && !lk.curtain && !b.mass && kH1(mul(s, 71.3)) < (b.zone <= 1 ? 0.3 : 0.14)) {
       for (const w of W) {
         const nseg = Math.max(1, Math.round(w.len / 2.8));
         const sl = w.len / nseg;

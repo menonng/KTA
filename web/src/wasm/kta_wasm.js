@@ -644,6 +644,19 @@ export class Game {
         return v1;
     }
     /**
+     * The buildings of the cell put together of more than one block or kind of wall
+     * (kta_core::World::masses).
+     * @param {number} cx
+     * @param {number} cz
+     * @returns {Float32Array}
+     */
+    masses(cx, cz) {
+        const ret = wasm.game_masses(this.__wbg_ptr, cx, cz);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Footprints for the minimap: n, x0, z0, x1, z1, ... per building.
      * @returns {Float32Array}
      */

@@ -24,6 +24,7 @@
 // change while the game runs (World::settle_signs), so a wall has the same signs whenever and in
 // whatever order its cell is built, from the first frame. `?nosignfill` adds none (to compare).
 
+import { massesOf, PART, topAt, type Mass } from './massing';
 import type { SignAtlas, SignInst } from './signs';
 import { padOf, terrainT } from './terrain';
 import { kHs, look, walls, type Look, type Wall } from './kit/facade';
@@ -54,6 +55,8 @@ export interface FillBld {
   site: number;
   /** Its surveyed facade (facades.json), where that sets the storeys and windows. */
   row?: SurveyedLook;
+  /** Stretches of other kinds of wall, storeys set back (render/massing.ts). */
+  mass?: Mass;
   x0: number;
   z0: number;
   x1: number;
@@ -257,6 +260,13 @@ export function makeSignFill(atlas: SignAtlas) {
     const take = (w: Wall, r: Rect) => void (occ.get(w) ?? occ.set(w, []).get(w)!).push(r);
     const put = (s: SignInst, w: Wall, u: number, off: number, y: number, sw: number, sh: number, extra?: Partial<FillSign>) => {
       const t = u / w.len;
+      if (b.mass && y > lk.groundH) {
+        // (none over a terrace, nor across a stair's strip of glass)
+        const top = (v: number) => topAt(b.mass, b.pts, b.h, w.ax + ((w.bx - w.ax) * v) / w.len - w.nx * 0.3, w.az + ((w.bz - w.az) * v) / w.len - w.nz * 0.3);
+        const hw = s.mount === 0 && !s.vertical ? sw / 2 : 0.3;
+        if (y + sh / 2 > Math.min(top(Math.max(0, u - hw)), top(Math.min(w.len, u + hw))) + 0.15) return stats.hidden++, false;
+        if (!s.vertical && b.mass.zones.some((z) => z.wall === w.i && z.kind === PART.STAIR && u + hw > z.u0 + 0.05 && u - hw < z.u1 - 0.05)) return stats.hidden++, false;
+      }
       const o: FillSign = { x: w.ax + (w.bx - w.ax) * t + w.nx * off, y, z: w.az + (w.bz - w.az) * t + w.nz * off, yaw: s.yaw, w: sw, h: sh, label: s.label, vertical: s.vertical, mount: s.mount, ...extra };
       if (amiss(o, w, u)) return stats.hidden++, false;
       return out.push(o), true;
@@ -544,7 +554,7 @@ const GRID = 32;
 const MARGIN = 150;
 
 /** The buildings round the sign cells (CELL m), from the core's streaming cells, kept a few at a time. */
-export function signBuildings(game: { ground_cell_size(): number; facade_cell(cx: number, cz: number): Float32Array | number[]; wall_roads(cx: number, cz: number): Uint8Array | number[] }, CELL: number, surveyed: SurveyedLook[] = []) {
+export function signBuildings(game: { ground_cell_size(): number; facade_cell(cx: number, cz: number): Float32Array | number[]; wall_roads(cx: number, cz: number): Uint8Array | number[]; masses(cx: number, cz: number): Float32Array | number[] }, CELL: number, surveyed: SurveyedLook[] = []) {
   const cs = game.ground_cell_size();
   const big = new Map<string, FillBld[]>();
   const grid = new Map<string, FillBld[]>();
@@ -564,10 +574,11 @@ export function signBuildings(game: { ground_cell_size(): number; facade_cell(cx
     const d = game.facade_cell(bx, bz);
     // (the same walls in the same order, a byte each)
     const rd = game.wall_roads(bx, bz);
+    const masses = massesOf(game, bx, bz);
     let o = 0, w = 0;
     while (o < d.length) {
       const n = d[o + 1], seed = d[o + 3];
-      const b: FillBld = { id: d[o], n, h: d[o + 2], seed, zone: Math.floor(seed / 8192), kind: d[o + 4], style: d[o + 5], levels: d[o + 6], ...storeysAt(d, o), gf: groundPlanAt(d, o), pts: new Float32Array(n * 2), shop: new Uint8Array(n), road: new Uint8Array(n), site: 0, x0: 1e9, z0: 1e9, x1: -1e9, z1: -1e9 };
+      const b: FillBld = { id: d[o], n, h: d[o + 2], seed, zone: Math.floor(seed / 8192), kind: d[o + 4], style: d[o + 5], levels: d[o + 6], ...storeysAt(d, o), gf: groundPlanAt(d, o), pts: new Float32Array(n * 2), shop: new Uint8Array(n), road: new Uint8Array(n), site: 0, mass: masses.get(d[o]), x0: 1e9, z0: 1e9, x1: -1e9, z1: -1e9 };
       o += BLD_HEAD;
       for (let i = 0; i < n; i++) {
         const x = (b.pts[i * 2] = d[o]), z = (b.pts[i * 2 + 1] = d[o + 1]);

@@ -123,6 +123,7 @@ impl Game {
             c.buildings,
             ptr(&c.pad), c.pad.len() as u32,
             ptr(&c.storey), c.storey.len() as u32,
+            ptr(&c.part), c.part.len() as u32,
         ]
     }
 
@@ -680,6 +681,12 @@ impl Game {
     /// Buildings of one streaming cell for the facade kit (see World::facade_cell).
     pub fn facade_cell(&self, cx: i32, cz: i32) -> Vec<f32> {
         self.w.facade_cell(cx, cz)
+    }
+
+    /// The buildings of the cell put together of more than one block or kind of wall
+    /// (kta_core::World::masses).
+    pub fn masses(&self, cx: i32, cz: i32) -> Vec<f32> {
+        self.w.masses(cx, cz)
     }
 
     /// Make the alley clutter of a quality tier solid (call once, at start).

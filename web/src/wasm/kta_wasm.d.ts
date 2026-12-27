@@ -254,6 +254,11 @@ export class Game {
      */
     marks_cell(cx: number, cz: number): Float32Array;
     /**
+     * The buildings of the cell put together of more than one block or kind of wall
+     * (kta_core::World::masses).
+     */
+    masses(cx: number, cz: number): Float32Array;
+    /**
      * Footprints for the minimap: n, x0, z0, x1, z1, ... per building.
      */
     minimap_buildings(): Float32Array;
@@ -911,6 +916,7 @@ export interface InitOutput {
     readonly game_looks_rev: (a: number) => number;
     readonly game_map_name: (a: number, b: number) => [number, number];
     readonly game_marks_cell: (a: number, b: number, c: number) => [number, number];
+    readonly game_masses: (a: number, b: number, c: number) => [number, number];
     readonly game_minimap_buildings: (a: number) => [number, number];
     readonly game_minimap_roads: (a: number) => [number, number];
     readonly game_new: (a: number, b: number, c: number, d: number) => [number, number, number];

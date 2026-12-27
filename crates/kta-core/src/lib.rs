@@ -14,6 +14,7 @@ pub mod geom;
 pub mod guide;
 pub mod kerb;
 pub mod marks;
+pub mod massing;
 pub mod mesh;
 pub mod overroad;
 pub mod passage;
@@ -335,6 +336,7 @@ impl WorldBoot {
             0 => {
                 let s = prof::span("0 chunks+zones+styles");
                 subway::hang_exit_signs(&mut self.map);
+                massing::attach(&mut self.map);
                 self.chunk_plan = mesh::plan_chunks(&self.map, 96.0);
                 self.zones = mesh::zones(&self.map);
                 self.styles = facade::styles(&self.map, &self.zones);
@@ -831,6 +833,26 @@ impl World {
                     0
                 };
                 o.extend_from_slice(&[p[0], p[1], flag as f32]);
+            }
+        }
+        o
+    }
+
+    /// What the buildings of cell (cx, cz) are made of (crate::massing), for those that are more
+    /// than their outline: [building, crate::massing::Mass::flatten ...] each.
+    pub fn masses(&self, cx: i32, cz: i32) -> Vec<f32> {
+        let mut o = Vec::new();
+        for &bi in self.cells.buildings.get(&(cx, cz)).map_or(&[][..], |v| &v[..]) {
+            let i = bi as usize;
+            let b = &self.map.buildings[i];
+            if b.pts.len() < 3 || self.hidden.get(i).copied().unwrap_or(false) {
+                continue;
+            }
+            let seed = facade::pack_low(self.lows[i], self.zones[i], self.styles[i]);
+            let m = massing::plan(b, self.zones[i], seed, storey::storeys(b, self.zones[i], seed));
+            if !m.is_empty() {
+                o.push(bi as f32);
+                m.flatten(&mut o);
             }
         }
         o

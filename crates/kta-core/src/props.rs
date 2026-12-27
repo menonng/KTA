@@ -840,6 +840,8 @@ pub struct PropCell {
 
 pub struct Props {
     keep: Keep,
+    /// The building being dressed, when its top storeys are set back (see `lower`).
+    low: Option<(crate::data::Building, crate::massing::Mass, f32)>,
     cells: HashMap<Key, Vec<Prim>>,
     /// Model instances per cell: model, x, y, z, yaw, sx, sy, sz.
     insts: HashMap<Key, Vec<[f32; 8]>>,
@@ -1289,6 +1291,7 @@ impl Props {
     fn empty(keep: Keep) -> Props {
         Props {
             keep,
+            low: None,
             cells: HashMap::new(),
             insts: HashMap::new(),
             fixed: HashMap::new(),
@@ -1508,7 +1511,18 @@ impl Props {
         &self.ix.streets
     }
 
-    fn add(&mut self, pr: Prim) {
+    /// How far a thing `r` wide at (x, z, y) comes down where the top storeys of the building being
+    /// dressed are set back (crate::massing): it stands on the terrace.
+    fn lower(&self, p: [f32; 3], r: f32) -> f32 {
+        let Some((b, mass, roof)) = &self.low else { return 0.0 };
+        if p[1] < roof - 0.01 {
+            return 0.0;
+        }
+        roof - [[0.0, 0.0], [r, r], [-r, r], [r, -r], [-r, -r]].iter().map(|o| mass.top_at(b, [p[0] + o[0], p[2] + o[1]], *roof)).fold(*roof, f32::min)
+    }
+
+    fn add(&mut self, mut pr: Prim) {
+        pr.pos[1] -= self.lower(pr.pos, 0.35 * pr.size[0].max(pr.size[2]));
         let key = key_of(pr.pos[0], pr.pos[2]);
         match self.keep {
             Keep::Global => {
@@ -1519,7 +1533,8 @@ impl Props {
         }
     }
 
-    fn inst(&mut self, model: u8, pos: [f32; 3], yaw: f32, scale: [f32; 3]) {
+    fn inst(&mut self, model: u8, mut pos: [f32; 3], yaw: f32, scale: [f32; 3]) {
+        pos[1] -= self.lower(pos, if model == K_TOWER || model == K_ROOFROOM { 0.4 * scale[0].max(scale[2]) } else { 0.6 });
         let key = key_of(pos[0], pos[2]);
         match self.keep {
             Keep::Global => {
@@ -1581,6 +1596,8 @@ impl Props {
             }
             let mut rng = Rng::new(b.seed as u32 * 7919 + bi as u32);
             let h = b.height.max(3.0);
+            let steps = crate::massing::steps(b);
+            self.low = (!steps.is_empty()).then(|| (b.clone(), crate::massing::Mass { zones: Vec::new(), steps, heads: Vec::new() }, h));
             let flat = crate::mesh::roof_style(b) != crate::mesh::roof::GABLE;
             let lv = b.levels.max(1) as usize;
             let area = signed_area(&b.pts).abs();
@@ -1887,6 +1904,7 @@ impl Props {
                 }
             }
         }
+        self.low = None;
     }
 
     /// Street props: junction signals and crossings (map-wide runs only; they put nothing in the
@@ -3655,7 +3673,7 @@ mod tests {
                     seed: (seed >> 4) as u16,
                     shop: seed % 5 < 2,
                     grounds: 0,
-                    real: 0,
+                    real: 0, row: 0,
                 });
             }
         }

@@ -645,9 +645,10 @@ impl Crowd {
             paths.push(r.pts.clone());
             path_roads.push(ri as u32);
             // (over 3 m they keep to the two sides, off the carriageway: a pedestrian street has none,
-            // so there they are all over the middle however wide it is)
+            // so there they are all over the middle however wide it is, clear of what the shops put out:
+            // render/frontage.ts)
             let half = (r.width * 0.5 - 0.6).max(0.0);
-            widths.push(if main { r.width * 0.5 + 1.5 } else if base == road::PEDESTRIAN { half.min(3.0) } else { half });
+            widths.push(if main { r.width * 0.5 + 1.5 } else if base == road::PEDESTRIAN { half.min((half - 1.6).clamp(3.0, 5.5)) } else { half });
             right_only.push(if main && !(l && rt) { if rt { -1i8 } else { 1 } } else { 0 });
             kinds.push(base);
         }
@@ -666,7 +667,7 @@ impl Crowd {
                 let segs = paths[path].len() - 1;
                 let w = widths[path];
                 let side = if right_only[path] != 0 { right_only[path] as f32 } else if rng(&mut s) < 0.5 { -1.0 } else { 1.0 };
-                let lateral = if w > 3.0 { side * w } else { (rng(&mut s) * 2.0 - 1.0) * w };
+                let lateral = if w > 3.0 && kinds[path] != road::PEDESTRIAN { side * w } else { (rng(&mut s) * 2.0 - 1.0) * w };
                 agents.push(Agent {
                     path,
                     seg: (rng(&mut s) * segs as f32) as usize % segs,
@@ -840,6 +841,11 @@ impl Crowd {
         };
         c.step(0.0, None);
         c
+    }
+
+    /// Do people keep to the two sides of this street (it has a carriageway)?
+    fn sided(&self, path: usize) -> bool {
+        self.widths[path] > 3.0 && self.kinds[path] != road::PEDESTRIAN
     }
 
     /// Is agent `i` down on a stream's terrace?
@@ -1021,7 +1027,7 @@ impl Crowd {
         let base = [pts[s][0] + d[0] * t, pts[s][1] + d[1] * t];
         let lat_now = (p[0] - base[0]) * n[0] + (p[1] - base[1]) * n[1];
         let w = self.widths[pi];
-        let lat = if self.right_only[pi] != 0 { w * self.right_only[pi] as f32 } else if w > 3.0 { w.copysign(lat_now) } else { lat_now.clamp(-w, w) };
+        let lat = if self.right_only[pi] != 0 { w * self.right_only[pi] as f32 } else if self.sided(pi) { w.copysign(lat_now) } else { lat_now.clamp(-w, w) };
         let dir = if rng(&mut self.seed) < 0.5 { 1.0 } else { -1.0 };
         let a = &mut self.agents[i];
         a.path = pi;
@@ -1084,7 +1090,8 @@ impl Crowd {
     }
 
     /// How many of the people who could be at `p` are, 0..1: by the shops and station exits within
-    /// some 25 m, and company standing there. A back lane has a fifth of a shopping street's.
+    /// some 25 m, and company standing there. A back lane has a tenth of a shopping street's, and
+    /// the streets with doors every few steps on both sides the most.
     fn pull(&self, p: P2) -> f32 {
         if self.doors.is_empty() {
             return 1.0;
@@ -1092,7 +1099,7 @@ impl Crowd {
         let (cx, cz) = dcell(p);
         let doors: usize = (-1..=1).flat_map(|dx| (-1..=1).map(move |dz| (cx + dx, cz + dz))).filter_map(|k| self.dgrid.get(&k)).map(|l| l.len()).sum();
         let near = self.company_near(p, 35.0);
-        (0.2 + 0.045 * doors as f32 + if near { 0.4 } else { 0.0 }).min(1.0)
+        (0.1 + 0.026 * doors as f32 + if near { 0.35 } else { 0.0 }).min(1.0)
     }
 
     /// Put agent `i` on a walkway point 25..200 m from `c` and out of sight. False if none found.
@@ -1126,11 +1133,11 @@ impl Crowd {
         let mut fallback = None;
         // (a street nobody has seen yet has people right round the player)
         let from = if self.view.is_none() { 6.0 } else { 25.0f32 };
-        for n in 0..32 {
-            // a point in the ring, then a walkway segment in its square: half of them within 90 m,
-            // where one sees who it is, the others even over the area
+        for n in 0..44 {
+            // a point in the ring, then a walkway segment in its square: most of them within 90 m,
+            // where one sees who it is (two in three), the others even over the area
             let u = rng(&mut self.seed);
-            let r = if n % 2 == 0 { from + (90.0 - from) * u.sqrt() } else { (from * from + u * (UNSEEN * UNSEEN - from * from)).sqrt() };
+            let r = if n % 3 != 2 { from + (90.0 - from) * u.sqrt() } else { (from * from + u * (UNSEEN * UNSEEN - from * from)).sqrt() };
             let th = rng(&mut self.seed) * std::f32::consts::TAU;
             let q = [c[0] + r * th.cos(), c[1] + r * th.sin()];
             let Some(l) = self.sgrid.get(&scell(q)) else { continue };
@@ -1145,12 +1152,18 @@ impl Crowd {
             if !(from..UNSEEN).contains(&d) {
                 continue;
             }
-            // (more of them where the shops are; anywhere rather than nowhere)
-            if n < 22 && rng(&mut self.seed) > self.pull(p) {
+            // (more of them where the shops are, on the streets closed to cars above all; anywhere
+            // rather than nowhere)
+            let street = match self.kinds[path] {
+                road::PEDESTRIAN => 1.0,
+                road::PRIMARY | road::SECONDARY | road::TERTIARY => 0.8,
+                _ => 0.4,
+            };
+            if n < 34 && rng(&mut self.seed) > self.pull(p) * street {
                 continue;
             }
             // (nobody starts out on a roadway: a junction, a footway drawn along a street)
-            let main = self.widths[path] > 3.0;
+            let main = self.sided(path);
             if [1.0, -1.0, 0.0].into_iter().take(if main { 2 } else { 3 }).any(|sd| {
                 let a = Agent { path, seg, t, lateral: self.widths[path] * sd, dodge: 0.0, ..self.agents[i] };
                 self.streets().is_some_and(|s| s.inside(self.walk_pos(&a).0))
@@ -1177,7 +1190,7 @@ impl Crowd {
     fn place(&mut self, i: usize, path: usize, seg: usize, t: f32) {
         let w = self.widths[path];
         let side = if self.right_only[path] != 0 { self.right_only[path] as f32 } else if rng(&mut self.seed) < 0.5 { -1.0 } else { 1.0 };
-        let lat = if w > 3.0 { side * w } else { (rng(&mut self.seed) * 2.0 - 1.0) * w };
+        let lat = if self.sided(path) { side * w } else { (rng(&mut self.seed) * 2.0 - 1.0) * w };
         let dir = if rng(&mut self.seed) < 0.5 { 1.0 } else { -1.0 };
         let look = rng(&mut self.seed) * 4.0;
         let a = &mut self.agents[i];
@@ -1249,7 +1262,7 @@ impl Crowd {
         let vtx = pts[qv];
         let lat_now = (pos[0] - vtx[0]) * n[0] + (pos[1] - vtx[1]) * n[1];
         let w = self.widths[q];
-        let lat = if self.right_only[q] != 0 { w * self.right_only[q] as f32 } else if w > 3.0 { w.copysign(lat_now) } else { lat_now.clamp(-w, w) };
+        let lat = if self.right_only[q] != 0 { w * self.right_only[q] as f32 } else if self.sided(q) { w.copysign(lat_now) } else { lat_now.clamp(-w, w) };
         a.path = q;
         a.seg = seg;
         a.t = t;
@@ -1641,7 +1654,7 @@ impl Crowd {
         if a.child {
             // On the side away from the traffic (a pavement has room there); in a lane on
             // whichever side there is room, staying on it while there is.
-            if w > 3.0 {
+            if self.sided(la.path) {
                 a.gap = CHILD_GAP.copysign(la.lateral);
                 w += CHILD_GAP;
             } else if (la.lateral + a.gap).abs() > w && (la.lateral - a.gap).abs() <= w {
@@ -1743,7 +1756,7 @@ impl Crowd {
             let (p, yaw) = self.walk_pos(a);
             let mut r = rng(&mut self.seed);
             // (nobody stands about in the mouth of a side street, where cars turn in)
-            if r < 0.1 && self.widths[a.path] <= 3.0 && self.streets().is_some_and(|s| s.near(p, 3.5)) {
+            if r < 0.1 && !self.sided(a.path) && self.streets().is_some_and(|s| s.near(p, 3.5)) {
                 r = 1.0;
             }
             let kind = self.kinds.get(a.path).copied().unwrap_or(0);
@@ -1853,7 +1866,7 @@ impl Crowd {
             let mut next = self.junction(a.path, v, at_end);
             if let (Some((q, _)), true) = (next, self.streets.is_some()) {
                 // Into or out of a street with pavements: round the corner or over the crossings.
-                if self.widths[a.path] > 3.0 || self.widths[q] > 3.0 {
+                if self.sided(a.path) || self.sided(q) {
                     if self.plan(a, i, pos, &[v], false) {
                         let (_, yaw) = self.walk_pos(&Agent { t: a.t.clamp(0.0, 1.0), ..*a });
                         return (pos, yaw, true);

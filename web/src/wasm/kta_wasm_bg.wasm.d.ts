@@ -68,6 +68,7 @@ export const game_lifted: (a: number) => [number, number];
 export const game_looks_rev: (a: number) => number;
 export const game_map_name: (a: number, b: number) => [number, number];
 export const game_marks_cell: (a: number, b: number, c: number) => [number, number];
+export const game_masses: (a: number, b: number, c: number) => [number, number];
 export const game_minimap_buildings: (a: number) => [number, number];
 export const game_minimap_roads: (a: number) => [number, number];
 export const game_new: (a: number, b: number, c: number, d: number) => [number, number, number];

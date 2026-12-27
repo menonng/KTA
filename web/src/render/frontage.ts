@@ -320,6 +320,19 @@ const FOOD: readonly Put[] = [['PRODUCE', 0.75, []], ['PRODUCE', 0.45, []], ['CR
 const PLAY: readonly Put[] = [['BANNER', 0.4, [5]], ['AIR', 0.12, [3]], ['POT', 0.1, []]];
 const QUIET: readonly Put[] = [['POT', 0.2, []]];
 
+/** The second row before a shop on a pedestrian street, by trade (see front). */
+const WEAR2: readonly Put[] = [['RACK', 0.6, []], ['STAND', 0.45, [0, 1]], ['RACK', 0.45, []], ['BANNER', 0.2, [4]]];
+const GIFT2: readonly Put[] = [['STAND', 0.6, [0, 1]], ['STAND', 0.45, [0, 1]], ['BOARD', 0.2, [6]]];
+const EAT2: readonly Put[] = [['BOARD', 0.4, [2, 3]], ['BANNER', 0.35, [1]], ['LED', 0.2, [4]]];
+const CAFE2: readonly Put[] = [['BOARD', 0.35, [0, 1]], ['BANNER', 0.3, [4]], ['POT', 0.3, []]];
+const OUT: Record<string, readonly Put[] | undefined> = {
+  clothes: WEAR2, vintage: WEAR2, shoes: WEAR2, bag: WEAR2,
+  cosmetics: GIFT2, gift: GIFT2, stationery: GIFT2, books: GIFT2, optician: GIFT2, manga: GIFT2, retail: GIFT2, phone: GIFT2,
+  mart: [['PRODUCE', 0.6, []], ['CRATES', 0.3, []]],
+  cafe: CAFE2, bakery: CAFE2, dessert: CAFE2, icecream: CAFE2, tea: CAFE2, brunch: CAFE2,
+  restaurant: EAT2, korean: EAT2, snack: EAT2, tteokbokki: EAT2, burger: EAT2, chicken: EAT2, bbq: EAT2, food: EAT2, hof: EAT2, pocha: EAT2,
+};
+
 const SETS: Record<string, readonly Put[]> = {
   cafe: CAFE, bakery: CAFE, dessert: CAFE, icecream: CAFE, tea: CAFE, brunch: CAFE,
   restaurant: RICE, baekban: RICE, korean: RICE, gukbap: RICE, food: RICE, chinese: RICE, mala: RICE, noodle: RICE,
@@ -570,15 +583,16 @@ export class Frontage {
           if (this.free(x, zz, 0.08)) out.push({ part: 'HANG', shop: s, rec: [x, this.game.ground_y(x, zz), zz, yaw + (h(70 + q) - 0.5) * 0.06, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0], surf: null });
         }
     let put = 0;
-    SETS[s.cat].forEach(([part, p, faces], k) => {
+    const row = (list: readonly Put[], k0: number, more: number, most: number) => list.forEach(([part, p, faces], i) => {
+      const k = k0 + i;
       // (the photographs have more out than the first table gave: each stand gets a second chance)
-      if (put >= 6 || h(k * 5) >= (1 - (1 - p) * (1 - p)) * (0.6 + 0.4 * this.density)) return;
+      if (put >= most || h(k * 5) >= (1 - (1 - p) * (1 - p)) * (0.6 + 0.4 * this.density)) return;
       const z = SIZE[part];
       // things to look at stand well out, goods against the wall; an alley pulls everything in
       for (const L of lanes) {
         const u = L.u - z.hw;
         if (u - z.hw < L.end) continue;
-        for (const o of z.out > 0.6 ? [z.out + h(k * 5 + 1) * 0.35, z.hd + 0.12] : [Math.max(z.out, z.hd + 0.1)]) {
+        for (const o of more > 0 ? [Math.max(z.out, z.hd + 0.1) + more, Math.max(z.out, z.hd + 0.1) + more * 0.82] : z.out > 0.6 ? [z.out + h(k * 5 + 1) * 0.35, z.hd + 0.12] : [Math.max(z.out, z.hd + 0.1)]) {
           const d = wall + o;
           const x = c.x + tx * L.e * u + nx * d, zz = c.z + tz * L.e * u + nz * d;
           const y = this.game.ground_y(x, zz);
@@ -620,6 +634,22 @@ export class Frontage {
           return;
         }
       }
+    });
+    row(SETS[s.cat], 0, 0, 6);
+    // On a pedestrian street the goods come out under the awning in a second row, an aisle left
+    // before the first (어울마당로, photographs of 2022-2023: rails and tables to the awning's edge).
+    if (OUT[s.cat] && this.walked(c.x + nx * 3, c.z + nz * 3)) {
+      for (const L of lanes) L.u = Math.min(half, ends[L.e]) - 0.15;
+      row(OUT[s.cat]!, 12, 1.12, put + 5);
+    }
+  }
+  /** Is this on a pedestrian street wide enough for a second row? */
+  private walked(x: number, z: number) {
+    return this.segs.some(([kind, half, ax, az, bx, bz]) => {
+      if (kind !== 6 || half < 2.9) return false;
+      const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+      const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0;
+      return Math.hypot(ax + dx * t - x, az + dz * t - z) < half + 1;
     });
   }
 
