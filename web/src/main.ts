@@ -84,12 +84,13 @@ import { type Weather } from './render/environment';
 import BASELINE from '../../tools/baseline/scenes.json';
 import { TestMode, type TestPlace } from './play/testmode';
 import { Climate, FORCED, SEASON_DOY, dateOf, describe, doyOf, dustGrade, fairSeed, feelsLike, type ClimateSave, type Forced, type Season } from './sim/climate';
-import { shopCategory, hoursFor, isOpen } from './sim/hours';
+import { shopCategory, hoursFor, isOpen, metroState } from './sim/hours';
 import { ACTIONS, Q, QUALITY, autoQuality, keyName, keyOf, lowerTier, onSettings, qualityForced, saveSettings, settings } from './settings';
 import { SettingsPanel } from './hud/settingsPanel';
 import { installTextureDetail } from './render/texdetail';
 import { installSpecularAA } from './render/specaa';
 import { dayType, streetActivity, trafficLevel } from './sim/regions';
+import { stationCrowd } from './sim/metrotime';
 import { Commuters } from './sim/commuters';
 import { Ride, RIDE_X, RIDE_Z } from './sim/metro';
 import { doorX, edgeOf } from './sim/platform';
@@ -615,7 +616,8 @@ async function boot() {
   const kinds = await humansP;
   await pause('사람');
   const people = new People(kinds, game.crowd_count());
-  const riderBuf = new Float32Array(6 * 160);
+  // (a packed car, the next one through the gangway, and the lines at every door of the platform)
+  const riderBuf = new Float32Array(6 * 1400);
   game.set_crowd_speeds(people.speedOf);
   scene.add(people.group);
 
@@ -851,6 +853,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // train really is (sim/metro.ts).
   const ride = new Ride(scene, station, game.ground_y(RIDE_X, RIDE_Z), (seed) => people.riderLook(seed), () => game.rails(), () => game.rail_tracks());
   // Those getting off walk on as the station's people, up to the street.
+  let servedAt = -99;
+  commuters.onBoard = (c) => ride.boardFrom(c.x, c.z, c);
   ride.onAlight = (x, y, z, yaw, w) => commuters.alight(x, y, z, yaw, w);
   /** Where the player is on the map, and heading: the train's place while riding. */
   const mapAt = (): [number, number, number] => {
@@ -3425,8 +3429,23 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // flight is lit by its own fittings, not left in the night.
     const stairK = Math.min(1, Math.max(0, -py / 2.5));
     station.update(dt, under, sx, sz, free.up);
-    ride.activity = streetActivity(regionAtPlayer(), hours, dayType(dayIndex));
     ride.hour = hours;
+    {
+      // The service day: trains until the last one, none till the first (sim/metrotime.ts).
+      const today = dayType(dayIndex), before = dayType((dayIndex + 6) % 7);
+      const run = metroState(hours, today, before).trains, gap = Math.abs(hours - servedAt), flow = Math.min(gap, 24 - gap) < 0.35;
+      ride.day = hours < 4 ? before : today;
+      if (run !== ride.serving) {
+        if (run) commuters.clear();
+        else if (flow) commuters.sendHome();
+        else commuters.clear();
+      }
+      // (the clock set by hand: the station as it is at that hour, not the old hour's crowd)
+      else if (!flow) commuters.clear();
+      ride.serving = run;
+      station.serve(run, flow);
+      servedAt = hours;
+    }
     ride.update(dt, px, py, pz);
     for (const t of ride.toasts) hud.toast(t, 3400);
     ride.toasts.length = 0;
@@ -3601,6 +3620,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     // Train sounds: heard on the platform, faintly from the concourse, not from the street.
     for (const e of station.events) {
+      if (e.k === 'trainIn' && e.last && e.x !== undefined && under && !ride.inside && Math.hypot(e.x - px, (e.z ?? 0) - pz) < 110) hud.toast('지금 들어오는 열차가 마지막 열차입니다', 4200);
       // the other hall's trains are 300 m away down the transfer passage: not heard
       const far = e.x === undefined ? 0 : Math.hypot(e.x - px, (e.z ?? 0) - pz);
       const k = (py < -9 || aloft ? 1 : under ? 0.3 : 0) * Math.max(0, Math.min(1, 1.6 - far / 120));
@@ -3609,7 +3629,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     station.events.length = 0;
     audio.announce.update({ station, ride, px: wpx, py: wpy, pz: wpz });
-    commuters.target = BENCH ? 0 : Math.round(24 + 96 * streetActivity(regionAtPlayer(), hours, dayType(dayIndex)));
+    commuters.maxAgents = Math.round(CROWD * 0.4);
+    commuters.target = BENCH ? 0 : Math.min(1000, stationCrowd(hours, dayType(dayIndex), dayType((dayIndex + 6) % 7), Math.max(0.3, Math.min(1.5, CROWD / 700)) * (test.crowd ?? 1)));
     // (not before the gate lines are known: a route made without them goes through the barriers)
     if (gates.ready) commuters.update(dt, wpx, wpy, wpz);
     mark('commuters');

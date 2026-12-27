@@ -26,6 +26,7 @@ interface Box { name: string; line: number; cx: number; cz: number; yaw: number;
 export interface StationLike {
   boxes: Box[];
   train(b: number, i: number): { t: number; z: number | null; door: number };
+  due(b: number, i: number): boolean;
 }
 export interface RideLike {
   inside: boolean;
@@ -522,6 +523,8 @@ export class Announcer {
       this.seen.set(id, st.t);
       if (t0 === undefined || Math.abs(st.t - t0) > 5 && Math.abs(st.t - t0) < T - 5) continue;
       const crossed = (m: number) => (t0 <= st.t ? t0 < m && st.t >= m : t0 < m || st.t >= m);
+      // (no train, nothing said: after the last one)
+      if (st.z === null && !s.station.due(best, i)) continue;
       if (crossed(T - 6)) {
         const h = s.ride.heading(best, i);
         void this.run(hall, this.platformApproach(best, q.line, h.dir), 'hall');
