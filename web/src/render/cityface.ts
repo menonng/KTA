@@ -81,6 +81,16 @@ class Heap {
 const box = (w: number, h: number, d: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 const cyl = (r0: number, r1: number, h: number, x: number, y: number, z: number, n = 10) => new THREE.CylinderGeometry(r1, r0, h, n).translate(x, y + h / 2, z);
 
+/** Towers with a make of their own that shows from across the river: a point inside, the red columns
+ * at the corners, the deck on its flared trusses (radius, height over the roof). After the press
+ * photograph of the skyline (2024-09, docs (130)); sizes read off it. */
+const TOWERS: { at: [number, number]; red?: true; deck?: [number, number] }[] = [
+  { at: [154, 3387], red: true, deck: [13.5, 13] },
+  { at: [214, 3350], red: true, deck: [12, 9] },
+  { at: [35, 3570], deck: [17, 12] },
+];
+const RED: Tint = [0.36, 0.024, 0.05];
+
 interface Cell { far: THREE.Group; near: THREE.Group | null; ground: boolean }
 
 export class CityFace {
@@ -106,6 +116,7 @@ export class CityFace {
     this.words = new THREE.MeshStandardMaterial({ map: names, emissiveMap: names, emissive: 0xffffff, emissiveIntensity: 0.1, roughness: 0.5, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
     void paintCity(o.px).then((map) => {
       this.sheet = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0.1, alphaTest: 0.5, roughness: 0.5 });
+      this.towers();
       this.scene.add(this.group);
     });
   }
@@ -166,7 +177,7 @@ export class CityFace {
     const at = (x: number, z: number) => topAt(b.mass, b.pts, b.h, x, z);
     // the landing deck of a tower: a round of steel on legs, over the plant
     const r = Math.min(10.5, room(b.cx, b.cz, b.pts) - 1.2);
-    if (b.h > 42 && b.kind !== FLATS && r > 6 && inside(b.cx, b.cz, b.pts) && hash(b.cx, b.cz, 1) < 0.55) {
+    if (!TOWERS.some((T) => inside(T.at[0], T.at[1], b.pts)) && b.h > 42 && b.kind !== FLATS && r > 6 && inside(b.cx, b.cz, b.pts) && hash(b.cx, b.cz, 1) < 0.55) {
       const y = b.h + 4.4;
       H.add(new THREE.CylinderGeometry(r, r, 0.35, 28).translate(b.cx, y, b.cz), STEEL);
       H.add(new THREE.CylinderGeometry(r + 1.1, r + 0.2, 0.08, 28, 1, true).translate(b.cx, y - 0.1, b.cz), DARK);
@@ -211,6 +222,50 @@ export class CityFace {
         this.spots.push(['mast', x, z, y, n]);
       }
     }
+  }
+  /** The towers of TOWERS, in one mesh that is always drawn. */
+  private towers() {
+    const H = new Heap(0);
+    for (const T of TOWERS) {
+      const k = `${Math.floor(T.at[0] / HUGE)},${Math.floor(T.at[1] / HUGE)}`;
+      const b = [...this.bigCell(k).values()].flat().find((q) => q.h > 60 && inside(T.at[0], T.at[1], q.pts));
+      if (!b) continue;
+      const P = new Heap(padOf(b.pts));
+      if (T.red)
+        for (const w of this.walls(b)) {
+          if (w.len < 20) continue;
+          // two uprights at each end of a wall, tied every few storeys, on over the roof
+          const yaw = Math.atan2(w.nx, w.nz), top = b.h + 5;
+          for (const s of [0, 1])
+            for (const u of [0.9, 4.6]) {
+              const t = s ? w.len - u : u;
+              P.add(new THREE.BoxGeometry(1.5, top, 1.3).rotateY(yaw).translate(w.ax + w.tx * t + w.nx * 0.55, top / 2, w.az + w.tz * t + w.nz * 0.55), RED);
+            }
+          for (const s of [0, 1])
+            for (let y = 22; y < top; y += 22) {
+              const t = s ? w.len - 2.75 : 2.75;
+              P.add(new THREE.BoxGeometry(2.4, 1.1, 0.9).rotateY(yaw).translate(w.ax + w.tx * t + w.nx * 0.5, y, w.az + w.tz * t + w.nz * 0.5), RED);
+            }
+        }
+      if (T.deck) {
+        const [r, up] = T.deck, y = b.h + up, cx = b.cx, cz = b.cz;
+        P.add(new THREE.CylinderGeometry(r, r, 0.5, 36).translate(cx, y, cz), STEEL);
+        P.add(new THREE.CylinderGeometry(r + 1.4, r + 0.3, 0.1, 36, 1, true).translate(cx, y - 0.15, cz), DARK);
+        const bar = (a: THREE.Vector3, c: THREE.Vector3, q: number) => {
+          const d = c.clone().sub(a), l = d.length();
+          P.add(new THREE.CylinderGeometry(q, q, l, 6).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).translate((a.x + c.x) / 2, (a.y + c.y) / 2, (a.z + c.z) / 2), WHITE);
+        };
+        const N = 14, ring = (i: number, q: number, h: number) => new THREE.Vector3(cx + Math.cos((i / N) * Math.PI * 2) * q, h, cz + Math.sin((i / N) * Math.PI * 2) * q);
+        for (let i = 0; i < N; i++) {
+          bar(ring(i, r * 0.5, b.h), ring(i + 0.5, r * 0.94, y - 0.3), 0.2);
+          bar(ring(i + 1, r * 0.5, b.h), ring(i + 0.5, r * 0.94, y - 0.3), 0.2);
+          bar(ring(i + 0.5, r * 0.94, y - 0.4), ring(i + 1.5, r * 0.94, y - 0.4), 0.18);
+          bar(ring(i, r * 0.7, b.h + up * 0.48), ring(i + 1, r * 0.7, b.h + up * 0.48), 0.15);
+        }
+      }
+      H.solid.push(...P.solid);
+    }
+    this.mesh(this.group, H.solid, [], false);
   }
   private face(b: B, H: Heap) {
     const W = this.walls(b), offices = b.kind === OFFICE || b.kind === SHOPS || (b.kind === OTHER && b.zone >= 2);
