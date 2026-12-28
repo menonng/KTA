@@ -638,10 +638,28 @@ fn pit_cells(m: &MapData) -> FastMap<(i32, i32), ()> {
 /// The parts of street-level way `ri` people walk on, and how far they keep to its middle (their
 /// usual `wide` otherwise): main roads (`side`: 1 only the left pavement, -1 the right, 0 both)
 /// without the parts whose pavement would hang over an underpass beside it, footways narrower along
-/// the edge of one.
+/// the edge of one, lanes without the stretch where they go down into one.
 fn clear_of_pits(m: &MapData, pits: &FastMap<(i32, i32), ()>, ri: usize, main: bool, side: i8, wide: f32) -> Vec<(Vec<P2>, f32)> {
     let r = &m.roads[ri];
-    let Some(lv) = m.levels.as_ref().filter(|l| main || l.prof[ri].is_none()) else { return vec![(r.pts.clone(), wide)] };
+    let Some(lv) = m.levels.as_ref() else { return vec![(r.pts.clone(), wide)] };
+    if let (false, Some((p, h))) = (main, &lv.prof[ri]) {
+        if matches!(r.kind & !crate::data::ONEWAY, road::PEDESTRIAN | road::FOOTWAY) {
+            return vec![(r.pts.clone(), wide)];
+        }
+        // (a lane that goes down under the street has walls at its kerbs there: nobody walks in it)
+        let mut out: Vec<(Vec<P2>, f32)> = Vec::new();
+        let mut run: Vec<P2> = Vec::new();
+        for k in 0..=p.len() {
+            if k < p.len() && h[k] > -0.6 {
+                run.push(p[k]);
+            } else if run.windows(2).map(|s| dist(s[0], s[1])).sum::<f32>() > 8.0 {
+                out.push((std::mem::take(&mut run), wide));
+            } else {
+                run.clear();
+            }
+        }
+        return out;
+    }
     let near = r.pts.windows(2).any(|w| {
         let n = (dist(w[0], w[1]) / 12.0).ceil().max(1.0) as usize;
         (0..=n).any(|k| pits.contains_key(&pcell([w[0][0] + (w[1][0] - w[0][0]) * k as f32 / n as f32, w[0][1] + (w[1][1] - w[0][1]) * k as f32 / n as f32])))

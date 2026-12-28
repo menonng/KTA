@@ -295,6 +295,9 @@ export interface TerrainData {
   t: Float32Array;
   /** One bit per point: over the Han or on its bank (the file's 'RIVR' block), if it has one. */
   river?: Uint8Array;
+  /** Points of the deep field moved after it is worked out, and by how much: pairs (the file's 'DEEP' block,
+   *  tools/world/road_level.py: level across the road tunnels under the hills). */
+  deeper?: Float32Array;
 }
 
 /** Fetch and decode data/<region>.terrain.bin (null without one: the world stays flat). */
@@ -314,7 +317,14 @@ export async function loadTerrain(url: string): Promise<TerrainData | null> {
     for (let i = 0; i < t.length; i++) t[i] = q[i] * unit;
     const tail = 36 + t.length * 2, bits = (t.length + 7) >> 3;
     const river = buf.byteLength >= tail + 4 + bits && dv.getUint32(tail, true) === 0x52564952 ? new Uint8Array(buf, tail + 4, bits) : undefined; // 'RIVR'
-    return { x0, z0, step, nx, nz, base, t, river };
+    const at = tail + (river ? 4 + bits : 0);
+    let deeper: Float32Array | undefined;
+    if (buf.byteLength >= at + 8 && dv.getUint32(at, true) === 0x50454544) { // 'DEEP'
+      const n = Math.min(dv.getUint32(at + 4, true), Math.floor((buf.byteLength - at - 8) / 6));
+      deeper = new Float32Array(n * 2);
+      for (let i = 0; i < n; i++) (deeper[i * 2] = dv.getUint32(at + 8 + i * 6, true)), (deeper[i * 2 + 1] = dv.getInt16(at + 12 + i * 6, true) * unit);
+    }
+    return { x0, z0, step, nx, nz, base, t, river, deeper };
   } catch {
     return null;
   }
@@ -372,6 +382,7 @@ export function setTerrain(d: TerrainData) {
   // Over the Han the land under a bridge is lifted to carry its deck (tools/world/river_banks.py);
   // the water, RIVER_Y below, stays level: Tu is what makes W 0 there (exact while T <= 6.5 m).
   if (d.river) for (let k = 0; k < n; k++) if (d.river[k >> 3] & (1 << (k & 7))) tu[k] = -d.t[k] * (8 / (-2 - RIVER_Y) - 1);
+  if (d.deeper) for (let i = 0; i < d.deeper.length; i += 2) tu[d.deeper[i]] += d.deeper[i + 1];
   F = new Float32Array(n * 4);
   const t = d.t;
   for (let j = 0; j < NZ; j++)
@@ -417,9 +428,14 @@ export function setTerrain(d: TerrainData) {
   // The core gets the same field (building pads, roofs): see main.ts.
 }
 
-/** The field as the core takes it: [x0, z0, step, nx, nz] and T per point. */
+/** The field as the core takes it: [x0, z0, step, nx, nz] and T per point, then the moved deep points. */
 export function terrainForCore(d: TerrainData): [Float32Array, Float32Array] {
-  return [new Float32Array([d.x0, d.z0, d.step, d.nx, d.nz]), d.t];
+  const head = new Float32Array([d.x0, d.z0, d.step, d.nx, d.nz]);
+  if (!d.deeper?.length) return [head, d.t];
+  const t = new Float32Array(d.t.length + d.deeper.length);
+  t.set(d.t);
+  t.set(d.deeper, d.t.length);
+  return [head, t];
 }
 
 // ---------------------------------------------------------------------------------------------

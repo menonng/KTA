@@ -2496,7 +2496,9 @@ const HOLE_DISCARD = `for (int i = 0; i < ${MAX_HOLES}; i++) {
   vec2 l = vec2(d.x * h.z - d.y * h.w, d.x * h.w + d.y * h.z);
   if (abs(l.x) < uHoleH[i].x && abs(l.y) < uHoleH[i].y && abs(vGP.y) < 0.6) discard;
 }
-if (vGP.y > -0.1 && vGP.y < 0.6 && kChannel(vGP.xz)) discard;`;
+if (vGP.y > KTA_CUT && vGP.y < 0.6 && kChannel(vGP.xz)) discard;`;
+// (KTA_CUT: in a cutting the ground goes, 8 cm down; the road that goes down into it stays, and only what
+// crosses it at street level, 3 cm up at least, is cut)
 
 function groundShader(tex: TextureSet, body: string, extraVert: string) {
   return (s: THREE.WebGLProgramParametersWithUniforms) => {
@@ -2517,7 +2519,7 @@ function groundShader(tex: TextureSet, body: string, extraVert: string) {
       // the land's slope (render/terrain.ts): the shading normal leans with the drawn ground
       .replace('#include <project_vertex>', '#include <project_vertex>\nvGN = ktaShear(vGN, vGP);');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n#define KTA_Q ${Q.shader}\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nuniform float uSnowRoad;\nuniform float uPuddle;\nuniform float uRain;\nuniform float uTime;\nuniform vec4 uHole[${MAX_HOLES}];\nuniform vec2 uHoleH[${MAX_HOLES}];\nuniform int uHoleN;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}\n${DOWNTOWN_LIB}\n${STREET_LIB}\n${RIVER_LIB}\n${reliefHead(true)}`)
+      .replace('#include <common>', `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_CUT ${extraVert ? '0.028' : '-0.1'}\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nuniform float uSnowRoad;\nuniform float uPuddle;\nuniform float uRain;\nuniform float uTime;\nuniform vec4 uHole[${MAX_HOLES}];\nuniform vec2 uHoleH[${MAX_HOLES}];\nuniform int uHoleN;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}\n${DOWNTOWN_LIB}\n${STREET_LIB}\n${RIVER_LIB}\n${reliefHead(true)}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${HOLE_DISCARD}\nfloat snowMask = 1.0;\n${Q.relief ? 'float rH = 0.0, rJoint = 0.0;' : ''}\n${body}\n${SURFACE_WEATHER}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, mix(0.3, 0.03, puddle), uWet);\nroughnessFactor = mix(roughnessFactor, 0.6, snowC);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\ngNt = mix(gNt, vec3(0.0, 0.0, 1.0), max(puddle, snowC));\ngNt.xy += ripN * 0.9;\n${GROUND_NORMAL}`);

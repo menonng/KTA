@@ -582,7 +582,12 @@ impl Channels {
                     let over = over.abs();
                     let d = (p[0] - ce[0]) * nn[0] + (p[1] - ce[1]) * nn[1];
                     let side = (d > 0.0) as usize;
-                    let mut sd = (lerp(a.o[side], b.o[side], t) - d.abs()).min(0.75 * c - over);
+                    // (at the stream's own ends to the headwall there, however coarse the cells: past it
+                    // is ground, and nothing under it)
+                    let len = dist2(a.c, b.c).sqrt();
+                    let first = if i == 0 { t * len - if t == 0.0 { over } else { 0.0 } } else { f32::MAX };
+                    let last = if i + 2 == st.secs.len() && !self.mouths.iter().any(|q| q.0 == k) { (1.0 - t) * len - if t == 1.0 { over } else { 0.0 } } else { f32::MAX };
+                    let mut sd = (lerp(a.o[side], b.o[side], t) - d.abs()).min(0.75 * c - over).min(first).min(last);
                     if sd <= -range {
                         continue;
                     }

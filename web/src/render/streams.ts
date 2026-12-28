@@ -606,14 +606,15 @@ export class Streams {
     // the ends: a headwall across, where the brook comes out from under the street (none at the Han)
     for (const i of [p.a === 0 ? 0 : -1, p.b === st.n - 1 && st.mouth === undefined ? rows.length - 1 : -1]) {
       if (i < 0) continue;
-      const r = rows[i], last = i > 0;
+      const r = rows[i];
       for (let k = 0; k < 2; k++)
         for (let j = 0; j + 1 < N; j++) {
           const A = [r.x[k][j], r.y[k][j] - 0.3, r.z[k][j]], C = [r.x[k][j + 1], r.y[k][j + 1] - 0.3, r.z[k][j + 1]], sg = k ? 1 : -1;
           if (Math.min(A[1], C[1]) > -0.35) continue;
           const f = [...A, ...C, C[0], 0.05, C[2], A[0], 0.05, A[2]], u = [r.d[k][j] * sg, A[1], r.d[k][j + 1] * sg, C[1], r.d[k][j + 1] * sg, 0, r.d[k][j] * sg, 0];
-          if ((k === 1) !== last) B.quad(f, u, L.WALL, 0.92);
-          else B.quad([3, 2, 1, 0].flatMap((q) => f.slice(q * 3, q * 3 + 3)), [3, 2, 1, 0].flatMap((q) => u.slice(q * 2, q * 2 + 2)), L.WALL, 0.92);
+          // (from both sides: which one faces the brook hangs on how the map runs it)
+          B.quad(f, u, L.WALL, 0.92);
+          B.quad([3, 2, 1, 0].flatMap((q) => f.slice(q * 3, q * 3 + 3)), [3, 2, 1, 0].flatMap((q) => u.slice(q * 2, q * 2 + 2)), L.WALL, 0.92);
         }
       yield;
     }

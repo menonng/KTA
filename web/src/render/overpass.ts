@@ -18,6 +18,7 @@
 // nothing is downloaded and the first screen compiles nothing new. 400 m cells as LODs.
 import * as THREE from 'three';
 import { Geo, lineOf, sweep, along, JERSEY, type Line, barrierTexture, canvas, rng, tex, speckle } from './roadside';
+import { CutField, Halls, curtains, hull, steps, tunnelEnd } from './trench';
 import { applyChannelMask, channelSource, setChannelHook, setCuttings } from './streetstyle';
 
 type Game = {
@@ -45,10 +46,10 @@ const OPEN = 4.5;
 const EDGE = 1.0;
 /** Wall line outside the carriageway's half width (kta_core::roadlevel::WALL_OUT). */
 const WALL_OUT = 0.45;
-/** The ground opens over a sinking road from here (m under the street): its asphalt (up to 8 cm
- *  over its profile) is then just under the ground tiles (8 cm down; world.ts HOLE_DISCARD cuts
- *  what stands higher than 10 cm down). */
-const SINK = -0.19;
+/** The ground opens over a sinking road from here (m under the street): before its asphalt (3 to 8 cm
+ *  over its profile: kta_core::mesh::road_y) is under the ground tiles, 8 cm down. In the hole the road's
+ *  own material keeps what lies under the street (world.ts HOLE_DISCARD). */
+const SINK = -0.1;
 /** Embankments and closing walls go this far into the ground (m): the drawn ground is a mesh. */
 const ROOT = 0.4;
 /** Tunnel clear height (m), and how far under the street its ceiling stays whatever the depth. */
@@ -152,7 +153,7 @@ function retainTexture() {
   return tex(c);
 }
 
-/** Tunnel lining: cream tiles over a dark dado, a lamp line along the top. */
+/** Tunnel lining: cream tiles over a painted plinth, a lamp line along the top. */
 function tunnelTexture() {
   const W = 256, H = 128;
   const { c, g } = canvas(W, H);
@@ -172,9 +173,13 @@ function tunnelTexture() {
     g.lineTo(W, y);
     g.stroke();
   }
+  // (a painted plinth 1.1 m high with a dark line over it; nearly black and higher, as it was, it read as
+  // a gap at the foot of the wall)
+  g.fillStyle = '#918e84';
+  g.fillRect(0, H - 27, W, 27);
+  g.fillStyle = '#5d5b54';
+  g.fillRect(0, H - 29, W, 3);
   speckle(g, W, H, 900, r, 90, 140, 0.18);
-  g.fillStyle = '#4a4a46';
-  g.fillRect(0, H - 34, W, 34);
   g.fillStyle = '#f4ead0';
   g.fillRect(0, 2, W, 5);
   return tex(c);
@@ -243,18 +248,36 @@ function tunnelRoadTexture() {
 type Prof = { wi: number; half: number; x: number[]; y: number[]; z: number[] };
 
 /** Quad strip between two polylines (a and b, each x, y, z arrays), normal given per point. */
-function strip(G: Geo, ax: number[], ay: number[], az: number[], bx: number[], by: number[], bz: number[], n: (i: number) => [number, number, number], uLen: number, vLen: number, span?: [number, number], lane = false) {
+function strip(G: Geo, ax: number[], ay: number[], az: number[], bx: number[], by: number[], bz: number[], n: (i: number) => [number, number, number], uLen: number, vLen: number, span?: [number, number]) {
   let s = 0, prev = -1;
   for (let i = 0; i < ax.length; i++) {
     if (i) s += Math.hypot(ax[i] - ax[i - 1], az[i] - az[i - 1]);
     const [nx, ny, nz] = n(i);
     // (upright: v is the height; level: the way across, or the picture would be one smeared row.
-    // `span`: this part of the picture from a to b; `lane`: turned, its height along the road)
+    // `span`: this part of the picture from a to b)
     const w = Math.abs(ny) > 0.7 ? Math.hypot(bx[i] - ax[i], bz[i] - az[i]) : 0;
-    const a = G.vert(ax[i], ay[i], az[i], nx, ny, nz, lane ? 0 : s / uLen, lane ? s / uLen : span ? span[0] : w ? 0 : ay[i] / vLen);
-    G.vert(bx[i], by[i], bz[i], nx, ny, nz, lane ? 1 : s / uLen, lane ? s / uLen : span ? span[1] : w ? w / vLen : by[i] / vLen);
+    const a = G.vert(ax[i], ay[i], az[i], nx, ny, nz, s / uLen, span ? span[0] : w ? 0 : ay[i] / vLen);
+    G.vert(bx[i], by[i], bz[i], nx, ny, nz, s / uLen, span ? span[1] : w ? w / vLen : by[i] / vLen);
     if (prev >= 0) G.quad(prev, prev + 1, a, a + 1);
     prev = a;
+  }
+}
+
+/** The road of a tunnel or a cutting, `H` to each side of its line: in four across, so that it lies on the
+ *  land it is drawn on (render/terrain.ts) where that bends under it. */
+function paving(G: Geo, off: (k: number, o: number) => [number, number], H: number, y: number[]) {
+  const N = 4, row: number[] = [];
+  let s = 0, at: [number, number] | undefined;
+  for (let k = 0; k < y.length; k++) {
+    const p = off(k, 0);
+    if (at) s += Math.hypot(p[0] - at[0], p[1] - at[1]);
+    at = p;
+    for (let j = 0; j <= N; j++) {
+      const q = off(k, H * ((2 * j) / N - 1));
+      row.push(G.vert(q[0], y[k], q[1], 0, 1, 0, j / N, s / 8));
+    }
+    const a = row.length - 2 * (N + 1);
+    if (k) for (let j = 0; j < N; j++) G.quad(row[a + j], row[a + j + 1], row[a + N + 1 + j], row[a + N + 2 + j]);
   }
 }
 
@@ -627,7 +650,11 @@ export class Overpass {
 
     // Slab undersides, cuttings and tunnels from the profiles.
     // (a tunnel goes in pieces: covered, open; `mouth`: at which of its ends it comes out)
+    // (how many tunnels come to a point)
+    const meet = new Map<number, number>();
+    for (const p of profs) if (p.wi >= nr) p.x.forEach((x, k) => meet.set(vkey(x, p.z[k]), (meet.get(vkey(x, p.z[k])) ?? 0) + (k && k < p.x.length - 1 ? 2 : 1)));
     const tunnelEnds = new Set(profs.filter((p) => p.wi >= nr && p.x.length).flatMap((p) => [0, p.x.length - 1].map((k) => vkey(p.x[k], p.z[k]))));
+    const halls = new Halls(profs, river), ends: ((f: CutField) => void)[] = [];
     const pieces: { p: Prof; kind: 'road' | 'bore' | 'cut'; mouth: [boolean, boolean] }[] = [];
     for (const p of profs) {
       if (p.x.length < 2 || river.has(p.wi)) continue;
@@ -698,7 +725,7 @@ export class Overpass {
         const ply = (plyOf.get(p.wi) ?? 0) * 0.006;
         const floor = Y.map((y) => y + 0.07 + ply), roof = Y.map((y, k) => (wet[k] && !bridge[k] ? Math.min(y + TUNNEL_H, bed[k] - 0.3) : bridge[k] || y > SLAB_UNDER ? y + TUNNEL_H : Math.min(y + TUNNEL_H, LID)) - ply);
         // road (seen from above), walls and ceiling (seen from inside)
-        strip(c.troad, rx, floor, rz, lx, floor, lz, () => [0, 1, 0], 8, 1, undefined, true);
+        paving(c.troad, off, H, floor);
         if (OWN_COVER.some(([x, z, r]) => p.x.some((q, k) => k > 0 && k < n - 1 && Math.hypot(q - x, p.z[k] - z) < r) || Math.hypot((p.x[0] + p.x[n - 1]) / 2 - x, (p.z[0] + p.z[n - 1]) / 2 - z) < r)) continue;
         // (where it runs into another one that lies lower the edge of its floor shows)
         for (const [wx, wz, sd] of [[lx, lz, 1], [rx, rz, -1]] as const) strip(c.deck, wx, floor.map((y) => y - 1.8), wz, wx, floor, wz, (k) => [sd * tz[k], 0, -sd * tx[k]], 4, 2);
@@ -708,9 +735,27 @@ export class Overpass {
           for (let a = 0; a + 1 < n; a++) {
             let b = a;
             while (b + 1 < n && !(gone[b] && gone[b + 1])) b++;
-            if (b === a) continue;
+            if (b === a) {
+              // (both ends of this length are in the other one, all of it may not be)
+              if (bridge[a] || bridge[a + 1]) continue;
+              const m = Math.max(1, Math.ceil(Math.hypot(wx[a + 1] - wx[a], wz[a + 1] - wz[a]))), at = (l: number[], u: number) => l[a] + (l[a + 1] - l[a]) * u;
+              for (let j = 0; j < m; j++) {
+                const u = (j + 0.5) / m;
+                if (halls.inside(at(wx, u), at(wz, u), at(Y, u), p.wi, 0.35)) continue;
+                const e = [Math.max(0, (j - 0.1) / m), Math.min(1, (j + 1.1) / m)], pick = (l: number[]) => e.map((q) => at(l, q));
+                strip(c.lining, pick(wx), pick(floor), pick(wz), pick(wx), pick(roof), pick(wz), () => [sd * tz[a], 0, -sd * tx[a]], 4, TUNNEL_H, [0, 1]);
+              }
+              continue;
+            }
             const cut = (l: number[]) => l.slice(a, b + 1);
-            strip(c.lining, cut(wx), cut(floor), cut(wz), cut(wx), cut(roof), cut(wz), (k) => [sd * tz[a + k], 0, -sd * tx[a + k]], 4, TUNNEL_H, [0, 1]);
+            // (a hand past its ends: two that meet at a corner leave no hairline between them)
+            const long = (l: number[]) => {
+              const o = cut(l), z = o.length - 1, q = 0.1 / (Math.hypot(wx[a + 1] - wx[a], wz[a + 1] - wz[a]) || 1), r = 0.1 / (Math.hypot(wx[b] - wx[b - 1], wz[b] - wz[b - 1]) || 1);
+              const [e0, e1] = [o[0] - (o[1] - o[0]) * q, o[z] + (o[z] - o[z - 1]) * r];
+              (o[0] = e0), (o[z] = e1);
+              return o;
+            };
+            strip(c.lining, long(wx), cut(floor), long(wz), long(wx), cut(roof), long(wz), (k) => [sd * tz[a + k], 0, -sd * tx[a + k]], 4, TUNNEL_H, [0, 1]);
             a = b;
           }
         }
@@ -741,6 +786,15 @@ export class Overpass {
             const v = (x: number, z: number, u: number, t: number) => c.lining.vert(x, t ? roof[k] : floor[k], z, tx[k] * dir, 0, tz[k] * dir, u, t);
             c.lining.quad(v(ax, az, 0, 0), v(ax, az, 0, 1), v(bx, bz, 0.34, 0), v(bx, bz, 0.34, 1));
           }
+        }
+        ends.push((f) => void hull(p, tx, tz, H + 0.4, roof, (k) => bridge[k], halls, f, cellOf));
+        const whole = profOf.get(p.wi)!;
+        for (const [k, dir] of [[0, -1], [n - 1, 1]] as const) {
+          // (where the way itself ends, not where it only comes out into the open)
+          const e = dir < 0 ? 0 : whole.x.length - 1;
+          if (bridge[k] || Y[k] > -1 || Math.hypot(whole.x[e] - p.x[k], whole.z[e] - p.z[k]) > 0.05) continue;
+          const at = vkey(p.x[k], p.z[k]);
+          ends.push((f) => tunnelEnd(p, tx[k], tz[k], k, dir, floor[k], roof[k], H, !uses.has(at) && meet.get(at)! < 2, halls, f, cellOf));
         }
         // the beam over each mouth: as thick as what lies over the road there, up to a kerb's height
         // over the street, with its band of warning stripes and its name
@@ -776,8 +830,10 @@ export class Overpass {
         const c = cellOf(p.x[n >> 1], p.z[n >> 1]), H = p.half + 0.6, ply = (plyOf.get(p.wi) ?? 0) * 0.006;
         const side = (o: number) => [p.x.map((_, k) => off(k, o)[0]), p.x.map((_, k) => off(k, o)[1])];
         const [lx, lz] = side(H), [rx, rz] = side(-H), floor = p.y.map((y) => y + (kind === "cut" ? 0.11 : 0.03) + ply);
-        strip(c.troad, rx, floor, rz, lx, floor, lz, () => [0, 1, 0], 8, 1, undefined, true);
-      }
+        paving(c.troad, off, H, floor);
+        steps(p, tx, tz, H, floor, halls, cellOf);
+      } else steps(p, tx, tz, p.half + 0.02, p.y.map((y) => y + 0.04), halls, cellOf);
+      ends.push((f) => void hull(p, tx, tz, p.half + WALL_OUT + 0.6, null, (k) => game.stream_void(p.x[k], p.z[k]), halls, f, cellOf));
       this.flanks(p, off, W, cellOf, (wi, x, z, y, tol) => beside(wi, x, z, y, tol) || (Math.abs(y) < tol && atGrade(x, z)), under, (x, z) => (uses.get(vkey(x, z)) ?? 0) < 2, (wi, x, z, y) => beside(wi, x, z, y, 0.6), (x, z) => game.stream_void(x, z), shut);
       // where ways of different widths meet, or fork, the ground between them is paved as well: a
       // disc round the end, as low as the road nearest to each point of it
@@ -831,6 +887,13 @@ export class Overpass {
         }
       }
     }
+
+    // behind all of it, so that no gap between them opens into nothing
+    const t1 = performance.now(), field = new CutField(this.cuts);
+    for (const f of ends) f(field);
+    const at = new Float32Array(2);
+    const bed = (x: number, z: number) => (game.stream_void(x, z) ? ((at[0] = x), (at[1] = z), game.stream_heights(at, false)[0]) : NaN);
+    Object.assign(this.stats, curtains(field, halls, cellOf, bed), { skinMs: Math.round(performance.now() - t1) });
 
     // Piers with cap beams (one column under a narrow deck, two under a wide one).
     const pr = game.level_piers();
