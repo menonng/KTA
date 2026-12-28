@@ -838,6 +838,16 @@ impl Game {
         kta_core::roadlevel::Levels::flatten_walls(&self.w.levels.walls)
     }
 
+    /// The tunnels' names, a line each (empty: none).
+    pub fn tunnel_names(&self) -> String {
+        self.w.map.tunnels.iter().map(|t| self.w.map.name(t.name)).collect::<Vec<_>>().join("\n")
+    }
+
+    /// Footways that go straight over an open cutting: from x, z, to x, z, half width.
+    pub fn foot_slabs(&self) -> Vec<f32> {
+        self.w.map.levels.as_ref().map_or_else(Vec::new, |l| l.slabs.iter().flat_map(|s| [s.0[0], s.0[1], s.1[0], s.1[1], s.2]).collect())
+    }
+
     /// Where the tunnels are too shallow for a roof and lie open: way, from, to (m along) each.
     pub fn tunnel_open(&self) -> Vec<f32> {
         self.w.open_cuts.runs.iter().flat_map(|r| [r.0 as f32, r.1, r.2]).collect()

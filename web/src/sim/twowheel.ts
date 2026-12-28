@@ -152,6 +152,8 @@ export class AlleyBikes {
       if (this.keepOff.some((f) => f(s.x, s.z))) continue;
       // (not on a path or street a bridge carries: they stand on the ground)
       if (!Number.isNaN(this.game.level_y(s.x, s.z, 8, 7.7))) continue;
+      // (nor over a road in a cutting)
+      if (!Number.isNaN(this.game.level_y(s.x, s.z, -7, 6.5))) continue;
       const q = this.game.resolve_circle(s.x, s.z, 0.55);
       if (Math.hypot(q[0] - s.x, q[1] - s.z) > 0.02) continue;
       if (parked.some((o) => Math.abs(o.x - s.x) < 2.5 && Math.abs(o.z - s.z) < 2.5)) continue;

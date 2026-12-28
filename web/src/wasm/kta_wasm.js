@@ -438,6 +438,16 @@ export class Game {
         const ret = wasm.game_floor_under(this.__wbg_ptr, x, z, y);
         return ret;
     }
+    /**
+     * Footways that go straight over an open cutting: from x, z, to x, z, half width.
+     * @returns {Float32Array}
+     */
+    foot_slabs() {
+        const ret = wasm.game_foot_slabs(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
     free_meshes() {
         wasm.game_free_meshes(this.__wbg_ptr);
     }
@@ -1683,6 +1693,22 @@ export class Game {
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
+    }
+    /**
+     * The tunnels' names, a line each (empty: none).
+     * @returns {string}
+     */
+    tunnel_names() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.game_tunnel_names(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
     }
     /**
      * Where the tunnels are too shallow for a roof and lie open: way, from, to (m along) each.

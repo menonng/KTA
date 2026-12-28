@@ -2463,7 +2463,9 @@ impl Props {
                     let mut ok = None;
                     for sd in [side, -side] {
                         let nrm = [dir[1] * sd, -dir[0] * sd];
-                        let q = [p[0] + nrm[0] * (half + 0.35), p[1] + nrm[1] * (half + 0.35)];
+                        // (beside a ramp or a cutting: behind its wall)
+                        let out = half + if m.road_lift(ri, p).abs() > 0.2 { 1.35 } else { 0.35 };
+                        let q = [p[0] + nrm[0] * out, p[1] + nrm[1] * out];
                         // Beside its own street, and not out in the lanes of the one it meets.
                         if !ctx.in_building(q, 0.3) && ctx.out_of_carriageway(q, 0.15).is_none() {
                             ok = Some(q);
@@ -2595,7 +2597,7 @@ impl Props {
                         // drawn over the whole width that leaves none on today's map.
                         let nl = (r.width / 6.6).round().max(1.0);
                         let lane = (nl - 0.5) / nl * half;
-                        if off - hw < lane + 1.3 || near_junction(q, half + 10.0) || ctx.in_building(q, hw + 0.4) {
+                        if m.road_lift(ri, q).abs() > 0.3 || off - hw < lane + 1.3 || near_junction(q, half + 10.0) || ctx.in_building(q, hw + 0.4) {
                             continue;
                         }
                         let fwd = if sd > 0.0 { dir } else { [-dir[0], -dir[1]] };
@@ -2689,7 +2691,8 @@ impl Props {
                         if (lot as f32 / u32::MAX as f32) < if sd == main_side { PARK_MAIN } else { PARK_OTHER } {
                             let (_, _, hl, off0, q0, look) = car_at(&mut Rng::new(lot), half, p, dir, sd);
                             // (nor in the lanes of a main road alongside: the traffic there does not see parked cars)
-                            if ix.junctions.any_within(q0, half + 6.5) || ctx.in_lane(q0, hl + 0.2, true) || crate::geom::point_in_polygon(q0, &FORECOURT) {
+                            // (nor on a ramp or in a cutting)
+                            if m.road_lift(ri, q0).abs() > 0.2 || ix.junctions.any_within(q0, half + 6.5) || ctx.in_lane(q0, hl + 0.2, true) || crate::geom::point_in_polygon(q0, &FORECOURT) {
                                 continue;
                             }
                             // Not at a bend of the street: there a car lined up with one leg stands across the

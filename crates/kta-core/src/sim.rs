@@ -619,6 +619,72 @@ fn scell(p: P2) -> (i32, i32) {
     ((p[0] / SCELL).floor() as i32, (p[1] / SCELL).floor() as i32)
 }
 
+fn pcell(p: P2) -> (i32, i32) {
+    ((p[0] / 24.0).floor() as i32, (p[1] / 24.0).floor() as i32)
+}
+
+/// The squares (`pcell`) with a road down in a cutting in them, or next to one.
+fn pit_cells(m: &MapData) -> FastMap<(i32, i32), ()> {
+    let mut o = FastMap::default();
+    for (p, h) in m.levels.iter().flat_map(|l| l.prof.iter().flatten().flat_map(|(p, h)| p.iter().zip(h))) {
+        if *h < -0.9 && *h > -11.0 {
+            let c = pcell(*p);
+            (-1..=1).for_each(|x| (-1..=1).for_each(|z| { o.insert((c.0 + x, c.1 + z), ()); }));
+        }
+    }
+    o
+}
+
+/// The parts of street-level way `ri` people walk on, and how far they keep to its middle (their
+/// usual `wide` otherwise): main roads (`side`: 1 only the left pavement, -1 the right, 0 both)
+/// without the parts whose pavement would hang over an underpass beside it, footways narrower along
+/// the edge of one.
+fn clear_of_pits(m: &MapData, pits: &FastMap<(i32, i32), ()>, ri: usize, main: bool, side: i8, wide: f32) -> Vec<(Vec<P2>, f32)> {
+    let r = &m.roads[ri];
+    let Some(lv) = m.levels.as_ref().filter(|l| main || l.prof[ri].is_none()) else { return vec![(r.pts.clone(), wide)] };
+    let near = r.pts.windows(2).any(|w| {
+        let n = (dist(w[0], w[1]) / 12.0).ceil().max(1.0) as usize;
+        (0..=n).any(|k| pits.contains_key(&pcell([w[0][0] + (w[1][0] - w[0][0]) * k as f32 / n as f32, w[0][1] + (w[1][1] - w[0][1]) * k as f32 / n as f32])))
+    });
+    if !near {
+        return vec![(r.pts.clone(), wide)];
+    }
+    let pit = |q: P2| {
+        // (over the roof of a tunnel and on a slab across the cutting they do walk)
+        lv.surface(q, -6.0, 5.0).is_some_and(|s| (s.1 as usize) < lv.nr || s.0 > -4.6)
+            && !lv.slabs.iter().any(|s| (s.0[0] - q[0]).abs() + (s.0[1] - q[1]).abs() < 80.0 && dist(closest_on_segment(q, s.0, s.1).0, q) < s.2)
+    };
+    let beside = |c: P2, t: P2, o: f32| [c[0] + t[1] * o, c[1] - t[0] * o];
+    // 0: as ever, 1: to the middle, 2: nobody
+    let class = |c: P2, t: P2| -> u8 {
+        if main {
+            let off = wide.max(r.width * 0.5 + 1.5);
+            return 2 * [1.0f32, -1.0].iter().filter(|&&s| side as f32 != -s).any(|s| pit(beside(c, t, off * s))) as u8;
+        }
+        // (0.9 m: the wall and the railing on it)
+        if pit(c) || pit(beside(c, t, 0.9)) || pit(beside(c, t, -0.9)) { 2 } else { (pit(beside(c, t, wide + 0.9)) || pit(beside(c, t, -wide - 0.9))) as u8 }
+    };
+    let mut out: Vec<(Vec<P2>, u8)> = Vec::new();
+    for w in r.pts.windows(2) {
+        let len = dist(w[0], w[1]).max(1e-3);
+        let t = [(w[1][0] - w[0][0]) / len, (w[1][1] - w[0][1]) / len];
+        let n = (len / 4.0).ceil().max(1.0) as usize;
+        let at = |k: usize| if k == n { w[1] } else { [w[0][0] + (w[1][0] - w[0][0]) * k as f32 / n as f32, w[0][1] + (w[1][1] - w[0][1]) * k as f32 / n as f32] };
+        for k in 0..n {
+            let c = class([(at(k)[0] + at(k + 1)[0]) * 0.5, (at(k)[1] + at(k + 1)[1]) * 0.5], t);
+            match out.last_mut() {
+                Some(l) if l.1 == c && k > 0 => *l.0.last_mut().unwrap() = at(k + 1),
+                Some(l) if l.1 == c => l.0.push(at(k + 1)),
+                _ => out.push((vec![at(k), at(k + 1)], c)),
+            }
+        }
+    }
+    if out.iter().all(|p| p.1 == 0) {
+        return vec![(r.pts.clone(), wide)];
+    }
+    out.into_iter().filter(|p| p.1 < 2 && p.0.windows(2).map(|s| dist(s[0], s[1])).sum::<f32>() > 8.0).map(|(p, c)| (p, if c == 1 { wide.min(0.3) } else { wide })).collect()
+}
+
 impl Crowd {
     pub fn new(m: &MapData, count: usize, seed: u32) -> Crowd {
         let mut paths = Vec::new();
@@ -627,6 +693,7 @@ impl Crowd {
         // Which pavement a main-road path has: 0 both, -1 the right only, 1 the left only.
         let mut right_only = Vec::new();
         let mut kinds: Vec<u8> = Vec::new();
+        let pits = pit_cells(m);
         for (ri, r) in m.roads.iter().enumerate() {
             let base = r.kind & !crate::data::ONEWAY;
             let ok = matches!(
@@ -642,15 +709,19 @@ impl Crowd {
                 // no pavement either side (a raised road, walls at the kerb): nobody walks it
                 continue;
             }
-            paths.push(r.pts.clone());
-            path_roads.push(ri as u32);
             // (over 3 m they keep to the two sides, off the carriageway: a pedestrian street has none,
             // so there they are all over the middle however wide it is, clear of what the shops put out:
             // render/frontage.ts)
             let half = (r.width * 0.5 - 0.6).max(0.0);
-            widths.push(if main { r.width * 0.5 + 1.5 } else if base == road::PEDESTRIAN { half.min((half - 1.6).clamp(3.0, 5.5)) } else { half });
-            right_only.push(if main && !(l && rt) { if rt { -1i8 } else { 1 } } else { 0 });
-            kinds.push(base);
+            let side = if main && !(l && rt) { if rt { -1i8 } else { 1 } } else { 0 };
+            let wide = if main { r.width * 0.5 + 1.5 } else if base == road::PEDESTRIAN { half.min((half - 1.6).clamp(3.0, 5.5)) } else { half };
+            for (p, w) in clear_of_pits(m, &pits, ri, main, side, wide) {
+                paths.push(p);
+                path_roads.push(ri as u32);
+                widths.push(w);
+                right_only.push(side);
+                kinds.push(base);
+            }
         }
         let low_from = paths.len();
         for (p, w) in m.streams.iter().flat_map(|c| c.walks()) {

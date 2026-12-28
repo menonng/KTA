@@ -49,6 +49,7 @@ export const game_entrance_halves: (a: number) => [number, number];
 export const game_entrances: (a: number) => [number, number];
 export const game_facade_cell: (a: number, b: number, c: number) => [number, number];
 export const game_floor_under: (a: number, b: number, c: number, d: number) => number;
+export const game_foot_slabs: (a: number) => [number, number];
 export const game_free_meshes: (a: number) => void;
 export const game_ground_cell_size: (a: number) => number;
 export const game_ground_cells: (a: number) => [number, number];
@@ -163,6 +164,7 @@ export const game_surfaces_near: (a: number, b: number, c: number, d: number, e:
 export const game_tactile: (a: number) => [number, number];
 export const game_take_fall: (a: number) => number;
 export const game_take_wire_spans: (a: number) => [number, number];
+export const game_tunnel_names: (a: number) => [number, number];
 export const game_tunnel_open: (a: number) => [number, number];
 export const game_tunnel_over: (a: number, b: number, c: number, d: number) => [number, number];
 export const game_tunnels: (a: number) => [number, number];

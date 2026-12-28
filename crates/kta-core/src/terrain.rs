@@ -145,6 +145,61 @@ impl Terrain {
         top + (bot - top) * fz
     }
 
+    /// The field deep underground (Tu of web/src/render/terrain.ts setTerrain, but for the river).
+    pub fn deep(&self) -> Terrain {
+        let (nx, nz) = (self.nx, self.nz);
+        let blur = |t: &mut Vec<f32>, r: usize| {
+            let w = (2 * r + 1) as f32;
+            let mut line = Vec::new();
+            let mut pass = |t: &mut Vec<f32>, n: usize, at: &dyn Fn(usize) -> usize| {
+                line.clear();
+                line.extend((0..n).map(|i| t[at(i)]));
+                let mut s: f32 = (0..2 * r + 1).map(|i| line[i.saturating_sub(r).min(n - 1)]).sum();
+                for i in 0..n {
+                    t[at(i)] = s / w;
+                    s += line[(i + r + 1).min(n - 1)] - line[i.saturating_sub(r)];
+                }
+            };
+            for j in 0..nz {
+                pass(t, nx, &|i| j * nx + i);
+            }
+            for i in 0..nx {
+                pass(t, nz, &|j| j * nx + i);
+            }
+        };
+        let (mut tu, mut near) = (self.t.clone(), self.t.clone());
+        for _ in 0..3 {
+            blur(&mut tu, 7);
+        }
+        for _ in 0..2 {
+            blur(&mut near, 2);
+        }
+        for (k, v) in tu.iter_mut().enumerate() {
+            *v = v.min(near[k]).min(self.t[k] + 0.5);
+        }
+        Terrain { t: tu, ..self.clone() }
+    }
+
+    /// How far a point `y` m over the street is drawn above where it is (`deep`: `Terrain::deep`).
+    pub fn warp(&self, deep: &Terrain, x: f32, y: f32, z: f32) -> f32 {
+        let (t, d) = (self.at(x, z), self.at(x, z) - deep.at(x, z));
+        t - d * ((-2.0 - y) / d.max(8.0)).clamp(0.0, 1.0)
+    }
+
+    /// The local height of what is drawn at height `w` (`warp` undone).
+    pub fn local(&self, deep: &Terrain, x: f32, w: f32, z: f32) -> f32 {
+        let (mut lo, mut hi) = (w - self.at(x, z).max(deep.at(x, z)) - 0.01, w - self.at(x, z).min(deep.at(x, z)) + 0.01);
+        for _ in 0..24 {
+            let m = (lo + hi) * 0.5;
+            if m + self.warp(deep, x, m, z) < w {
+                lo = m;
+            } else {
+                hi = m;
+            }
+        }
+        (lo + hi) * 0.5
+    }
+
     /// The pad of an outline: the lowest T at its corners, but no more than `SINK` below the
     /// highest: on a steep footprint the uphill side sinks that far (a half-sunk ground floor, as
     /// Seoul's hillside houses have) and the downhill side stands on a plinth (`edge_low`,

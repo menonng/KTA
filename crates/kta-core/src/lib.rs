@@ -348,7 +348,7 @@ impl WorldBoot {
                 let s = prof::span("0 made-up shops");
                 shopsense::tame(&mut self.map, &self.zones);
                 drop(s);
-                let _s = prof::span("0 lows+crowd");
+                let _s = prof::span("0 lows");
                 // Apartment blocks: era and paint from their shape and the square they stand in,
                 // until the complexes come (`World::set_complexes`).
                 self.lows = self
@@ -366,7 +366,6 @@ impl WorldBoot {
                         }
                     })
                     .collect();
-                self.crowd = Some(Crowd::new(&self.map, self.crowd_n, self.seed));
             }
             1 => {
                 // Grade separation first: the carriageways, kerbs and barriers below follow it.
@@ -385,6 +384,8 @@ impl WorldBoot {
                 // street has over a cutting's wall stays)
                 let walls = roadlevel::Levels::doors(walls, &self.map.road_doors());
                 self.map.levels = Some(std::sync::Arc::new(lv));
+                // (after them: nobody walks over a cutting)
+                self.crowd = Some(Crowd::new(&self.map, self.crowd_n, self.seed));
                 self.map.islands = lanes::islands(&self.map);
                 let s = prof::span("1 props");
                 let mut props = Props::new(&self.map);
@@ -597,7 +598,8 @@ impl World {
         let a = self.map.levels.as_ref().and_then(|l| l.surface(p, y - 0.07, tol)).map(|s| s.0 + 0.07);
         let b = self.map.streams.as_ref().filter(|c| y < -0.5 || c.deck_at(p, 0.0).is_none()).and_then(|c| c.surface(p, y, tol, self.map.land.as_deref()));
         match (a, b) {
-            (Some(a), Some(b)) => Some(if (a - y).abs() <= (b - y).abs() { a } else { b }),
+            // (a road going down through the level of a bed beside it stays the road)
+            (Some(a), Some(b)) => Some(if (a - y).abs() <= (b - y).abs().max(0.35) { a } else { b }),
             (a, b) => a.or(b),
         }
     }
@@ -1752,7 +1754,14 @@ impl World {
                 Some(h) => h,
                 None => match self.crowd.road_of(i).filter(|&r| self.map.levels.as_ref().is_some_and(|l| l.deck[r])) {
                     Some(r) => self.map.road_lift(r, p),
-                    None => gy + self.hill_top(p),
+                    // (along a lane with no pavement that goes down into an underpass: down with it)
+                    None => self
+                        .crowd
+                        .road_of(i)
+                        .filter(|&r| self.map.levels.as_ref().is_some_and(|l| l.prof[r].is_some()) && !matches!(self.map.roads[r].kind & !data::ONEWAY, data::road::PRIMARY | data::road::SECONDARY | data::road::TERTIARY))
+                        .map(|r| self.map.road_lift(r, p))
+                        .filter(|&h| h < -0.5 && self.level_y(p, h, 0.2).is_some())
+                        .unwrap_or_else(|| gy + self.hill_top(p)),
                 },
             };
             *y += (gy - *y) * k;

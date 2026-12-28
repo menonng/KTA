@@ -2346,11 +2346,13 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       skyOpen?.update(ex, ez, 0, true);
       kit?.flush(camera.position);
       streetSet?.flush(camera.position);
-      station.showAll = (ey < 0 && !streamAt(ex, ez)) || (ty < 0 && !streamAt(tx, tz));
+      // (a road's cutting or ramp lies open to the sky, as a stream's channel does)
+      const open = (x: number, y: number, z: number) => streamAt(x, z) || Number.isFinite(game.level_y(x, z, y - 1.4, 1.6));
+      station.showAll = (ey < 0 && !open(ex, ey, ez)) || (ty < 0 && !open(tx, ty, tz));
       station.update(0, false, tx, tz);
       renderer.shadowMap.needsUpdate = true;
       renderer.info.reset();
-      placeCull.begin(camera, ey < -0.5 && !streamAt(ex, ez), false, !!station.showAll);
+      placeCull.begin(camera, ey < -0.5 && !open(ex, ey, ez), false, !!station.showAll);
       post.render(scene, camera, env.grade);
       placeCull.end();
       station.showAll = false;

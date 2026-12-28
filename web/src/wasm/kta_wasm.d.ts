@@ -173,6 +173,10 @@ export class Game {
      * The floor something at height y over (x, z) stands on or lands on.
      */
     floor_under(x: number, z: number, y: number): number;
+    /**
+     * Footways that go straight over an open cutting: from x, z, to x, z, half width.
+     */
+    foot_slabs(): Float32Array;
     free_meshes(): void;
     ground_cell_size(): number;
     /**
@@ -639,6 +643,10 @@ export class Game {
      */
     take_wire_spans(): Float32Array;
     /**
+     * The tunnels' names, a line each (empty: none).
+     */
+    tunnel_names(): string;
+    /**
      * Where the tunnels are too shallow for a roof and lie open: way, from, to (m along) each.
      */
     tunnel_open(): Float32Array;
@@ -911,6 +919,7 @@ export interface InitOutput {
     readonly game_entrances: (a: number) => [number, number];
     readonly game_facade_cell: (a: number, b: number, c: number) => [number, number];
     readonly game_floor_under: (a: number, b: number, c: number, d: number) => number;
+    readonly game_foot_slabs: (a: number) => [number, number];
     readonly game_free_meshes: (a: number) => void;
     readonly game_ground_cell_size: (a: number) => number;
     readonly game_ground_cells: (a: number) => [number, number];
@@ -1025,6 +1034,7 @@ export interface InitOutput {
     readonly game_tactile: (a: number) => [number, number];
     readonly game_take_fall: (a: number) => number;
     readonly game_take_wire_spans: (a: number) => [number, number];
+    readonly game_tunnel_names: (a: number) => [number, number];
     readonly game_tunnel_open: (a: number) => [number, number];
     readonly game_tunnel_over: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_tunnels: (a: number) => [number, number];
