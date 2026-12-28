@@ -1058,6 +1058,19 @@ export class Game {
         return v1;
     }
     /**
+     * Which of the points (x, z pairs) lie under a building (1) and which do not.
+     * @param {Float32Array | number[]} xz
+     * @returns {Uint8Array}
+     */
+    roofed(xz) {
+        const ptr0 = passArrayF32ToWasm0(xz, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.game_roofed(this.__wbg_ptr, ptr0, len0);
+        var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v2;
+    }
+    /**
      * @param {number} x
      * @param {number} z
      * @param {number} r

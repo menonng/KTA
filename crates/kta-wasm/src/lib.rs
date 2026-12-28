@@ -995,6 +995,11 @@ impl Game {
         self.w.contact_at(x, z, r).to_vec()
     }
 
+    /// Which of the points (x, z pairs) lie under a building (1) and which do not.
+    pub fn roofed(&self, xz: &[f32]) -> Vec<u8> {
+        self.w.map.roofed(xz)
+    }
+
     /// Remove a parked car's collision footprint (it is being driven away). Returns edges dropped.
     pub fn clear_footprint(&mut self, x: f32, z: f32, r: f32) -> u32 {
         self.w.clear_footprint(x, z, r)

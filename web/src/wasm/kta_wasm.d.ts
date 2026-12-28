@@ -420,6 +420,10 @@ export class Game {
      * 3 noise wall), side, n, then n (x, z) pairs.
      */
     roadside(): Float32Array;
+    /**
+     * Which of the points (x, z pairs) lie under a building (1) and which do not.
+     */
+    roofed(xz: Float32Array | number[]): Uint8Array;
     scare_pedestrians(x: number, z: number, r: number, secs: number): number;
     /**
      * Hand over the university campuses (the `flat` of <region>.campus.json): returns the
@@ -978,6 +982,7 @@ export interface InitOutput {
     readonly game_roads_desc: (a: number) => [number, number];
     readonly game_roads_near: (a: number, b: number, c: number, d: number) => [number, number];
     readonly game_roadside: (a: number) => [number, number];
+    readonly game_roofed: (a: number, b: number, c: number) => [number, number];
     readonly game_scare_pedestrians: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly game_set_campus: (a: number, b: number, c: number) => [number, number];
     readonly game_set_complexes: (a: number, b: number, c: number) => [number, number];

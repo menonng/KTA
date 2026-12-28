@@ -108,11 +108,22 @@ if (solid > 0.0) {
 }
 `;
 
+// What is left open in the ground (a hairline between two walls below the street) shows the sky under the
+// horizon, which is as bright as the horizon: a white hole. From where the camera stands the land reaches a
+// kilometre past the map, so what looks steeper down than that sees no sky at all: it is as dark as the
+// shade between two walls.
+const UNDER = /* glsl */ `
+if (uBounce.w < 0.5) {
+  float down = clamp(max(cameraPosition.y, 0.0) / 800.0 + 0.012, 0.012, 0.4);
+  texColor = mix(texColor, vec3(dot(texColor, vec3(0.3, 0.5, 0.2))) * vec3(0.13, 0.125, 0.115), smoothstep(down, down + 0.01, -lookAt.y));
+}
+`;
+
 // three.js' own cloud block (one noise layer) goes; ours (render/clouds.ts) takes its place.
 const SKY_PATCH = (frag: string) => {
   const a = frag.indexOf('// Clouds'), b = frag.indexOf('gl_FragColor = vec4( texColor, 1.0 );');
   if (a < 0 || b < a) throw new Error('sky shader: cloud block not found');
-  return (frag.slice(0, a) + NIGHT_SKY + CLOUD_BODY + SKY_AIR + GROUND_LIGHT + 'gl_FragColor = vec4( texColor * uSkyTint * uSkyScale, 1.0 );' + frag.slice(b + 'gl_FragColor = vec4( texColor, 1.0 );'.length))
+  return (frag.slice(0, a) + NIGHT_SKY + CLOUD_BODY + SKY_AIR + GROUND_LIGHT + UNDER + 'gl_FragColor = vec4( texColor * uSkyTint * uSkyScale, 1.0 );' + frag.slice(b + 'gl_FragColor = vec4( texColor, 1.0 );'.length))
     .replace('void main() {', `${CLOUD_HEAD(Q.shader >= 2)}\nvoid main() {`)
     .replace('uniform float time;', `uniform float time;\n${NIGHT_UNIFORMS}`);
 };

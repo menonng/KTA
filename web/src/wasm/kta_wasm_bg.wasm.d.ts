@@ -108,6 +108,7 @@ export const game_road_levels: (a: number) => [number, number];
 export const game_roads_desc: (a: number) => [number, number];
 export const game_roads_near: (a: number, b: number, c: number, d: number) => [number, number];
 export const game_roadside: (a: number) => [number, number];
+export const game_roofed: (a: number, b: number, c: number) => [number, number];
 export const game_scare_pedestrians: (a: number, b: number, c: number, d: number, e: number) => number;
 export const game_set_campus: (a: number, b: number, c: number) => [number, number];
 export const game_set_complexes: (a: number, b: number, c: number) => [number, number];

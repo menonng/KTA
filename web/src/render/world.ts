@@ -3051,7 +3051,7 @@ export function buildWorld(game: Game, memory: WebAssembly.Memory, scene: THREE.
  * margin, and the boxes are scattered over the band outside it.
  */
 function buildSkylineFiller(night: { value: number }, used: [number, number, number][]): THREE.InstancedMesh {
-  const CELL = 40, MARGIN = 3, BAND = 560;
+  const CELL = 40, MARGIN = 2, BAND = 560;
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (const [x, z, r] of used) {
     x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); z0 = Math.min(z0, z - r); z1 = Math.max(z1, z + r);
@@ -3093,8 +3093,25 @@ function buildSkylineFiller(night: { value: number }, used: [number, number, num
     }
     return hi > 90 || hi - lo > 0.15 * 2 * r;
   };
-  // As dense as around a single 2.8 km square, whatever the map's extent.
-  const count = Math.min(5000, Math.max(1500, Math.round((1500 * (x1 - x0 + BAND * 2) * (z1 - z0 + BAND * 2)) / (3920 * 3920))));
+  // The cells of the band and how many are laid from the map's edge out to each: the nearer the denser,
+  // or the ground would run on to the horizon behind the last street.
+  const band: number[] = [], sum: number[] = [], far = Math.ceil(BAND / CELL) + 3;
+  let total = 0;
+  const step = new Uint8Array(inside);
+  for (let ring = [...inside.keys()].filter((k) => inside[k]), d = 1; d <= far && ring.length; d++) {
+    const next: number[] = [];
+    for (const k of ring)
+      for (const o of [k % GX ? k - 1 : -1, (k + 1) % GX ? k + 1 : -1, k - GX, k + GX]) {
+        if (o < 0 || o >= step.length || step[o]) continue;
+        step[o] = 1;
+        next.push(o);
+        band.push(o);
+        sum.push((total += 1 / (1 + d / 4)));
+      }
+    ring = next;
+  }
+  // (about as many to the hectare next to the map as slabs of flats stand)
+  const count = Math.min(16000, Math.max(1500, Math.round(total * 1.7)));
   const geo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const mat = new THREE.MeshStandardMaterial({ color: 0x8a8d92, roughness: 0.9 });
   // Window grid on the walls (world-space), dark by day, some lit at night; the body darkens at night.
@@ -3135,8 +3152,11 @@ function buildSkylineFiller(night: { value: number }, used: [number, number, num
   let s = 7;
   const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   let placed = 0;
-  for (let k = 0; k < count * 12 && placed < count; k++) {
-    const x = x0 - BAND + rnd() * (x1 - x0 + BAND * 2), z = z0 - BAND + rnd() * (z1 - z0 + BAND * 2);
+  for (let k = 0; band.length && k < count * 3 && placed < count; k++) {
+    const at = rnd() * total;
+    let lo = 0, hi = sum.length - 1;
+    while (lo < hi) sum[(lo + hi) >> 1] < at ? (lo = ((lo + hi) >> 1) + 1) : (hi = (lo + hi) >> 1);
+    const x = OX + ((band[lo] % GX) + rnd()) * CELL, z = OZ + (Math.floor(band[lo] / GX) + rnd()) * CELL;
     const w = 18 + rnd() * 30, h = 12 + Math.pow(rnd(), 2) * 70, dz = w * (0.6 + rnd()), yaw = rnd() * Math.PI;
     const r = Math.hypot(w, dz) / 2;
     if (!free(x, z) || !free(x + r, z) || !free(x - r, z) || !free(x, z + r) || !free(x, z - r)) continue;

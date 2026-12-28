@@ -486,6 +486,133 @@ fn through_hills(ways: &mut [Smooth], nr: usize, half: &[f32], land: &crate::ter
     }
 }
 
+/// Two tunnels that cross with no way from one into the other (the smoothed profiles, the land and the
+/// streams can bring them within a few metres): the lower one goes down until the upper one's road
+/// lies over its roof, at the ramps' grade, and what joins it goes with it; no mouth moves.
+/// (a tunnel is drawn 5.2 m high, render/overpass.ts TUNNEL_H, and its roof and the road over it take the rest)
+fn part_tunnels(ways: &mut [Smooth], nr: usize, half: &[f32]) {
+    let wis: Vec<usize> = (0..ways.len()).filter(|&i| ways[i].wi >= nr && ways[i].p.len() > 1 && ways[i].g.iter().any(|&g| g < -cover(half[ways[i].wi]))).collect();
+    const APART: f32 = 6.0;
+    // the points of the tunnels, one where two of them meet at one height
+    let key = |p: P2, g: f32| ((p[0] * 20.0).round() as i32, (p[1] * 20.0).round() as i32, (g * 2.0).round() as i32);
+    let mut id: FastMap<(i32, i32, i32), u32> = FastMap::default();
+    let (mut at, mut least, mut adj): (Vec<f32>, Vec<f32>, Vec<Vec<(u32, f32)>>) = Default::default();
+    let mut of: Vec<Vec<u32>> = Vec::new();
+    let mut grid: FastMap<(i32, i32), Vec<(u32, u32)>> = FastMap::default();
+    for (n, &i) in wis.iter().enumerate() {
+        let (w, h) = (&ways[i], half[ways[i].wi]);
+        let mut l: Vec<u32> = Vec::new();
+        for (k, (&p, &g)) in w.p.iter().zip(&w.g).enumerate() {
+            let q = key(p, g);
+            let near = (-1..=1).find_map(|d| id.get(&(q.0, q.1, q.2 + d)).copied().filter(|&m| (at[m as usize] - g).abs() < 0.35));
+            let m = near.unwrap_or_else(|| {
+                at.push(g);
+                least.push(f32::MIN);
+                adj.push(Vec::new());
+                id.insert(q, at.len() as u32 - 1);
+                at.len() as u32 - 1
+            });
+            if g > -cover(h) || k == 0 || k == w.p.len() - 1 {
+                least[m as usize] = g;
+            }
+            if let Some(&b) = l.last().filter(|&&b| b != m) {
+                let d = dist2(w.p[k - 1], p).sqrt();
+                adj[m as usize].push((b, d));
+                adj[b as usize].push((m, d));
+                let c = cell([(w.p[k - 1][0] + p[0]) * 0.5, (w.p[k - 1][1] + p[1]) * 0.5]);
+                grid.entry(c).or_default().push((n as u32, k as u32 - 1));
+            }
+            l.push(m);
+        }
+        of.push(l);
+    }
+    // (an end inside, where tunnels meet, is free to go down)
+    for (n, l) in of.iter().enumerate() {
+        for &m in [l[0], l[l.len() - 1]].iter() {
+            if adj[m as usize].len() > 1 && at[m as usize] < -cover(half[ways[wis[n]].wi]) {
+                least[m as usize] = f32::MIN;
+            }
+        }
+    }
+    // from a mouth it goes down no faster than `TUNNEL_DIVE`
+    let mut q: BinaryHeap<Item> = least.iter().enumerate().filter(|e| *e.1 > f32::MIN).map(|(n, &g)| Item(g, n as u32)).collect();
+    let mut done = vec![false; at.len()];
+    while let Some(Item(v, n)) = q.pop() {
+        if std::mem::replace(&mut done[n as usize], true) {
+            continue;
+        }
+        least[n as usize] = v;
+        q.extend(adj[n as usize].iter().filter(|e| !done[e.0 as usize]).map(|&(m, d)| Item(v - TUNNEL_DIVE * d, m)));
+    }
+    // the crossings: the two pieces, and how far along each
+    let mut xs: Vec<[(usize, usize, f32); 2]> = Vec::new();
+    let mut cells: Vec<_> = grid.keys().copied().collect();
+    cells.sort_unstable();
+    for c in cells {
+        for &(n, k) in &grid[&c] {
+            for z in c.1 - 1..=c.1 + 1 {
+                for x in c.0 - 1..=c.0 + 1 {
+                    for &(o, j) in grid.get(&(x, z)).into_iter().flatten().filter(|&&(o, _)| o > n) {
+                        let (a, b) = (&ways[wis[n as usize]].p, &ways[wis[o as usize]].p);
+                        let (a0, a1, b0, b1) = (a[k as usize], a[k as usize + 1], b[j as usize], b[j as usize + 1]);
+                        let (r, s) = ([a1[0] - a0[0], a1[1] - a0[1]], [b1[0] - b0[0], b1[1] - b0[1]]);
+                        let den = r[0] * s[1] - r[1] * s[0];
+                        if den.abs() < 0.05 * (dist2(a0, a1) * dist2(b0, b1)).sqrt() {
+                            continue;
+                        }
+                        // (a point of one that lies on the other counts too)
+                        let q = [b0[0] - a0[0], b0[1] - a0[1]];
+                        let (t, u) = ((q[0] * s[1] - q[1] * s[0]) / den, (q[0] * r[1] - q[1] * r[0]) / den);
+                        if (-0.01..=1.01).contains(&t) && (-0.01..=1.01).contains(&u) {
+                            xs.push([(n as usize, k as usize, t.clamp(0.0, 1.0)), (o as usize, j as usize, u.clamp(0.0, 1.0))]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let was = at.clone();
+    for _ in 0..8 {
+        let mut cap: FastMap<u32, f32> = FastMap::default();
+        for x in &xs {
+            let h = |e: (usize, usize, f32), v: &[f32]| v[of[e.0][e.1] as usize] * (1.0 - e.2) + v[of[e.0][e.1 + 1] as usize] * e.2;
+            let (a, b) = (h(x[0], &was), h(x[1], &was));
+            // (at one height they meet)
+            if (a - b).abs() < 0.35 {
+                continue;
+            }
+            let (up, low) = if a > b { (x[0], x[1]) } else { (x[1], x[0]) };
+            let to = h(up, &at) - APART;
+            if h(low, &at) > to + 0.02 {
+                for m in [of[low.0][low.1], of[low.0][low.1 + 1]] {
+                    let c = cap.entry(m).or_insert(f32::MAX);
+                    *c = c.min(to);
+                }
+            }
+        }
+        if cap.is_empty() {
+            break;
+        }
+        let mut q: BinaryHeap<Item> = cap.iter().map(|(&n, &c)| Item(-c, n)).collect();
+        let mut done: std::collections::HashSet<u32> = Default::default();
+        while let Some(Item(v, n)) = q.pop() {
+            if -v >= at[n as usize] || !done.insert(n) {
+                continue;
+            }
+            at[n as usize] = at[n as usize].min((-v).max(least[n as usize]));
+            q.extend(adj[n as usize].iter().map(|&(m, d)| Item(v - GRADE * d, m)));
+        }
+    }
+    for (l, &i) in of.iter().zip(&wis) {
+        for (k, &m) in l.iter().enumerate() {
+            let d = was[m as usize] - at[m as usize];
+            if d > 0.0 {
+                ways[i].g[k] -= d;
+            }
+        }
+    }
+}
+
 /// The screen lifts everything by the land under it (crate::terrain), a deck too: laid at a
 /// height over the street it went up and down with every dip of the land. A bridge is built
 /// straight from support to support, so what is laid out here is the deck's height over the sea,
@@ -2447,6 +2574,7 @@ impl Levels {
         if let Some(land) = &m.land {
             through_hills(&mut smooth, nr, &lv.half, land);
         }
+        part_tunnels(&mut smooth, nr, &lv.half);
         // ends only one way has (of any kind)
         let mut uses: FastMap<(i32, i32), u32> = FastMap::default();
         for w in &ways {
@@ -2785,6 +2913,20 @@ mod tests {
         for i in 1..p.len() {
             assert!((y[i] - y[i - 1]).abs() < 0.07 * dist2(p[i], p[i - 1]).sqrt() + 0.05, "{:?}: {} -> {}", p[i], y[i - 1], y[i]);
         }
+    }
+
+    #[test]
+    fn tunnels_that_cross_go_over_each_other() {
+        let line = |a: P2, b: P2| (0..=80).map(|k| k as f32 / 80.0).map(|t| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]).collect::<Vec<P2>>();
+        let way = |wi, p: Vec<P2>, y: f32| Smooth { wi, g: vec![y; p.len()], p, nodes: Vec::new() };
+        // two across each other two metres apart, and one that goes on from the end of the lower one
+        let mut ways = [way(0, line([-200.0, 0.0], [200.0, 0.0]), -12.8), way(1, line([1.0, -200.0], [1.0, 200.0]), -15.0), way(2, line([1.0, 200.0], [300.0, 200.0]), -15.0)];
+        part_tunnels(&mut ways, 0, &[4.5, 3.75, 3.75]);
+        assert!(ways[0].g.iter().all(|&g| g == -12.8));
+        let low = ways[1].g.iter().copied().fold(f32::MAX, f32::min);
+        assert!((-18.9..-18.7).contains(&low), "{low}");
+        assert!(ways[1].g.windows(2).all(|g| (g[1] - g[0]).abs() < GRADE * 5.0 + 0.01));
+        assert!(ways[1].g[0] == -15.0 && ways[1].g[80] == ways[2].g[0]);
     }
 
     #[test]

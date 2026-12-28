@@ -274,8 +274,10 @@ export function hull(p: { wi: number; x: number[]; y: number[]; z: number[] }, t
         // (under another road's floor, over another's roof; none where that one's own lanes are)
         let low = false, high = false, drop = 0.55;
         if (near)
-          halls.each(x, z, (past, q, _, wi) => {
+          halls.each(x, z, (past, q, half, wi) => {
             if (wi === p.wi || past > 1.6 || q > y + 5.5 || q < y - 7) return;
+            // (each has its own roof and floor where one has room under the other)
+            if (roof && (q < y - clear(half) - 0.6 || q > h(roof, um) + 0.6)) return;
             if (q < y - 0.05) past < -0.3 ? (low = true) : (drop = Math.max(drop, y - q + 0.15));
             else if (q > y + 0.05 && past < 1.2) high = true;
           });
@@ -302,7 +304,10 @@ export function steps(p: { wi: number; x: number[]; y: number[]; z: number[] }, 
       for (let j = 0; j < m; j++) {
         const h = (u: number) => y[k] + (y[k + 1] - y[k]) * u, um = (j + 0.5) / m;
         let low = Infinity;
-        halls.each(...at(um, sd * (out + 0.2)), (past, q, _, wi) => { if (wi !== p.wi && past < 1.6 && q < h(um) - 0.1 && q > h(um) - 7) low = Math.min(low, q); });
+        halls.each(...at(um, sd * (out + 0.2)), (past, q, half, wi) => {
+          // (one with room for its own roof under this one only crosses beneath)
+          if (wi !== p.wi && past < 1.6 && q < h(um) - 0.1 && q > h(um) - clear(half) - 0.6) low = Math.min(low, q);
+        });
         if (low === Infinity) continue;
         const G = cell(p.x[k], p.z[k]).retain;
         const v = (u: number, t: number) => { const q = at(u, sd * out); return G.vert(q[0], t, q[1], sd * tz[k], 0, -sd * tx[k], (u * len) / 3, t / 1.5); };
@@ -310,6 +315,45 @@ export function steps(p: { wi: number; x: number[]; y: number[]; z: number[] }, 
         G.quad(v(u0, low - 0.6), v(u0, h(u0)), v(u1, low - 0.6), v(u1, h(u1)));
       }
     }
+  }
+}
+
+/** The same over their heads: from the edge of a covered tunnel's roof up to the higher one of the tunnel
+ *  beside it that it opens into. */
+export function brows(p: { wi: number; x: number[]; y: number[]; z: number[] }, tx: number[], tz: number[], out: number, roof: number[], halls: Halls, cell: Cells) {
+  for (let k = 0; k + 1 < p.x.length; k++) {
+    if (Math.min(roof[k], roof[k + 1]) > -0.3) continue;
+    const len = Math.hypot(p.x[k + 1] - p.x[k], p.z[k + 1] - p.z[k]), m = Math.max(1, Math.ceil(len));
+    for (const sd of [1, -1]) {
+      const at = (u: number, o: number): [number, number] => [p.x[k] + (p.x[k + 1] - p.x[k]) * u + (tz[k] + (tz[k + 1] - tz[k]) * u) * o, p.z[k] + (p.z[k + 1] - p.z[k]) * u - (tx[k] + (tx[k + 1] - tx[k]) * u) * o];
+      for (let j = 0; j < m; j++) {
+        const h = (l: number[], u: number) => l[k] + (l[k + 1] - l[k]) * u, um = (j + 0.5) / m, y = h(p.y, um);
+        let up = 0;
+        halls.each(...at(um, sd * (out + 0.2)), (past, q, half, wi) => {
+          if (wi !== p.wi && past < 1.6 && q > y + 0.05 && q < h(roof, um) - 0.6) up = Math.max(up, q - y);
+        });
+        if (!up) continue;
+        const G = cell(p.x[k], p.z[k]).retain;
+        const v = (u: number, top: boolean) => {
+          const q = at(u, sd * (out + 0.02)), b = h(roof, u) - 0.02, t = top ? Math.max(b, Math.min(-0.04, b + up + 0.4)) : b;
+          return G.vert(q[0], t, q[1], sd * tz[k], 0, -sd * tx[k], (u * len) / 3, t / 1.5);
+        };
+        const u0 = (j - 0.05) / m, u1 = (j + 1.05) / m;
+        G.quad(v(u0, false), v(u0, true), v(u1, false), v(u1, true));
+      }
+    }
+  }
+}
+
+/** The underside of a low ramp where it leans out over a sunk road: its sides hang there with nothing between. */
+export function soffit(p: { x: number[]; y: number[]; z: number[] }, tx: number[], tz: number[], out: number, halls: Halls, cell: Cells) {
+  for (let k = 0; k + 1 < p.x.length; k++) {
+    if (Math.max(p.y[k], p.y[k + 1]) < 0.05 || Math.min(p.y[k], p.y[k + 1]) > 4.6) continue;
+    const at = (u: number, o: number): [number, number] => [p.x[k] + (p.x[k + 1] - p.x[k]) * u + (tz[k] + (tz[k + 1] - tz[k]) * u) * o, p.z[k] + (p.z[k + 1] - p.z[k]) * u - (tx[k] + (tx[k + 1] - tx[k]) * u) * o];
+    if (![-out, 0, out].some((o) => halls.covers(...at(0.5, o), 0.3))) continue;
+    const len = Math.hypot(p.x[k + 1] - p.x[k], p.z[k + 1] - p.z[k]), G = cell(p.x[k], p.z[k]).retain;
+    const v = (u: number, o: number) => { const q = at(u, o); return G.vert(q[0], (u ? p.y[k + 1] : p.y[k]) - 0.35, q[1], 0, -1, 0, (u * len) / 3, o / 3); };
+    G.quad(v(0, -out), v(0, out), v(1, -out), v(1, out));
   }
 }
 
