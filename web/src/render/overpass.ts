@@ -52,6 +52,8 @@ const ROOT = 0.4;
 /** Tunnel clear height (m), and how far under the street its ceiling stays whatever the depth. */
 const TUNNEL_H = 5.2;
 const LID = -0.42;
+/** A footway's slab lies over a ramp from this depth on (kta_core::roadlevel FOOT_SLAB, 2.1 m). */
+const SLAB_UNDER = -2.05;
 /** Covered drives a landmark's own model builds (x, z, reach in metres): only the road is laid there,
  * no lining (its roof came up through the National Assembly's front platform). */
 const OWN_COVER: [number, number, number][] = [[-952, 2869.8, 12]];
@@ -569,7 +571,7 @@ export class Overpass {
         const [lx, lz] = L(H), [rx, rz] = L(-H);
         // (floors and roofs that overlap lie a few millimetres apart, or they would flicker)
         const ply = (plyOf.get(p.wi) ?? 0) * 0.006;
-        const floor = Y.map((y) => y + 0.07 + ply), roof = Y.map((y, k) => (wet[k] && !bridge[k] ? Math.min(y + TUNNEL_H, bed[k] - 0.3) : bridge[k] || y > -2.6 ? y + TUNNEL_H : Math.min(y + TUNNEL_H, LID)) - ply);
+        const floor = Y.map((y) => y + 0.07 + ply), roof = Y.map((y, k) => (wet[k] && !bridge[k] ? Math.min(y + TUNNEL_H, bed[k] - 0.3) : bridge[k] || y > SLAB_UNDER ? y + TUNNEL_H : Math.min(y + TUNNEL_H, LID)) - ply);
         // road (seen from above), walls and ceiling (seen from inside)
         strip(c.troad, rx, floor, rz, lx, floor, lz, () => [0, 1, 0], 8, 1, undefined, true);
         if (OWN_COVER.some(([x, z, r]) => p.x.some((q, k) => k > 0 && k < n - 1 && Math.hypot(q - x, p.z[k] - z) < r) || Math.hypot((p.x[0] + p.x[n - 1]) / 2 - x, (p.z[0] + p.z[n - 1]) / 2 - z) < r)) continue;
