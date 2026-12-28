@@ -138,15 +138,28 @@ const clear = (half: number) => (half <= 4.6 ? 3.75 : 4.7);
  *  ground of a stream's channel lies at a point (NaN outside one): there the skin shows from both sides. */
 export function curtains(field: CutField, halls: Halls, cell: Cells, bed: (x: number, z: number) => number) {
   const stats = { wall: 0, floor: 0 };
+  /** The ways by a point, each at its nearest. */
+  const near: { wi: number; past: number; y: number; half: number; end: boolean }[] = [];
   /** From where down to where it hangs at (x, z); null: nowhere. */
   const foot = (x: number, z: number): [number, number] | null => {
-    let side = Infinity, pass = -Infinity, top = 0.02;
-    halls.each(x, z, (past, y, half) => {
+    let side = Infinity, pass = -Infinity, top = 0.02, on = false, shut = Infinity, ending = 0;
+    near.length = 0;
+    halls.each(x, z, (past, y, half, wi, end) => {
+      const q = near.find((e) => e.wi === wi);
+      if (!q) near.push({ wi, past, y, half, end });
+      else if (past < q.past) Object.assign(q, { past, y, end });
+    });
+    near.forEach(({ past, y, half, end }) => {
       // (a road that comes down through the edge: from under its asphalt; at its side a wall)
       const through = past < (y < -0.35 ? -0.5 : 0.3);
-      if (through) y > -2.2 ? (top = Math.min(top, y - 0.04)) : (pass = Math.max(pass, y + clear(half)));
+      // (round the end of one that has no room to go on under the street, or nothing by it to go on as: a wall,
+      // unless another goes on from there)
+      if (through && end && y < -0.35 && (y > -3.3 || near.length === 1)) return void ((ending += 1), (shut = Math.min(shut, y - 0.6)));
+      if (through) (on = true), y > -2.2 ? (top = Math.min(top, y - 0.04)) : (pass = Math.max(pass, y + clear(half)));
       if (past < 3.5 && (!through || y > -2.2)) side = Math.min(side, y - 0.6);
     });
+    if (ending > 1) return null;
+    if (!on) side = Math.min(side, shut);
     let low = side === Infinity ? -0.6 : side;
     if (pass > -Infinity) low = Math.max(pass, Math.min(side, pass));
     return low > top - 0.05 ? null : [top, low];
