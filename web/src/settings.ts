@@ -74,6 +74,12 @@ export interface QualitySpec {
   pcss: boolean;
   volSteps: number;
   film: boolean;
+  /** 높음·최상 (render/skypano.ts): the clouds as an HDR panorama with volume, 1 at 1536 pixels round, 2 at 3072; 0 the flat layers. */
+  skyHdr: 0 | 1 | 2;
+  /** 높음·최상 (render/subsurface.ts): light under the skin and through leaves. */
+  sss: boolean;
+  /** 높음·최상 (render/motionblur.ts): streaks at speed in a vehicle, share of the full length (0: off). */
+  motionBlur: number;
   /** Half width (m) of the square the sun shadow map covers around the player. */
   shadowBox: number;
   /** Half width (m) of a second, coarser sun shadow square beyond it (render/farshadow.ts; with PCSS only under TAA); 0 none. */
@@ -119,28 +125,28 @@ export const QUALITY: Record<QualityId, QualitySpec> = {
     pixelRatio: 1, supersample: 1, scale: 0.6, minScale: 0.5, shadow: 0, shadowEvery: 2, ao: false, aoFull: false, ssrSteps: 0, bloom: 0, msaa: 0, fxaa: false,
     lensDrops: false, shafts: false, texSkip: 3, aniso: 1, shader: 0, ibl: 0.35, crowd: 100, traffic: 0.5, particles: 0.3, far: 420, fog: 2.6, lod: 0.45, kit: 0, clutter: 0,
     minLod: 2, animFps: 10, gaze: false, lean: false, retro: 1,
-    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, shadowBox: 38, farShadow: 0, tone: false, nightLight: false, beams: false, relief: 0, hdTex: false, interiors: 0, signHd: 0,
+    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, skyHdr: 0, sss: false, motionBlur: 0, shadowBox: 38, farShadow: 0, tone: false, nightLight: false, beams: false, relief: 0, hdTex: false, interiors: 0, signHd: 0,
   },
   basic: {
     id: 'basic', label: '기본', note: '2000년대 중반 오픈월드 느낌 · 평면 창문, 흐린 텍스처, 그림자 대신 발밑 음영',
     pixelRatio: 1, supersample: 1, scale: 0.8, minScale: 0.6, shadow: 0, shadowEvery: 2, ao: false, aoFull: false, ssrSteps: 0, bloom: 0.5, msaa: 0, fxaa: true,
     lensDrops: false, shafts: false, texSkip: 2, aniso: 2, shader: 1, ibl: 0.5, crowd: 240, traffic: 0.75, particles: 0.5, far: 700, fog: 1.8, lod: 0.7, kit: 0, clutter: 0,
     minLod: 1, animFps: 15, gaze: false, lean: false, retro: 0.6,
-    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, shadowBox: 38, farShadow: 0, tone: false, nightLight: false, beams: false, relief: 0, hdTex: false, interiors: 0, signHd: 0,
+    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, skyHdr: 0, sss: false, motionBlur: 0, shadowBox: 38, farShadow: 0, tone: false, nightLight: false, beams: false, relief: 0, hdTex: false, interiors: 0, signHd: 0,
   },
   high: {
     id: 'high', label: '높음', note: '권장 · 실내가 보이는 창, 그림자, 주변광 차폐, 젖은 노면 반사',
     pixelRatio: 1, supersample: 1, scale: 1, minScale: 0.6, shadow: 2048, shadowEvery: 2, ao: true, aoFull: false, ssrSteps: 18, bloom: 1, msaa: 4, fxaa: true,
     lensDrops: true, shafts: false, texSkip: 0, aniso: 4, shader: 2, ibl: 1, crowd: 700, traffic: 1, particles: 1, far: 1600, fog: 1, lod: 1, kit: 60, clutter: 0.55,
     minLod: 0, animFps: 0, gaze: true, lean: true, retro: 0,
-    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, shadowBox: 38, farShadow: 220, tone: true, nightLight: true, beams: true, relief: 2, hdTex: true, interiors: 0, signHd: 0,
+    taa: false, gtao: false, contact: false, pcss: false, volSteps: 0, film: false, skyHdr: 1, sss: true, motionBlur: 0.7, shadowBox: 38, farShadow: 220, tone: true, nightLight: true, beams: true, relief: 2, hdTex: true, interiors: 0, signHd: 0,
   },
   ultra: {
     id: 'ultra', label: '최상', note: '고사양 그래픽카드용 · 고해상도 렌더, TAA, 부드러운 4K 그림자, 지평선 AO, 볼류메트릭 빛, 먼 거리까지 세밀',
     pixelRatio: 2, supersample: 1.25, scale: 1, minScale: 0.75, shadow: 4096, shadowEvery: 1, ao: true, aoFull: true, ssrSteps: 32, bloom: 1, msaa: 4, fxaa: true,
     lensDrops: true, shafts: true, texSkip: 0, aniso: 16, shader: 2, ibl: 1, crowd: 1200, traffic: 1.3, particles: 1.6, far: 2200, fog: 1, lod: 1.8, kit: 90, clutter: 1,
     minLod: 0, animFps: 0, gaze: true, lean: true, retro: 0,
-    taa: true, gtao: true, contact: true, pcss: true, volSteps: 16, film: true, shadowBox: 52, farShadow: 260, tone: true, nightLight: true, beams: true, relief: 3, hdTex: true, interiors: 1, signHd: 1,
+    taa: true, gtao: true, contact: true, pcss: true, volSteps: 16, film: true, skyHdr: 2, sss: true, motionBlur: 1, shadowBox: 52, farShadow: 260, tone: true, nightLight: true, beams: true, relief: 3, hdTex: true, interiors: 1, signHd: 1,
   },
 };
 export const QUALITY_ORDER: QualityId[] = ['low', 'basic', 'high', 'ultra'];
@@ -183,6 +189,8 @@ export const CUSTOM: CustomField[] = [
   { key: 'tone', group: '그림자 · 빛', label: '낮 노출과 그늘 톤', note: '그늘은 살리고 밝은 곳은 눌러 보여 줍니다 (블룸이 켜져 있을 때)', choices: onOff },
   { key: 'nightLight', group: '그림자 · 빛', label: '자연스러운 밤 조명', choices: onOff },
   { key: 'beams', group: '그림자 · 빛', label: '전조등 실광원', choices: onOff },
+  { key: 'skyHdr', group: '그림자 · 빛', label: 'HDR 하늘과 입체 구름', note: '하늘빛과 반사도 이 하늘을 따릅니다', choices: [[0, '끔'], [1, '보통'], [2, '높게']] },
+  { key: 'sss', group: '표면 · 텍스처', label: '피부와 잎의 빛 투과', note: '얼굴의 그늘 가장자리가 부드럽고 붉어지고, 해를 등진 잎이 비쳐 보입니다', choices: onOff },
   { key: 'texSkip', group: '표면 · 텍스처', label: '텍스처 해상도', choices: [[0, '원본'], [1, '1/2'], [2, '1/4'], [3, '1/8']] },
   { key: 'hdTex', group: '표면 · 텍스처', label: '고해상도 벽·바닥 사진', note: '시작 뒤 약 66 MB를 받습니다', choices: onOff },
   { key: 'aniso', group: '표면 · 텍스처', label: '이방성 필터', choices: [1, 2, 4, 8, 16].map((v) => [v, v === 1 ? '끔' : `${v}배`]) },
@@ -204,6 +212,7 @@ export const CUSTOM: CustomField[] = [
   { key: 'gaze', group: '사람 · 동작', label: '시선 따라보기', choices: onOff },
   { key: 'lean', group: '사람 · 동작', label: '몸 기울임', choices: onOff },
   { key: 'film', group: '후처리', label: '필름 효과', note: '선명화·입자·색수차 (TAA가 켜져 있을 때)', choices: onOff },
+  { key: 'motionBlur', group: '후처리', label: '속도 모션 블러', note: '차를 빨리 몰 때만. 걸을 때는 흐려지지 않습니다', choices: [[0, '끔'], [0.4, '약하게'], [0.7, '보통'], [1, '강하게']] },
   { key: 'lensDrops', group: '후처리', label: '렌즈 물방울', choices: onOff },
   { key: 'retro', group: '후처리', label: '복고풍 색감', choices: [0, 0.6, 1].map((v) => [v, v ? pct(v) : '끔']) },
 ];

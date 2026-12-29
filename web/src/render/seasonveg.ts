@@ -19,6 +19,7 @@
 import * as THREE from 'three';
 import { N_KINDS, phenology, type RGB, type VegState } from '../sim/phenology';
 import { SURFACE } from './surface';
+import { leafLight } from './subsurface';
 
 const vec4s = () => Array.from({ length: N_KINDS }, () => new THREE.Vector4());
 
@@ -131,6 +132,7 @@ uniform vec2 uVegGrid;
 uniform float uVegLod;
 uniform vec4 uVegMap[2];
 uniform float uVegSnowK;
+float kVegLeaf = 0.0; // how much of the texel is leaf (render/subsurface.ts)
 // The season over a tree card: o the baked texel, uv its atlas coordinate. (Put just before
 // main(): it reads the map and vNormal, declared after <common>.)
 vec4 kVegCard(vec4 o, vec2 uv) {
@@ -146,6 +148,7 @@ vec4 kVegCard(vec4 o, vec2 uv) {
   float keep = step(kVegH(cg * 18.0 + 7.0).x, D.y);
   float a = o.a * mix(1.0, keep, isLeaf);
   vec3 col = o.rgb;
+  kVegLeaf = isLeaf;
   if (A.w > 0.003 || C.w > 0.003) {
     // where the twigs are: the card's cover seen through a coarse mip
     float dens = textureLod(map, uv, uVegLod).a * 0.6 + textureLod(map, uv, uVegLod + 1.0).a * 0.4;
@@ -199,6 +202,7 @@ vec4 kVegCard(vec4 o, vec2 uv) {
     }
     col = a > 0.01 ? mix(col, lC / max(lA, 1e-3), lA) : lC / max(lA, 1e-3);
     a = max(a, lA);
+    kVegLeaf = max(isLeaf * (1.0 - lA), lA);
   }
 #ifndef VEG_DEPTH
   // lying snow on what faces up
@@ -253,6 +257,7 @@ function cardCompile(this: { veg: ReturnType<typeof cardUniforms> }, s: THREE.We
     .replace('#include <common>', `#include <common>\n${VEG_HEAD}`)
     .replace('void main() {', `${CARD_HEAD}\nvoid main() {`)
     .replace('#include <map_fragment>', MAP_FRAGMENT);
+  leafLight(s, 'kLeafK = kVegLeaf;');
 }
 function cardDepthCompile(this: { veg: ReturnType<typeof cardUniforms> }, s: THREE.WebGLProgramParametersWithUniforms) {
   Object.assign(s.uniforms, this.veg);

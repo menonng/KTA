@@ -11,6 +11,7 @@
 
 import * as THREE from 'three';
 import { Q } from '../settings';
+import { skinLight, SSS_ON } from './subsurface';
 import { blobTexture } from './traffic';
 import { ktx2Loader } from './ktx2';
 import { fetchBinz } from '../net';
@@ -301,6 +302,9 @@ varying float vShade;
 varying float vGrey;
 varying float vVest;
 varying vec3 vRest;
+#ifdef KTA_SSS
+varying float vSkinK;
+#endif
 varying float vHair;
 varying float vFace;
 mat4 kBone(float row, float bone) {
@@ -401,6 +405,11 @@ float kGq = floor(kAw * 0.5);
 vShade = kAw - 2.0 * kGq;
 float kTorso = 0.0;
 for (int i = 0; i < 4; i++) { float b = aBones[i]; kTorso += (b > 0.5 && b < 3.5) || abs(b - 6.0) < 0.5 || abs(b - 10.0) < 0.5 ? aWeights[i] : 0.0; }
+#ifdef KTA_SSS
+// skin may show on the head, the neck and the hands
+vSkinK = 0.0;
+for (int i = 0; i < 4; i++) { float b = aBones[i]; vSkinK += (b > 3.5 && b < 5.5) || abs(b - 9.0) < 0.5 || abs(b - 13.0) < 0.5 || abs(b - 8.0) < 0.5 || abs(b - 12.0) < 0.5 ? aWeights[i] : 0.0; }
+#endif
 vVest = kPol * (kTorso > 0.55 && position.y > 0.97 && position.y < 1.46 ? 1.0 : 0.0);
 vRest = position;
 float kHead = 0.0;
@@ -520,6 +529,19 @@ if (vHide > 0.0) {
 
 const lookUniforms = (kind: HumanKind) => ({ uAnim: kind.animU, uNeckPivot: { value: kind.neckPivot } });
 
+/** Where the body's picture is skin (render/subsurface.ts): on the parts that may be bare, texels of a skin's hue; bare arms and legs. */
+const SKIN_AT = /* glsl */ `
+{
+  vec3 kc = diffuseColor.rgb;
+  float kl = dot(kc, vec3(0.3, 0.59, 0.11));
+  float hue = step(kc.g, kc.r) * step(kc.b * 0.95, kc.g) * smoothstep(0.02, 0.07, (kc.r - kc.b) / max(kc.r, 0.02) * 0.35) * smoothstep(0.03, 0.1, kl);
+  kSkinK = clamp(vSkinK * 1.2 - 0.1, 0.0, 1.0) * hue * (1.0 - step(0.5, vVest));
+  #ifdef KTA_UPPER
+  if (vHide > 0.0) kSkinK = 0.0;
+  else if (vBare > 0.0) kSkinK = 1.0;
+  #endif
+}`;
+
 let vestTxt: THREE.CanvasTexture | null = null;
 /** POLICE lettering for the back of the vest (alpha only). */
 function vestLetters() {
@@ -544,7 +566,7 @@ function vestLetters() {
 function skinnedMaterial(kind: HumanKind, upper = false, hero = upper): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ map: kind.colour, normalMap: kind.normal, roughness: 1, metalness: 0, alphaTest: 0.45, alphaToCoverage: Q.msaa > 0, side: THREE.DoubleSide });
   mat.normalScale.set(1, 1);
-  mat.defines = upper ? { USE_PACKED_NORMALMAP: '', KTA_UPPER: '' } : { USE_PACKED_NORMALMAP: '' };
+  mat.defines = { USE_PACKED_NORMALMAP: '', ...(upper ? { KTA_UPPER: '' } : {}), ...(SSS_ON ? { KTA_SSS: '' } : {}) };
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, lookUniforms(kind), { uVestTxt: { value: vestLetters() }, uYouth: { value: hero ? 0 : 1 } });
     if (upper) Object.assign(s.uniforms, CLOTH_U);
@@ -553,15 +575,16 @@ function skinnedMaterial(kind: HumanKind, upper = false, hero = upper): THREE.Me
       .replace('#include <beginnormal_vertex>', 'mat4 kM = kSkin();\n' + GREY_VS + '\nvec3 objectNormal = normalize(mat3(kM) * normal.xyz);\n#ifdef USE_TANGENT\nvec3 objectTangent = vec3(tangent.xyz);\n#endif')
       .replace('#include <begin_vertex>', 'vec3 transformed = (kM * vec4(position, 1.0)).xyz;\n#ifdef KTA_UPPER\n// Bare legs: the trouser surface drawn a little inside, as a leg.\nif (vBare > 0.0) transformed -= objectNormal * 0.012;\n#endif');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vShade;\nvarying float vGrey;\nvarying float vVest;\nvarying vec3 vRest;\nvarying float vHair;\nvarying float vFace;\nuniform float uYouth;\nuniform sampler2D uVestTxt;\n#ifdef KTA_UPPER\nvarying float vHide;\nvarying float vBare;\nvarying vec3 vWearCol;\nuniform vec3 uSkin;\n#endif')
+      .replace('#include <common>', '#include <common>\nvarying float vShade;\nvarying float vGrey;\nvarying float vVest;\nvarying vec3 vRest;\nvarying float vHair;\nvarying float vFace;\nuniform float uYouth;\n#ifdef KTA_SSS\nvarying float vSkinK;\n#endif\nuniform sampler2D uVestTxt;\n#ifdef KTA_UPPER\nvarying float vHide;\nvarying float vBare;\nvarying vec3 vWearCol;\nuniform vec3 uSkin;\n#endif')
       .replace('#include <map_fragment>', '#include <map_fragment>\n' + CLOTH_FS + GREY_FS + '\ndiffuseColor.rgb *= vShade;')
       // Specular map (normal atlas blue) -> roughness.
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.9, 0.38, texture2D(normalMap, vNormalMapUv).b);')
       // Hair cards: their quarter of the shipped normal atlases is blank (0, not the flat 0.5),
       // which turned the strands into grey plates. Blank reads as flat.
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('#if defined( USE_PACKED_NORMALMAP )', 'if (mapN.x + mapN.y < -1.5) mapN.xy = vec2(0.0);\n#if defined( USE_PACKED_NORMALMAP )'));
+    skinLight(s, SKIN_AT);
   };
-  mat.customProgramCacheKey = () => (upper ? 'kta-person-5u' : 'kta-person-5');
+  mat.customProgramCacheKey = () => (upper ? 'kta-person-6u' : 'kta-person-6') + (SSS_ON ? 's' : '');
   return mat;
 }
 

@@ -12,6 +12,7 @@ import { Q } from '../settings';
 import { ULTRA, JITTER, BAD, taaFs, filmFs, gtaoFs, aoBlurDepthFs, volGlsl, VOL_LAMPS } from './post-ultra';
 import { frameNoise } from './ultramat';
 import { lampStrength, nearestLamps } from './lampgrid';
+import { BLUR_ON, MotionBlur } from './motionblur';
 import { TONE_ON, meterGlsl, toneGlsl, wideFs } from './tonecurve';
 
 export interface Grade {
@@ -576,6 +577,11 @@ export class Post {
   private filmMat: THREE.ShaderMaterial | null = null;
   private ldr: THREE.WebGLRenderTarget | null = null;
   private hist: THREE.WebGLRenderTarget[] = [];
+  /** Streaks at speed (render/motionblur.ts), the picture they are drawn from or into, and last frame's view. */
+  readonly blur = BLUR_ON ? new MotionBlur(vs) : null;
+  private streaked: THREE.WebGLRenderTarget | null = null;
+  private blurVP = new THREE.Matrix4();
+  private blurPrev = new THREE.Matrix4();
   private histIdx = 0;
   /** This frame's projection jitter (scene pixels) and its sign in the resolve (debug: -1 to test). */
   private jit = new THREE.Vector2();
@@ -846,6 +852,13 @@ export class Post {
       this.hist = [full(), full()];
       this.histValid = false;
     }
+    this.streaked?.dispose();
+    this.streaked = null;
+    if (this.blur) {
+      // 최상: between the resolve and the film pass, at the output's size. 높음: the graded picture itself.
+      this.streaked = new THREE.WebGLRenderTarget(fw, fh, { type: ULTRA.taa ? THREE.HalfFloatType : THREE.UnsignedByteType, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+      this.blur.setSize(w, h);
+    }
     this.bytes = w * h * (bpp + 4) * (1 + samples) + [...this.down, ...this.up].reduce((s, t) => s + t.width * t.height * bpp, 0) + this.ao.width * this.ao.height * (ULTRA.contact ? 4 : 2) + (ULTRA.taa ? w * h * 8 + fw * fh * 8 * 2 : 0);
     this.compMat.uniforms.uTexel.value.set(1 / w, 1 / h);
   }
@@ -897,6 +910,10 @@ export class Post {
     one(this.compMat, this.ldr);
     one(this.taaMat, this.hist[0] ?? null);
     one(this.filmMat, null);
+    if (this.blur) {
+      one(this.blur.velMat, this.streaked);
+      one(this.blur.mat, this.streaked);
+    }
     r.setRenderTarget(null);
     return Promise.all(jobs);
   }
@@ -923,6 +940,12 @@ export class Post {
       cam.projectionMatrix.elements[8] += (j[0] * 2) / this.scene.width;
       cam.projectionMatrix.elements[9] += (j[1] * 2) / this.scene.height;
       cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    }
+    const blurring = this.blur !== null && cam.isPerspectiveCamera && this.blur.begin(cam, this.historyCut || this.carry !== null);
+    if (!taa) this.historyCut = false; // (with the resolve it is taken note of there)
+    if (this.blur) {
+      this.blurPrev.copy(this.blurVP);
+      this.blurVP.multiplyMatrices(taa ? this.projSave : cam.projectionMatrix, cam.matrixWorldInverse);
     }
     T.begin('scene');
     r.setRenderTarget(this.scene);
@@ -1078,8 +1101,14 @@ export class Post {
       }
       u.uVolFrame.value = this.frameNo;
     }
-    this.pass(this.compMat, taa ? this.ldr : null);
+    this.pass(this.compMat, taa ? this.ldr : blurring ? this.streaked : null);
     T.end();
+    const streaks = (src: THREE.WebGLRenderTarget, out: THREE.WebGLRenderTarget | null) => {
+      T.begin('blur');
+      this.blur!.draw((m, t) => this.pass(m, t), src, out, { cam, depth: this.scene.depthTexture!, vp: this.blurVP, prevVP: this.blurPrev, mover: this.mover, frame: taa ? this.frameNo : 0 });
+      T.end();
+    };
+    if (blurring && !taa) streaks(this.streaked!, null);
     if (taa) {
       T.begin('taa');
       // Temporal resolve into the other history buffer, then sharpen and grain to the screen.
@@ -1117,8 +1146,13 @@ export class Post {
       this.pass(this.taaMat!, dst);
       this.histIdx = 1 - this.histIdx;
       this.histValid = true;
+      if (blurring) {
+        T.end();
+        streaks(dst, this.streaked);
+        T.begin('taa');
+      }
       const fu = this.filmMat!.uniforms;
-      fu.tSrc.value = dst.texture;
+      fu.tSrc.value = (blurring ? this.streaked! : dst).texture;
       fu.uTexel.value.set(1 / dst.width, 1 / dst.height);
       fu.uFrame.value = this.frameNo;
       this.pass(this.filmMat!, null);

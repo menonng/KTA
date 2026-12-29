@@ -16,6 +16,7 @@ import { TERRAIN_U } from './terrain';
 import { Q } from '../settings';
 import { NATURAL_NIGHT, NIGHT_CITY, NIGHT_FILL, NIGHT_REFL_HOR, NIGHT_REFL_TOP } from './nightlook';
 import { CLOUD_BODY, CLOUD_HEAD, cloudState, type CloudState } from './clouds';
+import { PANO_BODY, PANO_HEAD, PANO_ON, SkyPano } from './skypano';
 import { kindOf, sunOf, type Air, type Ground } from '../sim/climate';
 
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'snow';
@@ -123,8 +124,8 @@ if (uBounce.w < 0.5) {
 const SKY_PATCH = (frag: string) => {
   const a = frag.indexOf('// Clouds'), b = frag.indexOf('gl_FragColor = vec4( texColor, 1.0 );');
   if (a < 0 || b < a) throw new Error('sky shader: cloud block not found');
-  return (frag.slice(0, a) + NIGHT_SKY + CLOUD_BODY + SKY_AIR + GROUND_LIGHT + UNDER + 'gl_FragColor = vec4( texColor * uSkyTint * uSkyScale, 1.0 );' + frag.slice(b + 'gl_FragColor = vec4( texColor, 1.0 );'.length))
-    .replace('void main() {', `${CLOUD_HEAD(Q.shader >= 2)}\nvoid main() {`)
+  return (frag.slice(0, a) + NIGHT_SKY + (PANO_ON ? PANO_BODY : CLOUD_BODY) + SKY_AIR + GROUND_LIGHT + UNDER + 'gl_FragColor = vec4( texColor * uSkyTint * uSkyScale, 1.0 );' + frag.slice(b + 'gl_FragColor = vec4( texColor, 1.0 );'.length))
+    .replace('void main() {', `${PANO_ON ? PANO_HEAD : CLOUD_HEAD(Q.shader >= 2)}\nvoid main() {`)
     .replace('uniform float time;', `uniform float time;\n${NIGHT_UNIFORMS}`);
 };
 
@@ -278,6 +279,9 @@ export class Environment {
   /** The day's sky: which clouds a fair day starts with (a different sky each calendar day). */
   private skySeed = (Math.floor(Date.now() / 86400000) * 0.6180339887) % 1;
   private cloudSet = false;
+  /** 높음·최상: the clouds, painted a piece a frame (render/skypano.ts). */
+  readonly pano: SkyPano | null = null;
+  private panoHours = NaN;
   /** Debug: a fixed sky in place of the weather's (window.__kta.clouds). */
   cloudOverride: CloudState | null = null;
   private tmp4 = new THREE.Vector4();
@@ -310,6 +314,10 @@ export class Environment {
         uWind: { value: new THREE.Vector2(0.0036, 0.0021) },
       },
     ]);
+    if (PANO_ON) {
+      this.pano = new SkyPano(renderer, skyUniforms, base, CLOUD_HEAD(true), CLOUD_BODY, NIGHT_UNIFORMS);
+      Object.assign(skyUniforms, this.pano.u);
+    }
     this.skyMat = new THREE.ShaderMaterial({
       name: 'KtaSky',
       uniforms: skyUniforms,
@@ -483,6 +491,7 @@ export class Environment {
     // (warm: 0 in the cold of the year, 1 in high summer: towering cumulus then, cirrus and sheets in winter)
     const warm = 0.5 - 0.5 * Math.cos(((this.doy - 20) / 365) * Math.PI * 2);
     const cs = this.cloudOverride ?? cloudState({ cloud: n.cover, fall: n.fall, snow: n.snow, heavy: n.heavy, warm }, this.time, this.skySeed);
+    const jump = !this.cloudSet;
     const k = this.cloudSet && !this.cloudOverride ? Math.min(1, dt * 0.25) : 1; // a change of weather comes over in a few seconds
     this.cloudSet = true;
     (u.uCloud.value as THREE.Vector4).lerp(this.tmp4.set(cs.cover[0], cs.cover[1], cs.cover[2], cs.cover[3]), k);
@@ -506,6 +515,13 @@ export class Environment {
     const low = gold * (1 - THREE.MathUtils.smoothstep(elDeg, 3, 15)) * fair;
     u.uSkyScale.value *= 1 + 1.6 * low;
     (u.uSkyTint.value as THREE.Vector3).set(1 + 0.13 * low, 1 - 0.08 * low, 1 + 0.16 * low);
+
+    if (this.pano) {
+      // A whole sky at once at the start and when the clock or the weather was set by hand; else a tile a frame.
+      const h = Math.abs(hours - this.panoHours);
+      this.pano.update(jump || !!this.cloudOverride || Math.min(h, 24 - h) > 0.2);
+      this.panoHours = hours;
+    }
 
     // Facade reflection gradient (approximation of the sky above).
     const top = this.cTop.copy(PAL.dayTop).lerp(PAL.goldTop, gold).lerp(NATURAL_NIGHT ? NIGHT_REFL_TOP : PAL.nightTop, night);
