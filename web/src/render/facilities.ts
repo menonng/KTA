@@ -17,6 +17,7 @@
 // Names are the game's own: public ones follow the 동 (서교치안센터, 서교초등학교), private ones
 // are made up (한빛병원), and the university is the fictional 홍예대학교.
 import * as THREE from 'three';
+import { heroes } from './heroes/places';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm';
@@ -839,6 +840,7 @@ export class Facilities {
 
   /** The block over the road of a gate building, standing on its two wings. */
   private portal(pt: Portal, hongmun: boolean) {
+    if (hongmun && heroes.on) return; // (built whole in render/heroes)
     const m = portalMeshes(pt, hongmun);
     this.portalFaces.set(pt, m);
     const site = new THREE.Group();

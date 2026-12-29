@@ -14,6 +14,7 @@ import { slice } from './slices';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm.js';
 import { boxSurface, polySurface, type Climb, type Surface } from '../play/climb';
+import { isHero } from './heroes/places';
 import { padGeometry } from './terrain';
 
 /** Buildings with roofs in this band (m) may get a stair; this share of them does. */
@@ -429,6 +430,8 @@ export class Rooftops {
     const pts = roof.pts, top = roof.top, n = pts.length / 2;
     const A = area(pts);
     if (A < 45 || A > 900) return null;
+    // (a building made by hand has its own roof: render/heroes)
+    if (isHero(pts)) return null;
     const r = rng(key);
     const floors = Math.max(2, Math.round(top / 2.9));
     const rise = top / floors;

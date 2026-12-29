@@ -152,6 +152,10 @@ pub struct World {
     /// Buildings a hand-built landmark stands in for (crate::campus, `set_campus`): not meshed,
     /// no facade kit or props; their walls still collide. Empty until then.
     pub hidden: Vec<bool>,
+    /// Buildings something built by hand will stand in for (`clear_buildings`): the layers that hang
+    /// things on facades do not see them; those that draw the walls themselves do (`whole`).
+    cleared: std::collections::HashSet<u32>,
+    pub whole: bool,
     /// The campuses are in (`set_campus` is called once).
     campus_set: bool,
     /// The use sites have restyled their buildings (`set_uses` is called once).
@@ -517,6 +521,8 @@ impl WorldBoot {
             hill: None,
             decks: Vec::new(),
             hidden: Vec::new(),
+            cleared: Default::default(),
+            whole: false,
             campus_set: false,
             uses_set: false,
             used: Vec::new(),
@@ -792,6 +798,42 @@ impl World {
         self.sign_site = shopsense::sites(&mut self.map, complexes, uses, campus);
     }
 
+    /// Every building over one of the points (x, z each).
+    fn over_points(&self, pts: &[f32]) -> Vec<u32> {
+        let near = |b: &data::Building, p: geom::P2| b.pts.len() >= 3 && geom::dist2(p, b.pts[0]) < 200.0 * 200.0;
+        let it = self.map.buildings.iter().enumerate();
+        it.filter(|(_, b)| pts.chunks_exact(2).any(|p| near(b, [p[0], p[1]]) && geom::point_in_polygon([p[0], p[1]], &b.pts))).map(|(i, _)| i as u32).collect()
+    }
+
+    /// The buildings at these points (x, z each) are built by hand by the client (render/heroes):
+    /// the map hangs no signs on them and puts nothing on their roofs or round them. Called after
+    /// `settle_signs`, before the signs are read.
+    pub fn clear_buildings(&mut self, pts: &[f32]) {
+        let ids = self.over_points(pts);
+        self.sign_site.resize(self.map.buildings.len(), 0);
+        for &bi in &ids {
+            self.sign_site[bi as usize] = shopsense::site::BARE;
+            self.props.bare.insert(bi);
+        }
+        self.cleared.extend(&ids);
+        shopsense::clear(&mut self.map, &ids);
+    }
+
+    /// The buildings at these points are no longer drawn (their walls stay solid): what is built by
+    /// hand stands there now. Returns the building chunks to mesh again.
+    pub fn hide_buildings(&mut self, pts: &[f32]) -> Vec<u32> {
+        let ids = self.over_points(pts);
+        if ids.is_empty() {
+            return Vec::new();
+        }
+        self.looks_rev += 1;
+        self.hidden.resize(self.map.buildings.len(), false);
+        for &bi in &ids {
+            self.hidden[bi as usize] = true;
+        }
+        self.chunk_plan.iter().enumerate().filter(|(_, c)| c.ids.iter().any(|bi| ids.contains(bi))).map(|(i, _)| i as u32).collect()
+    }
+
     /// The street each wall `facade_cell` lists faces, in the same order, one byte a wall:
     /// crate::streetwall::MAIN, MINOR, WALK, or 0 (not a street wall). Unlike facade_cell's flags this
     /// covers the shop fronts too (the sign fill sets a main road's shops thicker, docs (75)).
@@ -812,7 +854,7 @@ impl World {
         for &bi in ids {
             let b = &self.map.buildings[bi as usize];
             let n = b.pts.len();
-            if n < 3 || self.hidden.get(bi as usize).copied().unwrap_or(false) {
+            if n < 3 || self.hidden.get(bi as usize).copied().unwrap_or(false) || (!self.whole && self.cleared.contains(&bi)) {
                 continue;
             }
             let style = mesh::roof_style(b);
@@ -1264,7 +1306,7 @@ impl World {
             changed[i] = true;
         }
         if !a.hidden.is_empty() {
-            self.hidden = vec![false; n];
+            self.hidden.resize(n, false);
             for &bi in &a.hidden {
                 self.hidden[bi as usize] = true;
                 changed[bi as usize] = true;

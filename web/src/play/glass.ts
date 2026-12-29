@@ -260,7 +260,9 @@ export class Glass {
     const key = `${cx},${cz}`;
     let list = this.cells.get(key);
     if (list) return list;
+    this.d.game.facade_whole(true); // (as the facade kit does)
     const d = this.d.game.facade_cell(cx, cz);
+    this.d.game.facade_whole(false);
     list = [];
     const masses = massesOf(this.d.game, cx, cz);
     let o = 0;

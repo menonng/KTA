@@ -155,6 +155,16 @@ export class Game {
         return ret >>> 0;
     }
     /**
+     * Buildings the client builds by hand (x, z of a point in each): no signs or roof things of the
+     * map's (World::clear_buildings; once, after settle_signs).
+     * @param {Float32Array | number[]} pts
+     */
+    clear_buildings(pts) {
+        const ptr0 = passArrayF32ToWasm0(pts, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_clear_buildings(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * Remove a parked car's collision footprint (it is being driven away). Returns edges dropped.
      * @param {number} x
      * @param {number} z
@@ -428,6 +438,14 @@ export class Game {
         return v1;
     }
     /**
+     * Whether `facade_cell` and `wall_roads` give the cleared buildings too (World::whole): for the
+     * layers that draw the walls, until `hide_buildings`.
+     * @param {boolean} on
+     */
+    facade_whole(on) {
+        wasm.game_facade_whole(this.__wbg_ptr, on);
+    }
+    /**
      * The floor something at height y over (x, z) stands on or lands on.
      * @param {number} x
      * @param {number} z
@@ -504,6 +522,20 @@ export class Game {
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.game_ground_ys(this.__wbg_ptr, ptr0, len0);
         var v2 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v2;
+    }
+    /**
+     * The same, once they stand: the map's own are no longer drawn. Returns the building chunks to
+     * mesh again (World::hide_buildings).
+     * @param {Float32Array | number[]} pts
+     * @returns {Uint32Array}
+     */
+    hide_buildings(pts) {
+        const ptr0 = passArrayF32ToWasm0(pts, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.game_hide_buildings(this.__wbg_ptr, ptr0, len0);
+        var v2 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v2;
     }

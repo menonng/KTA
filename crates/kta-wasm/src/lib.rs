@@ -556,6 +556,24 @@ impl Game {
         self.w.set_campus(flat)
     }
 
+    /// Buildings the client builds by hand (x, z of a point in each): no signs or roof things of the
+    /// map's (World::clear_buildings; once, after settle_signs).
+    pub fn clear_buildings(&mut self, pts: &[f32]) {
+        self.w.clear_buildings(pts);
+    }
+
+    /// Whether `facade_cell` and `wall_roads` give the cleared buildings too (World::whole): for the
+    /// layers that draw the walls, until `hide_buildings`.
+    pub fn facade_whole(&mut self, on: bool) {
+        self.w.whole = on;
+    }
+
+    /// The same, once they stand: the map's own are no longer drawn. Returns the building chunks to
+    /// mesh again (World::hide_buildings).
+    pub fn hide_buildings(&mut self, pts: &[f32]) -> Vec<u32> {
+        self.w.hide_buildings(pts)
+    }
+
     /// Hand over the apartment complexes (the `flat` of <region>.complexes.json): returns the
     /// building chunks to mesh again (World::set_complexes).
     pub fn set_complexes(&mut self, flat: &[f32]) -> Vec<u32> {
