@@ -17,9 +17,11 @@ export class Halls {
   private segs: number[] = [];
   private grid = new Map<number, number[]>();
   private mix = new Map<number, boolean>();
+  private tips = new Map<number, number[]>();
   constructor(profs: Way[], skip: Set<number>) {
     for (const p of profs) {
       if (skip.has(p.wi)) continue;
+      this.tips.set(p.wi, [p.x[0], p.z[0], p.x[p.x.length - 1], p.z[p.x.length - 1]]);
       for (let k = 0; k + 1 < p.x.length; k++) {
         if (Math.min(p.y[k], p.y[k + 1]) > -0.02) continue;
         const id = this.segs.length, r = p.half + 4;
@@ -44,6 +46,25 @@ export class Halls {
       const ex = x - s[q] - dx * t, ez = z - s[q + 2] - dz * t, e2 = ex * ex + ez * ez, far = s[q + 6] + 4;
       if (e2 < far * far) f(Math.sqrt(e2) - s[q + 6], s[q + 1] + (s[q + 4] - s[q + 1]) * t, s[q + 6], s[q + 7], (t === 0 && (s[q + 8] & 1) > 0) || (t === 1 && s[q + 8] > 1));
     }
+  }
+  /** The ways within 4 m of (x, z), each at its nearest. */
+  near(x: number, z: number) {
+    const l: { wi: number; past: number; y: number; half: number; end: boolean }[] = [];
+    this.each(x, z, (past, y, half, wi, end) => {
+      const q = l.find((e) => e.wi === wi);
+      if (!q) l.push({ wi, past, y, half, end });
+      else if (past < q.past) Object.assign(q, { past, y, end });
+    });
+    return l;
+  }
+  /** Is (x, z) in the lanes of a way between its ends? */
+  goes(x: number, z: number) {
+    return this.near(x, z).some((e) => e.past < -0.2 && !e.end);
+  }
+  /** Does way `wi` end within `r` m of (x, z)? */
+  tip(wi: number, x: number, z: number, r: number) {
+    const t = this.tips.get(wi);
+    return !!t && Math.min(Math.hypot(x - t[0], z - t[1]), Math.hypot(x - t[2], z - t[3])) < r;
   }
   /** Can (x, z) lie between two roads, or by the end of one? */
   mixed(x: number, z: number) {
@@ -138,38 +159,27 @@ const clear = (half: number) => (half <= 4.6 ? 3.75 : 4.7);
  *  ground of a stream's channel lies at a point (NaN outside one): there the skin shows from both sides. */
 export function curtains(field: CutField, halls: Halls, cell: Cells, bed: (x: number, z: number) => number) {
   const stats = { wall: 0, floor: 0 };
-  /** The ways by a point, each at its nearest. */
-  const near: { wi: number; past: number; y: number; half: number; end: boolean }[] = [];
   /** From where down to where it hangs at (x, z); null: nowhere. */
-  const foot = (x: number, z: number): [number, number] | null => {
-    let side = Infinity, pass = -Infinity, top = 0.02, on = false, shut = Infinity, ending = 0;
-    near.length = 0;
-    halls.each(x, z, (past, y, half, wi, end) => {
-      const q = near.find((e) => e.wi === wi);
-      if (!q) near.push({ wi, past, y, half, end });
-      else if (past < q.past) Object.assign(q, { past, y, end });
-    });
-    near.forEach(({ past, y, half, end }) => {
+  const foot = (x: number, z: number, gx: number, gz: number): [number, number] | null => {
+    let side = Infinity, pass = -Infinity, top = 0.02, on = false;
+    // (does a road go on under the street from here, out of the hole? Round the end of one there is a wall)
+    for (const r of [0.8, 2, 3]) on ||= halls.goes(x - gx * r, z - gz * r);
+    for (const { wi, past, y, half } of halls.near(x, z)) {
       // (a road that comes down through the edge: from under its asphalt; at its side a wall)
-      const through = past < (y < -0.35 ? -0.5 : 0.3);
-      // (round the end of one that has no room to go on under the street, or nothing by it to go on as: a wall,
-      // unless another goes on from there)
-      if (through && end && y < -0.35 && (y > -3.3 || near.length === 1)) return void ((ending += 1), (shut = Math.min(shut, y - 0.6)));
-      if (through) (on = true), y > -2.2 ? (top = Math.min(top, y - 0.04)) : (pass = Math.max(pass, y + clear(half)));
+      const through = past < (y < -0.35 ? -0.5 : 0.3) && (on || y > -0.35 || !halls.tip(wi, x, z, half + 3));
+      if (through) y > -2.2 ? (top = Math.min(top, y - 0.04)) : (pass = Math.max(pass, y + clear(half)));
       if (past < 3.5 && (!through || y > -2.2)) side = Math.min(side, y - 0.6);
-    });
-    if (ending > 1) return null;
-    if (!on) side = Math.min(side, shut);
+    }
     let low = side === Infinity ? -0.6 : side;
     if (pass > -Infinity) low = Math.max(pass, Math.min(side, pass));
     return low > top - 0.05 ? null : [top, low];
   };
   // (every point of the edge belongs to two squares)
   const feet = new Map<number, [number, number] | null>();
-  const footAt = (x: number, z: number) => {
+  const footAt = (x: number, z: number, gx: number, gz: number) => {
     const id = Math.round((x + 40000) * 64) * 8388608 + Math.round((z + 40000) * 64);
     let f = feet.get(id);
-    if (f === undefined) feet.set(id, (f = foot(x, z)));
+    if (f === undefined) feet.set(id, (f = foot(x, z, gx, gz)));
     return f;
   };
   /** The ground between the roads, and up to a metre and a half behind the edge of the hole (a wall may stand
@@ -183,11 +193,12 @@ export function curtains(field: CutField, halls: Halls, cell: Cells, bed: (x: nu
     const x = i + 0.5, z = j + 0.5;
     if (halls.covers(x + 0.5, z + 0.5, 0.4)) return;
     // (beside one road alone its own skin does: `hull`)
-    let bare = false, one = -1, more = false;
+    let bare = false, one = -1, more = false, least = Infinity;
     for (const [u, v] of [[0.5, 0.5], ...CORNERS]) {
       let any = false, near = false;
-      halls.each(x + u, z + v, (past, _, __, wi, end) => {
+      halls.each(x + u, z + v, (past, y, _, wi, end) => {
         near = true;
+        if (y < least) least = y;
         any ||= past < 0.35;
         more ||= end || (one >= 0 && one !== wi);
         one = wi;
@@ -198,11 +209,13 @@ export function curtains(field: CutField, halls: Halls, cell: Cells, bed: (x: nu
     const ys = CORNERS.map(([u, v]) => {
       let w = 0, s = 0;
       halls.each(x + u, z + v, (past, y) => {
+        // (beside a much higher one it stays down: a slope up to it would stand there like a splinter)
+        if (y > least + 1) return;
         const e = 1 / (Math.max(0, past) + 0.15) ** 3;
         w += e;
         s += e * y;
       });
-      return (w ? s / w : -0.3) - 0.1;
+      return (w ? s / w : least < 0 ? least : -0.3) - 0.1;
     });
     const G = cell(x, z).troad, vert = (u: number, v: number, y: number) => G.vert(x + u, y, z + v, 0, 1, 0, 0.08 + 0.36 * Math.abs((((x + u) / 4) % 1 + 1) % 1 * 2 - 1), (z + v) / 8);
     G.quad(vert(0, 1, ys[3]), vert(0, 0, ys[0]), vert(1, 1, ys[2]), vert(1, 0, ys[1]));
@@ -227,12 +240,16 @@ export function curtains(field: CutField, halls: Halls, cell: Cells, bed: (x: nu
         const l = Math.hypot(gx, gz) || 1;
         gx /= l;
         gz /= l;
-        let fq = footAt(q[0], q[1]), fr = footAt(r[0], r[1]);
+        let fq = footAt(q[0], q[1], gx, gz), fr = footAt(r[0], r[1], gx, gz);
         if (!fq && !fr) continue;
         fq ??= fr!;
         fr ??= fq;
         const G = cell(q[0], q[1]).retain, along = (e: [number, number]) => (e[0] * gz - e[1] * gx) / 3;
-        const vert = (e: [number, number], y: number) => G.vert(e[0] - gx * 0.02, y, e[1] - gz * 0.02, gx, 0, gz, along(e), y / 1.5);
+        const vert = (e: [number, number], y: number) => {
+          // (a hand past its ends: two that meet at a corner leave no hairline)
+          const o = e === s ? t : s, far = 0.04 / Math.hypot(e[0] - o[0], e[1] - o[1]);
+          return G.vert(e[0] - gx * 0.02 + (e[0] - o[0]) * far, y, e[1] - gz * 0.02 + (e[1] - o[1]) * far, gx, 0, gz, along(e), y / 1.5);
+        };
         const [s, t] = (r[0] - q[0]) * gz - (r[1] - q[1]) * gx > 0 ? [q, r] : [r, q], fs = s === q ? fq : fr, ft = s === q ? fr : fq;
         G.quad(vert(s, fs[1]), vert(s, fs[0]), vert(t, ft[1]), vert(t, ft[0]));
         const under = bed(q[0] - gx * 0.6, q[1] - gz * 0.6);
@@ -342,9 +359,7 @@ export function brows(p: { wi: number; x: number[]; y: number[]; z: number[] }, 
       for (let j = 0; j < m; j++) {
         const h = (l: number[], u: number) => l[k] + (l[k + 1] - l[k]) * u, um = (j + 0.5) / m, y = h(p.y, um);
         let up = 0;
-        halls.each(...at(um, sd * (out + 0.2)), (past, q, half, wi) => {
-          if (wi !== p.wi && past < 1.6 && q > y + 0.05 && q < h(roof, um) - 0.6) up = Math.max(up, q - y);
-        });
+        for (const { wi, past, y: q } of halls.near(...at(um, sd * (out + 0.2)))) if (wi !== p.wi && past < 1.6 && q > y + 0.05 && q < h(roof, um) - 0.6) up = Math.max(up, q - y);
         if (!up) continue;
         const G = cell(p.x[k], p.z[k]).retain;
         const v = (u: number, top: boolean) => {
@@ -358,16 +373,62 @@ export function brows(p: { wi: number; x: number[]; y: number[]; z: number[] }, 
   }
 }
 
-/** The underside of a low ramp where it leans out over a sunk road: its sides hang there with nothing between. */
-export function soffit(p: { x: number[]; y: number[]; z: number[] }, tx: number[], tz: number[], out: number, halls: Halls, cell: Cells) {
+/** The edge of a sunk road under the floor of a higher one that reaches over its lanes: it has no wall of its
+ *  own there, as if the two were one hall. */
+export function risers(p: { wi: number; x: number[]; y: number[]; z: number[] }, tx: number[], tz: number[], out: number, halls: Halls, cell: Cells) {
   for (let k = 0; k + 1 < p.x.length; k++) {
-    if (Math.max(p.y[k], p.y[k + 1]) < 0.05 || Math.min(p.y[k], p.y[k + 1]) > 4.6) continue;
-    const at = (u: number, o: number): [number, number] => [p.x[k] + (p.x[k + 1] - p.x[k]) * u + (tz[k] + (tz[k + 1] - tz[k]) * u) * o, p.z[k] + (p.z[k + 1] - p.z[k]) * u - (tx[k] + (tx[k + 1] - tx[k]) * u) * o];
-    if (![-out, 0, out].some((o) => halls.covers(...at(0.5, o), 0.3))) continue;
-    const len = Math.hypot(p.x[k + 1] - p.x[k], p.z[k + 1] - p.z[k]), G = cell(p.x[k], p.z[k]).retain;
-    const v = (u: number, o: number) => { const q = at(u, o); return G.vert(q[0], (u ? p.y[k + 1] : p.y[k]) - 0.35, q[1], 0, -1, 0, (u * len) / 3, o / 3); };
-    G.quad(v(0, -out), v(0, out), v(1, -out), v(1, out));
+    if (Math.min(p.y[k], p.y[k + 1]) > -0.6) continue;
+    const len = Math.hypot(p.x[k + 1] - p.x[k], p.z[k + 1] - p.z[k]), m = Math.max(1, Math.ceil(len));
+    for (const sd of [1, -1]) {
+      const at = (u: number, o: number): [number, number] => [p.x[k] + (p.x[k + 1] - p.x[k]) * u + (tz[k] + (tz[k + 1] - tz[k]) * u) * o, p.z[k] + (p.z[k + 1] - p.z[k]) * u - (tx[k] + (tx[k + 1] - tx[k]) * u) * o];
+      const h = (u: number) => p.y[k] + (p.y[k + 1] - p.y[k]) * u;
+      for (let j = 0; j < m; j++) {
+        const um = (j + 0.5) / m, y = h(um), [x, z] = at(um, sd * (out + 0.05));
+        // (at the nearest of each way; none where a third one goes on at this one's own height)
+        let up = 0, open = false;
+        for (const { wi, past, y: q } of halls.near(x, z)) {
+          if (wi === p.wi || past > 0.35) continue;
+          if (Math.abs(q - y) <= 0.15) open = true;
+          else if (q > y && q < y + 5) up = Math.max(up, q - y);
+        }
+        if (!up || open) continue;
+        const G = cell(p.x[k], p.z[k]).retain, u0 = (j - 0.05) / m, u1 = (j + 1.05) / m;
+        const v = (u: number, t: number) => { const q = at(u, sd * (out + 0.02)); return G.vert(q[0], t, q[1], -sd * tz[k], 0, sd * tx[k], (u * len) / 3, t / 1.5); };
+        G.quad(v(u0, h(u0) - 0.4), v(u0, h(u0) + up + 0.05), v(u1, h(u1) - 0.4), v(u1, h(u1) + up + 0.05));
+      }
+    }
   }
+}
+
+/** The underside of a road where a sunk one lies lower beneath it: its sides hang there with nothing between.
+ *  (High decks have their own.) */
+export function soffit(p: { wi: number; x: number[]; y: number[]; z: number[] }, tx: number[], tz: number[], out: number, halls: Halls, cell: Cells) {
+  let quads = 0;
+  for (let k = 0; k + 1 < p.x.length; k++) {
+    if (Math.min(p.y[k], p.y[k + 1]) > 4.6) continue;
+    const at = (u: number, o: number): [number, number] => [p.x[k] + (p.x[k + 1] - p.x[k]) * u + (tz[k] + (tz[k + 1] - tz[k]) * u) * o, p.z[k] + (p.z[k + 1] - p.z[k]) * u - (tx[k] + (tx[k + 1] - tx[k]) * u) * o];
+    const h = (u: number) => p.y[k] + (p.y[k + 1] - p.y[k]) * u;
+    const under = (u: number, o: number) => {
+      let is = false;
+      const y = h(u) - 0.4;
+      halls.each(...at(u, o), (past, q, _, wi) => (is ||= wi !== p.wi && past < 0.6 && q < y && q > y - 9));
+      return is;
+    };
+    const rough = Math.ceil((2 * out) / 3);
+    let any = false;
+    for (let j = 0; j <= rough && !any; j++) any = under(0.5, out * ((2 * j) / rough - 1));
+    if (!any) continue;
+    const len = Math.hypot(p.x[k + 1] - p.x[k], p.z[k + 1] - p.z[k]), m = Math.max(1, Math.ceil(len / 1.3)), w = Math.ceil((2 * out) / 1.3), G = cell(p.x[k], p.z[k]).retain;
+    const v = (u: number, o: number) => { const q = at(u, o); return G.vert(q[0], h(u) - 0.35, q[1], 0, -1, 0, (u * len) / 3, o / 3); };
+    for (let a = 0; a < m; a++)
+      for (let b = 0; b < w; b++) {
+        const o0 = out * ((2 * b) / w - 1), o1 = out * ((2 * (b + 1)) / w - 1);
+        if (!under((a + 0.5) / m, (o0 + o1) / 2)) continue;
+        G.quad(v(a / m, o0), v(a / m, o1), v((a + 1) / m, o0), v((a + 1) / m, o1));
+        quads++;
+      }
+  }
+  return quads;
 }
 
 /** Closes round the end `k` of covered tunnel `p` (`dir`: which way out along it, tx/tz its direction there):

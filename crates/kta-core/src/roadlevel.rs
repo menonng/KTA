@@ -496,7 +496,7 @@ fn part_tunnels(ways: &mut [Smooth], nr: usize, half: &[f32]) {
     // the points of the tunnels, one where two of them meet at one height
     let key = |p: P2, g: f32| ((p[0] * 20.0).round() as i32, (p[1] * 20.0).round() as i32, (g * 2.0).round() as i32);
     let mut id: FastMap<(i32, i32, i32), u32> = FastMap::default();
-    let (mut at, mut least, mut adj): (Vec<f32>, Vec<f32>, Vec<Vec<(u32, f32)>>) = Default::default();
+    let (mut at, mut fixed, mut adj): (Vec<f32>, Vec<bool>, Vec<Vec<(u32, f32)>>) = Default::default();
     let mut of: Vec<Vec<u32>> = Vec::new();
     let mut grid: FastMap<(i32, i32), Vec<(u32, u32)>> = FastMap::default();
     for (n, &i) in wis.iter().enumerate() {
@@ -507,13 +507,13 @@ fn part_tunnels(ways: &mut [Smooth], nr: usize, half: &[f32]) {
             let near = (-1..=1).find_map(|d| id.get(&(q.0, q.1, q.2 + d)).copied().filter(|&m| (at[m as usize] - g).abs() < 0.35));
             let m = near.unwrap_or_else(|| {
                 at.push(g);
-                least.push(f32::MIN);
+                fixed.push(false);
                 adj.push(Vec::new());
                 id.insert(q, at.len() as u32 - 1);
                 at.len() as u32 - 1
             });
             if g > -cover(h) || k == 0 || k == w.p.len() - 1 {
-                least[m as usize] = g;
+                fixed[m as usize] = true;
             }
             if let Some(&b) = l.last().filter(|&&b| b != m) {
                 let d = dist2(w.p[k - 1], p).sqrt();
@@ -530,19 +530,20 @@ fn part_tunnels(ways: &mut [Smooth], nr: usize, half: &[f32]) {
     for (n, l) in of.iter().enumerate() {
         for &m in [l[0], l[l.len() - 1]].iter() {
             if adj[m as usize].len() > 1 && at[m as usize] < -cover(half[ways[wis[n]].wi]) {
-                least[m as usize] = f32::MIN;
+                fixed[m as usize] = false;
             }
         }
     }
-    // from a mouth it goes down no faster than `TUNNEL_DIVE`
-    let mut q: BinaryHeap<Item> = least.iter().enumerate().filter(|e| *e.1 > f32::MIN).map(|(n, &g)| Item(g, n as u32)).collect();
-    let mut done = vec![false; at.len()];
+    // how much deeper each may go: nothing at a mouth, and `GRADE` steeper on from there (the profiles
+    // are depths under the land, so on a hillside they are steep already)
+    let mut room = vec![f32::MAX; at.len()];
+    let mut q: BinaryHeap<Item> = fixed.iter().enumerate().filter(|e| *e.1).map(|(n, _)| Item(0.0, n as u32)).collect();
     while let Some(Item(v, n)) = q.pop() {
-        if std::mem::replace(&mut done[n as usize], true) {
+        if -v >= room[n as usize] {
             continue;
         }
-        least[n as usize] = v;
-        q.extend(adj[n as usize].iter().filter(|e| !done[e.0 as usize]).map(|&(m, d)| Item(v - TUNNEL_DIVE * d, m)));
+        room[n as usize] = -v;
+        q.extend(adj[n as usize].iter().map(|&(m, d)| Item(v - GRADE * d, m)));
     }
     // the crossings: the two pieces, and how far along each
     let mut xs: Vec<[(usize, usize, f32); 2]> = Vec::new();
@@ -572,6 +573,18 @@ fn part_tunnels(ways: &mut [Smooth], nr: usize, half: &[f32]) {
         }
     }
     let was = at.clone();
+    // down to `cap` where one is given, and what lies on either side with it, `GRADE` less steep
+    let spread = |at: &mut [f32], cap: FastMap<u32, f32>| {
+        let mut q: BinaryHeap<Item> = cap.iter().map(|(&n, &c)| Item(at[n as usize] - c, n)).collect();
+        let mut done: std::collections::HashSet<u32> = Default::default();
+        while let Some(Item(v, n)) = q.pop() {
+            if v <= 0.0 || !done.insert(n) {
+                continue;
+            }
+            at[n as usize] = (at[n as usize] - v).max(was[n as usize] - room[n as usize]).min(at[n as usize]);
+            q.extend(adj[n as usize].iter().map(|&(m, d)| Item(v - GRADE * d, m)));
+        }
+    };
     for _ in 0..8 {
         let mut cap: FastMap<u32, f32> = FastMap::default();
         for x in &xs {
@@ -593,16 +606,42 @@ fn part_tunnels(ways: &mut [Smooth], nr: usize, half: &[f32]) {
         if cap.is_empty() {
             break;
         }
-        let mut q: BinaryHeap<Item> = cap.iter().map(|(&n, &c)| Item(-c, n)).collect();
-        let mut done: std::collections::HashSet<u32> = Default::default();
-        while let Some(Item(v, n)) = q.pop() {
-            if -v >= at[n as usize] || !done.insert(n) {
-                continue;
+        spread(&mut at, cap);
+    }
+    // two that run side by side, one's lanes over the other's (their widths are the map's guess), are
+    // one hall: on one floor, the lower one's
+    const TWIN: f32 = 3.2;
+    let mut cap: FastMap<u32, f32> = FastMap::default();
+    for (n, l) in of.iter().enumerate() {
+        let (p, h) = (&ways[wis[n]].p, half[ways[wis[n]].wi]);
+        for k in 0..p.len() {
+            let (a, b) = (p[k.saturating_sub(1)], p[(k + 1).min(p.len() - 1)]);
+            let d = [b[0] - a[0], b[1] - a[1]];
+            let (c, g) = (cell(p[k]), at[l[k] as usize]);
+            for z in c.1 - 1..=c.1 + 1 {
+                for x in c.0 - 1..=c.0 + 1 {
+                    for &(o, j) in grid.get(&(x, z)).into_iter().flatten().filter(|&&(o, _)| o as usize != n) {
+                        let (o, j) = (o as usize, j as usize);
+                        let (e, f) = (ways[wis[o]].p[j], ways[wis[o]].p[j + 1]);
+                        let r = [f[0] - e[0], f[1] - e[1]];
+                        let (rr, q) = (r[0] * r[0] + r[1] * r[1], [p[k][0] - e[0], p[k][1] - e[1]]);
+                        let t = (q[0] * r[0] + q[1] * r[1]) / rr.max(1e-6);
+                        let along = (d[0] * r[0] + d[1] * r[1]).abs() > 0.94 * ((d[0] * d[0] + d[1] * d[1]) * rr).sqrt();
+                        let off = [q[0] - r[0] * t, q[1] - r[1] * t];
+                        if !along || !(0.0..=1.0).contains(&t) || off[0].hypot(off[1]) > h + half[ways[wis[o]].wi] - 1.0 {
+                            continue;
+                        }
+                        let y = at[of[o][j] as usize] * (1.0 - t) + at[of[o][j + 1] as usize] * t;
+                        if y < g - 0.05 && y > g - TWIN {
+                            let c = cap.entry(l[k]).or_insert(f32::MAX);
+                            *c = c.min(y);
+                        }
+                    }
+                }
             }
-            at[n as usize] = at[n as usize].min((-v).max(least[n as usize]));
-            q.extend(adj[n as usize].iter().map(|&(m, d)| Item(v - GRADE * d, m)));
         }
     }
+    spread(&mut at, cap);
     for (l, &i) in of.iter().zip(&wis) {
         for (k, &m) in l.iter().enumerate() {
             let d = was[m as usize] - at[m as usize];
@@ -2927,6 +2966,11 @@ mod tests {
         assert!((-18.9..-18.7).contains(&low), "{low}");
         assert!(ways[1].g.windows(2).all(|g| (g[1] - g[0]).abs() < GRADE * 5.0 + 0.01));
         assert!(ways[1].g[0] == -15.0 && ways[1].g[80] == ways[2].g[0]);
+        // two side by side, half in each other, on one floor but at their mouths
+        let mut ways = [way(0, line([0.0, 0.0], [400.0, 0.0]), -6.0), way(1, line([0.0, 5.0], [400.0, 5.0]), -4.9)];
+        part_tunnels(&mut ways, 0, &[4.5, 4.5]);
+        assert!(ways[0].g.iter().all(|&g| g == -6.0));
+        assert!(ways[1].g[0] == -4.9 && ways[1].g[40] == -6.0 && ways[1].g[80] == -4.9);
     }
 
     #[test]

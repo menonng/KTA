@@ -18,7 +18,7 @@
 // nothing is downloaded and the first screen compiles nothing new. 400 m cells as LODs.
 import * as THREE from 'three';
 import { Geo, lineOf, sweep, along, JERSEY, type Line, barrierTexture, canvas, rng, tex, speckle } from './roadside';
-import { brows, CutField, Halls, curtains, hull, soffit, steps, tunnelEnd } from './trench';
+import { brows, CutField, Halls, curtains, hull, risers, soffit, steps, tunnelEnd } from './trench';
 import { applyChannelMask, channelSource, setChannelHook, setCuttings } from './streetstyle';
 
 type Game = {
@@ -528,12 +528,31 @@ export class Overpass {
       const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
       return Math.hypot(x - ax - dx * t, z - az - dz * t) < w + pad;
     };
-    for (const [ax, az, bx, bz, w] of slabs) {
+    // (two that meet at a bend are cut to one mitre: a wedge of sky stood between their outer corners. How far
+    // a point `o` to the right of a slab's line goes past its end, or stops short of it)
+    const mitre = (i: number, far: boolean) => {
+      const q = slabs[i], [x, z, ox, oz] = far ? [q[2], q[3], q[0], q[1]] : [q[0], q[1], q[2], q[3]];
+      for (let j = 0; j < slabs.length; j++) {
+        if (j === i) continue;
+        const r = slabs[j];
+        for (const [ex, ez, fx, fz] of [[r[0], r[1], r[2], r[3]], [r[2], r[3], r[0], r[1]]]) {
+          if (Math.hypot(ex - x, ez - z) > 0.3) continue;
+          // (on along this one, on along the other: the turn between them)
+          const ux = x - ox, uz = z - oz, vx = fx - ex, vz = fz - ez, turn = Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz);
+          if (Math.abs(turn) < 2) return (Math.tan(turn / 2) * (far ? 1 : -1)) as number;
+        }
+      }
+      return 0;
+    };
+    for (const [i, [ax, az, bx, bz, w]] of slabs.entries()) {
       const c = cellOf((ax + bx) / 2, (az + bz) / 2), len = Math.hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / len, uz = (bz - az) / len;
-      box(c.deck, (ax + bx) / 2, -0.2, (az + bz) / 2, 2 * w, 0.48, len, Math.atan2(ux, uz), 4, 4, 0, true);
+      const m0 = mitre(i, false), m1 = mitre(i, true), e0 = Math.abs(m0) * w, e1 = Math.abs(m1) * w;
+      // (every other one a hair lower, or they would flicker where they lie on each other)
+      box(c.deck, (ax + bx) / 2 + (ux * (e1 - e0)) / 2, -0.2 - (i % 2) * 0.006, (az + bz) / 2 + (uz * (e1 - e0)) / 2, 2 * w, 0.48, len + e0 + e1, Math.atan2(ux, uz), 4, 4, 0, true);
       for (const sd of [1, -1]) {
-        const nx = uz * sd, nz = -ux * sd, o = w - 0.42;
-        railing(c, { x: [ax + nx * o, bx + nx * o], y: [0.03, 0.03], z: [az + nz * o, bz + nz * o], s: [0, len], nx: [nx, nx], nz: [nz, nz] });
+        const nx = uz * sd, nz = -ux * sd, o = w - 0.42, a = m0 * o * sd, b = m1 * o * sd;
+        if (len + a + b < 0.3) continue;
+        railing(c, { x: [ax + nx * o - ux * a, bx + nx * o + ux * b], y: [0.03, 0.03], z: [az + nz * o - uz * a, bz + nz * o + uz * b], s: [0, len + a + b], nx: [nx, nx], nz: [nz, nz] });
       }
     }
     const runs: [number, number, number[]][] = [];
@@ -750,6 +769,8 @@ export class Overpass {
         for (const [wx, wz, sd] of [[lx, lz, 1], [rx, rz, -1]] as const) strip(c.deck, wx, floor.map((y) => y - 0.3), wz, wx, floor, wz, (k) => [sd * tz[k], 0, -sd * tx[k]], 4, 2);
         steps(p, tx, tz, H, floor, halls, cellOf);
         brows(p, tx, tz, H, roof, halls, cellOf);
+        soffit(p, tx, tz, H, halls, cellOf);
+        risers(p, tx, tz, H, halls, cellOf);
         for (const [wx, wz, sd] of [[lx, lz, -1], [rx, rz, 1]] as const) {
           // (the piece that crosses into the other stays, or a slit would open at the corner)
           const gone = wx.map((x, k) => bridge[k] || inBore(p, x, wz[k], Y[k]));
@@ -853,6 +874,8 @@ export class Overpass {
         const [lx, lz] = side(H), [rx, rz] = side(-H), floor = p.y.map((y) => y + (kind === "cut" ? 0.11 : 0.03) + ply);
         paving(c.troad, off, H, floor);
         steps(p, tx, tz, H, floor, halls, cellOf);
+        soffit(p, tx, tz, H, halls, cellOf);
+        risers(p, tx, tz, H, halls, cellOf);
       } else {
         steps(p, tx, tz, p.half + 0.02, p.y.map((y) => y + 0.04), halls, cellOf);
         soffit(p, tx, tz, W, halls, cellOf);
@@ -900,7 +923,9 @@ export class Overpass {
           const ux = (p.x[k + 1] - p.x[k]) / (L || 1), uz = (p.z[k + 1] - p.z[k]) / (L || 1);
           if (atGrade(x, z, forks)) {
             const c = cellOf(x, z);
-            box(c.deck, x, -0.65, z, 2 * W, 1.3, L / steps + 0.05, Math.atan2(ux, uz), 2);
+            // (into the next one, or a wedge of sky opens between the two where the road below bends; every other a
+            // hair lower, or they would flicker)
+            box(c.deck, x, -0.65 - ((k + j) % 2) * 0.006, z, 2 * W, 1.3, L / steps + 0.7, Math.atan2(ux, uz), 2);
           } else {
             // as far as the barrier on top of the wall covers; with no wall, to the kerb's face
             const reach = [1, -1].map((s) => (hasWall(p.wi, s, x + uz * s * (p.half + WALL_OUT), z - ux * s * (p.half + WALL_OUT)) ? W : p.half + WALL_OUT - 0.03));
