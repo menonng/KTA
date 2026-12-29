@@ -6,12 +6,13 @@
 import * as THREE from 'three';
 import { GpuTimer } from './gputimer';
 import { FAR_ON, farMatrix } from './farshadow';
-import { SKY_ON, SKY_U, skyOpenGlsl } from './skyopen';
+import { bakeSky, SKY_ON, SKY_U, skyOpenGlsl } from './skyopen';
 import { SAVING } from './savings';
 import { Q } from '../settings';
 import { ULTRA, JITTER, BAD, taaFs, filmFs, gtaoFs, aoBlurDepthFs, volGlsl, VOL_LAMPS } from './post-ultra';
 import { frameNoise } from './ultramat';
 import { lampStrength, nearestLamps } from './lampgrid';
+import { mirror, MIRROR_GLSL, MIRROR_ON, MIRROR_U } from './mirror';
 import { BLUR_ON, MotionBlur } from './motionblur';
 import { TONE_ON, meterGlsl, toneGlsl, wideFs } from './tonecurve';
 
@@ -182,6 +183,8 @@ uniform float uVignette;
 uniform float uBloom;
 uniform vec2 uTexel;
 varying vec2 vUv;
+#include <kta_warp_common>
+${MIRROR_ON ? MIRROR_GLSL : ''}
 vec3 fetchS(vec2 uv) { return texture2D(tScene, uv).rgb; }
 // Perceptual luma for edge detection on HDR input.
 float lumP(vec3 c) { float l = dot(c, vec3(0.299, 0.587, 0.114)) * uExposure / 0.6; return l / (1.0 + l); }
@@ -331,12 +334,23 @@ void main() {
     // (Every lookup in a loop here names its level: with implicit derivatives ANGLE flattens the ifs
     // round the loop, and dry streets paid for the whole march: 9 of 13 ms on an integrated GPU.)
 #if SSR_STEPS > 0
-    if (uWet > 0.0 && wp.y < 0.3 && dist < 90.0) {
+    // (heights over the street: the land under it rises and falls with the map, render/terrain.ts)
+    if (uWet > 0.0 && dist < 90.0 && abs(ktaLocal(wp).y - 0.1) < 0.2) {
       vec3 R = reflect(dir, vec3(0.0, 1.0, 0.0));
       float pud = smoothstep(0.5, 0.72, nV(wp.xz * 0.11) * 0.7 + nV(wp.xz * 0.6) * 0.3);
       float fres = 0.08 + 0.92 * pow(1.0 - max(-dir.y, 0.0), 5.0);
       float strength = uWet * mix(0.2, 0.8, pud) * fres;
-      vec3 refl = skyAt(R, 3.0);
+      vec3 far = skyAt(R, 3.0);
+#ifdef PLANAR
+      // What the screen does not hold comes from the mirrored eye's picture (render/mirror.ts), as far
+      // as the street lies in its plane.
+      if (uKtaMir.y > 0.0) {
+        float off = abs(dot(uKtaMirN.xyz, wp) + uKtaMirN.w);
+        vec4 m = kMirror(wp, ripP(wp.xz) * uWet * 0.012, 1.0 + dist * 0.02);
+        far = mix(far, m.rgb, m.a * uKtaMir.y * (1.0 - smoothstep(0.35, 1.2, off)));
+      }
+#endif
+      vec3 refl = far;
       float t = 0.6;
       for (int i = 0; i < SSR_STEPS; i++) {
         vec3 p = wp + R * t;
@@ -364,7 +378,7 @@ void main() {
           vec2 bl = vec2(0.004, 0.012) * (0.5 + t * 0.06);
           suv += ripP(wp.xz) * uWet * 0.012;
           refl = (textureLod(tScene, suv, 0.0).rgb * 2.0 + textureLod(tScene, suv + bl, 0.0).rgb + textureLod(tScene, suv - bl, 0.0).rgb + textureLod(tScene, suv + vec2(-bl.x, bl.y), 0.0).rgb) / 5.0;
-          refl = mix(refl, skyAt(R, 3.0), smoothstep(8.0, 40.0, t) * 0.5);
+          refl = mix(refl, far, smoothstep(8.0, 40.0, t) * 0.5);
           break;
         }
         t *= SSR_GROW;
@@ -503,6 +517,8 @@ export class Post {
   aoStrength = 0.9;
   /** How dark the screen-space sun contact shadows go (share of the light taken). */
   contactK = 0.45;
+  /** The camera is in the open above ground (main.ts): water and wet streets may be mirrored. */
+  open = true;
   /** Debug (A/B): 0 scales the whole pixel by the AO and contact terms, as before 2026-12-19. */
   litAO = 1;
   /** Strength of the big shade between buildings (render/skyopen.ts), 0..1: main.ts, by the daylight. */
@@ -676,6 +692,7 @@ export class Post {
         ...(ULTRA.contact ? { CONTACT: 1 } : {}),
         ...(ULTRA.vol ? { VOL_STEPS: ULTRA.vol, ...(renderer.shadowMap.type === THREE.BasicShadowMap ? {} : { VOL_SHADOW_CMP: 1 }), ...(FAR_ON ? { VOL_FAR: 1 } : {}) } : {}),
         ...(SKY_ON ? { SKY_OPEN: 1 } : {}),
+        ...(MIRROR_ON ? { PLANAR: 1 } : {}),
       },
       depthTest: false,
       depthWrite: false,
@@ -730,6 +747,7 @@ export class Post {
       });
     }
     const cu = this.compMat.uniforms;
+    if (MIRROR_ON) Object.assign(cu, MIRROR_U);
     cu.tAO = { value: null };
     cu.uAO = { value: 0.75 };
     cu.tDepth = { value: null };
@@ -852,6 +870,7 @@ export class Post {
       this.hist = [full(), full()];
       this.histValid = false;
     }
+    mirror?.setSize(w, h);
     this.streaked?.dispose();
     this.streaked = null;
     if (this.blur) {
@@ -947,6 +966,11 @@ export class Post {
       this.blurPrev.copy(this.blurVP);
       this.blurVP.multiplyMatrices(taa ? this.projSave : cam.projectionMatrix, cam.matrixWorldInverse);
     }
+    if (mirror && cam.isPerspectiveCamera) {
+      T.begin('mirror');
+      mirror.draw(r, scene, cam, this.atmo.wet, this.open);
+      T.end();
+    }
     T.begin('scene');
     r.setRenderTarget(this.scene);
     r.render(scene, camera);
@@ -961,7 +985,10 @@ export class Post {
       au.uProj.value.copy(cam.projectionMatrix);
       au.uProjInv.value.copy(cam.projectionMatrixInverse);
       au.uTexel.value.set(1 / this.scene.width, 1 / this.scene.height);
-      if (SKY_ON) au.uViewInv.value.copy(cam.matrixWorld);
+      if (SKY_ON) {
+        bakeSky(r);
+        au.uViewInv.value.copy(cam.matrixWorld);
+      }
       if (ULTRA.gtao) {
         au.uFrame.value = this.frameNo;
         au.uContact.value = ULTRA.contact && sunK > 0.02 ? 1 : 0;

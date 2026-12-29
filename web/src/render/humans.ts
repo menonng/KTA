@@ -687,8 +687,8 @@ export class HumanLayer {
       this.q.multiply(this.qr.setFromAxisAngle(this.side, pitch));
       this.piv.set(0, 0, 0);
       this.qr.setFromAxisAngle(this.up, yaw);
-      const p0 = new THREE.Vector3(0, pivotY * scale, 0);
-      const p1 = p0.clone().applyQuaternion(this.qr.clone().invert().multiply(this.q));
+      const p0 = imP0.set(0, pivotY * scale, 0);
+      const p1 = imP1.copy(p0).applyQuaternion(imQ2.copy(this.qr).invert().multiply(this.q));
       this.v.add(this.piv.copy(p0).sub(p1).applyQuaternion(this.qr));
     }
     if (Q.gaze) this.look[lod].setXY(i, lookYaw, lookPitch);
@@ -953,7 +953,7 @@ export interface Walker {
 }
 
 /** Instance matrix as HumanLayer.add builds it (heading, lean, whole-body pitch about pivotY). */
-const imQ = new THREE.Quaternion(), imQ2 = new THREE.Quaternion(), imV = new THREE.Vector3(), imS = new THREE.Vector3();
+const imQ = new THREE.Quaternion(), imQ2 = new THREE.Quaternion(), imQ3 = new THREE.Quaternion(), imP0 = new THREE.Vector3(), imP1 = new THREE.Vector3(), imV = new THREE.Vector3(), imS = new THREE.Vector3();
 function instanceMatrix(out: THREE.Matrix4, x: number, y: number, z: number, yaw: number, scale: number, lean = 0, pitch = 0, pivotY = 0.9) {
   imQ.setFromAxisAngle(imS.set(0, 1, 0), yaw);
   if (lean) imQ.multiply(imQ2.setFromAxisAngle(imS.set(0, 0, 1), lean));
@@ -961,8 +961,8 @@ function instanceMatrix(out: THREE.Matrix4, x: number, y: number, z: number, yaw
   if (pitch) {
     imQ.multiply(imQ2.setFromAxisAngle(imS.set(1, 0, 0), pitch));
     imQ2.setFromAxisAngle(imS.set(0, 1, 0), yaw);
-    const p0 = new THREE.Vector3(0, pivotY * scale, 0);
-    const p1 = p0.clone().applyQuaternion(imQ2.clone().invert().multiply(imQ));
+    const p0 = imP0.set(0, pivotY * scale, 0);
+    const p1 = imP1.copy(p0).applyQuaternion(imQ3.copy(imQ2).invert().multiply(imQ));
     imV.add(p0.sub(p1).applyQuaternion(imQ2));
   }
   return out.compose(imV, imQ, imS.set(scale, scale, scale));

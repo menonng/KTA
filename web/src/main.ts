@@ -1,3 +1,4 @@
+import './platform/fastmath'; // before anything calls it
 import './render/singlepass'; // first: patches Material before any module makes one
 import { fallDamage } from './play/durable';
 import { checkCulls, cullStats, viewTest, liftDuring, liftWith, loadTerrain, setCorePad, setCoreWallPad, setFocus, setTerrain, terrainDebug, terrainForCore, terrainOn, terrainT, terrainW, wallBase, warpCamera } from './render/terrain'; // also first: patches the shader chunks
@@ -7,6 +8,7 @@ import init, { Game, GameBoot } from './wasm/kta_wasm.js';
 import wasmUrl from './wasm/kta_wasm_bg.wasm?url';
 import fontUrl from 'pretendard/dist/web/static/woff2-subset/Pretendard-Bold.subset.woff2?url';
 import { BIT, Input } from './platform/input';
+import { SpaceAudio } from './audio/space';
 import { Environment } from './render/environment';
 import { buildWorld, focusGroundHoles, isDowntown, setGroundHoles, setShopPlans } from './render/world';
 import { buildEntrances, updateEntrances } from './render/entrance';
@@ -54,6 +56,8 @@ import { Post } from './render/post';
 import { installShadowLookups, installUltraMaterials } from './render/ultramat';
 import { installTopSnow, topSnowState, updateTopSnow } from './render/topsnow';
 import { Breath } from './render/breath';
+import { Drift, DRIFT_ON, type Crown, type Fall, type Wheel } from './render/drift';
+import { vegFall, vegTrees } from './render/seasonveg';
 import { installVista, VISTA_START, vistaYaw } from './render/vista';
 import { HD_NOW, loadTextures, upgradeTextures } from './render/textures';
 import { loadRoomHQ, roomHQ } from './render/interiors-ultra';
@@ -72,6 +76,8 @@ import { MapLayers } from './hud/maplayers';
 import { setupNav } from './sim/navhook';
 import { acts as createActs, type Acts } from './play/acts';
 import { SURFACE } from './render/surface';
+import { mirror } from './render/mirror';
+import { packed } from './render/lean';
 import { updateVeg, vegState } from './render/seasonveg';
 import { areaAt, areaOffset, hasArea, setAreas } from './world/areas';
 import { installLampLighting, updateLampGrid } from './render/lampgrid';
@@ -579,6 +585,12 @@ async function boot() {
   // Breath in the cold (render/breath.ts): built the first time it is cold enough.
   const breath = new Breath();
   scene.add(breath.group);
+  // Leaves, blossom, spray and tyre smoke (render/drift.ts): nothing is built before the first of them.
+  const drift = DRIFT_ON ? new Drift() : null;
+  if (drift) scene.add(drift.group);
+  let driftTrees: Crown[] = [], driftAt = 0;
+  const driftWind = new THREE.Vector2(), driftLight = new THREE.Color(), driftWheels: Wheel[] = [], driftWas = new WeakMap<object, [number, number]>();
+  const driftFloor = () => 0.02;
   let heroMouthY = 0;
   // The calendar and the weather (sim/climate.ts). A new game begins on a clear 5 November (the
   // settings screen can have it begin on today's real date instead); each
@@ -1597,6 +1609,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const upAt = { x: 0, z: 0, t: 0 };
   /** The station he was in before the page was loaded anew, until it is built or he walks off. */
   let backDown = resumeHere?.down ? { ...resumeHere.down, fx: resumeHere.x, fz: resumeHere.z } : null;
+  const space = new SpaceAudio(audio); // echoes, wind and tyres (made, not recorded)
   let roofed = false, roofedT = 0;
   const saveNow = () => {
     if (BENCH || params.has('nosave')) return;
@@ -3018,6 +3031,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   });
   Object.assign(api, free.api);
   // Winter details (render/topsnow.ts, render/breath.ts).
+  Object.assign(api, { drift, mirror, packed: () => packed });
   Object.assign(api, { winter: () => ({ topSnow: topSnowState(), breath: { k: +breath.k.toFixed(3), puffs: breath.puffs } }) });
   (window as unknown as { __kta: typeof api }).__kta = api;
   // ---- The crowd's clothes (render/garment/crowd.ts, play/clothes.ts): built after the start.
@@ -3438,6 +3452,12 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         aim = { x: h.x, y: h.y, z: h.z, yaw: h.yaw, tx: h.x + (ax - h.x) * k, ty: h.y + (ay - h.y) * k, tz: h.z + (az - h.z) * k };
       }
       play.gear.update(dt, now / 1000, aim, env.night.value);
+      const car = play.car, below = game.underground() && pv[1] < 0.5;
+      space.update(dt, {
+        place: ride.inside || busRide.bus ? 'cabin' : below || bm.inside ? 'hall' : roofed ? 'tunnel' : car && car.t < 10 ? 'cabin' : 'open',
+        walls: skyOpen?.walls(pv[0], pv[2], camera.position.y) ?? 0.4,
+        speed: car ? Math.abs(car.v) : 0, open: !!car && car.t >= 10, wet: climate.ground.wet,
+      });
     }
     if (pv.buffer !== memory.buffer || yv.byteOffset !== game.ped_y_ptr()) {
       pv = playerView();
@@ -3547,6 +3567,37 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       breath.setView(renderer.domElement.height * post.scale, camera.fov);
       const hero = play.car || busRide.bus || test.flying || play.state !== 'play' ? null : { x: wpx, y: wpy + heroMouthY, z: wpz, yaw: wyaw, speed: pv[4] };
       breath.update(dt, climate.air, under || inside || riding, camera.position, env.night.value, cv, yv, Math.min(people.active, cv.length >> 2), hero);
+    }
+    if (drift && !under && !inside && !riding) {
+      const cx = camera.position.x, cz = camera.position.z;
+      if ((driftAt -= dt) <= 0) {
+        driftAt = 1.5;
+        driftTrees = vegTrees(cx, cz, 24);
+      }
+      const w = Math.min(9, climate.air.wind * 0.7);
+      driftWind.set(Math.cos(climate.air.windTo) * w, Math.sin(climate.air.windTo) * w);
+      driftWheels.length = 0;
+      const wet = env.surface.uWet.value * (1 - Math.min(1, env.surface.uSnow.value));
+      const at = (c: { x: number; y?: number; z: number; yaw: number; t: number }, vx: number, vz: number, slide: number) => {
+        const h = CAR_HALF[c.t];
+        driftWheels.push({ x: c.x, y: c.y ?? 0, z: c.z, vx, vz, half: h[0], long: h[1], yaw: c.yaw, slide });
+      };
+      if (play.car) {
+        const c = play.car as typeof play.car & { vx?: number; vz?: number; slip?: number };
+        const s = Math.sin(c.yaw), k = Math.cos(c.yaw);
+        at(c, c.vx ?? s * c.v, c.vz ?? k * c.v, THREE.MathUtils.smoothstep(c.slip ?? 0, 2.5, 7));
+      }
+      if (wet > 0.15)
+        for (const c of traffic.cars) {
+          if (Math.abs(c.x - cx) > 55 || Math.abs(c.z - cz) > 55 || dt <= 0) continue;
+          // (traffic keeps no velocity: from where it stood a frame ago)
+          const p = driftWas.get(c), vx = p ? (c.x - p[0]) / dt : 0, vz = p ? (c.z - p[1]) / dt : 0;
+          if (p) (p[0] = c.x), (p[1] = c.z);
+          else driftWas.set(c, [c.x, c.z]);
+          if (vx * vx + vz * vz < 2500) at(c, vx, vz, 0);
+        }
+      driftLight.copy(env.sun.color).multiplyScalar(0.16 + 0.42 * (1 - env.night.value));
+      drift.update(dt, camera.position, driftTrees, vegFall, driftWind, driftWheels, wet, driftLight, driftFloor);
     }
     card.afterPeople();
     {
@@ -4002,9 +4053,11 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     post.cut((eyes ? 8 : 0) | (test.flying ? 16 : 0) | (riding ? 1 : 0) | (inside ? 2 : 0) | (under ? 4 : 0));
 
+    post.open = !under && !inside && !riding;
     // (stations and cellars keep the grade they were lit for)
     env.grade.tone *= 1 - underK;
     skyOpen?.update(camera.position.x, camera.position.z);
+    han?.detail(camera.position.x, camera.position.z);
     post.skyOpen = skyOpen ? (1 - env.night.value) * (1 - underK) : 0;
     post.atmo.lut = env.lut.texture;
     post.atmo.density = env.fog.density * (1 - underK);

@@ -289,6 +289,23 @@ export function vegCards(mat: THREE.MeshStandardMaterial, layout: CardLayout) {
   };
 }
 
+const falls = new Map<number, { rate: number; col: THREE.Color; petal: boolean }>();
+let fallsAt = NaN;
+/** What a street tree of this card cell sheds today (render/drift.ts): leaves from late October to early December, blossom in April. */
+export function vegFall(cell: number) {
+  if (!state) return null;
+  if (fallsAt !== lastDoy) {
+    fallsAt = lastDoy;
+    falls.clear();
+    state.trees.forEach((t, k) => {
+      // (petals while they are out, leaves once they have turned; the bare and the green shed next to nothing)
+      const petal = t.flower > 0.05, rate = petal ? 0.9 * t.flower : t.turn * (0.15 + 0.85 * Math.min(1, (1 - t.leaf) * 2 + t.nov * 0.5)) * Math.min(1, t.leaf * 3 + t.nov * 0.6);
+      if (rate > 0.02) falls.set(k, { rate, col: lin(petal ? t.flowerCol : t.autumnCol).clone(), petal });
+    });
+  }
+  return falls.get(cell) ?? null;
+}
+
 /** Shadow material getter for a mesh of a patched card material (no-op for others). */
 export function vegShadow(mesh: THREE.Mesh) {
   const df = (mesh.material as THREE.Material).userData?.depthFor as (() => THREE.Material | undefined) | undefined;

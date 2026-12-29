@@ -49,7 +49,7 @@ for (const [k, s] of Object.entries({
   UseProgram: 'vu', VertexAttribDivisor: 'vuu', VertexAttribIPointer: 'vuiuis', VertexAttribPointer: 'vuiuiis', Viewport: 'viiii', VertexAttrib4f: 'vuffff', VertexAttrib1f: 'vuf', VertexAttrib2f: 'vuff', VertexAttrib3f: 'vufff',
   Uniform1f: 'vif', Uniform2f: 'viff', Uniform3f: 'vifff', Uniform4f: 'viffff', Uniform1i: 'vii', Uniform2i: 'viii', Uniform3i: 'viiii', Uniform4i: 'viiiii', Uniform1ui: 'viu', Uniform2ui: 'viuu', Uniform3ui: 'viuuu', Uniform4ui: 'viuuuu',
   Uniform1fv: 'viip', Uniform2fv: 'viip', Uniform3fv: 'viip', Uniform4fv: 'viip', Uniform1iv: 'viip', Uniform2iv: 'viip', Uniform3iv: 'viip', Uniform4iv: 'viip', Uniform1uiv: 'viip', Uniform2uiv: 'viip', Uniform3uiv: 'viip', Uniform4uiv: 'viip',
-  UniformMatrix2fv: 'viiip', UniformMatrix3fv: 'viiip', UniformMatrix4fv: 'viiip', GetUniformBlockIndex: 'uuS', UniformBlockBinding: 'vuuu',
+  UniformMatrix2fv: 'viiip', UniformMatrix3fv: 'viiip', UniformMatrix4fv: 'viiip', GetUniformBlockIndex: 'uuS', GenQueries: 'vip', BeginQuery: 'vuu', EndQuery: 'vu', GetQueryObjectuiv: 'vuup', UniformBlockBinding: 'vuuu',
 })) F[k] = fn('gl' + k, s);
 
 const f32 = (a) => (a instanceof Float32Array ? a : new Float32Array(a));
@@ -105,7 +105,8 @@ export function context(canvas) {
     ...K, canvas, drawingBufferWidth: W, drawingBufferHeight: H, drawingBufferColorSpace: 'srgb', unpackColorSpace: 'srgb',
     getContextAttributes: () => ({ alpha: true, antialias: false, depth: true, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: true }),
     isContextLost: () => false, getSupportedExtensions: () => Object.keys(EXT), getExtension: (n) => EXT[n] ?? null, makeXRCompatible: async () => {},
-    createBuffer: gen(F.GenBuffers), createFramebuffer: gen(F.GenFramebuffers), createRenderbuffer: gen(F.GenRenderbuffers), createTexture: gen(F.GenTextures), createVertexArray: gen(F.GenVertexArrays),
+    createBuffer: gen(F.GenBuffers), createFramebuffer: gen(F.GenFramebuffers), createRenderbuffer: gen(F.GenRenderbuffers), createTexture: gen(F.GenTextures), createVertexArray: gen(F.GenVertexArrays), createQuery: gen(F.GenQueries),
+    beginQuery: (t, q) => F.BeginQuery(t, id(q)), endQuery: (t) => F.EndQuery(t), getQueryParameter: (q, n) => { const a = new Uint32Array(1); F.GetQueryObjectuiv(id(q), n, a); return a[0]; },
     deleteBuffer: del(F.DeleteBuffers), deleteFramebuffer: del(F.DeleteFramebuffers), deleteRenderbuffer: del(F.DeleteRenderbuffers), deleteTexture: del(F.DeleteTextures), deleteVertexArray: del(F.DeleteVertexArrays),
     bindBuffer: (t, o) => F.BindBuffer(t, id(o)), bindFramebuffer: (t, o) => F.BindFramebuffer(t, id(o)), bindRenderbuffer: (t, o) => F.BindRenderbuffer(t, id(o)), bindTexture: (t, o) => F.BindTexture(t, id(o)), bindVertexArray: (o) => F.BindVertexArray(id(o)), bindBufferBase: (t, i, o) => F.BindBufferBase(t, i, id(o)), bindSampler: (u, o) => F.BindSampler(u, id(o)),
     createProgram: () => ({ id: F.CreateProgram() }), createShader: (t) => ({ id: F.CreateShader(t), t }), deleteProgram: (o) => o && F.DeleteProgram(o.id), deleteShader: (o) => o && F.DeleteShader(o.id),

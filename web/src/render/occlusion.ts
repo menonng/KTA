@@ -211,7 +211,6 @@ export class Occlusion {
   private lay() {
     this.cnt.fill(0);
     this.heads.fill(-1);
-    this.owner.length = 0;
     const { X, Y, Z } = this;
     const pil = (PILOTI_MASK.uPilMask.value.version << 1) | (PILOTI_MASK.uPilRect.value.w > 0 ? 1 : 0);
     if (pil !== this.pilAt) {
@@ -231,7 +230,7 @@ export class Occlusion {
         const d = Math.min(Math.hypot(ax, az), Math.hypot(bx, bz));
         if (d >= REACH) continue;
         if (n === this.next.length) this.grow();
-        this.owner.push(c);
+        this.owner[n] = c; // (kept from frame to frame: emptied and refilled it cost 0.8 MB of garbage a frame)
         this.wall[n] = i;
         this.cols[n * 2] = colOf(ax, az);
         this.cols[n * 2 + 1] = colOf(bx, bz);

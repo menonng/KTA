@@ -11,12 +11,74 @@ function drop(this: { array: unknown }) {
   this.array = EMPTY;
 }
 
+/** Bytes of vertex data saved by `packVertices` so far (debug: __kta.packed()). */
+export const packed = { geometries: 0, saved: 0 };
+/** Attributes shared by several geometries stay shared. */
+const packedOf = new WeakMap<THREE.BufferAttribute, THREE.BufferAttribute>();
+const PACK = typeof location === 'undefined' || !new URLSearchParams(location.search).has('nopack');
+
+/**
+ * Vertex data in the smallest form that draws the same picture, before its first upload: normals from
+ * three floats to four signed bytes (within 0.4 degrees; `fine`: 16 bits, for polished car bodies),
+ * colours from floats to 16 bits a channel (8 would step in the dark, they are linear), texture
+ * coordinates within one picture to 16 bits. Positions stay as they are: neighbours must meet.
+ * Runs on whatever is added to the scene, before its first draw (render/terrain.ts maybeSplit).
+ * Reading them back through getX() etc. gives the same values; merging with unpacked geometry does not work.
+ */
+export function packVertices(g: THREE.BufferGeometry, fine = false) {
+  if (!PACK) return g;
+  let saved = 0;
+  const float = (name: string) => {
+    const a = g.getAttribute(name) as THREE.BufferAttribute | undefined;
+    return a && (a as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute !== true && !(a as THREE.InstancedBufferAttribute).isInstancedBufferAttribute && a.array instanceof Float32Array && a.array.length === a.count * a.itemSize && a.count > 0 && a.usage === THREE.StaticDrawUsage ? a : null;
+  };
+  const put = (name: string, a: THREE.BufferAttribute, make: () => THREE.BufferAttribute) => {
+    let b = packedOf.get(a);
+    if (!b) {
+      b = make();
+      b.name = a.name;
+      const cb = (a as unknown as { onUploadCallback: () => void }).onUploadCallback;
+      if (cb) b.onUpload(cb);
+      packedOf.set(a, b);
+      saved += a.array.byteLength - b.array.byteLength;
+    }
+    g.setAttribute(name, b);
+  };
+  const n = float('normal');
+  if (n && n.itemSize === 3)
+    put('normal', n, () => {
+      const src = n.array as Float32Array, top = fine ? 32767 : 127, out = fine ? new Int16Array(n.count * 4) : new Int8Array(n.count * 4);
+      for (let i = 0, j = 0; i < src.length; i += 3, j += 4) {
+        const l = Math.hypot(src[i], src[i + 1], src[i + 2]) || 1, k = top / l;
+        out[j] = Math.round(src[i] * k);
+        out[j + 1] = Math.round(src[i + 1] * k);
+        out[j + 2] = Math.round(src[i + 2] * k);
+      }
+      return new THREE.BufferAttribute(out, 4, true);
+    });
+  const within = (src: Float32Array) => {
+    for (let i = 0; i < src.length; i++) if (!(src[i] >= 0 && src[i] <= 1)) return false;
+    return true;
+  };
+  const short = (a: THREE.BufferAttribute) => {
+    const src = a.array as Float32Array, out = new Uint16Array(src.length);
+    for (let i = 0; i < src.length; i++) out[i] = Math.round(src[i] * 65535);
+    return new THREE.BufferAttribute(out, a.itemSize, true);
+  };
+  const c = float('color'), t = float('uv');
+  if (c && within(c.array as Float32Array)) put('color', c, () => short(c));
+  if (t && t.itemSize === 2 && within(t.array as Float32Array)) put('uv', t, () => short(t));
+  if (saved) (packed.geometries++, (packed.saved += saved));
+  return g;
+}
+
 /**
  * Lets the geometry's arrays go once each is uploaded. Only for static geometry nothing reads
  * again: no raycasts, no merging, no edits, no clone. Its bounds are worked out here, while the
  * positions are still there.
  */
 export function dropAfterUpload(g: THREE.BufferGeometry) {
+  packVertices(g);
   if (!g.boundingSphere) g.computeBoundingSphere();
   if (!g.boundingBox) g.computeBoundingBox();
   const seen = new Set<object>();

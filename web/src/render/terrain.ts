@@ -32,6 +32,7 @@
 // Hand-written ShaderMaterials bend with `#include <kta_warp_vertex>` and `ktaMV(position)`.
 
 import * as THREE from 'three';
+import { packVertices } from './lean';
 
 /** The magic second component of `ktaPad`: (pad, PAD_ON) lifts by `pad` instead of W. */
 export const PAD_ON = 4096;
@@ -86,6 +87,7 @@ vec4 ktaMV(vec3 p) { return viewMatrix * ktaBend(modelMatrix * vec4(p, 1.0)); }
 
 const ch = THREE.ShaderChunk as unknown as Record<string, string>;
 ch.kta_warp_vertex = GLSL_VERTEX;
+ch.kta_warp_common = GLSL_COMMON; // (for a pass that works places out from the depth)
 ch.common = ch.common + GLSL_COMMON;
 // The pad attribute: not with skinning, instancing or batching (attribute slots are precious there).
 ch.logdepthbuf_pars_vertex =
@@ -1092,8 +1094,11 @@ function maybeSplit(o: THREE.Object3D) {
   const m = o as THREE.Mesh;
   if (!m.isMesh || !m.geometry || seenGeo.has(m.geometry)) return;
   seenGeo.add(m.geometry);
-  if (noSplitWhy(m)) return;
-  splitLong(m.geometry, 8, 0.02, m.matrixWorld);
+  if (!noSplitWhy(m)) splitLong(m.geometry, 8, 0.02, m.matrixWorld);
+  // (an instanced mesh's own few vertices are not worth it; round and polished things keep finer normals)
+  if ((m as THREE.InstancedMesh).isInstancedMesh && (m.geometry.attributes.position?.count ?? 0) < 1500) return;
+  const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial | undefined;
+  packVertices(m.geometry, (m as THREE.SkinnedMesh).isSkinnedMesh || !mat || (mat.roughness ?? 1) < 0.5 || (mat.metalness ?? 0) > 0.4);
 }
 
 const SPLIT_MS = 6;

@@ -82,7 +82,7 @@ const LANG_GAP = 0.6, SENT_GAP = 0.45;
 const MUSIC = ['m_transfer', 'm_chime_in', 'm_chime_9', 'm_chime_arex', 'm_chime_korail', 'm_approach_bell', 'm_approach_brass', 'm_door_signal', 'm_door_warn', 'm_psd_warn'];
 
 /** A synthetic impulse response: decaying noise (stereo), with a few early reflections. */
-function impulse(ctx: BaseAudioContext, sec: number, early: number[], damp: number) {
+export function impulse(ctx: BaseAudioContext, sec: number, early: number[], damp: number) {
   const n = Math.floor(ctx.sampleRate * sec);
   const b = ctx.createBuffer(2, n, ctx.sampleRate);
   for (let c = 0; c < 2; c++) {

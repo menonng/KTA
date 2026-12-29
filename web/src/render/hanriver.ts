@@ -39,6 +39,7 @@ import { setRiverField } from './riverground';
 import { RailLevels } from './raillevel';
 import { dropAfterUpload, instancedByCell, splitByCell } from './lean';
 import { cutTris } from './mouth';
+import { mirror, MIRROR_GLSL, MIRROR_ON, MIRROR_U } from './mirror';
 import { leanAt, type RiverDecks } from './riverdecks';
 import { vegTint, willowTint } from './seasonveg';
 import { ballastTexture, concreteTexture, railingTexture, revetmentTexture, rippleTexture, steelTexture, streakTexture, willowTexture } from './hantex';
@@ -329,11 +330,12 @@ function waterMat(field: RiverField, tex: THREE.Texture, box: number[]) {
     s.uniforms.tRiverW = { value: tex };
     s.uniforms.uRvBoxW = { value: new THREE.Vector4(box[0], box[1], 1 / (box[2] - box[0]), 1 / (box[3] - box[1])) };
     s.uniforms.uTime = SURFACE.uTime;
+    if (MIRROR_ON) Object.assign(s.uniforms, MIRROR_U);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWW;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tRip;\nuniform sampler2D tRiverW;\nuniform vec4 uRvBoxW;\nuniform float uTime;\nvarying vec3 vWW;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tRip;\nuniform sampler2D tRiverW;\nuniform vec4 uRvBoxW;\nuniform float uTime;\nvarying vec3 vWW;\nvec2 kRipple = vec2(0.0);' + (MIRROR_ON ? MIRROR_GLSL : ''))
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -378,12 +380,29 @@ function waterMat(field: RiverField, tex: THREE.Texture, box: number[]) {
           vec2 gdx = dFdx(g), gdy = dFdy(g);
           float rip = sqrt(dot(gdx, gdx) + dot(gdy, gdy));
           roughnessFactor = min(0.6, mix(roughnessFactor, 0.3, far) + rip * 1.5);
+          kRipple = g;
           vec3 nw = normalize(vec3(g.x, 1.0, g.y));
           normal = normalize((viewMatrix * vec4(nw, 0.0)).xyz);
         }`,
       );
+    if (MIRROR_ON)
+      // The bridges and the far bank in the water (render/mirror.ts), in place of the prefiltered sky's share.
+      s.fragmentShader = s.fragmentShader.replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+        if (uKtaMir.x > 0.0) {
+          float kD = length(vWW - ktaCam);
+          // ripples shift the picture, up and down more than sideways, and smear it with distance
+          vec4 kM = kMirror(vec3(vWW.x, uKtaMir.z, vWW.z), vec2(kRipple.x, kRipple.y * 1.6) * mix(0.09, 0.2, smoothstep(20.0, 300.0, kD)), 0.6 + 2.4 * smoothstep(20.0, 500.0, kD));
+          // the share a rippled surface sends back on the whole (Bruneton 2010; slopes of about 0.15):
+          // half of a flat one's at a low angle, where the wave fronts turn toward the eye
+          vec3 kV = normalize(ktaCam - vWW);
+          float kF = 0.02 + 0.98 * pow(1.0 - saturate(kV.y + dot(kRipple, kV.xz) * 0.5), 3.34) / 2.32;
+          reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, kM.rgb * kF, kM.a * uKtaMir.x);
+        }`,
+      );
   };
-  m.customProgramCacheKey = () => 'han-water-5' + (ultra ? 'u' : '');
+  m.customProgramCacheKey = () => (MIRROR_ON ? 'han-water-6m' : 'han-water-5') + (ultra ? 'u' : '');
   void field;
   return m;
 }
@@ -550,6 +569,8 @@ export class HanRiver {
   private mouthBox = [1e9, 1e9, -1e9, -1e9];
   /** The low islands' outlines with their bounds (islandFloor). */
   private isles: { ring: P[]; x0: number; z0: number; x1: number; z1: number }[] = [];
+  /** The islands' willows by squares of 256 m, each in a near and a far form. */
+  private trees: { near: THREE.InstancedMesh; far: THREE.InstancedMesh; wood: THREE.InstancedMesh; x: number; z: number; r: number }[] = [];
   stats: HanStats = { ms: 0, banks: 0, bankVerts: 0, decks: 0, piers: 0, obstacles: 0, streaks: 0, islands: 0, trees: 0, floating: 0, bridges: {} };
   private grid = new Map<number, number[]>();
   /** Every road's segments (ax, az, bx, bz, hw) on the same 32 m grid: does a road go on here? */
@@ -612,6 +633,16 @@ export class HanRiver {
     if (!this.mouths) return;
     this.mouths.open.visible = on;
     this.mouths.shut.visible = !on;
+  }
+
+  /** Each frame: which form of the willows is drawn, from how far off they are (m, from the square's edge). */
+  detail(x: number, z: number) {
+    for (const t of this.trees) {
+      const d = Math.hypot(t.x - x, t.z - z) - t.r, off = d > (t.far.visible ? 300 : 330);
+      if (off === t.far.visible) continue;
+      t.far.visible = off;
+      t.near.visible = t.wood.visible = !off;
+    }
   }
 
   /** Is (x, z) on a bridge deck (within `pad` m of its edge)? `at`: only on one at about that
@@ -1259,6 +1290,7 @@ export class HanRiver {
       mesh.renderOrder = 2;
       mesh.receiveShadow = true;
       this.group.add(mesh);
+      mirror?.addWater(mesh, Y_WATER);
     }
     // Where the river runs out of the box (the map's far east and west), a dark wall closes the
     // cut so the ground's edge does not show the sky through it.
@@ -1715,11 +1747,18 @@ export class HanRiver {
         if (y < 0) p.setXYZ(i, p.getX(i) * (1 + y * 0.15), y * 1.25, p.getZ(i) * (1 + y * 0.15));
       }
       cg.computeVertexNormals();
-      for (const ci of instancedByCell(cg, crownM, crowns.map((m) => ({ m })))) {
-        ci.castShadow = ci.receiveShadow = true;
-        this.group.add(ci);
-      }
-      for (const ti of instancedByCell(new THREE.CylinderGeometry(1, 1.3, 1, 7), trunkM, trunks.map((m) => ({ m })))) this.group.add(ti);
+      // Far crowns (an 80-sided ball of a few pixels) go down to 20 sides, their trunks away: `detail`.
+      const fg = new THREE.IcosahedronGeometry(1.06, 0);
+      const items = crowns.map((m) => ({ m })), W = 256;
+      const near = instancedByCell(cg, crownM, items, W), far = instancedByCell(fg, crownM, items, W);
+      const wood = instancedByCell(new THREE.CylinderGeometry(1, 1.3, 1, 7), trunkM, trunks.map((m) => ({ m })), W);
+      near.forEach((ci, i) => {
+        ci.castShadow = ci.receiveShadow = far[i].receiveShadow = true;
+        far[i].visible = false;
+        this.group.add(ci, far[i], wood[i]);
+        const c = ci.boundingSphere!;
+        this.trees.push({ near: ci, far: far[i], wood: wood[i], x: c.center.x, z: c.center.z, r: c.radius });
+      });
       this.stats.trees = crowns.length;
     }
   }
