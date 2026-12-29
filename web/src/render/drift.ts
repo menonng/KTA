@@ -15,7 +15,7 @@ import * as THREE from 'three';
 import { Q } from '../settings';
 
 export const DRIFT_ON = Q.drift > 0;
-const LEAVES = Math.round(360 * Q.drift), MIST = Math.round(260 * Q.drift);
+const LEAVES = Math.round(360 * Q.drift), MIST = Math.round(520 * Q.drift);
 const RANGE = 45;
 
 export interface Crown { x: number; z: number; d: number; cell: number }
@@ -106,22 +106,25 @@ export class Drift {
       vertexShader: /* glsl */ `
         #include <kta_warp_vertex>
         attribute vec4 aM; // size, alpha, turn, kind
-        varying vec2 vUv; varying vec2 vK;
+        varying vec2 vUv; varying vec2 vK; varying vec3 vC;
         void main() {
           vUv = uv; vK = vec2(aM.y, aM.w);
           vec4 mv = viewMatrix * ktaBend(vec4(instanceMatrix[3].xyz, 1.0));
           float c = cos(aM.z), s = sin(aM.z);
-          mv.xy += mat2(c, s, -s, c) * position.xy * aM.x;
+          vec2 off = mat2(c, s, -s, c) * position.xy * aM.x;
+          mv.xy += off;
+          // (how high this corner is over the road: a card must be gone before the road cuts it)
+          vC = vec3(position.xy * 2.0, instanceMatrix[3].y + off.y);
           vK.x *= smoothstep(0.6, 2.2, -mv.z);
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D map; uniform vec3 uLight;
-        varying vec2 vUv; varying vec2 vK;
+        varying vec2 vUv; varying vec2 vK; varying vec3 vC;
         void main() {
-          float a = texture2D(map, vUv).a * vK.x;
+          float a = texture2D(map, vUv).a * vK.x * (1.0 - smoothstep(0.55, 1.0, length(vC.xy))) * smoothstep(0.0, 0.35, vC.z);
           if (a < 0.004) discard;
-          gl_FragColor = vec4(uLight * mix(vec3(0.62, 0.66, 0.7), vec3(0.8, 0.79, 0.77), vK.y), a);
+          gl_FragColor = vec4(uLight * mix(vec3(0.5, 0.53, 0.56), vec3(0.8, 0.79, 0.77), vK.y), a);
         }`,
     });
     const g = quad(0.5);
@@ -149,7 +152,7 @@ export class Drift {
     const gust = 0.6 + 0.4 * Math.sin(this.t * 0.7) * Math.sin(this.t * 0.23 + 1.3), w = Math.hypot(wind.x, wind.y);
     // Leaves let go: a tree in full fall sheds about one a second in a breeze.
     if (crowns.length) {
-      this.dueL += dt * Math.min(crowns.length, 14) * (0.35 + 0.22 * w * gust);
+      this.dueL += dt * Math.min(crowns.length, 14) * (0.6 + 0.3 * w * gust);
       for (; this.dueL >= 1; this.dueL--) {
         const c = crowns[Math.floor(Math.random() * crowns.length)], f = c.d < RANGE ? fall(c.cell) : null;
         if (!f || Math.random() > f.rate) continue;
@@ -163,7 +166,7 @@ export class Drift {
     }
     for (const c of wheels) {
       const v = Math.hypot(c.vx, c.vz), water = wet * THREE.MathUtils.smoothstep(v, 5, 20), smoke = c.slide * (1 - wet);
-      const per = (water * 22 + smoke * 26) * dt;
+      const per = (water * 64 + smoke * 34) * dt;
       for (let k = Math.floor(per + Math.random()); k > 0; k--) {
         if (!this.mi) this.build();
         const o = this.nextM * 10, side = Math.random() < 0.5 ? -1 : 1, sn = Math.sin(c.yaw), cs = Math.cos(c.yaw), kind = smoke > water ? 1 : 0;
@@ -246,7 +249,7 @@ export class Drift {
       el[k + 12] = M[o];
       el[k + 13] = M[o + 1];
       el[k + 14] = M[o + 2];
-      this.aM!.setXYZW(n, M[o + 8] * (1 + t * (kind ? 4.5 : 2.6)), Math.min(1, t * 12) * (1 - t) ** 1.4 * (kind ? 0.5 : 0.42), i * 1.7 + t, kind);
+      this.aM!.setXYZW(n, M[o + 8] * (1 + t * (kind ? 4.5 : 2.6)), Math.min(1, t * 12) * (1 - t) ** 1.4 * 0.5, i * 1.7 + t, kind);
       n++;
     }
     this.stats.mist = n;
