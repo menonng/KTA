@@ -525,11 +525,11 @@ export function palace156(k: Kit) {
 
 /**
  * The glass box at the crossing behind a veil of white dots, a phone maker's shop. Measured from a photograph
- * (tools/photo/dotted.py): eleven bays of 3.5 m, storeys at 5.98, 11.15, 15.9 and 20.67 m; clear glass at its right.
+ * (tools/photo/dotted.py), the side towards the crossing from a second: eleven bays of 3.5 m, storeys at 5.98, 11.15, 15.9 and 20.67 m; clear glass at its right.
  */
 export function dottedBox(k: Kit) {
-  const ring: V2[] = [[-150.8, -21.95], [-140.0, -34.55], [-121.55, -49.75], [-103.75, -30.75], [-132.35, -4.9], [-137.2, -7.6]];
-  const H = 25.4, frit = rgb(150, 154, 151), rows = [0, 5.98, 11.15, 15.9, 20.67, H - 0.4], bar = L(rgb(158, 164, 162));
+  const ring: V2[] = [[-150.8, -21.95], [-140.0, -34.55], [-121.55, -49.75], [-103.75, -30.75], [-132.35, -4.9]];
+  const H = 25.4, frit = rgb(112, 121, 114), rows = [0, 5.98, 11.15, 15.9, 20.67, H - 0.4], bar = L(rgb(158, 164, 162));
   const front = new Face(k, [-132.35, -4.9], [-103.75, -30.75]);
   for (const f of k.faces(ring)) {
     const isF = f.n[0] * front.n[0] + f.n[1] * front.n[1] > 0.95 && f.len > 20, n = isF ? 11 : Math.max(1, Math.round(f.len / 3.5)), w = f.len / n;
@@ -539,9 +539,10 @@ export function dottedBox(k: Kit) {
         const clear = isF && j >= 8 - (i === 1 ? 0 : i === 4 ? -1 : 0) && i > 0;
         if (isF && i === 0 && j >= n - 4) continue;
         if (!street) f.rect('metal', j * w, (j + 1) * w, rows[i], rows[i + 1], 0, L(rgb(168, 170, 168), 1.5, 0));
+        else if (clear && i < 3) f.room(j * w, (j + 1) * w, rows[i], rows[i + 1], 0, w * 1.5, rows[i + 1] - rows[i], j % 2 ? 1 : 2, rgb(240, 226, 186));
         else if (clear) {
           // (a floor of the shop behind it, its lamps on)
-          f.glass(j * w, (j + 1) * w, rows[i], rows[i + 1], 0, { nu: 1, nv: 1, col: i < 3 ? rgb(150, 142, 116) : rgb(134, 144, 150), line: 0.02, dark: false, use: 2 });
+          f.glass(j * w, (j + 1) * w, rows[i], rows[i + 1], 0, { nu: 1, nv: 1, col: rgb(134, 144, 150), line: 0.02, dark: false, use: 2 });
         } else f.glass(j * w, (j + 1) * w, rows[i], rows[i + 1], 0, { nu: 1, nv: 1, col: shade(frit, 0.88 + ((i * 3 + j * 5) % 4) * 0.07), line: 0.02, dark: false, use: 4 });
       }
     k.detail(() => {
@@ -553,6 +554,8 @@ export function dottedBox(k: Kit) {
       }
       for (let i = 1; i < 5; i++) f.box('metal', 0, f.len, rows[i] - 0.05, rows[i] + 0.05, 0, 0.13, bar);
     });
+    // on the side towards the crossing the veil is left open over two bays by the corner, two storeys of it
+    if (!isF && street && f.len > 24) for (const i of [1, 2]) f.room((n - 2) * w + 0.15, f.len - w * 0.24, rows[i] + 0.7, rows[i + 1] - (i === 1 ? 0.45 : 0.95), 0.014, w * 2.4, rows[i + 1] - rows[i], i === 1 ? 1 : 2, rgb(240, 226, 186));
     if (isF) {
       const a = (n - 4) * w, b = (n - 2) * w + 0.12;
       lampHall(k, f, a, b - 0.12, 5.93);

@@ -211,7 +211,7 @@ export function heroMaterials(page: SignPage): Record<Mat, THREE.MeshStandardMat
   metal.side = THREE.DoubleSide;
   const glass = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.07, metalness: 0.62, envMapIntensity: 1.35 }), 'glass', (f) =>
     f
-      .replace('void main() {', `${MASK}\nvoid main() {\nfloat hkLine = 0.0, hkFrit = 0.0; vec2 hkCell = vec2(0.0);`)
+      .replace('void main() {', `${MASK}\nvoid main() {\nfloat hkLine = 0.0, hkFrit = 0.0; vec2 hkCell = vec2(0.0); vec3 hkBehind = vec3(0.0);`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -228,15 +228,27 @@ export function heroMaterials(page: SignPage): Record<Mat, THREE.MeshStandardMat
           float bl = step(0.72, j) * step(1.0 - fract(j * 37.0) * 0.8, fract(vHkT.y));
           diffuseColor.rgb = mix(diffuseColor.rgb * (0.86 + 0.28 * fract(j * 13.0)), diffuseColor.rgb * 0.5 + vec3(0.2, 0.2, 0.19), bl * 0.45 * (1.0 - hkFrit));
           if (hkFrit > 0.5) {
-            vec2 d = fract(vHkT * vec2(34.0, 34.0)) - 0.5;
-            float dt = max(w.x, w.y) * 34.0;
-            diffuseColor.rgb *= mix(mix(0.8, 1.14, step(length(d), 0.36)), 1.0, clamp(dt * 1.6, 0.0, 1.0));
+            // white dots printed on the glass, closer together towards the edges of a pane
+            vec2 q = fract(vHkT), d = fract(vHkT * vec2(34.0, 46.0)) - 0.5;
+            float rim = min(min(q.x, 1.0 - q.x), min(q.y, 1.0 - q.y)), big = mix(0.44, 0.3, smoothstep(0.0, 0.16, rim)), dt = max(w.x * 34.0, w.y * 46.0);
+            float veil = mix(smoothstep(big + dt * 0.5, big - dt * 0.5, length(d)), 3.14 * big * big, clamp(dt * 1.5, 0.0, 1.0));
+            // the storey behind them: its ceiling with rows of lamps, a wall seven metres in
+            vec3 n = normalize(vHkN), rd = normalize(vHkP - ktaCam);
+            vec3 b = vec3(dot(rd, vec3(n.z, 0.0, -n.x)), rd.y, max(dot(rd, -n), 0.03));
+            float up = (1.0 - q.y) * 4.9 / max(b.y, 1e-3), back = 7.0 / b.z, m = min(up, back);
+            vec3 p = vec3(vHkT.x * 3.5, 0.0, 0.0) + b * m;
+            vec2 lq = fract(vec2(p.x, p.z) / 1.25) - 0.5;
+            float lw = fwidth(p.z) + fwidth(p.x) + 0.02;
+            float spot = up < back ? mix(1.0 - smoothstep(0.05, 0.05 + lw, length(lq)), 0.02, clamp(lw * 1.2, 0.0, 1.0)) : 0.0;
+            vec3 room = vec3(0.075, 0.08, 0.068) * (up < back ? 1.25 : 0.75 + 0.35 * hkH(vec2(floor(p.x / 2.3), hkCell.y))) * mix(1.0, 0.6, m * b.z / 7.0);
+            hkBehind = (room + spot * vec3(0.2, 0.175, 0.12)) * (1.0 - veil * 0.72);
+            diffuseColor.rgb *= 0.25 + 1.3 * veil;
           }
           diffuseColor.rgb = mix(diffuseColor.rgb, vAux.x < 0.0 ? vec3(0.018, 0.02, 0.022) : vec3(0.5, 0.52, 0.53), hkLine);
         }`,
       )
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor * (1.0 - 0.8 * hkFrit), 0.2, hkLine);')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor + 0.3 * hkFrit, 0.5, hkLine);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor * (1.0 - 0.6 * hkFrit), 0.2, hkLine);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor + 0.05 * hkFrit, 0.5, hkLine);')
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
@@ -261,7 +273,7 @@ export function heroMaterials(page: SignPage): Record<Mat, THREE.MeshStandardMat
       )
       .replace('#include <opaque_fragment>', `{
           float k = hkMask(normalize(vHkN), roughnessFactor);
-          outgoingLight = totalDiffuse + (reflectedLight.directSpecular + reflectedLight.indirectSpecular * k) + totalEmissiveRadiance;
+          outgoingLight = totalDiffuse + (reflectedLight.directSpecular + reflectedLight.indirectSpecular * k * (1.0 + 1.7 * hkFrit)) + totalEmissiveRadiance + hkBehind * (1.0 - hkLine) * mix(1.0, 0.35, uHeroNight);
         }
         #include <opaque_fragment>`),
   );
