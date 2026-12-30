@@ -30,6 +30,7 @@ import type { CarInst } from './traffic';
 import { PAD_ON, terrainOn } from './terrain';
 import { CAR_TYPES, paintFor } from './cars';
 import { dongAt, loadDongs } from '../sim/dongs';
+import { packed } from '../net';
 
 /** Fictional complex names (docs/brand-bible.md 3.7): eight per era, the core's `name_set`. */
 export const NAMES = [
@@ -481,7 +482,7 @@ export class Complexes {
   constructor(private d: ComplexDeps) {}
 
   static async load(region: string, d: ComplexDeps): Promise<Complexes | null> {
-    const r = await fetch(`data/${region}.complexes.json`).catch(() => null);
+    const r = await fetch(packed(`data/${region}.complexes.json`)).catch(() => null);
     if (!r || !r.ok) return null;
     const doc = (await r.json()) as { v: number; flat: number[] };
     await loadDongs(region);

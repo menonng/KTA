@@ -45,6 +45,8 @@ pub mod style {
     pub const BACK_RED: u8 = 0;
     /// Its pedestrian stretch (홍대 축제거리): ochre 200 mm blocks with coloured discs.
     pub const BACK_OCHRE: u8 = 1;
+    /// A lane laid in grey setts from wall to wall, carriageway and all (연남동 세모길).
+    pub const BACK_SETT: u8 = 2;
 }
 
 /// Streets and their styles (exact OSM names).
@@ -54,6 +56,12 @@ const STREETS: &[(&str, u8)] = &[("종로", style::JONGNO), ("세종대로", sty
 /// the pedestrian stretches'. Service lanes that carry the street's name keep the plain look.
 /// 어울마당로: street photographs of 2024 and 2026 (see docs/implementation-plan.md, 홍대 바닥).
 const BACK_STREETS: &[(&str, u8, u8)] = &[("어울마당로", style::BACK_RED, style::BACK_OCHRE)];
+/// Lanes laid in setts from wall to wall by the city's alley projects. They keep the furniture of
+/// any other lane (`back_street` does not name them). 연남동 세모길: 동교로51길 (financial news and
+/// 경향신문, 2021-03, with their photographs).
+const SETT_LANES: &[&str] = &["동교로51길"];
+/// Their setts end at the walls: a narrower reach than the shopping streets'.
+const SETT_REACH: f32 = 3.0;
 /// How far from such a street's edge its paving reaches (the shops stand 3 to 6 m back,
 /// round the square at 걷고싶은거리 up to 11).
 const BACK_REACH: f32 = 11.0;
@@ -356,7 +364,11 @@ impl StreetStyles {
             .map(|(i, r)| (i, style_of(m.name(r.name))))
             .filter(|s| s.1 != style::NONE)
             .collect();
-        let backs: Vec<(usize, u8)> = (0..m.roads.len()).filter_map(|i| back_street(m, i).map(|st| (i, st))).collect();
+        let sett = |i: usize| {
+            let r = &m.roads[i];
+            (matches!(r.kind & !ONEWAY, road::RESIDENTIAL | road::SERVICE) && SETT_LANES.contains(&m.name(r.name))).then_some(style::BACK_SETT)
+        };
+        let backs: Vec<(usize, u8)> = (0..m.roads.len()).filter_map(|i| back_street(m, i).or_else(|| sett(i)).map(|st| (i, st))).collect();
         if styled.is_empty() && backs.is_empty() {
             return StreetStyles::default();
         }
@@ -397,9 +409,10 @@ impl StreetStyles {
                 let a = held.filter(|&h| off(h) < BACK_TURN).unwrap_or(a);
                 held = Some(a);
                 let byte = style::BACK | st << 5 | ((a / quarter * 32.0).round() as u8 & 31);
-                back.cells(s[0], s[1], half + BACK_REACH, &mut |i, j, d| {
+                let reach = if st == style::BACK_SETT { SETT_REACH } else { BACK_REACH };
+                back.cells(s[0], s[1], half + reach, &mut |i, j, d| {
                     let (d, k) = (d - half, (h + j) * w + i);
-                    if d < BACK_REACH && d < best[k] {
+                    if d < reach && d < best[k] {
                         best[k] = d;
                         cells[k] = byte;
                     }
@@ -409,14 +422,14 @@ impl StreetStyles {
         StreetStyles { x0: win.x0, z0: win.z0, w, h, cells, back }
     }
 
-    /// The back street's paving at p (`style::BACK_*`), if any.
+    /// The paving of a shopping street at p (`style::BACK_*`), if any (a sett lane is no such street).
     pub fn back_at(&self, p: P2) -> Option<u8> {
         let (i, j) = (((p[0] - self.back.x0) / CELL).floor(), ((p[1] - self.back.z0) / CELL).floor());
         if i < 0.0 || j < 0.0 || i as usize >= self.back.w || j as usize >= self.back.h {
             return None;
         }
         let c = self.cells[(self.h + j as usize) * self.w + i as usize];
-        (c & style::BACK != 0).then_some(c >> 5 & 3)
+        (c & style::BACK != 0 && c >> 5 & 3 != style::BACK_SETT).then_some(c >> 5 & 3)
     }
 
     /// Avenue style at p.

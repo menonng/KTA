@@ -123,7 +123,7 @@ export class SignHd {
     const gl = this.gl, f = FORMS[s.form], t0 = performance.now();
     this.renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex.sourceTexture as WebGLTexture);
     this.pixels(() => p.mips.forEach((m, l) => gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, l, s.x >> l, s.y >> l, s.layer, f.w >> l, f.h >> l, 1, gl.RGBA, gl.UNSIGNED_BYTE, m)));
-    this.point(p.label, [s.x + 4, s.y + 4, p.w * 4096 + p.h, s.layer + 1]);
+    this.point(p.label, [s.x + 4, s.y + 4, p.w * 4096 + p.h, s.layer + 1 + p.relief * 16]);
     s.ready = true;
     const ms = performance.now() - t0;
     this.info.painted++;

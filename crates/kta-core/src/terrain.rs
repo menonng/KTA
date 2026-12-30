@@ -91,14 +91,20 @@ pub struct Terrain {
     pub nz: usize,
     /// T per point (m above the riverside streets).
     pub t: Vec<f32>,
+    /// Points where the field deep underground differs from what `deep` works out, and by how much
+    /// (tools/world/road_level.py: level across the road tunnels under the hills).
+    pub deeper: Vec<(u32, f32)>,
 }
 
 impl Terrain {
-    pub fn new(x0: f32, z0: f32, step: f32, nx: usize, nz: usize, t: Vec<f32>) -> Option<Self> {
-        if nx < 2 || nz < 2 || step <= 0.0 || t.len() != nx * nz {
+    /// `t`: the heights, then for each of `deeper` its point and its difference.
+    pub fn new(x0: f32, z0: f32, step: f32, nx: usize, nz: usize, mut t: Vec<f32>) -> Option<Self> {
+        if nx < 2 || nz < 2 || step <= 0.0 || t.len() < nx * nz || (t.len() - nx * nz) % 2 != 0 {
             return None;
         }
-        Some(Terrain { x0, z0, step, nx, nz, t })
+        let deeper = t[nx * nz..].chunks(2).map(|q| (q[0] as u32, q[1])).filter(|q| (q.0 as usize) < nx * nz).collect();
+        t.truncate(nx * nz);
+        Some(Terrain { x0, z0, step, nx, nz, t, deeper })
     }
 
     /// The land for the check programs in examples/, as the game loads it: <region>.terrain.bin
@@ -117,7 +123,8 @@ impl Terrain {
     }
 
     /// Decode a <region>.terrain.bin ('KTAT', version, x0, z0, step, nx, nz, unit, base, then
-    /// nx * nz uint16 heights in `unit` m; as web/src/render/terrain.ts loadTerrain).
+    /// nx * nz uint16 heights in `unit` m, then the blocks 'RIVR' and 'DEEP'; as
+    /// web/src/render/terrain.ts loadTerrain).
     pub fn from_bin(b: &[u8]) -> Option<Self> {
         if b.len() < 36 || &b[0..4] != b"KTAT" {
             return None;
@@ -128,7 +135,17 @@ impl Terrain {
         if b.len() < 36 + nx * nz * 2 {
             return None;
         }
-        let t = (0..nx * nz).map(|k| u16::from_le_bytes([b[36 + k * 2], b[37 + k * 2]]) as f32 * unit).collect();
+        let mut t: Vec<f32> = (0..nx * nz).map(|k| u16::from_le_bytes([b[36 + k * 2], b[37 + k * 2]]) as f32 * unit).collect();
+        let mut o = 36 + nx * nz * 2;
+        if b.get(o..o + 4) == Some(b"RIVR") {
+            o += 4 + (nx * nz + 7) / 8;
+        }
+        if b.get(o..o + 4) == Some(b"DEEP") {
+            for q in b[o + 8..].chunks_exact(6).take(u32::from_le_bytes([b[o + 4], b[o + 5], b[o + 6], b[o + 7]]) as usize) {
+                t.push(u32::from_le_bytes([q[0], q[1], q[2], q[3]]) as f32);
+                t.push(i16::from_le_bytes([q[4], q[5]]) as f32 * unit);
+            }
+        }
         Terrain::new(f(8), f(12), f(16), nx, nz, t)
     }
 
@@ -143,6 +160,64 @@ impl Terrain {
         let top = a + (b - a) * fx;
         let bot = c + (d - c) * fx;
         top + (bot - top) * fz
+    }
+
+    /// The field deep underground (Tu of web/src/render/terrain.ts setTerrain, but for the river).
+    pub fn deep(&self) -> Terrain {
+        let (nx, nz) = (self.nx, self.nz);
+        let blur = |t: &mut Vec<f32>, r: usize| {
+            let w = (2 * r + 1) as f32;
+            let mut line = Vec::new();
+            let mut pass = |t: &mut Vec<f32>, n: usize, at: &dyn Fn(usize) -> usize| {
+                line.clear();
+                line.extend((0..n).map(|i| t[at(i)]));
+                let mut s: f32 = (0..2 * r + 1).map(|i| line[i.saturating_sub(r).min(n - 1)]).sum();
+                for i in 0..n {
+                    t[at(i)] = s / w;
+                    s += line[(i + r + 1).min(n - 1)] - line[i.saturating_sub(r)];
+                }
+            };
+            for j in 0..nz {
+                pass(t, nx, &|i| j * nx + i);
+            }
+            for i in 0..nx {
+                pass(t, nz, &|j| j * nx + i);
+            }
+        };
+        let (mut tu, mut near) = (self.t.clone(), self.t.clone());
+        for _ in 0..3 {
+            blur(&mut tu, 7);
+        }
+        for _ in 0..2 {
+            blur(&mut near, 2);
+        }
+        for (k, v) in tu.iter_mut().enumerate() {
+            *v = v.min(near[k]).min(self.t[k] + 0.5);
+        }
+        for &(k, d) in &self.deeper {
+            tu[k as usize] += d;
+        }
+        Terrain { t: tu, ..self.clone() }
+    }
+
+    /// How far a point `y` m over the street is drawn above where it is (`deep`: `Terrain::deep`).
+    pub fn warp(&self, deep: &Terrain, x: f32, y: f32, z: f32) -> f32 {
+        let (t, d) = (self.at(x, z), self.at(x, z) - deep.at(x, z));
+        t - d * ((-2.0 - y) / d.max(8.0)).clamp(0.0, 1.0)
+    }
+
+    /// The local height of what is drawn at height `w` (`warp` undone).
+    pub fn local(&self, deep: &Terrain, x: f32, w: f32, z: f32) -> f32 {
+        let (mut lo, mut hi) = (w - self.at(x, z).max(deep.at(x, z)) - 0.01, w - self.at(x, z).min(deep.at(x, z)) + 0.01);
+        for _ in 0..24 {
+            let m = (lo + hi) * 0.5;
+            if m + self.warp(deep, x, m, z) < w {
+                lo = m;
+            } else {
+                hi = m;
+            }
+        }
+        (lo + hi) * 0.5
     }
 
     /// The pad of an outline: the lowest T at its corners, but no more than `SINK` below the
@@ -233,6 +308,9 @@ mod tests {
         let pts = [[2.0, 2.0], [8.0, 2.0], [8.0, 8.0], [2.0, 8.0]];
         assert!((tr.pad(&pts) - (0.2 + 0.4)).abs() < 1e-4);
         assert!(Terrain::new(0.0, 0.0, 10.0, 3, 2, vec![0.0; 5]).is_none());
+        // what comes after the heights moves the deep field only
+        let flat = Terrain::new(0.0, 0.0, 10.0, 3, 2, vec![1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 4.0, -0.5]).unwrap();
+        assert!((flat.at(10.0, 9.99) - 1.0).abs() < 1e-3 && (flat.deep().at(10.0, 9.99) - 0.5).abs() < 1e-2);
     }
 
     #[test]
