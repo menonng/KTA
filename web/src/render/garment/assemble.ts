@@ -99,3 +99,33 @@ export function attach(parent: THREE.InstancedMesh, geo: THREE.BufferGeometry, m
   parent.add(m);
   return m;
 }
+
+const EACH = ['aAnimI', 'aLook', 'aUpI', 'aWear'];
+
+/**
+ * One slot of a crowd's wardrobe as a child of a people mesh, drawn only for those who wear it: with
+ * the whole wardrobe in one mesh everybody carried all eight pieces through the vertex shader (13,500
+ * triangles a person), most of them folded away. `gather` copies the wearers' instances out each frame.
+ */
+export function attachWorn(parent: THREE.InstancedMesh, geo: THREE.BufferGeometry, mat: THREE.Material, depth: THREE.Material, slot: number): THREE.InstancedMesh {
+  const m = attach(parent, geo, mat, depth), n = parent.instanceMatrix.count;
+  const own = (k: number) => new THREE.InstancedBufferAttribute(new Float32Array(n * k), k).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+  const from: THREE.BufferAttribute[] = [parent.instanceMatrix], to: THREE.InstancedBufferAttribute[] = [own(16)];
+  for (const k of EACH) {
+    const a = parent.geometry.getAttribute(k) as THREE.BufferAttribute | undefined;
+    if (!a) continue;
+    from.push(a);
+    to.push(own(a.itemSize));
+    geo.setAttribute(k, to[to.length - 1]);
+  }
+  m.instanceMatrix = to[0];
+  m.count = 0;
+  m.userData.worn = { slot, from, to } satisfies Worn;
+  return m;
+}
+
+export interface Worn {
+  slot: number;
+  from: THREE.BufferAttribute[];
+  to: THREE.InstancedBufferAttribute[];
+}

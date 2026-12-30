@@ -794,8 +794,29 @@ export class HumanLayer {
         this.wearA[l].needsUpdate = true;
       }
       const cl = this.cloth[l];
-      if (cl) for (const c of cl) c.count = this.n[l];
+      if (cl) for (const c of cl) c.count = c.userData.worn ? this.gather(c.userData.worn, l) : this.n[l];
     });
+  }
+
+  /** Those of a LOD who wear a slot, copied together into its mesh's own instances; how many. */
+  private gather(w: { slot: number; from: THREE.BufferAttribute[]; to: THREE.InstancedBufferAttribute[] }, l: number) {
+    const wear = this.wearA[l].array, bit = 1 << w.slot;
+    let k = 0;
+    for (let i = 0; i < this.n[l]; i++) {
+      if (!(wear[i * 4] & bit)) continue;
+      for (let a = 0; a < w.from.length; a++) {
+        const src = w.from[a].array, dst = w.to[a].array, z = w.to[a].itemSize;
+        for (let j = 0; j < z; j++) dst[k * z + j] = src[i * z + j];
+      }
+      k++;
+    }
+    if (k)
+      for (const a of w.to) {
+        a.clearUpdateRanges();
+        a.addUpdateRange(0, k * a.itemSize);
+        a.needsUpdate = true;
+      }
+    return k;
   }
 
   /** Texture row of one held frame of a clip (the sprawled poses). */

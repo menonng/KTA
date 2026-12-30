@@ -25,7 +25,6 @@
 //
 // Built after the start, one body at a time in idle moments: nothing of it is in the first frame.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CLOTH_U, type People, type HumanLayer, COOL, WARM_BODY } from '../humans';
 import { Q } from '../../settings';
 import { CLOTHES, CROWD_SETS, type Cloth, type CrowdShape, type WearSet } from '../../play/clothes';
@@ -34,7 +33,7 @@ import { fields, shellPiece, partPieces, metrics, crowdBare, type Fields, type P
 import { coverAt, lofted, loftPieces } from './loft';
 import { paintCloth, details } from './clothTex';
 import { clothMaterial, clothDepth } from './material';
-import { pieceGeometry, bodyCover, attach, at } from './assemble';
+import { pieceGeometry, bodyCover, attachWorn, at } from './assemble';
 
 /** Atlas columns: the cold wardrobe's looks in 0-7, the warm one's in 8-15. */
 const COLS = 16;
@@ -342,12 +341,13 @@ export class CrowdWardrobe {
       pieces[i].push(...partPieces(body, c, rings));
     }
     await idle();
-    // One geometry: every piece, its slot in the bone attribute; covered by the slots over it.
-    const geos: THREE.BufferGeometry[] = [];
+    // A geometry a slot (its number in the bone attribute too); covered by the slots over it.
+    const geos: [number, THREE.BufferGeometry][] = [];
     for (let i = 0; i < ROWS; i++) {
       if (!pieces[i].length) continue;
       const over = fl.map((f, j) => (j > i ? f : null));
-      geos.push(
+      geos.push([
+        i,
         pieceGeometry(
           pieces[i],
           i,
@@ -356,12 +356,9 @@ export class CrowdWardrobe {
           },
           (u, v) => [Math.min(0.999, Math.max(0, u)), (i + v) / ROWS],
         ),
-      );
+      ]);
     }
     if (!geos.length) return null;
-    const geo = mergeGeometries(geos)!;
-    for (const g of geos) g.dispose();
-    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.3);
     const mat = clothMaterial(kind, paint.atlas, paint.bump!, set === 'hanbok' ? 0.6 : 0.92, set === 'hanbok' ? HAN_COLS : COLS, 1.2, ROWS);
     const depth = clothDepth(kind, true);
     // The skin left bare by the warm wardrobe's shorts and tees (gated per person in the shader).
@@ -402,15 +399,16 @@ export class CrowdWardrobe {
       }
     }
     near.forEach((l, i) => {
-      let g = geo;
-      if (i > 0) {
-        g = new THREE.BufferGeometry();
-        for (const key of ['position', 'normal', 'uv', 'aBones', 'aWeights', 'aCov', 'aCov2']) g.setAttribute(key, geo.getAttribute(key));
-        g.setIndex(geo.getIndex());
-        g.boundingSphere = geo.boundingSphere;
-      }
-      const m = attach(layer.meshes[l], g, mat, depth);
-      layer.cloth[l] = [m];
+      layer.cloth[l] = geos.map(([slot, geo]) => {
+        let g = geo;
+        if (i > 0) {
+          g = new THREE.BufferGeometry();
+          for (const key of ['position', 'normal', 'uv', 'aBones', 'aWeights', 'aCov', 'aCov2']) g.setAttribute(key, geo.getAttribute(key));
+          g.setIndex(geo.getIndex());
+          g.boundingSphere = geo.boundingSphere;
+        }
+        return attachWorn(layer.meshes[l], g, mat, depth, slot);
+      });
     });
     for (const m of old) m.dispose();
     if (near.length) {
