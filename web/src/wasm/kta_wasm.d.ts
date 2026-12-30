@@ -267,6 +267,10 @@ export class Game {
      */
     nodes(): Float32Array;
     /**
+     * Office blocks (of `h` m and more) with a corner within `r` m of a point.
+     */
+    offices_near(x: number, z: number, r: number, h: number): number;
+    /**
      * The player walks a ramp, deck or cutting.
      */
     on_level(): boolean;
@@ -435,6 +439,10 @@ export class Game {
      * Hour of the day for the crowd (runners come out mornings and evenings).
      */
     set_crowd_hour(h: number): void;
+    /**
+     * How crowded this street gets against an ordinary one (Crowd::set_press).
+     */
+    set_crowd_press(k: number): void;
     set_crowd_rest(k: number): void;
     set_crowd_sitters(s: Uint8Array | number[]): void;
     /**
@@ -919,6 +927,7 @@ export interface InitOutput {
     readonly game_minimap_roads: (a: number) => [number, number];
     readonly game_new: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly game_nodes: (a: number) => [number, number];
+    readonly game_offices_near: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly game_on_level: (a: number) => number;
     readonly game_pad_at: (a: number, b: number, c: number) => number;
     readonly game_pad_of: (a: number, b: number, c: number) => number;
@@ -960,6 +969,7 @@ export interface InitOutput {
     readonly game_set_crowd_active: (a: number, b: number) => void;
     readonly game_set_crowd_cars: (a: number, b: number) => void;
     readonly game_set_crowd_hour: (a: number, b: number) => void;
+    readonly game_set_crowd_press: (a: number, b: number) => void;
     readonly game_set_crowd_rest: (a: number, b: number) => void;
     readonly game_set_crowd_sitters: (a: number, b: number, c: number) => void;
     readonly game_set_crowd_speeds: (a: number, b: number, c: number) => void;

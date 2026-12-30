@@ -692,6 +692,18 @@ export class Game {
         return v1;
     }
     /**
+     * Office blocks (of `h` m and more) with a corner within `r` m of a point.
+     * @param {number} x
+     * @param {number} z
+     * @param {number} r
+     * @param {number} h
+     * @returns {number}
+     */
+    offices_near(x, z, r, h) {
+        const ret = wasm.game_offices_near(this.__wbg_ptr, x, z, r, h);
+        return ret >>> 0;
+    }
+    /**
      * The player walks a ramp, deck or cutting.
      * @returns {boolean}
      */
@@ -1101,6 +1113,13 @@ export class Game {
      */
     set_crowd_hour(h) {
         wasm.game_set_crowd_hour(this.__wbg_ptr, h);
+    }
+    /**
+     * How crowded this street gets against an ordinary one (Crowd::set_press).
+     * @param {number} k
+     */
+    set_crowd_press(k) {
+        wasm.game_set_crowd_press(this.__wbg_ptr, k);
     }
     /**
      * @param {number} k
