@@ -6,7 +6,7 @@ import * as B from './hongik';
 import * as C from './corner';
 
 const BUILD: Record<string, (k: Kit) => void> = {
-  waveHotel: A.waveHotel, yanghwa140: A.yanghwa140, redWrap: A.redWrap, palace156: A.palace156, ilex: C.ilex, metalCorner: A.metalCorner, oliveCorner: C.oliveCorner,
+  waveHotel: A.waveHotel, yanghwa140: A.yanghwa140, redWrap: A.redWrap, palace156: A.palace156, ilex: C.ilex, oliveCorner: C.oliveCorner,
   dottedBox: A.dottedBox, hoodTower: A.hoodTower, pierTower: C.pierTower, cinemaMall: A.cinemaMall, squareGrid: A.squareGrid,
   coralBank: B.coralBank, gate: B.gate, beigeHotel: B.beigeHotel, brickHotel: B.brickHotel, foldedNet: B.foldedNet, archTop: B.archTop,
   braceTower: B.braceTower, redCorner: B.redCorner, leaningSpa: B.leaningSpa,
