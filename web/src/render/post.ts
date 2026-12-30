@@ -28,7 +28,7 @@ export interface Grade {
   /** Daylight share of the picture: how much of it goes through render/tonecurve.ts (0 by night). */
   tone: number;
   /** The colour of that share (environment.ts GRADE); the fields above are the night's, and a station's. */
-  day: { tint: THREE.Color; shadow: THREE.Color; high: THREE.Color; contrast: number; saturation: number };
+  day: { tint: THREE.Color; shadow: THREE.Color; high: THREE.Color; contrast: number; saturation: number; adapt: number };
 }
 
 const vs = /* glsl */ `
@@ -821,7 +821,7 @@ export class Post {
       this.wideMat = new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: BAD + wideFs, uniforms: { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 1 } }, depthTest: false, depthWrite: false });
       this.adaptMat.defines = { TONE: 1 };
       Object.assign(this.adaptMat.uniforms, { uSunAt: { value: new THREE.Vector3() }, tSunSky: { value: null }, tWide: { value: null }, tDepth: { value: null }, uToneDt: { value: 0 } });
-      Object.assign(cu, { tWide: { value: null }, uWideSize: { value: new THREE.Vector2(1, 1) }, uTone: { value: 0 }, uDayTint: { value: new THREE.Color(1, 1, 1) }, uDayShadow: { value: new THREE.Color(1, 1, 1) }, uDayHigh: { value: new THREE.Color(1, 1, 1) }, uDayGrade: { value: new THREE.Vector2(1, 1) } });
+      Object.assign(cu, { tWide: { value: null }, uWideSize: { value: new THREE.Vector2(1, 1) }, uTone: { value: 0 }, uDayTint: { value: new THREE.Color(1, 1, 1) }, uDayShadow: { value: new THREE.Color(1, 1, 1) }, uDayHigh: { value: new THREE.Color(1, 1, 1) }, uDayGrade: { value: new THREE.Vector3(1, 1, 0) } });
     }
     const small = (w: number, h: number) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     this.lum = small(32, 18);
@@ -1135,7 +1135,7 @@ export class Post {
       u.uDayTint.value.copy(g.day.tint);
       u.uDayShadow.value.copy(g.day.shadow);
       u.uDayHigh.value.copy(g.day.high);
-      u.uDayGrade.value.set(g.day.contrast, g.day.saturation);
+      u.uDayGrade.value.set(g.day.contrast, g.day.saturation, g.day.adapt);
     }
     if (Q.shafts) {
       // Sun on screen (in front of the camera only); the shafts fade as it leaves the view.

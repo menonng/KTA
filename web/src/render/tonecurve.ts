@@ -20,6 +20,11 @@ export const TONE = {
   target: 0.33,
   /** Share of the way there the exposure goes, and its limits (EV). */
   follow: 0.56, evMin: -1.6, evMax: 2.7,
+  /**
+   * Under a high sun the eye gets used to a lane in the shade: once the average is under this (log2), the exposure
+   * goes this much further per EV, up to so many EV (a lane at noon must not be darker than the same one at dusk).
+   */
+  shadeAt: -4.2, shadeFollow: 0.45, shadeMax: 1.2,
   /** Seconds to get used to a darker place (the picture brightens) and to a brighter one. */
   brighten: 0.9, darken: 0.45,
   /** Weight of the meter at the picture's edge and on the sky (1 in the middle). */
@@ -96,7 +101,7 @@ uniform sampler2D tWide;
 uniform vec2 uWideSize;
 uniform float uTone;
 uniform vec3 uDayTint, uDayShadow, uDayHigh;
-uniform vec2 uDayGrade; // contrast, saturation
+uniform vec3 uDayGrade; // contrast, saturation, 1 under a high sun
 // Cubic B-spline over a coarse grid in four bilinear lookups: no cell shows.
 vec2 wideAt(vec2 uv) {
   vec2 p = uv * uWideSize - 0.5, i = floor(p), t = p - i, t2 = t * t, t3 = t2 * t;
@@ -123,6 +128,7 @@ vec3 tonePicture(vec3 c, vec2 uv, float metered, float skyK) {
   float d = mix(wide.x, own, var / (var + ${f(TONE.mixed)})) - 3.0 - metered;
   float base = uExposure / 0.6;
   float ev = clamp((log2(${f(TONE.target)} / base) - metered) * ${f(TONE.follow)}, ${f(TONE.evMin)}, ${f(TONE.evMax)});
+  ev += uDayGrade.z * clamp((${f(TONE.shadeAt)} - metered) * ${f(TONE.shadeFollow)}, 0.0, ${f(TONE.shadeMax)});
   ev += clamp(-d * (d > 0.0 ? ${f(TONE.hold)} : ${f(TONE.lift)}), ${f(TONE.localMin)}, ${f(TONE.localMax)});
   c *= base * exp2(ev) * uDayTint;
   c *= mix(uDayShadow, uDayHigh, smoothstep(0.02, 0.8, dot(c, vec3(0.2126, 0.7152, 0.0722))));

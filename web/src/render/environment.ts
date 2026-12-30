@@ -265,7 +265,7 @@ export class Environment {
     vignette: 0.35,
     tone: 1,
     bloom: 0.3,
-    day: { tint: new THREE.Color(1, 1, 1), shadow: new THREE.Color(1, 1, 1), high: new THREE.Color(1, 1, 1), contrast: 1, saturation: 1 },
+    day: { tint: new THREE.Color(1, 1, 1), shadow: new THREE.Color(1, 1, 1), high: new THREE.Color(1, 1, 1), contrast: 1, saturation: 1, adapt: 0 },
   };
   /** Facade reflection colours (zenith / horizon). */
   readonly uniforms: Record<string, THREE.IUniform>;
@@ -665,6 +665,7 @@ export class Environment {
     if (overcast > 0.3) dg.tint.lerp(TINT_OVERCAST, overcast * 0.6);
     if (n.dust > 0.01) dg.tint.lerp(TINT_DUST, n.dust * 0.55);
     if (snowing > 0.01) dg.tint.lerp(TINT_SNOW, snowing * 0.55);
+    dg.adapt = (1 - gold) * (1 - overcast);
     dg.contrast = L(A.contrast, B.contrast, gold) * (1 - overcast * 0.04) * (1 - 0.08 * snowing);
     dg.saturation = L(A.sat, B.sat, gold) * look.sat * (1 - 0.1 * snowing);
     if (Q.retro > 0) {
