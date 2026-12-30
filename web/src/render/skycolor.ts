@@ -37,8 +37,8 @@ const LOW: Record<'fire' | 'pastel' | 'veil', { at: number; look: Look }[]> = {
   // the horizon, orange only at its foot; the clouds slate with gold edges
   fire: [
     { at: 9, look: { sun: ['#ead2a8', '#dbd1b6', '#a9bac6', '#688ab2', '#38608f'], away: ['#b4b4c4', '#b2bccd', '#93abcb', '#6284b2', '#365d92'], lit: '#ffe6c6', litK: 1.08, shade: '#7d879c', glow: '#ffe2b0', wide: 0.12, close: 1.2 } },
-    { at: 3, look: { sun: ['#ecb068', '#cdb88a', '#909ca2', '#506784', '#2f4870'], away: ['#9c94aa', '#a9a2b2', '#8b97b0', '#566f94', '#304a74'], lit: '#fcc58c', litK: 1, shade: '#5e6578', glow: '#ffc070', wide: 0.14, close: 1.4 } },
-    { at: -0.6, look: { sun: ['#e8984c', '#c9b286', '#87949a', '#495d79', '#2b3e5e'], away: ['#837d98', '#9a8d9e', '#7b839c', '#4b6082', '#2a3d60'], lit: '#fbb878', litK: 1.0, shade: '#585f72', glow: '#ff9c48', wide: 0.14, close: 1.2 } },
+    { at: 3, look: { sun: ['#e8a85e', '#bda67c', '#808c94', '#4b617e', '#2d456c'], away: ['#9c94aa', '#a9a2b2', '#8b97b0', '#566f94', '#304a74'], lit: '#fcc58c', litK: 0.82, shade: '#4f566a', glow: '#ffc070', wide: 0.14, close: 1.4 } },
+    { at: -0.6, look: { sun: ['#e69244', '#b89f76', '#76838c', '#445873', '#293c5b'], away: ['#837d98', '#9a8d9e', '#7b839c', '#4b6082', '#2a3d60'], lit: '#fbb878', litK: 0.8, shade: '#495064', glow: '#ff9c48', wide: 0.14, close: 1.2 } },
     { at: -4, look: { sun: ['#b9502c', '#b87a50', '#787f92', '#40598a', '#1c2f5c'], away: ['#485274', '#606486', '#52628a', '#344b7a', '#192c5a'], lit: '#d0705c', litK: 0.8, shade: '#3e4669', glow: '#e06838', wide: 0.15, close: 0.3 } },
     { at: -8, look: { sun: ['#573c46', '#3e3d56', '#293654', '#192644', '#0d1630'], away: ['#1f263f', '#212a46', '#1d2745', '#15203b', '#0b132b'], lit: '#33344b', litK: 0.5, shade: '#1a2239', glow: '#5a3a3a', wide: 0.05, close: 0 } },
   ],

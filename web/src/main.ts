@@ -4106,6 +4106,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     if (Q.shafts) {
       post.sun.dir.copy(env.sunDirection);
+      post.sun.at.copy(env.sunAt);
       post.sun.color.copy(env.sun.color);
       post.sun.strength = under ? 0 : (1 - env.night.value) * env.fog.beams * 0.5;
       post.sun.glare = under ? 0 : (1 - env.night.value) * env.own;

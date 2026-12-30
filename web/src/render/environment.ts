@@ -298,6 +298,8 @@ export class Environment {
   private envRT: THREE.WebGLCubeRenderTarget | null = null;
   private envKey = '';
   private sunDir = new THREE.Vector3();
+  /** Where the sun itself stands, under the horizon too (`sunDirection` is the light's: held up, the moon's by night). */
+  readonly sunAt = new THREE.Vector3(0, 1, 0);
   private snapR = new THREE.Vector3();
   private snapU = new THREE.Vector3();
   private snapT = new THREE.Vector3();
@@ -590,8 +592,9 @@ export class Environment {
     const sunC = this.cSun.copy(PAL.sunDay).lerp(PAL.sunGold, gold).lerp(PAL.moon, night);
     this.sun.color.copy(sunC);
     // Daylight balance: a moderate sun with a strong blue sky fill (shadows stay readable, nothing glares).
-    this.sun.intensity = THREE.MathUtils.lerp(L(DAY.sun, DAY.sunGold, gold) * look.sun, 0.1, night);
+    this.sun.intensity = THREE.MathUtils.lerp(L(DAY.sun, DAY.sunGold, gold) * look.sun, 0.1, THREE.MathUtils.smoothstep(night, 0.12, 0.5)); // (down to the moon's before the light changes sides)
     this.sun.shadow.intensity = THREE.MathUtils.lerp(look.shadow, 0.6, night);
+    this.sunAt.copy(this.sunDir);
     if (night > 0.5) this.sunDir.copy(u.uMoonDir.value);
     if (this.sunDir.y < 0.12) this.sunDir.y = 0.12;
     this.sunDir.normalize();

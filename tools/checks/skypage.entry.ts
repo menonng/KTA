@@ -49,6 +49,12 @@ try {
     scene.children.filter((o) => o.name === 'ball').forEach((b, i) => b.position.set(Math.sin(yaw + (i - 1) * 0.22) * 14, 0.4, -Math.cos(yaw + (i - 1) * 0.22) * 14));
     post.atmo.lut = env.lut.texture;
     post.atmo.density = env.fog.density;
+    post.atmo.blue = env.own * (1 - env.night.value);
+    post.sun.dir.copy(env.sunDirection);
+    post.sun.at.copy(env.sunAt);
+    post.sun.color.copy(env.sun.color);
+    post.sun.strength = (1 - env.night.value) * env.fog.beams * 0.5;
+    post.sun.glare = (1 - env.night.value) * env.own;
     post.resetHistory();
     r.shadowMap.needsUpdate = true;
     for (let i = 0; i < 4; i++) post.render(scene, cam, env.grade);

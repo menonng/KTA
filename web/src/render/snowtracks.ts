@@ -468,7 +468,7 @@ export function snowFloor<T extends THREE.MeshStandardMaterial>(m: T, trod = 0.6
 if (ktfSnow > 0.0) {
   float uSnow = ktfSnow, snowC = ktsM, trackWet = 0.0, trackH = 0.0, trodK = ${k}, laneT = 0.0;
   vec3 vGP = (vec4(-vViewPosition, 0.0) * viewMatrix).xyz + cameraPosition;
-  vec2 trodQ = vec2(vGP.x * 0.96 + vGP.z * 0.28, vGP.z * 0.96 - vGP.x * 0.28);
+  vec2 trodQ = vec2(vGP.z * 0.96 + vGP.x * 0.28, vGP.x * 0.96 - vGP.z * 0.28); // (courts and squares are crossed from south to north)
 ${own(TRACKS_BODY)}
 ${TRACKS_NORMAL}
   roughnessFactor = mix(roughnessFactor, 0.34, trackWet * 0.7);

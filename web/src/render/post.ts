@@ -574,7 +574,7 @@ export class Post {
   /** Water on the lens (main.ts drives it from rain, shelter and speed). */
   lens = { wet: 0, phase: 0 };
   /** Sun for the light shafts (top tier): direction towards it, colour, strength 0..1. */
-  sun = { dir: new THREE.Vector3(0, 1, 0), color: new THREE.Color(1, 1, 1), strength: 0, glare: 0 };
+  sun = { dir: new THREE.Vector3(0, 1, 0), /** the sun itself, under the horizon too */ at: new THREE.Vector3(0, 1, 0), color: new THREE.Color(1, 1, 1), strength: 0, glare: 0 };
   private glaring = false;
   private glareP = new THREE.Vector3();
   private sunP = new THREE.Vector3();
@@ -1151,7 +1151,7 @@ export class Post {
       const front = this.sunV.copy(this.sun.dir).dot(cam.getWorldDirection(this.sunW));
       u.uSunUv.value.set(sp.x * 0.5 + 0.5, sp.y * 0.5 + 0.5);
       const off = Math.max(Math.abs(sp.x), Math.abs(sp.y));
-      u.uAgainst.value = THREE.MathUtils.smoothstep(front, 0.45, 0.92) * Math.min(1, this.sun.glare * 1.4);
+      u.uAgainst.value = THREE.MathUtils.smoothstep(this.sunV.copy(this.sun.at).dot(this.sunW), 0.45, 0.92) * Math.min(1, this.sun.glare * 1.4);
       u.uShaft.value = front > 0.1 ? this.sun.strength * Math.min(1, Math.max(0, 1.8 - off)) : 0;
       u.uSunCol.value.copy(this.sun.color);
       (u.uGlare.value as THREE.Vector3).set(this.sun.color.r, this.sun.color.g, this.sun.color.b).multiplyScalar(this.glaring ? this.sun.glare : 0);
