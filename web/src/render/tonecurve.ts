@@ -24,7 +24,7 @@ export const TONE = {
    * Under a high sun the eye gets used to a lane in the shade: once the average is under this (log2), the exposure
    * goes this much further per EV, up to so many EV (a lane at noon must not be darker than the same one at dusk).
    */
-  shadeAt: -4.2, shadeFollow: 0.45, shadeMax: 1.2,
+  shadeAt: -3.15, shadeFollow: 1.4, shadeMax: 1.3,
   /** Seconds to get used to a darker place (the picture brightens) and to a brighter one. */
   brighten: 0.9, darken: 0.45,
   /** Weight of the meter at the picture's edge and on the sky (1 in the middle). */

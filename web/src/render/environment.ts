@@ -666,7 +666,7 @@ export class Environment {
     if (n.dust > 0.01) dg.tint.lerp(TINT_DUST, n.dust * 0.55);
     if (snowing > 0.01) dg.tint.lerp(TINT_SNOW, snowing * 0.55);
     dg.adapt = (1 - gold) * (1 - overcast);
-    dg.contrast = L(A.contrast, B.contrast, gold) * (1 - overcast * 0.04) * (1 - 0.08 * snowing);
+    dg.contrast = (L(A.contrast, B.contrast, gold) - 0.14 * overcast * (1 - gold)) * (1 - overcast * 0.04) * (1 - 0.08 * snowing);
     dg.saturation = L(A.sat, B.sat, gold) * look.sat * (1 - 0.1 * snowing);
     if (Q.retro > 0) {
       // Retro tiers: a warm, hazy, slightly over-saturated picture with no vignette.
