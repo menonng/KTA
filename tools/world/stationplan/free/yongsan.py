@@ -77,9 +77,9 @@ P["gates"] = [{"floor": "S", "line": 1, "a": A(-50.3, 33.0), "b": A(-50.3, -33.0
 
 # --- exits
 def path(q): return [A(s, t) + [round(y, 3)] for s, t, y in q]
-front = []; t, y = 37.8, Y                                        # OSM way 406447428: head at t 38, foot at t 71.6
-for i in range(5):
-    front.append((-39.8, t, y)); t += 5.5; y -= Y / 5; front.append((-39.8, t, y)); t += 1.55
+front = [(-39.8, 37.8, Y)]; t, y = 42.05, Y                       # OSM way 406447428: head at t 38, foot at t 71.6; PHOTO: the floor goes on level for some 4 m
+for i in range(5):                                                # beyond the building before the first step
+    front.append((-39.8, t, y)); t += 4.65; y -= Y / 5; front.append((-39.8, t, y)); t += 1.55
 P["exits"] = [
     {"no": "1", "osm": 3413981740, "floor": "H", "path": path(front), "w": 15.0, "form": "stair",
      "moved": "OSM draws the steps as one line at their south edge; here is their middle"},
@@ -115,10 +115,14 @@ P["surface"] = {
     "building": {"at": A(-150.0, -20.0), "parts": [
         part(B(-118.2, H0, -33.2, 33.2), 12.5, 0, hall=7.8), part(B(-118.2, H0, -88.3, -33.2), 7.8, 0),
         part(B(H1, 98.0, -88.3, 33.0), 12.5, 15.0, hall=7.8), part(B(H1, 98.4, 33.0, 38.6), 12.3, 15.0, hall=7.8),
-        part(B(-190.0, -118.2, -78.2, 33.4), 7.8, 9.2), part(B(98.0, 160.5, -88.3, 30.4), 7.8, 9.2)]},
+        part(B(-190.0, -118.2, -78.2, 33.4), 7.8, 9.2), part(B(98.0, 160.5, -88.3, 30.4), 7.8, 9.2),
+        # the wing right of the front steps: the map has it 5 m too far out into the square (PHOTO: its corner's bearing from the head of the steps)
+        part(R((-62.8, 60.5), (-99.8, 65.5), (-106.8, 66.5), (-107.8, 62.5), (-97.8, 59.5), (-77.8, 56.5), (-62.8, 55.5)), 0, 23.7)]},
     # the glass runs over the hall's length from the windows of one long wall to the row of columns (PHOTO); drum: OSM way 492705276
     "great": {"floor": "H", "a": A((H0 + H1) / 2, -88.0), "b": A((H0 + H1) / 2, 38.0), "w": round(H1 - H0, 2), "vault": 44.0}, "portal": {"exit": "1", "height": 14.0}, "drum": True,
-    "canopy": [], "walls": [[A(S0, 30.6), A(S1, 30.5)]], "clear": [], "station": A(M, 0)}
+    "canopy": [], "walls": [[A(S0, 30.6), A(S1, 30.5)]],
+    # that wing as the map has it, and two blocks beside it where OSM has open square and the photograph a garden and a booth
+    "clear": [A(-85.0, 66.0), A(-77.8, 80.5), A(-50.8, 69.5)], "station": A(M, 0)}
 
 P["guess"] = [
     "no map of this station was used; every place that the notes below do not name comes from OpenStreetMap",
