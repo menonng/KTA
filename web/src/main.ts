@@ -2472,8 +2472,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       camera.lookAt(tx, ty + terrainW(tx, ty, tz) - terrainW(ex, ey, ez), tz);
       camera.updateMatrixWorld();
       // (the crowd and the cars are culled to the camera they were posed for)
-      carsShown();
       people.update(0, pv[0], pv[1], pv[2], pv[3], pv[4], cv, yv, camera);
+      carsShown();
       setFocus(ex, ey, ez);
       env.follow(tx, tz);
       world.stream.update(ex, ez, Infinity);
@@ -4067,14 +4067,15 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     visitors?.update(dt, wpx, wpy, wpz, [-camera.matrixWorld.elements[8], -camera.matrixWorld.elements[10]]);
     people.addWalkers(dt, [...ride.view(play.walkers()), ...market.walkers(), ...bm.walkers(), ...ride.walkers(), ...commuters.walkers(wpx, wpy, wpz), ...(wpy < -0.3 || aloft ? shopping.clerks.walkers(wpx, wpy, wpz) : free.walkers()), ...gather.walkers(wpx, wpy, wpz), ...(visitors?.walkers() ?? []), ...(acts?.walkers() ?? [])], camera);
     SALOON.value = env.night.value;
-    people.addRiders(dt, riderBuf, free.riders(riderBuf, ride.riders(riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf))), camera);
+    const ridersOf = (d: number) => people.addRiders(d, riderBuf, free.riders(riderBuf, ride.riders(riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf))), camera);
+    ridersOf(dt);
     carried.update();
     extras?.update();
     if (!game.underground()) insiders?.update(pv[0], pv[2]);
     mark('traffic');
     const carsNow = people.pushers.length ? [...drawn, ...life.pushed()] : drawn;
-    carsShown = () => carLayer.update(px, pz, carsNow, env.night.value, camera);
-    carsShown();
+    carsShown = () => (carLayer.update(px, pz, carsNow, env.night.value, camera), ridersOf(0));
+    carLayer.update(px, pz, carsNow, env.night.value, camera);
     jolt.restore();
     // Headlamp beams and tail glow on the road by night (made after the first frames: no new first-frame program).
     // 높음·최상: the nearest cars' low beams are real lights; their painted pools give way.
