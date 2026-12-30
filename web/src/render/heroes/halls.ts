@@ -14,7 +14,7 @@ export function oakStore(k: Kit, F: V2, A: V2, E: V2, edge: number, H: number, l
     return [(p[0] - F[0]) / l, (p[1] - F[1]) / l];
   };
   const a = un(A), e = un(E), at = (s: number, t: number): V2 => [F[0] + a[0] * s + e[0] * t, F[1] + a[1] * s + e[1] * t], v = (s: number, y: number, t: number): V3 => [at(s, t)[0], y, at(s, t)[1]];
-  const y0 = 0.1, S1 = lengthA, T1 = lengthE, D = 15, turn = a[0] * e[1] - a[1] * e[0] > 0;
+  const y0 = 0.05, S1 = lengthA, T1 = lengthE, D = 15, turn = a[0] * e[1] - a[1] * e[0] > 0;
   // (a point set out in the room's own metres: s along one front, t along the other)
   const quad = (p: V3[], l: ReturnType<typeof I>) => (turn ? k.quad('inn', p[3], p[2], p[1], p[0], l) : k.quad('inn', p[0], p[1], p[2], p[3], l));
   const flat = (s0: number, s1: number, t0: number, t1: number, y: number, up: boolean, l: ReturnType<typeof I>) => {
@@ -99,7 +99,7 @@ export function oakStore(k: Kit, F: V2, A: V2, E: V2, edge: number, H: number, l
     }
   });
   // the door on the corner: polished steel posts and head, a dark disc over the leaves
-  const c = at(edge + 2.55, edge + 2.55), r = 1.75, n = 20, hd = 3.3;
+  const c = at(edge + 2.0, edge + 2.1), r = 1.75, n = 20, hd = 3.3;
   const ringAt = (i: number, q: number): V2 => [c[0] + Math.cos((i / n) * 6.2832) * q, c[1] + Math.sin((i / n) * 6.2832) * q];
   const rim = Array.from({ length: n }, (_, i) => ringAt(i, r + 0.12));
   k.block('metal', rim, hd, hd + 0.3, { col: rgb(120, 124, 128), aux: [0, 0, 0] }, true);
