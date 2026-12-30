@@ -1,0 +1,10 @@
+수색 (key susaek)
+IN THE TILES ALREADY (read with kta-datatool --patch-stations, 2026-12-24): the station of line 30 at (-2641.9, -2594.6) and exit 1 at (-2666.2, -2666.2). The old generator builds no hall there because it asks for two exits within 300 m and this station has one (crates/kta-core/src/subway.rs, `near < 2`). For comparison, the middle of the platforms: name 수색, line 30, at local u -125, v -48 = map (-2635.9, -2590.0), the middle of the platforms (OSM 368636260 is beside it). Exit 1, OSM 3405014082, map (-2666.2, -2666.2). stations.ts: LINE_SEQ 30 has 수색 between 화전 and 디지털미디어시티; STILL NEEDED there: an S(...) entry: Susaek, 水色, K317, prev 한국항공대 (the game says 화전), next 디지털미디어시티.
+FORM four platforms: [1] | | [2]   | [3·4] | | [5·6] |. Used: 1, 2 (4-car 서울역 trains) and 4, 5 (8-car 용산·문산 trains); faces 3 and 6 have tracks but no stopping trains. platforms[0] = the MAIN pair 4|5, platforms[1] = pair 1|2.
+DIRECTIONS disagree: KRIC gives next 한국항공대 for 1 and 4, 디지털미디어시티 for 2 and 5; the encyclopedia gives 1 서울역, 2 문산, 4 용산, 5 문산, which is what left-hand running and DMC next door give. I would follow the second.
+OSM platforms 413944814, 413944815, 413944816, 413944817; tracks main 413943258/634360965 (north) and 413943285/634360967 (south, tagged layer 2), branch 847197055, 847197053, faces 3 and 6 413944820, 413944821; building 179262338 stands over the tracks on posts. Depot tracks (about 18) to the south stay.
+MAP KRIC KR_K4_0336: a lift to each platform and one at exit 1; escalators; one gate line; office; toilets by exit 1.
+PHOTOGRAPHS 0. None was found in the open sources tried (Wikimedia refused with its rate limit on every try). The look below is therefore a guess from sister stations of the same rebuilding.
+LOOK (GUESS) as DMC's surface part: grey steel canopies, round grey posts, grey stone tiles, blue KORAIL boards. Screen doors YES on 1, 2, 4, 5 (encyclopedia, 2020); none on 3 and 6.
+SHOPS none on the map.
+ESTIMATED heights, canopies, columns, rooms' sizes, stair places along the platforms.
