@@ -530,6 +530,10 @@ impl Game {
     pub fn push_under_boxes(&mut self, b: &[f32]) {
         self.w.under.push_boxes(b);
     }
+    /// The same with each box's foot in place of its level (see Underground::push_boxes_on).
+    pub fn push_under_boxes_on(&mut self, b: &[f32]) {
+        self.w.under.push_boxes_on(b);
+    }
     pub fn begin_under_rebuild(&mut self) {
         self.w.under.begin_rebuild_boxes();
     }
@@ -1069,6 +1073,17 @@ impl Game {
     /// Number of pedestrians out on the street (the first `n` of the crowd).
     pub fn set_crowd_active(&mut self, n: u32) {
         self.w.crowd.set_active(n as usize);
+    }
+
+    /// How crowded this street gets against an ordinary one (Crowd::set_press).
+    pub fn set_crowd_press(&mut self, k: f32) {
+        self.w.crowd.set_press(k);
+    }
+
+    /// Office blocks (of `h` m and more) with a corner within `r` m of a point.
+    pub fn offices_near(&self, x: f32, z: f32, r: f32, h: f32) -> u32 {
+        let near = |p: &[f32; 2]| (p[0] - x).abs() < r && (p[1] - z).abs() < r;
+        self.w.map.buildings.iter().filter(|b| b.kind == kta_core::data::kind::OFFICE && b.height >= h && b.pts.iter().any(near)).count() as u32
     }
 
     /// Doors pedestrians go in at: [x, z, kind] triples (0 shop, 1 subway stair top).

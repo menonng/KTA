@@ -423,6 +423,10 @@ pub struct Crowd {
     /// Paths from here on lie on the streams' terraces (crate::channel).
     low_from: usize,
     widths: Vec<f32>,
+    /// Walked along the sides (a pavement, or the edges of a wide street with cars), not all over it.
+    sided: Vec<bool>,
+    /// How far out beyond `widths` people spread over a main road's pavement (m).
+    outer: Vec<f32>,
     /// One-way halves of a dual carriageway: the pavement is on the right only (the left is
     /// the median or the bus lanes).
     /// The one pavement side a main-road path has (-1 right, 1 left), 0 for both or none.
@@ -435,6 +439,8 @@ pub struct Crowd {
     /// Where the player was a step ago, and seconds until more people come out ahead (sim/ahead.rs).
     eye_was: Option<P2>,
     fill_t: f32,
+    /// How crowded the player's street gets (`set_press`).
+    press: f32,
     target: usize,
     /// First flattened vertex index of each path, and for every vertex (CSR: junc_off, junc) the
     /// other paths' vertices at the same place: the junctions.
@@ -533,6 +539,8 @@ pub const BODY_R: f32 = 0.27;
 const RECYCLE: f32 = 215.0;
 /// Beyond this people are not drawn at any quality setting.
 const UNSEEN: f32 = 200.0;
+/// In a crowded street (`press` above 1) people may be put down even in view this far off (m).
+const FAR_ENOUGH: f32 = 110.0;
 const DCELL: f32 = 16.0;
 const SCELL: f32 = 40.0;
 
@@ -552,6 +560,8 @@ struct Agent {
     lateral: f32,
     /// Lateral offset being eased to (after turning a corner).
     lat_to: f32,
+    /// 0..1: which line over a wide pavement (`Crowd::outer`).
+    line: f32,
     phase: f32,
     /// Sidestep around the player (metres, eased).
     dodge: f32,
@@ -624,6 +634,7 @@ impl Crowd {
         let mut paths = Vec::new();
         let mut path_roads = Vec::new();
         let mut widths = Vec::new();
+        let (mut sided, mut outer): (Vec<bool>, Vec<f32>) = Default::default();
         // Which pavement a main-road path has: 0 both, -1 the right only, 1 the left only.
         let mut right_only = Vec::new();
         let mut kinds: Vec<u8> = Vec::new();
@@ -644,7 +655,16 @@ impl Crowd {
             }
             paths.push(r.pts.clone());
             path_roads.push(ri as u32);
-            widths.push(if main { r.width * 0.5 + 1.5 } else { (r.width * 0.5 - 0.6).max(0.0) });
+            let w = if main { r.width * 0.5 + 1.5 } else { (r.width * 0.5 - 0.6).max(0.0) };
+            widths.push(w);
+            // (a street for walking is walked over its whole width, not in a file down either side)
+            sided.push(w > 3.0 && !matches!(base, road::PEDESTRIAN | road::FOOTWAY));
+            outer.push(match base {
+                road::PRIMARY => 1.0,
+                road::SECONDARY => 0.55,
+                road::TERTIARY => 0.2,
+                _ => 0.0,
+            });
             right_only.push(if main && !(l && rt) { if rt { -1i8 } else { 1 } } else { 0 });
             kinds.push(base);
         }
@@ -652,6 +672,8 @@ impl Crowd {
         for (p, w) in m.streams.iter().flat_map(|c| c.walks()) {
             paths.push(p);
             widths.push(w);
+            sided.push(w > 3.0);
+            outer.push(0.0);
             right_only.push(0);
             kinds.push(road::FOOTWAY);
         }
@@ -663,7 +685,7 @@ impl Crowd {
                 let segs = paths[path].len() - 1;
                 let w = widths[path];
                 let side = if right_only[path] != 0 { right_only[path] as f32 } else if rng(&mut s) < 0.5 { -1.0 } else { 1.0 };
-                let lateral = if w > 3.0 { side * w } else { (rng(&mut s) * 2.0 - 1.0) * w };
+                let lateral = if sided[path] { side * w } else { (rng(&mut s) * 2.0 - 1.0) * w };
                 agents.push(Agent {
                     path,
                     seg: (rng(&mut s) * segs as f32) as usize % segs,
@@ -672,6 +694,7 @@ impl Crowd {
                     speed: 0.95 + rng(&mut s) * 0.45, // 0.95-1.4 m/s (mean about 1.2)
                     lateral,
                     lat_to: lateral,
+                    line: rng(&mut s),
                     phase: rng(&mut s) * 10.0,
                     dodge: 0.0,
                     panic: 0.0,
@@ -817,12 +840,15 @@ impl Crowd {
             roads: path_roads,
             low_from,
             widths,
+            sided,
+            outer,
             right_only,
             seed: s,
             active,
             target: active,
             eye_was: None,
             fill_t: 0.0,
+            press: 1.0,
             voff,
             junc_off,
             junc,
@@ -852,6 +878,13 @@ impl Crowd {
     pub fn set_active(&mut self, n: usize) {
         self.target = n;
         self.active = n.min(self.agents.len());
+    }
+
+    /// How crowded the street the player is in gets against an ordinary one (1: ordinary; the
+    /// client's table by kind of street and hour, web/src/sim/streetkinds.ts). More than 1 also
+    /// draws those put back near the player closer to him and off the back lanes.
+    pub fn set_press(&mut self, k: f32) {
+        self.press = k.clamp(0.5, 3.0);
     }
 
     /// Hour of the day (0..24): runners are out in the morning and the evening.
@@ -1018,7 +1051,7 @@ impl Crowd {
         let base = [pts[s][0] + d[0] * t, pts[s][1] + d[1] * t];
         let lat_now = (p[0] - base[0]) * n[0] + (p[1] - base[1]) * n[1];
         let w = self.widths[pi];
-        let lat = if self.right_only[pi] != 0 { w * self.right_only[pi] as f32 } else if w > 3.0 { w.copysign(lat_now) } else { lat_now.clamp(-w, w) };
+        let lat = if self.right_only[pi] != 0 { w * self.right_only[pi] as f32 } else if self.sided[pi] { w.copysign(lat_now) } else { lat_now.clamp(-w, w) };
         let dir = if rng(&mut self.seed) < 0.5 { 1.0 } else { -1.0 };
         let a = &mut self.agents[i];
         a.path = pi;
@@ -1092,6 +1125,12 @@ impl Crowd {
         (0.2 + 0.045 * doors as f32 + if near { 0.4 } else { 0.0 }).min(1.0)
     }
 
+    /// How far round the player a crowded street's people are kept when he does not see them (m):
+    /// the more crowded, the nearer.
+    fn reach(&self) -> f32 {
+        (UNSEEN / self.press.max(1.0).sqrt()).max(100.0)
+    }
+
     /// Put agent `i` on a walkway point 25..200 m from `c` and out of sight. False if none found.
     fn respawn(&mut self, i: usize, c: P2) -> bool {
         if self.sgrid.is_empty() {
@@ -1121,9 +1160,14 @@ impl Crowd {
             return true;
         }
         let mut fallback = None;
+        // (a crowded street: as many at every distance from him rather than over the area, and
+        // round him too where nobody has seen the street yet)
+        let busy = self.press > 1.0;
+        let from = if busy && self.view.is_none() { 5.0 } else { 25.0 };
         for n in 0..32 {
             // a point in the ring (even over its area), then a walkway segment in its square
-            let r = (25.0f32 * 25.0 + rng(&mut self.seed) * (UNSEEN * UNSEEN - 25.0 * 25.0)).sqrt();
+            let u = rng(&mut self.seed);
+            let r = if busy { from + u * (FAR_ENOUGH + 45.0 - from) } else { (25.0f32 * 25.0 + u * (UNSEEN * UNSEEN - 25.0 * 25.0)).sqrt() };
             let th = rng(&mut self.seed) * std::f32::consts::TAU;
             let q = [c[0] + r * th.cos(), c[1] + r * th.sin()];
             let Some(l) = self.sgrid.get(&scell(q)) else { continue };
@@ -1135,15 +1179,15 @@ impl Crowd {
             let t = (t0 + (rng(&mut self.seed) * 2.0 - 1.0) * (SCELL * 0.5 / len)).clamp(0.0, 1.0);
             let p = [pts[seg][0] + (pts[seg + 1][0] - pts[seg][0]) * t, pts[seg][1] + (pts[seg + 1][1] - pts[seg][1]) * t];
             let d = dist(p, c);
-            if !(25.0..UNSEEN).contains(&d) {
+            if !(from..UNSEEN).contains(&d) || busy && dist(p, [self.out[i * 4], self.out[i * 4 + 1]]) < 20.0 {
                 continue;
             }
             // (more of them where the shops are; anywhere rather than nowhere)
-            if n < 22 && rng(&mut self.seed) > self.pull(p) {
+            if n < 22 && rng(&mut self.seed) > self.pull(p).powf(self.press.max(1.0)) {
                 continue;
             }
             // (nobody starts out on a roadway: a junction, a footway drawn along a street)
-            let main = self.widths[path] > 3.0;
+            let main = self.sided[path];
             if [1.0, -1.0, 0.0].into_iter().take(if main { 2 } else { 3 }).any(|sd| {
                 let a = Agent { path, seg, t, lateral: self.widths[path] * sd, dodge: 0.0, ..self.agents[i] };
                 self.streets().is_some_and(|s| s.inside(self.walk_pos(&a).0))
@@ -1151,7 +1195,11 @@ impl Crowd {
             {
                 continue;
             }
-            if !self.hidden(p) {
+            // (in a crowded street somebody more a hundred metres off among all the others is not noticed)
+            if busy && d > if self.hidden(p) { self.reach() } else { UNSEEN } {
+                continue;
+            }
+            if !self.hidden(p) && !(busy && d > FAR_ENOUGH) {
                 if d > 150.0 && fallback.is_none() {
                     fallback = Some((path, seg, t));
                 }
@@ -1170,7 +1218,7 @@ impl Crowd {
     fn place(&mut self, i: usize, path: usize, seg: usize, t: f32) {
         let w = self.widths[path];
         let side = if self.right_only[path] != 0 { self.right_only[path] as f32 } else if rng(&mut self.seed) < 0.5 { -1.0 } else { 1.0 };
-        let lat = if w > 3.0 { side * w } else { (rng(&mut self.seed) * 2.0 - 1.0) * w };
+        let lat = if self.sided[path] { side * w } else { (rng(&mut self.seed) * 2.0 - 1.0) * w };
         let dir = if rng(&mut self.seed) < 0.5 { 1.0 } else { -1.0 };
         let look = rng(&mut self.seed) * 4.0;
         let a = &mut self.agents[i];
@@ -1199,8 +1247,15 @@ impl Crowd {
             return None;
         }
         let j = lo + ((rng(&mut self.seed) * (hi - lo) as f32) as usize).min(hi - lo - 1);
-        let (q, qv) = self.junc[j];
-        Some((q as usize, qv as usize))
+        let (q, qv) = (self.junc[j].0 as usize, self.junc[j].1 as usize);
+        // (few of a shopping street's crowd turn up a back lane)
+        if self.press > 1.0 && !at_end {
+            let on = |p: usize, v: usize| self.paths[p][if v + 2 < self.paths[p].len() { v + 2 } else { v.saturating_sub(2) }];
+            if self.pull(on(q, qv)) < 0.6 * self.pull(self.paths[path][v]) && rng(&mut self.seed) > 0.2 {
+                return None;
+            }
+        }
+        Some((q, qv))
     }
 
     /// On to the next segment of the walkway, from where they are: on a wide road the pavement's
@@ -1242,13 +1297,15 @@ impl Crowd {
         let vtx = pts[qv];
         let lat_now = (pos[0] - vtx[0]) * n[0] + (pos[1] - vtx[1]) * n[1];
         let w = self.widths[q];
-        let lat = if self.right_only[q] != 0 { w * self.right_only[q] as f32 } else if w > 3.0 { w.copysign(lat_now) } else { lat_now.clamp(-w, w) };
+        let lat = if self.right_only[q] != 0 { w * self.right_only[q] as f32 } else if self.sided[q] { w.copysign(lat_now) } else { lat_now.clamp(-w, w) };
         a.path = q;
         a.seg = seg;
         a.t = t;
         a.dir = dir;
         a.lateral = lat;
         a.lat_to = lat;
+        // (where they were stepping round somebody is in `lat` already: counted twice, it was a leap)
+        a.dodge = 0.0;
         a.checked = false;
         let target = [vtx[0] + n[0] * lat, vtx[1] + n[1] * lat];
         if dist(target, pos) > 0.25 {
@@ -1425,13 +1482,19 @@ impl Crowd {
             // Too far from the player (and so beyond drawing): brought back near them.
             if let Some(c) = player {
                 let cur = [self.out[o], self.out[o + 1]];
-                if cur[0] < PARKED && dist(cur, c) > RECYCLE && i < active {
+                let d = dist(cur, c);
+                // (in a crowded street also whoever has gone up a back lane or far off, behind him)
+                let strayed = self.press > 1.0 && d > 45.0 && cur[0] < PARKED && self.hidden(cur) && (a.lead == NO_LEAD || dist(cur, [self.out[a.lead as usize * 4], self.out[a.lead as usize * 4 + 1]]) > 30.0) && (d > self.reach() + 15.0 || self.pull(cur) < 0.5);
+                if cur[0] < PARKED && (d > if self.press > 1.0 { FAR_ENOUGH + 70.0 } else { RECYCLE } || strayed) && i < active {
                     a.retry -= dt;
                     if a.retry <= 0.0 && budget > 0 {
                         budget -= 1;
                         self.agents[i] = a;
                         if !self.respawn(i, c) {
                             self.agents[i].retry = 0.5 + rng(&mut self.seed);
+                        } else if strayed {
+                            // (time to walk somewhere before being looked at again)
+                            self.agents[i].retry = 10.0;
                         }
                         a = self.agents[i];
                     }
@@ -1630,11 +1693,11 @@ impl Crowd {
         if !(la.mode == WALK || la.mode == STAND) || !(a.mode == WALK || a.mode == STAND) || dist(me, lp) > 4.0 {
             return false;
         }
-        let mut w = self.widths[la.path];
+        let mut w = self.widths[la.path] + self.outer[la.path];
         if a.child {
             // On the side away from the traffic (a pavement has room there); in a lane on
             // whichever side there is room, staying on it while there is.
-            if w > 3.0 {
+            if self.sided[la.path] {
                 a.gap = CHILD_GAP.copysign(la.lateral);
                 w += CHILD_GAP;
             } else if (la.lateral + a.gap).abs() > w && (la.lateral - a.gap).abs() <= w {
@@ -1736,7 +1799,7 @@ impl Crowd {
             let (p, yaw) = self.walk_pos(a);
             let mut r = rng(&mut self.seed);
             // (nobody stands about in the mouth of a side street, where cars turn in)
-            if r < 0.1 && self.widths[a.path] <= 3.0 && self.streets().is_some_and(|s| s.near(p, 3.5)) {
+            if r < 0.1 && !self.sided[a.path] && self.streets().is_some_and(|s| s.near(p, 3.5)) {
                 r = 1.0;
             }
             let kind = self.kinds.get(a.path).copied().unwrap_or(0);
@@ -1821,7 +1884,9 @@ impl Crowd {
         } else {
             1.0
         };
-        a.lateral += ((a.lat_to - a.lateral) * 0.8).clamp(-0.5, 0.5) * dt;
+        // (each on his own line over a wide pavement: `lat_to` is its inner one)
+        let lat_to = a.lat_to + if a.panic > 0.0 { 0.0 } else { self.outer[a.path] * (a.line).copysign(a.lat_to) };
+        a.lateral += ((lat_to - a.lateral) * 0.8).clamp(-0.5, 0.5) * dt;
         // A street with traffic ahead of them: over it by the crossings (sim/cross.rs).
         if self.streets.is_some() {
             a.turned -= dt;
@@ -1846,7 +1911,7 @@ impl Crowd {
             let mut next = self.junction(a.path, v, at_end);
             if let (Some((q, _)), true) = (next, self.streets.is_some()) {
                 // Into or out of a street with pavements: round the corner or over the crossings.
-                if self.widths[a.path] > 3.0 || self.widths[q] > 3.0 {
+                if self.sided[a.path] || self.sided[q] {
                     if self.plan(a, i, pos, &[v], false) {
                         let (_, yaw) = self.walk_pos(&Agent { t: a.t.clamp(0.0, 1.0), ..*a });
                         return (pos, yaw, true);
@@ -2218,6 +2283,26 @@ mod tests {
         assert!((noon - speed).abs() < 0.05, "noon {noon}");
         assert!(eve > 2.0 * speed, "evening {eve}");
         assert_eq!(c.info[0] & JOGGING, JOGGING);
+    }
+
+    #[test]
+    fn nobody_leaps_at_a_junction_while_stepping_round_the_player() {
+        // Two walkways in a line, the player standing where they meet.
+        let r = |a: P2, b: P2| crate::data::Road { pts: vec![a, b], kind: road::FOOTWAY, width: 5.0, name: 0 };
+        let m = MapData { roads: vec![r([-60.0, 0.0], [20.0, 0.0]), r([20.0, 0.0], [100.0, 0.0])], ..Default::default() };
+        let mut c = Crowd::new(&m, 40, 5);
+        let pl = Some([20.4, 0.1]);
+        c.step(0.0, pl);
+        let at = |c: &Crowd| (0..40).map(|i| [c.out[i * 4], c.out[i * 4 + 1]]).collect::<Vec<P2>>();
+        let mut last = at(&c);
+        for _ in 0..60 * 120 {
+            c.step(1.0 / 60.0, pl);
+            let now = at(&c);
+            for (a, b) in last.iter().zip(&now).filter(|(a, b)| a[0] < PARKED && b[0] < PARKED) {
+                assert!(dist(*a, *b) < 0.26, "a leap: {a:?} -> {b:?}");
+            }
+            last = now;
+        }
     }
 
     #[test]
