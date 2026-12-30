@@ -1,6 +1,6 @@
 # 합정 (lines 2 and 6; map 0238 of the operator's site, 4498 px; the newer drawing of line 6's hall, 2623, for exits 9 and 10)
 {
-"name": "합정", "lines": [2, 6], "map": "data.go.kr 15004974 238 합정역_1.jpg", "img": "0238.jpg", "photos": 12,
+"name": "합정", "lines": [2, 6], "map": "0238", "img": "0238.jpg", "photos": 12,
 "frames": {
  "L2": {"px": [(2200,2062),(2813,1862)], "cross": (1,.67), "s0": -260,
         "world": [(-1132.2,965.9),(-751.4,611.7)],

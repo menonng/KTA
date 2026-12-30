@@ -571,7 +571,7 @@ mod tests {
     use crate::data::{Building, Road};
 
     fn house(x: f32, z: f32, w: f32, d: f32) -> Building {
-        Building { pts: vec![[x, z], [x + w, z], [x + w, z + d], [x, z + d]], height: 6.0, levels: 2, kind: 0, seed: 1, shop: false, street: vec![false; 4], grounds: 0, real: 0 }
+        Building { pts: vec![[x, z], [x + w, z], [x + w, z + d], [x, z + d]], height: 6.0, levels: 2, kind: 0, seed: 1, shop: false, street: vec![false; 4], grounds: 0 }
     }
 
     #[test]
