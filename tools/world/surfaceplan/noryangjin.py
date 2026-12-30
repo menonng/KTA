@@ -1,7 +1,7 @@
 """노량진, line 1's part: the station plan of a station at street level ("surface" and "open": station_surface.rs).
 usage: python3 -I noryangjin.py <out.json>
 Map metres. OSM (ODbL): the four platforms, tracks, the hall over their eastern end, the passage of 2015 under the tracks with its flights, exits 1 and 2.
-Photographs (Seoul city's articles 929319 and 930927, 3, looked at): white panelled passage, stair heads on the platforms, blue sheet roofs.
+Photographs (Seoul city's articles 929319 and 930927, 3, looked at; one of the platform, by the user: posts 0.6 m thick about 6 m apart): white panelled passage, stair heads on the platforms, blue sheet roofs.
 Line 9's part is not in the tiles: the passage ends north of platform 1."""
 import bisect, json, math, sys
 HI, H2, B1 = 1.365, 7.0, -3.4
@@ -27,7 +27,7 @@ for k, (N, Sx) in P.items():
     ring = ccw(N + Sx[::-1])
     floors.append(dict(id=k, line=1, role='platform', y=HI, clear=4.6, outline=ring, holes=[], paid=[ring], steps=[], axis=[.9905, -.1376], open=True))
     canopy.append({'floor': k, 'poly': ccw([(1416, at(N, 1416)), (1509, at(N, 1509)), (1509, at(Sx, 1509)), (1416, at(Sx, 1416))]), 'y': HI + 4.4})
-    cols += [{'floor': k, 'at': [x, round(mid(k, x), 2)], 'form': 'round', 'size': .4} for x in range(1422, 1494, 10)]
+    cols += [{'floor': k, 'at': [x, round(mid(k, x), 2)], 'form': 'round', 'size': .58} for x in range(1422, 1495, 6)]
     flight(k, (1500.0, 1505.2, 1506.5, 1511.9), (HI, (HI + H2) / 2, (HI + H2) / 2, H2), k, '1-2F')
     m = (HI + B1) / 2
     c = 1396.2 + (mid(k, 1399) - 4757) * .13               # the passage's middle under this platform
