@@ -12,6 +12,7 @@
 //   lights (lamps; vertex-coloured emission scaled at night)
 // Cars face +Z, sit on y = 0 and are centred on x.
 
+import { streetMirror } from './streetmirror';
 import * as THREE from 'three';
 import { detail } from './detail';
 import { snowTop } from './topsnow';
@@ -34,6 +35,8 @@ export interface CarPart {
   spin?: boolean;
   /** Bus parts that read the per-instance route (aRoute: index into BUS_ROUTES). */
   route?: boolean;
+  /** Reads the per-instance aTag: number plate, livery, load (render/cartrim.ts). */
+  tag?: boolean;
 }
 
 /** Wheel pieces of the vehicle being built (each carries its hub as aHub = (y, z)). */
@@ -882,18 +885,18 @@ function materials(night: { value: number }) {
   const paint = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.34, metalness: 0.45, clearcoat: 1, clearcoatRoughness: 0.04 });
   // Light factory tint: reflective, but the cabin shows through up close.
   const glass = new THREE.MeshStandardMaterial({ color: 0x2a323a, roughness: 0.05, metalness: 0.3, envMapIntensity: 1.6, transparent: true, opacity: 0.62, depthWrite: false });
-  // Lit cabins by night: glass whose geometry carries aLit = 1 (the buses) shows the lit saloon
-  // behind it; other glass has no such attribute (reads 0), so it is one program for all glass.
+  // Glass whose geometry carries aLit = 1 (the buses) is nearly clear: the saloon and its people show
+  // through it; other glass has no such attribute (reads 0), so it is one program for all glass.
   glass.onBeforeCompile = (s) => {
     s.uniforms.uNight = night;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aLit;\nvarying float vLit;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit = aLit;');
-    s.fragmentShader = s.fragmentShader
+    s.fragmentShader = streetMirror(s.fragmentShader, 'uNight')
       .replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying float vLit;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.95, 0.97, 1.0) * vLit * uNight * 1.4;');
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= 1.0 - vLit * mix(0.6, 0.8, uNight);');
   };
-  glass.customProgramCacheKey = () => 'kta-carglass-1';
+  glass.customProgramCacheKey = () => 'kta-carglass-3';
   snowTop(paint);
   snowTop(glass);
 
@@ -938,6 +941,8 @@ function materials(night: { value: number }) {
 export interface CarLods {
   near: CarPart[];
   far: CarPart[];
+  /** Trucks: the drop-side one, drawn for those of route 1. */
+  open?: { near: CarPart[]; far: CarPart[] };
 }
 
 let cache: Map<CarType, CarLods> | null = null;
@@ -1037,6 +1042,9 @@ const weighted = (tab: [number, number[]][], sum: number, u: number, v: number) 
   return tab[0][1][0];
 };
 
+/** Of a 1-tonne truck with the paint number `h`: 1 a drop-side bed, undefined a box. Seven in ten are drop-sides, the blue ones all. */
+export const bedOf = (h: number) => ((((h * 0.6180339887) % 1) + 1) % 1 >= 0.62 || (((h * 0.3819660113 + 0.17) % 1) + 1) % 1 < 0.52 ? 1 : undefined);
+
 /** Paint colour for a vehicle from a stable hash (buses get theirs from their route, see busRoutes.ts). */
 export function paintFor(type: CarType, h: number) {
   const u = (((h * 0.6180339887) % 1) + 1) % 1;
@@ -1047,6 +1055,7 @@ export function paintFor(type: CarType, h: number) {
   if (type === 'scooter') return weighted([[34, [0xf0f0ee, 0xe4e4e0]], [30, [0x1a1b1d, 0x222326]], [20, [0x6f747a, 0x8a8f95]], [9, [0xb01e28]], [7, [0x1f4fa0]]], 100, u, v);
   if (type === 'motorbike') return weighted([[30, [0x1a1b1d]], [20, [0xe9e9e6]], [18, [0xc0202a]], [16, [0x1f4fa0, 0x2a5fb8]], [16, [0x55595e, 0x2f6b3a]]], 100, u, v);
   if (type === 'bicycle') return weighted([[30, [0x1a1b1d]], [22, [0xe9e9e6]], [14, [0x8a8f95]], [12, [0x2a5fb8]], [12, [0xc0202a]], [10, [0x2f6b3a, 0xd8a21e]]], 100, u, v);
+  // (a truck's bed: bedOf)
   if (type === 'truck') return u < 0.62 ? 0xf2f2f0 : u < 0.9 ? 0x1f4fa0 : 0x2a5fb8; // Porter/Bongo: white and the factory blue
   return weighted(PAINT_SHARE, SHARE_SUM, u, v);
 }
