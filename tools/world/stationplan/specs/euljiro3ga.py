@@ -73,7 +73,7 @@
  # line 3: platform to B2, wells of STATION_PLAN; the inner two have an escalator beside the steps
  {"from":"3-P","to":"3-B2S","a":(875,1795,-65.55,0),"b":("B",-55.05,0),"w":3.0,"form":"stair","land":1},
  {"from":"3-P","to":"3-B2S","a":(1156,1960,-23.4,-.1),"b":("B",-36.6,-.1),"w":3.4,"form":"stair+up","land":0},
- {"from":"3-P","to":"3-B2N","a":(1593,2181,33.3,-.35),"b":("B",46.5,-.35),"w":2.9,"form":"stair+up","land":0},
+ {"from":"3-P","to":"3-B2N","a":(1593,2181,33.3,-.1),"b":("B",46.5,-.1),"w":3.4,"form":"stair+up","land":0},
  {"from":"3-P","to":"3-B2N","a":(1897,2305,70.75,0),"b":("B",60.25,0),"w":3.0,"form":"stair","land":1},
  # B2 to B1, beside and beyond them
  {"from":"3-B2S","to":"3-B1","a":(922,1593,-55,2.3),"b":("S",-43.8,2.3),"w":2.8,"form":"stair","land":1},
