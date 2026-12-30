@@ -692,6 +692,18 @@ export class Game {
         return v1;
     }
     /**
+     * Office blocks (of `h` m and more) with a corner within `r` m of a point.
+     * @param {number} x
+     * @param {number} z
+     * @param {number} r
+     * @param {number} h
+     * @returns {number}
+     */
+    offices_near(x, z, r, h) {
+        const ret = wasm.game_offices_near(this.__wbg_ptr, x, z, r, h);
+        return ret >>> 0;
+    }
+    /**
      * The player walks a ramp, deck or cutting.
      * @returns {boolean}
      */
@@ -860,6 +872,15 @@ export class Game {
         const ptr0 = passArrayF32ToWasm0(b, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.game_push_under_boxes(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * The same with each box's foot in place of its level (see Underground::push_boxes_on).
+     * @param {Float32Array | number[]} b
+     */
+    push_under_boxes_on(b) {
+        const ptr0 = passArrayF32ToWasm0(b, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_push_under_boxes_on(this.__wbg_ptr, ptr0, len0);
     }
     /**
      * Level crossings: x, z, kind, track direction x, z, road direction x, z, road half width,
@@ -1092,6 +1113,13 @@ export class Game {
      */
     set_crowd_hour(h) {
         wasm.game_set_crowd_hour(this.__wbg_ptr, h);
+    }
+    /**
+     * How crowded this street gets against an ordinary one (Crowd::set_press).
+     * @param {number} k
+     */
+    set_crowd_press(k) {
+        wasm.game_set_crowd_press(this.__wbg_ptr, k);
     }
     /**
      * @param {number} k
