@@ -10,6 +10,7 @@ import { TRACKS, TRACKS_BODY, TRACKS_LIB, TRACKS_NORMAL } from './snowtracks';
 import { SURFACE } from './surface';
 import { STREET, STREET_LIB, setStreetStyles } from './streetstyle';
 import { RIVER, RIVER_LIB } from './riverground';
+import { LANE, LANE_LIB, LaneField } from './lanefield';
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import type { TextureSet } from './textures';
@@ -1765,6 +1766,7 @@ vec3 rc;
 vec3 gNt = vec3(0.0, 0.0, 1.0);
 vec2 rp = vec2(rA, rX);
 bool vertical = abs(vGN.y) < 0.5;
+bool rLane = rK > 3.5 && rK < 5.5 && rRed < 0.5 && rBk == 0;
 if (rK > 8.5 && rK < 9.5) {
   // Pavement (보도): 300 x 300 mm grey concrete blocks in stack bond along the
   // kerb, sand joints, a few newer replacement blocks; 200 mm granite kerb top.
@@ -1833,14 +1835,28 @@ if (rK > 8.5 && rK < 9.5) {
     rJoint = sand * fine;
   }
 #endif
+  int wk = vertical || rDt > 0.99 ? 0 : kWalkKind(vGP.xz);
+  if (wk > 0) {
+    // small blocks by district (render/streetstyle.ts kWalkPave), grey and red mixed
+    float wj;
+    rc = kWalkPave(rp, rpW, wk, gNt, wj);
+#if KTA_RELIEF >= 1
+    rH = 0.0;
+    rJoint = wj * (1.0 - smoothstep(0.004, 0.012, rpF));
+#endif
+  }
+  // the yellow guide line: inside the trees' strip where the pavement is wide enough for both
+  float rTa = rHw > 3.2 ? 1.75 : 0.45;
+  if (rHw > 2.5 && !vertical) rc = kTactile(rc, rp, rpW, rX, rTa, gNt);
   if (rDt > 0.0) {
     // Downtown: granite slabs, the long side along the kerb, or the avenue's own pavement
     // (render/streetstyle.ts), and the yellow guide line along the kerb.
     int rSt = kStreet(vGP.xz);
     vec3 pv = rSt == 6 ? kPave(vGP.xz, rgW, 6, -1.0, 0.0) : rSt > 0 ? kPave(rp, rpW, rSt, rX, rHw) : kSlab(rp, rpW);
-    if (rHw > 2.5) pv = kTactile(pv, rp, rpW, rX);
+    vec3 dn = vec3(0.0, 0.0, 1.0);
+    if (rHw > 2.5) pv = kTactile(pv, rp, rpW, rX, rTa, dn);
     rc = mix(rc, pv, rDt);
-    gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), rDt));
+    gNt = normalize(mix(gNt, dn, rDt));
 #if KTA_RELIEF >= 1
     rH *= 1.0 - rDt;
     rJoint *= 1.0 - rDt;
@@ -1905,6 +1921,10 @@ if (rK > 8.5 && rK < 9.5) {
     gNt = vec3(0.0, 0.0, 1.0);
   }
   rc *= vec3(1.04, 1.0, 0.93) * 0.95 * (0.84 + 0.22 * kN(rp * 0.05 + 13.0)) * (0.94 + 0.12 * kN(rp * 0.31 + 5.0));
+  if (rLane) {
+    rc = kLaneRoad(vGP.xz, max(rgW.x, rgW.y), rMid, gNt);
+    guv = vGP.xz / 4.0;
+  }
   if (rK > 9.5 && rK < 10.5) {
     // Median bus lane (중앙버스전용차로): plain asphalt between its lines on every street seen in
     // photographs; the red surfacing, worn in the wheel paths, only where the core says so
@@ -1922,7 +1942,16 @@ if (rK > 8.5 && rK < 9.5) {
   vec2 pc = floor(vec2(rA / 13.0, rX / 3.25));
   float ph = kH2(pc + 41.0);
   float rCut = 0.0;
-  if (ph < 0.14 && (rK < 9.5 || rK > 10.5)) {
+  if (rLane) {
+    // a pipe's trench along the lane for a stretch, its edges sealed (most lanes have one)
+    float tS = floor(rA / 43.0), tX = rX - (kH2(vec2(tS, 61.0)) - 0.5) * max(2.0 * rHw - 1.8, 0.0) - 0.05 * kN(vec2(rA * 0.8, 3.0));
+    if (kH2(vec2(tS, 59.0)) < 0.5) {
+      float tr = kBand(tX, -0.38, 0.38, rpW.y);
+      rc *= 1.0 - 0.26 * tr;
+      rc *= 1.0 - 0.5 * tr * (1.0 - kBand(tX, -0.345, 0.345, rpW.y));
+    }
+  }
+  if (ph < (rLane ? 0.32 : 0.14) && (rK < 9.5 || rK > 10.5)) {
     vec2 pf = vec2(fract(rA / 13.0) * 13.0, fract(rX / 3.25) * 3.25);
     vec2 lo = vec2(1.0 + 5.0 * kH2(pc + 2.0), 0.3 + 0.8 * kH2(pc + 3.0));
     vec2 hi = lo + vec2(2.0 + 5.0 * kH2(pc + 4.0), 0.8 + 1.4 * kH2(pc + 5.0));
@@ -2132,10 +2161,12 @@ if (rDecal) {
   {
     float aEd = rHw - abs(rX);
     float aSd = step(0.0, rX);
-    float gW = rHw > 3.4 ? 0.3 : 0.4;
-    float gut = kBand(aEd, -1.0, gW, rpW.y);
+    // (thin, dirty and in lengths: elsewhere the asphalt runs on to the walls)
+    float gW = rRed > 0.5 ? (rHw > 3.4 ? 0.3 : 0.4) : 0.24;
+    float gut = kBand(aEd, rLane ? 0.0 : -1.0, gW, rpW.y);
+    if (rLane) gut *= smoothstep(0.42, 0.44, kN(vec2(rA * 0.035, aSd * 23.0 + 7.0))) * (1.0 - 0.8 * smoothstep(0.66, 0.7, kN(vec2(rA * 0.9, aEd * 3.0 + aSd * 11.0))));
     if (gut > 0.0) {
-      vec3 gc = vec3(0.2, 0.196, 0.185) * (0.78 + 0.3 * kN(vec2(rA * 0.7, aEd * 3.0) + 11.0 + aSd * 40.0)) * (0.93 + 0.1 * kN(vec2(rA, aEd) * 9.0));
+      vec3 gc = (rLane ? vec3(0.112, 0.109, 0.103) * (0.75 + 0.4 * kN(vec2(rA * 2.3, aEd * 9.0))) : vec3(0.2, 0.196, 0.185)) * (0.78 + 0.3 * kN(vec2(rA * 0.7, aEd * 3.0) + 11.0 + aSd * 40.0)) * (0.93 + 0.1 * kN(vec2(rA, aEd) * 9.0));
       gc *= 1.0 - 0.3 * wear * exp(-pow((aEd - gW * 0.62) / (0.05 + rpW.y), 2.0));
       gc *= 1.0 - 0.4 * kBand(aEd, gW - 0.025, gW + 0.005, rpW.y);
       gc *= 1.0 - 0.45 * kPulse(rA + 0.01, 0.0, 0.016, rpW.x);
@@ -2213,7 +2244,25 @@ if (rDecal) {
   }
   if (rRed > 0.5) rc = mix(rc, yel * vec3(0.8, 0.76, 0.8), wear * (0.35 + 0.65 * smoothstep(0.3, 0.5, kN(rp * 8.0 + 21.0))) * kBand(rHw - abs(rX), 0.52, 0.64, rpW.y) * kPulse(rA / 3.2, 0.0, 0.36, rpW.x / 3.2));
   else if (rHw > 3.4) rc = mix(rc, yel, wear * kBand(rHw - abs(rX), 0.3, 0.45, rpW.y));
+  else if (rLane && rHw > 2.2 && kH2(vec2(floor(rA / 52.0), rX > 0.0 ? 81.0 : 83.0)) < 0.4)
+    // short worn yellow dashes along one side or the other (no parking), as in the photographs
+    rc = mix(rc, yel * vec3(0.72, 0.68, 0.7), 0.85 * smoothstep(0.3, 0.46, kN(rp * 7.0 + 21.0)) * kBand(rHw - abs(rX), 0.3, 0.42, rpW.y) * kPulse(rA / 2.6, 0.0, 0.36, rpW.x / 2.6));
   float aa = rA + 17.0;
+  if (rLane && rHw > 1.95) {
+    // the crossed white strokes before a corner
+    float sC = floor(aa / 70.0);
+    vec2 sP = vec2(aa - sC * 70.0 - 35.0, rX);
+    if (kH2(vec2(sC, 87.0)) < 0.4 && dot(sP, sP) < 1.3) {
+      float st = 0.0;
+      for (int k = 0; k < 3; k++) {
+        float an = 0.5236 + 1.0472 * float(k);
+        vec2 u = vec2(cos(an), sin(an));
+        float al = abs(dot(sP, u)), ac = dot(sP, vec2(-u.y, u.x));
+        st = max(st, step(al, 0.95) * kBand(ac, -0.075, 0.075, rpF));
+      }
+      rc = mix(rc, wht * 0.82, st * smoothstep(0.26, 0.42, kN(rp * 6.0 + 5.0)) * 0.9);
+    }
+  }
   float along = mod(aa, 140.0);
   if (rHw > 1.95 && along < 3.2) {
     float w2 = min(rHw - 0.75, 1.5);
@@ -2576,7 +2625,7 @@ if (vGP.y > KTA_CUT && vGP.y < 0.6 && kChannel(vGP.xz)) discard;`;
 
 function groundShader(tex: TextureSet, body: string, extraVert: string) {
   return (s: THREE.WebGLProgramParametersWithUniforms) => {
-    Object.assign(s.uniforms, HOLES, DOWNTOWN, STREET, RIVER, TRACKS);
+    Object.assign(s.uniforms, HOLES, DOWNTOWN, STREET, RIVER, TRACKS, LANE);
     if (Q.relief) Object.assign(s.uniforms, RELIEF); // surface relief (render/relief.ts)
     s.uniforms.tGroundA = tex.u.tGroundA; // shared: the HD set swaps in later (render/textures.ts)
     s.uniforms.tGroundN = tex.u.tGroundN;
@@ -2593,7 +2642,7 @@ function groundShader(tex: TextureSet, body: string, extraVert: string) {
       // the land's slope (render/terrain.ts): the shading normal leans with the drawn ground
       .replace('#include <project_vertex>', '#include <project_vertex>\nvGN = ktaShear(vGN, vGP);');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_CUT ${extraVert ? '0.028' : '-0.1'}\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nuniform float uSnowRoad;\nuniform float uPuddle;\nuniform float uRain;\nuniform float uTime;\nuniform vec4 uHole[${MAX_HOLES}];\nuniform vec2 uHoleH[${MAX_HOLES}];\nuniform int uHoleN;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}\n${DOWNTOWN_LIB}\n${STREET_LIB}\n${RIVER_LIB}\n${TRACKS_LIB}\n${reliefHead(true)}`)
+      .replace('#include <common>', `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_CUT ${extraVert ? '0.028' : '-0.1'}\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nuniform float uSnowRoad;\nuniform float uPuddle;\nuniform float uRain;\nuniform float uTime;\nuniform vec4 uHole[${MAX_HOLES}];\nuniform vec2 uHoleH[${MAX_HOLES}];\nuniform int uHoleN;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}\n${DOWNTOWN_LIB}\n${STREET_LIB}\n${RIVER_LIB}\n${TRACKS_LIB}\n${LANE_LIB}\n${reliefHead(true)}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${HOLE_DISCARD}\nfloat snowMask = 1.0, trodK = 0.25, laneT = 0.0;\nvec2 trodQ = vGP.xz;\n${Q.relief ? 'float rH = 0.0, rJoint = 0.0;' : ''}\n${body}\n${SURFACE_WEATHER}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, mix(0.3, 0.03, puddle), uWet);\nroughnessFactor = mix(roughnessFactor, 0.84, snowC);\nroughnessFactor = mix(roughnessFactor, 0.34, trackWet * 0.7);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\ngNt = mix(gNt, vec3(0.0, 0.0, 1.0), max(puddle, snowC));\ngNt.xy += ripN * 0.9;\n${GROUND_NORMAL}\n#if KTA_Q >= 1\n${TRACKS_NORMAL}\n#endif`);
@@ -2608,7 +2657,7 @@ export function createRoadMaterial(tex: TextureSet) {
     s.vertexShader = s.vertexShader.replace('vGN = vec3(0.0, 1.0, 0.0);', 'vGN = normalize(normal);\nvRoad = aRoad;');
     s.fragmentShader = s.fragmentShader.replace('varying vec3 vGN;', 'varying vec3 vGN;\nvarying vec4 vRoad;');
   };
-  m.customProgramCacheKey = () => 'kta-road-tex-18-q' + Q.shader + reliefKey();
+  m.customProgramCacheKey = () => 'kta-road-tex-19-q' + Q.shader + reliefKey();
   return m;
 }
 
@@ -2678,6 +2727,20 @@ export function createGroundMaterial(tex: TextureSet) {
        rH *= 1.0 - gAv.x;
 #endif
        gDt = 0.0;
+     }
+     float gLn = gBk > 0 || gAv.x > 0.5 ? 0.0 : kLaneAt(vGP.xz) * (1.0 - smoothstep(0.02, 0.6, gRv.y));
+     gDt *= 1.0 - gLn;
+     if (gLn > 0.0) {
+       // beside a back lane: the lane's own asphalt up to the walls (render/lanefield.ts)
+       vec3 ln;
+       vec3 lc = kLaneRoad(vGP.xz, max(gpW.x, gpW.y), distance(vGP, ktaCam) < 90.0, ln);
+       gc = mix(gc, lc, gLn);
+       guv = vGP.xz / 4.0;
+       gNt = normalize(mix(gNt, ln, gLn));
+#if KTA_RELIEF >= 1
+       rJoint *= 1.0 - gLn;
+       rH *= 1.0 - gLn;
+#endif
      }
      if (gDt > 0.0) {
        // Downtown open ground (forecourts, plazas): granite slabs, or the avenue's pavement.
@@ -2775,7 +2838,10 @@ export class ChunkStream {
   ground: GroundStream | null = null;
   /** The open ground's tiles on the land's heights (render/terrainground.ts), if any. */
   tiles: GroundTiles | null = null;
+  /** Which open ground is a back lane's (render/lanefield.ts). */
+  readonly lanes: LaneField;
   constructor(private game: Game, private memory: WebAssembly.Memory, private scene: THREE.Scene, private mat: THREE.Material, private stats: WorldStats) {
+    this.lanes = new LaneField(game);
     this.n = game.chunk_count();
     this.bounds = new Float32Array(this.n * 4);
     for (let i = 0; i < this.n; i++) this.bounds.set(game.chunk_bounds(i), i * 4);
@@ -2845,6 +2911,7 @@ export class ChunkStream {
   /** Bring the ring around (x, z) up to date: at most `budget` chunks are meshed per call. */
   update(x: number, z: number, budget = 3) {
     this.tiles?.update(x, z);
+    this.lanes.update(x, z, budget === Infinity);
     if (this.ground) {
       this.ground.far = this.far;
       this.ground.near = Math.min(this.near + 130, this.far);

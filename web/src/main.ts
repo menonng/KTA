@@ -1306,7 +1306,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       .then(() => new Promise((r) => setTimeout(r, 8000)))
       .then(() => import('./render/alleyprops'))
       .then(async (m) => {
-        alley = await m.AlleyProps.load({ game, scene, kitLayer: kit.layer, season: () => climate.season, compile: lms.onModel });
+        alley = await m.AlleyProps.load({ game, scene, renderer, kitLayer: kit.layer, kitProps: (fn) => kit.alley.setModels(fn), season: () => climate.season, compile: lms.onModel, addCar: (c) => carLayer.addParked(c) });
         Object.assign((window as unknown as { __kta: object }).__kta, { alley: { stats: () => alley!.info(), flush: () => alley!.flush(camera.position), boxes: () => alley!.boxes(), buildAround: (x: number, z: number, r: number) => alley!.buildAround(x, z, r) } });
       });
   // Menu boards, clothes rails, crates and lit panels before the shops (높음·최상, ?nofront: off): 6 s in.
@@ -1351,7 +1351,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       .then(() => new Promise((r) => setTimeout(r, 8500)))
       .then(() => import('./render/streetset'))
       .then((m) => {
-        const s = (streetSet = new m.StreetSet(game, scene));
+        const s = (streetSet = new m.StreetSet(game, scene, () => [models.list(MODEL.shelter), models.list(MODEL.stoppole)]));
         free.climb.providers.push((x, z) => s.surfaces(x, z));
         Object.assign((window as unknown as { __kta: object }).__kta, { streetSet: { stats: () => s.info(), flush: () => s.flush(camera.position), boxes: () => s.boxes() } });
       });
