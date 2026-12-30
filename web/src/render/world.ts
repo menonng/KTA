@@ -1949,6 +1949,25 @@ if (rK > 8.5 && rK < 9.5) {
     // the seam between two lengths
     rc *= 1.0 - 0.4 * kPulse(bay, 0.0, 0.0014, max(rpW.x / 11.0, 0.0007)) * coat;
   }
+  // housing lanes laid in stamped concrete, a stretch here and there; asphalt laid over it at the seams
+  if (rK > 3.5 && rK < 5.5 && rHw < 3.6 && rRed < 0.5 && rBk == 0 && rDt < 0.01) {
+    float zone = kN(vGP.xz * 0.0045 + 17.0) + 0.02 * kN(vGP.xz * 0.9) - 0.62 + 0.16 * step(0.5, kH2(vec2(floor(rA / 58.0), 5.0)));
+    float on = smoothstep(-0.0015, 0.0015, zone) * (1.0 - rCut);
+    // a patch of plain asphalt every so often, cut square
+    vec2 pb = vec2(rA / 19.0, rX / 2.6 + 0.5);
+    vec2 pf = abs(fract(pb) - 0.5) * vec2(19.0, 2.6);
+    on *= 1.0 - step(0.8, kH2(floor(pb) + 77.0)) * step(pf.x, 1.6 + 1.4 * kH2(floor(pb) + 3.0)) * step(pf.y, 1.0);
+    if (on > 0.0) {
+      vec3 bn;
+      float bj;
+      rc = mix(rc, kStamp(rp, rpF, bn, bj), on);
+      gNt = normalize(mix(gNt, bn, 0.7 * on));
+#if KTA_RELIEF >= 1
+      rJoint = bj * on;
+      rH = -0.006 * bj * on;
+#endif
+    }
+  }
   if (rBk == 3) {
     // a lane laid in setts from wall to wall (render/streetstyle.ts)
     vec3 bn;
@@ -2016,6 +2035,15 @@ if (rK > 8.5 && rK < 9.5) {
     vec3 pv = rSt == 6 ? kPave(vGP.xz, rgW, 6, -1.0, 0.0) : rSt > 0 ? kPave(rp, rpW, rSt, -1.0, 0.0) : kSlab(rp, rpW);
     rc = mix(rc, pv, rDt);
     gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), rDt));
+  }
+  vec3 rAv = kAvenue(vGP.xz);
+  if (rAv.x > 0.0 && rRed < 0.5) {
+    rc = mix(rc, kAvSlab(rAv, rpF), rAv.x);
+    gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), rAv.x));
+#if KTA_RELIEF >= 1
+    rJoint *= 1.0 - rAv.x;
+    rH *= 1.0 - rAv.x;
+#endif
   }
   if (rNear) {
     vec4 lit = kLitter(vGP.xz, 0.035 * smoothstep(0.5, 0.85, kN(vGP.xz * 0.06 + 4.0)) + 0.003);
@@ -2462,6 +2490,14 @@ const DOWNTOWN_LIB = /* glsl */ `
 uniform sampler2D tDowntown;
 uniform vec4 uDtBox;
 // 0 outside downtown, 1 inside, blended over the edge of a 100 m cell.
+// 양화로 round 홍대입구역: the forecourts between the buildings and the pavement are laid with the same
+// slabs, square to the street (photographs of 2018-2024, docs (138)). x: share, yz: metres along and across it.
+vec3 kAvenue(vec2 p) {
+  const vec2 A = vec2(-450.0, 335.0), D = vec2(0.7246, -0.6892);
+  vec2 q = p - A;
+  float u = dot(q, D), v = dot(q, vec2(-D.y, D.x));
+  return vec3((1.0 - smoothstep(34.0, 38.0, abs(v))) * smoothstep(0.0, 8.0, u) * (1.0 - smoothstep(696.0, 704.0, u)), u, v);
+}
 float kDowntown(vec2 p) {
   vec2 uv = (p - uDtBox.xy) * uDtBox.zw;
   if (uDtBox.z <= 0.0 || uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 0.0;
@@ -2487,6 +2523,13 @@ vec3 kSlab(vec2 p, vec2 pw) {
   vec2 jw = max(bw, vec2(0.01, 0.02));
   float joint = max(kPulse(q.x + 0.006, 0.0, 0.012, jw.x), kPulse(q.y + 0.012, 0.0, 0.024, jw.y));
   return mix(c, c * 0.5, joint);
+}
+// The avenue's slabs: a darker course every few metres, a dark slab here and there, a warm grey.
+vec3 kAvSlab(vec3 av, float px) {
+  vec3 c = kSlab(av.yz, vec2(px)) * vec3(1.08, 0.98, 0.87);
+  vec2 sb = vec2(floor(av.y / 0.6 + 0.5 * mod(floor(av.z / 0.3), 2.0)), floor(av.z / 0.3));
+  float band = step(0.86, fract(av.y / 4.2)), odd = step(0.94, kH2(sb + 41.0)) * (1.0 - smoothstep(0.1, 0.4, px));
+  return c * (1.0 - 0.34 * max(band, odd));
 }
 `;
 const HOLE_DISCARD = `for (int i = 0; i < ${MAX_HOLES}; i++) {
@@ -2534,7 +2577,7 @@ export function createRoadMaterial(tex: TextureSet) {
     s.vertexShader = s.vertexShader.replace('vGN = vec3(0.0, 1.0, 0.0);', 'vGN = normalize(normal);\nvRoad = aRoad;');
     s.fragmentShader = s.fragmentShader.replace('varying vec3 vGN;', 'varying vec3 vGN;\nvarying vec4 vRoad;');
   };
-  m.customProgramCacheKey = () => 'kta-road-tex-15-q' + Q.shader + reliefKey();
+  m.customProgramCacheKey = () => 'kta-road-tex-17-q' + Q.shader + reliefKey();
   return m;
 }
 
@@ -2594,6 +2637,17 @@ export function createGroundMaterial(tex: TextureSet) {
 #endif
      }
      float gDt = kDowntown(vGP.xz);
+     vec3 gAv = kAvenue(vGP.xz);
+     if (gAv.x > gDt) {
+       vec3 sl = kAvSlab(gAv, max(gpW.x, gpW.y));
+       gc = mix(gc, sl, gAv.x);
+       gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), gAv.x));
+#if KTA_RELIEF >= 1
+       rJoint *= 1.0 - gAv.x;
+       rH *= 1.0 - gAv.x;
+#endif
+       gDt = 0.0;
+     }
      if (gDt > 0.0) {
        // Downtown open ground (forecourts, plazas): granite slabs, or the avenue's pavement.
        int gSt = kStreet(vGP.xz);
@@ -2613,7 +2667,7 @@ export function createGroundMaterial(tex: TextureSet) {
      diffuseColor.rgb = gc;`,
     '',
   );
-  m.customProgramCacheKey = () => 'kta-ground-tex-12-q' + Q.shader + reliefKey();
+  m.customProgramCacheKey = () => 'kta-ground-tex-13-q' + Q.shader + reliefKey();
   return m;
 }
 

@@ -14,6 +14,8 @@ import { geometryOf, HERO_U, heroMaterials, SignPage } from './mats';
 import { HEROES } from './places';
 import { drawSigns } from './signs';
 
+/** What throws no shadow: thin or inside. */
+const FLAT = new Set<Mat>(['sign', 'lamp', 'inn', 'pic', 'pane', 'wash', 'pit']);
 /** The small parts (fins, frames, rails, planters) are drawn this near (m). */
 const NEAR = 380;
 
@@ -78,15 +80,16 @@ export class Heroes {
         let n = 0;
         for (const [m, a] of set) {
           const mesh = new THREE.Mesh(geometryOf(a), mats[m]);
-          mesh.castShadow = cast && m !== 'sign' && m !== 'lamp';
+          mesh.castShadow = cast && !FLAT.has(m);
           mesh.receiveShadow = true;
+          if (m === 'pane') mesh.renderOrder = 2;
           mesh.matrixAutoUpdate = false;
           to.add(mesh);
           n += a.p.length / 9;
         }
         return n;
       };
-      h.stats[it.id] = { tris: add(b.base, site, true), fine: add(b.fine, fine, false), ms: b.ms };
+      h.stats[it.id] = { tris: add(b.base, site, true), fine: add(b.fine, fine, true), ms: b.ms };
       site.add(fine);
       const pad = d.game.pad_at(cx, cz);
       const root = new THREE.Group();

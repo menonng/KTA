@@ -1,5 +1,5 @@
 // What the hand-built buildings are drawn with: the page of their signs, painted once, and their
-// eight materials (kit.ts says what each vertex carries for them).
+// materials (kit.ts says what each vertex carries for them).
 import * as THREE from 'three';
 import { bmMaterialGrey } from '../bmtex';
 import { NIGHT_MIX } from '../nightlight';
@@ -29,8 +29,9 @@ export class SignPage {
   private x = 0;
   private y = 0;
   private row = 0;
-  constructor(readonly size = 2048) {
-    this.c.width = this.c.height = size;
+  constructor(readonly size = 2048, readonly tall = 3072) {
+    this.c.width = size;
+    this.c.height = tall;
     this.g = this.c.getContext('2d')!;
     this.tex = new THREE.CanvasTexture(this.c);
     this.tex.colorSpace = THREE.SRGBColorSpace;
@@ -43,7 +44,7 @@ export class SignPage {
   /** Set in rows, the tallest first (`done`). */
   private place({ id, w, h, draw }: { id: string; w: number; h: number; draw: Draw }) {
     if (this.x + w + 4 > this.size) (this.x = 0), (this.y += this.row + 4), (this.row = 0);
-    if (this.y + h > this.size) throw new Error(`sign page full at ${id}`);
+    if (this.y + h > this.tall) throw new Error(`sign page full at ${id}`);
     const g = this.g;
     g.save();
     g.translate(this.x, this.y);
@@ -52,8 +53,8 @@ export class SignPage {
     g.clip();
     draw(g, w, h);
     g.restore();
-    const S = this.size;
-    this.rects.set(id, { u0: (this.x + 0.5) / S, u1: (this.x + w - 0.5) / S, v0: 1 - (this.y + h - 0.5) / S, v1: 1 - (this.y + 0.5) / S, w: w / h });
+    const S = this.size, T = this.tall;
+    this.rects.set(id, { u0: (this.x + 0.5) / S, u1: (this.x + w - 0.5) / S, v0: 1 - (this.y + h - 0.5) / T, v1: 1 - (this.y + 0.5) / T, w: w / h });
     this.x += w + 4;
     this.row = Math.max(this.row, h);
   }
@@ -140,10 +141,12 @@ const OPAQUE = `#include <color_fragment>
 {
   if (vAux.x > 0.0) {
     vec2 q = vHkT / max(vAux.xy, vec2(0.01));
-    vec2 w = fwidth(q) + 1e-5, hw = max(0.007 / max(vAux.xy, vec2(0.01)), w * 0.5);
+    vec2 w = fwidth(q) + 1e-5;
+    if (vAux.z > 1.5) q.x += 0.5 * mod(floor(q.y), 2.0);
+    vec2 hw = max(0.007 / max(vAux.xy, vec2(0.01)), w * 0.5);
     vec2 e = abs(fract(q + 0.5) - 0.5);
     vec2 jn = (1.0 - smoothstep(hw, hw + w, e)) * clamp((0.007 / max(vAux.xy, vec2(0.01))) / (w * 0.5), 0.0, 1.0);
-    if (vAux.z > 0.5) {
+    if (vAux.z > 0.5 && vAux.z < 1.5) {
       vec2 f = fract(q);
       float keep = max(step(f.x, 0.16), step(f.y, 0.2));
       if (keep < 0.5 && max(w.x, w.y) < 0.6) discard;
@@ -159,14 +162,35 @@ const OPAQUE = `#include <color_fragment>
   diffuseColor.rgb *= 0.93 + 0.12 * hkN(vHkP.xz * 0.35 + vHkP.y * 0.22);
 }`;
 
+/** The edges of slabs and tiles turn away into their joints. */
+const JOINTS = `
+if (vAux.x > 0.0 && (vAux.z < 0.5 || vAux.z > 1.5)) {
+  vec2 sz = max(vAux.xy, vec2(0.01)), q = vHkT / sz;
+  vec2 w = fwidth(q) * sz + 1e-5;
+  if (vAux.z > 1.5) q.x += 0.5 * mod(floor(q.y), 2.0);
+  vec2 e = (fract(q + 0.5) - 0.5) * sz;
+  vec2 hw = vec2(min(0.012, sz.x * 0.06), vAux.y > 0.0 ? min(0.012, sz.y * 0.1) : 0.0);
+  vec2 tilt = sign(e) * (1.0 - smoothstep(hw * 0.5, hw + 1e-5, abs(e))) * clamp(hw / w, 0.0, 1.0);
+  vec3 jT = normalize(vec3(vHkN.z, 0.0, -vHkN.x) + vec3(1e-5, 0.0, 0.0)), jB = cross(vHkN, jT);
+  normal = normalize(normal - mat3(viewMatrix) * (jT * tilt.x + jB * tilt.y) * 0.7);
+}`;
+
 /** The street in a mirror: dark below the horizon, a jagged row of roofs, the sky over them. */
 const MASK = `
 float hkMask(vec3 n, float r) {
+  float soft = max(0.0, -r);
+  r = max(r, 0.0);
   vec3 rd = normalize(vHkP - ktaCam), rr = reflect(rd, n);
   float az = atan(rr.x, rr.z);
   float sky = 0.05 + 0.30 * hkN(vec2(az * 5.0, 1.0)) + 0.12 * step(0.66, hkN(vec2(az * 17.0, 4.0))) - clamp(vHkP.y / 260.0, 0.0, 0.2);
   vec2 wg = vec2(az * 40.0, rr.y * 62.0);
+  if (soft > 0.0) {
+    // seen close by, the houses over the road: each with its own storeys and bays
+    float hs = floor(az * 7.0 + 2.0 * hkN(vec2(az * 3.0, 9.0))), hh = hkH(vec2(hs, 3.0));
+    wg = vec2(az * mix(16.0, 34.0, hh), rr.y * mix(16.0, 30.0, fract(hh * 7.0)));
+  }
   float win = step(0.3, fract(wg.x)) * step(0.42, fract(wg.y)) * (0.4 + 0.6 * hkH(floor(wg)));
+  if (soft > 0.0) win *= 0.35;
   float k = rr.y < 0.0 ? 0.13 + 0.07 * hkN(vHkP.xz * 0.3) : mix(0.2 + 0.2 * win, 1.0, smoothstep(sky - 0.012, sky + 0.012, rr.y));
   return mix(k, 0.6, clamp(r * 1.5, 0.0, 1.0));
 }`;
@@ -178,12 +202,12 @@ export function heroMaterials(page: SignPage): Record<Mat, THREE.MeshStandardMat
     return patch(m, key, (f) =>
       f
         .replace('#include <map_fragment>', `vec4 hkTx = texture2D(map, vHkT / ${tile.toFixed(1)});\ndiffuseColor.rgb *= mix(vec3(1.0), hkTx.rgb / ${mean.toFixed(3)}, ${vary.toFixed(2)});`)
-        .replace('#include <normal_fragment_maps>', `vec3 mapN = texture2D(normalMap, vHkT / ${tile.toFixed(1)}).xyz * 2.0 - 1.0;\nmapN.xy *= normalScale;\nnormal = normalize(tbn * mapN);`)
+        .replace('#include <normal_fragment_maps>', `vec3 mapN = texture2D(normalMap, vHkT / ${tile.toFixed(1)}).xyz * 2.0 - 1.0;\nmapN.xy *= normalScale;\nnormal = normalize(tbn * mapN);\n${JOINTS}`)
         .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * texture2D(roughnessMap, vHkT / ${tile.toFixed(1)}).g;`)
         .replace('#include <color_fragment>', OPAQUE),
     );
   };
-  const metal = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.46, metalness: 0.12, envMapIntensity: 0.8 }), 'metal', (f) => f.replace('#include <color_fragment>', OPAQUE));
+  const metal = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.46, metalness: 0.12, envMapIntensity: 0.8 }), 'metal', (f) => f.replace('#include <color_fragment>', OPAQUE).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${JOINTS}`));
   metal.side = THREE.DoubleSide;
   const glass = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.07, metalness: 0.62, envMapIntensity: 1.35 }), 'glass', (f) =>
     f
@@ -318,7 +342,94 @@ export function heroMaterials(page: SignPage): Record<Mat, THREE.MeshStandardMat
     f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * mix(0.7, 2.2, uHeroNight);'),
   );
   lamp.side = THREE.DoubleSide;
-  const out = { stone: photo('plastered_wall_04', 3.4, 'stone', 0.62, 0.9), conc: photo('brushed_concrete', 3.0, 'conc', 0.33, 0.55), brick: photo('brick_wall_001', 1.7, 'brick', 0.23, 0.5), metal, glass, room, sign, lamp };
+  const face = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34 }), 'face', (f) =>
+    f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * mix(vAux.x, vAux.y, uHeroNight);'),
+  );
+  // Things indoors: lit by the shop's own ceiling and by what day comes in through the glass, not by
+  // the sun and sky outside (nothing stands over them that would keep those out).
+  const indoors = (key: string, map: THREE.Texture | null) =>
+    patch(new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.8, alphaTest: map ? 0.4 : 0, side: THREE.DoubleSide }), key, (f) =>
+      f.replace(
+        '#include <opaque_fragment>',
+        `{
+          vec3 n = normalize(vHkN);
+          if (dot(n, ktaCam - vHkP) < 0.0) n = -n;
+          float lit = n.y > 0.4 ? 1.0 : n.y < -0.4 ? 0.5 : 0.7 + 0.1 * n.x;
+          float shop = max(uNightMix.z, 0.35);
+          if (vAux.z < 0.0 && !gl_FrontFacing) discard; // (a wall of the next room, from behind)
+          float own = mix(0.3, 0.4 * shop, uHeroNight) * abs(vAux.z);
+          float day = 0.5 * exp(-max(vAux.y, 0.0) / 1.8) * (1.0 - uHeroNight) * clamp(0.55 + 0.45 * n.y, 0.2, 1.0);
+          outgoingLight = diffuseColor.rgb * (own * lit + day + vAux.x * mix(0.62, 0.5 * shop + 0.1, uHeroNight));
+        }
+        #include <opaque_fragment>`,
+      ),
+    );
+  // Clear glass: what it mirrors goes over what is behind it.
+  const pane = patch(new THREE.MeshStandardMaterial({ color: 0x050607, roughness: 0.04, metalness: 0, transparent: true, depthWrite: false }), 'pane', (f) =>
+    f.replace('void main() {', `${MASK}\nvoid main() {`).replace(
+      '#include <opaque_fragment>',
+      `{
+        vec3 n = normalize(vHkN);
+        float fr = min(0.92, 0.13 * vAux.y + 0.85 * pow(1.0 - clamp(abs(dot(normalize(vHkP - ktaCam), n)), 0.0, 1.0), 5.0));
+        float k = hkMask(n, -1.0);
+        outgoingLight = reflectedLight.directSpecular * 0.5 + reflectedLight.indirectSpecular * k * 3.0 * vAux.y;
+        diffuseColor.a = 1.0 - (1.0 - fr) * (1.0 - vAux.x);
+      }
+      #include <opaque_fragment>`,
+    ),
+  );
+  pane.blending = THREE.CustomBlending;
+  pane.blendSrc = THREE.OneFactor;
+  pane.blendDst = THREE.OneMinusSrcAlphaFactor;
+  pane.blendSrcAlpha = THREE.ZeroFactor;
+  pane.blendDstAlpha = THREE.OneFactor;
+  const wash = patch(new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), 'wash', (f) =>
+    f.replace('#include <opaque_fragment>', 'outgoingLight = vColor.rgb * mix(0.3, 0.9, uHeroNight); diffuseColor.a = 0.0;\n#include <opaque_fragment>'),
+  );
+  wash.blending = THREE.CustomBlending;
+  wash.blendSrc = THREE.OneFactor;
+  wash.blendDst = THREE.OneFactor;
+  wash.blendSrcAlpha = THREE.ZeroFactor;
+  wash.blendDstAlpha = THREE.OneFactor;
+  // A stair well that goes down: the ground of the map cannot be cut open, so its lid is drawn with
+  // what the eye would see through it, treads and tiled walls, met one after another.
+  const pit = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), 'pit', (f) =>
+    f.replace(
+      '#include <opaque_fragment>',
+      `{
+        vec3 N = normalize(vHkN), rd = normalize(vHkP - ktaCam);
+        vec3 d = vec3(dot(rd, vec3(N.z, 0.0, -N.x)), min(rd.y, -0.004), dot(rd, -N));
+        vec3 o = vec3(vHkT.x, 0.0, vHkT.y);
+        float W = vAux.x, L = vAux.y, run = 0.29, rise = 0.17;
+        float tx = d.x > 0.0 ? (W - o.x) / d.x : d.x < 0.0 ? -o.x / d.x : 1e4;
+        float tz = d.z > 0.0 ? (L - o.z) / d.z : d.z < 0.0 ? -o.z / d.z : 1e4;
+        float t = min(tx, tz), hit = tx < tz ? 1.0 : 2.0;
+        for (int i = 0; i < 16; i++) {
+          float y = -rise * float(i + 1), a = y / d.y, z = o.z + d.z * a;
+          float z0 = run * float(i), z1 = i == 15 ? 1e3 : z0 + run;
+          if (a < t && z >= z0 && z < z1) { t = a; hit = 0.0; }
+        }
+        vec3 p = o + d * t;
+        vec3 c = vColor.rgb;
+        float shade = 1.0;
+        if (hit < 0.5) {
+          c = vec3(0.13, 0.13, 0.135) * (0.85 + 0.3 * hkH(floor(p.xz * 90.0)));
+          c *= 1.0 - 0.5 * step(fract(p.z / run), 0.12);
+          shade = 1.0;
+        } else {
+          vec2 q = (hit < 1.5 ? p.zy : p.xy) / 0.3, e = abs(fract(q + 0.5) - 0.5), w = fwidth(q) + 1e-4;
+          c *= 1.0 - 0.4 * max(1.0 - smoothstep(0.02, 0.02 + w.x, e.x), 1.0 - smoothstep(0.02, 0.02 + w.y, e.y));
+          shade = 0.72;
+          float line = p.y + 0.62 * min(p.z, 3.4) + (hit < 1.5 ? -0.55 : 0.0);
+          c += vec3(1.0, 0.16, 0.1) * (0.25 * exp(-abs(line) * 4.0) + 3.0 * step(abs(line), 0.05)) * (hit < 1.5 ? 1.0 : 0.3);
+        }
+        float shop = max(uNightMix.z, 0.35);
+        outgoingLight = c * shade * (0.42 * exp(p.y * 0.7) * (1.0 - uHeroNight) + mix(0.2, 0.34 * shop, uHeroNight));
+      }
+      #include <opaque_fragment>`,
+    ),
+  );
+  const out = { pit, face, inn: indoors('inn', null), pic: indoors('pic', page.tex), pane, wash, stone: photo('plastered_wall_04', 3.4, 'stone', 0.62, 0.9), conc: photo('brushed_concrete', 3.0, 'conc', 0.33, 0.55), brick: photo('brick_wall_001', 1.7, 'brick', 0.23, 0.5), metal, glass, room, sign, lamp };
   for (const m of Object.values(out)) m.userData.hero = true;
   return out;
 }

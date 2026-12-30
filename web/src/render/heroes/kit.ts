@@ -4,13 +4,22 @@
 //
 // Every vertex carries its colour, so a building in five kinds of stone is still one draw of the
 // stone, and three numbers more (`aux`) the material's shader reads:
-//   opaque   joint spacing along and up the wall (m, 0 none), 1 = open mesh (the holes let through)
+//   opaque   joint spacing along and up the wall (m, 0 none), 1 = open mesh (the holes let through),
+//            2 = laid in bond, every other course half a piece on
 //   glass    half width of the painted frame lines in panes (along, up; below 0 dark ones), and who
 //            is behind it after dark: 0 offices, 1 homes and hotel rooms, 2 shops, 3 always lit,
 //            4 fritted glass, -1 never (rails, painted panes)
 //   room     width of a room and height of a storey (m), kind of shop
+//   face     what it gives off by day and by night, in shares of its colour (letters, light boxes)
+//   inn      a thing indoors: its own glow, how far in from the glass it stands (m), its share of light
+//   pic      the same with a picture from the page of signs
+//   pane     clear glass before a real room: how dark (0..1), how strong its mirror (1 plain, 2 coated)
+//   pit      a stair well going down behind a flat lid: its width and length (m); normals are the wall's
+//   wash     light thrown on a wall, added to it
 // UVs are metres for the opaque ones and the rooms, panes for the glass.
 import * as THREE from 'three';
+import { cut, setText, type NameId } from './letters';
+import NAMES from './names.json';
 
 export type V2 = [number, number];
 export type V3 = [number, number, number];
@@ -20,7 +29,7 @@ export type SignRect = { u0: number; v0: number; u1: number; v1: number; w: numb
 export interface Signs {
   at(id: string): SignRect;
 }
-export type Mat = 'stone' | 'conc' | 'brick' | 'metal' | 'glass' | 'room' | 'sign' | 'lamp';
+export type Mat = 'stone' | 'conc' | 'brick' | 'metal' | 'glass' | 'room' | 'sign' | 'lamp' | 'face' | 'inn' | 'pic' | 'pane' | 'wash' | 'pit';
 
 /** 0..255 sRGB to a linear vertex colour. */
 export const rgb = (r: number, g: number, b: number): RGB => {
@@ -359,9 +368,148 @@ export class Face {
   }
   /** A cut-out sign from the page (id), h metres tall, its middle at u, y. */
   sign(id: string, u: number, y: number, h: number, d = 0.12, col: RGB = [1, 1, 1], glow = 1) {
+    const c = CUT[id];
+    if (c) {
+      // (the drawn lettering had a margin all round: 0.72 em of capitals, 0.86 em of 한글 in 1.52)
+      const k = c.id in NAMES_KO ? 0.86 : 0.72;
+      return this.letters(c.id, u, y - (h * k) / 3.04, (h * k) / 1.52, { col: [c.col[0] * col[0], c.col[1] * col[1], c.col[2] * col[2]], side: c.side, d: Math.max(0.03, d - 0.02), t: c.t ?? Math.min(0.14, 0.05 + h * 0.05), day: 0.1 * glow, night: 1.2 * glow, track: c.track }).w;
+    }
     const s = this.k.page.at(id), w = h * s.w;
+    if (BOXED.has(id)) {
+      // a lit box: its case stands off the wall on arms
+      const e = Math.max(d, 0.24), dk = { col: rgb(58, 58, 62), aux: [0, 0, 0] as V3 };
+      this.box('metal', u - w / 2 - 0.03, u + w / 2 + 0.03, y - h / 2 - 0.03, y + h / 2 + 0.03, e - 0.16, e, dk, true);
+      for (const x of [u - w * 0.36, u + w * 0.36]) this.box('metal', x - 0.03, x + 0.03, y - 0.05, y + 0.05, 0, e - 0.15, dk, true);
+      d = e + 0.012;
+    }
     this.k.quad('sign', this.at(u - w / 2, y - h / 2, d), this.at(u + w / 2, y - h / 2, d), this.at(u + w / 2, y + h / 2, d), this.at(u - w / 2, y + h / 2, d), { col, aux: [glow, 0, 0] }, [[s.u0, s.v0], [s.u1, s.v0], [s.u1, s.v1], [s.u0, s.v1]]);
     return w;
   }
+  /** A picture from the page on a flat piece of an indoor wall. */
+  pic(id: string, u0: number, u1: number, y0: number, y1: number, d: number, glow = 0, deep = -d, m: Mat = 'pic') {
+    const s = this.k.page.at(id);
+    this.k.quad(m, this.at(u0, y0, d), this.at(u1, y0, d), this.at(u1, y1, d), this.at(u0, y1, d), { col: [1, 1, 1], aux: [glow, deep, 1] }, [[s.u0, s.v0], [s.u1, s.v0], [s.u1, s.v1], [s.u0, s.v1]]);
+  }
+  /** A flat piece of any outline (u, y each corner) with thickness, from d0 out to d1. */
+  plate(m: Mat, pts: V2[], d0: number, d1: number, l: Look, side: Look = l, ms: Mat = 'metal') {
+    let a = 0;
+    for (let i = 0; i < pts.length; i++) a += pts[i][0] * pts[(i + 1) % pts.length][1] - pts[(i + 1) % pts.length][0] * pts[i][1];
+    const r = a > 0 ? pts : [...pts].reverse(), k = this.k;
+    for (const [i, j, q] of THREE.ShapeUtils.triangulateShape(r.map(([x, y]) => new THREE.Vector2(x, y)), [])) k.tri(m, this.at(...r[i], d1), this.at(...r[j], d1), this.at(...r[q], d1), l);
+    if (d1 - d0 > 1e-3)
+      r.forEach((p, i) => {
+        const q = r[(i + 1) % r.length];
+        k.quad(ms, this.at(...p, d1), this.at(...p, d0), this.at(...q, d0), this.at(...q, d1), side);
+      });
+  }
+  /** A bar bent along points of the wall (u, y, d each): neon, cables, rails. */
+  wire(m: Mat, pts: V3[], w: number, l: Look, closed = false) {
+    for (let i = 0; i + (closed ? 0 : 1) < pts.length; i++) this.k.bar(m, this.at(...pts[i]), this.at(...pts[(i + 1) % pts.length]), w, w, l, [this.n[0], 0, this.n[1]]);
+  }
+  /** Clear glass before a room that is really there. */
+  pane(u0: number, u1: number, y0: number, y1: number, d: number, dark = 0.12, mirror = 1) {
+    this.rect('pane', u0, u1, y0, y1, d, { col: [1, 1, 1], aux: [dark, mirror, 0] });
+  }
+  /** Light on the wall that is strongest at y0 and gone at y1 (or the other way up). */
+  wash(u0: number, u1: number, y0: number, y1: number, d: number, col: RGB) {
+    const k = this.k, b = k.buf('wash'), A = this.at(u0, y0, d), B = this.at(u1, y0, d), C = this.at(u1, y1, d), D = this.at(u0, y1, d), n: V3 = [this.n[0], 0, this.n[1]];
+    const v = (p: V3, c: RGB) => b.vert([p[0] - k.cx, p[1], p[2] - k.cz], n, [0, 0], c, [0, 0, 0]);
+    // (falls off as a curve: three strips)
+    const mix = (p: V3, q: V3, t: number): V3 => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
+    const T = [0, 0.18, 0.45, 1], S = [1, 0.5, 0.17, 0], up = y1 > y0;
+    for (let i = 0; i < 3; i++) {
+      const a = mix(A, D, T[i]), e = mix(B, C, T[i]), f = mix(B, C, T[i + 1]), g = mix(A, D, T[i + 1]), p = shade(col, S[i]), q = shade(col, S[i + 1]);
+      if (up) v(a, p), v(e, p), v(f, q), v(a, p), v(f, q), v(g, q);
+      else v(a, p), v(f, q), v(e, p), v(a, p), v(g, q), v(f, q);
+    }
+  }
+  /** Solid letters: `h` the height of the tallest of them, `u`, `y` their middle (or left end) and foot. */
+  letters(id: NameId | { t: string; f: string }, u: number, y: number, h: number, o: LetterLook) {
+    const s = setText(id, o.track ?? 0), k = h / (s.hi - s.lo), sq = o.fit ? o.fit / (s.w * k) : (o.wide ?? 1), w = s.w * k * sq, down = o.down ?? 0;
+    const left = o.align === 'left' ? u : o.align === 'right' ? u - w : u - w / 2;
+    const d0 = o.d ?? 0.05, d1 = d0 + (o.t ?? 0.08), n: V3 = [this.n[0], 0, this.n[1]], K = this.k;
+    const face: V3 = [o.day ?? 0.12, o.night ?? 1.1, 0], side: Look = { col: o.side ?? shade(o.col, 0.35), aux: [0, 0, 0] };
+    let count = 0;
+    for (const { ch, x } of s.at) {
+      // (down: one under the other, each in the middle of the row)
+      const gx = down ? u - ((cutWidth(s.font, ch) * k * sq) / 2) - minX(s.font, ch) * k * sq : left + x * k * sq;
+      const gy = down ? y - count * down * h : y;
+      count++;
+      const P = (px: number, py: number, d: number): V3 => {
+        const q = this.at(gx + px * k * sq + (o.lean ?? 0) * (py - s.lo) * k, gy + (py - s.lo) * k, d);
+        return [q[0] - K.cx, q[1], q[2] - K.cz];
+      };
+      for (const c of cut(s.font, ch)) {
+        const f = K.buf(o.m ?? 'face'), e = K.buf(o.ms ?? 'metal');
+        for (let i = 0; i < c.tris.length; i++) {
+          const j = c.tris[i] * 2, p = P(c.pts[j], c.pts[j + 1], d1);
+          f.vert(p, n, [c.pts[j] * k, c.pts[j + 1] * k], o.col, face);
+        }
+        if (o.t === 0) continue;
+        for (const r of c.rings) {
+          const m = r.p.length / 2;
+          const nrm = (i: number): V3 => {
+            const a = i * 2, b = ((i + 1) % m) * 2, dx = r.p[b] - r.p[a], dy = r.p[b + 1] - r.p[a + 1], l = Math.hypot(dx, dy) || 1;
+            return [(this.t[0] * dy) / l, -dx / l, (this.t[1] * dy) / l];
+          };
+          const mean = (a: V3, b: V3): V3 => unit([a[0] + b[0], a[1] + b[1], a[2] + b[2]]);
+          for (let i = 0; i < m; i++) {
+            const j = (i + 1) % m, N = nrm(i), na = r.smooth[i] ? mean(N, nrm((i + m - 1) % m)) : N, nb = r.smooth[j] ? mean(N, nrm(j)) : N;
+            const A = P(r.p[i * 2], r.p[i * 2 + 1], d1), B = P(r.p[j * 2], r.p[j * 2 + 1], d1), C = P(r.p[j * 2], r.p[j * 2 + 1], d0), D = P(r.p[i * 2], r.p[i * 2 + 1], d0);
+            const q = (p: V3, nn: V3) => e.vert(p, nn, [0, 0], side.col, side.aux!);
+            q(A, na), q(C, nb), q(B, nb), q(A, na), q(D, na), q(C, nb);
+          }
+        }
+      }
+    }
+    return { left, w };
+  }
 }
 
+/** Signs of nothing but lettering are cut out of metal and stood off the wall, never drawn flat. */
+const CUT: Record<string, { id: NameId; col: RGB; side?: RGB; t?: number; track?: number }> = {
+  star: { id: 'star', col: rgb(250, 250, 248) },
+  shoes: { id: 'shoes', col: rgb(47, 122, 76) },
+  sport: { id: 'sport', col: rgb(252, 252, 250), side: rgb(24, 25, 28) },
+  dental: { id: 'dental', col: rgb(250, 250, 248) },
+  skin: { id: 'skin', col: rgb(250, 250, 248) },
+  eye: { id: 'eye', col: rgb(250, 250, 248) },
+  oriental: { id: 'oriental', col: rgb(250, 250, 248) },
+  elec: { id: 'elec', col: rgb(250, 250, 248) },
+  latte: { id: 'latte', col: rgb(179, 51, 48) },
+  lz: { id: 'lz', col: rgb(107, 93, 82) },
+  cure: { id: 'cure', col: rgb(207, 210, 212) },
+  tien: { id: 'tien', col: rgb(250, 250, 248) },
+  mwo: { id: 'mwo', col: rgb(250, 250, 248) },
+  amanti: { id: 'amanti', col: rgb(250, 250, 248), track: 0.08 },
+  ninebrick: { id: 'ninebrick', col: rgb(200, 165, 106), track: 0.06 },
+  steak: { id: 'steak', col: rgb(250, 250, 248) },
+  sound: { id: 'sound', col: rgb(217, 138, 58) },
+  black: { id: 'black', col: rgb(250, 250, 248) },
+};
+const NAMES_KO: Record<string, 1> = Object.fromEntries(Object.entries(NAMES as Record<string, { t: string }>).filter(([, v]) => /[가-힣]/.test(v.t)).map(([k]) => [k, 1]));
+const BOXED = new Set(['bank', 'mc', 'pc', 'song', 'hof', 'mwo_v', 'ad_drink', 'ad_phone', 'ad_tour']);
+
+const minX = (font: string, ch: string) => Math.min(...cut(font, ch).flatMap((c) => c.pts.filter((_, i) => i % 2 === 0)));
+const cutWidth = (font: string, ch: string) => Math.max(...cut(font, ch).flatMap((c) => c.pts.filter((_, i) => i % 2 === 0))) - minX(font, ch);
+
+export interface LetterLook {
+  col: RGB;
+  side?: RGB;
+  /** Where their backs are, out of the wall, and how thick they are. */
+  d?: number;
+  t?: number;
+  /** What the faces give off by day and by night. */
+  day?: number;
+  night?: number;
+  track?: number;
+  align?: 'left' | 'mid' | 'right';
+  /** Letters one under the other, this many heights apart. */
+  down?: number;
+  wide?: number;
+  /** Drawn out or in to this width. */
+  fit?: number;
+  lean?: number;
+  m?: Mat;
+  ms?: Mat;
+}

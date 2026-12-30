@@ -1,6 +1,7 @@
 // The buildings on the way from the station to the university and round it, one by one after
 // photographs of them (docs/implementation-plan.md (136); looked at only, never used as images).
 import * as THREE from 'three';
+import { fitOut } from './trades';
 import { Face, inset, Kit, outward, rgb, rng, shade, type Hole, type Look, type RGB, type V2, type V3 } from './kit';
 import { plant } from './station';
 
@@ -27,8 +28,8 @@ export function coralBank(k: Kit) {
     }
     for (let i = 0; i < n; i++) {
       const a = i * w + pw / 2, b = (i + 1) * w - pw / 2;
-      f.room(a + 0.1, b - 0.1, 0.45, 4.0, -0.55, 6, 3.6, 1, rgb(250, 214, 200));
-      f.room(a + 0.1, b - 0.1, 6.0, 8.4, -0.55, 6, 2.6, 1, rgb(250, 214, 200));
+      fitOut(k, f, a + 0.1, b - 0.1, 0.45, 4.0, -0.55, ['beauty'], Math.round(a), rgb(238, 186, 172));
+      fitOut(k, f, a + 0.1, b - 0.1, 6.0, 8.4, -0.55, ['beauty', 'cafe'], Math.round(a), rgb(238, 186, 172));
       f.rect('conc', a, b, 0, 0.45, -0.45, P);
       for (const h of [{ u0: a, u1: b, y0: 0.45, y1: 4.0 }, { u0: a, u1: b, y0: 6.0, y1: 8.4 }]) {
         f.reveal('conc', h, 0.55, L(in_));
@@ -99,7 +100,8 @@ export function gate(k: Kit) {
   k.block('stone', at(len - 3.4, len - 0.2, -11, 0.3), 0, top + 2.6, S);
   // the near pier with the name down it
   k.block('stone', at(w1, p0, -deep, 0), 0, soffit + 2, S);
-  g.sign('univ', w1 + 3.7, 14.4, 7.6, 0.08, [1, 1, 1], 0.05);
+  // 弘藝大學校: bronze characters one under the other, stood off the stone (the photograph spaces them 1.75 of their height)
+  g.letters('univ', w1 + 3.9, 16.9, 0.92, { col: rgb(62, 54, 44), side: rgb(38, 33, 27), d: 0.07, t: 0.09, day: 0, night: 0, down: 1.75, m: 'metal' });
   // the wing: four floors of stone and windows between red bands
   const w = g.part(w0, w1, 0.4), red = L(rgb(176, 98, 84), 1.4, 0.7), bh = 3.6, b0 = 8.7;
   for (let i = 0; i < 5; i++) {
@@ -114,7 +116,7 @@ export function gate(k: Kit) {
     }
   }
   // its ground floors: a lit hall behind columns
-  w.room(0, w.len, 0.1, 5.2, -3.2, 7, 5.1, 1, rgb(226, 220, 206));
+  fitOut(k, w, 0, w.len, 0.1, 5.2, -3.2, ['lobby', 'cafe', 'lobby'], 1);
   k.quad('metal', w.at(0, 5.2, -3.2), w.at(w.len, 5.2, -3.2), w.at(w.len, 5.2, 0.2), w.at(0, 5.2, 0.2), L(rgb(170, 168, 160)));
   w.rect('stone', 0, w.len, 5.2, b0, 0, S);
   for (let i = 0; i <= 4; i++) {
@@ -208,7 +210,7 @@ export function beigeHotel(k: Kit) {
     for (const h of holes) {
       f.reveal('stone', h, 0.35, L(shade(st, 0.9)));
       if (h.y1 < 11) {
-        f.room(h.u0, h.u1, h.y0, 4.4, -0.35, 5, 4.2, 1);
+        fitOut(k, f, h.u0, h.u1, h.y0, 4.4, -0.35, ['lobby', 'cafe'], Math.round(h.u0));
         f.glass(h.u0, h.u1, 5.2, h.y1, -0.35, { nu: 2, nv: 4, col: rgb(62, 78, 90), use: 2 });
         // the black awning halfway up
         k.quad('metal', f.at(h.u0, 4.3, 0.75), f.at(h.u1, 4.3, 0.75), f.at(h.u1, 5.6, -0.3), f.at(h.u0, 5.6, -0.3), L(BLACK));
@@ -457,8 +459,8 @@ export function foldedNet(k: Kit) {
   for (let i = 1; i < 8; i++) k.block('conc', inset(ring, 0.35), i * fl - 0.32, i * fl, C, true);
   for (const f of k.faces(inner)) {
     if (!(f.n[0] > 0.5 || f.n[1] < -0.5)) continue;
-    f.room(0, f.len, 0.1, fl - 0.4, 0, 5, 3.2, 1);
-    for (let i = 1; i < 8; i++) f.room(0, f.len, i * fl, (i + 1) * fl - 0.32, 0, 6, 3.3, 2, rgb(206, 204, 198));
+    fitOut(k, f, 0, f.len, 0.1, fl - 0.4, 0, ['cafe', 'clothes'], 3);
+    for (let i = 1; i < 8; i++) fitOut(k, f, 0, f.len, i * fl, (i + 1) * fl - 0.32, 0, i < 3 ? ['clothes', 'beauty'] : ['office'], i + 4);
     k.detail(() => {
       const n = Math.max(1, Math.round(f.len / 1.9));
       for (let j = 0; j <= n; j++) f.box('metal', (f.len * j) / n - 0.03, (f.len * j) / n + 0.03, 0, 28.6, 0, 0.08, L(DARK));
@@ -530,8 +532,8 @@ export function archTop(k: Kit) {
   for (const [x, y] of A) bs.lineTo(x, y);
   flat(k, rear, 'stone', bs, 0, S);
   // two shop floors: dark ribbed bands, a terrace with a deck
-  f.room(0.5, f.len * 0.72, 0.1, 3.0, -0.5, 5, 2.9, 0);
-  f.room(0.5, f.len * 0.72, 3.9, 6.0, -0.3, 5, 2.1, 0);
+  fitOut(k, f, 0.5, f.len * 0.72, 0.1, 3.0, -0.5, ['cafe', 'music'], 0);
+  fitOut(k, f, 0.5, f.len * 0.72, 3.9, 6.0, -0.3, ['music'], 2);
   f.rect('metal', 0.5, f.len * 0.72, 3.0, 3.9, -0.1, L(DARK, 0.25, 0));
   f.rect('metal', 0.5, f.len * 0.72, 6.0, 7.2, 0.05, L(BLACK, 0.22, 0));
   f.rect('stone', 0, 0.5, 0, 7.2, 0, S);
@@ -604,7 +606,7 @@ export function braceTower(k: Kit) {
     for (let j = 0; j < 9; j++) {
       const y0 = j === 0 ? 0.75 : base + (j - 1) * fh + 0.18, y1 = j === 0 ? base - 0.42 : y0 + fh - 0.6;
       if (y1 > H) continue;
-      f.room(0, f.len, y0, y1, 0, 5, y1 - y0, 2, rgb(212, 190, 160));
+      fitOut(k, f, 0, f.len, y0, y1, 0, y0 < 3 ? ['cafe'] : ['office'], Math.round(y0));
     }
     k.detail(() => {
       const n = Math.max(1, Math.round(f.len / 2.0));
@@ -632,10 +634,10 @@ export function redCorner(k: Kit) {
       f.rect('conc', 0, f.len, 0, H, 0, L(rgb(150, 142, 132)));
       continue;
     }
-    f.room(0.2, f.len - 0.2, 0.3, 2.9, -0.05, 5, 2.7, 0);
+    fitOut(k, f, 0.2, f.len - 0.2, 0.3, 2.9, -0.05, ['books'], 5);
     f.rect('conc', 0, f.len, 0, 0.3, 0, L(BLACK));
     f.box('metal', 0, f.len, 2.9, 3.5, -0.1, 0.12, L(BLACK));
-    f.room(0.4, f.len - 0.4, 3.5, 5.4, -0.05, 5, 2, 0);
+    fitOut(k, f, 0.4, f.len - 0.4, 3.5, 5.4, -0.05, ['books', 'cafe'], 8);
     f.box('metal', 0, f.len, 5.4, y1, -0.1, 0.2, L(BLACK));
     for (const [a, b] of [[0, 0.4], [f.len - 0.4, f.len]]) f.rect('metal', a, b, 0, 5.4, 0, L(BLACK));
     f.sign(f.len > 8 ? 'book1' : 'book2', f.len * 0.4, 6.0, 0.72, 0.24);
