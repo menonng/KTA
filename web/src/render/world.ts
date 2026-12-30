@@ -14,7 +14,7 @@ import type { TextureSet } from './textures';
 import { FACADE_TABLE } from './facadetable';
 import { FACADE_GLASS, FACADE_GLASS_HEAD } from './glassfx';
 import { NIGHT_MIX, NIGHT_DECL } from './nightlight';
-import { NATURAL_NIGHT, NIGHT_GLOW, SPILL_NATURAL } from './nightlook';
+import { NATURAL_NIGHT, SPILL_NATURAL } from './nightlook';
 import { PAD_ON, terrainOn, terrainT } from './terrain';
 import { addWalls, boxOf, dropWalls } from './occlusion';
 import { GroundTiles } from './terrainground';
@@ -409,13 +409,6 @@ else if (fFen > 0.5 && fFen < 1.5) colW = 1.3 + kHs(fSeed, 21u) * 0.6;
 // Schools: classrooms in regular bays. Campus halls (lecture rooms, studios): wider bays.
 if (fZone > 6.5) { colW = 2.8 + kHs(fSeed, 21u) * 1.4; }
 else if (fZone > 5.5) { colW = 3.0 + kHs(fSeed, 21u) * 0.5; }
-// A public building (office of state, court, police, station, hospital, museum ..) with punched
-// windows: the wide bays of offices, in one of four forms (kta_core::realuse::form, the kit's
-// look().form): 0 wide windows, 1 near-continuous between thin piers, 2 glazed strips up the wall, 3 large
-// blank slabs with a tall window here and there.
-bool fPub = fTab < 0.5 && fZone > 4.5 && fZone < 5.5 && fFen < 0.5 && fKind != 5.0;
-float fForm = fPub ? floor(kHs(fSeed, 837u) * 4.0) : 0.0;
-if (fPub) colW = 2.8 + kHs(fSeed, 21u) * 0.9;
 // Apartment blocks (kta_core::complex): the era rides in the
 // top two bits of the seed's low byte (0 1970s-80s slab, 1 1990s-2000s, 2 2010s tower, 3 corridor
 // access), the same for every block of a complex. Bit 3 of the kind marks a gable end (fAptGab).
@@ -466,10 +459,8 @@ vec3 skyRefl;
   float sky = 0.06 + 0.22 * kN(vec2(az * 7.0, 1.0)) + 0.1 * step(0.7, kN(vec2(az * 23.0, 4.0)));
   vec3 skyC = mix(uHorizon, uTop, pow(clamp(rr.y, 0.0, 1.0), 0.55)) * 1.1;
   vec3 bld = mix(vec3(0.16, 0.16, 0.17), vec3(0.012, 0.012, 0.018), uNight);
-  // (lit windows across the street: small, and even out where they are finer than a pixel)
-  vec2 wg = vec2(az * 130.0, rr.y * 170.0), wfw = fwidth(wg);
-  float wfa = smoothstep(0.35, 0.9, max(wfw.x, wfw.y));
-  bld += vec3(1.0, 0.8, 0.55) * uNight * KTA_CITY * mix(step(0.72, kH2(floor(wg))) * step(0.3, fract(wg.x)) * step(0.35, fract(wg.y)), 0.13, wfa);
+  vec2 wg = vec2(az * 40.0, rr.y * 60.0);
+  bld += vec3(1.0, 0.8, 0.55) * uNight * 0.5 * step(0.72, kH2(floor(wg))) * step(0.3, fract(wg.x)) * step(0.35, fract(wg.y));
   vec3 grd = mix(vec3(0.1, 0.1, 0.1), vec3(0.015), uNight);
   skyRefl = rr.y < 0.0 ? grd : (rr.y < sky ? bld : skyC);
 }
@@ -825,14 +816,14 @@ if (fRoof > 0.5) {
   // storey, two on the tallest, faced in dark or light granite round tall glazing (1), or all
   // glass between slim stone piers (3). Surveyed buildings say which, and how many storeys.
   float podK = fTab > 0.5 ? floor(fP0.g * 255.0 + 0.5)
-             : ((fZone > 2.5 && fZone < 3.5) || fKind == 6.0 || fFen > (fZone > 4.5 ? 2.5 : 1.5)) && (fH > 20.0 || fFen > 2.5) && fKind != 5.0 && fZone < 5.5 ? (kHs(fSeed, 359u) < 0.3 ? 3.0 : 1.0) : 0.0;
+             : ((fZone > 2.5 && fZone < 3.5) || fKind == 6.0 || fFen > 1.5) && (fH > 20.0 || fFen > 2.5) && fKind != 5.0 && fZone < 5.5 ? (kHs(fSeed, 359u) < 0.3 ? 3.0 : 1.0) : 0.0;
   float podH = podK > 0.5 ? floorH * (fP3.a > 0.0 ? floor(fP3.a * 255.0 + 0.5) : fH > 60.0 && kHs(fSeed, 353u) < 0.5 ? 2.0 : 1.0) + fOff : 0.0;
   // (apartment blocks have flats on the ground floor too)
   float fBase = fKind == 5.0 ? 0.0 : max(fGr, podH);
   bool lobby = !shop && fV < podH;
   bool gfl = fV < fGr && fGfC > 0.5 && !lobby && fTab < 0.5 && fFen < 2.5;
   float frR = kH1(fSeed * 47.1);
-  vec3 frameC = (fZone > 2.5 && fZone < 3.5) || fMat > 5.5 || fFen > 0.5 || fPub ? (frR < 0.6 ? vec3(0.05, 0.055, 0.06) : vec3(0.42, 0.44, 0.46))
+  vec3 frameC = (fZone > 2.5 && fZone < 3.5) || fMat > 5.5 || fFen > 0.5 ? (frR < 0.6 ? vec3(0.05, 0.055, 0.06) : vec3(0.42, 0.44, 0.46))
               : frR < 0.55 ? vec3(0.8, 0.8, 0.79) : frR < 0.85 ? vec3(0.55, 0.57, 0.6) : vec3(0.07, 0.07, 0.075); // white PVC, silver, black
   if (fTab > 0.5 && fP3.r + fP3.g + fP3.b > 0.0) frameC = pow(fP3.rgb, vec3(2.2));
   // [glass damage] What each branch below knows of its pane (glass share, place on the glass plane,
@@ -878,13 +869,8 @@ if (fRoof > 0.5) {
       if (shop && sg.x >= 0.0 && sg.y >= 0.0 && sg.x < uShopRect.w && sg.y < uShopRect.w) { float sRaw = floor(texelFetch(uShopMap, ivec2(sg), 0).r * 255.0 + 0.5); kPlan = mod(sRaw, 8.0) - 1.0; KTA_ISUB(sRaw) }
       float roomF = K_ROOM_FADE(max(mwid, fVw / gH));
       if (roomF < 0.999) room = mix(kRoom(cell, rT, vec3(mw * nB, gH, lobby ? 9.0 : 7.0), shopI + fSeed, lobby ? 1.25 : 2.0, back), vec3(0.6, 0.55, 0.5), roomF);
-      float trade = kPlan;
       kPlan = -1.0; // skip the ray-cast where it is faded out
       vec3 lightC = bs < 0.35 ? vec3(1.0, 1.0, 1.02) : bs < 0.7 ? vec3(1.0, 0.86, 0.66) : vec3(1.0, 0.74, 0.55);
-      // The light by the trade: convenience stores, pharmacies and phone shops daylight white; food,
-      // cafes and clothes 2700-3500 K; salons and clinics neutral; PC방 a dim blue.
-      if (trade > -0.5) lightC = trade < 0.5 ? (bs < 0.75 ? vec3(0.94, 0.98, 1.0) : vec3(1.0, 0.9, 0.75)) : trade < 1.5 ? mix(vec3(1.0, 0.68, 0.4), vec3(1.0, 0.8, 0.57), bs)
-        : trade < 2.5 ? mix(vec3(1.0, 0.76, 0.52), vec3(1.0, 0.88, 0.72), bs) : trade < 3.5 ? vec3(1.0, 0.94, 0.86) : vec3(0.6, 0.68, 0.95);
       float on = mix(step(0.15, kH1(floor(bay / (3.0 + floor(kHs(fSeed, 179u) * 3.0))) + fSeed * 0.3)), 0.85, farF);
       vec3 inside = mix(room * lightC, vec3(0.75, 0.7, 0.62), farF);
       float level = mix(0.2, 0.5, uNight) * on;
@@ -892,8 +878,7 @@ if (fRoof > 0.5) {
       // Seoul street after dark; shut ones (by the hour, uNightMix.z) keep a dim night light.
       {
         float openN = step(kH1(shopI * 3.31 + fSeed * 0.71), uNightMix.z);
-        // (a room with its lights off is dim, not a black hole)
-        level = mix(0.2 * mix(0.4, 1.0, on), mix(KTA_SHUT, KTA_SHOP, openN * on), uNight);
+        level = mix(0.2, mix(0.12, 1.25, openN), uNight) * on;
       }
       // <<< night window lighting
       fCol = mix(fCol, vec3(0.02), glass);
@@ -1089,7 +1074,7 @@ if (fRoof > 0.5) {
     // (far away the mean of the lit share, so a tower does not go black or white as a whole)
     lit = mix(lit, 0.85 * uNightMix.x + 0.08, farF);
     // <<< night window lighting
-    float level = mix(0.035, KTA_OFFICE * lit + 0.006, uNight);
+    float level = mix(0.035, 0.62 * lit + 0.006, uNight);
     float fr3 = max(fres, mix(0.32, 0.62, mirrorG));
     level *= 1.0 - 0.7 * mirrorG * (1.0 - uNight);
     // Proud caps: the side of each cap facing away from the light falls in shadow.
@@ -1112,13 +1097,13 @@ if (fRoof > 0.5) {
     // (render/kit/facade.ts): fade the painted ones out under them.
     float kitK = uKitRing.y > 0.0 && fFen < 0.5 ? 1.0 - smoothstep(uKitRing.x, uKitRing.y, distance(vWP, kCamB)) : 0.0;
     // (a tall building's entrance floor stays painted: render/groundfloor.ts KIT_MAX)
-    if (gfl && fH > 17.2 && (fZone < 4.5 || fZone > 5.5)) kitK = 0.0;
+    if (gfl && fH > 17.2) kitK = 0.0;
     float winW = 0.40 + kHs(fSeed, 43u) * 0.32;
     float winH = 0.42 + kHs(fSeed, 59u) * 0.2;
     // Housing alleys: smaller windows, 15-30 % of the wall in glass.
-    if (fZone < 1.5 && fKind != 6.0) { winW = 0.36 + kHs(fSeed, 43u) * 0.26; winH = 0.4 + kHs(fSeed, 59u) * 0.16; }
+    if (fZone < 1.5) { winW = 0.36 + kHs(fSeed, 43u) * 0.26; winH = 0.4 + kHs(fSeed, 59u) * 0.16; }
     // Shopping streets and offices: wide bands of glazing. Workshops: small windows.
-    if (fZone < 3.5 && (fZone > 1.5 || fKind == 6.0)) { winW = min(0.92, winW + 0.26); winH += 0.08; }
+    if (fZone > 1.5 && fZone < 3.5) { winW = min(0.92, winW + 0.26); winH += 0.08; }
     else if (fZone > 3.5 && fZone < 4.5) { winW *= 0.8; winH *= 0.85; }
     // Classrooms: wide windows filling each bay. Campus: big lecture-room and studio glazing.
     else if (fZone > 5.5 && fZone < 6.5) { winW = 0.86; winH = 0.5; }
@@ -1143,13 +1128,6 @@ if (fRoof > 0.5) {
     if (fFen > 0.5 && fFen < 1.5) { winW = 0.975; winH = 0.5 + 0.14 * kHs(fSeed, 59u); }
     else if (fFen > 1.5) { winW = 0.56 + 0.16 * kHs(fSeed, 43u); winH = 0.66; }
     else if (fMat > 6.5 && fZone > 1.5 && fKind != 5.0) { winW = 0.42 + 0.22 * kHs(fSeed, 43u) + (fH > 30.0 ? 0.12 : 0.0); winH = 0.48 + 0.14 * kHs(fSeed, 59u) + (fH > 30.0 ? 0.06 : 0.0); }
-    if (fPub) {
-      float p43 = kHs(fSeed, 43u), p59 = kHs(fSeed, 59u);
-      if (fForm < 0.5) { winW = 0.62 + 0.16 * p43; winH = 0.5 + 0.08 * p59; }
-      else if (fForm < 1.5) { winW = 0.93; winH = 0.46 + 0.08 * p59; }
-      else if (fForm < 2.5) { winW = 0.5 + 0.12 * p43; winH = 0.64; }
-      else { winW = 0.34 + 0.1 * p43; winH = 0.6; }
-    }
     if (fP2.b > 0.0) winW = fP2.b;
     if (fP2.a > 0.0) winH = fP2.a;
     // The stair of a walk-up shows on the front: the first bay has a tall narrow window at
@@ -1159,7 +1137,6 @@ if (fRoof > 0.5) {
     float fCh = floorH; // the height of the cell
     float gfD = 99.0;   // from the entrance (m along the wall; the bay's middle)
     bool gfLob = false;
-    bool fBigL = fZone > 4.5 && fZone < 5.5 && fH > 7.0; // the front hall of a public building
     if (gfl) {
       // The ground floor of a wall with no shop: the same choices as render/groundfloor.ts
       // groundWin and plinth (kept in step with it).
@@ -1173,7 +1150,7 @@ if (fRoof > 0.5) {
       if (gfDoor) gfD = (mod(gk - fGfK + 16.0, 32.0) - 16.0) * colW;
       float wm = 0.0, ws = 0.0, hm = 0.0;
       bool civ = (fZone > 2.5 && fZone < 3.5 && !fHome) || fZone > 4.5 || fKind == 6.0 || fKind == 3.0;
-      if (civ) { if (hk < (fForm > 2.5 ? 0.3 : st ? 0.85 : 0.6)) { wm = winW * colW; ws = 0.9; hm = 1.6; } }
+      if (civ) { if (hk < (st ? 0.85 : 0.6)) { wm = winW * colW; ws = 0.9; hm = 1.6; } }
       else if (fZone > 3.5 || fKind == 7.0) { if (hk < 0.5) { wm = 1.4; ws = fGr - 1.3; hm = 0.7; } }
       else if (fH <= fGr + 0.3 * floorH + 0.9) { if (hk < (st ? 0.8 : 0.5)) { wm = 1.3; ws = 0.95; hm = 1.15; } }
       else if (fZone > 1.5) {
@@ -1186,7 +1163,7 @@ if (fRoof > 0.5) {
       hm = min(hm, min(fGr - 0.25, fH - 0.95) - ws);
       if (hm < 0.3) wm = 0.0;
       if (lobW) {
-        if (abs(gfD) < (fBigL ? max((fH > 20.0 ? 2.2 : 1.2) * colW, 3.4) : 2.2)) { gfLob = true; wm = 0.94 * colW; ws = 0.04; hm = min(fGr - 0.45, fBigL ? 3.4 : 2.9) - 0.04; }
+        if (abs(gfD) < 2.2) { gfLob = true; wm = 0.94 * colW; ws = 0.04; hm = min(fGr - 0.45, 2.9) - 0.04; }
       } else if (gfDoor) {
         if (abs(gfD) < 1.0 + wm * 0.5) wm = 0.0;
         if (fGfG > 0.5 && abs(gfD - (fGfG < 1.5 ? 2.0 : -2.0) * colW) < 1.65 + wm * 0.5) wm = 0.0;
@@ -1209,7 +1186,6 @@ if (fRoof > 0.5) {
         fCol = mix(fCol, vec3(0.5, 0.5, 0.49) * (vr < 0.065 ? 0.35 : 1.0), (1.0 - smoothstep(0.085, 0.085 + fVw, vr)) * (1.0 - farF));
       }
     }
-    if (fForm > 2.5 && !gfl && kHc(fSeed, vec2(floor(gp.x), 0.0), 839u) < 0.6) winW = 0.0;
     float frost = 0.0; // the bathroom's obscured glass
     if (fHome && !gfl && stairB < 0.5) {
       // The windows of the flats, bay by bay and the same on every storey: kit/facade.ts homeWin
@@ -1233,7 +1209,7 @@ if (fRoof > 0.5) {
     // reaches the glass plane shifted, and where the shift leaves the opening it meets the
     // reveal: the soffit (dark), the sill (lit from above) or a side jamb.
     float roomF = K_ROOM_FADE(max(gw.x, gw.y));
-    float revD = (fFen > 1.5 || fForm > 1.5 ? 0.4 + 0.25 * kH1(fSeed * 14.3) : fFen > 0.5 ? 0.06 + 0.08 * kH1(fSeed * 14.3) : fMat > 6.5 ? 0.2 + 0.15 * kH1(fSeed * 14.3) : 0.12 + 0.16 * kH1(fSeed * 14.3)) * (1.0 - farF);
+    float revD = (fFen > 1.5 ? 0.4 + 0.25 * kH1(fSeed * 14.3) : fFen > 0.5 ? 0.06 + 0.08 * kH1(fSeed * 14.3) : fMat > 6.5 ? 0.2 + 0.15 * kH1(fSeed * 14.3) : 0.12 + 0.16 * kH1(fSeed * 14.3)) * (1.0 - farF);
     vec2 gpG = gp + rT.xy * (revD / max(rT.z, 0.12)) / vec2(colW, fCh);
     // (edges of the reveal filtered over the pixel footprint like the opening itself)
     vec2 c0 = floor(gp);
@@ -1320,7 +1296,7 @@ if (fRoof > 0.5) {
         float tv = lit * step(fract(rs * 29.3), 0.16) * step(fZone, 1.5);
         float fl = kN(vec2(uNightMix.w * 6.0, rs * 91.0));
         lightC = mix(lightC, vec3(0.55, 0.7, 1.0) * (0.45 + 0.9 * fl), tv);
-        level = mix(0.09, KTA_HOME * (1.0 - 0.3 * tv) * lit + 0.025, uNight);
+        level = mix(0.09, (0.85 - 0.25 * tv) * lit + 0.025, uNight);
         inside = mix(room * mix(vec3(1.0), lightC, uNight), mix(vec3(0.3, 0.27, 0.24), lightC * 0.62, uNight), farF);
       }
       // <<< night window lighting
@@ -1351,7 +1327,7 @@ if (fRoof > 0.5) {
       // sliding sashes: the meeting stile down the middle, a transom on the taller windows
       float mull = kPulse(gpG.x, 0.5 - 0.02 / colW, 0.5 + 0.02 / colW, gw.x) + (winH > 0.5 ? kPulse(fract(gpG.y), wS + winH * 0.7, wS + winH * 0.7 + 0.012, gw.y) : 0.0);
       float mm = clamp(mull, 0.0, 1.0) * glassA * (1.0 - farF);
-      fCol = mix(fCol, fPub ? frameC : vec3(0.78, 0.79, 0.8), mm);
+      fCol = mix(fCol, vec3(0.78, 0.79, 0.8), mm);
       fEmis *= 1.0 - mm;
       glG *= 1.0 - mm;
     }
@@ -1363,14 +1339,14 @@ if (fRoof > 0.5) {
       float du = (gp.x - floor(gp.x) - 0.5) * colW + gfD;
       if (fGfG > 2.5) {
         // a lobby: the leaves' stiles and head in the glazing, a deep dark canopy over it
-        float lt = min(fGr - 0.45, fBigL ? 3.4 : 2.9);
+        float lt = min(fGr - 0.45, 2.9);
         float fr = max(kBand(abs(du), 0.92, 1.0, px), kBand(abs(du), -1.0, 0.03, px)) * kBand(fV, 0.0, 2.2, fVw);
         fr = max(fr, kBand(abs(du), -1.0, 1.0, px) * kBand(fV, 2.16, 2.26, fVw)) * step(fV, lt);
         fCol = mix(fCol, frameC, fr);
         fEmis *= 1.0 - fr;
         glG *= 1.0 - fr;
-        float can = kBand(abs(du), -1.0, fBigL ? (floor(max((fH > 20.0 ? 2.2 : 1.2) * colW, 3.4) / colW) + 0.5) * colW + 0.2 : 2.4, px) * (1.0 - kitK);
-        fCol = mix(fCol, vec3(0.07, 0.072, 0.078), can * kBand(fV, lt + 0.02, lt + (fBigL ? 0.4 : 0.27), fVw));
+        float can = kBand(abs(du), -1.0, 2.4, px) * (1.0 - kitK);
+        fCol = mix(fCol, vec3(0.07, 0.072, 0.078), can * kBand(fV, lt + 0.02, lt + 0.27, fVw));
       } else {
         bool glz = fZone < 1.5 && fKind < 1.5 && fH >= 6.5;
         float dc = kHs(fSeed, 807u);
@@ -1410,7 +1386,7 @@ if (fRoof > 0.5) {
       fEmis = mix(fEmis, vec3(1.0, 0.86, 0.6) * uNight * 0.3 * door, cov);
       fRough = mix(fRough, 0.9, cov);
     }
-    if (fFen > 1.5 || (fPub && !gfl && fForm > 1.5 && winW > 0.0)) {
+    if (fFen > 1.5) {
       // Between the storeys of each glazing strip: a dark spandrel panel set back with the glass,
       // so a strip reads as one tall slot between two fins.
       float sx = kPulse(gp.x, 0.5 - winW * 0.5, 0.5 + winW * 0.5, gw.x) * (1.0 - cov) * step(fBase, fV) * step(0.9, fH - fV);
@@ -1487,7 +1463,7 @@ bool rMid = rDist < 90.0 * (0.4 + 0.3 * float(KTA_Q));
 float rA = vRoad.x;
 float rX = vRoad.y;
 float rZ = vRoad.z;
-// kind + 16 one-way + 32 Hongdae Red Road (어울마당로) + 64 plain bus lane (종로) + 128 a
+// kind + 16 one-way + 32 Hongdae Red Road edges (어울마당로) + 64 plain bus lane (종로) + 128 a
 // median bus lane the street does not have, drawn as a general lane (kta_core::streets) + 256 the
 // core's lane plan paints this road (kta_core::lanes; render/lanemarks.ts lays it near the camera).
 float rMk = step(255.5, rZ);
@@ -1503,8 +1479,6 @@ float rOne = step(15.5, rZ);
 float rK = mod(rZ, 16.0);
 float rHw = vRoad.w;
 float rDt = kDowntown(vGP.xz);
-float rBa;
-int rBk = kBack(vGP.xz, rBa); // a back street with its own paving (render/streetstyle.ts)
 // Pixel footprint in road metres (along, across), taken here outside every branch. Joints, kerb
 // speckle, block colours and painted lines below are box-filtered by it, or fade to their mean
 // once smaller than a pixel: unfiltered they turn to crawling noise as the camera moves.
@@ -1688,7 +1662,6 @@ if (rK > 8.5 && rK < 9.5) {
   // Utility-cut repairs: darker, smoother rectangles with a sealed seam.
   vec2 pc = floor(vec2(rA / 13.0, rX / 3.25));
   float ph = kH2(pc + 41.0);
-  float rCut = 0.0;
   if (ph < 0.14 && (rK < 9.5 || rK > 10.5)) {
     vec2 pf = vec2(fract(rA / 13.0) * 13.0, fract(rX / 3.25) * 3.25);
     vec2 lo = vec2(1.0 + 5.0 * kH2(pc + 2.0), 0.3 + 0.8 * kH2(pc + 3.0));
@@ -1696,35 +1669,15 @@ if (rK > 8.5 && rK < 9.5) {
     vec2 dq = min(pf - lo, hi - pf);
     float inside = kBand(pf.x, lo.x, hi.x, rpW.x) * kBand(pf.y, lo.y, hi.y, rpW.y);
     float seam = inside * smoothstep(0.05, 0.0, min(dq.x, dq.y));
-    rCut = inside * (1.0 - 0.8 * seam);
     rc = mix(rc, rc * vec3(0.7, 0.72, 0.76), inside * 0.9);
     rc *= 1.0 - 0.45 * seam;
     gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), inside * 0.5));
   }
   if (rRed > 0.5) {
-    // Hongdae Red Road (마포구 2023; photographs of 2024 and 2026): red anti-slip surfacing over the
-    // whole lane, faded to a brick brown, with the asphalt's own relief in it: laid in lengths of
-    // about 11 m whose tones differ, greyed by tyres and shoes, rubbed through to the asphalt in the
-    // wheel paths, cut away at trench repairs, ending in a broken edge short of the gutter.
-    float lum = rMid ? dot(rc, vec3(0.333)) / max(dot(textureLod(tGroundA, vec3(0.5, 0.5, 0.0), 12.0).rgb, vec3(0.333)), 0.01) : 1.0;
-    float fine = 1.0 - smoothstep(0.008, 0.03, rpF);
-    float bay = rA / 11.0 + 0.012 * kN(vec2(rX * 2.3, 4.0));
-    vec3 red = mix(vec3(0.132, 0.045, 0.034), vec3(0.11, 0.049, 0.039), kH2(vec2(floor(bay), 71.0))) * (0.86 + 0.26 * kH2(vec2(floor(bay), 73.0)));
-    red *= mix(1.0, clamp(lum, 0.3, 1.7), 0.7) * (0.76 + 0.44 * kN(rp * 0.23 + 3.0)) * (0.86 + 0.26 * kN(rp * 1.3 + 8.0)) * mix(1.0, 0.82 + 0.36 * kN(rp * 47.0), fine);
-    // tyres leave grey-black film in two bands that wander a little; shoes a dusty film everywhere
-    float wx = abs(rX) + 0.12 * (kN(vec2(rA * 0.11, rX > 0.0 ? 3.0 : 9.0)) - 0.5);
-    float tyre = exp(-pow((wx - 0.85) / 0.24, 2.0)) * (0.45 + 0.75 * kN(vec2(rA * 0.4, rX * 5.0)));
-    red = mix(red, vec3(0.05, 0.043, 0.04), clamp(0.5 * tyre, 0.0, 0.6));
-    red = mix(red, vec3(0.115, 0.09, 0.076), 0.24 * smoothstep(0.35, 0.8, kN(rp * 0.6 + 31.0)));
-    // spills and drips: dark, round-edged
-    float spill = smoothstep(0.76, 0.98, kN(rp * 1.15 + 53.0)) * 0.42 + smoothstep(0.89, 0.95, kN(rp * 5.5 + 13.0)) * 0.3 * (1.0 - smoothstep(0.05, 0.12, rpF));
-    red *= 1.0 - spill;
-    float thin = smoothstep(0.64, 0.9, kN(rp * vec2(0.5, 1.4) + 17.0) + 0.1 * tyre) * (0.12 + 0.88 * smoothstep(0.42, 0.78, kN(rp * 9.0 + 2.0)));
-    float eb = rHw - abs(rX) - 0.43 - 0.07 * kN(vec2(rA * 1.7, rX > 0.0 ? 1.0 : 5.0)) - 0.035 * kN(vec2(rA * 9.0, rX * 9.0));
-    float coat = (0.96 - 0.55 * thin) * smoothstep(-0.5 * rpW.y, 0.5 * rpW.y + 0.008, eb) * (1.0 - 0.94 * rCut * step(0.35, kH2(pc + 87.0)));
-    rc = mix(rc, red, coat);
-    // the seam between two lengths
-    rc *= 1.0 - 0.4 * kPulse(bay, 0.0, 0.0014, max(rpW.x / 11.0, 0.0007)) * coat;
+    // Hongdae Red Road: red anti-slip surfacing along both edges (마포구 2023).
+    float band = smoothstep(1.75, 1.6, rHw - abs(rX));
+    float grit = 0.85 + 0.25 * kN(rp * 19.0);
+    rc = mix(rc, vec3(0.5, 0.12, 0.1) * grit * (0.9 + 0.15 * kN(rp * 0.4)), band * 0.92);
   }
 } else {
 #if KTA_RELIEF >= 2
@@ -1753,28 +1706,7 @@ if (rK > 8.5 && rK < 9.5) {
   gNt = texture(tGroundN, vec3(guv, gl)).xyz * 2.0 - 1.0;
 #endif
   rc *= (0.86 + 0.2 * kN(rp * 0.07 + 2.0)) * (0.93 + 0.12 * kN(rp * 0.6 + 8.0));
-  if (rBk > 0) {
-    vec3 bn;
-    float bj;
-    rc = kBackPave(vGP.xz, rpF, rBk, rBa, bn, bj);
-    guv = vGP.xz; // (the bevels' normal is in world metres)
-    gNt = bn;
-#if KTA_RELIEF >= 1
-    rJoint = bj;
-    rH = -0.004 * bj;
-#endif
-    if (rRed > 0.5) {
-      // the walk's edge (홍대 축제거리): a yellow line before the shops, a slot drain inside it
-      float bE = rHw - abs(rX);
-      rc = mix(rc, vec3(0.62, 0.42, 0.07) * (0.8 + 0.25 * kN(rp * 5.0)), kBand(bE, 0.02, 0.12, rpW.y) * (0.7 + 0.3 * kN(vec2(rA * 1.7, rX * 9.0))));
-      float dr = kBand(bE, 0.2, 0.36, rpW.y);
-      vec3 ds = vec3(0.23, 0.225, 0.215) * (0.8 + 0.3 * kN(rp * 7.0));
-      ds = mix(ds, vec3(0.02), kPulse(rA / 0.03, 0.0, 0.42, rpW.x / 0.03) * kBand(bE, 0.235, 0.325, rpW.y));
-      ds *= 1.0 - 0.6 * kPulse(rA, 0.0, 0.008, rpW.x);
-      rc = mix(rc, ds, dr);
-      gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), dr));
-    }
-  } else if (rDt > 0.0) {
+  if (rDt > 0.0) {
     // Downtown footways and pedestrian streets: granite slabs (or the avenue's pavement), not
     // brick pavers.
     int rSt = kStreet(vGP.xz);
@@ -1787,6 +1719,10 @@ if (rK > 8.5 && rK < 9.5) {
     lit.a *= 1.0 - smoothstep(0.006, 0.02, rpF);
     rc = mix(rc, lit.rgb, lit.a);
     gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), lit.a));
+  }
+  if (rRed > 0.5) {
+    float band = smoothstep(1.75, 1.6, rHw - abs(rX));
+    rc = mix(rc, vec3(0.5, 0.12, 0.1) * (0.85 + 0.25 * kN(rp * 19.0)), band * 0.9);
   }
 }
 float wear = 0.75 + 0.25 * kN(vec2(rA * 0.8, rX * 3.0));
@@ -1866,13 +1802,6 @@ if (rDecal) {
       gc *= 1.0 - 0.3 * wear * exp(-pow((aEd - gW * 0.62) / (0.05 + rpW.y), 2.0));
       gc *= 1.0 - 0.4 * kBand(aEd, gW - 0.025, gW + 0.005, rpW.y);
       gc *= 1.0 - 0.45 * kPulse(rA + 0.01, 0.0, 0.016, rpW.x);
-      if (rRed > 0.5) {
-        // (레드로드: a granite kerb stone outside the gutter)
-        vec3 gk = kSpeck(vec3(0.36, 0.36, 0.35) * (0.9 + 0.14 * kH2(vec2(floor(rA), aSd + 5.0))), vec2(rA, rX), rpW);
-        gk *= 1.0 - 0.5 * kPulse(rA + 0.005, 0.0, 0.01, rpW.x);
-        gc = mix(gc, gk, kBand(aEd, -1.0, 0.16, rpW.y));
-        gc *= 1.0 - 0.4 * kBand(aEd, 0.15, 0.17, rpW.y);
-      }
       rc = mix(rc, gc, gut);
       gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), gut * 0.7));
     }
@@ -1938,8 +1867,7 @@ if (rDecal) {
       }
     }
   }
-  if (rRed > 0.5) rc = mix(rc, yel * vec3(0.8, 0.76, 0.8), wear * (0.35 + 0.65 * smoothstep(0.3, 0.5, kN(rp * 8.0 + 21.0))) * kBand(rHw - abs(rX), 0.52, 0.64, rpW.y) * kPulse(rA / 3.2, 0.0, 0.36, rpW.x / 3.2));
-  else if (rHw > 3.4) rc = mix(rc, yel, wear * kBand(rHw - abs(rX), 0.3, 0.45, rpW.y));
+  if (rHw > 3.4) rc = mix(rc, yel, wear * kBand(rHw - abs(rX), 0.3, 0.45, rpW.y));
   float aa = rA + 17.0;
   float along = mod(aa, 140.0);
   if (rHw > 1.95 && along < 3.2) {
@@ -2148,7 +2076,7 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_FACMIX ${FACMIX}\n#define KTA_SHOP ${NIGHT_GLOW.shop.toFixed(3)}\n#define KTA_SHUT ${NIGHT_GLOW.shut.toFixed(3)}\n#define KTA_HOME ${NIGHT_GLOW.home.toFixed(3)}\n#define KTA_OFFICE ${NIGHT_GLOW.office.toFixed(3)}\n#define KTA_CITY ${NIGHT_GLOW.city.toFixed(3)}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform sampler2D uFacPar;\nuniform vec4 uFacRect;\nvarying vec2 vFacade;\nflat varying vec4 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;\n#define kCamB (cameraPosition - vec3(0.0, vKPad, 0.0))\n${HASH}\n${reliefHead(false)}\n${roomHQHead()}\n${INTERIOR}\n${FACADE_GLASS_HEAD}\n${PILOTI_HEAD}\n${OPENINGS_HEAD}`,
+        `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_FACMIX ${FACMIX}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform sampler2D uFacPar;\nuniform vec4 uFacRect;\nvarying vec2 vFacade;\nflat varying vec4 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;\n#define kCamB (cameraPosition - vec3(0.0, vKPad, 0.0))\n${HASH}\n${reliefHead(false)}\n${roomHQHead()}\n${INTERIOR}\n${FACADE_GLASS_HEAD}\n${PILOTI_HEAD}\n${OPENINGS_HEAD}`,
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\nif (kOpening(vWP, vKPad, vWN)) discard;\n${FACADE}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = fRough;')
@@ -2297,7 +2225,7 @@ export function createRoadMaterial(tex: TextureSet) {
     s.vertexShader = s.vertexShader.replace('vGN = vec3(0.0, 1.0, 0.0);', 'vGN = normalize(normal);\nvRoad = aRoad;');
     s.fragmentShader = s.fragmentShader.replace('varying vec3 vGN;', 'varying vec3 vGN;\nvarying vec4 vRoad;');
   };
-  m.customProgramCacheKey = () => 'kta-road-tex-15-q' + Q.shader + reliefKey();
+  m.customProgramCacheKey = () => 'kta-road-tex-14-q' + Q.shader + reliefKey();
   return m;
 }
 
@@ -2343,19 +2271,6 @@ export function createGroundMaterial(tex: TextureSet) {
        rH *= 1.0 - smoothstep(0.02, 0.6, gRv.y);
 #endif
      }
-     float gBa;
-     int gBk = kBack(vGP.xz, gBa);
-     if (gBk > 0) {
-       vec3 bn;
-       float bj;
-       gc = kBackPave(vGP.xz, max(gpW.x, gpW.y), gBk, gBa, bn, bj);
-       guv = vGP.xz;
-       gNt = bn;
-#if KTA_RELIEF >= 1
-       rJoint = bj;
-       rH = -0.004 * bj;
-#endif
-     }
      float gDt = kDowntown(vGP.xz);
      if (gDt > 0.0) {
        // Downtown open ground (forecourts, plazas): granite slabs, or the avenue's pavement.
@@ -2376,7 +2291,7 @@ export function createGroundMaterial(tex: TextureSet) {
      diffuseColor.rgb = gc;`,
     '',
   );
-  m.customProgramCacheKey = () => 'kta-ground-tex-12-q' + Q.shader + reliefKey();
+  m.customProgramCacheKey = () => 'kta-ground-tex-11-q' + Q.shader + reliefKey();
   return m;
 }
 
