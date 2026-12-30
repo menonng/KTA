@@ -230,4 +230,14 @@ pub const HEIGHTS: &[([f32; 2], f32, f32, u8)] = &[
     ([35.0, 3570.0], 250.0, 279.0, 55),
     ([18.0, 3500.0], 175.5, 14.0, 3),
     ([-1.0, 3612.0], 250.0, 14.0, 3),
+    // built by hand (web/src/render/heroes): storeys counted on the photographs
+    ([-200.0, 591.0], 10.5, 30.5, 8),
+    ([-341.0, 273.0], 64.0, 43.0, 10),
+    ([-93.0, 74.0], 15.1, 19.5, 4),
+];
+
+/// Outlines put right after photographs: a point inside, the height the map gives, the corners.
+pub const SHAPES: &[([f32; 2], f32, &[[f32; 2]])] = &[
+    // the gate building's far pier (홍익로 end): the opening is over thirty metres wide
+    ([-91.0, 560.0], 64.8, &[[-73.55, 561.95], [-76.9, 570.45], [-79.05, 569.3], [-80.4, 571.75], [-83.15, 570.25], [-83.75, 571.35], [-99.4, 562.8], [-96.35, 559.25], [-97.9, 557.9], [-89.3, 548.15]]),
 ];

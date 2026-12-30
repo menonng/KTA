@@ -57,6 +57,11 @@ export class Game {
     chunk_build(i: number, far: boolean): Uint32Array;
     chunk_count(): number;
     /**
+     * Buildings the client builds by hand (x, z of a point in each): no signs or roof things of the
+     * map's (World::clear_buildings; once, after settle_signs).
+     */
+    clear_buildings(pts: Float32Array | number[]): void;
+    /**
      * Remove a parked car's collision footprint (it is being driven away). Returns edges dropped.
      */
     clear_footprint(x: number, z: number, r: number): number;
@@ -170,6 +175,11 @@ export class Game {
      */
     facade_cell(cx: number, cz: number): Float32Array;
     /**
+     * Whether `facade_cell` and `wall_roads` give the cleared buildings too (World::whole): for the
+     * layers that draw the walls, until `hide_buildings`.
+     */
+    facade_whole(on: boolean): void;
+    /**
      * The floor something at height y over (x, z) stands on or lands on.
      */
     floor_under(x: number, z: number, y: number): number;
@@ -198,6 +208,11 @@ export class Game {
      * heights all over the map while setting up: each cell is built once).
      */
     ground_ys(xz: Float32Array | number[]): Float32Array;
+    /**
+     * The same, once they stand: the map's own are no longer drawn. Returns the building chunks to
+     * mesh again (World::hide_buildings).
+     */
+    hide_buildings(pts: Float32Array | number[]): Uint32Array;
     /**
      * The hillside zone's platforms, treads, paved lanes and humps (kta_core::hill::Hill::layout).
      */
@@ -894,6 +909,7 @@ export interface InitOutput {
     readonly game_chunk_bounds: (a: number, b: number) => [number, number];
     readonly game_chunk_build: (a: number, b: number, c: number) => [number, number];
     readonly game_chunk_count: (a: number) => number;
+    readonly game_clear_buildings: (a: number, b: number, c: number) => void;
     readonly game_clear_footprint: (a: number, b: number, c: number, d: number) => number;
     readonly game_complex_ground: (a: number) => [number, number];
     readonly game_complex_ground_frame: (a: number) => [number, number];
@@ -922,6 +938,7 @@ export interface InitOutput {
     readonly game_entrance_halves: (a: number) => [number, number];
     readonly game_entrances: (a: number) => [number, number];
     readonly game_facade_cell: (a: number, b: number, c: number) => [number, number];
+    readonly game_facade_whole: (a: number, b: number) => void;
     readonly game_floor_under: (a: number, b: number, c: number, d: number) => number;
     readonly game_foot_slabs: (a: number) => [number, number];
     readonly game_free_meshes: (a: number) => void;
@@ -930,6 +947,7 @@ export interface InitOutput {
     readonly game_ground_order: (a: number, b: number, c: number) => [number, number];
     readonly game_ground_y: (a: number, b: number, c: number) => number;
     readonly game_ground_ys: (a: number, b: number, c: number) => [number, number];
+    readonly game_hide_buildings: (a: number, b: number, c: number) => [number, number];
     readonly game_hill_layout: (a: number) => [number, number];
     readonly game_hill_top: (a: number, b: number, c: number) => number;
     readonly game_lamps: (a: number) => [number, number];

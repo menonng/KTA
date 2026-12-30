@@ -351,9 +351,12 @@ export class FacadeKit {
   private loadCell(cx: number, cz: number) {
     const key = `${cx},${cz}`;
     if (this.cells.has(key)) return;
+    // (with the buildings render/heroes will stand in for, until it does)
+    this.game.facade_whole(true);
     const d = this.game.facade_cell(cx, cz);
     const list: Bld[] = [];
     const rd = this.game.wall_roads(cx, cz); // (the same walls in the same order, a byte each)
+    this.game.facade_whole(false);
     const masses = massesOf(this.game, cx, cz);
     let o = 0, wi = 0;
     while (o < d.length) {

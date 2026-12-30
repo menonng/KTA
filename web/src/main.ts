@@ -114,6 +114,7 @@ import { Facilities } from './render/facilities';
 import { serviceClock } from './render/vehicleModels';
 import { loadStopNames, stopName } from './sim/stopnames';
 import { Landmarks } from './render/landmarks';
+import { HEROES, heroes as heroSet } from './render/heroes/places';
 import { bankFloor, HanRiver } from './render/hanriver';
 import { riverDecks } from './render/riverdecks';
 import { Roadside } from './render/roadside';
@@ -416,6 +417,9 @@ async function boot() {
   // The artwork streams in after the first frames (about 15 MB of KTX2).
   const [cxDoc, useDoc, campusDoc, facDoc] = await overlayP;
   game.settle_signs(new Float32Array(cxDoc?.flat ?? []), new Float32Array((!params.has('nouses') && useDoc?.restyle) || []), new Float32Array((!params.has('nocampus') && campusDoc?.flat) || []));
+  // (what the hand-built buildings round 홍대입구 stand in for: render/heroes; ?noheroes: off)
+  const heroesOn = (heroSet.on = here.id === 'seoul' && !params.has('noheroes'));
+  if (heroesOn) game.clear_buildings(new Float32Array(HEROES.flatMap((h) => h.at.flat())));
   const signList = game.signs();
   if (!params.has('notrade')) streetTrades(signList, atlas.signs); // (render/streettrade.ts)
   const signs = SignView.all(signList);
@@ -3091,6 +3095,13 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     return p;
   });
 
+  let heroes: import('./render/heroes').Heroes | null = null;
+  if (heroesOn)
+    void framesDrawn
+      .then(() => import('./render/heroes'))
+      .then((m) => m.Heroes.load({ game, scene, compile: lms.onModel, refresh: (ids) => world.stream.refresh(ids), reload: () => (kit?.facade?.reload(), glass.reloadFacades()) }, camera.position.x, camera.position.z, (h) => (heroes = h)))
+      .then((h) => Object.assign(api, { heroes: h }))
+      .catch((e) => console.warn('heroes', e));
   let campus: import('./render/campus').Campuses | null = null;
   let palace: import('./render/palace').Palace | null = null;
   let assembly: import('./render/assembly').AssemblyGrounds | null = null;
@@ -3819,6 +3830,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     assembly?.update(px, pz, env.night.value);
     sub('sites.campus');
     lms.update(px, pz, env.night.value);
+    heroes?.update(px, pz, env.night.value);
     mark('sites');
     // Breakable glass: blasts break panes, debris falls, the marks follow the camera; the clips load
     // some time after the start (never with the first screen).

@@ -16,6 +16,7 @@
 //
 // Everything is built only for a building near the player (two at a time) and thrown away when he
 // has gone. The roofs over 32 m, which play/climb.ts does not fetch, are given here.
+import { isHero } from '../render/heroes/places';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm.js';
@@ -172,7 +173,7 @@ export class Towers {
       const kd = a[o], top = a[o + 2], n = a[o + 3];
       const pts = a.slice(o + 4, o + 4 + n * 2);
       o += 4 + n * 2;
-      if (kd !== 0 || top < MIN_TOP || top > 260) continue;
+      if (kd !== 0 || top < MIN_TOP || top > 260 || isHero(pts)) continue; // (those built by hand have fronts of their own)
       let cx = 0, cz = 0;
       for (let k = 0; k < n; k++) (cx += pts[k * 2]), (cz += pts[k * 2 + 1]);
       cx /= n;

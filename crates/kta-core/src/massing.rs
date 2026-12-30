@@ -84,6 +84,13 @@ pub fn attach(m: &mut crate::data::MapData) {
             b.levels = *levels;
         }
     }
+    for (p, h, pts) in rows::SHAPES {
+        let b = m.buildings.iter_mut().find(|b| (b.height - h).abs() < 1.5 && (b.pts[0][0] - p[0]).abs() < 120.0 && crate::geom::point_in_polygon(*p, &b.pts));
+        if let Some(b) = b {
+            b.pts = pts.to_vec();
+            b.street = vec![false; pts.len()];
+        }
+    }
 }
 
 /// A block standing on the roof (a stair head, a plant room, a penthouse): along wall `wall` from
