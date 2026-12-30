@@ -567,7 +567,7 @@ export class Environment {
     u.uSkyScale.value *= 1 + 1.6 * low;
     (u.uSkyTint.value as THREE.Vector3).set(1 + 0.13 * low, 1 - 0.08 * low, 1 + 0.16 * low);
 
-    u.uSkyUnit.value = L(1, 0.4, THREE.MathUtils.smoothstep(-elDeg, 8, 14)) / u.uSkyScale.value;
+    u.uSkyUnit.value = L(1, 0.12, THREE.MathUtils.smoothstep(-elDeg, 7, 13)) / u.uSkyScale.value;
     if (PANO_ON) cloudShade((u.uCloud.value as THREE.Vector4).x, this.own * day * L(0.74, 0.55, gold), this.sunDir, u.uWind.value, this.time);
     if (this.pano) {
       // A whole sky at once at the start and when the clock or the weather was set by hand; else a tile a frame.

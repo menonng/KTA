@@ -481,8 +481,8 @@ function stonesTex() {
   return t;
 }
 
-/** The material of one of the gate's own surfaces (null: not one of them; `glb`: for a model, whose texture coordinates run down the picture), `lit` how strongly it is floodlit, `day` how much of that by day. */
-export function gwhMaterial(name: string, glb = true): { m: THREE.MeshStandardMaterial; lit: number; soft?: boolean; day?: number } | null {
+/** The material of one of the gate's own surfaces (null: not one of them; `glb`: for a model, whose texture coordinates run down the picture). */
+export function gwhMaterial(name: string, glb = true): { m: THREE.MeshStandardMaterial } | null {
   const vc = { vertexColors: true };
   const pic = (map: THREE.Texture) => {
     map.flipY = !glb;
@@ -490,36 +490,36 @@ export function gwhMaterial(name: string, glb = true): { m: THREE.MeshStandardMa
   };
   switch (name) {
     case 'gwh_stone': // new granite, nearly white in the sun
-      return { m: snowTop(pic(graniteTex([204, 202, 197], 0.05))), lit: 0.42 };
+      return { m: snowTop(pic(graniteTex([204, 202, 197], 0.05))) };
     case 'gwh_old': // the old stones: posts, beasts, spouts
-      return { m: snowTop(pic(graniteTex([176, 170, 159], 0.12))), lit: 0.36 };
+      return { m: snowTop(pic(graniteTex([176, 170, 159], 0.12))) };
     case 'gwh_sand':
-      return { m: snowTop(pic(sandTex())), lit: 0 };
+      return { m: snowTop(pic(sandTex())) };
     case 'gwh_floor':
-      return { m: bmMaterial('granite_tile', 1, 1, 0xd4d1ca, vc), lit: 0.12 };
+      return { m: bmMaterial('granite_tile', 1, 1, 0xd4d1ca, vc) };
     // painted timber, lit from below by the pale ground as much as from the sky
     case 'wood_coral':
     case 'gwh_green':
     case 'gwh_red': {
       const m = bmMaterial('wood_planks_grey', 1, 1, name === 'wood_coral' ? 0xf0a07c : name === 'gwh_green' ? 0x58b296 : 0x9f4630, vc);
       m.envMapIntensity = 1;
-      return { m, lit: 0.85, soft: true, day: name === 'gwh_red' ? 0.35 : 0.6 };
+      return { m };
     }
     case 'gwh_beam':
-      return { m: pic(beamTex()), lit: 0.95, soft: true, day: 0.16 };
+      return { m: pic(beamTex()) };
     case 'gwh_wall':
-      return { m: pic(wallTex()), lit: 0.95, soft: true, day: 0.16 };
+      return { m: pic(wallTex()) };
     case 'gwh_flower':
-      return { m: pic(flowerTex()), lit: 0.4 };
+      return { m: pic(flowerTex()) };
     case 'gwh_lattice':
-      return { m: pic(latticeTex()), lit: 0.4 };
+      return { m: pic(latticeTex()) };
     case 'gwh_door':
     case 'gwh_sash':
-      return { m: pic(leafTex(name === 'gwh_sash')), lit: 0.6, soft: true, day: 0.1 };
+      return { m: pic(leafTex(name === 'gwh_sash')) };
     case 'gwh_ceil_c':
     case 'gwh_ceil_e':
     case 'gwh_ceil_w':
-      return { m: pic(ceilingTex(name.slice(-1))), lit: 0.4, soft: true, day: 0.07 };
+      return { m: pic(ceilingTex(name.slice(-1))) };
   }
   return null;
 }

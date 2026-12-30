@@ -9,6 +9,7 @@ import { detail } from './detail';
 import { weather } from './weathering';
 import { objTex } from './objtex';
 import { snowTop } from './topsnow';
+import { snowOver } from './snowtracks';
 import type { Game } from '../wasm/kta_wasm.js';
 import { ModelLayer } from './models';
 import { instancedByCell, splitSegmentsByCell } from './lean';
@@ -272,6 +273,7 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
   };
   cm.customProgramCacheKey = () => 'kta-crosswalk-1';
   detail(cm, { kind: 'concrete', scale: 2.2, amount: 0.9 });
+  snowOver(cm, true);
   const cross = new THREE.InstancedMesh(cg, cm, Math.max(1, nCw));
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -328,6 +330,7 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
   };
   tm.customProgramCacheKey = () => 'kta-tactile-1';
   detail(tm, { kind: 'concrete', scale: 3, amount: 0.6 });
+  snowOver(tm, false);
   const tact = new THREE.InstancedMesh(tg, tm, Math.max(1, nT));
   for (let i = 0; i < nT; i++) {
     const o = i * 7;

@@ -6,6 +6,7 @@ import { DRESS_ON, WINDOW_DRESS } from './windowdress';
 import { Q } from '../settings';
 /** Second claddings on part of a wall (FACADE fMatW); `?nofacmix` leaves them out (to compare). */
 const FACMIX = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nofacmix') ? 0 : 1;
+import { TRACKS, TRACKS_BODY, TRACKS_LIB, TRACKS_NORMAL } from './snowtracks';
 import { SURFACE } from './surface';
 import { STREET, STREET_LIB, setStreetStyles } from './streetstyle';
 import { RIVER, RIVER_LIB } from './riverground';
@@ -2195,6 +2196,22 @@ diffuseColor.rgb = rc;
 // fill has no width of its own: carriageway all over, both)
 snowMask = vertical ? 0.0 : (rK > 9.5 && rK < 10.5 ? uSnowRoad : rK > 8.5 && rK < 12.5 ? 1.0 : rHw < 0.5 ? uSnowRoad : mix(uSnowRoad, 1.0, smoothstep(rHw - 1.4, rHw - 0.2, abs(rX))) + 0.75 * smoothstep(rHw - 1.1, rHw - 0.55, abs(rX)) * smoothstep(0.5, 1.0, uSnow) * (1.0 - uSnowRoad));
 // (the last term: what the ploughs and shovels pushed off the carriageway, heaped along the kerb)
+// Tracks in it (render/snowtracks.ts): people on the pavements and in the alleys, wheels in the lanes.
+trodQ = rp;
+{
+  bool walk = rK > 8.5 && rK < 9.5 || rK > 10.5 && rK < 12.5;
+  bool drive = !walk && rK < 12.5 && rHw > 0.5;
+  bool onFoot = drive && rRed > 0.5; // (어울마당로: walked from wall to wall, neither salted nor ploughed)
+  trodK = vertical || rK > 12.5 ? 0.0 : walk || onFoot ? 1.0 : drive && rHw < 3.4 ? 0.75 : 0.0;
+  if (onFoot && !vertical) snowMask = 1.0;
+  // (an alley gets no plough and few cars: most of its snow stays, trodden and driven flat)
+  else if (drive && !vertical && rHw < 3.4) snowMask = max(snowMask, 0.82);
+  if (drive && !vertical && !onFoot) {
+    float lp = rHw < 2.8 ? abs(rX) / 3.25 + 0.5 : fract((rOne < 0.5 ? abs(rX) : rX + rHw) / 3.25);
+    lp += 0.03 * (kN(vec2(rA * 0.05, 3.0)) - 0.5);
+    laneT = (exp(-pow((lp - 0.27) / 0.075, 2.0)) + exp(-pow((lp - 0.73) / 0.075, 2.0))) * (rHw < 3.4 ? 0.75 : 1.0) * (1.0 - smoothstep(rHw - 0.7, rHw - 0.2, abs(rX)));
+  }
+}
 `;
 
 // Wet (uWet: it stays after the rain): darker, glossy ground; puddles stand where the water
@@ -2203,6 +2220,7 @@ snowMask = vertical ? 0.0 : (rK > 9.5 && rK < 10.5 ? uSnowRoad : rK > 8.5 && rK 
 const SURFACE_WEATHER = /* glsl */ `
 float puddle = 0.0;
 float snowC = 0.0;
+float trackH = 0.0, trackWet = 0.0;
 vec2 ripN = vec2(0.0);
 if (uWet > 0.0) {
   puddle = smoothstep(0.56, 0.7, kN(vGP.xz * 0.11) * 0.7 + kN(vGP.xz * 0.6) * 0.3 - 0.3 * (1.0 - uPuddle)) * min(uPuddle * 3.0, 1.0);
@@ -2236,7 +2254,11 @@ if (uSnow > 0.0) {
   // (relief) a dusting lies on in the joints after the tops have lost it; proud blocks clear first
   snowC = max(snowC * (1.0 - 0.6 * smoothstep(0.0004, 0.0018, rH) * (1.0 - smoothstep(0.6, 1.0, uSnow))), rJoint * snowMask * min(uSnow * 4.0, 1.0) * (0.5 + 0.4 * kN(vGP.xz * 3.0)));
 #endif
+  vec3 bareGround = diffuseColor.rgb;
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.86, 0.9), snowC);
+#if KTA_Q >= 1
+${TRACKS_BODY}
+#endif
   // Heaps pushed to the kerb: greyed with grit and exhaust, lumpy.
   float pile = smoothstep(1.15, 1.55, snowMask) * snowC;
   if (pile > 0.0) diffuseColor.rgb *= mix(vec3(1.0), vec3(0.93, 0.92, 0.9) * mix(0.7, 1.0, kN(vGP.xz * 2.6) * 0.7 + kN(vGP.xz * 9.0) * 0.3), pile);
@@ -2507,7 +2529,7 @@ if (vGP.y > KTA_CUT && vGP.y < 0.6 && kChannel(vGP.xz)) discard;`;
 
 function groundShader(tex: TextureSet, body: string, extraVert: string) {
   return (s: THREE.WebGLProgramParametersWithUniforms) => {
-    Object.assign(s.uniforms, HOLES, DOWNTOWN, STREET, RIVER);
+    Object.assign(s.uniforms, HOLES, DOWNTOWN, STREET, RIVER, TRACKS);
     if (Q.relief) Object.assign(s.uniforms, RELIEF); // surface relief (render/relief.ts)
     s.uniforms.tGroundA = tex.u.tGroundA; // shared: the HD set swaps in later (render/textures.ts)
     s.uniforms.tGroundN = tex.u.tGroundN;
@@ -2524,10 +2546,10 @@ function groundShader(tex: TextureSet, body: string, extraVert: string) {
       // the land's slope (render/terrain.ts): the shading normal leans with the drawn ground
       .replace('#include <project_vertex>', '#include <project_vertex>\nvGN = ktaShear(vGN, vGP);');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_CUT ${extraVert ? '0.028' : '-0.1'}\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nuniform float uSnowRoad;\nuniform float uPuddle;\nuniform float uRain;\nuniform float uTime;\nuniform vec4 uHole[${MAX_HOLES}];\nuniform vec2 uHoleH[${MAX_HOLES}];\nuniform int uHoleN;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}\n${DOWNTOWN_LIB}\n${STREET_LIB}\n${RIVER_LIB}\n${reliefHead(true)}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${HOLE_DISCARD}\nfloat snowMask = 1.0;\n${Q.relief ? 'float rH = 0.0, rJoint = 0.0;' : ''}\n${body}\n${SURFACE_WEATHER}`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, mix(0.3, 0.03, puddle), uWet);\nroughnessFactor = mix(roughnessFactor, 0.6, snowC);')
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\ngNt = mix(gNt, vec3(0.0, 0.0, 1.0), max(puddle, snowC));\ngNt.xy += ripN * 0.9;\n${GROUND_NORMAL}`);
+      .replace('#include <common>', `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_CUT ${extraVert ? '0.028' : '-0.1'}\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nuniform float uSnowRoad;\nuniform float uPuddle;\nuniform float uRain;\nuniform float uTime;\nuniform vec4 uHole[${MAX_HOLES}];\nuniform vec2 uHoleH[${MAX_HOLES}];\nuniform int uHoleN;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}\n${DOWNTOWN_LIB}\n${STREET_LIB}\n${RIVER_LIB}\n${TRACKS_LIB}\n${reliefHead(true)}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${HOLE_DISCARD}\nfloat snowMask = 1.0, trodK = 0.25, laneT = 0.0;\nvec2 trodQ = vGP.xz;\n${Q.relief ? 'float rH = 0.0, rJoint = 0.0;' : ''}\n${body}\n${SURFACE_WEATHER}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, mix(0.3, 0.03, puddle), uWet);\nroughnessFactor = mix(roughnessFactor, 0.84, snowC);\nroughnessFactor = mix(roughnessFactor, 0.34, trackWet * 0.7);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\ngNt = mix(gNt, vec3(0.0, 0.0, 1.0), max(puddle, snowC));\ngNt.xy += ripN * 0.9;\n${GROUND_NORMAL}\n#if KTA_Q >= 1\n${TRACKS_NORMAL}\n#endif`);
   };
 }
 
@@ -2539,7 +2561,7 @@ export function createRoadMaterial(tex: TextureSet) {
     s.vertexShader = s.vertexShader.replace('vGN = vec3(0.0, 1.0, 0.0);', 'vGN = normalize(normal);\nvRoad = aRoad;');
     s.fragmentShader = s.fragmentShader.replace('varying vec3 vGN;', 'varying vec3 vGN;\nvarying vec4 vRoad;');
   };
-  m.customProgramCacheKey = () => 'kta-road-tex-15-q' + Q.shader + reliefKey();
+  m.customProgramCacheKey = () => 'kta-road-tex-16-q' + Q.shader + reliefKey();
   return m;
 }
 
