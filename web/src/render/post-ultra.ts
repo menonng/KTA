@@ -13,6 +13,7 @@
 // Only the top tier builds any of these programs, so the other tiers draw exactly as before.
 
 import { Q } from '../settings';
+import { SKY_ON, skyOpenGlsl } from './skyopen';
 
 /** Halton sequence value (index from 1). */
 export function halton(i: number, b: number) {
@@ -225,6 +226,7 @@ uniform vec3 uSunV;
 uniform float uContact;
 varying vec2 vUv;
 ${IGN}
+${SKY_ON ? `uniform mat4 uViewInv;\n${skyOpenGlsl}` : ''}
 vec3 viewPos(vec2 uv) {
   float d = textureLod(tDepth, uv, 0.0).x;
   vec4 v = uProjInv * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
@@ -316,7 +318,7 @@ void main() {
     }
     cs = mix(1.0, cs, smoothstep(45.0, 30.0, -p.z));
   }
-  gl_FragColor = vec4(ao, cs, 0.0, 1.0);
+  gl_FragColor = vec4(ao, cs, ${SKY_ON ? 'skyOpen((uViewInv * vec4(p, 1.0)).xyz, mat3(uViewInv) * n, fract((dot(cell4, vec2(1.0, 4.0)) + 0.5) / 16.0 + uFrame * 0.381966)) * 0.8' : '0.8'}, 1.0);
 }`;
 
 /** Depth-aware 4x4 blur of the AO and contact terms (no dark halos round silhouettes). */
@@ -329,15 +331,15 @@ varying vec2 vUv;
 float linZ(vec2 uv) { return uZ.x / (uZ.y - (texture2D(tDepth, uv).x * 2.0 - 1.0)); }
 void main() {
   float z0 = linZ(vUv);
-  vec2 s = vec2(0.0);
+  vec3 s = vec3(0.0);
   float ws = 0.0;
   for (int x = -2; x < 2; x++) for (int y = -2; y < 2; y++) {
     vec2 uv = vUv + (vec2(x, y) + 0.5) * uTexel;
     float w = exp(-abs(linZ(uv) - z0) / (z0 * 0.03 + 0.05));
-    s += texture2D(tAO, uv).rg * w;
+    s += texture2D(tAO, uv).rgb * w;
     ws += w;
   }
-  gl_FragColor = vec4(s / max(ws, 1e-4), 0.0, 1.0);
+  gl_FragColor = vec4(s / max(ws, 1e-4), 1.0);
 }`;
 
 /**
