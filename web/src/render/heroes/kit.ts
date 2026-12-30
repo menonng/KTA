@@ -484,7 +484,7 @@ const CUT: Record<string, { id: NameId; col: RGB; side?: RGB; t?: number; track?
   black: { id: 'black', col: rgb(250, 250, 248) },
 };
 const NAMES_KO: Record<string, 1> = Object.fromEntries(Object.entries(NAMES as Record<string, { t: string }>).filter(([, v]) => /[가-힣]/.test(v.t)).map(([k]) => [k, 1]));
-const BOXED = new Set(['bank', 'mc', 'pc', 'song', 'hof', 'mwo_v', 'ad_drink', 'ad_phone', 'ad_tour']);
+const BOXED = new Set(['bank', 'mc', 'pc', 'song', 'hof', 'ad_drink', 'ad_phone', 'ad_tour']);
 
 const minX = (font: string, ch: string) => Math.min(...cut(font, ch).flatMap((c) => c.pts.filter((_, i) => i % 2 === 0)));
 const cutWidth = (font: string, ch: string) => Math.max(...cut(font, ch).flatMap((c) => c.pts.filter((_, i) => i % 2 === 0))) - minX(font, ch);

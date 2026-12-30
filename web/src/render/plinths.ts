@@ -24,7 +24,7 @@ import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import { lazyCanvasTexture } from './bmtex';
 import { dropAfterUpload } from './lean';
-import { heroNear } from './heroes/places';
+import { heroes, heroFloor, heroNear, HEROES } from './heroes/places';
 import { HILL_TEX_M, hillTextures } from './hilltex';
 import { OPENINGS, OPENINGS_HEAD } from './openings';
 import { PILOTI_MASK, PILOTI_OPEN_HEAD } from './pilotimask';
@@ -313,6 +313,17 @@ export class Plinths {
     const d = (this.d = new Float32Array(game.plinths()));
     const n = Math.floor(d.length / W);
     this.walls = n;
+    // (the buildings built by hand stand on their pavement: what is under them ends at their own floor)
+    if (heroes.on)
+      for (const h of HEROES) {
+        const own = heroFloor(h, terrainT), pad = game.pad_at(h.at[0][0], h.at[0][1]);
+        if (Number.isFinite(own))
+          for (let i = 0, o = 0; i < n; i++, o += W)
+            if (Math.abs(d[o + 4] - pad) < 1e-3 && Math.hypot(d[o] - h.at[0][0], d[o + 1] - h.at[0][1]) < 60) {
+              d[o + 5] = Math.min(-0.05, d[o + 5] + pad - own);
+              d[o + 4] = own;
+            }
+      }
     const by = new Map<number, number[]>();
     for (let i = 0; i < n; i++) {
       const o = i * W;

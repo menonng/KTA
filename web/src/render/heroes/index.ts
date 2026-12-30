@@ -1,4 +1,4 @@
-// Twenty-one buildings between 홍대입구역 and the university that people know the place by, each built
+// Twenty buildings between 홍대입구역 and the university that people know the place by, each built
 // by hand after photographs (docs/implementation-plan.md (136); list and sources there). They stand
 // in for the map's own buildings: the core drops the signs and roof things of those at once
 // (`Game.clear_buildings`) and stops drawing them when these are up (`Game.hide_buildings`); the
@@ -7,11 +7,11 @@
 import * as THREE from 'three';
 import type { Game } from '../../wasm/kta_wasm';
 import { dropAfterUpload } from '../lean';
-import { padTree } from '../terrain';
+import { padTree, terrainOn, terrainT } from '../terrain';
 import type { Ask, Built } from './build';
 import type { Arrays, Mat } from './kit';
 import { geometryOf, HERO_U, heroMaterials, SignPage } from './mats';
-import { HEROES } from './places';
+import { heroFloor, HEROES } from './places';
 import { drawSigns } from './signs';
 
 /** What throws no shadow: thin or inside. */
@@ -91,7 +91,7 @@ export class Heroes {
       };
       h.stats[it.id] = { tris: add(b.base, site, true), fine: add(b.fine, fine, true), ms: b.ms };
       site.add(fine);
-      const pad = d.game.pad_at(cx, cz);
+      const own = terrainOn() ? heroFloor(it, terrainT) : NaN, pad = Number.isFinite(own) ? own : d.game.pad_at(cx, cz);
       const root = new THREE.Group();
       root.add(site);
       padTree(root, h.group, Number.isFinite(pad) ? pad : undefined);
