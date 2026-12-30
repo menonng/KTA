@@ -1,13 +1,15 @@
-// The street furniture of back streets with a paving of their own (kta_core::streets BACK_STREETS:
-// 레드로드 and its walking part). Photographs of 2024 to 2026 (looked at only; docs, 홍대 바닥) show,
+// The street furniture: of every street by its class (CITY: benches, planters, litter bins, post and
+// grit boxes, taxi stands, notice boards, barriers), and of back streets with a paving of their own
+// (kta_core::streets BACK_STREETS: 레드로드 and its walking part). Photographs of 2024 to 2026 (looked at only; docs, 홍대 바닥) show,
 // along the kerbs: rows of stainless hoops, long dark-stone planters of clipped hedge, red
 // lettered bollards, white drums for cigarette ends, a street map board and finger posts; round
 // the square of 걷고싶은거리 a small stage with a crescent of timber steps, silver pebble seats
 // and pines in big red pots; and litter where people stand.
 //
-// Which piece stands where comes from two tables: SETS, what a kind of back street has along it,
-// drawn from hashes of the places (another street gets its furniture by its name in the core's
-// BACK_STREETS and a row here), and SITES, the pieces that stand at one known place.
+// Which piece stands where comes from tables: CITY and SETS, what a class of street and a kind of back
+// street have along them, drawn from hashes of the places (another street gets its furniture by its
+// name in the core's BACK_STREETS and a row here), and render/streetsites.ts, the pieces that stand at
+// one known place.
 //
 // Drawn with the kitbash shader (render/kit/layer.ts) from its own array texture
 // (render/streettex.ts): no new program. Placed near the player like render/alleyprops.ts: cells
@@ -22,13 +24,17 @@ import { KB } from './kit/mesh';
 import { KitLayer, STRIDE, type PartType } from './kit/layer';
 import { startStreetTexture, SL } from './streettex';
 import { backAt } from './streetstyle';
+import type { ModelInst } from './models';
+import { mail, grit, bins, seat, tub, taxi, notice, hoard, barrier, nopark, shelterFit, stopSheet } from './streetparts';
+import { STATIONS_PLACED } from './bikes';
+import { PLACED as SITES } from './streetsites';
 
 type V3 = [number, number, number];
 const CELL = 48;
 const frac = (x: number) => x - Math.floor(x);
 const hash = (x: number, z: number, s: number) => frac(Math.sin(Math.round(x) * 12.9898 + Math.round(z) * 78.233 + s * 37.719) * 43758.5453);
 
-const P = { BOLLARD: 0, RACK: 1, HEDGE: 2, DRUM: 3, BOARD: 4, FINGER: 5, PINE: 6, PEBBLE: 7, BENCH: 8, STAGE: 9, LITTER: 10 } as const;
+const P = { BOLLARD: 0, RACK: 1, HEDGE: 2, DRUM: 3, BOARD: 4, FINGER: 5, PINE: 6, PEBBLE: 7, BENCH: 8, STAGE: 9, LITTER: 10, MAIL: 11, GRIT: 12, BINS: 13, SEAT: 14, TUB: 15, TAXI: 16, NOTICE: 17, HOARD: 18, BARRIER: 19, NOPARK: 20, SHELTER: 21, STOP: 22, VERGE: 23 } as const;
 const TYPES = Object.keys(P).length;
 
 // --- parts (local frame: +x along the street, +z towards its middle) -----------------------------
@@ -119,6 +125,48 @@ function hedge(lod: number) {
   return k.build();
 }
 
+/**
+ * 2.4 m of a shrub row planted in the ground between the walk and the road, as along 양화로: loose, knee to
+ * hip high, bare stems at its foot, a low granite edging. Pieces join end to end (their ends are open).
+ */
+function verge(lod: number) {
+  const k = new KB();
+  const L = 1.2, W = 0.42;
+  k.s({ layer: SL.GRANITE });
+  for (const s of [-1, 1]) k.box([-L, 0, s > 0 ? W - 0.1 : -W], [L, 0.1, s > 0 ? W : -W + 0.1], { skip: 'y' });
+  k.s({ layer: SL.SOIL }).plane([[-L, 0.06, W - 0.1], [L, 0.06, W - 0.1], [L, 0.06, -W + 0.1], [-L, 0.06, -W + 0.1]], [0, 1, 0], [[0, 0], [2, 0], [2, 0.6], [0, 0.6]]);
+  // the mass of it: a ragged slab, darker towards its foot (whole waves along x, so that pieces meet)
+  const nx = lod ? 6 : 16, na = lod ? 5 : 8, w = (Math.PI * 2) / nx;
+  const rag = (i: number, j: number) => (lod ? 0.03 : 0.06) * Math.sin(i * w * 5 + j * 2.3) + 0.04 * Math.sin(i * w * 3 - j * 1.7) + 0.03 * Math.sin(i * w * 2 + j * 4.1);
+  const at = (i: number, j: number): V3 => {
+    const a = (j / na) * Math.PI, c = Math.cos(a), s = Math.sin(a), g = rag(i, j);
+    return [-L + (2 * L * i) / nx, 0.16 + Math.pow(s, 0.5) * (0.5 + g * 1.1), Math.sign(c) * Math.pow(Math.abs(c), 0.6) * (0.3 + g)];
+  };
+  k.s({ layer: SL.LEAF, mode: 1 });
+  const ids: number[][] = [];
+  for (let i = 0; i <= nx; i++) {
+    ids.push([]);
+    for (let j = 0; j <= na; j++) {
+      const p = at(i, j), a = (j / na) * Math.PI;
+      // (lit as leaves are, from above, more than as a surface)
+      const n = new THREE.Vector3(0, 0.75 + 0.5 * Math.sin(a), Math.cos(a) * 0.8).normalize();
+      ids[i].push(k.v(p, [n.x, n.y, n.z], [p[0] * 1.25, (j / na) * 2], [0, 0, 0], 0.42 + 0.5 * Math.pow(Math.sin(a), 0.7)));
+    }
+  }
+  for (let i = 0; i < nx; i++) for (let j = 0; j < na; j++) k.quad(ids[i][j], ids[i + 1][j], ids[i + 1][j + 1], ids[i][j + 1]);
+  // shoots all over it: upright on top, leaning out at the sides
+  k.s({ layer: SL.SPRIG, mode: 1 });
+  const n = lod ? 14 : 84;
+  for (let q = 0; q < n; q++) {
+    const h = (v: number) => { const f = Math.sin(q * 12.9898 + v * 78.233) * 43758.5453; return f - Math.floor(f); };
+    const x = -L + 0.1 + ((q + 0.5) / n) * (2 * L - 0.2), a = (0.16 + 0.68 * h(1)) * Math.PI, c = Math.cos(a), s = Math.sin(a);
+    const y = 0.1 + Math.pow(s, 0.5) * 0.46, z = Math.sign(c) * Math.pow(Math.abs(c), 0.6) * 0.27;
+    const t = h(2) * Math.PI, len = 0.24 + 0.16 * h(3), wd = lod ? 0.3 : 0.17, ox = Math.cos(t) * wd, oz = Math.sin(t) * wd, lz = c * 0.75 * len, ly = Math.max(0.35, s) * len, lx = (h(4) - 0.5) * 0.2, u = Math.floor(h(5) * 3) * 0.25;
+    card(k, [[x - ox, y, z - oz], [x + ox, y, z + oz], [x + ox + lx, y + ly, z + oz + lz], [x - ox + lx, y + ly, z - oz + lz]], [[u, 1], [u + 0.36, 1], [u + 0.36, 0.2], [u, 0.2]], [0, 0.6, Math.sign(c) * 0.8], 0.4 + 0.2 * h(6));
+  }
+  return k.build();
+}
+
 function drum(lod: number) {
   const k = new KB();
   const seg = lod === 0 ? 20 : 10;
@@ -133,8 +181,8 @@ function drum(lod: number) {
 }
 
 /** A two-sided card of foliage, lit from above on both sides. */
-function card(k: KB, p: V3[], uv: [number, number][]) {
-  const a = p.map((q, i) => k.v(q, [0, 1, 0], uv[i]));
+function card(k: KB, p: V3[], uv: [number, number][], n: V3 = [0, 1, 0], ao = 1) {
+  const a = p.map((q, i) => k.v(q, n, uv[i], [0, 0, 0], ao));
   k.quad(a[0], a[1], a[2], a[3]);
   k.quad(a[3], a[2], a[1], a[0]);
 }
@@ -325,6 +373,12 @@ function litter() {
   return k.build();
 }
 
+/** Metres inside 양화로's corridor round 홍대입구역 (negative: outside), as world.ts kAvenue has it. */
+function onAvenue(x: number, z: number) {
+  const qx = x + 450, qz = z - 335, u = qx * 0.7246 - qz * 0.6892, v = qx * 0.6892 + qz * 0.7246;
+  return Math.min(36 - Math.abs(v), u, 700 - u);
+}
+
 function partTypes(ring: number): PartType[] {
   const near = Math.min(28, ring * 0.35), far = ring * 1.3;
   const two = (name: string, f: (l: number) => THREE.BufferGeometry, end = far, shadow = 0): PartType => ({ name, lods: [{ geom: f(0), far: near }, { geom: f(1), far: end }], shadow, fadeOut: 8 });
@@ -340,6 +394,19 @@ function partTypes(ring: number): PartType[] {
     { name: 'sbench', lods: [{ geom: bench(), far }], shadow: 0, fadeOut: 8 },
     two('sstage', stage, far * 1.3, 1),
     { name: 'slitter', lods: [{ geom: litter(), far: Math.min(36, ring * 0.45) }], shadow: -1, fadeOut: 8 },
+    two('smail', mail),
+    { name: 'sgrit', lods: [{ geom: grit(), far }], shadow: 0, fadeOut: 8 },
+    two('sbins', bins),
+    two('sseat', seat),
+    two('stub', tub, far * 1.2),
+    two('staxi', taxi, far * 1.2),
+    two('snotice', notice),
+    two('shoard', hoard, far * 1.4, 1),
+    two('sbarrier', barrier),
+    two('snopark', nopark),
+    { name: 'sshelter', lods: [{ geom: shelterFit(), far: far * 1.6 }], shadow: -1, fadeOut: 8 },
+    { name: 'sstop', lods: [{ geom: stopSheet(), far: far * 1.2 }], shadow: -1, fadeOut: 8 },
+    two('sverge', verge, far * 1.3, 1),
   ];
 }
 
@@ -366,19 +433,28 @@ const SETS: SetRow[] = [
   { racks: 0, hedge: 0.05, bollards: 0.06, bench: 0.12, drum: 55, board: 200, finger: 160, litter: 4 },
 ];
 
-/** Pieces that stand at one place: type, x, z, yaw (local +x along the street). */
-const SITES: [keyof typeof P, number, number, number][] = [
-  // the square of 걷고싶은거리, between the lane and the northern walk
-  ['STAGE', -72.3, 136.2, 0.4],
-  ['PINE', -80.4, 141.2, 0],
-  ['PINE', -63.6, 131.6, 0],
-  ['PEBBLE', -78.9, 142.7, 0.9],
-  ['PEBBLE', -77.9, 144.2, 0.5],
-  ['PEBBLE', -64.9, 131.2, 0.1],
-  ['PINE', -120.5, 166.6, 0],
-  ['PEBBLE', -122.9, 168.0, 0.7],
-  ['PEBBLE', -124.6, 169.4, 0.55],
-];
+/** What ordinary streets have along them: metres of one side to a piece. Post boxes and grit boxes
+ * are rarer than the eye thinks; the figures are estimates from photographs, not a survey. */
+interface CityRow {
+  tub: number;
+  seat: number;
+  bins: number;
+  mail: number;
+  grit: number;
+  notice: number;
+  taxi: number;
+  nopark: number;
+  barrier: number;
+}
+const NEVER = Infinity;
+const CITY: Record<number, CityRow> = {
+  1: { tub: 34, seat: 110, bins: 130, mail: 480, grit: 190, notice: 420, taxi: 520, nopark: NEVER, barrier: 600 },
+  2: { tub: 38, seat: 120, bins: 150, mail: 480, grit: 190, notice: 380, taxi: 700, nopark: NEVER, barrier: 500 },
+  3: { tub: 46, seat: 150, bins: 190, mail: 560, grit: 210, notice: 330, taxi: NEVER, nopark: 260, barrier: 420 },
+  4: { tub: 160, seat: NEVER, bins: NEVER, mail: NEVER, grit: 420, notice: 420, taxi: NEVER, nopark: 55, barrier: 170 },
+  6: { tub: 30, seat: 45, bins: 90, mail: NEVER, grit: NEVER, notice: 260, taxi: NEVER, nopark: NEVER, barrier: 500 },
+};
+const CITY_PIECES = [['tub', P.TUB], ['seat', P.SEAT], ['bins', P.BINS], ['mail', P.MAIL], ['grit', P.GRIT], ['notice', P.NOTICE], ['taxi', P.TAXI], ['nopark', P.NOPARK], ['barrier', P.BARRIER]] as const;
 
 /** Clear pavement kept round the stage's floor and in front of it, and beside an exit's way (m). */
 const FREE = 2;
@@ -401,7 +477,18 @@ const SIZE: Record<number, { hx: number; hz: number; h: number; off: number; nam
   [P.FINGER]: { hx: 0.08, hz: 0.08, h: 2.9, off: 0.45, name: 'finger' },
   [P.PINE]: { hx: 0.5, hz: 0.5, h: 1.6, off: 0.8, name: '' },
   [P.PEBBLE]: { hx: 0.62, hz: 0.32, h: 0.45, off: 0.6, name: '' },
+  [P.VERGE]: { hx: 1.2, hz: 0.42, h: 0.72, off: 0.55, name: '' },
   [P.BENCH]: { hx: 0.9, hz: 0.23, h: 0.44, off: 0.62, name: 'bench' },
+  [P.MAIL]: { hx: 0.23, hz: 0.2, h: 1.3, off: 0.62, name: '' },
+  [P.GRIT]: { hx: 0.58, hz: 0.37, h: 0.86, off: 0.7, name: '' },
+  [P.BINS]: { hx: 0.5, hz: 0.25, h: 1.1, off: 0.65, name: '' },
+  [P.SEAT]: { hx: 0.8, hz: 0.28, h: 0.86, off: 0.75, name: '' },
+  [P.TUB]: { hx: 0.6, hz: 0.6, h: 0.8, off: 0.85, name: '' },
+  [P.TAXI]: { hx: 0.17, hz: 0.17, h: 2.7, off: 0.55, name: '' },
+  [P.NOTICE]: { hx: 0.95, hz: 0.1, h: 2.05, off: 0.6, name: '' },
+  [P.HOARD]: { hx: 1.2, hz: 0.06, h: 2.4, off: 0.3, name: '' },
+  [P.BARRIER]: { hx: 0.6, hz: 0.3, h: 0.9, off: 0.5, name: '' },
+  [P.NOPARK]: { hx: 0.23, hz: 0.23, h: 1.0, off: 0.35, name: '' },
 };
 
 interface Road {
@@ -428,11 +515,18 @@ export class StreetSet {
   private at: [number, number] = [Infinity, Infinity];
   private dirty = false;
   private ents: Float32Array;
+  /** crosswalks: x, z, yaw, width, length */
+  private cross: Float32Array;
   stats = { cells: 0, built: 0, maxSliceMs: 0, pieces: 0, refused: 0, boxes: 0 };
 
-  constructor(private game: Game, scene: THREE.Scene) {
+  private stopsKey = '';
+  private stopsT = 0;
+
+  /** `stops`: the bus shelters and stop poles that stand now (render/models.ts), to fit out. */
+  constructor(private game: Game, scene: THREE.Scene, private stops?: () => [ModelInst[], ModelInst[]]) {
     this.ring = Math.max(60, Q.kit) * 1.2;
     this.ents = game.entrances();
+    this.cross = game.crosswalks();
     this.layer = new KitLayer(partTypes(this.ring), this.bake.tex, Q.shadow > 0);
     this.group.name = 'surface:streetset';
     this.group.add(this.layer.group);
@@ -457,7 +551,25 @@ export class StreetSet {
       this.stats.maxSliceMs = Math.max(this.stats.maxSliceMs, +(performance.now() - s).toFixed(2));
     }
     if (this.dirty) this.commit();
+    if (performance.now() > this.stopsT) {
+      this.stopsT = performance.now() + 1500;
+      this.fitStops();
+    }
     this.layer.update(cam, 2);
+  }
+
+  /** Posters and boards for the shelters and poles, which stream in and out. */
+  private fitStops() {
+    if (!this.stops) return;
+    const both = this.stops();
+    const key = both.map((l) => `${l.length} ${l.reduce((a, m) => a + m.x * 3 + m.z, 0).toFixed(1)}`).join('|');
+    if (key === this.stopsKey) return;
+    this.stopsKey = key;
+    both.forEach((l, i) => {
+      const a: number[] = [];
+      for (const m of l) a.push(m.x, m.y, m.z, m.yaw, 0, 0, 0, 0, 3, 0, 1, 1, 1, i ? 0 : 2 * Math.floor(hash(m.x, m.z, 9) * 3));
+      this.layer.set(i ? P.STOP : P.SHELTER, new Float32Array(a), l.length);
+    });
   }
 
   /** Everything near the camera at once (teleport, debug). */
@@ -466,6 +578,7 @@ export class StreetSet {
     this.plan(cam.x, cam.z);
     while (this.next()) this.slice();
     this.commit();
+    this.fitStops();
     this.layer.flush(cam);
   }
 
@@ -510,7 +623,7 @@ export class StreetSet {
     for (const key of this.shown) this.done.get(key)?.recs.forEach((r, t) => {
       for (const v of r) all[t].push(v);
     });
-    all.forEach((a, t) => this.layer.set(t, new Float32Array(a), a.length / STRIDE));
+    all.forEach((a, t) => t < P.SHELTER && this.layer.set(t, new Float32Array(a), a.length / STRIDE));
   }
 
   /** Is (x, z) in the way out of a subway exit, or on its stair? */
@@ -528,14 +641,9 @@ export class StreetSet {
   private *build(key: string, cx: number, cz: number): Generator<void, void, void> {
     const out: Cell = { recs: Array.from({ length: TYPES }, () => []), boxes: [], surf: [] };
     const mine = (x: number, z: number) => Math.floor(x / CELL) === cx && Math.floor(z / CELL) === cz;
-    // (nothing for a cell without such a paving: probed on a 6 m grid)
-    let any = SITES.some(([, x, z]) => mine(x, z));
-    for (let i = 0; i < 64 && !any; i++) any = !!backAt((cx + ((i & 7) + 0.5) / 8) * CELL, (cz + ((i >> 3) + 0.5) / 8) * CELL);
-    if (!any) {
-      this.done.set(key, out);
-      return;
-    }
-    const game = this.game;
+    // (the planted strip between the walk and the road along 양화로: photographs of 2018-2024, docs (138))
+    const avenue = onAvenue((cx + 0.5) * CELL, (cz + 0.5) * CELL) > -CELL;
+    const game = this.game, self = this;
     const roads: Road[] = [];
     const a = game.roads_near((cx + 0.5) * CELL, (cz + 0.5) * CELL, 170);
     for (let i = 0; i < a.length; ) {
@@ -544,13 +652,22 @@ export class StreetSet {
       i += 3 + n * 2;
     }
     yield;
+    // (nor before a crossing, where people wait and step off)
+    const cross: number[] = [];
+    for (let i = 0; i + 4 < this.cross.length; i += 5) if (Math.abs(this.cross[i] - (cx + 0.5) * CELL) < 60 && Math.abs(this.cross[i + 1] - (cz + 0.5) * CELL) < 60) cross.push(i);
+    const atCrossing = (x: number, z: number, r: number) =>
+      cross.some((i) => {
+        const c = this.cross, dx = x - c[i], dz = z - c[i + 1], cs = Math.cos(c[i + 2]), sn = Math.sin(c[i + 2]);
+        return Math.abs(dx * cs - dz * sn) < c[i + 3] / 2 + 1.6 + r && Math.abs(dx * sn + dz * cs) < c[i + 4] / 2 + 4 + r;
+      });
     const placed: [number, number, number][] = [];
     const lane = (x: number, z: number) => {
       // metres outside the nearest road's own band: a lane to its edge, a walk to where its walkers go
       let d = Infinity;
       for (const r of roads) {
         if (r.kind === 9) continue;
-        const band = r.kind === 6 ? r.half - 0.6 : r.half;
+        // (link roads are taken in a curve: half a metre more)
+        const band = r.kind === 6 ? r.half - 0.6 : r.kind === 8 ? r.half + 0.5 : r.half;
         const p = r.pts;
         for (let i = 0; i + 3 < p.length; i += 2) {
           const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l2 = dx * dx + dz * dz;
@@ -560,11 +677,26 @@ export class StreetSet {
       }
       return d;
     };
+    /** Does another carriageway run further out this way, within a dozen metres (this is a median, not a kerb)? */
+    const median = (x: number, z: number, nx: number, nz: number) => {
+      for (let q = 1.5; q < 14; q += 1.5)
+        for (const r of roads) {
+          if (r.kind > 3) continue;
+          const p = r.pts, qx = x + nx * q, qz = z + nz * q;
+          for (let i = 0; i + 3 < p.length; i += 2) {
+            const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l2 = dx * dx + dz * dz;
+            const t = l2 > 0 ? Math.max(0, Math.min(1, ((qx - p[i]) * dx + (qz - p[i + 1]) * dz) / l2)) : 0;
+            if (Math.hypot(p[i] + dx * t - qx, p[i + 1] + dz * t - qz) < r.half) return true;
+          }
+        }
+      return false;
+    };
     /** Is there room for a piece, and a way past it (on the side `n` away from the street)? */
     const fits = (t: number, x: number, z: number, yaw: number, n?: [number, number]) => {
       const { hx, hz } = SIZE[t], ux = Math.cos(yaw), uz = -Math.sin(yaw), vx = Math.sin(yaw), vz = Math.cos(yaw);
       const r = Math.min(hx, hz), steps = Math.max(1, Math.ceil(Math.max(hx, hz) / 0.4));
-      if (this.atExit(x, z, Math.max(hx, hz)) || atStage(x, z, Math.max(hx, hz))) return false;
+      if (this.atExit(x, z, Math.max(hx, hz)) || atStage(x, z, Math.max(hx, hz)) || atCrossing(x, z, Math.max(hx, hz))) return false;
+      if (STATIONS_PLACED.some((q) => Math.abs(q.x - x) < 12 && Math.abs(q.z - z) < 12 && q.slots.some((c) => Math.hypot(c.x - x, c.z - z) < 1.4 + hx))) return false;
       for (let q = -steps; q <= steps; q++) {
         const f = q / steps, ox = hx > hz ? ux * (hx - r) * f : vx * (hz - r) * f, oz = hx > hz ? uz * (hx - r) * f : vz * (hz - r) * f;
         const px = x + ox, pz = z + oz;
@@ -580,7 +712,8 @@ export class StreetSet {
       const s = SIZE[t];
       rec(t, x, z, yaw, 0, 0.92 + 0.12 * hash(x * 3, z * 3, 3));
       out.boxes.push(x, z, yaw, s.hx, s.hz, s.h);
-      placed.push([x, z, Math.max(s.hx, s.hz)]);
+      // (lengths of the planted strip join end to end)
+      if (t !== P.VERGE) placed.push([x, z, Math.max(s.hx, s.hz)]);
       this.stats.pieces++;
     };
     // the pieces that stand at one place
@@ -591,9 +724,75 @@ export class StreetSet {
       else this.stats.refused++;
     }
     yield;
+    if (avenue)
+      for (const r of roads) {
+        if (r.kind > 3) continue;
+        const p = r.pts;
+        for (let i = 0; i + 3 < p.length; i += 2) {
+          const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], len = Math.hypot(dx, dz);
+          if (len < 2.4) continue;
+          const ux = dx / len, uz = dz / len;
+          for (let m = 1.2; m < len; m += 2.4)
+            for (const sd of [1, -1]) {
+              const nx = -uz * sd, nz = ux * sd, bx = p[i] + ux * m, bz = p[i + 1] + uz * m;
+              // (from the kerb, which is not always at the map's half width: never on a carriageway)
+              let o = r.half - 0.6;
+              while (o < r.half + 3.2 && game.ground_y(bx + nx * o, bz + nz * o) < 0.08) o += 0.2;
+              if (o >= r.half + 3.2) continue;
+              o += SIZE[P.VERGE].off;
+              const x = bx + nx * o, z = bz + nz * o;
+              if (!mine(x, z) || onAvenue(x, z) < 0) continue;
+              // (gaps here and there to the kerb, and wherever a crossing starts)
+              if (hash(Math.floor(x / 9), Math.floor(z / 9), 61) > 0.78) continue;
+              if (atCrossing(x, z, 1) || median(x, z, nx, nz)) continue;
+              if (fits(P.VERGE, x, z, Math.atan2(-nx, -nz), [nx, nz])) put(P.VERGE, x, z, Math.atan2(-nx, -nz));
+            }
+        }
+        yield;
+      }
+    /** One stretch of an ordinary street: a draw for each 6 m of either side, by its place. */
+    const city = function* (r: Road, ax: number, az: number, ux: number, uz: number, start: number, len: number): Generator<void, void, void> {
+      const set = CITY[r.kind];
+      if (!set) return;
+      const raised = r.kind < 4;
+      for (let bay = Math.ceil((start - 3) / 6); bay * 6 + 3 < start + len; bay++) {
+        const m = bay * 6 + 3 - start;
+        if (m < 0) continue;
+        const mx = ax + ux * m, mz = az + uz * m;
+        if (Math.hypot(mx - (cx + 0.5) * CELL, mz - (cz + 0.5) * CELL) > CELL + r.half) continue;
+        for (const sd of [1, -1]) {
+          const nx = -uz * sd, nz = ux * sd, yaw = Math.atan2(-nx, -nz);
+          let h = hash(mx + nx * 5, mz + nz * 5, 41), t = -1;
+          for (const [name, type] of CITY_PIECES) if ((h -= 6 / set[name]) < 0) { t = type; break; }
+          if (t < 0) continue;
+          // on the footway: the first raised ground from the road's edge out, then the piece's own way in
+          let kerb = r.half;
+          if (raised) {
+            while (kerb < r.half + 3.2 && game.ground_y(mx + nx * kerb, mz + nz * kerb) < 0.08) kerb += 0.2;
+            if (kerb >= r.half + 3.2) continue;
+          }
+          const put1 = (type: number, al: number) => {
+            // (a tree or a lamp in the way: a little further along)
+            for (const d of [0, 1.1, -1.1, 2.2, -2.2]) {
+              const o = kerb + SIZE[type].off, x = mx + ux * (al + d) + nx * o, z = mz + uz * (al + d) + nz * o;
+              if (!mine(x, z)) return;
+              // (clear of the cell's edge: two cells must not depend on which was built first)
+              const e = Math.max(SIZE[type].hx, SIZE[type].hz) + 0.1;
+              if (!mine(x - e, z - e) || !mine(x + e, z + e)) continue;
+              if (fits(type, x, z, yaw, [nx, nz])) return put(type, x, z, yaw);
+            }
+            self.stats.refused++;
+          };
+          put1(t, 0);
+          if (t === P.TUB && raised && hash(mx, mz, 43 + sd) < 0.5) put1(P.TUB, 2.6);
+          if (t === P.BARRIER) put1(P.BARRIER, 1.5);
+        }
+        if (bay % 4 === 0) yield;
+      }
+    };
     // along the streets: a row in each 12 m bay of either side
     for (const r of roads) {
-      if (r.kind !== 4 && r.kind !== 6) continue;
+      if (!CITY[r.kind] && r.kind !== 6) continue;
       const p = r.pts;
       let s0 = 0;
       for (let i = 0; i + 3 < p.length; i += 2) {
@@ -603,7 +802,11 @@ export class StreetSet {
         s0 += len;
         const b = backAt(p[i] + dx / 2, p[i + 1] + dz / 2);
         // (a side street in the paving's reach runs across its courses)
-        if (!b || !SETS[b.style]) continue;
+        if (!b || !SETS[b.style]) {
+          yield* city(r, p[i], p[i + 1], ux, uz, start, len);
+          continue;
+        }
+        if (r.kind !== 4 && r.kind !== 6) continue;
         const turn = Math.abs(((Math.atan2(uz, ux) - b.ang + 9 * Math.PI + Math.PI / 4) % (Math.PI / 2)) - Math.PI / 4);
         if (turn > 0.2) continue;
         const set = SETS[b.style];
@@ -690,6 +893,12 @@ export class StreetSet {
     const lines: string[] = [];
     for (const c of this.done.values()) for (let i = 0; i < c.boxes.length; i += 6) lines.push(c.boxes.slice(i, i + 6).map((v) => v.toFixed(3)).join(' '));
     return lines.join('\n');
+  }
+  /** Pieces of one kind that stand near (x, z), nearest first: [x, z, yaw] (pictures, checks). */
+  nearest(name: string, x: number, z: number): [number, number, number][] {
+    const t = (P as Record<string, number>)[name], out: [number, number, number][] = [];
+    for (const c of this.done.values()) for (let i = 0; i < c.recs[t].length; i += STRIDE) out.push([c.recs[t][i], c.recs[t][i + 2], c.recs[t][i + 3]]);
+    return out.sort((a, b) => Math.hypot(a[0] - x, a[1] - z) - Math.hypot(b[0] - x, b[1] - z));
   }
   info() {
     return { ...this.stats, tris: this.layer.tris, counts: Object.fromEntries(Object.entries(P).map(([k, t]) => [k, this.layer.count(t)])) };

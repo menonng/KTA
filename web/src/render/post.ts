@@ -6,11 +6,14 @@
 import * as THREE from 'three';
 import { GpuTimer } from './gputimer';
 import { FAR_ON, farMatrix } from './farshadow';
+import { bakeSky, SKY_ON, SKY_U, skyOpenGlsl } from './skyopen';
 import { SAVING } from './savings';
 import { Q } from '../settings';
 import { ULTRA, JITTER, BAD, taaFs, filmFs, gtaoFs, aoBlurDepthFs, volGlsl, VOL_LAMPS } from './post-ultra';
 import { frameNoise } from './ultramat';
 import { lampStrength, nearestLamps } from './lampgrid';
+import { mirror, MIRROR_GLSL, MIRROR_ON, MIRROR_U } from './mirror';
+import { BLUR_ON, MotionBlur } from './motionblur';
 import { TONE_ON, meterGlsl, toneGlsl, wideFs } from './tonecurve';
 
 export interface Grade {
@@ -24,6 +27,8 @@ export interface Grade {
   bloom: number;
   /** Daylight share of the picture: how much of it goes through render/tonecurve.ts (0 by night). */
   tone: number;
+  /** The colour of that share (environment.ts GRADE); the fields above are the night's, and a station's. */
+  day: { tint: THREE.Color; shadow: THREE.Color; high: THREE.Color; contrast: number; saturation: number };
 }
 
 const vs = /* glsl */ `
@@ -80,8 +85,16 @@ uniform vec2 uTexel;
 uniform vec3 uKernel[12];
 uniform float uRadius;
 varying vec2 vUv;
+${SKY_ON ? `uniform mat4 uViewInv;\n${skyOpenGlsl}` : ''}
 vec3 viewPos(vec2 uv) {
-  float d = textureLod(tDepth, uv, 0.0).x;
+  // One texel, and the point at that texel's own centre. At half size a pixel's centre falls on the
+  // line between two texels of the depth: which of them came back changed with rounding from row to
+  // row, a neighbour could be the same texel again, and the normal then faced the camera: rows of
+  // flat road shaded themselves, a dark band across the picture.
+  vec2 ts = vec2(textureSize(tDepth, 0));
+  vec2 k = clamp(floor(uv * ts + 0.01), vec2(0.0), ts - 1.0);
+  float d = texelFetch(tDepth, ivec2(k), 0).x;
+  uv = (k + 0.5) / ts;
   vec4 v = uProjInv * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
   return v.xyz / v.w;
 }
@@ -117,7 +130,7 @@ void main() {
     occ += step(sp.z + 0.04 * rad, sz) * range;
   }
   float ao = 1.0 - occ / 12.0;
-  gl_FragColor = vec4(vec3(ao), 1.0);
+  gl_FragColor = vec4(ao, 1.0, ${SKY_ON ? 'skyOpen((uViewInv * vec4(p, 1.0)).xyz, mat3(uViewInv) * n, (dot(cell4, vec2(1.0, 4.0)) + 0.5) / 16.0) * 0.8' : '0.8'}, 1.0);
 }`;
 
 // 4x4 box blur of the AO term (kills the per-pixel rotation noise).
@@ -126,9 +139,9 @@ uniform sampler2D tAO;
 uniform vec2 uTexel;
 varying vec2 vUv;
 void main() {
-  float s = 0.0;
-  for (int x = -2; x < 2; x++) for (int y = -2; y < 2; y++) s += texture2D(tAO, vUv + (vec2(x, y) + 0.5) * uTexel).r;
-  gl_FragColor = vec4(vec3(s / 16.0), 1.0);
+  vec3 s = vec3(0.0);
+  for (int x = -2; x < 2; x++) for (int y = -2; y < 2; y++) s += texture2D(tAO, vUv + (vec2(x, y) + 0.5) * uTexel).rgb;
+  gl_FragColor = vec4(s / 16.0, 1.0);
 }`;
 
 const compFs = /* glsl */ `
@@ -157,8 +170,11 @@ uniform float uAspect;
 uniform vec2 uSunUv;
 uniform vec3 uSunCol;
 uniform float uShaft;
+uniform vec3 uGlare; // colour of the glare of the open sun (0: it is not in view)
+uniform float uAirBlue; // how much more of the blue the clear air adds and takes
 uniform float uContactK;
 uniform float uLitAO;
+uniform float uSkyK;
 uniform float uExposure;
 uniform vec3 uTint;
 uniform vec3 uShadow;
@@ -169,6 +185,8 @@ uniform float uVignette;
 uniform float uBloom;
 uniform vec2 uTexel;
 varying vec2 vUv;
+#include <kta_warp_common>
+${MIRROR_ON ? MIRROR_GLSL : ''}
 vec3 fetchS(vec2 uv) { return texture2D(tScene, uv).rgb; }
 // Perceptual luma for edge detection on HDR input.
 float lumP(vec3 c) { float l = dot(c, vec3(0.299, 0.587, 0.114)) * uExposure / 0.6; return l / (1.0 + l); }
@@ -293,6 +311,11 @@ void main() {
 #ifdef CONTACT
   ao *= mix(1.0, texture2D(tAO, uv).g, uContactK * litK);
 #endif
+#ifdef SKY_OPEN
+  // The share of the sky this place sees (render/skyopen.ts), over what the sky's image gives everywhere:
+  // the sun and the lamps are not the sky's, so a brightly lit pixel keeps its light. By day.
+  ao *= mix(1.0, texture2D(tAO, uv).b * 1.25, uSkyK * (1.0 - litK));
+#endif
   c *= ao;
   float dz = texture2D(tDepth, uv).x;
 #ifdef VOL_STEPS
@@ -313,12 +336,23 @@ void main() {
     // (Every lookup in a loop here names its level: with implicit derivatives ANGLE flattens the ifs
     // round the loop, and dry streets paid for the whole march: 9 of 13 ms on an integrated GPU.)
 #if SSR_STEPS > 0
-    if (uWet > 0.0 && wp.y < 0.3 && dist < 90.0) {
+    // (heights over the street: the land under it rises and falls with the map, render/terrain.ts)
+    if (uWet > 0.0 && dist < 90.0 && abs(ktaLocal(wp).y - 0.1) < 0.2) {
       vec3 R = reflect(dir, vec3(0.0, 1.0, 0.0));
       float pud = smoothstep(0.5, 0.72, nV(wp.xz * 0.11) * 0.7 + nV(wp.xz * 0.6) * 0.3);
       float fres = 0.08 + 0.92 * pow(1.0 - max(-dir.y, 0.0), 5.0);
       float strength = uWet * mix(0.2, 0.8, pud) * fres;
-      vec3 refl = skyAt(R, 3.0);
+      vec3 far = skyAt(R, 3.0);
+#ifdef PLANAR
+      // What the screen does not hold comes from the mirrored eye's picture (render/mirror.ts), as far
+      // as the street lies in its plane.
+      if (uKtaMir.y > 0.0) {
+        float off = abs(dot(uKtaMirN.xyz, wp) + uKtaMirN.w);
+        vec4 m = kMirror(wp, ripP(wp.xz) * uWet * 0.012, 1.0 + dist * 0.02);
+        far = mix(far, m.rgb, m.a * uKtaMir.y * (1.0 - smoothstep(0.35, 1.2, off)));
+      }
+#endif
+      vec3 refl = far;
       float t = 0.6;
       for (int i = 0; i < SSR_STEPS; i++) {
         vec3 p = wp + R * t;
@@ -346,7 +380,7 @@ void main() {
           vec2 bl = vec2(0.004, 0.012) * (0.5 + t * 0.06);
           suv += ripP(wp.xz) * uWet * 0.012;
           refl = (textureLod(tScene, suv, 0.0).rgb * 2.0 + textureLod(tScene, suv + bl, 0.0).rgb + textureLod(tScene, suv - bl, 0.0).rgb + textureLod(tScene, suv + vec2(-bl.x, bl.y), 0.0).rgb) / 5.0;
-          refl = mix(refl, skyAt(R, 3.0), smoothstep(8.0, 40.0, t) * 0.5);
+          refl = mix(refl, far, smoothstep(8.0, 40.0, t) * 0.5);
           break;
         }
         t *= SSR_GROW;
@@ -365,7 +399,9 @@ void main() {
     // distance fades into a dull warm glow instead of into black: that is what separates the
     // rows of buildings after dark. Thinner higher up.
     vec3 air = skyAt(dir, 4.5) * 0.85 * uFogScale + uAirGlow * mix(0.55, 1.0, exp(-max(wp.y, 0.0) * 0.03));
-    c = mix(c, air, clamp(fogA, 0.0, 0.82));
+    // clear air hands back more blue than red on the way: far blocks and hills go blue before they go pale
+    vec3 fog3 = 1.0 - pow(vec3(1.0 - clamp(fogA, 0.0, 0.999)), mix(vec3(1.0), vec3(0.78, 1.0, 1.42), uAirBlue));
+    c = mix(c, air * mix(vec3(1.0), vec3(0.86, 0.97, 1.16), uAirBlue), min(fog3, 0.82));
   }
 #ifdef VOL_STEPS
   // In front of the haze: the lit air between the camera and the scene.
@@ -391,11 +427,22 @@ void main() {
     }
   }
 #endif
+#ifdef SHAFTS
+  // The sun in view, through what stands before it (tAdapt.b: how much of it is open): the lens and the eye
+  // flare: a wide veil over the picture, a close bright one, a tall thin streak through it.
+  if (uGlare.r + uGlare.g + uGlare.b > 0.001) {
+    vec2 g = (uv - uSunUv) * vec2(uAspect, 1.0);
+    float r = length(g), open = texture2D(tAdapt, vec2(0.5)).b;
+    float veil = 0.008 * exp(-r * 1.6) + 0.07 * exp(-r * 5.0) + 0.6 * exp(-r * 22.0);
+    veil += 0.14 * exp(-abs(g.x) * 60.0) * exp(-abs(g.y) * 3.2) + 0.05 * exp(-abs(g.y) * 70.0) * exp(-abs(g.x) * 5.0);
+    c += uGlare * veil * open;
+  }
+#endif
   c *= 1.0 + glint;
 #ifdef TONE
   // By day: metered, local and rolled off (render/tonecurve.ts). By night the lines below, alone.
   vec3 day = vec3(0.0);
-  if (uTone > 0.0) day = tonePicture(c, uv, texture2D(tAdapt, vec2(0.5)).g);
+  if (uTone > 0.0) day = tonePicture(c, uv, texture2D(tAdapt, vec2(0.5)).g, dz >= 0.99999 ? 1.0 : smoothstep(900.0, 7000.0, length(worldAt(uv, dz) - uCamPos)));
 #endif
   // Eye adaptation: partial correction towards a mid-grey key from the adapted average luminance.
   float adapted = max(texture2D(tAdapt, vec2(0.5)).r, 1e-4);
@@ -449,6 +496,8 @@ uniform sampler2D tLum;
 uniform sampler2D tPrev;
 uniform vec2 uSize;
 uniform float uDt;
+uniform vec3 uSunAt; // the sun on the picture (x, y) and 1 while it is in it
+uniform sampler2D tSunSky;
 #ifdef TONE
 ${meterGlsl}
 #endif
@@ -465,6 +514,17 @@ void main() {
   gl_FragColor = vec4(prev + (target - prev) * (1.0 - exp(-uDt * rate)), 0.0, 0.0, 1.0);
 #ifdef TONE
   gl_FragColor.g = meterEase(texture2D(tPrev, vec2(0.5)).g);
+  // how much of the sun is open to the eye: past leaves and corners (depth) and clouds (the picture's own light there)
+  float open = 0.0;
+  if (uSunAt.z > 0.5) for (int i = 0; i < 24; i++) {
+    float a = float(i) * 2.39996, r = sqrt((float(i) + 0.5) / 24.0) * 0.012;
+    vec2 p = uSunAt.xy + vec2(cos(a) * r * 0.5625, sin(a) * r);
+    if (p.x < 0.0 || p.y < 0.0 || p.x > 1.0 || p.y > 1.0) continue;
+    if (textureLod(tDepth, p, 0.0).x >= 0.99999) open += smoothstep(1.0, 5.0, dot(textureLod(tSunSky, p, 0.0).rgb, vec3(0.333)));
+  }
+  open = min(open / 6.0, 1.0);
+  float was = texture2D(tPrev, vec2(0.5)).b;
+  gl_FragColor.b = bad(was) || uToneDt > 50.0 ? open : was + (open - was) * (1.0 - exp(-uToneDt * 9.0));
 #endif
 }`;
 
@@ -485,8 +545,12 @@ export class Post {
   aoStrength = 0.9;
   /** How dark the screen-space sun contact shadows go (share of the light taken). */
   contactK = 0.45;
+  /** The camera is in the open above ground (main.ts): water and wet streets may be mirrored. */
+  open = true;
   /** Debug (A/B): 0 scales the whole pixel by the AO and contact terms, as before 2026-12-19. */
   litAO = 1;
+  /** Strength of the big shade between buildings (render/skyopen.ts), 0..1: main.ts, by the daylight. */
+  skyOpen = 0;
   private lumMat!: THREE.ShaderMaterial;
   private adaptMat!: THREE.ShaderMaterial;
   private lum!: THREE.WebGLRenderTarget;
@@ -503,11 +567,13 @@ export class Post {
   /** Water on the lens (main.ts drives it from rain, shelter and speed). */
   lens = { wet: 0, phase: 0 };
   /** Sun for the light shafts (top tier): direction towards it, colour, strength 0..1. */
-  sun = { dir: new THREE.Vector3(0, 1, 0), color: new THREE.Color(1, 1, 1), strength: 0 };
+  sun = { dir: new THREE.Vector3(0, 1, 0), color: new THREE.Color(1, 1, 1), strength: 0, glare: 0 };
+  private glaring = false;
+  private glareP = new THREE.Vector3();
   private sunP = new THREE.Vector3();
   private sunV = new THREE.Vector3();
   private sunW = new THREE.Vector3();
-  atmo: { lut: THREE.Texture | null; density: number; falloff: number; wet: number; fogScale: number; glow: THREE.Color } = { lut: null, density: 0.002, falloff: 0.01, wet: 0, fogScale: 1, glow: new THREE.Color(0, 0, 0) };
+  atmo: { lut: THREE.Texture | null; density: number; falloff: number; wet: number; fogScale: number; glow: THREE.Color; blue: number } = { blue: 0, lut: null, density: 0.002, falloff: 0.01, wet: 0, fogScale: 1, glow: new THREE.Color(0, 0, 0) };
   bytes = 0;
   private bpp = 4;
   private samples = 0;
@@ -557,6 +623,11 @@ export class Post {
   private filmMat: THREE.ShaderMaterial | null = null;
   private ldr: THREE.WebGLRenderTarget | null = null;
   private hist: THREE.WebGLRenderTarget[] = [];
+  /** Streaks at speed (render/motionblur.ts), the picture they are drawn from or into, and last frame's view. */
+  readonly blur = BLUR_ON ? new MotionBlur(vs) : null;
+  private streaked: THREE.WebGLRenderTarget | null = null;
+  private blurVP = new THREE.Matrix4();
+  private blurPrev = new THREE.Matrix4();
   private histIdx = 0;
   /** This frame's projection jitter (scene pixels) and its sign in the resolve (debug: -1 to test). */
   private jit = new THREE.Vector2();
@@ -650,6 +721,8 @@ export class Post {
         ...(Q.ssrSteps > 24 ? { SSR_REFINE: 1 } : {}),
         ...(ULTRA.contact ? { CONTACT: 1 } : {}),
         ...(ULTRA.vol ? { VOL_STEPS: ULTRA.vol, ...(renderer.shadowMap.type === THREE.BasicShadowMap ? {} : { VOL_SHADOW_CMP: 1 }), ...(FAR_ON ? { VOL_FAR: 1 } : {}) } : {}),
+        ...(SKY_ON ? { SKY_OPEN: 1 } : {}),
+        ...(MIRROR_ON ? { PLANAR: 1 } : {}),
       },
       depthTest: false,
       depthWrite: false,
@@ -670,6 +743,7 @@ export class Post {
       uniforms: {
         tDepth: { value: null }, uProj: { value: new THREE.Matrix4() }, uProjInv: { value: new THREE.Matrix4() }, uTexel: { value: new THREE.Vector2() }, uKernel: { value: kernel }, uRadius: { value: ULTRA.gtao ? 1.0 : 0.75 },
         uFrame: { value: 0 }, uSunV: { value: new THREE.Vector3(0, 1, 0) }, uContact: { value: 0 },
+        ...(SKY_ON ? { ...SKY_U, uViewInv: { value: new THREE.Matrix4() } } : {}),
       },
       depthTest: false,
       depthWrite: false,
@@ -703,6 +777,7 @@ export class Post {
       });
     }
     const cu = this.compMat.uniforms;
+    if (MIRROR_ON) Object.assign(cu, MIRROR_U);
     cu.tAO = { value: null };
     cu.uAO = { value: 0.75 };
     cu.tDepth = { value: null };
@@ -722,8 +797,11 @@ export class Post {
     cu.uSunUv = { value: new THREE.Vector2(0.5, 0.5) };
     cu.uSunCol = { value: new THREE.Color(1, 1, 1) };
     cu.uShaft = { value: 0 };
+    cu.uGlare = { value: new THREE.Vector3() };
+    cu.uAirBlue = { value: 0 };
     cu.uContactK = { value: 0 };
     cu.uLitAO = { value: 1 };
+    cu.uSkyK = { value: 0 };
     cu.uSunM = { value: new THREE.Matrix4() };
     if (FAR_ON) cu.uKtaFar = { value: farMatrix };
     cu.uVolSun = { value: new THREE.Color(0, 0, 0) };
@@ -742,8 +820,8 @@ export class Post {
     if (TONE_ON) {
       this.wideMat = new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: BAD + wideFs, uniforms: { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 1 } }, depthTest: false, depthWrite: false });
       this.adaptMat.defines = { TONE: 1 };
-      Object.assign(this.adaptMat.uniforms, { tWide: { value: null }, tDepth: { value: null }, uToneDt: { value: 0 } });
-      Object.assign(cu, { tWide: { value: null }, uWideSize: { value: new THREE.Vector2(1, 1) }, uTone: { value: 0 } });
+      Object.assign(this.adaptMat.uniforms, { uSunAt: { value: new THREE.Vector3() }, tSunSky: { value: null }, tWide: { value: null }, tDepth: { value: null }, uToneDt: { value: 0 } });
+      Object.assign(cu, { tWide: { value: null }, uWideSize: { value: new THREE.Vector2(1, 1) }, uTone: { value: 0 }, uDayTint: { value: new THREE.Color(1, 1, 1) }, uDayShadow: { value: new THREE.Color(1, 1, 1) }, uDayHigh: { value: new THREE.Color(1, 1, 1) }, uDayGrade: { value: new THREE.Vector2(1, 1) } });
     }
     const small = (w: number, h: number) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     this.lum = small(32, 18);
@@ -801,7 +879,7 @@ export class Post {
     this.ao?.dispose();
     this.aoBlur?.dispose();
     const aoDiv = !Q.ao ? 16 : Q.aoFull ? 1 : 2;
-    const aoT = () => new THREE.WebGLRenderTarget(Math.ceil(w / aoDiv), Math.ceil(h / aoDiv), { type: THREE.UnsignedByteType, format: ULTRA.contact ? THREE.RGFormat : THREE.RedFormat, depthBuffer: false, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    const aoT = () => new THREE.WebGLRenderTarget(Math.ceil(w / aoDiv), Math.ceil(h / aoDiv), { type: THREE.UnsignedByteType, format: SKY_ON ? THREE.RGBAFormat : ULTRA.contact ? THREE.RGFormat : THREE.RedFormat, depthBuffer: false, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     this.ao = aoT();
     this.aoBlur = aoT();
     // 높음·최상: one more, wider level (1/32) for the broad halo round lit signs and lamps at night.
@@ -823,6 +901,14 @@ export class Post {
       const full = () => new THREE.WebGLRenderTarget(fw, fh, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
       this.hist = [full(), full()];
       this.histValid = false;
+    }
+    mirror?.setSize(w, h);
+    this.streaked?.dispose();
+    this.streaked = null;
+    if (this.blur) {
+      // 최상: between the resolve and the film pass, at the output's size. 높음: the graded picture itself.
+      this.streaked = new THREE.WebGLRenderTarget(fw, fh, { type: ULTRA.taa ? THREE.HalfFloatType : THREE.UnsignedByteType, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+      this.blur.setSize(w, h);
     }
     this.bytes = w * h * (bpp + 4) * (1 + samples) + [...this.down, ...this.up].reduce((s, t) => s + t.width * t.height * bpp, 0) + this.ao.width * this.ao.height * (ULTRA.contact ? 4 : 2) + (ULTRA.taa ? w * h * 8 + fw * fh * 8 * 2 : 0);
     this.compMat.uniforms.uTexel.value.set(1 / w, 1 / h);
@@ -875,12 +961,19 @@ export class Post {
     one(this.compMat, this.ldr);
     one(this.taaMat, this.hist[0] ?? null);
     one(this.filmMat, null);
+    if (this.blur) {
+      one(this.blur.velMat, this.streaked);
+      one(this.blur.mat, this.streaked);
+    }
     r.setRenderTarget(null);
     return Promise.all(jobs);
   }
 
   /** GPU pass timings (F3 overlay). */
   readonly gpu: GpuTimer;
+
+  /** Called with the frame's camera (jitter and all) and the scene's size before the scene is drawn. */
+  before: ((camera: THREE.PerspectiveCamera, w: number, h: number) => void) | null = null;
 
   render(scene: THREE.Scene, camera: THREE.Camera, g: Grade) {
     const r = this.renderer;
@@ -902,6 +995,19 @@ export class Post {
       cam.projectionMatrix.elements[9] += (j[1] * 2) / this.scene.height;
       cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     }
+    const blurring = this.blur !== null && cam.isPerspectiveCamera && this.blur.begin(cam, this.historyCut || this.carry !== null);
+    if (!taa) this.historyCut = false; // (with the resolve it is taken note of there)
+    if (this.blur) {
+      this.blurPrev.copy(this.blurVP);
+      this.blurVP.multiplyMatrices(taa ? this.projSave : cam.projectionMatrix, cam.matrixWorldInverse);
+    }
+    if (mirror && cam.isPerspectiveCamera) {
+      T.begin('mirror');
+      mirror.draw(r, scene, cam, this.atmo.wet, this.open);
+      T.end();
+    }
+    // What lies past the far plane goes into its own picture first (render/farview.ts).
+    if (cam.isPerspectiveCamera) this.before?.(cam, this.scene.width, this.scene.height);
     T.begin('scene');
     r.setRenderTarget(this.scene);
     r.render(scene, camera);
@@ -916,6 +1022,10 @@ export class Post {
       au.uProj.value.copy(cam.projectionMatrix);
       au.uProjInv.value.copy(cam.projectionMatrixInverse);
       au.uTexel.value.set(1 / this.scene.width, 1 / this.scene.height);
+      if (SKY_ON) {
+        bakeSky(r);
+        au.uViewInv.value.copy(cam.matrixWorld);
+      }
       if (ULTRA.gtao) {
         au.uFrame.value = this.frameNo;
         au.uContact.value = ULTRA.contact && sunK > 0.02 ? 1 : 0;
@@ -977,6 +1087,10 @@ export class Post {
       const au = this.adaptMat.uniforms;
       au.tWide.value = this.wide[1].texture;
       au.tDepth.value = this.scene.depthTexture;
+      au.tSunSky.value = this.scene.texture;
+      const sp = this.glareP.copy(this.sun.dir).multiplyScalar(1000).add(camAt).project(cam);
+      this.glaring = Q.shafts && this.sun.glare > 0.001 && this.sunV.copy(this.sun.dir).dot(cam.getWorldDirection(this.sunW)) > 0.1 && Math.abs(sp.x) < 1.02 && Math.abs(sp.y) < 1.02;
+      au.uSunAt.value.set(sp.x * 0.5 + 0.5, sp.y * 0.5 + 0.5, this.glaring ? 1 : 0);
       au.uToneDt.value = this.toneCut || camAt.distanceToSquared(this.toneCam) > 100 ? 100 : dt;
       this.toneCut = false;
     } else this.toneCut = true;
@@ -1009,6 +1123,7 @@ export class Post {
     u.uLensPhase.value = this.lens.phase;
     u.uAspect.value = this.scene.width / this.scene.height;
     u.uFogScale.value = this.atmo.fogScale;
+    u.uAirBlue.value = this.atmo.blue;
     (u.uAirGlow.value as THREE.Color).copy(this.atmo.glow);
     u.uExposure.value = g.exposure;
     u.uTint.value.copy(g.tint);
@@ -1022,6 +1137,10 @@ export class Post {
       u.tWide.value = this.wide[1].texture;
       u.uWideSize.value.set(this.wide[1].width, this.wide[1].height);
       u.uTone.value = g.tone;
+      u.uDayTint.value.copy(g.day.tint);
+      u.uDayShadow.value.copy(g.day.shadow);
+      u.uDayHigh.value.copy(g.day.high);
+      u.uDayGrade.value.set(g.day.contrast, g.day.saturation);
     }
     if (Q.shafts) {
       // Sun on screen (in front of the camera only); the shafts fade as it leaves the view.
@@ -1031,9 +1150,11 @@ export class Post {
       const off = Math.max(Math.abs(sp.x), Math.abs(sp.y));
       u.uShaft.value = front > 0.1 ? this.sun.strength * Math.min(1, Math.max(0, 1.8 - off)) : 0;
       u.uSunCol.value.copy(this.sun.color);
+      (u.uGlare.value as THREE.Vector3).set(this.sun.color.r, this.sun.color.g, this.sun.color.b).multiplyScalar(this.glaring ? this.sun.glare : 0);
     }
     u.uContactK.value = ULTRA.contact ? this.contactK * sunK : 0;
     u.uLitAO.value = this.litAO;
+    u.uSkyK.value = this.skyOpen;
     if (ULTRA.vol) {
       const map = sun?.shadow.map?.depthTexture ?? null;
       u.tSunDepth.value = map;
@@ -1050,8 +1171,14 @@ export class Post {
       }
       u.uVolFrame.value = this.frameNo;
     }
-    this.pass(this.compMat, taa ? this.ldr : null);
+    this.pass(this.compMat, taa ? this.ldr : blurring ? this.streaked : null);
     T.end();
+    const streaks = (src: THREE.WebGLRenderTarget, out: THREE.WebGLRenderTarget | null) => {
+      T.begin('blur');
+      this.blur!.draw((m, t) => this.pass(m, t), src, out, { cam, depth: this.scene.depthTexture!, vp: this.blurVP, prevVP: this.blurPrev, mover: this.mover, frame: taa ? this.frameNo : 0 });
+      T.end();
+    };
+    if (blurring && !taa) streaks(this.streaked!, null);
     if (taa) {
       T.begin('taa');
       // Temporal resolve into the other history buffer, then sharpen and grain to the screen.
@@ -1089,8 +1216,13 @@ export class Post {
       this.pass(this.taaMat!, dst);
       this.histIdx = 1 - this.histIdx;
       this.histValid = true;
+      if (blurring) {
+        T.end();
+        streaks(dst, this.streaked);
+        T.begin('taa');
+      }
       const fu = this.filmMat!.uniforms;
-      fu.tSrc.value = dst.texture;
+      fu.tSrc.value = (blurring ? this.streaked! : dst).texture;
       fu.uTexel.value.set(1 / dst.width, 1 / dst.height);
       fu.uFrame.value = this.frameNo;
       this.pass(this.filmMat!, null);

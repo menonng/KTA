@@ -35,8 +35,8 @@ export async function run(e: Env): Promise<number> {
   for (let x = (e.ix - e.r) * 1000 + step / 2; x < (e.ix + e.r + 1) * 1000; x += step)
     for (let z = (e.iz - e.r) * 1000 + step / 2; z < (e.iz + e.r + 1) * 1000; z += step) for (const it of f.layout(x, z)) all.set(`${it.part}${it.x.toFixed(2)},${it.z.toFixed(2)},${it.yaw.toFixed(2)}`, it);
   const by: Record<string, number> = {}, fronts = new Set<string>();
-  // (the pot's leaves are a second record in the same place)
-  const items = [...all.values()].filter((i, k, a) => i.part !== 'POT' || a.findIndex((q) => q.part === 'POT' && q.x === i.x && q.z === i.z) === k);
+  // (the pot's leaves are a second record in the same place; what hangs overhead stands on nothing)
+  const items = [...all.values()].filter((i, k, a) => i.part !== 'HANG' && (i.part !== 'POT' || a.findIndex((q) => q.part === 'POT' && q.x === i.x && q.z === i.z) === k));
   let inWall = 0, overlap = 0;
   const grid = new Map<string, Item[]>();
   for (const i of items) {

@@ -21,6 +21,7 @@ import { padOf, terrainOn, terrainT } from '../render/terrain';
 import type { Game } from '../wasm/kta_wasm.js';
 import type { Moves } from './moves';
 import { CAR_HALF, type CarInst } from '../render/traffic';
+import { bedOf } from '../render/cars';
 import { DURABLE, fallDamage } from './durable';
 
 /** Highest ledge (above the feet) the player hauls himself up onto; reach of the hands. */
@@ -42,6 +43,9 @@ const BODY = 0.27;
 
 /** Roof height of each vehicle type (m; the same order as CAR_HALF): standing on its roof. */
 export const CAR_TOP = [1.45, 1.5, 1.75, 1.5, 2.05, 3.15, 1.47, 1.65, 1.98, 1.62, 0, 0, 0, 0];
+
+/** The height one stands at on a vehicle: a drop-side truck's load. */
+export const carTop = (c: { t: number; route?: number }) => (c.t === 4 && c.route === 1 ? 1.3 : CAR_TOP[c.t]);
 
 export interface Surface {
   kind: 'roof' | 'box' | 'car' | 'stair' | 'prop';
@@ -145,10 +149,11 @@ export function polySurface(kind: Surface['kind'], pts: Float32Array, top: numbe
 export function topAt(s: Surface, x: number, z: number) {
   const sl = s.slope;
   if (s.level !== undefined) return s.level - groundAt(x, z);
-  if (s.pad !== undefined) return s.top + s.pad - terrainT(x, z);
-  if (!sl) return s.top;
+  // (a flight may be on a building's pad too: 애겸타워's escalators)
+  const top = s.pad !== undefined ? s.top + s.pad - terrainT(x, z) : s.top;
+  if (!sl) return top;
   const u = Math.max(0, Math.min(sl.len, (x - sl.ox) * sl.ux + (z - sl.oz) * sl.uz));
-  return s.top + (sl.rise * u) / sl.len;
+  return top + (sl.rise * u) / sl.len;
 }
 
 const contains = (s: Surface, x: number, z: number) => x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1 && inPoly(s.pts, x, z);
@@ -161,6 +166,22 @@ export class Climb {
   /** What the feet stand on (null: the pavement). */
   on: Surface | null = null;
   /** Other modules' surfaces near (x, z) (render/rooftops.ts). */
+  /** Points in the buildings a hand-built one stands in for (x, z, x, z ...): no stairs, huts or lobbies of the old ones. */
+  bare: number[] = [];
+
+  isBare(pts: Float32Array): boolean {
+    const p = this.bare;
+    for (let i = 0; i < p.length; i += 2) if (inPoly(pts, p[i], p[i + 1])) return true;
+    return false;
+  }
+
+  /** The points out of the campus file's flat list (crates/kta-core/src/campus.rs `parse_flat`). */
+  setBare(flat: readonly number[]) {
+    let i = 1;
+    for (let k = 0; k < (flat[0] ?? 0); k++) i += 2 + flat[i + 1] * 2;
+    this.bare = flat.slice(i + 1, i + 1 + (flat[i] ?? 0) * 2);
+  }
+
   readonly providers: ((x: number, z: number) => readonly Surface[])[] = [];
   private stat: Surface[] = [];
   private dyn: Surface[] = [];
@@ -174,6 +195,7 @@ export class Climb {
   private wasAir = false;
   private haul: Haul | null = null;
   /** Parked vehicles' types by rough position (the core's boxes are all 1.4 m high). */
+  /** Where a vehicle was parked from the start: the height one stands at on it. */
   private parked = new Map<number, number>();
   /** Debug: the last fall (drop, damage). */
   lastFall: { drop: number; dmg: number } | null = null;
@@ -182,7 +204,7 @@ export class Climb {
 
   constructor(private game: Game, private moves: Moves, private hooks: ClimbHooks, parked: Float32Array) {
     groundAt = (x, z) => game.ground_y(x, z);
-    for (let i = 0; i + 4 < parked.length; i += 5) this.parked.set(Math.round(parked[i] * 2) * 100003 + Math.round(parked[i + 1] * 2), parked[i + 3]);
+    for (let i = 0; i + 4 < parked.length; i += 5) this.parked.set(Math.round(parked[i] * 2) * 100003 + Math.round(parked[i + 1] * 2), carTop({ t: parked[i + 3], route: parked[i + 3] === 4 ? bedOf(parked[i + 4]) : undefined }));
     moves.onSpace = (px, py, pz, yaw, speed) => this.space(px, py, pz, yaw, speed);
   }
 
@@ -194,7 +216,7 @@ export class Climb {
   /** The player is up on something (or hauling himself up): street vehicles under him are not in the way. */
   above(c: CarInst) {
     if (this.haul?.target.car === c || this.on?.car === c) return true;
-    return this.feet > (CAR_TOP[c.t] || 1.5) - 0.1;
+    return this.feet > (carTop(c) || 1.5) - 0.1;
   }
 
   /** The roofs fetched from the core near the player (render/rooftops.ts picks from them). */
@@ -224,7 +246,7 @@ export class Climb {
           // A parked vehicle: the roof of its own type.
           const cx = (pts[0] + pts[4]) / 2, cz = (pts[1] + pts[5]) / 2;
           const t = this.parked.get(Math.round(cx * 2) * 100003 + Math.round(cz * 2));
-          if (t !== undefined && CAR_TOP[t]) top = CAR_TOP[t];
+          if (t) top = t;
         }
         out.push(polySurface('box', pts, top, { tag }));
       } else if (terrainOn()) {
@@ -306,7 +328,7 @@ export class Climb {
     // Vehicles near: their roofs this frame.
     this.dyn.length = 0;
     for (const c of this.hooks.cars()) {
-      const top = CAR_TOP[c.t];
+      const top = carTop(c);
       if (!top || Math.abs(c.x - x) > 14 || Math.abs(c.z - z) > 14) continue;
       const [hw, hl] = CAR_HALF[c.t];
       this.dyn.push(boxSurface('car', c.x, c.z, c.yaw, hw * 0.92, hl * 0.95, top, { car: c }));

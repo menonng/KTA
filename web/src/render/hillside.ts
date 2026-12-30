@@ -338,7 +338,7 @@ export class Hillside {
   private *build(): Generator<void> {
     const tx = hillTextures();
     const mat = (k: string, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ map: tx[k], roughness: 0.92, metalness: 0, ...extra });
-    const accs: Record<string, Acc> = { yard: new Acc(), brick: new Acc(), rubble: new Acc(), block: new Acc(), plaster: new Acc(), iron: new Acc(), tread: new Acc(), setts: new Acc(), hump: new Acc() };
+    const accs: Record<string, Acc> = { yard: new Acc(), brick: new Acc(), rubble: new Acc(), block: new Acc(), plaster: new Acc(), iron: new Acc(), tread: new Acc(), setts: new Acc(), hump: new Acc(), ivy: new Acc() };
     // 1. platforms: the yard on top, the walls round it
     for (const t of this.terraces) this.terrace(t, accs);
     yield;
@@ -362,7 +362,7 @@ export class Hillside {
           ? mat(k, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 })
           : k === 'iron'
             ? mat(k, { roughness: 0.6, metalness: 0.3 })
-            : mat(k, k === 'yard' ? { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 } : {}),
+            : mat(k, k === 'ivy' ? { alphaTest: 0.45, side: THREE.DoubleSide } : k === 'yard' ? { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 } : {}),
       );
       m.name = `hill-${k}`;
       m.castShadow = k !== 'setts' && k !== 'hump' && k !== 'yard';
@@ -445,6 +445,18 @@ export class Hillside {
         const foot = acc.v(x, -Math.max(wy, 0) - FOOT, z, ox, 0, oz, uu, 1 - (Math.max(wy, 0) + FOOT) / tv, h, true);
         if (prev && (ws[q] > 0.05 || ws[q - 1] > 0.05)) acc.quad(prev[0], top, foot, prev[1], ox, 0, oz);
         prev = [top, foot];
+      }
+      // ivy over the coping of the taller ones, now and then
+      if (hmax > 1.1 && len > 2.5 && hash(t.bld * 19 + i) < 0.34) {
+        const v0 = u / HILL_TEX_M.ivy[0], q0 = 0.1 + 0.25 * hash(t.bld * 23 + i), q1 = 0.65 + 0.35 * hash(t.bld * 29 + i);
+        for (const [off, sh] of [[0.05, 0], [0.13, 0.37]]) {
+          const e: number[] = [];
+          for (const f of [q0, q1]) {
+            const x = x0 + (x1 - x0) * f + ox * off, z = z0 + (z1 - z0) * f + oz * off, w = hmax + 0.1;
+            e.push(a.ivy.v(x, 0.06, z, ox, 0, oz, v0 + sh + (len * f) / HILL_TEX_M.ivy[0], 1, h, true), a.ivy.v(x, -w, z, ox, 0, oz, v0 + sh + (len * f) / HILL_TEX_M.ivy[0], 1 - (w + 0.06) / HILL_TEX_M.ivy[1], h, true));
+          }
+          a.ivy.quad(e[0], e[1], e[3], e[2], ox, 0, oz);
+        }
       }
       // a railing along it
       if (t.rails[i]) {

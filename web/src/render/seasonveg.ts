@@ -19,6 +19,7 @@
 import * as THREE from 'three';
 import { N_KINDS, phenology, type RGB, type VegState } from '../sim/phenology';
 import { SURFACE } from './surface';
+import { leafLight } from './subsurface';
 
 const vec4s = () => Array.from({ length: N_KINDS }, () => new THREE.Vector4());
 
@@ -67,6 +68,14 @@ export function updateVeg(doy: number) {
   });
   VEG.uVegGrass.value.set(s.grass, s.grassFresh, 0, 0);
   for (const t of tints) t.mat.color.setRGB(...t.of(s), THREE.SRGBColorSpace);
+}
+
+/** How far the oaks of the woods have turned today 0..1. */
+export const woodsTurn = () => (state ? state.trees[8].turn : 0);
+
+/** How far the oak woods are in leaf (0 bare .. 1), for the hills seen from afar (render/farview.ts). */
+export function woodsLeaf() {
+  return state ? state.trees[8].leaf : 0;
 }
 
 /** The state now (debug). */
@@ -131,6 +140,7 @@ uniform vec2 uVegGrid;
 uniform float uVegLod;
 uniform vec4 uVegMap[2];
 uniform float uVegSnowK;
+float kVegLeaf = 0.0; // how much of the texel is leaf (render/subsurface.ts)
 // The season over a tree card: o the baked texel, uv its atlas coordinate. (Put just before
 // main(): it reads the map and vNormal, declared after <common>.)
 vec4 kVegCard(vec4 o, vec2 uv) {
@@ -146,6 +156,7 @@ vec4 kVegCard(vec4 o, vec2 uv) {
   float keep = step(kVegH(cg * 18.0 + 7.0).x, D.y);
   float a = o.a * mix(1.0, keep, isLeaf);
   vec3 col = o.rgb;
+  kVegLeaf = isLeaf;
   if (A.w > 0.003 || C.w > 0.003) {
     // where the twigs are: the card's cover seen through a coarse mip
     float dens = textureLod(map, uv, uVegLod).a * 0.6 + textureLod(map, uv, uVegLod + 1.0).a * 0.4;
@@ -199,6 +210,7 @@ vec4 kVegCard(vec4 o, vec2 uv) {
     }
     col = a > 0.01 ? mix(col, lC / max(lA, 1e-3), lA) : lC / max(lA, 1e-3);
     a = max(a, lA);
+    kVegLeaf = max(isLeaf * (1.0 - lA), lA);
   }
 #ifndef VEG_DEPTH
   // lying snow on what faces up
@@ -253,6 +265,7 @@ function cardCompile(this: { veg: ReturnType<typeof cardUniforms> }, s: THREE.We
     .replace('#include <common>', `#include <common>\n${VEG_HEAD}`)
     .replace('void main() {', `${CARD_HEAD}\nvoid main() {`)
     .replace('#include <map_fragment>', MAP_FRAGMENT);
+  leafLight(s, 'kLeafK = kVegLeaf;');
 }
 function cardDepthCompile(this: { veg: ReturnType<typeof cardUniforms> }, s: THREE.WebGLProgramParametersWithUniforms) {
   Object.assign(s.uniforms, this.veg);
@@ -282,6 +295,23 @@ export function vegCards(mat: THREE.MeshStandardMaterial, layout: CardLayout) {
     }
     return depth;
   };
+}
+
+const falls = new Map<number, { rate: number; col: THREE.Color; petal: boolean }>();
+let fallsAt = NaN;
+/** What a street tree of this card cell sheds today (render/drift.ts): leaves from late October to early December, blossom in April. */
+export function vegFall(cell: number) {
+  if (!state) return null;
+  if (fallsAt !== lastDoy) {
+    fallsAt = lastDoy;
+    falls.clear();
+    state.trees.forEach((t, k) => {
+      // (petals while they are out, leaves once they have turned; the bare and the green shed next to nothing)
+      const petal = t.flower > 0.05, rate = petal ? 0.9 * t.flower : t.turn * (0.15 + 0.85 * Math.min(1, (1 - t.leaf) * 2 + t.nov * 0.5)) * Math.min(1, t.leaf * 3 + t.nov * 0.6);
+      if (rate > 0.02) falls.set(k, { rate, col: lin(petal ? t.flowerCol : t.autumnCol).clone(), petal });
+    });
+  }
+  return falls.get(cell) ?? null;
 }
 
 /** Shadow material getter for a mesh of a patched card material (no-op for others). */
