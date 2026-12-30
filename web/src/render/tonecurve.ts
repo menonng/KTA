@@ -34,7 +34,7 @@ export const TONE = {
    * front is: its colours are those of photographs (render/skycolor.ts), where a dark street does not wash the
    * blue out. `skyHold`: how strictly.
    */
-  skyAt: -0.2, skyHold: 0.8,
+  skyAt: -0.2, skyHold: 0.92,
   /** Local tone: EV held back per EV over the average, lifted per EV under it, and the limits. */
   hold: 0.16, lift: 0.14, localMin: -0.8, localMax: 1.4,
   /** Variance (EV squared) round a pixel at which half of its own value counts as surroundings. */
@@ -130,8 +130,10 @@ vec3 tonePicture(vec3 c, vec2 uv, float metered, float skyK) {
   float ev = clamp((log2(${f(TONE.target)} / base) - metered) * ${f(TONE.follow)}, ${f(TONE.evMin)}, ${f(TONE.evMax)});
   ev += uDayGrade.z * clamp((${f(TONE.shadeAt)} - metered) * ${f(TONE.shadeFollow)}, 0.0, ${f(TONE.shadeMax)});
   ev += clamp(-d * (d > 0.0 ? ${f(TONE.hold)} : ${f(TONE.lift)}), ${f(TONE.localMin)}, ${f(TONE.localMax)});
-  c *= base * exp2(ev) * uDayTint;
-  c *= mix(uDayShadow, uDayHigh, smoothstep(0.02, 0.8, dot(c, vec3(0.2126, 0.7152, 0.0722))));
+  c *= base * exp2(ev);
+  vec3 tint = uDayTint * mix(uDayShadow, uDayHigh, smoothstep(0.02, 0.8, dot(c, vec3(0.2126, 0.7152, 0.0722))));
+  // (the table's colours are for the noon's tint: the evening's would yellow them a second time)
+  c *= mix(tint, vec3(1.025, 1.008, 0.92), skyK * uDayGrade.w);
   float m = max(max(c.r, c.g), max(c.b, 1e-6));
   c = mix(toneCurve(c), c / m * toneCurve(vec3(m)).x, ${f(TONE.hue)});
   float g = dot(c, vec3(0.2126, 0.7152, 0.0722));

@@ -390,6 +390,12 @@ function waterMat(field: RiverField, tex: THREE.Texture, box: number[]) {
       s.fragmentShader = s.fragmentShader.replace(
         '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
+        {
+          // the low sun's road on the water: at a flat angle the highlight runs to dozens of times white, and the
+          // bloom then lays a white pillar over the river. In photographs it is a string of gold glints.
+          float kS = dot(reflectedLight.directSpecular, vec3(0.2126, 0.7152, 0.0722));
+          reflectedLight.directSpecular /= 1.0 + kS / 0.8;
+        }
         if (uKtaMir.x > 0.0) {
           float kD = length(vWW - ktaCam);
           // ripples shift the picture, up and down more than sideways, and smear it with distance
@@ -402,7 +408,7 @@ function waterMat(field: RiverField, tex: THREE.Texture, box: number[]) {
         }`,
       );
   };
-  m.customProgramCacheKey = () => (MIRROR_ON ? 'han-water-6m' : 'han-water-5') + (ultra ? 'u' : '');
+  m.customProgramCacheKey = () => (MIRROR_ON ? 'han-water-7m' : 'han-water-5') + (ultra ? 'u' : '');
   void field;
   return m;
 }

@@ -442,7 +442,8 @@ void main() {
 #ifdef TONE
   // By day: metered, local and rolled off (render/tonecurve.ts). By night the lines below, alone.
   vec3 day = vec3(0.0);
-  if (uTone > 0.0) day = tonePicture(c, uv, texture2D(tAdapt, vec2(0.5)).g, dz >= 0.99999 ? 1.0 : smoothstep(900.0, 7000.0, length(worldAt(uv, dz) - uCamPos)));
+  float skyK = dz >= 0.99999 ? 1.0 : smoothstep(900.0, 7000.0, length(worldAt(uv, dz) - uCamPos));
+  if (uTone > 0.0) day = tonePicture(c, uv, texture2D(tAdapt, vec2(0.5)).g, skyK);
 #endif
   // Eye adaptation: partial correction towards a mid-grey key from the adapted average luminance.
   float adapted = max(texture2D(tAdapt, vec2(0.5)).r, 1e-4);
@@ -463,7 +464,8 @@ void main() {
   c *= vig;
   c = toSRGB(c);
 #ifdef TONE
-  if (uTone > 0.0) c = mix(c, toneContrast(toSRGB(day * vig)), uTone);
+  // (the sky goes over to the night's lines last: its dusk is that of the table too)
+  if (uTone > 0.0) c = mix(c, toneContrast(toSRGB(day * vig)), mix(uTone, 1.0, skyK * uDayGrade.w * smoothstep(0.0, 0.35, uTone)));
 #endif
   // Tiny dither against banding in the night sky.
   c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
