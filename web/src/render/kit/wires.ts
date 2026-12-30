@@ -1,13 +1,15 @@
 // Overhead cables near the camera as real tubes hanging in a catenary-like sag (a parabola is
 // within a centimetre of it for these spans), one instanced draw: every span is the same tube of
 // t = 0..1 bent in the vertex shader between its two ends. Telephone and cable-TV lines hang in
-// bundles, so their spans get two thinner companions with their own sag. Past `range` the tubes
+// bundles, so their spans get thinner companions with their own sag: four to six cables a span in
+// the photographs, the later ones hung slack, with a black splice case on every other. Past `range` the tubes
 // dither out while the one-pixel coverage lines of props.ts (WIRE_NEAR) dither in.
 
 import * as THREE from 'three';
 import { WIRE_NEAR } from '../props';
 import { objTex, TEX } from '../objtex';
 import { snowTop } from '../topsnow';
+import { kHsAt } from './place';
 
 const SEG = 14;
 const RAD = 5;
@@ -135,6 +137,19 @@ export class WireTubes {
           add(ax, ay, az, bx, by, bz, sag, 0.017);
           add(ax + px, ay - 0.05, az + pz, bx + px, by - 0.05, bz + pz, sag * 1.12, 0.01);
           add(ax - px, ay - 0.12, az - pz, bx - px, by - 0.12, bz - pz, sag * 1.3, 0.008);
+          if (l > 8) {
+            const h = (k: number) => kHsAt((ax + bx) / 2, (az + bz) / 2, k);
+            const n = 1 + Math.floor(h(61) * 3);
+            for (let q = 0; q < n; q++) {
+              const o = (h(62 + q) - 0.5) * 5, dy = 0.1 + 0.14 * q, sl = sag * (1.5 + 1.1 * h(66 + q)) + 0.12;
+              add(ax + px * o, ay - dy, az + pz * o, bx - px * o * 0.6, by - dy * 0.7, bz - pz * o * 0.6, sl, 0.006 + 0.006 * h(70 + q));
+            }
+            if (h(74) < 0.5) {
+              // the splice case, slung under the main cable near a pole
+              const t0 = 1.6 / l, t1 = t0 + 0.55 / l, at = (u: number) => ay + (by - ay) * u - sag * 4 * u * (1 - u) - 0.07;
+              add(ax + dx * t0, at(t0), az + dz * t0, ax + dx * t1, at(t1), az + dz * t1, 0, 0.062);
+            }
+          }
         } else {
           add(ax, ay, az, bx, by, bz, sag, ay > 9.5 ? 0.011 : 0.014);
         }
