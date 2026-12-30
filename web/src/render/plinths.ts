@@ -24,6 +24,8 @@ import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import { lazyCanvasTexture } from './bmtex';
 import { dropAfterUpload } from './lean';
+import { heroNear } from './heroes/places';
+import { HILL_TEX_M, hillTextures } from './hilltex';
 import { OPENINGS, OPENINGS_HEAD } from './openings';
 import { PILOTI_MASK, PILOTI_OPEN_HEAD } from './pilotimask';
 import { PAD_ON, terrainT } from './terrain';
@@ -277,6 +279,8 @@ export class Plinths {
   private mats = {
     concrete: material(tex(512, 256, concrete), 0.93),
     granite: material(tex(512, 307, granite), 0.93),
+    // (ivy over the top of a tall one: render/hilltex.ts)
+    ivy: Object.assign(material(hillTextures().ivy, 0.9), { alphaTest: 0.45 }),
     storeys: material(tex(512, 1024, storeys), 0.62),
     steps: material(tex(512, 256, stepStone), 0.8),
   };
@@ -404,7 +408,7 @@ export class Plinths {
 
   /** The meshes of one cell's walls (offsets into `d`). */
   private cell(d: Float32Array, offs: number[]): THREE.Mesh[] {
-    const parts = { concrete: [] as number[], granite: [] as number[] }, low: number[] = [];
+    const parts = { concrete: [] as number[], granite: [] as number[], ivy: [] as number[] }, low: number[] = [];
     for (const o of offs) {
       const tall = -d[o + 5] - 0.4;
       if (tall > LOW_FROM && !d[o + 6] && Math.hypot(d[o + 2] - d[o], d[o + 3] - d[o + 1]) > 1.8) {
@@ -413,9 +417,10 @@ export class Plinths {
       }
       const h = Math.imul(Math.round(d[o] * 3) ^ Math.imul(Math.round(d[o + 1] * 3), 73856093), 19349663) >>> 0;
       (tall > GRANITE_FROM || (tall > 1.2 && h % 5 === 0) ? parts.granite : parts.concrete).push(o);
+      if (tall > 1.2 && (h >>> 4) % 6 === 0 && !heroNear(d[o], d[o + 1], 60)) parts.ivy.push(o);
     }
     const out: THREE.Mesh[] = [];
-    const mk = (offs: number[], m: [number, number], mat: THREE.Material, name: string) => {
+    const mk = (offs: number[], m: [number, number], mat: THREE.Material, name: string, out0 = 0) => {
       if (!offs.length) return;
       const k = offs.length;
       const pos = new Float32Array(k * 12), nrm = new Float32Array(k * 12), uv = new Float32Array(k * 8), pad = new Float32Array(k * 8);
@@ -423,9 +428,9 @@ export class Plinths {
       offs.forEach((o, q) => {
         const ax = d[o], az = d[o + 1], bx = d[o + 2], bz = d[o + 3], pd = d[o + 4], foot = d[o + 5];
         const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
-        const nx = dz / len, nz = -dx / len;
+        const nx = dz / len, nz = -dx / len, ex = nx * out0, ez = nz * out0;
         // the wall's frame, as kta_core::mesh's walls: b0 (a, foot), t0 (a, 0), t1 (b, 0), b1 (b, foot)
-        pos.set([ax, foot, az, ax, 0, az, bx, 0, bz, bx, foot, bz], q * 12);
+        pos.set([ax + ex, foot, az + ez, ax + ex, 0, az + ez, bx + ex, 0, bz + ez, bx + ex, foot, bz + ez], q * 12);
         for (let j = 0; j < 4; j++) nrm.set([nx, 0, nz], q * 12 + j * 3);
         const u0 = ((ax * 0.37 + az * 0.61) % 7) / m[0], u1 = u0 + len / m[0];
         uv.set([u0, foot / m[1], u0, 0, u1, 0, u1, foot / m[1]], q * 8);
@@ -451,6 +456,7 @@ export class Plinths {
     };
     mk(parts.concrete, CONC_M, this.mats.concrete, 'concrete');
     mk(parts.granite, GRAN_M, this.mats.granite, 'granite');
+    mk(parts.ivy, HILL_TEX_M.ivy, this.mats.ivy, 'ivy', 0.06);
     this.lower(d, low, out);
     return out;
   }

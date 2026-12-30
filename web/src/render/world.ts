@@ -1951,7 +1951,7 @@ if (rK > 8.5 && rK < 9.5) {
   }
   // housing lanes laid in stamped concrete, a stretch here and there; asphalt laid over it at the seams
   if (rK > 3.5 && rK < 5.5 && rHw < 3.6 && rRed < 0.5 && rBk == 0 && rDt < 0.01) {
-    float zone = kN(vGP.xz * 0.0045 + 17.0) + 0.02 * kN(vGP.xz * 0.9) - 0.62 + 0.16 * step(0.5, kH2(vec2(floor(rA / 58.0), 5.0)));
+    float zone = kN(vGP.xz * 0.0045 + 17.0) + 0.02 * kN(vGP.xz * 0.9) - 0.68 + 0.16 * step(0.5, kH2(vec2(floor(rA / 58.0), 5.0)));
     float on = smoothstep(-0.0015, 0.0015, zone) * (1.0 - rCut);
     // a patch of plain asphalt every so often, cut square
     vec2 pb = vec2(rA / 19.0, rX / 2.6 + 0.5);
