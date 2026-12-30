@@ -362,7 +362,7 @@ export class CrowdWardrobe {
     const geo = mergeGeometries(geos)!;
     for (const g of geos) g.dispose();
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.3);
-    const mat = clothMaterial(kind, paint.atlas, paint.bump!, set === 'hanbok' ? 0.6 : 0.92, set === 'hanbok' ? HAN_COLS : COLS, 1.2);
+    const mat = clothMaterial(kind, paint.atlas, paint.bump!, set === 'hanbok' ? 0.6 : 0.92, set === 'hanbok' ? HAN_COLS : COLS, 1.2, ROWS);
     const depth = clothDepth(kind, true);
     // The skin left bare by the warm wardrobe's shorts and tees (gated per person in the shader).
     const bareOf = (b: Body) => {
@@ -478,7 +478,7 @@ export class CrowdWardrobe {
       } else {
         // Nearly all in an outer layer below about 8 °C; long padding when it is freezing.
         if (R(4) < lerp(0.97, 0.2, sstep(7, 18, t))) {
-          const wLong = (student ? 0.3 : age === 'old' ? 0.24 : 0.16) * 1.5 * (1 - sstep(3, 13, t));
+          const wLong = (student ? 0.3 : age === 'old' ? 0.24 : 0.16) * 1.5 * (1 - sstep(-1, 9, t));
           const wCoat = (office ? 0.45 : age === 'old' ? 0.2 : age === 'adult' ? 0.24 : 0.08) * (0.4 + 0.6 * sstep(-8, 0, t));
           const s = choose([['longpad', wLong], ['coat', wCoat], ['jacket', 0.32]], R(5));
           if (s) on.push(s);
@@ -509,7 +509,7 @@ export class CrowdWardrobe {
         }
         const pTee = sstep(17, 24, t) * (office ? 0.5 : 0.95) * (outer ? 0.3 : 1);
         if (has('tee') && R(6) < pTee) on.push('tee');
-        else if (has('shirt') && R(16) < 0.85) on.push('shirt');
+        else if (has('shirt') && R(16) < (tb < COOL && !WARM_BODY.test(this.people.crowdLayers[kind].kind.variant) ? 1 : 0.85)) on.push('shirt');
         if (has('cap') && R(8) < 0.07 + 0.12 * sstep(23, 30, t) * (night ? 0.3 : 1) + (night ? 0.05 : 0)) on.push('cap');
       }
     }
