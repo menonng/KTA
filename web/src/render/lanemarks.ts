@@ -1,3 +1,5 @@
+import { snowOver } from './snowtracks';
+import { CUTTINGS, CUTTINGS_LIB, cuttingDiscard } from './streetstyle';
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm';
 import { STREET } from './streetstyle';
@@ -153,8 +155,9 @@ export class LaneMarks {
     const mat = new THREE.MeshStandardMaterial({ map: atlas(), roughness: 0.72, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     mat.onBeforeCompile = (s) => {
       s.uniforms.uPx = this.px;
+      Object.assign(s.uniforms, CUTTINGS);
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec4 iA;\nattribute vec4 iB;\nuniform float uPx;\nvarying float vFade;')
+        .replace('#include <common>', '#include <common>\nattribute vec4 iA;\nattribute vec4 iB;\nuniform float uPx;\nvarying float vFade;\nvarying vec3 vLm;')
         .replace(
           '#include <begin_vertex>',
           `// decal: centre iA.xyz, yaw iA.w (local +z along), width iB.x, length iB.y, slot iB.z
@@ -164,13 +167,14 @@ vFade = iB.x / lmW;
 vec3 transformed = vec3(position.x * lmW, 0.0, position.z * max(iB.y, lmMin));
 float lmC = cos(iA.w), lmS = sin(iA.w);
 transformed = vec3(transformed.x * lmC + transformed.z * lmS, 0.0, -transformed.x * lmS + transformed.z * lmC) + iA.xyz;
+vLm = transformed;
 vMapUv = vec2((iB.z + 0.02 + uv.x * 0.96) / ${SLOTS}.0, uv.y);`,
         );
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vFade;')
-        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= vFade;');
+        .replace('#include <common>', `#include <common>\nvarying float vFade;\nvarying vec3 vLm;\n${CUTTINGS_LIB}`)
+        .replace('#include <map_fragment>', `// (a street's lines stop where an underpass cuts it away; those down on its road stay)\nif (abs(vLm.y) < 0.15) ${cuttingDiscard('vLm.xz')}\n#include <map_fragment>\ndiffuseColor.a *= vFade;`);
     };
-    this.mat = mat;
+    this.mat = snowOver(mat, true);
   }
 
   private cellData(cx: number, cz: number) {

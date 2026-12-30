@@ -1,9 +1,11 @@
 // The page of peoplepage.mjs: crowd bodies in a row under a plain sky, drawn with the game's own
 // material (render/humans.ts), faces above and whole bodies below.
 import * as THREE from 'three';
-import { HumanLayer, loadHumans, loadMoreKinds, type HumanKind } from '../../web/src/render/humans';
+import { CrowdWardrobe } from '../../web/src/render/garment/crowd';
+import { Extras } from '../../web/src/render/extras';
+import { HumanLayer, People, loadHumans, loadMoreKinds, type HumanKind } from '../../web/src/render/humans';
 
-const w = window as unknown as { ready?: boolean; err?: string; names: string[]; row: (names: string[], yaw: number, act?: string) => string };
+const w = window as unknown as { ready?: boolean; err?: string; names: string[]; row: (names: string[], yaw: number, act?: string) => string; street: (names: string[], from: number, temp: number, back: boolean) => Promise<string> };
 const W = 1600, H = 1100, FACE = 460;
 (async () => {
   const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -41,8 +43,10 @@ const W = 1600, H = 1100, FACE = 460;
   };
   const first = await loadHumans(renderer);
   first.crowd.forEach(add);
+  const second: HumanKind[] = [];
+  let people: People | null = null, extras: Extras | null = null, clothes: CrowdWardrobe | null = null;
   await first.texturesReady;
-  await loadMoreKinds?.(renderer, add);
+  await loadMoreKinds?.(renderer, (k) => (second.push(k), add(k)));
   w.names = [...layers.keys()];
   w.row = (names, yaw, act) => {
     for (const l of layers.values()) l.begin();
@@ -66,6 +70,51 @@ const W = 1600, H = 1100, FACE = 460;
     };
     shot(1.58, (wide * FACE) / W, H - FACE, FACE);
     shot(0.9, 2.0, 0, H - FACE);
+    return canvas.toDataURL('image/jpeg', 0.92);
+  };
+  // People as the street has them (clothes for the weather, hair, glasses, bags): eight in a row,
+  // the bodies in `names` in turn, each somebody else (seeds from `from` on).
+  w.street = async (names, from, temp, back) => {
+    const N = 8, all = 400;
+    for (const l of layers.values()) for (const m of l.meshes) scene.remove(m);
+    if (!people) {
+      people = new People(first, all);
+      for (const k of second) people.addKind(k);
+      scene.add(people.group);
+      clothes = new CrowdWardrobe(people, renderer, scene, new THREE.PerspectiveCamera(), { hour: () => 14, dress: () => ({ set: temp < 13 || temp > 90 ? 'cold' : 'warm', temp: temp > 90 ? 4 : temp }), only: names });
+      await clothes.start();
+      people.nearMax = 72;
+      extras = new Extras(people, { temp: () => temp, dust: () => 0, hour: () => 14 });
+      scene.add(extras.group);
+    }
+    if (temp > 90) await (clothes as CrowdWardrobe).visitors(); // (TEMP=99: hanbok)
+    const p = people as unknown as { kindOf: Uint8Array };
+    const cv = new Float32Array(all * 4).fill(1e6), y = new Float32Array(all);
+    const order = people.crowdLayers.map((l) => l.kind.variant), at: number[] = [];
+    for (let i = 0; at.length < N && i < all; i++) {
+      const s = i + from * 37;
+      if (s >= all) break;
+      p.kindOf[s] = temp > 90 ? order.lastIndexOf(names[at.length % names.length]) : order.indexOf(names[at.length % names.length]);
+      at.push(s);
+    }
+    at.forEach((i, k) => cv.set([(k - (N - 1) / 2) * 0.72, 0, back ? Math.PI : 0, 0.3 + k], i * 4));
+    people.resetWear();
+    const cam = new THREE.PerspectiveCamera((2 * Math.atan(2.0 / 2 / 6) * 180) / Math.PI, W / 560, 0.1, 40);
+    const shot = (h: number, yy: number, top: number, px: number) => {
+      cam.fov = (2 * Math.atan(h / 2 / 6) * 180) / Math.PI;
+      cam.aspect = W / px;
+      cam.position.set(0, yy, 6);
+      cam.lookAt(0, yy, 0);
+      cam.updateProjectionMatrix();
+      cam.updateMatrixWorld();
+      for (let k = 0; k < 3; k++) people!.update(0.03, 50, 0, 50, 0, 0, cv, y, cam), extras!.update();
+      renderer.setScissorTest(true);
+      renderer.setViewport(0, top, W, px);
+      renderer.setScissor(0, top, W, px);
+      renderer.render(scene, cam);
+    };
+    shot((5.9 * 500) / W, 1.45, H - 500, 500);
+    shot((5.9 * 600) / W, 0.88, 0, 600);
     return canvas.toDataURL('image/jpeg', 0.92);
   };
   w.ready = true;

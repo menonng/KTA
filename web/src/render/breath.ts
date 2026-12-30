@@ -99,7 +99,7 @@ export class Breath {
 
   /** Strength of visible breath for this air: 0 (none) .. 1. */
   static visible(a: BreathAir) {
-    const ss = THREE.MathUtils.smoothstep;
+    const ss = (from: number, to: number, x: number) => THREE.MathUtils.smoothstep((x - from) / (to - from), 0, 1);
     return ss(7, -3, a.temp) * (0.55 + 0.45 * ss(0.3, 0.85, a.humidity)) * (1 - 0.5 * ss(6, 14, a.wind));
   }
 
