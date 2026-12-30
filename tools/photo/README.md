@@ -8,4 +8,4 @@
 4. `ray()`로 다른 화소의 치수를 읽습니다. 어느 면(d, y, u) 위의 점인지 정해 줍니다.
 5. `view.py`가 풀린 카메라를 게임의 눈 위치로 바꿉니다. 같은 자리에서 게임을 그려 사진 위에 겹쳐 확인합니다.
 
-`hollys.py`, `ilex.py`, `olive.py`, `yanghwa.py`, `amanti.py`, `dotted.py`, `gate.py`가 실제로 쓴 예입니다. `phone140.py`는 두 면을 함께, `avenue.py`는 지도의 건물 모서리로 카메라를 푼 예입니다. `folded.py`, `brace.py`, `leaning.py`는 사진 두세 장의 카메라와 건물의 모서리를 한꺼번에 푼 예입니다(가장 정확함). numpy와 scipy가 필요합니다.
+`hollys.py`, `ilex.py`, `olive.py`, `yanghwa.py`, `amanti.py`, `dotted.py`, `gate.py`가 실제로 쓴 예입니다. `phone140.py`는 두 면을 함께, `avenue.py`는 지도의 건물 모서리로 카메라를 푼 예입니다. `folded.py`, `brace.py`, `leaning.py`는 사진 두세 장의 카메라와 건물의 모서리를 한꺼번에 푼 예입니다(가장 정확함). `hood.py`는 두 사진으로 양화로의 유리 탑과 영화관을, `avenue2.py`와 `pier.py`는 거기서 풀린 카메라로 옆 건물을, `ukdo.py`와 `ilex2.py`는 사진 한 장으로 양화로 151과 그 옆 두 건물을 잰 것입니다. numpy와 scipy가 필요합니다.

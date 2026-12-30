@@ -69,7 +69,7 @@ const thing = (kind: 'scent' | 'tint' | 'cream', big: string, small: string, gro
     g.fillStyle = '#8a4030';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.font = `800 ${h * 0.034}px Pretendard, "Noto Sans KR", sans-serif`;
+    g.font = `700 ${h * 0.048}px Pretendard, "Noto Sans KR", sans-serif`;
     g.fillText('봄 빛', cx, h * 0.693);
     // petals about it
     for (let i = 0; i < 34; i++) {
@@ -443,6 +443,7 @@ export function drawSigns(p: SignPage) {
   p.put('ad_face1', 200, 300, thing('scent', 'GLOW', '새 향수 봄 빛', ['#d98f80', '#f8dfd2'], '#fffaf6'));
   p.put('ad_face2', 200, 300, thing('tint', 'TINT', '세 가지 새 색', ['#c4808e', '#f4d8d6'], '#fffafa'));
   p.put('ad_face3', 200, 300, thing('cream', 'CARE', '물빛 크림', ['#7fb0be', '#dff0f2'], '#1f3f4a'));
+  p.put('film_wall', 408, 504, thing('scent', 'GLOW', '새 향수 봄 빛', ['#d98f80', '#f8dfd2'], '#fffaf6'));
   p.put('film1', 200, 280, film(3, '새벽 열차'));
   p.put('film2', 200, 280, film(9, '강 건너'));
   // what hangs and stands in the shops and on the piers (corner.ts)
