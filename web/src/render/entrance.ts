@@ -21,12 +21,7 @@ const RISE = 0.36; // barrel roof rise over the eaves
 const FRONT = 0.58; // canopy overhang before the open end
 const BACK = 0.42; // and past the back parapet
 
-export interface EntranceInfo { x: number; z: number; yaw: number; no: number; /** Half the opening's width. */ hw: number }
-
-/** The entrances last built, for the layers that need an opening's own width. */
-let built: EntranceInfo[] = [];
-/** Half the width of the opening at (x, z): the station plan's, or the usual one. */
-export const entranceHalf = (x: number, z: number) => built.find((e) => Math.hypot(e.x - x, e.z - z) < 0.5)?.hw ?? ENT.HW;
+export interface EntranceInfo { x: number; z: number; yaw: number; no: number }
 
 // ------------------------------------------------------------------ textures
 /** Flamed grey granite ashlar, 0.6 x 0.3 m stones in running bond (texture spans 1.2 m). */
@@ -250,11 +245,9 @@ export function updateEntrances(cx: number, cz: number) {
 export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: number }): EntranceInfo[] {
   const e = game.entrances();
   const list: EntranceInfo[] = [];
-  const halves = game.entrance_halves();
-  for (let i = 0; i < e.length; i += 4) list.push({ x: e[i], z: e[i + 1], yaw: e[i + 2], no: e[i + 3], hw: halves[i / 4] });
-  built = list;
+  for (let i = 0; i < e.length; i += 4) list.push({ x: e[i], z: e[i + 1], yaw: e[i + 2], no: e[i + 3] });
   if (!list.length) return list;
-  const { OPEN, WALL, PARAPET, SOFFIT } = ENT;
+  const { OPEN, HW, WALL, PARAPET, SOFFIT } = ENT;
   // Road ribbons lie a few cm above the ground (mesh.rs road_y by kind): pavement furniture on
   // a pedestrian street or footway must sit on top of them, or the ribbon covers it.
   const ROAD_Y: Record<number, number> = { 1: 0.08, 2: 0.072, 3: 0.064, 4: 0.054, 5: 0.05, 6: 0.058, 7: 0.046, 8: 0.068, 10: 0.082 };
@@ -330,6 +323,9 @@ export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: n
   const B = Object.fromEntries(Object.keys(M).map((k) => [k, new Builder()])) as Record<keyof typeof M, Builder>;
 
   const floorAt = (lz: number) => -Math.max(0, lz + OPEN / 2) * 0.5; // 1:2 stair from the open end
+  const ox = HW + WALL / 2; // parapet / column line
+  const RW = ox + 0.28; // roof half width
+  const roofY = (x: number) => EAVE + 0.14 + RISE * (1 - (x / RW) ** 2);
   const zF = -OPEN / 2 - FRONT, zB = OPEN / 2 + WALL + BACK;
 
   // The canopy each exit wears goes by its station (the nearest station point's look).
@@ -352,10 +348,6 @@ export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: n
   for (const i of order) {
     if (up.has(i)) continue;
     const en = list[i];
-    const HW = en.hw;
-    const ox = HW + WALL / 2; // parapet / column line
-    const RW = ox + 0.28; // roof half width
-    const roofY = (x: number) => EAVE + 0.14 + RISE * (1 - (x / RW) ** 2);
     const sn = Math.sin(en.yaw), cs = Math.cos(en.yaw);
     const W = (lx: number, lz: number): [number, number] => [en.x + cs * lx + sn * lz, en.z - sn * lx + cs * lz];
     const P = (lx: number, y: number, lz: number) => { const [x, z] = W(lx, lz); return [x, y, z]; };
