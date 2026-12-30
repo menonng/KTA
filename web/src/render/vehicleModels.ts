@@ -11,11 +11,8 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import type { CarLods, CarPart, CarType } from './cars';
 import { BUS_ROUTES, CELL, busSignAtlas } from './busRoutes';
 import { busInteriorParts } from './businterior';
-
-/** The bus model is 2.68 m across the body; Korean city buses are 2.49 m wide. */
-const BUS_WX = 0.93;
-/** Wheel stations of the bus model (z, m): the arches stay unpainted. */
-const BUS_AXLES = [2.42, -3.1];
+import { streetMirror } from './streetmirror';
+import { BUS_DIMS, busPieces, busSheet, busWheels, joined } from './citybus';
 
 export interface VehicleModels {
   lods: Map<CarType, CarLods>;
@@ -136,7 +133,7 @@ function bodyMaterial(map: THREE.Texture, night: { value: number }, spin: boolea
     s.vertexShader = SPIN_VERTEX(s.vertexShader)
       .replace('#include <common>', '#include <common>\n#ifdef KTA_BUS\nattribute float aRoute;\nuniform float uBusEv[16];\nvarying vec3 vKPos;\nvarying float vRoof;\n#endif\n#ifdef KTA_LIV\nattribute float aRoute;\nvarying vec3 vLPos;\nvarying vec3 vLNor;\nvarying float vLiv;\n#endif')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef KTA_BUS\nvKPos = position;\nvRoof = uBusEv[int(aRoute + 0.5)];\n#endif\n#ifdef KTA_LIV\nvLPos = position;\nvLNor = normal;\nvLiv = aRoute;\n#endif');
-    s.fragmentShader = s.fragmentShader
+    s.fragmentShader = streetMirror(s.fragmentShader, 'uNight')
       .replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying vec2 vMat;\n#ifdef KTA_BUS\nvarying vec3 vKPos;\nvarying float vRoof;\n#endif\n#ifdef KTA_LIV\nuniform sampler2D uLiv;\nvarying vec3 vLPos;\nvarying vec3 vLNor;\nvarying float vLiv;\n#endif')
       .replace(
         '#include <map_fragment>',
@@ -145,13 +142,8 @@ function bodyMaterial(map: THREE.Texture, night: { value: number }, spin: boolea
 float kPaint = kTex.a;
 #ifdef KTA_BUS
 {
-  // Seoul livery on the imported bus: its dark lower skirt panels become body paint (the
-  // bumpers at the ends and the wheel arches stay dark), the roof is white on electric
-  // buses and the grey of the CNG tank cover on the rest.
-  float lum = dot(kTex.rgb, vec3(0.3, 0.5, 0.2));
-  bool arch = abs(vKPos.z - ${BUS_AXLES[0].toFixed(2)}) < 0.66 || abs(vKPos.z - (${BUS_AXLES[1].toFixed(2)})) < 0.66;
-  if (kPaint < 0.5 && vKPos.y > 0.42 && vKPos.y < 0.93 && lum < 0.3 && abs(vKPos.z) < 4.95 && abs(vKPos.x) > 1.0 && !arch) { kTex.rgb = vec3(0.86); kPaint = 1.0; }
-  if (kPaint > 0.5 && vKPos.y > 2.98) { kTex.rgb = vec3(mix(0.6, 0.88, vRoof)); kPaint = 0.0; }
+  // The roof is white on electric buses and the grey of the tank cover on the rest.
+  if (kPaint > 0.5 && vKPos.y > 2.99) { kTex.rgb *= mix(0.62, 0.9, vRoof); kPaint = 0.0; }
 }
 #endif
 #ifdef KTA_POLICE
@@ -206,11 +198,11 @@ diffuseColor.rgb *= kTex.rgb;
       )
       .replace('#include <color_fragment>', '')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(0.62, 0.18, vMat.y), 0.3, kPaint);')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix(mix(0.04, 0.95, vMat.y), 0.42, kPaint);')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix(mix(0.04, 0.95, vMat.y), ' + (bus ? '0.08' : '0.36') + ', kPaint);')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat = kPaint;\n#endif')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += kTex.rgb * vMat.x * mix(0.12, 2.6, uNight);');
   };
-  m.customProgramCacheKey = () => `kta-vehicle-${spin ? 1 : 0}-${rim}-${bus ? 1 : 0}-${police ? 1 : 0}-${service ? 1 : 0}`;
+  m.customProgramCacheKey = () => `kta-vehicle2-${spin ? 1 : 0}-${rim}-${bus ? 1 : 0}-${police ? 1 : 0}-${service ? 1 : 0}`;
   return m;
 }
 
@@ -235,6 +227,7 @@ export async function loadVehicleModels(renderer: THREE.WebGLRenderer, night: { 
       const mm = /^([a-z]+)-(near|far)-(body|glass|wheels)/.exec(mesh.name);
       if (!mm) return;
       const [, type, lod, part] = mm as unknown as [string, CarType, 'near' | 'far', 'body' | 'glass' | 'wheels'];
+      if (type === 'bus') return; // (built in citybus.ts)
       // Quantised positions carry their scale/offset on the node: bake it in.
       const geo = mesh.geometry;
       // Identical parts (sedan/taxi wheels) share one deduplicated geometry: transform it once.
@@ -247,7 +240,6 @@ export async function loadVehicleModels(renderer: THREE.WebGLRenderer, night: { 
           geo.setAttribute(name, new THREE.BufferAttribute(f, 3));
         }
         geo.applyMatrix4(mesh.matrixWorld);
-        if (type === 'bus') geo.scale(BUS_WX, 1, 1);
       }
       if (geo.getAttribute('_mat')) {
         geo.setAttribute('aMat', geo.getAttribute('_mat'));
@@ -259,8 +251,6 @@ export async function loadVehicleModels(renderer: THREE.WebGLRenderer, night: { 
       }
       geo.computeBoundingSphere();
       let mat: THREE.Material = glass;
-      // (bus windows: the lit saloon shows at night, see the glass material in cars.ts)
-      if (part === 'glass' && type === 'bus') geo.setAttribute('aLit', new THREE.BufferAttribute(new Float32Array(geo.getAttribute('position').count).fill(1), 1));
       if (part !== 'glass') {
         const map = (mesh.material as THREE.MeshStandardMaterial).map!;
         if (!seenTex.has(map)) {
@@ -270,12 +260,11 @@ export async function loadVehicleModels(renderer: THREE.WebGLRenderer, night: { 
           texBytes += img.width * img.height * 1.33;
         }
         const rim = part === 'wheels' ? ((mesh.userData as { rimShade?: number }).rimShade ?? 1) : 0;
-        const bus = type === 'bus' && part === 'body';
         const police = type === 'sedan' && part === 'body';
         const service = type === 'truck' && part === 'body';
-        const key = `${map.uuid}|${rim}|${bus}|${police}|${service}`;
+        const key = `${map.uuid}|${rim}|${police}|${service}`;
         if (!mats.has(key)) {
-          const bm = bodyMaterial(map, night, part === 'wheels', rim || 1, bus, police, service);
+          const bm = bodyMaterial(map, night, part === 'wheels', rim || 1, false, police, service);
           mats.set(key, part === 'body' ? snowTop(bm) : bm);
         }
         mat = mats.get(key)!;
@@ -289,14 +278,28 @@ export async function loadVehicleModels(renderer: THREE.WebGLRenderer, night: { 
         spin: part === 'wheels',
         // Per-instance index: bus route, 1 = police livery on the sedan, 2 / 3 = ambulance / fire
         // engine on the truck (+0.25 while its lamps flash).
-        route: (type === 'bus' || type === 'sedan' || type === 'truck') && part === 'body',
+        route: (type === 'sedan' || type === 'truck') && part === 'body',
       };
       lods.get(type)![lod].push(p);
       const ex = mesh.userData as { dims?: [number, number, number] };
-      if (ex.dims) dims.set(type, type === 'bus' ? [ex.dims[0] * BUS_WX, ex.dims[1], ex.dims[2]] : ex.dims);
+      if (ex.dims) dims.set(type, ex.dims);
     });
-    const bus = lods.get('bus');
-    if (bus) {
+    const bus: CarLods = { near: [], far: [] };
+    lods.set('bus', bus);
+    dims.set('bus', BUS_DIMS);
+    {
+      const map = busSheet(), body = snowTop(bodyMaterial(map, night, false, 1, true)), wheels = bodyMaterial(map, night, true, 1);
+      texBytes += 2048 * 2048 * 5.33;
+      for (const l of ['near', 'far'] as const) {
+        const p = busPieces(l === 'near'), g = joined([p.glass, ...p.leaves.map((q) => q.glass)]).geometry();
+        // (the saloon shows through a bus's panes: the glass material in cars.ts)
+        g.setAttribute('aLit', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count).fill(1), 1));
+        bus[l].push(
+          { geo: joined([p.body, ...p.leaves.map((q) => q.body)]).geometry(), mat: body, tint: true, shadow: true, route: true },
+          { geo: g, mat: glass, tint: false, shadow: false },
+          { geo: busWheels(l === 'near'), mat: wheels, tint: false, shadow: true, spin: true },
+        );
+      }
       bus.near.push(...busSigns());
       // The model is an outer shell only: an interior, so the windows do not show the street
       // through the bus (render/businterior.ts).
@@ -312,7 +315,7 @@ export async function loadVehicleModels(renderer: THREE.WebGLRenderer, night: { 
       }
       if (!inside.mat.userData.route) {
         inside.mat.userData.route = true;
-        remapRoute(inside.mat);
+        remapRoute(inside.mat, night);
       }
       bus.near.push({ geo: inside.near, mat: inside.mat, tint: false, shadow: false });
       bus.far.push({ geo: inside.far, mat: inside.mat, tint: false, shadow: false });
@@ -375,9 +378,12 @@ function serviceBar(): CarPart {
  * route-type letter disk on both flanks and the low-floor badge by the front door.
  */
 /** Atlas row by bus route (aRoute): the sign materials' shader patch. */
-function remapRoute(m: THREE.Material) {
+function remapRoute(m: THREE.Material, lit: { value: number } = { value: 0 }) {
   const rows = BUS_ROUTES.length.toFixed(1);
+  // (`lit`: the saloon under its own lamps by night)
   m.onBeforeCompile = (s) => {
+    s.uniforms.uLit = lit;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uLit;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uLit * vec3(0.5, 0.51, 0.52);');
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aRoute;')
       .replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv.y = 1.0 - (aRoute + 1.0 - vMapUv.y) / ${rows};`);
@@ -388,7 +394,7 @@ function remapRoute(m: THREE.Material) {
 function busSigns(): CarPart[] {
   const tex = busSignAtlas();
   const remap = remapRoute;
-  const hw = 1.34 * BUS_WX;
+  const hw = 1.246;
   const plane = (w: number, h: number, cell: readonly [number, number], at: [number, number, number], yaw: number) => {
     const g = new THREE.PlaneGeometry(w, h);
     const uv = g.getAttribute('uv');
@@ -414,14 +420,15 @@ function busSigns(): CarPart[] {
     return out;
   };
   const led = merge([
-    plane(1.6, 0.24, CELL.front, [0, 2.7, 4.77], 0),
-    plane(0.96, 0.24, CELL.side, [-1.19, 2.45, 3.35], -Math.PI / 2),
-    plane(0.62, 0.3, CELL.rear, [0, 2.6, -5.4], Math.PI),
+    plane(1.76, 0.26, CELL.front, [0, 2.71, 5.12], 0),
+    plane(1.0, 0.25, CELL.side, [-1.196, 2.44, 2.62], -Math.PI / 2),
+    plane(1.0, 0.25, CELL.side, [1.196, 2.44, 2.62], Math.PI / 2),
+    plane(0.62, 0.3, CELL.rear, [0, 2.34, -5.44], Math.PI),
   ]);
   const decal = merge([
-    plane(0.5, 0.5, CELL.letter, [hw + 0.012, 1.18, 3.62], Math.PI / 2), // driver's side: ahead of the engine vent
-    plane(0.5, 0.5, CELL.letter, [-hw - 0.012, 1.18, -4.35], -Math.PI / 2),
-    plane(0.3, 0.3, CELL.badge, [-hw - 0.012, 1.2, 3.62], -Math.PI / 2),
+    plane(0.5, 0.5, CELL.letter, [hw + 0.006, 0.87, 4.35], Math.PI / 2),
+    plane(0.5, 0.5, CELL.letter, [-hw - 0.006, 0.87, -4.4], -Math.PI / 2),
+    plane(0.3, 0.3, CELL.badge, [-hw - 0.006, 0.9, 3.2], -Math.PI / 2),
   ]);
   const ledMat = new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(1.5, 1.5, 1.5) });
   const decalMat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, roughness: 0.45, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
