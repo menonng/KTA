@@ -1,6 +1,6 @@
 # 마포구청, line 6 (map 2621 of the operator's site, 3402 px; the same drawing is dl/maps/m177.jpg)
 {
-"name": "마포구청", "lines": [6], "map": "data.go.kr 15004974 11.-6호선-마포구청역.jpg", "img": "2621.jpg", "photos": 9,
+"name": "마포구청", "lines": [6], "map": "2621", "img": "2621.jpg", "photos": 9,
 "frames": {
  # s along the tracks to the north-west, 0 at the platforms' middle; t to the north-east (towards the reader). B3's plane
  "M": {"px": [(569,2522),(2769,2030)], "cross": (1,1.06),
