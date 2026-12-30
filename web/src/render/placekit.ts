@@ -165,6 +165,22 @@ export class Kit {
     this.quad(m, [x0, y0, z], [x0, y0, b], [x0, y1, b], [x0, y1, z], [[0, y0 / U], [d / U, y0 / U], [d / U, y1 / U], [0, y1 / U]], k * 0.8);
     this.quad(m, [x1, y0, b], [x1, y0, z], [x1, y1, z], [x1, y1, b], [[0, y0 / U], [d / U, y0 / U], [d / U, y1 / U], [0, y1 / U]], k * 0.8);
   }
+  /** A ready-made solid with smooth normals: corners in metres (`s` m a unit), its picture wrapped round over `U` m; darker towards its foot. */
+  mesh(m: string, P: ArrayLike<number>, I: ArrayLike<number>, s: number, x: number, y: number, z: number, U = 1, foot = 1) {
+    const n = P.length / 3, N = new Float32Array(P.length), b = this.buf(m), at = b.n;
+    for (let i = 0; i < I.length; i += 3) {
+      const [a, c, d] = [I[i] * 3, I[i + 1] * 3, I[i + 2] * 3];
+      const ux = P[c] - P[a], uy = P[c + 1] - P[a + 1], uz = P[c + 2] - P[a + 2], vx = P[d] - P[a], vy = P[d + 1] - P[a + 1], vz = P[d + 2] - P[a + 2];
+      const q = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+      for (const j of [a, c, d]) for (let k = 0; k < 3; k++) N[j + k] += q[k];
+    }
+    while (b.c.length / 3 < b.n + n || b.i.length < b.ni + I.length) b.room(b.c.length / 3 < b.n + n ? b.c.length / 3 - b.n + 1 : 0, b.i.length < b.ni + I.length ? b.i.length - b.ni + 1 : 0);
+    for (let i = 0; i < n; i++) {
+      const j = i * 3, X = P[j] * s, Y = P[j + 1] * s, Z = P[j + 2] * s, l = Math.hypot(N[j], N[j + 1], N[j + 2]) || 1, v: V3 = [N[j] / l, N[j + 1] / l, N[j + 2] / l];
+      this.vert(b, [x + X, y + Y, z + Z], v, [(X + Z) / U, Y / U], (foot + (1 - foot) * Math.min(1, Y / 2.5)) * (0.82 + 0.18 * v[1]));
+    }
+    for (let i = 0; i < I.length; i++) b.i[b.ni++] = at + I[i];
+  }
   /** A pane of the glass picture (16 rooms), picked by a number. */
   pane(m: string, x0: number, x1: number, y0: number, y1: number, z: number, seed: number, k = 1) {
     const h = hash(seed) * 16 | 0, u = (h & 3) / 4, v = (h >> 2) / 4;
@@ -288,8 +304,8 @@ export const PICT: Record<string, [number, number, (g: G, w: number, h: number) 
   slab: [1024, 1024, (g, w, h) => slabs(g, w, h, 4, 2, '#a9aaa8', '#6b6c69', 0.12, 11, 0.5, 4, 60000)],
   // small dark blocks, 1.6 m
   dark: [512, 512, (g, w, h) => slabs(g, w, h, 4, 4, '#55585a', '#3b3d3e', 0.36, 23, 0.5, 4, 26000)],
-  // tan and grey slabs that stand wet, 2.4 m
-  pathway: [512, 512, (g, w, h) => slabs(g, w, h, 4, 3, '#8d8577', '#4d4a45', 0.24, 37, 0.33, 4, 18000)],
+  // large grey slabs that stand wet, 2.7 m
+  pathway: [1024, 1024, (g, w, h) => slabs(g, w, h, 4, 3, '#85878a', '#66686a', 0.2, 37, 0, 3, 60000)],
   // drain slots, 0.6 m
   slots: [128, 128, (g, w, h) => {
     g.fillStyle = '#6f6a60';
@@ -332,9 +348,9 @@ export const PICT: Record<string, [number, number, (g: G, w: number, h: number) 
       for (const oy of [0, -h]) {
         const f = g.createRadialGradient(x - a * 0.3, y + oy - b * 0.35, 1, x, y + oy, b);
         f.addColorStop(0, '#ffffff');
-        f.addColorStop(0.3, '#aebac2');
-        f.addColorStop(0.75, '#66757f');
-        f.addColorStop(1, '#b8c4ca');
+        f.addColorStop(0.3, '#c6d0d6');
+        f.addColorStop(0.75, '#8b9aa4');
+        f.addColorStop(1, '#d3dce1');
         g.fillStyle = f;
         g.beginPath();
         g.ellipse(x, y + oy, a, b, (r() - 0.5) * 0.6, 0, 7);
@@ -412,7 +428,7 @@ export const MATS: Record<string, MatOf> = {
   slab: { pict: 'slab', rough: 0.9, bias: -2, snow: true },
   dark: { pict: 'dark', rough: 0.85, bias: -3, snow: true },
   darkwet: { pict: 'dark', color: 0x4e4e4d, rough: 0.2, env: 0.62, bias: -3 },
-  wet: { pict: 'pathway', color: 0x6b655a, rough: 0.2, env: 0.62, bias: -3 },
+  wet: { pict: 'pathway', color: 0x7d7d7b, rough: 0.2, env: 0.62, bias: -3 },
   puddle: { pict: 'puddle', color: 0x55524c, rough: 0.3, env: 0.35, cut: true, bias: -5 },
   slots: { pict: 'slots', rough: 0.7, bias: -4 },
   plate: { pict: 'plate', rough: 0.3, metal: 0.75, cut: false, bias: -5 },

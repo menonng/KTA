@@ -2,7 +2,7 @@
 // as pictures): what the general rules of the map cannot give, each at its real spot.
 //
 //   광화문광장   the tunnel of arching jets by 세종문화회관, the round floor fountain, the two buildings
-//                beside it (render/placegwh.ts)
+//                beside it (render/placegwh.ts), the two bronze figures (render/placefigures.ts)
 //   종각         the fronts of 종로 at the crossing (render/placejongno.ts)
 //   인사동       the north entrance (render/placeinsa.ts)
 //   세종대로     the buildings over the road from no. 80 (render/placesejong.ts)
@@ -25,6 +25,8 @@ export interface Place {
   build(K: Kit, M: PlaceMats): Generator<void>;
   /** Things to bump into: x, z, yaw, half x, half z, height each. */
   boxes?: number[];
+  /** What must be fetched before it can be built (once; a failed fetch is tried again later). */
+  need?: () => Promise<unknown>;
 }
 
 const SLICE = 1.5;
@@ -36,6 +38,7 @@ export class PhotoPlaces {
   private at = new Map<Place, THREE.Group>();
   private job: { p: Place; it: Generator<void> } | null = null;
   private wait = new Set<Place>();
+  private got = new Map<Place, 1 | 2>();
   private time = 0;
 
   constructor(readonly list: Place[], private d: { game: Game; compile?: (o: THREE.Object3D) => Promise<unknown>; cold?: () => boolean }) {
@@ -47,7 +50,7 @@ export class PhotoPlaces {
 
   static async load(region: string, d: ConstructorParameters<typeof PhotoPlaces>[1] & { scene: THREE.Object3D }) {
     if (region !== 'seoul') return null;
-    const list = (await Promise.all([import('./placegwh'), import('./placegwhlife'), import('./placethrone'), import('./placestreets'), import('./placepalace'), import('./placescreen'), import('./placejongno'), import('./placeinsa'), import('./placesejong')])).flatMap((m) => m.PLACES);
+    const list = (await Promise.all([import('./placegwh'), import('./placegwhlife'), import('./placefigures'), import('./placethrone'), import('./placestreets'), import('./placepalace'), import('./placescreen'), import('./placejongno'), import('./placeinsa'), import('./placesejong')])).flatMap((m) => m.PLACES);
     const p = new PhotoPlaces(list, d);
     d.scene.add(p.group);
     return p;
@@ -102,6 +105,11 @@ export class PhotoPlaces {
           this.stats.built--;
           this.stats.tris -= g.userData.tris;
         }
+      } else if (d < p.show && p.need && this.got.get(p) !== 2) {
+        if (!this.got.has(p)) {
+          this.got.set(p, 1);
+          p.need().then(() => this.got.set(p, 2), () => setTimeout(() => this.got.delete(p), 10000));
+        }
       } else if (!this.job && !this.wait.has(p) && d < p.show) this.job = { p, it: this.make(p) };
     }
     // the water runs; in hard frost it is turned off
@@ -119,9 +127,11 @@ export class PhotoPlaces {
 
   /** Everything within reach now (debug, pictures). */
   async buildNow(px: number, pz: number, night = this.night) {
+    const near = this.list.filter((p) => p.need && this.got.get(p) !== 2 && Math.hypot(p.x - px, p.z - pz) < p.show);
+    await Promise.all(near.map((p) => p.need!().then(() => this.got.set(p, 2), () => undefined)));
     for (let i = 0; i < 1e5; i++) {
       this.update(px, pz, night);
-      if (!this.job && this.list.every((p) => this.at.has(p) || this.wait.has(p) || Math.hypot(p.x - px, p.z - pz) >= p.show)) break;
+      if (!this.job && this.list.every((p) => this.at.has(p) || (p.need && this.got.get(p) !== 2) || this.wait.has(p) || Math.hypot(p.x - px, p.z - pz) >= p.show)) break;
     }
     while (this.wait.size) await new Promise((r) => setTimeout(r, 20));
     return this.stats;

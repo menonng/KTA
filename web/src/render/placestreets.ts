@@ -27,10 +27,26 @@ function pine(K: Kit, x: number, z: number, h: number, seed: number) {
   K.frame(x, z);
   const lean = (hash(seed) - 0.5) * 1.6, P = (f: number): V3 => [lean * f + 0.25 * Math.sin(f * 5 + seed), h * f, 0.3 * Math.sin(f * 4)];
   K.tube('ybark', [P(0), P(0.25), P(0.5), P(0.75), P(1)], [0.17, 0.14, 0.11, 0.08, 0.03], 8, 1);
-  for (let i = 0; i < 9; i++) {
-    const f = 0.48 + 0.52 * (i / 8), p = P(f), a = i * 2.2 + seed, l = (1.6 - f) * 1.5, e: V3 = [p[0] + Math.cos(a) * l, p[1] + 0.35, p[2] + Math.sin(a) * l];
-    K.tube('ybark', [p, e], [0.05, 0.02], 5, 1);
-    clump(K, 'leaf', e[0], e[1] - 0.1, e[2], 0.95, 0.42, seed + i * 31, 8);
+  const n = 15;
+  for (let i = 0; i < n; i++) {
+    const f = 0.44 + 0.56 * (i / (n - 1)), p = P(f), a = i * 2.4 + seed, l = (1.55 - f) * 1.9 * (0.7 + 0.5 * hash(seed + i)), e: V3 = [p[0] + Math.cos(a) * l, p[1] + 0.3, p[2] + Math.sin(a) * l], m: V3 = [(p[0] + e[0]) / 2, p[1] + 0.1, (p[2] + e[2]) / 2];
+    K.tube('ybark', [p, m, e], [0.055, 0.04, 0.02], 5, 1);
+    clump(K, 'leaf', e[0], e[1] - 0.15, e[2], 1.25, 0.6, seed + i * 31, 10);
+    if (i % 2) clump(K, 'leaf', m[0], m[1] + 0.1, m[2], 0.9, 0.5, seed + i * 17, 6);
+  }
+}
+/** A round broadleaf: short stem, five limbs, a full crown `r` wide. */
+function round(K: Kit, x: number, z: number, h: number, r: number, seed: number) {
+  K.frame(x, z);
+  const c = h - r * 0.9;
+  K.tube('ybark', [[0, 0, 0], [0.06, c * 0.5, 0.04], [0, c, 0]], [0.16, 0.12, 0.09], 8, 1);
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.257 + seed;
+    K.tube('ybark', [[0, c * 0.72, 0], [Math.cos(a) * r * 0.55, c + 0.3 * r, Math.sin(a) * r * 0.55]], [0.07, 0.02], 5, 1);
+  }
+  for (let i = 0; i < 26; i++) {
+    const v = 1 - (2 * (i + 0.5)) / 26, q = Math.sqrt(1 - v * v) * r * (0.72 + 0.2 * hash(seed + i)), a = i * 2.4;
+    clump(K, 'leaf', Math.cos(a) * q, c + v * r * 0.8 - 0.35 * r, Math.sin(a) * q, 0.62 * r, 0.62 * r, seed + i * 13, 6);
   }
 }
 function post(K: Kit, P: [number, number][], y = 0) {
@@ -270,6 +286,10 @@ function* roofs(K: Kit): Generator<void> {
   for (const [i, [x, z]] of [[4487.0, -664], [4486.4, -671], [4487.6, -678.5], [4486.6, -657.5], [4488.0, -684.8]].entries()) {
     pine(K, x, z, 7.6 + hash(i * 3) * 1.6, 900 + i * 7);
     for (let j = 0; j < 6; j++) clump(K, j === 3 ? 'bloom' : 'leaf', Math.cos(j) * 1.2, 0.05, Math.sin(j) * 1.6, 0.6, 0.6, 60 + i * 30 + j, 7);
+    yield;
+  }
+  for (const [i, [x, z]] of [[4488.4, -667.6], [4485.6, -674.8], [4488.6, -681.6], [4485.2, -661.0], [4489.2, -654.2], [4486.2, -688.4]].entries()) {
+    round(K, x, z, 5.2 + hash(i * 5) * 1.8, 1.7 + hash(i * 9) * 0.5, 1200 + i * 41);
     yield;
   }
 }

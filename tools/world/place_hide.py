@@ -6,6 +6,7 @@ import json, sys
 
 HIDE = [
     (4484.6, -1546.5), (4484.6, -1569.9),  # 광화문광장: the shop building and the one with the clock
+    (4538.0, -1726.4),  # 광화문광장: the seated king's plinth, a two-storey house in the map (render/placefigures.ts)
     (5023.9, -1527.8), (5009.1, -1492.4),  # 종각: the white tower and its wing
     (5100.8, -1574.0), (5100.5, -1561.4), (5123.7, -1619.4), (5131.7, -1565.5), (5158.8, -1566.0), (5183.6, -1553.2),  # the black pair
     # the old houses where the glass pair west of it has stood since 2014
