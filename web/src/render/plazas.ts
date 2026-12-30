@@ -30,7 +30,7 @@ type Pt = [number, number];
 const TREE = { ginkgo: 7, zelkova: 9, pine: 13, maple: 14 } as const;
 
 /** 서울광장: the footway loop round the lawn (world m). */
-const SEOUL_RING: Pt[] = [
+export const SEOUL_RING: Pt[] = [
   [4672, -886], [4663, -868], [4651, -859], [4637, -857], [4620, -860], [4605, -873], [4597, -893], [4591, -908], [4588, -925],
   [4590, -952], [4591, -964], [4629, -966], [4643, -961], [4658, -947], [4664, -940], [4670, -932], [4676, -903],
 ];

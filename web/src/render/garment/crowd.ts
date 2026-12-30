@@ -26,11 +26,12 @@
 // Built after the start, one body at a time in idle moments: nothing of it is in the first frame.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CLOTH_U, type People, type HumanLayer } from '../humans';
+import { CLOTH_U, type People, type HumanLayer, COOL, WARM_BODY } from '../humans';
 import { Q } from '../../settings';
 import { CLOTHES, CROWD_SETS, type Cloth, type CrowdShape, type WearSet } from '../../play/clothes';
 import { Body } from './body';
 import { fields, shellPiece, partPieces, metrics, crowdBare, type Fields, type Piece } from './shell';
+import { coverAt, lofted, loftPieces } from './loft';
 import { paintCloth, details } from './clothTex';
 import { clothMaterial, clothDepth } from './material';
 import { pieceGeometry, bodyCover, attach, at } from './assemble';
@@ -39,10 +40,12 @@ import { pieceGeometry, bodyCover, attach, at } from './assemble';
 const COLS = 16;
 const ROWS = 8;
 const SETS: readonly WearSet[] = ['cold', 'warm'];
-const COL0: Record<WearSet, number> = { cold: 0, warm: 8 };
+/** (the hanbok visitors' looks have an atlas of their own, painted when somebody comes to the palace) */
+const COL0: Record<WearSet, number> = { cold: 0, warm: 8, hanbok: 0 };
+const HAN_COLS = 8, HAN_T = 160;
 /** The looks of each shape in each wardrobe (atlas columns), in table order; the first is the cut. */
-const LOOKS: Record<WearSet, Partial<Record<CrowdShape, Cloth[]>>> = { cold: {}, warm: {} };
-for (const set of SETS)
+const LOOKS: Record<WearSet, Partial<Record<CrowdShape, Cloth[]>>> = { cold: {}, warm: {}, hanbok: {} };
+for (const set of [...SETS, 'hanbok'] as WearSet[])
   for (const s of CROWD_SETS[set]) LOOKS[set][s] = Object.values(CLOTHES).filter((c) => c.crowd === s && (!c.wear || c.wear.includes(set))).slice(0, 8);
 const looksOf = (set: WearSet, s: CrowdShape) => LOOKS[set][s] ?? [];
 /** Slot of a shape in a wardrobe. */
@@ -50,6 +53,10 @@ const slotOf = (set: WearSet, s: CrowdShape) => CROWD_SETS[set].indexOf(s);
 
 /** Wear mask bits past the eight slots: bare legs (shorts) and bare arms (a tee alone). */
 const BARE_LEGS = 1 << 8, BARE_ARMS = 1 << 9;
+/** With BARE_LEGS: dark tights on the legs under a skirt. */
+const TIGHTS = 1 << 10;
+/** Gloves in the cold (the hands painted, no mesh). */
+const GLOVES = 1 << 11;
 
 /** Rough lightness (0..1) of a '#rrggbb' colour. */
 const lum = (hex: string) => {
@@ -88,14 +95,25 @@ export interface CrowdCtx {
   hour(): number;
   /** The wardrobe of the season and the temperature people feel (sim/weatherlife.ts); winter at 4 °C when absent. */
   dress?(): { set: WearSet; temp: number };
+  /** Somebody is at the palace, or near it: hanbok visitors are wanted. */
+  palace?(): boolean;
+  /** Only these bodies (a tool's page of a few people). */
+  only?: readonly string[];
+}
+
+interface Atlas {
+  cv: HTMLCanvasElement | null;
+  hv: HTMLCanvasElement | null;
+  atlas: THREE.CanvasTexture | null;
+  bump: THREE.CanvasTexture | null;
 }
 
 export class CrowdWardrobe {
-  private atlas: THREE.CanvasTexture | null = null;
-  private bump: THREE.CanvasTexture | null = null;
-  private cv: HTMLCanvasElement | null = null;
-  private hv: HTMLCanvasElement | null = null;
+  private day: Atlas = { cv: null, hv: null, atlas: null, bump: null };
+  private han: Atlas = { cv: null, hv: null, atlas: null, bump: null };
   private painted = new Set<WearSet>();
+  /** An adult body the textures are drawn to. */
+  private ref?: Body;
   private ready = new Map<number, Dressed>();
   private memo = new Map<string, readonly [number, number, number] | null>();
   private stopped = false;
@@ -118,8 +136,13 @@ export class CrowdWardrobe {
     await this.paintAtlas(set0);
     this.ms.atlas = Math.round(performance.now() - t0);
     const layers = this.people.crowdLayers;
-    for (let k = 0; k < layers.length && !this.stopped; k++) {
+    this.people.wornOver = (mask) => this.over(mask);
+    // On a cool day the bodies made in summer clothes first: they wait for it (humans.ts waitWarm).
+    const last = (k: number) => (this.dress().temp < COOL && WARM_BODY.test(layers[k].kind.variant) ? 1 : 0);
+    for (const k of layers.map((_, k) => k).sort((a, b) => last(a) - last(b) || a - b)) {
+      if (this.stopped) break;
       const layer = layers[k];
+      if (this.ctx.only && !this.ctx.only.includes(layer.kind.variant)) continue;
       while (!layer.kind.ready) await sleep(500);
       await idle();
       try {
@@ -134,7 +157,7 @@ export class CrowdWardrobe {
       // Picks change once a body has its wardrobe.
       this.memo.clear();
       this.people.resetWear();
-      if (k === 0) this.people.wearFn = (kind, seed, role) => this.pick(kind, seed, role);
+      if (!this.people.wearFn) this.people.wearFn = (kind, seed, role) => this.pick(kind, seed, role);
     }
     this.ms.total = Math.round(performance.now() - t0);
     void this.follow();
@@ -156,7 +179,8 @@ export class CrowdWardrobe {
         if (this.memo.size > 30000) this.memo.clear();
         this.people.resetWearHidden();
       }
-      const k = [...this.ready.keys()].find((i) => this.ready.get(i)!.set !== d.set);
+      if (!this.han.atlas && this.ctx.palace?.()) await this.visitors();
+      const k = [...this.ready.keys()].find((i) => !layers[i].costume && this.ready.get(i)!.set !== d.set);
       if (k === undefined) continue;
       try {
         if (!this.painted.has(d.set)) await this.paintAtlas(d.set);
@@ -174,6 +198,23 @@ export class CrowdWardrobe {
     }
   }
 
+  /** The palace's visitors in hanbok: the same bodies again in a wardrobe of their own. */
+  async visitors() {
+    await this.paintAtlas('hanbok');
+    const pal = new THREE.DataTexture(new Uint8Array(16 * 8 * 4), 16, 8);
+    this.palette(pal, ['hanbok']);
+    for (const k of this.people.addCostume('hanbok', pal)) {
+      const layer = this.people.crowdLayers[k];
+      while (!layer.kind.ready) await sleep(500);
+      try {
+        const d = await this.dressKind(layer, 'hanbok');
+        if (d) this.ready.set(k, d), this.people.dressed!.add(k);
+      } catch (e) {
+        console.warn('[clothes] hanbok', layer.kind.variant, e);
+      }
+    }
+  }
+
   /** Debug timings (ms, wall clock with the game running): atlas, each body, all, rebuilds. */
   readonly ms = { atlas: 0, bodies: [] as number[], total: 0, rebuild: [] as number[] };
 
@@ -182,10 +223,9 @@ export class CrowdWardrobe {
   }
 
   /** The far-off colours: one per look, by slot (row) and column (both wardrobes). */
-  private palette() {
-    const tex = CLOTH_U.uWearPal.value as THREE.DataTexture;
+  private palette(tex = CLOTH_U.uWearPal.value as THREE.DataTexture, sets = SETS) {
     const d = tex.image.data as Uint8Array;
-    for (const set of SETS)
+    for (const set of sets)
       CROWD_SETS[set].forEach((s, r) =>
         looksOf(set, s).forEach((c, i) => {
           const n = parseInt(c.col.slice(1), 16);
@@ -193,7 +233,8 @@ export class CrowdWardrobe {
           d[o] = Math.max(2, (n >> 16) & 255);
           d[o + 1] = Math.max(2, (n >> 8) & 255);
           d[o + 2] = Math.max(2, n & 255);
-          d[o + 3] = 255;
+          // (how far it stands off the body: 0.25 mm a step)
+          d[o + 3] = Math.min(255, Math.round((c.shape.thick + c.shape.loose * 0.75) * 4000));
         }),
       );
     tex.needsUpdate = true;
@@ -206,19 +247,20 @@ export class CrowdWardrobe {
 
   /** One wardrobe's tiles in the shared atlas (a look per column, a slot per row), drawn in idle moments. */
   private async paintAtlas(set: WearSet) {
-    const T = this.T;
-    const W = T * COLS, H = T * ROWS;
-    if (!this.cv) {
-      this.cv = document.createElement('canvas');
-      this.cv.width = W;
-      this.cv.height = H;
-      this.hv = document.createElement('canvas');
-      this.hv.width = W;
-      this.hv.height = H;
+    const at = set === 'hanbok' ? this.han : this.day;
+    const T = set === 'hanbok' ? HAN_T : this.T;
+    const W = T * (set === 'hanbok' ? HAN_COLS : COLS), H = T * ROWS;
+    if (!at.cv) {
+      at.cv = document.createElement('canvas');
+      at.cv.width = W;
+      at.cv.height = H;
+      at.hv = document.createElement('canvas');
+      at.hv.width = W;
+      at.hv.height = H;
     }
-    const g = this.cv.getContext('2d')!, gh = this.hv!.getContext('2d')!;
+    const g = at.cv.getContext('2d')!, gh = at.hv!.getContext('2d')!;
     // Measures from an adult body (the hero's proportions are close to the crowd's adults).
-    const ref = new Body(this.people.heroLayer.kind, 2);
+    const ref = (this.ref ??= new Body(this.people.heroLayer.kind, 2));
     for (let r = 0; r < ROWS; r++) {
       const looks = looksOf(set, CROWD_SETS[set][r]);
       for (let i = 0; i < looks.length; i++) {
@@ -238,14 +280,14 @@ export class CrowdWardrobe {
       }
     }
     this.painted.add(set);
-    if (!this.atlas) {
-      this.atlas = new THREE.CanvasTexture(this.cv);
-      this.atlas.colorSpace = THREE.SRGBColorSpace;
-      this.atlas.anisotropy = 4;
-      this.bump = new THREE.CanvasTexture(this.hv!);
+    if (!at.atlas) {
+      at.atlas = new THREE.CanvasTexture(at.cv);
+      at.atlas.colorSpace = THREE.SRGBColorSpace;
+      at.atlas.anisotropy = 4;
+      at.bump = new THREE.CanvasTexture(at.hv!);
     } else {
-      this.atlas.needsUpdate = true;
-      this.bump!.needsUpdate = true;
+      at.atlas.needsUpdate = true;
+      at.bump!.needsUpdate = true;
     }
   }
 
@@ -263,7 +305,9 @@ export class CrowdWardrobe {
       }
       this.skirtOf.set(k, (skirt = between > 4));
     }
+    const f = layer.kind.sex === 'f';
     return CROWD_SETS[set].map((s) => {
+      if (set === 'hanbok') return (f ? s === 'chima' || s === 'jeogori' || s === 'bolero' : s !== 'chima' && s !== 'bolero') ? s : null;
       if ((s === 'pants' || s === 'shorts') && skirt) return null;
       if (bulky && s !== 'pants' && s !== 'apron' && s !== 'cap' && s !== 'beanie' && s !== 'scarf') return null;
       if ((s === 'coat' || s === 'apron' || s === 'trench') && child) return null;
@@ -277,7 +321,8 @@ export class CrowdWardrobe {
     const lodS = Math.min(1, kind.lods.length - 1);
     const body = new Body(kind, lodS);
     const slots = this.slotsFor(k, layer, body, set);
-    if (!slots.some(Boolean) || !this.atlas) return null;
+    const paint = set === 'hanbok' ? this.han : this.day;
+    if (!slots.some(Boolean) || !paint.atlas) return null;
     const cut = (s: CrowdShape) => looksOf(set, s)[0];
     const fl: (Fields | null)[] = new Array(ROWS).fill(null);
     const pieces: Piece[][] = new Array(ROWS).fill(null).map(() => []);
@@ -288,9 +333,13 @@ export class CrowdWardrobe {
       const c = cut(s);
       const f = fields(body, c);
       fl[i] = f;
-      const sp = shellPiece(body, c, f, 0.02);
-      if (sp) pieces[i].push(sp);
-      pieces[i].push(...partPieces(body, c));
+      const rings = lofted(c);
+      if (rings) pieces[i].push(...loftPieces(body, c, metrics((this.ref ??= new Body(this.people.heroLayer.kind, 2)), c)));
+      else {
+        const sp = shellPiece(body, c, f, 0.02);
+        if (sp) pieces[i].push(sp);
+      }
+      pieces[i].push(...partPieces(body, c, rings));
     }
     await idle();
     // One geometry: every piece, its slot in the bone attribute; covered by the slots over it.
@@ -302,8 +351,8 @@ export class CrowdWardrobe {
         pieceGeometry(
           pieces[i],
           i,
-          (a, b, t, out) => {
-            for (let j = 0; j < 8; j++) out[j] = over[j] ? at(over[j]!.hide, a, b, t) : -1;
+          (a, b, t, out, spot) => {
+            for (let j = 0; j < 8; j++) out[j] = over[j] ? ((spot && coverAt(body, cut(slots[j]!), spot)) ?? at(over[j]!.hide, a, b, t)) : -1;
           },
           (u, v) => [Math.min(0.999, Math.max(0, u)), (i + v) / ROWS],
         ),
@@ -313,11 +362,11 @@ export class CrowdWardrobe {
     const geo = mergeGeometries(geos)!;
     for (const g of geos) g.dispose();
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.3);
-    const mat = clothMaterial(kind, this.atlas, this.bump!, 0.92, COLS, 1.2);
-    const depth = clothDepth(kind);
+    const mat = clothMaterial(kind, paint.atlas, paint.bump!, set === 'hanbok' ? 0.6 : 0.92, set === 'hanbok' ? HAN_COLS : COLS, 1.2);
+    const depth = clothDepth(kind, true);
     // The skin left bare by the warm wardrobe's shorts and tees (gated per person in the shader).
     const bareOf = (b: Body) => {
-      let out: Float32Array | null = null;
+      let out: Float32Array | null = set === 'cold' && this.skirtOf.get(k) ? crowdBare(b, { ...looksOf('warm', 'shorts')[0], shape: { leg: 0.05, thick: 0, loose: 0 } }, 0.97) : null;
       for (let i = 0; i < ROWS; i++) {
         const s = slots[i];
         if (s !== 'shorts' && s !== 'tee') continue;
@@ -374,6 +423,19 @@ export class CrowdWardrobe {
     return { set, slots };
   }
 
+  private overs = new Map<number, [hat: boolean, thick: number]>();
+  /** Whether a wear mask has a hat in it, and how thick the outer layer is on the back (m). */
+  private over(mask: number): [hat: boolean, thick: number] {
+    const set = this.dress().set, key = (mask & 255) + (set === 'warm' ? 256 : 0);
+    let o = this.overs.get(key);
+    if (!o) {
+      const on = CROWD_SETS[set].filter((_, i) => mask & (1 << i));
+      o = [on.some((s) => s === 'cap' || s === 'beanie'), Math.max(0, ...on.filter((s) => s !== 'scarf').map((s) => (looksOf(set, s)[0]?.shape.thick ?? 0) * 1.4))];
+      this.overs.set(key, o);
+    }
+    return o;
+  }
+
   /** What a person wears: slot mask (with the bare-skin bits) and colourway picks (4 bits per slot). */
   pick(kind: number, seed: number, role?: string): readonly [number, number, number] | null {
     const d = this.ready.get(kind);
@@ -405,23 +467,30 @@ export class CrowdWardrobe {
       for (const [s, w] of ok) if ((x -= w) <= 0) return s;
       return null;
     };
-    if (d.set === 'cold') {
+    if (d.set === 'hanbok') {
+      on.push('jeogori', sex === 'f' ? 'chima' : 'baji');
+      if (has('bolero') && R(4) < 0.6 * (1 - sstep(6, 14, t))) on.push('bolero');
+      if (has('kwaeja') && R(5) < 0.9) on.push(R(6) < 0.6 ? 'kwaeja' : 'dopo');
+    } else if (d.set === 'cold') {
       if (clerk) {
         if (has('apron') && R(2) < 0.75) on.push('apron');
         if (has('top') && R(3) < 0.5) on.push('top');
       } else {
-        // Most in an outer layer below about 10 °C; long padding when it is freezing.
-        if (R(4) < lerp(0.92, 0.2, sstep(3, 17, t))) {
-          const wLong = (student ? 0.5 : age === 'old' ? 0.4 : 0.28) * 1.5 * (1 - sstep(1, 9, t));
-          const wCoat = (office ? 0.45 : age === 'old' ? 0.2 : age === 'adult' ? 0.18 : 0.04) * (0.4 + 0.6 * sstep(-8, 0, t));
+        // Nearly all in an outer layer below about 8 °C; long padding when it is freezing.
+        if (R(4) < lerp(0.97, 0.2, sstep(7, 18, t))) {
+          const wLong = (student ? 0.3 : age === 'old' ? 0.24 : 0.16) * 1.5 * (1 - sstep(3, 13, t));
+          const wCoat = (office ? 0.45 : age === 'old' ? 0.2 : age === 'adult' ? 0.24 : 0.08) * (0.4 + 0.6 * sstep(-8, 0, t));
           const s = choose([['longpad', wLong], ['coat', wCoat], ['jacket', 0.32]], R(5));
           if (s) on.push(s);
         }
         const outer = on.find((s) => s === 'longpad' || s === 'coat' || s === 'jacket');
-        if (has('top') && R(6) < (outer && outer !== 'jacket' ? 0.15 : 0.55 + 0.2 * sstep(8, 16, t))) on.push('top');
-        if (has('pants') && R(7) < (office ? 0.7 : 0.5)) on.push('pants');
+        // (the bodies were made in summer things: below COOL a long-sleeved top over those, whatever
+        // goes over it, unless the body's own are for the cold)
+        const cold = tb < COOL && !WARM_BODY.test(this.people.crowdLayers[kind].kind.variant);
+        if (has('top') && R(6) < (cold ? 1 : outer && outer !== 'jacket' ? 0.15 : 0.55 + 0.2 * sstep(8, 16, t))) on.push('top');
+        if (has('pants') && R(7) < (office ? 0.85 : 0.75)) on.push('pants');
         if (has('scarf') && R(10) < (0.62 * (1 - sstep(-1, 9, t)) + (sex === 'f' ? 0.08 : 0)) * (outer ? 1 : 0.5)) on.push('scarf');
-        if (has('beanie') && R(8) < ((night ? 0.3 : 0.16) + (age === 'old' && sex === 'm' ? 0.15 : 0) + (student ? 0.08 : 0)) * (1 - sstep(5, 13, t)) + 0.03) on.push('beanie');
+        if (has('beanie') && R(8) < ((night ? 0.3 : 0.2) + (age === 'old' && sex === 'm' ? 0.15 : 0) + (student ? 0.08 : 0)) * (1 - sstep(5, 13, t)) + 0.03) on.push('beanie');
       }
     } else {
       if (clerk) {
@@ -444,7 +513,8 @@ export class CrowdWardrobe {
         if (has('cap') && R(8) < 0.07 + 0.12 * sstep(23, 30, t) * (night ? 0.3 : 1) + (night ? 0.05 : 0)) on.push('cap');
       }
     }
-    if (!on.length) {
+    const tights = d.set === 'cold' && tb < COOL && !!this.skirtOf.get(kind);
+    if (!on.length && !tights) {
       this.memo.set(key, null);
       return null;
     }
@@ -460,7 +530,7 @@ export class CrowdWardrobe {
       // A winter street is mostly dark (black, charcoal, navy: about 60% in street photos of Hongdae
       // and Myeongdong, clothes-ref.md part 2 F), light and coloured pieces dotted in; in the warm
       // half of the year lighter colours come out (an estimate).
-      const wt = pool.map(([c]) => (d.set === 'cold' ? (lum(c.col) < 0.2 ? 3 : 1) : lum(c.col) > 0.45 ? 2 : 1));
+      const wt = pool.map(([c]) => (d.set === 'hanbok' ? 1 : d.set === 'cold' ? (lum(c.col) < 0.2 ? (s === 'pants' ? 5 : 3) : 1) : lum(c.col) > 0.45 ? 2 : 1));
       let r = R(20 + i) * wt.reduce((a, b) => a + b, 0), j = pool[pool.length - 1][1];
       for (let q = 0; q < pool.length; q++)
         if ((r -= wt[q]) <= 0) {
@@ -473,6 +543,9 @@ export class CrowdWardrobe {
     }
     // Bare legs under shorts; bare arms under a tee with nothing over it.
     if (on.includes('shorts')) mask |= BARE_LEGS;
+    if (tights) mask |= BARE_LEGS | TIGHTS;
+    // Gloves near and below freezing (few: a phone wants bare fingers; an estimate).
+    if (d.set === 'cold' && !clerk && R(12) < (age === 'old' ? 0.45 : age === 'child' ? 0.5 : 0.22) * (1 - sstep(-3, 7, t))) mask |= GLOVES;
     if (on.includes('tee') && !on.some((s) => s === 'shirt' || s === 'light' || s === 'trench')) mask |= BARE_ARMS;
     const r = [mask, p1, p2] as const;
     this.memo.set(key, r);

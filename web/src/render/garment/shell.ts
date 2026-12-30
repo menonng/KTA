@@ -37,9 +37,11 @@ export interface Piece {
   ib: number[];
   t: number[];
   index: number[];
+  /** Pieces made of rings (loft.ts): where each vertex lies, for the cover worked out exactly. */
+  spots?: import('./loft').Spot[];
 }
 
-const newPiece = (): Piece => ({ pos: [], nrm: [], uv: [], bones: [], wts: [], ia: [], ib: [], t: [], index: [] });
+export const newPiece = (): Piece => ({ pos: [], nrm: [], uv: [], bones: [], wts: [], ia: [], ib: [], t: [], index: [] });
 
 /** Body measures the cloth textures are drawn to (m): circumference and length of each row. */
 export interface Metrics {
@@ -49,11 +51,11 @@ export interface Metrics {
 }
 
 /** The neckline height at (x, z). */
-function neckCut(b: Body, c: Cloth, x: number, z: number): number {
+export function neckCut(b: Body, c: Cloth, x: number, z: number): number {
   const nk = c.shape.neck ?? 'crew';
   const nb = b.neckY - 0.012;
   const fz = sstep(-0.01, 0.07, z - b.neck.z);
-  const drop = nk === 'v' ? 0.15 : nk === 'collar' ? 0.075 : nk === 'stand' ? -0.03 : nk === 'hood' ? 0.06 : 0.05;
+  const drop = nk === 'v' ? 0.15 : nk === 'collar' ? 0.075 : nk === 'stand' ? -0.03 : nk === 'hood' ? 0.045 : 0.05;
   const sx = nk === 'v' ? Math.max(0, 1 - Math.abs(x - b.neck.x) / 0.11) : Math.max(0, 1 - ((x - b.neck.x) / 0.12) ** 2);
   return nb - drop * fz * sx + (nk === 'stand' ? 0.02 : 0);
 }
@@ -64,6 +66,7 @@ export function fields(b: Body, c: Cloth): Fields {
   const shell = new Float32Array(n).fill(-1);
   const hide = new Float32Array(n).fill(-1);
   let bare: Float32Array | null = null;
+  if (c.crowd === 'scarf') return { shell, hide, bare }; // (over everything, hides nothing: loft.ts scarf)
   if (s.hem !== undefined) {
     const hemY = b.hipY + (s.skirt !== undefined ? Math.max(s.hem, -0.06) : s.hem) * b.torsoLen;
     const skirtY = s.skirt !== undefined ? b.hipY - s.skirt * b.legLen : 0;
@@ -80,6 +83,8 @@ export function fields(b: Body, c: Cloth): Fields {
       let fh = s.skirt !== undefined ? fs : f;
       if (s.skirt !== undefined && !s.front && b.legW[v] > 0.3 && b.armW[v] < 0.3) fh = Math.max(fh, y - skirtY);
       shell[v] = q(fs);
+      // (inside a stand-up collar nothing of what is under it shows)
+      if (s.neck === 'stand' && !s.front && b.armW[v] < 0.3 && b.headW[v] < 0.5 && y > b.neckY - 0.12) fh = Math.max(fh, Math.min(y - hemY, neckCut(b, c, x, z) + 0.04 - y));
       hide[v] = q(fh);
     }
   } else if (s.leg !== undefined) {
@@ -144,13 +149,21 @@ export function crowdBare(b: Body, c: Cloth, end = 0.92): Float32Array | null {
   return null;
 }
 
+/** The neck's own radius (no shoulder muscle in it, whatever the mesh is like there). */
+export function neckRadius(b: Body): number {
+  const d: number[] = [];
+  for (const v of b.slice(b.neckY + 0.02, 0.035, (v) => b.armW[v] < 0.1 && b.headW[v] < 0.7)) d.push(Math.hypot(b.pos[v * 3] - b.neck.x, b.pos[v * 3 + 2] - b.neck.z));
+  d.sort((a, z) => a - z);
+  return Math.min(0.074, Math.max(0.052, d[Math.floor(d.length * 0.7)] ?? 0.06));
+}
+
 /** How far under the top of the head a hat comes, front and back. */
 function hatLine(_b: Body, c: Cloth) {
   return c.shape.hat === 'beanie' ? { fr: 0.115, bk: 0.15 } : { fr: 0.1, bk: 0.12 };
 }
 
 /** Top 4 of a dense weight vector into the piece. */
-function pushSkin(p: Piece, w: Float32Array | number[]) {
+export function pushSkin(p: Piece, w: Float32Array | number[]) {
   const idx = [0, 0, 0, 0], val = [0, 0, 0, 0];
   for (let b = 0; b < NB; b++) {
     const x = w[b];
@@ -402,7 +415,7 @@ class Grid {
 }
 
 /** Normals of a grid piece from its faces (smooth). */
-function faceNormals(p: Piece) {
+export function faceNormals(p: Piece) {
   const n = new Float32Array(p.pos.length);
   const v = (i: number) => new THREE.Vector3(p.pos[i * 3], p.pos[i * 3 + 1], p.pos[i * 3 + 2]);
   for (let k = 0; k < p.index.length; k += 3) {
@@ -423,11 +436,12 @@ function faceNormals(p: Piece) {
 }
 
 /** The extra parts of a piece: skirt, collar, hood, strings, hat, slide soles. */
-export function partPieces(b: Body, c: Cloth): Piece[] {
+export function partPieces(b: Body, c: Cloth, loft = false): Piece[] {
   const s = c.shape, out: Piece[] = [];
-  if (s.skirt !== undefined) out.push(skirt(b, c));
-  if (s.neck === 'collar' || s.neck === 'stand') out.push(collar(b, c));
-  if (s.hood) out.push(hood(b, c));
+  // (rings have their coat's skirt and stand-up collar already: loft.ts)
+  if (s.skirt !== undefined && !(loft && !s.bell)) out.push(skirt(b, c));
+  if ((s.neck === 'collar' || s.neck === 'stand') && !loft) out.push(collar(b, c));
+  if (s.hood && !loft) out.push(hood(b, c));
   if (s.hat) out.push(hat(b, c));
   if (s.shoe === 'slide') for (const sd of [0, 1]) out.push(slide(b, c, sd));
   for (const p of out) faceNormals(p);
@@ -440,9 +454,9 @@ const UP = new THREE.Vector3(0, 1, 0);
 /** A long coat's skirt: from the hips round both legs to the hem, flaring; skinned to the thighs and shins by side. */
 function skirt(b: Body, c: Cloth): Piece {
   const s = c.shape, G = new Grid();
-  const top = b.hipY + Math.max(s.hem ?? 0, -0.06) * b.torsoLen + 0.04;
+  const bell = s.bell ?? 0, top = b.hipY + (s.skirtTop ?? Math.max(s.hem ?? 0, -0.06)) * b.torsoLen + 0.04;
   const hemY = b.hipY - (s.skirt ?? 0.6) * b.legLen;
-  const rows = 9, cols = 28;
+  const rows = bell > 0.2 ? 13 : 9, cols = bell > 0.2 ? 36 : 28;
   const cz = b.cz + 0.005;
   const ids: number[][] = [];
   let prev: Float32Array | null = null;
@@ -462,11 +476,12 @@ function skirt(b: Body, c: Cloth): Piece {
     for (let j = 0; j <= n; j++) {
       if (j === n && s.front) break;
       const ang = s.front ? -Math.PI / 2 + (j / (n - 1)) * Math.PI : -Math.PI + (j / cols) * Math.PI * 2;
-      const rad = prof[Math.round(((ang / (Math.PI * 2)) % 1 + 1) % 1 * cols) % cols] + pad + k * (s.front ? 0.01 : 0.05);
+      const rad = prof[Math.round(((ang / (Math.PI * 2)) % 1 + 1) % 1 * cols) % cols] + pad + k * (s.front ? 0.01 : 0.05) + bell * Math.pow(k, 0.75) * (1 + (bell > 0.2 ? 0.07 * Math.sin(ang * 9 + 1) + 0.04 * Math.sin(ang * 5) : 0));
       const x = Math.sin(ang) * rad, z = cz + Math.cos(ang) * rad;
       // Skin: hips at the top, then the thigh on that side, the shin below the knee.
       const sL = sstep(-0.06, 0.06, x);
-      const hipK = sstep(top - 0.12, top, y);
+      // (a bell of cloth hangs from the waist and the legs only push it)
+      const hipK = Math.max(sstep(b.hipY - 0.12, b.hipY + 0.02, y), sstep(top - 0.12, top, y), bell > 0.2 ? 1 - 0.45 * k : 0);
       const shinK = sstep(b.kneeY + 0.05, b.kneeY - 0.08, y);
       const skin: [number, number][] = [
         [0, hipK],
@@ -492,9 +507,7 @@ function collar(b: Body, c: Cloth): Piece {
   const s = c.shape, G = new Grid();
   const stand = s.neck === 'stand';
   const cols = 28;
-  const y0 = b.neckY - 0.03;
-  const vs = b.slice(y0, 0.025, (v) => b.armW[v] < 0.2 && b.headW[v] < 0.4);
-  const prof = b.profile(vs, b.neck.x, b.neck.z, cols, 1);
+  const prof = new Float32Array(cols).fill(neckRadius(b));
   const open = stand ? 0 : 0.42; // radians each side of the front left open
   const heights = stand ? [0, 0.04, 0.075] : [0, 0.032, 0.045, 0.012];
   const reach = stand ? [0, 0.003, 0.008] : [0, 0.004, 0.02, 0.04];
@@ -523,8 +536,7 @@ function hood(b: Body, c: Cloth): Piece {
   const s = c.shape, G = new Grid();
   const cols = 18, rows = 7;
   const y0 = b.neckY - 0.02;
-  const vs = b.slice(y0 - 0.02, 0.03, (v) => b.armW[v] < 0.2 && b.headW[v] < 0.4);
-  const prof = b.profile(vs, b.neck.x, b.neck.z, 24, 1);
+  const prof = new Float32Array(24).fill(neckRadius(b));
   // Back surface depth (min z) by height near the middle of the back.
   const backZ = (y: number, x: number) => {
     let z = 0;
