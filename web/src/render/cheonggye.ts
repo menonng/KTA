@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { bmMaterial, canvasTexture, type BmTexId } from './bmtex';
 import { setChannelMask } from './streetstyle';
 import { SURFACE } from './surface';
+import { noteRailing } from '../sim/railings';
 
 export interface DowntownData {
   cheonggye: { centre: number[][]; bridges: number[][]; stones: number[][]; steps: number[][] };
@@ -300,6 +301,7 @@ export function buildCheonggye(d: DowntownData, group: THREE.Group): Channel {
           const [ax, , az] = p[p.length - 4];
           const l = Math.hypot(x - ax, z - az);
           out.obstacles.push((x + ax) / 2, (z + az) / 2, Math.atan2(x - ax, z - az), 0.1, l / 2 + 0.05, 1.3);
+          noteRailing(ax, az, x, z, q.x - x, q.z - z);
         }
       });
       flush();
@@ -336,6 +338,7 @@ export function buildCheonggye(d: DowntownData, group: THREE.Group): Channel {
           [0, 1, 0, 1],
         );
         out.obstacles.push((a[0] + c[0]) / 2, (a[2] + c[2]) / 2, Math.atan2(b.ux, b.uz), 0.1, (b.rail[1] - b.rail[0]) / 2, 1.3);
+        noteRailing(a[0], a[2], c[0], c[2], ox, oz);
       }
     }
     if (deckGeo.length) {

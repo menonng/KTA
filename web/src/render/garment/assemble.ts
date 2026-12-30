@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { COV_SCALE, type Piece } from './shell';
 import type { Body } from './body';
+import type { Spot } from './loft';
 
 const toI8 = (f: number) => Math.round(Math.max(-1, Math.min(1, f * COV_SCALE)) * 127);
 
@@ -10,7 +11,7 @@ const toI8 = (f: number) => Math.round(Math.max(-1, Math.min(1, f * COV_SCALE)) 
  * One geometry from pieces of one slot. `cov(a, b, t, out)` fills the cover by the slots over it
  * at a body point (8 values, m; -1 none). `uvMap` moves texture coordinates (an atlas row).
  */
-export function pieceGeometry(pieces: Piece[], slot: number, cov: (a: number, b: number, t: number, out: Float32Array) => void, uvMap?: (u: number, v: number) => [number, number]): THREE.BufferGeometry {
+export function pieceGeometry(pieces: Piece[], slot: number, cov: (a: number, b: number, t: number, out: Float32Array, spot?: Spot) => void, uvMap?: (u: number, v: number) => [number, number]): THREE.BufferGeometry {
   let nv = 0, ni = 0;
   for (const p of pieces) {
     nv += p.pos.length / 3;
@@ -39,7 +40,7 @@ export function pieceGeometry(pieces: Piece[], slot: number, cov: (a: number, b:
       }
       bones[k * 4 + 3] = slot;
       wts[k * 4 + 3] = 0;
-      cov(p.ia[i], p.ib[i], p.t[i], tmp);
+      cov(p.ia[i], p.ib[i], p.t[i], tmp, p.spots?.[i]);
       for (let j = 0; j < 4; j++) {
         c1[k * 4 + j] = toI8(tmp[j]);
         c2[k * 4 + j] = toI8(tmp[4 + j]);
