@@ -94,7 +94,7 @@ export class ModelLayer {
       stoppole: stopPole,
       parasol,
     };
-    const treeTex = Promise.all(['tree_cards', 'tree_bark_sp', 'tree_bark_n'].map((n) => ktx2.loadAsync(`textures/${n}.ktx2`))).then(([c, b, n]) => speciesTrees(c, b, n));
+    const treeTex = Promise.all([ktx2.loadAsync('textures/tree_cards.ktx2'), ...['tree_bark', 'tree_bark_nrm'].map((n) => new THREE.TextureLoader().loadAsync(`textures/${n}.jpg`))]).then(([c, b, n]) => speciesTrees(c, b, n));
     await Promise.all(
       MODEL_NAMES.map(async (name, mi) => {
         if (isTree(mi)) {

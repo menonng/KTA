@@ -52,43 +52,45 @@ interface TreeSpec {
   /** Limb angle from vertical (rad). */
   ang: [number, number];
   limbLen: [number, number];
-  sub: number;
-  /** Pollarded: limbs end in knuckles with a cluster of shoots (Seoul planes). */
-  pollard?: boolean;
   crownR: number;
   cell: number;
   cards: number;
   card: [number, number];
-  bark: number;
   /** Radial segments of the trunk. */
   seg?: number;
+  /**
+   * How the wood divides below the limbs (`grow`): side branches a limb carries and twigs each of
+   * those, their length against their parent's, the angle they leave at (rad), how far they turn up
+   * (or, below 0, sag) on the way, and how crooked they run.
+   */
+  fork: { n: [number, number]; len: number; ang: number; up: number; bent: number };
 }
 
 /** Species order = kta_core::data::species (ginkgo first). */
 const SPECIES: TreeSpec[] = [
   // 은행나무: tall, narrow, excurrent; short spurs, last yellow leaves.
-  { h: 11, trunk: 2.4, r0: 0.17, leader: true, limbs: 9, ang: [0.6, 0.95], limbLen: [1.4, 2.4], sub: 2, crownR: 2.2, cell: 0, cards: 44, card: [1.3, 1.9], bark: 3 },
-  // 양버즘나무: thick trunk, pollarded scaffold limbs with knuckles, camouflage bark.
-  { h: 11.5, trunk: 3.2, r0: 0.26, leader: false, limbs: 4, ang: [0.45, 0.7], limbLen: [3.4, 4.4], sub: 3, pollard: true, crownR: 3.2, cell: 1, cards: 46, card: [1.5, 2.2], bark: 0 },
+  { h: 11, trunk: 2.4, r0: 0.17, leader: true, limbs: 9, ang: [0.6, 0.95], limbLen: [1.4, 2.4], crownR: 2.2, cell: 0, cards: 44, card: [1.3, 1.9], fork: { n: [4, 3], len: 0.42, ang: 0.95, up: 0.25, bent: 0.16 } },
+  // 양버즘나무: thick trunk, few heavy limbs that turn up and divide, camouflage bark.
+  { h: 11.5, trunk: 3.2, r0: 0.26, leader: false, limbs: 4, ang: [0.45, 0.7], limbLen: [3.4, 4.4], crownR: 3.2, cell: 1, cards: 46, card: [1.5, 2.2], fork: { n: [6, 5], len: 0.5, ang: 0.75, up: 0.5, bent: 0.3 } },
   // 느티나무: short trunk, vase of many ascending limbs, fine twigs.
-  { h: 10.5, trunk: 2.2, r0: 0.22, leader: false, limbs: 6, ang: [0.35, 0.6], limbLen: [3.6, 5.0], sub: 3, crownR: 3.8, cell: 2, cards: 56, card: [1.6, 2.4], bark: 3 },
+  { h: 10.5, trunk: 2.2, r0: 0.22, leader: false, limbs: 6, ang: [0.35, 0.6], limbLen: [3.6, 5.0], crownR: 3.8, cell: 2, cards: 56, card: [1.6, 2.4], fork: { n: [7, 5], len: 0.52, ang: 0.55, up: 0.42, bent: 0.2 } },
   // 이팝나무: small, rounded.
-  { h: 6.8, trunk: 1.9, r0: 0.13, leader: false, limbs: 5, ang: [0.6, 0.95], limbLen: [1.8, 2.6], sub: 2, crownR: 2.2, cell: 3, cards: 34, card: [1.2, 1.7], bark: 3 },
+  { h: 6.8, trunk: 1.9, r0: 0.13, leader: false, limbs: 5, ang: [0.6, 0.95], limbLen: [1.8, 2.6], crownR: 2.2, cell: 3, cards: 34, card: [1.2, 1.7], fork: { n: [5, 4], len: 0.5, ang: 0.8, up: 0.3, bent: 0.3 } },
   // 벚나무: spreading, bare; lenticel bark.
-  { h: 7.5, trunk: 1.8, r0: 0.16, leader: false, limbs: 4, ang: [0.8, 1.15], limbLen: [2.6, 3.6], sub: 3, crownR: 3.2, cell: 4, cards: 36, card: [1.3, 1.9], bark: 1 },
+  { h: 7.5, trunk: 1.8, r0: 0.16, leader: false, limbs: 4, ang: [0.8, 1.15], limbLen: [2.6, 3.6], crownR: 3.2, cell: 4, cards: 36, card: [1.3, 1.9], fork: { n: [6, 5], len: 0.5, ang: 0.8, up: 0.22, bent: 0.26 } },
   // 회화나무: rounded, mostly bare.
-  { h: 9, trunk: 2.3, r0: 0.18, leader: false, limbs: 5, ang: [0.6, 0.95], limbLen: [2.4, 3.4], sub: 3, crownR: 3.0, cell: 7, cards: 42, card: [1.4, 2.0], bark: 3 },
+  { h: 9, trunk: 2.3, r0: 0.18, leader: false, limbs: 5, ang: [0.6, 0.95], limbLen: [2.4, 3.4], crownR: 3.0, cell: 7, cards: 42, card: [1.4, 2.0], fork: { n: [6, 5], len: 0.5, ang: 0.8, up: 0.3, bent: 0.34 } },
   // 소나무: leaning trunk, tiered limbs, needle tufts, red upper bark.
-  { h: 7, trunk: 2.6, r0: 0.16, leader: true, limbs: 7, ang: [1.05, 1.35], limbLen: [1.2, 2.2], sub: 2, crownR: 2.4, cell: 5, cards: 40, card: [1.2, 1.7], bark: 2 },
+  { h: 7, trunk: 2.6, r0: 0.16, leader: true, limbs: 7, ang: [1.05, 1.35], limbLen: [1.2, 2.2], crownR: 2.4, cell: 5, cards: 40, card: [1.2, 1.7], fork: { n: [5, 3], len: 0.5, ang: 0.85, up: 0.12, bent: 0.42 } },
   // 단풍나무류: small rounded, last red leaves.
-  { h: 6, trunk: 1.6, r0: 0.12, leader: false, limbs: 5, ang: [0.6, 1.0], limbLen: [1.8, 2.5], sub: 2, crownR: 2.3, cell: 6, cards: 34, card: [1.2, 1.7], bark: 3 },
+  { h: 6, trunk: 1.6, r0: 0.12, leader: false, limbs: 5, ang: [0.6, 1.0], limbLen: [1.8, 2.5], crownR: 2.3, cell: 6, cards: 34, card: [1.2, 1.7], fork: { n: [5, 4], len: 0.52, ang: 0.8, up: 0.15, bent: 0.3 } },
   // 기타: generic deciduous.
-  { h: 6.5, trunk: 1.8, r0: 0.13, leader: false, limbs: 5, ang: [0.6, 0.95], limbLen: [1.8, 2.6], sub: 2, crownR: 2.2, cell: 7, cards: 32, card: [1.2, 1.7], bark: 3 },
+  { h: 6.5, trunk: 1.8, r0: 0.13, leader: false, limbs: 5, ang: [0.6, 0.95], limbLen: [1.8, 2.6], crownR: 2.2, cell: 7, cards: 32, card: [1.2, 1.7], fork: { n: [5, 4], len: 0.5, ang: 0.8, up: 0.35, bent: 0.28 } },
 ];
 
 const V = THREE.Vector3;
 
-/** Tapered tube along a polyline (bark UVs into one atlas column). */
+/** Tapered tube along a polyline (bark UVs into one of the bark picture's eight columns, the species' own). */
 function tube(path: THREE.Vector3[], r0: number, r1: number, seg: number, col: number): THREE.BufferGeometry {
   const pos: number[] = [];
   const nrm: number[] = [];
@@ -113,7 +115,7 @@ function tube(path: THREE.Vector3[], r0: number, r1: number, seg: number, col: n
       const dz = a.z * Math.cos(th) + b.z * Math.sin(th);
       pos.push(path[i].x + dx * r, path[i].y + dy * r, path[i].z + dz * r);
       nrm.push(dx, dy, dz);
-      uv.push((col + 0.02 + (k / seg) * 0.96) / 4, along / 1.6);
+      uv.push((col + 0.02 + (k / seg) * 0.96) / 8, along / 1.6);
     }
   }
   for (let i = 0; i < n - 1; i++) {
@@ -181,23 +183,90 @@ const VARIANT = [
   { h: 1.13, trunk: 1.1, lean: 0.1, curl: 0.15, limbs: 1 },
 ];
 
+/** How finely the wood divides (0 limbs and their branches, 1 twigs too): the light tiers do without twigs. */
+const TWIGS = Q.minLod > 0 ? 0 : 1;
+
+interface Tip { p: THREE.Vector3; d: THREE.Vector3 }
+
+/** The point a share t (0..1) along a path, and the way it runs there. */
+function along(path: THREE.Vector3[], t: number): Tip {
+  const f = Math.min(path.length - 1.001, Math.max(0, t * (path.length - 1))), i = Math.floor(f);
+  return { p: path[i].clone().lerp(path[i + 1], f - i), d: path[i + 1].clone().sub(path[i]).normalize() };
+}
+
+/**
+ * One branch and all it carries: a tapering, crooked tube that turns up (or sags) as it goes, side
+ * branches leaving it by turns round it, longest low down, and its own end dividing in two. A
+ * branch is as thick where it leaves as its share of the wood it feeds, so a limb thins out into
+ * twigs in even steps. Tips collect in `tips` for the leaf cards; `far` takes the thick wood once
+ * more in few sides, for the tree seen from beyond the near distance.
+ */
+function grow(s: TreeSpec, p: THREE.Vector3, dir: THREE.Vector3, len: number, r: number, order: number, wood: THREE.BufferGeometry[], far: THREE.BufferGeometry[], tips: Tip[]) {
+  const f = s.fork, pine = s.cell === 5, steps = order === 0 ? 5 : order === 1 ? 3 : 2;
+  const path = [p.clone()], d = dir.clone(), cur = p.clone(), st = len / steps;
+  for (let i = 1; i <= steps; i++) {
+    d.x += (rnd() - 0.5) * f.bent * 1.6;
+    d.z += (rnd() - 0.5) * f.bent * 1.6;
+    d.y += (rnd() - 0.5) * f.bent * (pine ? 0.5 : 0.9) + (f.up / steps) * (order ? 0.8 : 1.2);
+    d.normalize();
+    cur.addScaledVector(d, st * (0.85 + 0.3 * rnd()));
+    path.push(cur.clone());
+  }
+  const last = order === 1 + TWIGS, r1 = last ? Math.max(0.0045, r * 0.4) : r * 0.42;
+  wood.push(tube(path, r, r1, order === 0 ? 6 : order === 1 ? 4 : 3, s.cell));
+  if (order < 2) far.push(tube(order ? [path[0], path[steps]] : [path[0], path[2], path[steps]], r, r1, 3, s.cell));
+  const end = along(path, 1);
+  if (last) {
+    tips.push(end);
+    return;
+  }
+  const n = f.n[order] + (rnd() < 0.5 ? 1 : 0), side = new V(), out = new V(), turn = rnd() * 6.28;
+  for (let k = 0; k < n; k++) {
+    const t = 0.24 + (0.72 * (k + 0.3 + 0.5 * rnd())) / n, q = along(path, t);
+    side.set(-q.d.z, 0, q.d.x);
+    if (side.lengthSq() < 0.01) side.set(1, 0, 0);
+    side.normalize();
+    out.copy(q.d).cross(side).normalize();
+    // by turns round the branch; a pine's (and a twig's) keep to the flat of the bough
+    const a = pine ? (k & 1 ? 0 : Math.PI) + (rnd() - 0.5) * 0.9 : turn + k * 2.39996;
+    side.multiplyScalar(Math.cos(a)).addScaledVector(out, Math.sin(a) * (pine ? 0.4 : 0.85));
+    const g = f.ang * (0.8 + 0.4 * rnd()), cd = q.d.clone().multiplyScalar(Math.cos(g)).addScaledVector(side, Math.sin(g)).normalize();
+    grow(s, q.p, cd, len * f.len * (1.12 - 0.55 * t) * (0.8 + 0.4 * rnd()), r * (1 - 0.58 * t) * (order ? 0.55 : 0.5), order + 1, wood, far, tips);
+  }
+  // the end divides in two
+  for (const w of [-1, 1]) {
+    side.set(-end.d.z, 0.2 * (rnd() - 0.5), end.d.x).normalize();
+    grow(s, end.p, end.d.clone().addScaledVector(side, w * (0.3 + 0.25 * rnd())).normalize(), len * f.len * (0.7 + 0.3 * rnd()), r1 * 0.85, order + 1, wood, far, tips);
+  }
+}
+
 function buildTreeGeo(s0: TreeSpec, sd: number, v = 0): { wood: THREE.BufferGeometry; woodFar: THREE.BufferGeometry; cards: THREE.BufferGeometry; cardsFar: THREE.BufferGeometry } {
   seed = sd;
-  const vv = VARIANT[v];
+  const vv = VARIANT[v], pine = s0.cell === 5;
   const s: TreeSpec = { ...s0, h: s0.h * vv.h, trunk: s0.trunk * vv.trunk, limbs: Math.max(3, s0.limbs + vv.limbs) };
   const wood: THREE.BufferGeometry[] = [];
+  const far: THREE.BufferGeometry[] = [];
   const cards: THREE.BufferGeometry[] = [];
-  const tips: { p: THREE.Vector3; d: THREE.Vector3 }[] = [];
+  const tips: Tip[] = [];
   // Street trees lean towards the light over the road and sweep a little (never a pole).
   const la = rr(0, Math.PI * 2);
-  const lean = new V(Math.cos(la) * vv.lean, 1, Math.sin(la) * vv.lean).normalize();
-  if (s.cell === 5) lean.set(rr(-0.25, 0.25), 1, rr(-0.25, 0.25)).normalize();
   const topY = s.leader ? s.h * 0.88 : s.trunk + 0.4;
-  const trunkPath = branchPath(new V(0, 0, 0), lean, topY, s.leader ? 6 : 4, vv.curl);
-  wood.push(tube(trunkPath, s.r0, s.leader ? s.r0 * 0.25 : s.r0 * 0.75, s.seg ?? 8, s.bark));
-  // Far LOD: the trunk alone, 5 sides, no limbs (the cards carry the crown).
-  const woodFar = tube([trunkPath[0], trunkPath[trunkPath.length - 1]], s.r0, s.r0 * 0.6, 5, s.bark);
-  woodFar.computeBoundingSphere();
+  let trunkPath: THREE.Vector3[];
+  if (pine) {
+    // 소나무: the trunk winds, one way and back, its bends tighter towards the top.
+    trunkPath = [];
+    const a1 = rr(0.16, 0.34) * (v === 1 ? 1.7 : 1), ph = rr(0, 6.28);
+    for (let i = 0; i <= 9; i++) {
+      const t = i / 9, w = a1 * Math.sin(t * 5.2 + ph) + a1 * 0.5 * Math.sin(t * 11 + ph * 2);
+      const w0 = a1 * Math.sin(ph) + a1 * 0.5 * Math.sin(ph * 2);
+      trunkPath.push(new V(Math.cos(la) * (w - w0 + t * 0.7 * a1 * 4) + Math.sin(la) * 0.4 * (w - w0) * t, topY * t, Math.sin(la) * (w - w0 + t * 0.7 * a1 * 4) - Math.cos(la) * 0.4 * (w - w0) * t));
+    }
+  } else trunkPath = branchPath(new V(0, 0, 0), new V(Math.cos(la) * vv.lean, 1, Math.sin(la) * vv.lean).normalize(), topY, s.leader ? 6 : 4, vv.curl);
+  // the foot spreads into the roots
+  const seg = s.seg ?? 9, foot = trunkPath[0].clone().lerp(trunkPath[1], 0.12);
+  wood.push(tube([trunkPath[0].clone().setY(-0.05), foot], s.r0 * 1.5, s.r0 * 1.04, seg, s.cell));
+  wood.push(tube([foot, ...trunkPath.slice(1)], s.r0 * 1.04, s.leader ? s.r0 * 0.22 : s.r0 * 0.78, seg, s.cell));
+  far.push(tube(trunkPath.filter((_, i) => i % 2 === 0 || i === trunkPath.length - 1), s.r0 * 1.1, s.leader ? s.r0 * 0.25 : s.r0 * 0.75, 5, s.cell));
   const centre = new V(0, s.trunk + (s.h - s.trunk) * 0.55, 0);
   const at = (y: number) => {
     // Point on the trunk path at height y.
@@ -205,73 +274,52 @@ function buildTreeGeo(s0: TreeSpec, sd: number, v = 0): { wood: THREE.BufferGeom
       if (trunkPath[i].y >= y) {
         const a = trunkPath[i - 1];
         const b = trunkPath[i];
-        return a.clone().lerp(b, (y - a.y) / Math.max(1e-3, b.y - a.y));
+        return a.clone().lerp(b, Math.max(0, (y - a.y) / Math.max(1e-3, b.y - a.y)));
       }
     }
     return trunkPath[trunkPath.length - 1].clone();
   };
   for (let i = 0; i < s.limbs; i++) {
-    const y = s.leader ? s.trunk + (topY - s.trunk) * (i / s.limbs) * 0.92 + rr(-0.2, 0.2) : s.trunk + rr(0, 0.5);
+    const u = i / s.limbs;
+    // (a pine's boughs stand in tiers, two or three at a height; the rest by turns up the stem)
+    const y = pine ? s.trunk + (topY - s.trunk) * (Math.floor(i / 2) / Math.ceil(s.limbs / 2)) * 0.95 + rr(-0.12, 0.12) : s.leader ? s.trunk + (topY - s.trunk) * u * 0.92 + rr(-0.2, 0.2) : s.trunk + rr(-0.35, 0.4);
     const az = i * 2.39996 + rr(-0.3, 0.3);
-    const ang = rr(s.ang[0], s.ang[1]) * (s.leader ? 1 - 0.25 * (i / s.limbs) : 1);
+    const ang = rr(s.ang[0], s.ang[1]) * (s.leader && !pine ? 1 - 0.25 * u : 1);
     const dir = new V(Math.sin(ang) * Math.cos(az), Math.cos(ang), Math.sin(ang) * Math.sin(az)).normalize();
-    // Leader trees: limbs shorten towards the top (conical crown).
-    const len = rr(s.limbLen[0], s.limbLen[1]) * (s.leader ? 1 - 0.55 * (i / s.limbs) : 1);
-    const base = at(y);
-    const path = branchPath(base, dir, len, 3, s.cell === 5 ? 0.15 : 0.35);
-    const lr = s.r0 * (s.leader ? 0.42 : 0.62);
-    wood.push(tube(path, lr, lr * 0.35, 5, s.bark));
-    const end = path[path.length - 1];
-    const endDir = end.clone().sub(path[path.length - 2]).normalize();
-    if (s.pollard) {
-      // Knuckle and a crown of thin water shoots.
-      wood.push(tube([end.clone().addScaledVector(endDir, -0.15), end.clone().addScaledVector(endDir, 0.12)], lr * 0.55, lr * 0.5, 6, s.bark));
-      for (let k = 0; k < 6; k++) {
-        const sdir = endDir.clone().add(new V(rr(-0.7, 0.7), rr(0.2, 0.9), rr(-0.7, 0.7))).normalize();
-        const sp = branchPath(end, sdir, rr(0.9, 1.6), 2, 0.3);
-        wood.push(tube(sp, 0.025, 0.01, 4, s.bark));
-        tips.push({ p: sp[sp.length - 1], d: sdir });
-      }
-    } else {
-      tips.push({ p: end, d: endDir });
-    }
-    for (let k = 0; k < s.sub; k++) {
-      const t = rr(0.35, 0.85);
-      const fi = Math.min(path.length - 2, Math.floor(t * (path.length - 1)));
-      const p0 = path[fi].clone().lerp(path[fi + 1], t * (path.length - 1) - fi);
-      const sdir = dir.clone().add(new V(rr(-0.9, 0.9), rr(-0.1, 0.6), rr(-0.9, 0.9))).normalize();
-      const sp = branchPath(p0, sdir, len * rr(0.35, 0.55), 2, 0.4);
-      wood.push(tube(sp, lr * 0.4, lr * 0.12, 4, s.bark));
-      tips.push({ p: sp[sp.length - 1], d: sdir });
-    }
+    // Leader trees: limbs shorten towards the top (conical crown; a pine's flat one less).
+    const len = rr(s.limbLen[0], s.limbLen[1]) * (pine ? 1.15 - 0.4 * u : s.leader ? 1 - 0.55 * u : 1);
+    grow(s, at(y), dir, len * 0.98, s.r0 * (s.leader ? 0.4 : 0.6), 0, wood, far, tips);
   }
-  if (s.leader) tips.push({ p: trunkPath[trunkPath.length - 1], d: new V(0, 1, 0) });
-  // Cards on the tips first, the rest along random tips with jitter inside the crown.
-  for (let i = 0; i < s.cards; i++) {
-    const t = tips[i % tips.length];
-    const p = t.p.clone();
-    if (i >= tips.length) p.add(new V(rr(-0.6, 0.6), rr(-0.5, 0.4), rr(-0.6, 0.6)));
-    const up = t.d.clone().add(new V(rr(-0.5, 0.5), rr(0.1, 0.6), rr(-0.5, 0.5))).normalize();
-    p.addScaledVector(up, -0.35);
-    cards.push(card(p, up, rr(s.card[0], s.card[1]), s.cell, centre));
+  if (s.leader) grow(s, trunkPath[trunkPath.length - 1], new V(0.05, 1, 0.05).normalize(), s.limbLen[0] * 0.5, s.r0 * 0.22, 1, wood, far, tips);
+  // Cards on the tips, spread evenly over them, each lying along its twig; a pine's needles
+  // gather into flat pads on the boughs.
+  const many = Math.round(s.cards * (pine ? 1.5 : 1.15)), hop = tips.length / many;
+  for (let i = 0; i < many; i++) {
+    const t = tips[Math.floor(i * hop) % tips.length];
+    const p = t.p.clone(), size = rr(s.card[0], s.card[1]) * (pine ? 0.8 : 0.86);
+    if (hop < 1) p.add(new V(rr(-0.4, 0.4), rr(-0.3, 0.3), rr(-0.4, 0.4)));
+    const up = pine ? new V(t.d.x * 0.5 + rr(-0.35, 0.35), 0.9, t.d.z * 0.5 + rr(-0.35, 0.35)).normalize() : t.d.clone().add(new V(rr(-0.35, 0.35), rr(0, 0.4), rr(-0.35, 0.35))).normalize();
+    p.addScaledVector(up, pine ? -0.42 : -0.3);
+    cards.push(card(p, up, size, s.cell, centre));
   }
   const w = mergeGeometries(wood)!;
+  const wf = mergeGeometries(far)!;
   const c = mergeGeometries(cards)!;
-  // Far crown: every other card, a little larger to keep the silhouette.
-  const cf = mergeGeometries(cards.filter((_, i) => i % 2 === 0).map((g) => g.clone().scale(1, 1, 1)))!;
-  w.computeBoundingSphere();
-  c.computeBoundingSphere();
-  cf.computeBoundingSphere();
-  return { wood: w, woodFar, cards: c, cardsFar: cf };
+  // Far crown: every other card.
+  const cf = mergeGeometries(cards.filter((_, i) => i % 2 === 0))!;
+  for (const g of [w, wf, c, cf]) g.computeBoundingSphere();
+  return { wood: w, woodFar: wf, cards: c, cardsFar: cf };
 }
 
 /** One model (wood + cards part) per species, same order as kta_core species ids. */
-export function speciesTrees(cardsTex: THREE.Texture, barkTex: THREE.Texture, barkN: THREE.Texture): KitPart[][] {
+export async function speciesTrees(cardsTex: THREE.Texture, barkTex: THREE.Texture, barkN: THREE.Texture): Promise<KitPart[][]> {
   cardsTex.colorSpace = THREE.SRGBColorSpace;
   barkTex.colorSpace = THREE.SRGBColorSpace;
-  barkTex.wrapT = THREE.RepeatWrapping;
-  barkN.wrapS = barkN.wrapT = THREE.RepeatWrapping;
-  const woodMat = new THREE.MeshStandardMaterial({ map: barkTex, normalMap: barkN, roughness: 0.93 });
+  for (const t of [barkTex, barkN]) {
+    t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = Q.aniso;
+  }
+  const woodMat = new THREE.MeshStandardMaterial({ map: barkTex, normalMap: barkN, normalScale: new THREE.Vector2(1.4, 1.4), roughness: 0.93 });
   // Alpha to coverage on the multisampled tiers: the leaf cut-outs get soft, stable edges instead
   // of a hard test that makes thin twigs and distant crowns flicker.
   const cardMat = new THREE.MeshStandardMaterial({ map: cardsTex, alphaTest: 0.5, alphaToCoverage: Q.msaa > 0, side: THREE.DoubleSide, roughness: 0.82 });
@@ -279,7 +327,10 @@ export function speciesTrees(cardsTex: THREE.Texture, barkTex: THREE.Texture, ba
   vegCards(cardMat, { cells: [4, 2], grid: [14, 14], lod: 5, kinds: [0, 1, 2, 3, 4, 5, 6, 7] });
   const grassMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
   vegPit(grassMat);
-  return SPECIES.map((s, i) => {
+  const all: KitPart[][] = [];
+  for (const [i, s] of SPECIES.entries()) {
+    // (a species takes some 30 ms to grow: the loading page gets a turn between two)
+    await new Promise((go) => setTimeout(go));
     const parts: KitPart[] = [];
     for (let v = 0; v < TREE_VARIANTS; v++) {
       const g = buildTreeGeo(s, 101 + i * 977 + v * 31337, v);
@@ -289,8 +340,9 @@ export function speciesTrees(cardsTex: THREE.Texture, barkTex: THREE.Texture, ba
     }
     // (litter of this species' atlas cell; flat on the ground, so no shadow)
     parts.push({ geo: grassTuft(7, s.cell), mat: grassMat, lod: 'near', shadow: false });
-    return parts;
-  });
+    all.push(parts);
+  }
+  return all;
 }
 
 /**

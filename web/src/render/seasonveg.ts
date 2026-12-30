@@ -69,6 +69,11 @@ export function updateVeg(doy: number) {
   for (const t of tints) t.mat.color.setRGB(...t.of(s), THREE.SRGBColorSpace);
 }
 
+/** How far the oak woods are in leaf (0 bare .. 1), for the hills seen from afar (render/farview.ts). */
+export function woodsLeaf() {
+  return state ? state.trees[8].leaf : 0;
+}
+
 /** The state now (debug). */
 export function vegState() {
   return { doy: lastDoy, leafy, ...state, near: vegTrees };

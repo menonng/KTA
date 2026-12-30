@@ -182,6 +182,17 @@ export class WorldMap {
   onToggle: ((open: boolean) => void) | null = null;
   /** A click (not a drag) on the map picks a place (game metres): the taxi's destination (sim/taxi.ts). */
   onPick: ((x: number, z: number) => void) | null = null;
+  /** Where the player is, for the view from the air (hud/skymap.ts). */
+  where() {
+    return this.player;
+  }
+  /** The neighbourhoods open to play, in game metres. */
+  areas() {
+    return PLACES.filter((p) => p.state === 'open').map((p) => {
+      const [x, z] = proj(p.lat, p.lon);
+      return { x: x - this.off[0], z: z - this.off[1], name: p.name };
+    });
+  }
   /** A destination flag drawn on the map (null: none). */
   mark: { x: number; z: number; label: string } | null = null;
   /** Route finding (sim/nav.ts): a click picks the destination when no taxi is asking. */

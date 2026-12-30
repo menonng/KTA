@@ -196,8 +196,8 @@ const paintAt: ((o: RGBH, u: number, v: number) => void)[] = [
     const x = u * 4.8, y = v * 3.2;
     bond(x, y, 1.2, 0.4, 4, 8);
     const e = vo.edge, id = vo.id, f = vn(u, v, 220, 141, 150), g = vn(u, v, 90, 143, 60), n = fbm(u, v, 6, 145);
-    const l = 146 + id * 40 + (n - 0.5) * 34 + (f - 0.5) * 40;
-    grey(o, l, 6 + ((id * 7.3) % 1) * 9);
+    const l = 172 + id * 34 + (n - 0.5) * 34 + (f - 0.5) * 40;
+    grey(o, l, 4 + ((id * 7.3) % 1) * 7);
     if (g > 0.84) mixc(o, 84, 80, 76, 0.4);
     mixc(o, 104, 100, 92, smooth(0.55, 0.9, vn(u, v, 40, 147, 3)) * 0.4);
     mixc(o, 78, 86, 58, smooth(0.62, 0.85, fbm(u, v, 7, 149)) * 0.35);

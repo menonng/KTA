@@ -69,7 +69,7 @@ import { MapLayers } from './hud/maplayers';
 import { setupNav } from './sim/navhook';
 import { acts as createActs, type Acts } from './play/acts';
 import { SURFACE } from './render/surface';
-import { updateVeg, vegState } from './render/seasonveg';
+import { updateVeg, vegState, woodsLeaf } from './render/seasonveg';
 import { areaAt, areaOffset, hasArea, setAreas } from './world/areas';
 import { installLampLighting, updateLampGrid } from './render/lampgrid';
 import { updateNightMix } from './render/nightlight';
@@ -102,6 +102,8 @@ import { Facilities } from './render/facilities';
 import { serviceClock } from './render/vehicleModels';
 import { loadStopNames, stopName } from './sim/stopnames';
 import { Landmarks } from './render/landmarks';
+import { FarView } from './render/farview';
+import { SkyMap } from './hud/skymap';
 import { bankFloor, HanRiver } from './render/hanriver';
 import { riverDecks } from './render/riverdecks';
 import { Roadside } from './render/roadside';
@@ -1259,6 +1261,22 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   /** In a stream's channel (its bed is under the street, but in the open). */
   const streamAt = (x: number, z: number) => !Number.isNaN(game.stream_heights(new Float32Array([x, z]), false)[0]);
   let han: HanRiver | null = null;
+  // The city and the mountains past the view distance (render/farview.ts).
+  const farView = Q.farView && !params.has('nofar') ? new FarView(renderer, env) : null;
+  let seenUnder = false; // (below the street, in a room or on a train, as of the last frame)
+  // The map from the air is that city, drawn from close by.
+  const skyMap = farView && new SkyMap({
+    map: wmap,
+    layers: mapLayers,
+    pins: () => pins.lm,
+    areas: () => wmap.areas(),
+    height: (x, z) => farView.height(x, z),
+    can: () => farView.stats.land > 0 && !seenUnder,
+  });
+  if (farView) {
+    post.before = (cam, w, h) => farView.draw(cam, w, h, post.atmo, woodsLeaf());
+    void framesDrawn.then(() => farView.load(`data/${here.id}.far.png`, game, new Float32Array(game.minimap_roads()))).catch((e) => console.warn('far view', e));
+  }
   /** Streams and river are both there: 안양천 opens into it (render/mouth.ts). */
   function meetHan() {
     const h = han, s = streams;
@@ -2134,6 +2152,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       camera.updateMatrixWorld();
       people.update(0, pv[0], pv[1], pv[2], pv[3], pv[4], cv, yv, camera);
     },
+    /** Debug: the far city and mountains: finish(x, z) builds all of it round there now. */
+    far: farView, skyMap,
     /** Debug: one full frame (scene, sun shadows centred on the target, post chain at full scale)
      * from an arbitrary eye, drawn synchronously so nothing else moves between two calls. Returns
      * the canvas pixels (RGBA, bottom-up) when `read` is set. Used to measure frame-to-frame shimmer. */
@@ -3712,6 +3732,12 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       camera.updateProjectionMatrix();
       renderer.shadowMap.needsUpdate = true;
     }
+    seenUnder = under || inside || riding;
+    const aloftMap = !!skyMap?.on && wmap.open && !seenUnder;
+    if (aloftMap) {
+      skyMap!.place(camera, dt, terrainW);
+      env.sky.visible = true;
+    }
     // 최상 TAA: history carried with the train car, dropped on a cut between kinds of place.
     post.carry = ride.carryMatrix ?? busRide.carryMatrix;
     {
@@ -3725,7 +3751,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         mv.half.set(h[0] + 0.35, mc.t === 5 ? 3.8 : 2.6, h[1] + 0.35);
       }
     }
-    post.cut((riding ? 1 : 0) | (inside ? 2 : 0) | (under ? 4 : 0));
+    post.cut((riding ? 1 : 0) | (inside ? 2 : 0) | (under ? 4 : 0) | (aloftMap ? 8 : 0));
 
     // (stations and cellars keep the grade they were lit for)
     env.grade.tone *= 1 - underK;
@@ -3756,17 +3782,23 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       post.sun.color.copy(env.sun.color);
       post.sun.strength = under ? 0 : (1 - env.night.value) * env.fog.sunGlow * 0.5;
     }
+    if (farView) {
+      farView.on = env.sky.visible && !deep && underK < 0.5 && !inside && post.atmo.density < 0.006;
+      if (aloftMap) farView.on = true;
+      farView.step(aloftMap ? 6 : 1.5, camera.position.x, camera.position.z);
+    }
     provoke.draw(camera, window.innerWidth, window.innerHeight);
     busRide.drawSay(dt, camera, window.innerWidth, window.innerHeight);
     shopping.draw(dt, camera, window.innerWidth, window.innerHeight);
     // Behind the full-screen map the 3D view is all but hidden (a 92 % veil): one frame in eight
     // keeps streaming, uploads and the temporal passes alive and leaves the GPU to the map; none
     // at all while the map is being dragged, zoomed or painted.
-    if (!wmap.open || (!wmap.busy() && mapFrames++ % 8 === 0)) {
+    if (!wmap.open || aloftMap || (!wmap.busy() && mapFrames++ % 8 === 0)) {
       // Street and stations hide each other when no stair opening is in view (render/viewcull.ts).
       placeCull.begin(camera, under || !!track?.active, inside, !!station.showAll);
       post.render(scene, camera, env.grade);
       placeCull.end();
+      if (aloftMap) skyMap!.draw();
     }
     if (!wmap.open) mapFrames = 0;
     if (!firstFrameMs) firstFrameMs = Math.round(performance.now() - t0);
