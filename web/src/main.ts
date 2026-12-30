@@ -1238,7 +1238,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       .then(() => new Promise((r) => setTimeout(r, 8000)))
       .then(() => import('./render/alleyprops'))
       .then(async (m) => {
-        alley = await m.AlleyProps.load({ game, scene, renderer, kitLayer: kit.layer, kitProps: (fn) => kit.alley.setModels(fn), season: () => climate.season, compile: lms.onModel });
+        alley = await m.AlleyProps.load({ game, scene, renderer, kitLayer: kit.layer, kitProps: (fn) => kit.alley.setModels(fn), season: () => climate.season, compile: lms.onModel, addCar: (c) => carLayer.addParked(c) });
         Object.assign((window as unknown as { __kta: object }).__kta, { alley: { stats: () => alley!.info(), flush: () => alley!.flush(camera.position), boxes: () => alley!.boxes(), buildAround: (x: number, z: number, r: number) => alley!.buildAround(x, z, r) } });
       });
   // Menu boards, clothes rails, crates and lit panels before the shops (높음·최상, ?nofront: off): 6 s in.

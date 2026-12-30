@@ -614,7 +614,7 @@ export class StreetSet {
       let d = Infinity;
       for (const r of roads) {
         if (r.kind === 9) continue;
-        // (drives into yards are cut close by the cars that turn in: half a metre more)
+        // (link roads are taken in a curve: half a metre more)
         const band = r.kind === 6 ? r.half - 0.6 : r.kind === 8 ? r.half + 0.5 : r.half;
         const p = r.pts;
         for (let i = 0; i + 3 < p.length; i += 2) {

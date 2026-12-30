@@ -16,6 +16,8 @@ import { PropStreamer, buildStreetDetails } from '../../web/src/render/props';
 import { ModelLayer } from '../../web/src/render/models';
 import { Kit } from '../../web/src/render/kit';
 import { updateVeg } from '../../web/src/render/seasonveg';
+import { CarLayer } from '../../web/src/render/traffic';
+import { loadCarModels } from '../../web/src/render/cars';
 import { AlleyProps } from '../../web/src/render/alleyprops';
 import { Plinths } from '../../web/src/render/plinths';
 import { installSpecularAA } from '../../web/src/render/specaa';
@@ -104,7 +106,10 @@ async function boot() {
   decals?.build(game, scene);
   // (the walls under houses lifted on a slope: without them the fronts seem to float)
   const plinths = Plinths.load(game, scene);
-  const alley = await AlleyProps.load({ game, scene, renderer, kitLayer: kit.layer, kitProps: (fn) => (kit as any).alley.setModels(fn), season: () => 'autumn' });
+  await loadCarModels(renderer, env.night);
+  const cars = new CarLayer(env.night, new Float32Array(game.parked_cars()));
+  scene.add(cars.group);
+  const alley = await AlleyProps.load({ game, scene, renderer, kitLayer: kit.layer, kitProps: (fn) => (kit as any).alley.setModels(fn), season: () => 'autumn', addCar: (c) => cars.addParked(c) });
   mark('alley');
   (env as any).weather = 'clear';
   world.stream.far = Q.far + 150;
@@ -139,6 +144,7 @@ async function boot() {
     // (after the kit: the poles and doors are read from it)
     alley.flush(camera.position);
     for (let i = 0; i < 31; i++) alley.update(camera.position);
+    cars.update(ex, ez, [], env.night.value, camera);
     updateLampGrid(ex, ez, env.night.value);
     await new Promise((r) => setTimeout(r, 400));
     const built = Math.round(performance.now() - t0);

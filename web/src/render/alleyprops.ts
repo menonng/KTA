@@ -35,6 +35,8 @@ import { BLD_HEAD, storeysAt } from './storey';
 import { groundPlanAt } from './groundfloor';
 import type { KitProp } from './kit/alley';
 import { THINGS } from './streetsites';
+import { CAR_TYPES, paintFor } from './cars';
+import type { CarInst } from './traffic';
 import { AlleyDress, newDress, walls, look, type Bld, type Dress } from './alleydress';
 
 type V3 = [number, number, number];
@@ -338,6 +340,8 @@ export interface AlleyDeps {
   /** hands over the kit's own small props, to be drawn as models (kit/alley.ts setModels) */
   kitProps?: (fn: (list: KitProp[]) => void) => void;
   compile?: (o: THREE.Object3D) => Promise<unknown> | void;
+  /** takes the cars that stand along the walls (render/traffic.ts CarLayer.addParked) */
+  addCar?: (c: CarInst) => void;
   /** for the models and the wall and ground marks (render/alleydress.ts); without it the boxes alone */
   renderer?: THREE.WebGLRenderer;
 }
@@ -365,7 +369,7 @@ export class AlleyProps {
   private winter = false;
   /** the modelled props and the marks on walls and ground (null until they are in, or ?noalleydress) */
   dress: AlleyDress | null = null;
-  stats = { cells: 0, built: 0, buildMs: 0, maxSliceMs: 0, guards: 0, tangles: 0, props: 0, lamps: 0, cones: 0, boxes: 0 };
+  stats = { cells: 0, built: 0, buildMs: 0, maxSliceMs: 0, guards: 0, tangles: 0, props: 0, lamps: 0, cones: 0, boxes: 0, cars: 0 };
   /** Why wall slots were left empty (debug): not an alley wall, not along it, too far, the draw, no room, traffic, taken, core contact, step. */
   rej = { notAlley: 0, angle: 0, gap: 0, walls: 0, draw: 0, room: 0, traffic: 0, clash: 0, contact: 0, step: 0 };
 
@@ -610,6 +614,8 @@ export class AlleyProps {
       return;
     }
     const game = this.d.game;
+    const cone = { left: (cx + cz) & 1 ? 0 : 1 };
+    const cars: CarInst[] = [];
     const placed: [number, number, number][] = [];
     const clashes = (x: number, z: number, r: number) => placed.some(([px, pz, pr]) => Math.hypot(px - x, pz - z) < pr + r);
     const solid = (x: number, z: number, yaw: number, hw: number, hd: number, h: number) => {
@@ -704,6 +710,8 @@ export class AlleyProps {
               gap: wallGap,
               half: s.w / 2,
               winter: this.winter,
+              cone,
+              car: (x, z, yaw, t) => cars.push({ x, z, yaw, t, color: paintFor(CAR_TYPES[t], Math.floor(hash(x, z, 1191) * 997)) }),
             });
             yield;
           }
@@ -790,6 +798,8 @@ export class AlleyProps {
     }
     // the props are solid from now on (added once: the cell is kept)
     if (out.boxes.length) game.add_obstacles(new Float32Array(out.boxes));
+    for (const c of cars) this.d.addCar?.(c);
+    this.stats.cars += cars.length;
     this.stats.boxes += out.boxes.length / 6;
     this.stats.guards += out.recs[P.GUARD].length / STRIDE;
     if (out.dress) {
@@ -859,10 +869,9 @@ export class AlleyProps {
         else rec(bans, px, y, pz, yaw, 0, 0, 0, hash(x, z, 63) < 0.6 ? 1 : 2);
         nc++;
       };
-      if (h < 0.3) {
-        put(-w * 0.28, 0.34, 'cone');
-        if (h < 0.18) put(w * 0.28, 0.34, 'cone');
-      } else put(0, 0.36, 'ban');
+      // (one cone at most, before one shutter in five: a street of cones is a works site)
+      if (h < 0.1) put(-w * 0.28, 0.34, 'cone');
+      else if (h < 0.36) put(0, 0.36, 'ban');
     }
     this.stats.cones = nc;
     this.derived = [tang, cones, bans];

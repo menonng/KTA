@@ -21,6 +21,7 @@ import { kHsAt } from './kit/place';
 import { groundClass, groundClear } from './groundfloor';
 import { storeyY } from './storey';
 import type { KitProp } from './kit/alley';
+import { CAR_HALF } from './traffic';
 import SHEET from './alleysheet.json';
 
 type Reg = keyof typeof SHEET;
@@ -41,7 +42,7 @@ export type Thing = readonly [ModelName, number, number, number, number?, number
 const NAMES = Object.keys(MODELS) as ModelName[];
 const IX = Object.fromEntries(NAMES.map((n, i) => [n, i])) as Record<ModelName, number>;
 /** Metres within which the full model is drawn. */
-const NEAR = 24;
+const NEAR = 15;
 /** Record: x y z yaw scale r g b lean(z turn) hw(level across this half width, 0: none) */
 const REC = 10;
 
@@ -72,6 +73,42 @@ export interface Ctx {
   /** half width of the alley */
   half: number;
   winter: boolean;
+  /** cones may stand in this cell: one, in every other cell */
+  cone: { left: number };
+  /** a car against the wall (render/cars.ts type; its nose along yaw) */
+  car: (x: number, z: number, yaw: number, t: number) => void;
+}
+
+/**
+ * The far form of a leafy model: whole leaves (connected pieces) dropped, the rest made larger, so
+ * the plant keeps its outline. (Edge collapse does nothing for loose leaves: the far shrub had
+ * more triangles than the near one.)
+ */
+function thin(g: THREE.BufferGeometry, keep: number, grow: number) {
+  const ix = g.index!, n = g.getAttribute('position').count, up = new Int32Array(n).map((_, i) => i);
+  const p = g.getAttribute('position') as THREE.BufferAttribute;
+  const root = (i: number) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  for (let k = 0; k < ix.count; k += 3) {
+    const a = root(ix.getX(k));
+    up[root(ix.getX(k + 1))] = a;
+    up[root(ix.getX(k + 2))] = root(a);
+  }
+  const mid = new Map<number, [number, number, number, number]>();
+  for (let i = 0; i < n; i++) {
+    const r = root(i), m = mid.get(r) ?? [0, 0, 0, 0];
+    m[0] += p.getX(i), m[1] += p.getY(i), m[2] += p.getZ(i), m[3]++;
+    mid.set(r, m);
+  }
+  // (few large pieces, a pot and its stem, stay whole)
+  const small = (r: number) => mid.get(r)![3] < n * 0.02;
+  const gone = (r: number) => small(r) && (Math.imul(r + 1, 0x9e3779b1) >>> 0) / 4294967296 > keep;
+  const out: number[] = [];
+  for (let k = 0; k < ix.count; k += 3) if (!gone(root(ix.getX(k)))) out.push(ix.getX(k), ix.getX(k + 1), ix.getX(k + 2));
+  for (let i = 0; i < n; i++) {
+    const r = root(i), m = mid.get(r)!;
+    if (small(r)) p.setXYZ(i, m[0] / m[3] + (p.getX(i) - m[0] / m[3]) * grow, m[1] / m[3] + (p.getY(i) - m[1] / m[3]) * grow, m[2] / m[3] + (p.getZ(i) - m[2] / m[3]) * grow);
+  }
+  g.setIndex(out);
 }
 
 const N = 2048;
@@ -333,6 +370,7 @@ export class AlleyDress {
       const pos = new Float32Array(src.count * 3);
       for (let v = 0; v < src.count; v++) (pos[v * 3] = src.getX(v) * k), (pos[v * 3 + 1] = src.getY(v) * k), (pos[v * 3 + 2] = src.getZ(v) * k);
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      if (+m[2] === 1 && (m[1] === 'shrub' || m[1] === 'dracena')) thin(g, m[1] === 'shrub' ? 0.1 : 0.3, m[1] === 'shrub' ? 2.6 : 1.7);
       g.computeBoundingSphere();
       a.geo[i][+m[2]] = g;
       a.page[i] = +m[3];
@@ -429,7 +467,8 @@ export class AlleyDress {
     // ---- the ground before the wall: a poured apron to the road's edge on many lots, broken up
     const apron = strip > 0.7 && strip < 5 && kHs(s, 903) < 0.45;
     if (apron) {
-      const d = strip - 0.16, k = 0.5 + 0.22 * kHs(s, 905);
+      // (old, dirty concrete, a strip by the wall: the lane's asphalt has the rest)
+      const d = Math.min(strip - 0.1, 0.7 + 0.8 * kHs(s, 904)), k = 0.26 + 0.14 * kHs(s, 905);
       const n = Math.max(1, Math.round(len / 2.2)), L = len / n;
       for (let i = 0; i < n; i++) {
         const u = w.u0 + (i + 0.5) * L;
@@ -440,7 +479,7 @@ export class AlleyDress {
         // (deep strips in two pours)
         const rows = d > 2.4 ? 2 : 1;
         for (let r = 0; r < rows; r++) lay(one !== (r > 0) ? 'conc0' : 'conc1', u, ((r + 0.5) * d) / rows + 0.02, L - 0.02, d / rows - 0.02, [m, m, m * 0.98], H(u, 913) < 0.5 ? 0 : Math.PI, 0.008, uvOf(one !== (r > 0) ? 'conc0' : 'conc1', f0, f0, 1 - f0, 1 - f0));
-        if (H(u, 915) < 0.45) lay(H(u, 916) < 0.5 ? 'crack0' : 'crack1', u + jit(u, 917, 0.4), d / 2, 0.85, Math.min(d - 0.1, 2.1), W1, H(u, 918) < 0.5 ? 0 : Math.PI, 0.013);
+        if (H(u, 915) < 0.7) lay(H(u, 916) < 0.5 ? 'crack0' : 'crack1', u + jit(u, 917, 0.4), d / 2, 0.85, Math.min(d - 0.1, 2.1), W1, H(u, 918) < 0.5 ? 0 : Math.PI, 0.013);
       }
       this.note('apron');
     }
@@ -465,6 +504,8 @@ export class AlleyDress {
       this.note('grating');
     }
     yield;
+    this.cars(w, c, strip, pt, H);
+    yield;
     // weeds in the joint at the wall's foot and along the kerb
     for (let u = w.u0 + H(w.u1, 935) * 2; u < w.u1 - 0.3; u += 0.8 + 3.4 * H(u, 937)) {
       if (w.shop || !old) break;
@@ -480,7 +521,28 @@ export class AlleyDress {
     yield;
     yield* this.dressWall(out, b, w, lk, cls, old, eatery, frame, blank, H, hang);
     yield;
-    yield* this.stage(out, b, w, lk, eatery, old, strip, frame, blank, H, hang, stand, lay);
+    yield* this.stage(out, b, w, lk, eatery, old, strip, frame, blank, H, hang, stand, lay, c);
+  }
+
+  /** Cars and one-ton trucks pulled up along the wall, wheels off the carriageway. */
+  private cars(w: Wall, c: Ctx, strip: number, pt: (u: number) => [number, number], H: (u: number, salt: number) => number) {
+    if (strip < 2.15 || w.u1 - w.u0 < 5.4) return;
+    for (let u = w.u0 + 2.75 + H(w.u0, 1171) * 2.5; u < w.u1 - 2.7; u += 5.6 + 3 * H(u, 1173)) {
+      if (H(u, 1175) > (w.shop ? 0.3 : 0.62)) continue;
+      const q = H(u, 1177), t = q < 0.34 ? 4 : q < 0.6 ? 0 : q < 0.72 ? 1 : q < 0.84 ? 2 : 8;
+      const [hw, hl] = CAR_HALF[t];
+      // by the lane before a shop (a way past to its door), else by the wall
+      const d = w.shop ? strip - hw - 0.12 : 0.3 + hw + 0.25 * H(u, 1179);
+      if (d + hw > strip || (w.shop && d - hw < 0.95) || u + hl > w.u1 || u - hl < w.u0) continue;
+      const [x0, z0] = pt(u), x = x0 + w.nx * d, z = z0 + w.nz * d, rx = w.nz, rz = -w.nx;
+      let ok = true;
+      for (const a of [-1, -0.5, 0, 0.5, 1]) if (!c.room(x + rx * a * (hl - hw), z + rz * a * (hl - hw), hw + 0.1)) ok = false;
+      if (!ok) continue;
+      const way = H(u, 1181) < 0.5 ? 1 : -1, yaw = Math.atan2(rx * way, rz * way) + (H(u, 1183) - 0.5) * 0.03;
+      c.solid(x, z, yaw, hw, hl, 1.5);
+      c.car(x, z, yaw, t);
+      this.note('car');
+    }
   }
 
   /** The skin of the wall: stained foot, tiled dado, runs, patches, cracks, wires, meters, notices. */
@@ -571,7 +633,7 @@ export class AlleyDress {
   }
 
   /** The things a lot keeps by its wall, one scene every few metres. */
-  private *stage(out: Dress, b: Bld, w: Wall, lk: Look, eatery: boolean, old: boolean, strip: number, frame: (u: number) => Frame, blank: (u: number, r: number) => boolean, H: (u: number, salt: number) => number, hang: (n: ModelName, u: number, y: number, z?: number, sc?: number, col?: C3, hw?: number) => void, stand: (n: ModelName, u: number, d: number, yaw?: number, sc?: number, col?: C3, h?: number, lift?: number, lean?: number) => boolean, lay: (r: Reg, u: number, d: number, ww: number, hh: number, col?: C3, turn?: number, up?: number) => boolean): Generator<void, void, void> {
+  private *stage(out: Dress, b: Bld, w: Wall, lk: Look, eatery: boolean, old: boolean, strip: number, frame: (u: number) => Frame, blank: (u: number, r: number) => boolean, H: (u: number, salt: number) => number, hang: (n: ModelName, u: number, y: number, z?: number, sc?: number, col?: C3, hw?: number) => void, stand: (n: ModelName, u: number, d: number, yaw?: number, sc?: number, col?: C3, h?: number, lift?: number, lean?: number) => boolean, lay: (r: Reg, u: number, d: number, ww: number, hh: number, col?: C3, turn?: number, up?: number) => boolean, c: Ctx): Generator<void, void, void> {
     const s = b.seed;
     const g = out.solid;
     const top = Math.min(lk.groundH, lk.fH - 0.3);
@@ -595,17 +657,40 @@ export class AlleyDress {
       return any;
     };
 
+    /** A lean-to of sheet metal or panels against the wall: a store, a meter closet, a boiler. */
+    const shed = (u: number) => {
+      const ww = 1.0 + 0.8 * H(u, 1161), dd = 0.62 + 0.3 * H(u, 1162), hh = 1.75 + 0.4 * H(u, 1163);
+      if (strip < dd + 0.35 || hh > top - 0.1 || u - ww / 2 < w.u0 || u + ww / 2 > w.u1) return false;
+      const f = frame(u), yaw = Math.atan2(w.nx, w.nz);
+      for (const a of [-0.36, 0, 0.36]) { const q = f.p(a * ww, 0, dd / 2); if (!c.room(q[0], q[2], dd / 2)) return false; }
+      const m = f.p(0, 0, dd / 2 + 0.02);
+      c.solid(m[0], m[2], yaw, ww / 2, dd / 2, hh);
+      const t = H(u, 1164), col: C3 = t < 0.3 ? [0.5, 0.56, 0.54] : t < 0.55 ? [0.62, 0.6, 0.55] : t < 0.75 ? [0.3, 0.38, 0.36] : [0.42, 0.33, 0.27];
+      const r: Reg = t < 0.75 ? 'zinc' : 'boards';
+      box(g, f, r, -ww / 2, -0.05, 0.01, ww, hh + 0.05, dd, col, 0.9);
+      // the roof: a sheet with a fall to the lane, over the front and sides
+      const e = 0.09, y1 = hh + 0.2, y0 = hh + 0.02, uv = uvOf('zinc');
+      g.quad(f.p(-ww / 2 - e, y0, dd + 0.16), f.p(ww / 2 + e, y0, dd + 0.16), f.p(ww / 2 + e, y1, 0.01), f.p(-ww / 2 - e, y1, 0.01), f.d(0, 0.97, 0.2), uv, GREY(0.62));
+      g.quad(f.p(-ww / 2 - e, y0 - 0.03, dd + 0.16), f.p(ww / 2 + e, y0 - 0.03, dd + 0.16), f.p(ww / 2 + e, y0, dd + 0.16), f.p(-ww / 2 - e, y0, dd + 0.16), f.d(0, 0, 1), uv, GREY(0.5));
+      face(g, f, 'door', -0.05 * ww, hh * 0.47, Math.min(0.74, ww - 0.2), hh * 0.9, dd + 0.02, [col[0] * 0.85, col[1] * 0.85, col[2] * 0.85]);
+      face(out.wall, f, 'rust0', ww * 0.3, hh * 0.35, 0.3, hh * 0.65, dd + 0.024);
+      face(out.wall, f, H(u, 1165) < 0.5 ? 'stick0' : 'stick2', -ww * 0.05, hh * 0.72, 0.55, 0.45, dd + 0.028);
+      // what ends up on such a roof
+      if (H(u, 1166) < 0.6) box(g, f, 'boards', -0.3, hh + 0.12, 0.1, 0.6, 0.16, 0.36, [0.55, 0.5, 0.44]);
+      this.note('shed');
+      return true;
+    };
     // ---- the kerb line: jerrycans, crates and cones that keep cars off the frontage
     const guard = H(w.u0, 1031), deep = strip >= 2;
     if (guard < 0.6 && w.u1 - w.u0 > 3) {
       // on the edge of the owner's ground: the gutter line of an alley, the kerb of a deep footway
       const d = strip < 2 ? Math.max(0.55, strip + 0.15) : strip - 0.3;
       const n = Math.min(5, 1 + Math.floor((w.u1 - w.u0) / 2.4));
-      const kind = guard < 0.27 ? 0 : guard < 0.4 && !deep ? 1 : 2;
+      const kind = guard < 0.38 ? 0 : 1;
       for (let i = 0; i < n; i++) {
         const u = w.u0 + 0.9 + ((w.u1 - w.u0 - 1.8) * (i + 0.5)) / n + (H(w.u0 + i, 1033) - 0.5) * 0.5;
         const yaw = (H(u, 1035) - 0.5) * 0.9;
-        const k = H(u, 1037) < 0.2 ? (deep ? 2 - kind : (kind + 1) % 3) : kind;
+        const k = c.cone.left > 0 && H(u, 1037) < 0.3 ? 2 : H(u, 1036) < 0.2 ? 1 - kind : kind;
         if (k === 0) {
           if (!stand('can', u, d, yaw + Math.PI / 2, 1, GREY(0.9 + 0.1 * H(u, 1038)), 0.4)) continue;
           // the owner's lettering on the side to the lane
@@ -615,7 +700,7 @@ export class AlleyDress {
           }
         } else if (k === 1) {
           if (stand('crate', u, d, yaw, 1, CRATES[Math.floor(H(u, 1041) * CRATES.length)], 0.5) && H(u, 1042) < 0.6) stand('bucket', u, d, yaw * 5, 1.05, H(u, 1043) < 0.5 ? W1 : [0.6, 0.6, 0.62], 0, 0.3);
-        } else stand('cone', u, d, yaw * 7, 0.95 + 0.1 * H(u, 1045), W1, 0.7);
+        } else if (stand('cone', u, d, yaw * 7, 0.95 + 0.1 * H(u, 1045), W1, 0.7)) c.cone.left--;
       }
       this.note('guard');
     }
@@ -633,7 +718,9 @@ export class AlleyDress {
         else if (q < 0.76) stand('bucket', u, 0.25, q * 40, 1);
         else if (q < 0.82) stand('keg', u, 0.25, q * 40, 1, GREY(0.9), 0);
       }
-      if (H(w.u0, 1051) < 0.6) crates(w.u0 + 0.35, 0.27);
+      if (H(w.u0, 1057) < 0.3) shed(w.u0 + 0.95);
+      else if (eatery && H(w.u0, 1058) < 0.4) { stand('lpg', w.u0 + 0.32, 0.3, 0, 0.96, W1, 1.1); stand('lpg', w.u0 + 0.8, 0.31, 1, 0.96, GREY(0.86), 1.1); }
+      else if (H(w.u0, 1051) < 0.6) crates(w.u0 + 0.35, 0.27);
       if (H(w.u1, 1053) < 0.4) stand('bin', w.u1 - 0.45, 0.42, 0, 0.8 + 0.2 * H(w.u1, 1054), H(w.u1, 1055) < 0.5 ? W1 : [0.7, 0.78, 0.72], 0.95);
       else if (H(w.u1, 1056) < 0.65) refuse(w.u1 - 1.0);
       return;
@@ -645,6 +732,7 @@ export class AlleyDress {
       if (u < w.u0 + 0.8 || !blank(u, 0.55)) continue;
       const q = H(u, 1061), f = frame(u);
       const side = H(u, 1063) < 0.5 ? -1 : 1;
+      if (H(u, 1064) < 0.14 && shed(u)) continue;
       if (eatery && q < 0.3) {
         // the kitchen's wall: a zinc duct from the hood up past the eaves, its grease, outdoor units
         // below with a keg or a drum on top, meters, gas bottles, the food waste bin
@@ -773,6 +861,7 @@ export class AlleyDress {
       const h = (k: number) => kHsAt(p.x, p.z, k);
       let n: ModelName = p.kind === 'bag' ? (h(1) < 0.5 ? 'baga' : 'bagb') : p.kind === 'pot' ? (h(1) < 0.4 ? 'dracena' : h(1) < 0.72 ? 'shrub' : 'flowers') : p.kind;
       let yaw = p.yaw, s = p.size, c: C3 = p.tint;
+      if (n === 'cone' && h(5) > 0.2) { if (h(5) > 0.65) continue; n = 'can'; s = 1; c = GREY(0.95); }
       if (n === 'crate') (c = CRATES[Math.floor(kHsAt(Math.round(p.x * 2) / 2, Math.round(p.z * 2) / 2, 2) * CRATES.length)]), (yaw += Math.PI / 2 + (h(3) - 0.5) * 0.12);
       else if (n === 'bike') (yaw += Math.PI / 2), (c = GREY(0.8 + 0.3 * h(3)));
       else if (n === 'chair') c = CHAIRS[Math.floor(h(3) * CHAIRS.length)];
