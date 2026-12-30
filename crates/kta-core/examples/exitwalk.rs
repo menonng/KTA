@@ -20,7 +20,14 @@ fn main() {
     for p in &parts {
         out.extend(p);
     }
-    let w = World::for_check(&out, 20261127, 0, &a[1], &a[2]).unwrap();
+    let mut w = World::for_check(&out, 20261127, 0, &a[1], &a[2]).unwrap();
+    // (furniture the client adds: x z yaw hw hd h a line, as for lanecheck)
+    if let Ok(p) = std::env::var("PARKOBS") {
+        let b: Vec<f32> = std::fs::read_to_string(&p).unwrap().split_ascii_whitespace().map(|s| s.parse().unwrap()).collect();
+        w.add_obstacles(&b);
+        println!("obstacles added: {}", b.len() / 6);
+    }
+    let w = w;
     let want = list.as_ref().and_then(|s| s.split_once(',')).map(|(x, z)| [x.parse::<f32>().unwrap(), z.parse::<f32>().unwrap()]);
     let mut shut = 0;
     for (i, path) in w.under.exit_paths.iter().enumerate() {
