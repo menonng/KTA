@@ -17,7 +17,7 @@ import type { Game } from '../wasm/kta_wasm';
 import { bmMaterial, bmMaterialGrey, canvasTexture, type BmTexId } from './bmtex';
 import type { ModelInst } from './models';
 import { buildPlazas } from './plazas';
-import { buildCheonggye, loadDowntown } from './cheonggye';
+import { loadDowntown } from './downtown';
 import { buildDeoksu } from './deoksu';
 import { asmMaterial } from './assemblytex';
 import { floodlit, rowsFor } from './floodlight';
@@ -351,10 +351,9 @@ export class Landmarks {
       obstacles.push(...aqColliders(this.game.entrances()));
       this.trees.push(...aqTrees(this.game.entrances()));
     }
-    // 청계천's channel and 덕수궁's wall (data/<region>.downtown.json)
+    // 덕수궁's and 경복궁's walls (data/<region>.downtown.json)
     const extras = await downtown;
     if (extras) {
-      obstacles.push(...buildCheonggye(extras, this.plazas).obstacles);
       obstacles.push(...buildDeoksu(extras, this.plazas).obstacles);
       obstacles.push(...buildGyeongbok(extras, raw.landmarks.find((l) => l.id === 'gwanghwamun'), this.plazas).obstacles);
     }

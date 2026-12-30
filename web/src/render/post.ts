@@ -972,6 +972,9 @@ export class Post {
   /** GPU pass timings (F3 overlay). */
   readonly gpu: GpuTimer;
 
+  /** Called with the frame's camera (jitter and all) and the scene's size before the scene is drawn. */
+  before: ((camera: THREE.PerspectiveCamera, w: number, h: number) => void) | null = null;
+
   render(scene: THREE.Scene, camera: THREE.Camera, g: Grade) {
     const r = this.renderer;
     const T = this.gpu;
@@ -1003,6 +1006,8 @@ export class Post {
       mirror.draw(r, scene, cam, this.atmo.wet, this.open);
       T.end();
     }
+    // What lies past the far plane goes into its own picture first (render/farview.ts).
+    if (cam.isPerspectiveCamera) this.before?.(cam, this.scene.width, this.scene.height);
     T.begin('scene');
     r.setRenderTarget(this.scene);
     r.render(scene, camera);

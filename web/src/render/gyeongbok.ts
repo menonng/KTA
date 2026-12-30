@@ -11,7 +11,7 @@
 //   - what one walks on up there: the terrace, the royal way and the steps (play/climb.ts)
 import * as THREE from 'three';
 import { bmMaterial, bmMaterialGrey, canvasTexture, lazyCanvasTexture } from './bmtex';
-import type { DowntownData } from './cheonggye';
+import type { DowntownData } from './downtown';
 import { instancedByCell, splitByCell } from './lean';
 import type { Landmark } from './landmarks';
 import { polySurface, type Surface } from '../play/climb';

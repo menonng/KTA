@@ -1075,7 +1075,7 @@ impl Game {
     /// station's shaft, 5 that shaft's lid).
     pub fn stream_columns(&self) -> Vec<f32> {
         let mut o = Vec::new();
-        for c in &self.w.map.streams {
+        if let Some(c) = &self.w.map.streams {
             o.extend(c.columns.iter().flatten());
             for f in &c.feet {
                 o.extend(f);

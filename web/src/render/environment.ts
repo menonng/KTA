@@ -13,6 +13,7 @@ import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import type { Grade } from './post';
 import { SURFACE } from './surface';
 import { TERRAIN_U } from './terrain';
+import { FAR_SKY, FAR_SKY_DECL, FAR_U } from './farview';
 import { Q } from '../settings';
 import { NATURAL_NIGHT, NIGHT_CITY, NIGHT_FILL, NIGHT_REFL_HOR, NIGHT_REFL_TOP } from './nightlook';
 import { CLOUD_BODY, CLOUD_HEAD, cloudState, type CloudState, type Mood } from './clouds';
@@ -367,6 +368,12 @@ export class Environment {
       depthWrite: false,
       fog: false,
     });
+    if (Q.farView) {
+      // The far city and mountains stand before the sky where nothing nearer does (render/farview.ts).
+      Object.assign(this.skyMat.uniforms, FAR_U);
+      const f = this.skyMat.fragmentShader, end = f.lastIndexOf('}');
+      this.skyMat.fragmentShader = FAR_SKY_DECL + f.slice(0, end) + FAR_SKY + f.slice(end);
+    }
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), this.skyMat);
     this.sky.scale.setScalar(1500);
     this.sky.frustumCulled = false;

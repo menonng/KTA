@@ -202,6 +202,12 @@ body {
 }
 .wmap.on { display: block; }
 .wmap canvas { position: absolute; inset: 48px 0 0 0; width: 100%; height: calc(100% - 48px); cursor: grab; }
+/* (from the air: the city itself behind the names, hud/skymap.ts) */
+.wmap .wmap-sky { display: none; }
+.wmap.sky { background: none; }
+.wmap.sky canvas, .wmap.sky .wmap-legend { display: none; }
+.wmap.sky .wmap-sky { display: block; inset: 0; height: 100%; }
+.wmap.sky .wmap-bar { background: rgba(10, 12, 15, 0.62); z-index: 1; }
 .wmap-bar { position: absolute; top: 0; left: 0; right: 0; height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 16px; }
 .wmap-bar button { font: 700 14px Pretendard, sans-serif; color: #fff; background: #2a3138; border: 1px solid #4a535c; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
 .wmap-bar button:hover { background: #39424b; }

@@ -9,6 +9,9 @@
 //   plants        reed, silver grass, shrubs and weeds as crossed cards, boulders at the water; the
 //                 willows of a wide valley (streamtrees.ts); the planted verge outside the parapet
 //
+//   청계천        (form 3) dressed granite walls with a planted ledge over them, granite steps at the
+//                 water by the square and its falls, a planted edge further down, black railings
+//
 // Pieces of about 84 m are built near the camera in slices (STEP_MS a frame) and let go when far.
 // The street is cut open over a piece only while it is there (overpass.ts draws the cut mask with
 // `maskInto`). Everything solid is one material: an array texture (streamtex.ts) with a layer a
@@ -223,7 +226,9 @@ class Sheet {
 }
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
-const RAIL: [number, number, number] = [0.62, 0.74, 0.8];
+const RAIL: [number, number, number] = [0.62, 0.74, 0.8], DARK: [number, number, number] = [0.13, 0.135, 0.14];
+/** 청계천: metres from the falls to where the paved banks end, and to where the slabs of its walk do. */
+const STEPS_TO = 250, SLABS_TO = 700;
 
 export class Streams {
   readonly group = new THREE.Group();
@@ -267,7 +272,7 @@ export class Streams {
       for (let i = 0; i < n * 13; i++) c[i] = f[at + i];
       for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(c[i * 13] - c[i * 13 - 13], c[i * 13 + 1] - c[i * 13 - 12]);
       at += n * 13;
-      this.streams.push({ form, n, c, s, path: names[k] === '도림천' ? L.PATH_A : names[k] === '불광천' || names[k] === '창릉천' ? L.PATH_C : L.PATH_B, bank: names[k] === '구파발천' ? L.BLOCK : L.GRASS }); // (구파발천's banks: planted block walls)
+      this.streams.push({ form, n, c, s, path: form === 3 ? L.CONC : names[k] === '도림천' ? L.PATH_A : names[k] === '불광천' || names[k] === '창릉천' ? L.PATH_C : L.PATH_B, bank: form === 3 ? L.GRASS : names[k] === '구파발천' ? L.BLOCK : L.GRASS }); // (구파발천's banks: planted block walls)
     }
     const nd = f[at++];
     for (let i = 0; i < nd; i++) {
@@ -482,7 +487,7 @@ export class Streams {
     };
     this.plants.customProgramCacheKey = () => 'stream-plants';
     yield;
-    this.rail = new THREE.MeshStandardMaterial({ map: yield* balusterTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.25 });
+    this.rail = new THREE.MeshStandardMaterial({ map: yield* balusterTexture(), alphaTest: 0.4, vertexColors: true, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.25 });
     this.rail.envMapIntensity = 0.5;
   }
 
@@ -543,18 +548,24 @@ export class Streams {
     }
     const lay = st.form === 0
       ? [L.BED, L.BED, L.GRASS, L.STONE, L.GRASS, -1, L.GRASS, L.BLOCK, L.WALL]
+      : st.form === 3 ? [L.BED, L.BED, L.GRASS, L.ROCK, L.GRASS, -1, L.COPE, L.ASHLAR, L.GRASS]
       : [L.BED, L.STONE, L.GRASS, L.STONE, L.GRASS, -1, L.GRASS, L.BLOCK, st.bank];
     for (let i = 0; i + 1 < rows.length; i++) {
       const a = rows[i], b = rows[i + 1];
       for (let k = 0; k < 2; k++) {
         for (let j = 0; j + 1 < N; j++) {
           const walk = j === 5;
-          const layer = walk ? (a.walk[k] && b.walk[k] ? st.path : L.GRASS) : lay[j];
+          let layer: number = walk ? (a.walk[k] && b.walk[k] ? st.path : L.GRASS) : lay[j];
+          if (st.form === 3) {
+            if (j > 6) layer = Math.abs(a.y[k][j + 1] - a.y[k][j]) > 1.4 * (a.d[k][j + 1] - a.d[k][j]) ? L.ASHLAR : L.GRASS;
+            else if (a.s < STEPS_TO) layer = j < 2 ? L.BED : j < 5 ? L.TREAD : L.SLABS;
+            else if (walk && a.s < SLABS_TO) layer = L.SLABS;
+          }
           const A = [a.x[k][j], a.y[k][j], a.z[k][j]], Bq = [b.x[k][j], b.y[k][j], b.z[k][j]], C = [b.x[k][j + 1], b.y[k][j + 1], b.z[k][j + 1]], Dq = [a.x[k][j + 1], a.y[k][j + 1], a.z[k][j + 1]];
           // u across (along the slope), v along; upright walls: u along, v up
           let uv: number[];
-          if (layer === L.WALL) uv = [a.s, A[1], b.s, Bq[1], b.s, C[1], a.s, Dq[1]];
-          else if (walk && layer === st.path) {
+          if (layer === L.WALL || layer === L.ASHLAR) uv = [a.s, A[1], b.s, Bq[1], b.s, C[1], a.s, Dq[1]];
+          else if (walk && layer !== L.GRASS) {
             const w = TILE[layer][0];
             uv = [0, a.s, 0, b.s, w, b.s, w, a.s];
           } else {
@@ -606,16 +617,17 @@ export class Streams {
     // the ends: a headwall across, where the brook comes out from under the street (none at the Han)
     for (const i of [p.a === 0 ? 0 : -1, p.b === st.n - 1 && st.mouth === undefined ? rows.length - 1 : -1]) {
       if (i < 0) continue;
-      const r = rows[i];
+      const r = rows[i], last = i > 0, head = st.form === 3 ? L.ASHLAR : L.WALL;
       for (let k = 0; k < 2; k++)
         for (let j = 0; j + 1 < N; j++) {
           const A = [r.x[k][j], r.y[k][j] - 0.3, r.z[k][j]], C = [r.x[k][j + 1], r.y[k][j + 1] - 0.3, r.z[k][j + 1]], sg = k ? 1 : -1;
           if (Math.min(A[1], C[1]) > -0.35) continue;
           const f = [...A, ...C, C[0], 0.05, C[2], A[0], 0.05, A[2]], u = [r.d[k][j] * sg, A[1], r.d[k][j + 1] * sg, C[1], r.d[k][j + 1] * sg, 0, r.d[k][j] * sg, 0];
           // (from both sides: which one faces the brook hangs on how the map runs it)
-          B.quad(f, u, L.WALL, 0.92);
-          B.quad([3, 2, 1, 0].flatMap((q) => f.slice(q * 3, q * 3 + 3)), [3, 2, 1, 0].flatMap((q) => u.slice(q * 2, q * 2 + 2)), L.WALL, 0.92);
+          B.quad(f, u, head, 0.92);
+          B.quad([3, 2, 1, 0].flatMap((q) => f.slice(q * 3, q * 3 + 3)), [3, 2, 1, 0].flatMap((q) => u.slice(q * 2, q * 2 + 2)), head, 0.92);
         }
+      if (st.form === 3 && !last) this.falls(B, W, r);
       yield;
     }
     // the verges outside the parapets: earth and grass behind a kerb
@@ -691,6 +703,23 @@ export class Streams {
     this.stats.built++;
   }
 
+  /** The falls under the square: two sheets of water over granite sills across the head of 청계천. */
+  private falls(B: Buf, W: Sheet, r: { c: number[]; wy: [number, number] }) {
+    const [cx, cz, nx, nz] = r.c, ux = nz, uz = -nx, w = 3.4, y = (r.wy[0] + r.wy[1]) / 2, mid = y + 1.7, top = -0.55, yaw = Math.atan2(nx, nz);
+    const P = (d: number, e: number, h: number) => [cx + nx * d + ux * e, h, cz + nz * d + uz * e];
+    const [sx, , sz] = P(0, 0.75, 0), [tx, , tz] = P(0, 0.2, 0);
+    B.box(sx, sz, yaw, 0.75, w + 0.5, y - 0.6, mid - 0.05, L.ASHLAR, 0.9);
+    B.box(tx, tz, yaw, 0.2, w + 0.2, mid - 0.1, top - 0.05, L.ASHLAR, 0.85);
+    const q = (e0: number, h0: number, e1: number, h1: number, n: [number, number, number], v: number) => {
+      const l = Math.hypot(e1 - e0, h1 - h0) / 5;
+      W.quad([...P(w, e1, h1), ...P(-w, e1, h1), ...P(-w, e0, h0), ...P(w, e0, h0)], [w / 5, v - l, -w / 5, v - l, -w / 5, v, w / 5, v], n);
+      for (let i = 0; i < 4; i++) W.col.push(1.9, 1.9, 0);
+    };
+    q(1.62, y, 1.52, mid, [ux, 0.15, uz], 0);
+    q(1.52, mid, 0.44, mid, [0, 1, 0], -0.4);
+    q(0.5, mid, 0.42, top, [ux, 0.15, uz], -0.6);
+  }
+
   private finish(g: THREE.Group) {
     g.traverse((o) => {
       o.matrixAutoUpdate = false;
@@ -729,15 +758,16 @@ export class Streams {
     const g = this.game, st = this.streams[p.k], B = new Buf(), R = new Sheet(), V = new Sheet();
     for (const r of p.rails) {
       let u = 0;
-      const y0 = r.style === 0 && st.form > 0 ? 0.16 : 0.42;
+      const y0 = r.style === 0 && st.form > 0 ? 0.16 : 0.42, steel = st.form === 3 ? DARK : RAIL;
       for (let i = 0; i + 3 < r.p.length; i += 2) {
         const [x0, z0, x1, z1] = [r.p[i], r.p[i + 1], r.p[i + 2], r.p[i + 3]], l = Math.hypot(x1 - x0, z1 - z0);
         if (l < 0.02) continue;
         const yaw = Math.atan2(x1 - x0, z1 - z0), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-        B.box(mx, mz, yaw, 0.03, l / 2 + 0.01, 1.05, 1.1, L.STEEL, RAIL, true);
-        B.box(mx, mz, yaw, 0.02, l / 2, y0 + 0.06, y0 + 0.1, L.STEEL, RAIL, true);
-        if (!(i % 4)) B.box(x0, z0, yaw, 0.03, 0.03, y0, 1.06, L.STEEL, RAIL);
+        B.box(mx, mz, yaw, 0.03, l / 2 + 0.01, 1.05, 1.1, L.STEEL, steel, true);
+        B.box(mx, mz, yaw, 0.02, l / 2, y0 + 0.06, y0 + 0.1, L.STEEL, steel, true);
+        if (!(i % 4)) B.box(x0, z0, yaw, 0.03, 0.03, y0, 1.06, L.STEEL, steel);
         R.quad([x0, y0 + 0.09, z0, x1, y0 + 0.09, z1, x1, 1.05, z1, x0, 1.05, z0], [u, 0, u + l / 1.2, 0, u + l / 1.2, 1, u, 1], [Math.cos(yaw), 0, -Math.sin(yaw)]);
+        for (let e = 0; e < 4; e++) R.col.push(steel === DARK ? 0.22 : 1, steel === DARK ? 0.22 : 1, steel === DARK ? 0.23 : 1);
         u += l / 1.2;
       }
       yield;
@@ -780,6 +810,7 @@ export class Streams {
       for (let i = 0; i < rockN; i++) {
         const s = s0 + ((i + H(i, p.a, 3 + k)) * (s1 - s0)) / rockN;
         // (in heaps with gaps between, a few big ones)
+        if (st.form === 3 && s < STEPS_TO) continue;
         if (H(Math.floor(s / 6), k, 29) < 0.42 && H(i, p.a, 31 + k) < 0.85) continue;
         const size = 0.1 + H(i, p.a, 5 + k) ** 3 * 0.42, d = D(s, 4) - 0.35 + (H(i, p.a, 7 + k) - 0.5) * 1.5;
         const a = this.at(p.k, s, d * sg), y = g.stream_heights(new Float32Array([a.x, a.z]), false)[0];
@@ -791,8 +822,15 @@ export class Streams {
       for (let i = 0; i < nS; i++) {
         const sm = s0 + ((i + 0.5) * (s1 - s0)) / nS;
         const d2 = D(sm, 4), d3 = D(sm, 6), d4 = D(sm, 8), d5 = D(sm, 10), d7 = D(sm, 14), wk = [D(sm, 16), D(sm, 17)];
-        const half = st.form > 0;
-        const end = half ? d7 - 0.6 : d5 + 0.4;
+        const half = st.form > 0, town = st.form === 3;
+        // (청계천: a hedge on the ledge over the wall, none where a stair takes its place)
+        if (town && d7 - d5 > 0.7)
+          for (const e of [0.34, 0.72]) {
+            const h = H(i, k, 53 + e * 10), a = this.at(p.k, sm + (h - 0.5) * wide, mix(d5, d7, e) * sg), y = g.stream_heights(new Float32Array([a.x, a.z]), false)[0];
+            if (Number.isFinite(y) && h < 0.9) this.plant(V, a.x, y - 0.05, a.z, h < 0.62 ? 2 : h < 0.8 ? 1 : 3, h / 0.9, g.stream_void(a.x, a.z), 0.62);
+          }
+        if (town && sm < STEPS_TO) continue;
+        const end = town ? d5 - 0.2 : half ? d7 - 0.6 : d5 + 0.4;
         const o = this.at(p.k, sm, 1, k).o;
         const line: number[] = [];
         const kind: number[] = [];
@@ -901,7 +939,8 @@ export class Streams {
       probe[1] = z;
       return g.stream_heights(probe, stairs)[0];
     };
-    if (st.form === 0) {
+    const wall = st.form === 0 || st.form === 3, steel = st.form === 3 ? DARK : RAIL;
+    if (wall) {
       let y = 0;
       for (let e = -2.2; e < 26; e += T) {
         const s = q.s + q.dir * (1.1 + e + T / 2), c = this.at(q.stream, s, 0, q.side);
@@ -947,25 +986,25 @@ export class Streams {
       if (Math.abs(was - y) > 0.01) quad([a[0], y, a[1], b[0], y, b[1], b[0], was, b[1], a[0], was, a[1]], [0, 0, w, 0, w, was - y, 0, was - y], L.TREAD, 0.8, flip);
       // stringers
       for (const [e, turn] of [[b, flip], [a, !flip]] as [number[], boolean][]) {
-        if (y - t.g > 0.03) quad([e[0], t.g - 0.2, e[1], e[2], t.g - 0.2, e[3], e[2], y, e[3], e[0], y, e[1]], [0, t.g, T, t.g, T, y, 0, y], L.WALL, 0.95, turn);
+        if (y - t.g > 0.03) quad([e[0], t.g - 0.2, e[1], e[2], t.g - 0.2, e[3], e[2], y, e[3], e[0], y, e[1]], [0, t.g, T, t.g, T, y, 0, y], st.form === 3 ? L.ASHLAR : L.WALL, 0.95, turn);
       }
       was = y;
     }
     yield;
     // rails on the open side (both sides of a flight down a slope)
-    for (const e of st.form === 0 ? [1] : [0, 1]) {
+    for (const e of wall ? [1] : [0, 1]) {
       for (let i = 0; i + 4 < pts.length; i += 4) {
         const [p, n] = [pts[i], pts[i + 4]], a = e ? p.b : p.a, b = e ? n.b : n.a;
         const [x0, z0, x1, z1] = [a[0], a[1], b[0], b[1]], yaw = Math.atan2(x1 - x0, z1 - z0);
-        B.box(x0, z0, yaw, 0.025, 0.025, p.y - 0.1, p.y + 0.95, L.STEEL, RAIL);
+        B.box(x0, z0, yaw, 0.025, 0.025, p.y - 0.1, p.y + 0.95, L.STEEL, steel);
         for (const h of [0.93, 0.5]) {
           const w = 0.028, cx = Math.cos(yaw) * w, cz = -Math.sin(yaw) * w;
           const y0 = p.y + h, y1 = n.y + h;
-          B.quad([x0 - cx, y0, z0 - cz, x1 - cx, y1, z1 - cz, x1 + cx, y1, z1 + cz, x0 + cx, y0, z0 + cz], [0, 0, 1, 0, 1, 0.05, 0, 0.05], L.STEEL, RAIL);
+          B.quad([x0 - cx, y0, z0 - cz, x1 - cx, y1, z1 - cz, x1 + cx, y1, z1 + cz, x0 + cx, y0, z0 + cz], [0, 0, 1, 0, 1, 0.05, 0, 0.05], L.STEEL, steel);
           for (const k of [1, -1]) {
             const Q4 = [x0 + cx * k, y0 - 0.05, z0 + cz * k, x1 + cx * k, y1 - 0.05, z1 + cz * k, x1 + cx * k, y1, z1 + cz * k, x0 + cx * k, y0, z0 + cz * k];
-            if (k < 0) B.quad(Q4, [0, 0, 1, 0, 1, 0.05, 0, 0.05], L.STEEL, RAIL);
-            else B.quad([...Q4.slice(9), ...Q4.slice(6, 9), ...Q4.slice(3, 6), ...Q4.slice(0, 3)], [0, 0, 1, 0, 1, 0.05, 0, 0.05], L.STEEL, RAIL);
+            if (k < 0) B.quad(Q4, [0, 0, 1, 0, 1, 0.05, 0, 0.05], L.STEEL, steel);
+            else B.quad([...Q4.slice(9), ...Q4.slice(6, 9), ...Q4.slice(3, 6), ...Q4.slice(0, 3)], [0, 0, 1, 0, 1, 0.05, 0, 0.05], L.STEEL, steel);
           }
         }
       }
@@ -1098,7 +1137,7 @@ export class Streams {
       yield;
     }
     this.tex = null;
-    const wood = this.streams.some((s) => s.form === 2);
+    const wood = this.streams.some((s) => s.form >= 2);
     if (wood) yield* woodKit();
     // programs ready before anything is shown
     if (this.compile) {

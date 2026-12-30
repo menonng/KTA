@@ -7,7 +7,7 @@
 //             (over 4.5 m); under that the ramp stands on an embankment between retaining walls
 //   cuttings  the walls of an underpass's approach down to its road, a barrier along the top,
 //             and the ground cut away over it (the street shader's cut mask, a moving window
-//             around the camera folded with the 청계천 channel); a street at grade crossing
+//             around the camera); a street at grade crossing
 //             over gets a slab under it
 //   tunnels   the tunnel road, its walls and ceiling, and the portal headwall at each mouth; where
 //             a tunnel is too shallow for a roof under the street it is a cutting like the others
@@ -989,7 +989,6 @@ export class Overpass {
       this.stats.cells++;
     }
     scene.add(this.group);
-    if (this.cuts.length) setChannelHook(() => this.redrawMask());
   }
 
   /** What closes a road off the ground at its sides, underneath and at its ends, all along it:
@@ -1145,7 +1144,6 @@ export class Overpass {
   /** Let the streams cut the street too; returns the call that draws the mask again. */
   attach(s: NonNullable<Overpass['streams']>) {
     this.streams = s;
-    setChannelHook(() => this.redrawMask());
     return () => this.redrawMask();
   }
 

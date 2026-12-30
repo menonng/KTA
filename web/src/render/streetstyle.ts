@@ -21,7 +21,7 @@
 // One shader for all of them: the style is a byte per 2 m cell in a data texture (the core's
 // raster, plus the plaza and the palace wall painted in here), looked up with texelFetch and
 // branched on, so no new shader programs. Also here: the 청계천 channel mask, the ground and
-// the pavements are cut away over the stream (render/cheonggye.ts builds what is below).
+// the pavements are cut away over the stream (render/streams.ts builds what is below).
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 
@@ -214,7 +214,7 @@ int kBack(vec2 p, out float ang) {
   ang = float(c & 31) * 0.0490874;
   return 1 + ((c >> 5) & 3);
 }
-// Is p over the 청계천 channel (ground cut away)?
+// Is p over a channel or a cutting (ground cut away)?
 bool kChannel(vec2 p) {
   if (uChBox.z <= 0.0) return false;
   vec2 uv = (p - uChBox.xy) * uChBox.zw;

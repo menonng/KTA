@@ -1,4 +1,4 @@
-//! The streams of the map (도림천, 불광천, 홍제천, 안양천, 여의도 샛강): open channels metres below the streets
+//! The streams of the map (도림천, 불광천, 홍제천, 안양천, 여의도 샛강, 청계천): open channels metres below the streets
 //! beside them, with terraces to walk on, low-water beds to wade in, decks across at street level
 //! and stairs down (data: tools/world/streams_geo.py, <region>.streams.json; the picture:
 //! web/src/render/streams.ts).
@@ -25,6 +25,14 @@ pub const LANDING: f32 = 1.1;
 /// Run per metre of drop, and the landing half way down (m).
 pub const RUN: f32 = 1.75;
 pub const REST: f32 = 1.2;
+/// A town brook's wall (form 3): planted ledge behind its head (m), its head under the street.
+const LEDGE: f32 = 1.2;
+const HEAD: f32 = -1.1;
+
+/// Upright walls with the stairs along them (forms 0 and 3), not slopes with stairs straight down.
+fn walled(form: u8) -> bool {
+    form == 0 || form == 3
+}
 /// Half width of the stairs straight down a slope (form 1).
 pub const SLOPE_STAIR: f32 = 1.3;
 
@@ -52,7 +60,8 @@ pub struct Sec {
 
 pub struct Stream {
     /// 0: retaining walls over a revetment, 1: slopes from the street down, 2: a wide valley with a
-    /// wood on its floor (샛강): slopes, the sections across the valley and the brook winding in it.
+    /// wood on its floor (샛강): slopes, the sections across the valley and the brook winding in it, 3: a brook in the old town
+    /// (청계천): dressed walls with a planted ledge over them, a walk at their foot.
     pub form: u8,
     pub secs: Vec<Sec>,
     pub s: Vec<f32>,
@@ -129,7 +138,12 @@ impl Sec {
         let floor = -self.depth + self.groove;
         let terr = (floor + self.berm).min(-0.6);
         let low = self.low;
-        let d4 = low + self.berm * 1.5;
+        let d4 = low + self.berm * if form == 3 { 0.5 } else { 1.5 };
+        if form == 3 {
+            // (where a stair comes down along it the wall is upright to the street)
+            let (d5, d6, y6) = if self.stair[k] { (w - 0.1, w - 0.05, terr * 0.5) } else { (w - LEDGE - 0.1, w - LEDGE, HEAD) };
+            return [[0.0, -self.depth], [self.water * 0.8, -self.depth], [self.water + 0.3, floor], [low, terr - 0.12], [d4, terr], [d5.max(d4 + 0.2), terr + 0.04], [d6, y6], [w, -0.04]];
+        }
         let (d5, d6, y6) = if form == 0 {
             // (the terrace reaches to under the opening's edge, where the stairs come down; with
             // no street over the channel the wall is upright all the way)
@@ -150,6 +164,12 @@ impl Sec {
     /// The walk on the terrace: inner and outer edge (None: no room).
     pub fn walk(&self, form: u8, k: usize) -> Option<[f32; 2]> {
         let p = self.profile(form, k);
+        if form == 3 {
+            // (up to the wall's foot, or to the stair's side)
+            let b = p[5][0].min(if self.stair[k] { self.o[k] - STAIR_IN - 0.15 } else { f32::MAX });
+            let a = (p[4][0] + 0.1).max(b - 3.8);
+            return (b - a > 1.4).then_some([a, b]);
+        }
         let (a, b) = (p[4][0] + 0.4, p[5][0] - 0.3);
         let b = if form == 0 && self.o[k] > 9.0 { b.min(self.o[k] - if self.stair[k] { STAIR_IN + 0.15 } else { 0.3 }) } else { b };
         if b - a < if self.stair[k] { 1.5 } else { 2.0 } {
@@ -256,10 +276,11 @@ impl Channels {
             let q = o.stairs[j];
             let len = o.stair_len(&q);
             let st = &mut o.streams[q.stream];
-            if st.form == 0 {
+            if walled(st.form) {
+                let pad = if st.form == 3 { 13.0 } else { 6.0 }; // (3: both sections about it)
                 let (a, b) = (q.s - q.dir * 3.0, q.s + q.dir * (LANDING + len + 3.0));
                 for (e, s) in st.secs.iter_mut().zip(&st.s) {
-                    e.stair[q.side] |= *s > a.min(b) - 6.0 && *s < a.max(b) + 6.0;
+                    e.stair[q.side] |= *s > a.min(b) - pad && *s < a.max(b) + pad;
                 }
             }
         }
@@ -426,7 +447,7 @@ impl Channels {
 
     fn stair_at(&self, h: &Hit) -> Option<f32> {
         let k = (h.d > 0.0) as usize;
-        for q in self.stairs.iter().filter(|q| q.stream == h.stream && q.side == k && self.streams[q.stream].form == 0) {
+        for q in self.stairs.iter().filter(|q| q.stream == h.stream && q.side == k && walled(self.streams[q.stream].form)) {
             let e = (h.s - q.s) * q.dir - LANDING;
             if e < -2.0 * LANDING || e > 24.0 {
                 continue;
@@ -615,6 +636,14 @@ impl Channels {
         let t = ((s - st.s[i]) / (st.s[i + 1] - st.s[i]).max(1e-3)).clamp(0.0, 1.0);
         let (a, b) = (&st.secs[i], &st.secs[i + 1]);
         (lerp(a.o[side], b.o[side], t), lerp(a.w[side], b.w[side], t))
+    }
+
+    /// How far out a town brook's wall stands on a side.
+    fn wall_foot(&self, stream: usize, s: f32, side: usize) -> f32 {
+        let st = &self.streams[stream];
+        let i = st.s.partition_point(|&v| v <= s).clamp(1, st.s.len() - 1) - 1;
+        let t = ((s - st.s[i]) / (st.s[i + 1] - st.s[i]).max(1e-3)).clamp(0.0, 1.0);
+        lerp(st.secs[i].profile(3, side)[6][0], st.secs[i + 1].profile(3, side)[6][0], t)
     }
 
     /// Take out of the map what stands in the openings: the footways and car parks' lanes down by the water (the
@@ -807,7 +836,7 @@ impl Channels {
             for side in 0..2 {
                 let sg = if side == 0 { -1.0 } else { 1.0 };
                 // the retaining wall, and the stream's ends
-                if st.form == 0 {
+                if walled(st.form) {
                     let n = (total / 2.0).ceil() as usize;
                     for i in 0..n {
                         let (s0, s1) = (total * i as f32 / n as f32, total * (i + 1) as f32 / n as f32);
@@ -816,6 +845,7 @@ impl Channels {
                         if w - o < 1.5 && self.stairs.iter().any(|q| q.stream == k && q.side == side && s1 > q.s - LANDING && s0 < q.s + LANDING) {
                             continue;
                         }
+                        let (w, w1) = if st.form == 3 { (self.wall_foot(k, s0, side), self.wall_foot(k, s1, side)) } else { (w, w1) };
                         segs.push([self.point(k, s0, sg * w), self.point(k, s1, sg * w1)]);
                     }
                 }
@@ -830,7 +860,7 @@ impl Channels {
                     let s = total * i as f32 / n as f32;
                     let (o, _) = self.open_at(k, s, side);
                     let p = self.point(k, s, sg * (o + 0.16));
-                    let gap = self.stairs.iter().any(|q| q.stream == k && q.side == side && (q.s - s).abs() < if st.form == 0 { LANDING } else { SLOPE_STAIR });
+                    let gap = self.stairs.iter().any(|q| q.stream == k && q.side == side && (q.s - s).abs() < if walled(st.form) { LANDING } else { SLOPE_STAIR });
                     if o < 1.0 || gap || mouth.is_some_and(|m| s > m) || on_road(p) || self.deck_at(p, 0.1).is_some() {
                         if cur.len() > 1 {
                             parapets.push((0u8, std::mem::take(&mut cur)));
@@ -870,7 +900,7 @@ impl Channels {
         for q in &self.stairs {
             let st = &self.streams[q.stream];
             let sg = if q.side == 0 { -1.0 } else { 1.0 };
-            if st.form != 0 {
+            if !walled(st.form) {
                 continue;
             }
             let len = self.stair_len(q);
@@ -1029,6 +1059,19 @@ impl Channels {
                 && !self.columns.iter().map(|c| [c[0], c[1]]).chain(self.feet.iter().map(|c| [c[0], c[1]])).any(|c| dist2(c, p) < 9.0)
         };
         let mut out = Vec::new();
+        // the town brook: a willow on the planted strip between the walk and the water here and there,
+        // past the paved banks by the square
+        for (k, st) in self.streams.iter().enumerate().filter(|(_, s)| s.form == 3) {
+            for i in 28..(st.s[st.s.len() - 1] / 11.0) as i32 {
+                let s = (i as f32 + 0.5 * hash(i, 0, 21)) * 11.0;
+                let side = (hash(i, 1, 22) < 0.5) as usize;
+                let j = st.s.partition_point(|&v| v <= s).clamp(1, st.s.len() - 1) - 1;
+                let p = self.point(k, s, (st.secs[j].low - 0.35) * if side == 0 { -1.0 } else { 1.0 });
+                if hash(i, 2, 23) < 0.45 && self.in_opening(p, 3.0) && clear(p) && !self.stones.iter().any(|q| q.0 == k && (q.1 - s).abs() < 5.0) {
+                    out.push([p[0], p[1], 3.6 + 2.8 * hash(i, 3, 24), 0.0, hash(i, 4, 25)]);
+                }
+            }
+        }
         for (k, st) in self.streams.iter().enumerate().filter(|(_, s)| s.form == 2) {
             let mut seen: std::collections::HashSet<(i32, i32)> = Default::default();
             for q in &st.secs {
