@@ -19,6 +19,7 @@
 import * as THREE from 'three';
 import { heroes } from './heroes/places';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { loadGlb } from '../net';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm';
 import { bmMaterial, canvasTexture, lazyCanvasTexture, type BmTexId } from './bmtex';
@@ -483,7 +484,7 @@ export class Facilities {
       fetch(`data/${region}.places.json`).then((r) => (r.ok ? (r.json() as Promise<Raw>) : ({ places: [] } as Raw))).catch(() => ({ places: [] }) as Raw),
       loadDongs(region),
       ...MODELS.map(async (id) => {
-        const g = await new GLTFLoader().loadAsync(`models/fac_${id}.glb`);
+        const g = await loadGlb(new GLTFLoader(), `models/fac_${id}.glb`);
         this.models.set(id, g.scene);
       }),
     ]);

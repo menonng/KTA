@@ -10,6 +10,7 @@
 import { padTree, terrainT } from './terrain';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { loadGlb } from '../net';
 import { dropTreeAfterUpload } from './lean';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Game } from '../wasm/kta_wasm';
@@ -501,7 +502,7 @@ export class Landmarks {
     s.state = 1;
     if (s.proc) return this.buildProc(s);
     try {
-      const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`models/lm_${modelOf(s.id)}.glb`);
+      const gltf = await loadGlb(new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), `models/lm_${modelOf(s.id)}.glb`);
       const m = gltf.scene;
       const anchors: THREE.Object3D[] = [];
       m.traverse((o) => {

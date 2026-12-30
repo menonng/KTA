@@ -450,6 +450,17 @@ export class Environment {
     this.envKey = '';
   }
 
+  /** The start: the light of `hours` set up for compiling the programs, before the first frame. The
+   *  sky is then as if this had not been called (its clock, its eased air, its light still to be
+   *  made), so the first frame is the same picture. */
+  prime(hours: number) {
+    const { time, lastSet } = this;
+    this.setTime(hours);
+    this.time = time;
+    this.lastSet = lastSet;
+    this.snap();
+  }
+
   /** Where the picture's air is heading, from the climate's air (or the held coarse state). */
   private aim(out: { cloud: number; fall: number; snow: number; heavy: number; fog: number; haze: number; air: number; dust: number; cover: number }) {
     const a = this.air;

@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import init, { Game, GameBoot } from './wasm/kta_wasm.js';
 import wasmUrl from './wasm/kta_wasm_bg.wasm?url';
 import fontUrl from 'pretendard/dist/web/static/woff2-subset/Pretendard-Bold.subset.woff2?url';
+import { fetchBinz, isPacked, packed } from './net';
 import { BIT, Input } from './platform/input';
 import { SpaceAudio } from './audio/space';
 import { Environment } from './render/environment';
@@ -80,7 +81,7 @@ import { setupNav } from './sim/navhook';
 import { acts as createActs, type Acts } from './play/acts';
 import { SURFACE } from './render/surface';
 import { mirror } from './render/mirror';
-import { packed } from './render/lean';
+import { packed as packedVerts } from './render/lean';
 import { updateVeg, vegState } from './render/seasonveg';
 import { areaAt, areaOffset, hasArea, setAreas } from './world/areas';
 import { installLampLighting, updateLampGrid } from './render/lampgrid';
@@ -183,6 +184,8 @@ const resume = (() => {
  * Falls back to a single `data/<name>.bin`.
  */
 async function loadRegion(name: string): Promise<ArrayBuffer> {
+  // A build holds the region's tiles joined already (scripts/packfiles.mjs).
+  if (!params.has('tiles') && isPacked(`data/${name}.map`)) return fetchBinz(packed(`data/${name}.map`));
   const man = await fetch(`data/${name}.tiles.json`).then((r) => (r.ok ? (r.json() as Promise<{ tiles: { file: string; ix: number; iz: number }[] }>) : null)).catch(() => null);
   if (!man) return fetch(`data/${name}.bin`).then((r) => r.arrayBuffer());
   // ?tiles=N: only the tiles within N of tile ?tc=ix,iz (default 0,0), a lighter map for tests.
@@ -272,39 +275,53 @@ async function boot() {
   // Start the big downloads together, before the map is fetched and set up: the network and the
   // texture decoders (workers) run while the core builds the world. Each is awaited where it is
   // first needed.
-  const humansP = loadHumans(renderer);
+  let startFilesIn = () => {};
+  const humansP = loadHumans(renderer, new Promise<void>((r) => (startFilesIn = r)));
   const carModelsP = loadCarModels(renderer, env.night);
   const texP = loadTextures(renderer);
 
   // What changes buildings after loading (complexes, uses, campuses) and the surveyed facades: the
   // signs are settled for them before the first frame (the files are the ones those layers read).
   // what the buildings really are, before anything reads their shops (kta_core::realuse)
-  const realP = params.has('nouses') ? Promise.resolve(null) : fetch(`data/${here.id}.realuse.json`).then((r) => (r.ok ? (r.json() as Promise<{ flat: number[]; grounds?: number[] }>) : null)).catch(() => null);
-  const overlayP = Promise.all(['complexes', 'uses', 'campus', 'facades', 'fronts'].map((f) => fetch(`data/${here.id}.${f}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
+  const realP = params.has('nouses') ? Promise.resolve(null) : fetch(packed(`data/${here.id}.realuse.json`)).then((r) => (r.ok ? (r.json() as Promise<{ flat: number[]; grounds?: number[] }>) : null)).catch(() => null);
+  const overlayP = Promise.all(['complexes', 'uses', 'campus', 'facades', 'fronts'].map((f) => fetch(packed(`data/${here.id}.${f}.json`)).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
   const terrainP = loadTerrain(`data/${here.id}.terrain.bin`); // the lie of the land (render/terrain.ts)
   // The plans of the stations that have one, as one JSON text for the core (?noplans: without;
   // one marked `ready: false` in the index keeps its generated station).
+  type PlanEntry = { key: string; name: string; ready?: boolean; shops?: number };
+  const planShops = (l: PlanEntry[]) => (l.forEach((s) => s.shops !== undefined && MAP_SHOPS.set(stationDef(s.name).name, s.shops)), l);
   const stationPlansP = params.has('noplans')
     ? Promise.resolve('')
-    : fetch('data/stations/index.json')
-        .then((r) => (r.ok ? (r.json() as Promise<{ key: string; name: string; ready?: boolean; shops?: number }[]>) : []))
-        // (only those someone has looked at: tools/world/stationplan/index.py --ready; ?allplans: every one)
-        .then((l) => (l.forEach((s) => s.shops !== undefined && MAP_SHOPS.set(stationDef(s.name).name, s.shops)), l))
-        .then((l) => l.filter((s) => s.ready || params.has('allplans')))
-        // (?baked: with the geometry made at build time, where there is a file: render/stationbaked.ts)
-        .then((l) => Promise.all(l.map((s) => fetch(`data/stations/${s.key}.json`).then((r) => (r.ok ? r.text() : null)).then((t) => t && (params.has('baked') ? t.replace('{', `{"baked":"data/stations/baked/${s.key}.bin",`) : t)).catch(() => null))))
-        .then((t) => { const have = t.filter((x) => x); return have.length ? `[${have.join(',')}]` : ''; })
-        .catch(() => '');
+    : isPacked('data/stations.txt') && !params.has('allplans') && !params.has('baked')
+      ? // (a build holds the ready ones joined: the list on the first line, then the plans, scripts/packfiles.mjs)
+        fetch(packed('data/stations.txt'))
+          .then((r) => (r.ok ? r.text() : '[]\n[]'))
+          .then((t) => {
+            const cut = t.indexOf('\n');
+            planShops(JSON.parse(t.slice(0, cut)) as PlanEntry[]);
+            return t.length > cut + 3 ? t.slice(cut + 1) : '';
+          })
+          .catch(() => '')
+      : fetch('data/stations/index.json')
+          .then((r) => (r.ok ? (r.json() as Promise<PlanEntry[]>) : []))
+          // (only those someone has looked at: tools/world/stationplan/index.py --ready; ?allplans: every one)
+          .then(planShops)
+          .then((l) => l.filter((s) => s.ready || params.has('allplans')))
+          // (?baked: with the geometry made at build time, where there is a file: render/stationbaked.ts)
+          .then((l) => Promise.all(l.map((s) => fetch(`data/stations/${s.key}.json`).then((r) => (r.ok ? r.text() : null)).then((t) => t && (params.has('baked') ? t.replace('{', `{"baked":"data/stations/baked/${s.key}.bin",`) : t)).catch(() => null))))
+          .then((t) => { const have = t.filter((x) => x); return have.length ? `[${have.join(',')}]` : ''; })
+          .catch(() => '');
   // the streams' channels (kta_core::channel, render/streams.ts; ?nostreams: as before them)
-  const streamsP = params.has('nostreams') ? Promise.resolve(null) : fetch(`data/${here.id}.streams.json`).then((r) => (r.ok ? (r.json() as Promise<{ names: string[]; flat: number[] }>) : null)).catch(() => null);
+  const streamsP = params.has('nostreams') ? Promise.resolve(null) : fetch(packed(`data/${here.id}.streams.json`)).then((r) => (r.ok ? (r.json() as Promise<{ names: string[]; flat: number[] }>) : null)).catch(() => null);
   const [wasm, bin, atlas] = await Promise.all([
     init({ module_or_path: wasmUrl }),
     loadRegion(here.id),
-    fetch(`data/${here.signs ?? `${here.id}.signs.json`}`).then((r) => r.json() as Promise<SignAtlas>),
+    fetch(packed(`data/${here.signs ?? `${here.id}.signs.json`}`)).then((r) => r.json() as Promise<SignAtlas>),
     font.load().then((f) => document.fonts.add(f)),
     loadStopNames(here.id),
   ]);
   const tFetched = performance.now();
+  void Promise.allSettled([texP, carModelsP, terrainP]).then(startFilesIn);
   const memory = wasm.memory as WebAssembly.Memory;
   // The whole map takes seconds to set up: a stage at a time, yielding between them, so the page
   // keeps answering (one long call made browsers report it as unresponsive).
@@ -364,6 +381,54 @@ async function boot() {
   // Exits of every station in the region; nearest to 홍대입구역 first, so lookups by exit number
   // (spawn, bike docks, missions) find this station's exits.
   const entrances = buildEntrances(game, scene, env.night).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
+  await pause('건물 링');
+  const spawnAt = entrances.find((e) => e.no === 9) ?? entrances[0] ?? { x: 0, z: 0, yaw: 0 };
+  // Buildings stream in around the camera: the full ring at the start, a few chunks a frame after.
+  world.stream.far = Q.far + 150;
+  world.stream.near = Math.min(700, Math.max(300, Q.far * 0.4));
+  world.stream.update(resumeHere ? resumeHere.x : spawnAt.x, resumeHere ? resumeHere.z : spawnAt.z, Infinity);
+  await pause('셰이더');
+  const post = new Post(renderer);
+  liftDuring(post); // drawn with the camera and the lights lifted by the land (render/terrain.ts)
+  post.light = env.sun;
+  let hours = Number(params.get('time') ?? resume?.hours ?? (settings.today ? 18.6 : START_HOUR));
+  // The calendar and the weather (sim/climate.ts). A new game begins on a clear 5 November (the
+  // settings screen can have it begin on today's real date instead); each
+  // game day the calendar moves on `pace` days (?pace=, 7 by default: a year in about 52 game
+  // days). ?date=MM-DD or ?season= picks the day, ?weather= holds one state (auto = as it comes).
+  // A benchmark keeps the fixed late-November noon sky it always had, so its figures compare.
+  const climate = (() => {
+    const today = new Date();
+    const doy0 = settings.today ? doyOf(today.getMonth() + 1, today.getDate()) : doyOf(11, 5);
+    const seed = settings.today ? (Math.random() * 1e6) | 0 : fairSeed(doy0, 7, START_HOUR, Math.random());
+    const c = new Climate(resume?.climate ?? { doy0, pace: 7, day: 0, seed });
+    const pace = Number(params.get('pace'));
+    if (pace > 0) c.pace = Math.min(60, pace);
+    const date = /^(\d{1,2})-(\d{1,2})$/.exec(params.get('date') ?? '');
+    const season = params.get('season') as Season | null;
+    if (date) c.setDate(Number(date[1]), Number(date[2]));
+    else if (season && season in SEASON_DOY) c.setDoy(SEASON_DOY[season]);
+    else if (BENCH) c.setDate(11, 28);
+    const w = params.get('weather');
+    if (w === 'auto') c.force(null);
+    else if (w && (FORCED as string[]).includes(w)) c.force(w as Forced);
+    else if (BENCH) c.force('clear');
+    return c;
+  })();
+  // Cinematic fill light around the player at night (one dynamic light, plan 4.8).
+  const fill = new THREE.PointLight(0xffd9a8, 0, 14, 1.6);
+  scene.add(fill);
+  // The street's programs start compiling here, on the browser's own threads, while the rest of the
+  // start goes on; what comes later is added to them before the first frame (below). The light must
+  // be the first frame's: whether the sky lights the scene (its environment map) and whether the
+  // night fill light is on are part of every lit program. (They used to be compiled for a scene with
+  // no sky and the fill light on, then once more, waited for, on the first frame.)
+  climate.tick(hours, 0);
+  env.setAir(climate.air, climate.ground, climate.flash, climate.doyAt(climate.t));
+  env.prime(hours);
+  fill.visible = env.night.value > 0.01;
+  if (world.spill) world.spill.visible = fill.visible;
+  void post.compileAsync(scene, camera).catch(() => undefined);
   await pause('지하철역');
   // The stations under the street, drawn from the core's layout and entered by the canopies.
   // Building every hall takes seconds, so it runs a slice at a time once the game is up
@@ -556,11 +621,8 @@ async function boot() {
     models.set('storefront', storefrontFurniture(cvs));
     models.flush();
   });
-  const post = new Post(renderer);
   // The big shade between buildings (render/skyopen.ts): its map is drawn round the player, 0.7 ms a frame at most.
   const skyOpen = SKY_ON ? new SkyOpen(game) : null;
-  liftDuring(post); // drawn with the camera and the lights lifted by the land (render/terrain.ts)
-  post.light = env.sun;
   // Vehicles: parked (solid, from the core) and moving traffic on main roads.
   await carModelsP;
   await pause('차량');
@@ -615,29 +677,6 @@ async function boot() {
   const driftWind = new THREE.Vector2(), driftLight = new THREE.Color(), driftWheels: Wheel[] = [], driftWas = new WeakMap<object, [number, number]>();
   const driftFloor = () => 0.02;
   let heroMouthY = 0;
-  // The calendar and the weather (sim/climate.ts). A new game begins on a clear 5 November (the
-  // settings screen can have it begin on today's real date instead); each
-  // game day the calendar moves on `pace` days (?pace=, 7 by default: a year in about 52 game
-  // days). ?date=MM-DD or ?season= picks the day, ?weather= holds one state (auto = as it comes).
-  // A benchmark keeps the fixed late-November noon sky it always had, so its figures compare.
-  const climate = (() => {
-    const today = new Date();
-    const doy0 = settings.today ? doyOf(today.getMonth() + 1, today.getDate()) : doyOf(11, 5);
-    const seed = settings.today ? (Math.random() * 1e6) | 0 : fairSeed(doy0, 7, START_HOUR, Math.random());
-    const c = new Climate(resume?.climate ?? { doy0, pace: 7, day: 0, seed });
-    const pace = Number(params.get('pace'));
-    if (pace > 0) c.pace = Math.min(60, pace);
-    const date = /^(\d{1,2})-(\d{1,2})$/.exec(params.get('date') ?? '');
-    const season = params.get('season') as Season | null;
-    if (date) c.setDate(Number(date[1]), Number(date[2]));
-    else if (season && season in SEASON_DOY) c.setDoy(SEASON_DOY[season]);
-    else if (BENCH) c.setDate(11, 28);
-    const w = params.get('weather');
-    if (w === 'auto') c.force(null);
-    else if (w && (FORCED as string[]).includes(w)) c.force(w as Forced);
-    else if (BENCH) c.force('clear');
-    return c;
-  })();
   /** Hold one weather (F7, the console), or give the real one back with `null`. */
   const setWeather = (w: Forced | null) => climate.force(w);
   /** The date and the weather in a few words, for the HUD and the F7 notice. */
@@ -646,9 +685,6 @@ async function boot() {
     return `${d.month}월 ${d.day}일 · ${climate.label} ${Math.round(climate.air.temp)}°`;
   };
 
-  // Cinematic fill light around the player at night (one dynamic light, plan 4.8).
-  const fill = new THREE.PointLight(0xffd9a8, 0, 14, 1.6);
-  scene.add(fill);
   // People: the protagonist and the crowd (MakeHuman bodies + CMU motion capture).
   const kinds = await humansP;
   await pause('사람');
@@ -662,12 +698,7 @@ async function boot() {
   const farShadow = installFarShadow(scene, env.sun, () => [people.group, carLayer.group, carried.group]);
   if (farShadow) cellCull.wide = farShadow.due;
 
-  const spawnAt = entrances.find((e) => e.no === 9) ?? entrances[0] ?? { x: 0, z: 0, yaw: 0 };
-  await pause('건물 링');
-  // Buildings stream in around the camera: the full ring at the start, a few chunks a frame after.
-  world.stream.far = Q.far + 150;
-  world.stream.near = Math.min(700, Math.max(300, Q.far * 0.4));
-  world.stream.update(resumeHere ? resumeHere.x : spawnAt.x, resumeHere ? resumeHere.z : spawnAt.z, Infinity);
+  await pause('간판 링');
   signLayer.update(resumeHere ? resumeHere.x : spawnAt.x, resumeHere ? resumeHere.z : spawnAt.z, Infinity);
   if (resumeHere) game.spawn_at(resumeHere.x, resumeHere.z, resumeHere.y ?? 0);
   else if (spawnAt.no === 9) game.spawn(spawnAt.x + VISTA_START[0], spawnAt.z + VISTA_START[1]);
@@ -1584,7 +1615,6 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // A station hall built as the player comes near (render/station.ts): the same, before it is shown.
   station.compile = lms.onModel;
 
-  let hours = Number(params.get('time') ?? resume?.hours ?? (settings.today ? 18.6 : START_HOUR));
   // 0 = Sunday. Day of week matters: weekends follow their own population and traffic curves.
   let dayIndex = Number(params.get('day') ?? resume?.day ?? 2);
   // Region the player is in (the loaded one; world.json lists the rest and the links to them).
@@ -2245,6 +2275,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   bootTimes.push(['셰이더', Math.round(performance.now() - stepT)]);
   stepT = performance.now();
   await post.compileAsync(scene, camera).catch(() => undefined);
+  const loadPrograms = renderer.info.programs?.length ?? 0;
   bootTimes.push(['끝', Math.round(performance.now() - stepT)]);
   const loadMs = performance.now() - t0;
   document.getElementById('loading')?.classList.add('hidden');
@@ -2837,6 +2868,17 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         geometries: renderer.info.memory.geometries,
       };
     },
+    /** What each layer of the scene costs in this view: draws, triangles, shaded fragments (render/budget.ts). */
+    layerCosts: async (w = 480, h = 270) => {
+      const { layerCosts } = await import('./render/budget');
+      const begin = () => placeCull.begin(camera, camera.position.y < -0.5, false, false), end = () => placeCull.end();
+      return layerCosts(renderer, scene, camera, () => {
+        renderer.shadowMap.needsUpdate = true;
+        begin();
+        post.render(scene, camera, env.grade);
+        end();
+      }, begin, end, w, h);
+    },
     /** Draw calls and triangles of the next frame by object name / material type (all passes). */
     callBreakdown: () =>
       new Promise<Record<string, [number, number]>>((resolve) => {
@@ -3103,7 +3145,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   });
   Object.assign(api, free.api);
   // Winter details (render/topsnow.ts, render/breath.ts).
-  Object.assign(api, { drift, mirror, packed: () => packed });
+  Object.assign(api, { drift, mirror, packed: () => packedVerts });
   Object.assign(api, { winter: () => ({ topSnow: topSnowState(), tracks: snowTracks?.made ?? 0, breath: { k: +breath.k.toFixed(3), puffs: breath.puffs } }) });
   (window as unknown as { __kta: typeof api }).__kta = api;
   // ---- The crowd's clothes (render/garment/crowd.ts, play/clothes.ts): built after the start.
@@ -3193,7 +3235,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // These go in one after another (each looks at what the one before changed), but their code and
     // data are asked for at once: waiting for them in turn kept the campuses off the map longest.
     void Promise.all([import('./render/fuel'), import('./render/uses'), import('./render/campus'), import('./render/parks'), import('./render/hillside')]).catch(() => undefined);
-    for (const f of ['uses', 'campus', 'parks', 'hillside']) void fetch(`data/${here.id}.${f}.json`).then((r) => r.arrayBuffer()).catch(() => undefined);
+    for (const f of ['uses', 'campus', 'parks', 'hillside']) void fetch(packed(`data/${here.id}.${f}.json`)).then((r) => r.arrayBuffer()).catch(() => undefined);
     const { Complexes } = await import('./render/complexes');
     complexes = await Complexes.load(here.id, {
       game, scene, models, cars: carLayer,
@@ -3314,6 +3356,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     return {
       loadMs: Math.round(loadMs),
       firstFrameMs,
+      loadPrograms,
       stationMs,
       stationSlowestMs: Math.round(stationBuild.slowest),
       fps: Math.round(fps),

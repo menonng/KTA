@@ -14,7 +14,7 @@ import { Q } from '../settings';
 import { skinLight, SSS_ON } from './subsurface';
 import { blobTexture } from './traffic';
 import { ktx2Loader } from './ktx2';
-import { fetchBinz } from '../net';
+import { fetchBinz, packed } from '../net';
 import { crowdWeights, pickDecade, DECADES, type Decade } from '../sim/regions';
 import { styleFits, visitorShare } from '../sim/regions';
 import { buildOf, reshape } from './bodyshape';
@@ -818,12 +818,13 @@ export interface PeopleKinds {
   texturesReady: Promise<void>;
 }
 
-export async function loadHumans(renderer: THREE.WebGLRenderer): Promise<PeopleKinds> {
+/** `line`: resolves once the files the start cannot do without are in; the crowd's textures wait for it. */
+export async function loadHumans(renderer: THREE.WebGLRenderer, line: Promise<unknown> = Promise.resolve()): Promise<PeopleKinds> {
   const ktx2 = ktx2Loader(renderer);
-  const h = await fetch('models/people.json').then((r) => r.json() as Promise<Header>);
-  const [bin, anim] = await Promise.all([fetchBinz('models/people.binz'), fetchBinz('models/' + h.anim)]);
+  const h = await fetch(packed('models/people.json')).then((r) => r.json() as Promise<Header>);
+  const [bin, anim] = await Promise.all([fetchBinz(packed('models/people.binz')), fetchBinz(packed('models/' + h.anim))]);
   const load = async (file: string) => {
-    const t = await ktx2.loadAsync('textures/' + file);
+    const t = await ktx2.loadAsync(packed('textures/' + file));
     t.anisotropy = 4;
     t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
     return t;
@@ -845,6 +846,7 @@ export async function loadHumans(renderer: THREE.WebGLRenderer): Promise<PeopleK
   const crowd = kinds.filter((k) => k !== hero);
   for (const k of crowd) k.ready = false;
   const texturesReady = (async () => {
+    await line; // (25 MB sharing the line with the map held the start up)
     // A few at a time so the first variants show up early.
     let next = 0;
     const worker = async () => {

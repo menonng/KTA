@@ -11,6 +11,7 @@
 
 import * as THREE from 'three';
 import { Q } from '../settings';
+import { packed } from '../net';
 import { ktx2Loader } from './ktx2';
 
 type U = { value: THREE.Texture };
@@ -106,9 +107,9 @@ export function withExtra(base: THREE.Texture, extra: THREE.Texture | null): THR
 
 export async function loadTextures(renderer: THREE.WebGLRenderer): Promise<TextureSet> {
   const loader = ktx2Loader(renderer);
-  const more = (n: string) => loader.loadAsync(`textures/${n}.ktx2`).catch(() => null);
+  const more = (n: string) => loader.loadAsync(packed(`textures/${n}.ktx2`)).catch(() => null);
   const [[wA, wN, groundA, groundN], xA, xN] = await Promise.all([
-    Promise.all(['walls_albedo', 'walls_normal', 'ground_albedo', 'ground_normal'].map((n) => loader.loadAsync(`textures/${n}.ktx2`))),
+    Promise.all(['walls_albedo', 'walls_normal', 'ground_albedo', 'ground_normal'].map((n) => loader.loadAsync(packed(`textures/${n}.ktx2`)))),
     more('walls2_albedo'), more('walls2_normal'),
   ]);
   const wallA = withExtra(wA, xA), wallN = withExtra(wN, xN);

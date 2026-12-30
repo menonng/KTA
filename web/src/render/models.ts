@@ -9,6 +9,7 @@ import { levelInstance } from './terrain';
 import * as THREE from 'three';
 import { ktx2Loader } from './ktx2';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { loadGlb } from '../net';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { kitMaterials, parasol, shelter, smartShelter, speciesTrees, stopPole, TREE_VARIANTS, type StreetKitMats } from './streetkit';
 import { vegShadow } from './seasonveg';
@@ -108,7 +109,7 @@ export class ModelLayer {
           this.parts[mi] = asParts(kitBuilders[name](this.kit));
           return;
         }
-        const gltf = await loader.loadAsync(`models/${name}.glb`);
+        const gltf = await loadGlb(loader, `models/${name}.glb`);
         gltf.scene.updateMatrixWorld(true);
         gltf.scene.traverse((o) => {
           const mesh = o as THREE.Mesh;
