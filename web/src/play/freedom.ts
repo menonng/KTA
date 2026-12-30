@@ -208,8 +208,6 @@ export function freedom(d: FreedomDeps) {
     interact: () => chute?.deploy() || towers?.interact(at[0], at[1]) || walkin?.interact(at[0], at[1]) || stores?.interact() || false,
     /** The shops' staff and customers, the lobbies' guards, for the people layer. */
     walkers: (): Walker[] => [...(stores?.walkers(at[0], at[1]) ?? []), ...(walkin?.walkers(at[0], at[1]) ?? []), ...(towers?.walkers(at[0], at[1]) ?? [])],
-    /** The shop's room the player is in (audio/street.ts): 0 none, 1 a shop, 2 a convenience store. */
-    room: () => (stores?.entered ? 2 : walkin?.entered ? 1 : 0),
     /** The camera kept inside a shop, a lobby or a lift car (distance from the target to the camera). */
     cameraClamp: (cam: THREE.Vector3, target: THREE.Vector3) => Math.min(stores?.cameraClamp(cam, target) ?? Infinity, walkin?.cameraClamp(cam, target) ?? Infinity, towers?.cameraClamp(cam, target) ?? Infinity),
     /** The camera held under the soffit of a piloti car park or of a street through a building. */

@@ -232,6 +232,8 @@ impl Railway {
                 })
             })
         };
+        // (platforms at ground level stand where the fence would)
+        let stops = crate::surface_station::on_map(m);
         let near_xing = |p: P2| m.xings.iter().any(|x| (x.x - p[0]).abs() < 14.0 && (x.z - p[1]).abs() < 14.0);
         let housing_near = |p: P2| homes.contains_key(&cell(p));
         let mut spans = Vec::new();
@@ -317,7 +319,7 @@ impl Railway {
                         let off = half + if h >= LOW { 0.3 } else { FENCE_OUT };
                         let q = [c[0] + nrm[0] * off, c[1] + nrm[1] * off];
                         let kind = if h >= LOW { fence::RETAIN } else if housing_near(q) { fence::NOISE } else { fence::MESH };
-                        let ok = h < HIGH && !road_at(q, 1.5).0 && !road_at(c, 1.0).0 && !other_track(ti, q) && !near_xing(c) /* (a platform stands there) */ && !crate::station_surface::on_platform(m, q, 1.0);
+                        let ok = h < HIGH && !road_at(q, 1.5).0 && !road_at(c, 1.0).0 && !other_track(ti, q) && !near_xing(c) && !crate::surface_station::on_platform(&stops, q);
                         if !ok || (kind != kind_run && !run.is_empty()) {
                             // a kind change keeps the line joined: the new run starts where the old ended
                             let last = run.last().copied();
