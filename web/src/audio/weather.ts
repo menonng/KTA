@@ -4,10 +4,9 @@
 // steps crunching in snow or slapping through puddles. Indoors, underground and in a car the
 // weather is quieter and muffled (a low-pass by cover).
 //
-// The insects' loops give way to recordings when audio/street.ts has them (`record`). The other
-// buffers are synthesised (audio/weathergen.ts) the first time each is wanted, in a worker
+// The buffers are synthesised (audio/weathergen.ts) the first time each is wanted, in a worker
 // (audio/weatherWorker.ts; on the main thread one per frame if a worker cannot start), and nothing
-// is downloaded for them. The insects' season and hours are estimates: cicadas from late July
+// is downloaded. The insects' season and hours are estimates: cicadas from late July
 // to early September on warm days (08-19 h), crickets from August to early October after dark.
 import type { Audio } from './audio';
 import type { WeatherHere } from '../sim/weatherlife';
@@ -88,24 +87,12 @@ export class WeatherAudio {
     return null;
   }
 
-  /** A recorded loop (between `a` and `b` s) takes the place of the synthesised one of voice `v`. */
-  record(v: Voice, buf: AudioBuffer, a: number, b: number, gain: number) {
-    this.bufs.set(v, buf);
-    this.takes[v] = { a, b, gain };
-    const L = this.loops[v], ctx = this.ctx;
-    if (!L || !ctx) return;
-    L.g.gain.setTargetAtTime(0, ctx.currentTime, 0.4);
-    L.src.stop(ctx.currentTime + 2.5);
-    this.loops[v] = undefined;
-  }
-  private takes: Partial<Record<Voice, { a: number; b: number; gain: number }>> = {};
-
   private startWorker(): Worker | null {
     if (this.worker !== undefined) return this.worker;
     try {
       const w = new Worker(new URL('./weatherWorker.ts', import.meta.url), { type: 'module' });
       w.onmessage = (e: MessageEvent<{ key: string } & Pcm>) => {
-        if (this.ctx && !this.takes[e.data.key as Voice]) this.bufs.set(e.data.key, this.toBuffer(e.data));
+        if (this.ctx) this.bufs.set(e.data.key, this.toBuffer(e.data));
         this.ms.made++;
       };
       w.onerror = () => {
@@ -151,9 +138,7 @@ export class WeatherAudio {
     const g = ctx.createGain();
     g.gain.value = 0;
     src.connect(f).connect(g).connect(this.out);
-    const k = this.takes[v];
-    if (k) (src.loopStart = k.a), (src.loopEnd = k.b);
-    src.start(ctx.currentTime, k ? k.a + Math.random() * (k.b - k.a) : Math.random() * b.duration);
+    src.start(ctx.currentTime, Math.random() * b.duration);
     return (this.loops[v] = { src, f, g });
   }
 
@@ -179,7 +164,7 @@ export class WeatherAudio {
       crickets: M.crickets * inSeason(h.doy, 214, 282, 8) * (h.hour >= 12 ? sstep(19, 20.5, h.hour) : 1 - sstep(3.5, 5, h.hour)) * sstep(13, 18, a.temp) * (1 - sstep(0.5, 3, a.rate)),
     };
     for (const v of Object.keys(target) as Voice[]) {
-      const want = target[v] * keep * (this.takes[v]?.gain ?? 1);
+      const want = target[v] * keep;
       const L = want > 0.002 ? this.loop(v) : this.loops[v];
       if (!L) continue;
       L.g.gain.setTargetAtTime(want, now, 0.6);
