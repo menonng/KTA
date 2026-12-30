@@ -1,6 +1,6 @@
 # 신길, lines 5 and 1 (the operator's map of line 5's station, dl/maps/m134.jpg; it draws line 1's platforms and hall too)
 {
-"name": "신길", "lines": [5,1], "map": "OA-11984 5호선/525 신길(3차수정).jpg", "img": "m134.jpg", "photos": 18,
+"name": "신길", "lines": [5,1], "map": "m134", "img": "m134.jpg", "photos": 18,
 "frames": {
  # line 5: s to the east between its two tracks, 0 at the platforms' middle; t to the south (towards the reader). px is the southern platform's outer edge
  "M": {"px": [(325,2015),(690,2110),(1257,2243),(1480,2285)], "cross": (1,-.72), "world": [(-1035,4359.5),(-993,4369.5),(-964,4377.2),(-925,4384.2),(-886,4390.5),(-842,4396),(-804,4397.4),(-784,4396.4)], "s0": -129,

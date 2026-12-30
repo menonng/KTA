@@ -18,12 +18,6 @@ PUBLISHED={'w429077773':5,'w429077772':6,'w429077776':5,'w429077777':5,'w8803213
 ON_STREET={'w711239221','w357314806','w1233757246','w777471564','w777471565','w1421988193','w1275790942','w1275790939','w1275790941'}
 # Outlines inside the open channels of seoul.streams.json (most of their area): they would stand in the water. Whether they stand on a deck is not known.
 IN_CHANNEL={'w1566778289','w1534254537','w586055802','w946002861','w1461530278','w1461530277','w1456843145','w1133136533'}
-# Buildings with a landmark model of their own (tools/asset-pipeline/blender/landmarks.py): 국회소통관.
-OWN_MODEL={'r11978833'}
-# Set by hand: what stood in the tiles where the model of 광화문 goes (near a landmark nothing is taken out or put in by rule), and the halls, gates and booths of the palace behind (render/palace.ts and landmark models stand there).
-OWN_REMOVE=[[19.5,4540.0,-2073.0],[6.6,4509.0,-2072.9],[6.6,4570.5,-2074.0],[13.8,4530.0,-2060.0],[13.9,4364.0,-2133.0],[6.6,4572.8,-2111.3],[6.6,4573.9,-2117.8],[6.6,4574.4,-2123.9],[6.6,4512.3,-2112.2],[6.6,4623.3,-2093.8],[6.6,4575.1,-2129.3],[9.9,4758.2,-2081.2],[7.2,4535.3,-2174.1],[10.5,4586.2,-2103.6],[10.5,4476.7,-2127.2],[7.2,4500.2,-2080.6],[7.2,4605.7,-2067.4],[7.2,4619.2,-2067.6],[5.0,4591.6,-2123.6],[3.9,4685.6,-2162.1],[7.2,4560.8,-2074.2],
-  [28.0,-1001.2,2808.6],[9.9,-1051.3,2742.9],[23.0,-1134.5,3005.6],[23.0,-1085.0,2981.9],[23.7,-733.2,2882.0],[32.0,-1068.8,3113.6],[40.0,-992.1,3068.6],[12.0,-1005.0,3094.2],[9.9,-1015.1,3027.0],[12.0,-1018.5,3121.6],[9.9,-969.5,3066.4],[9.9,-961.8,3060.3],[16.1,-565.3,2812.8],[13.8,4473.1,-1607.9],[13.8,4433.7,-1614.0],[45.0,4447.2,-1696.9],[97.2,4621.6,-1510.9],[87.1,4643.8,-1531.5],[133.5,5131.0,-1490.2]]  # 국회의사당 and its porch
-OWN_ADD=[]
 
 def metres(kd,n):
     """Height of n storeys. Housing by the register's own measured blocks (median: villas of 3-6 storeys 2.9-3.2 m a storey, flats of 7-25 storeys 2.8-2.9 m); the build's 3.3 m a storey made a 15-storey block 7 m too tall. Same rule as `storey` below."""
@@ -75,7 +69,7 @@ def main():
     U=lambda f: (lambda u:(shapely.prepare(u),u)[1])(shapely.union_all([p for p,r in zip(lg,LU) if f(r)]))
     mil=U(lambda r:r['subtype']=='military'); stad=U(lambda r:r['class'] in('stadium',)); con=U(lambda r:r['class'] in('construction','brownfield','greenfield'))
     J=lambda n: json.load(open(WT+'web/public/data/seoul.'+n+'.json'))
-    lm=[shapely.Point(l['x'],l['z']).buffer(60) for l in J('landmarks')['landmarks']]+[shapely.box(60,-95,190,60),shapely.Polygon(J('palace')['park'])]  # models; aqtower.ts; palace.ts
+    lm=[shapely.Point(l['x'],l['z']).buffer(60) for l in J('landmarks')['landmarks']]+[shapely.box(60,-95,190,60)]  # models; aqtower.ts
     f=J('campus')['flat']; i=1
     for _ in range(int(f[0])): i+=2+2*int(f[i+1])
     lm+=[shapely.Point(f[i+1+2*k],f[i+2+2*k]).buffer(18) for k in range(int(f[i]))]
@@ -100,7 +94,6 @@ def main():
         if not osm[k]: why='only in imagery of about 2020 (CLSM): not added'
         elif rid(r).split('@')[0] in ON_STREET: why='a street of the map runs through it: left out'
         elif rid(r).split('@')[0] in IN_CHANNEL: why='in the open channel of a stream: left out'
-        elif rid(r).split('@')[0] in OWN_MODEL: why='has a landmark model: left out'
         elif cl in('roof','shelter','carport','ger','tent','bridge') or r['is_underground'] or (r['level'] or 0)<0: why='a roof or underground: not added'
         elif mil.contains(c[k]): why='on military land: left out'
         elif lm.intersects(p): why='drawn by a landmark layer'
@@ -167,7 +160,7 @@ def main():
         if b[k]['k']!=1 or gone[k]: continue
         c0=g[k].representative_point(); r=O[i]; kinds.append([round(c0.x,1),round(c0.y,1),1,3 if r['class'] in('religious','church','kindergarten','public') else 6 if r['class']=='office' else 2])
     print(len(twice),'drawn twice;',len(kinds),'not housing')
-    doc=dict(_doc='Building changes for the tiles (kta-datatool --patch-buildings), written by tools/world/mapcheck/buildpatch.py. add: buildings the national register lacks, from OpenStreetMap ((c) OpenStreetMap contributors, ODbL 1.0; id: way/relation@version, d: last edit, h: height, e: 1 where the height is an estimate, k: kind, g: 1 in a school 2 on a campus, p: outline x z ... in game metres). height: [x, z, height in the tiles, height by OSM or by the storeys]. storey: housing kind: [from, to, metres a storey, more], for the blocks whose height the build made from storeys at 3.3 m. twice: [x, z, area], the same outline two times. kind: [x, z, old, new]. add ids ending /p: podium of towers the register gives as one outline. remove: [height, x, z, ...]: register buildings that no longer stand, found from OpenStreetMap construction and housing areas and Sentinel-2 images (contains modified Copernicus Sentinel data 2018-2026).',storey={'1':[3,9,2.6,1.6],'5':[3,25,2.8,1.0]},twice=twice,kind=kinds,height=hts,add=[a for a in add if a['id'] not in {o['id'] for o in OWN_ADD}]+OWN_ADD,remove=OWN_REMOVE+rem)
+    doc=dict(_doc='Building changes for the tiles (kta-datatool --patch-buildings), written by tools/world/mapcheck/buildpatch.py. add: buildings the national register lacks, from OpenStreetMap ((c) OpenStreetMap contributors, ODbL 1.0; id: way/relation@version, d: last edit, h: height, e: 1 where the height is an estimate, k: kind, g: 1 in a school 2 on a campus, p: outline x z ... in game metres). height: [x, z, height in the tiles, height by OSM or by the storeys]. storey: housing kind: [from, to, metres a storey, more], for the blocks whose height the build made from storeys at 3.3 m. twice: [x, z, area], the same outline two times. kind: [x, z, old, new]. add ids ending /p: podium of towers the register gives as one outline. remove: [height, x, z, ...]: register buildings that no longer stand, found from OpenStreetMap construction and housing areas and Sentinel-2 images (contains modified Copernicus Sentinel data 2018-2026).',storey={'1':[3,9,2.6,1.6],'5':[3,25,2.8,1.0]},twice=twice,kind=kinds,height=hts,add=add,remove=rem)
     s=json.dumps(doc,ensure_ascii=False,separators=(',',':')).replace('{"id"','\n{"id"').replace('"remove":[','\n"remove":['); open(WT+'tools/world/mapcheck/seoul.buildings.json','w').write(s)
     print(len(add),'to add,',sum(t['e'] for t in add),'with an estimated height;',len(rem),'to remove;',len(hts),'heights raised;',len(s)//1024,'KB'); [print(v,k) for k,v in cnt.most_common()]
 if __name__=='__main__': main()
