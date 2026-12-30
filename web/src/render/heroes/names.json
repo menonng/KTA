@@ -42,6 +42,8 @@
   "cure": {"t": "Marcure", "f": "semi"},
   "cure_ko": {"t": "엠배서더", "f": "semi"},
   "mwo": {"t": "MWOSINSA BEAUTY", "f": "black"},
+  "amanti_ko": {"t": "호텔", "f": "semi"},
+  "phone_ad": {"t": "새로 접다", "f": "semi"},
   "amanti": {"t": "AMANDI", "f": "semi"},
   "ninebrick": {"t": "구벽돌 HOTEL", "f": "semi"},
   "steak": {"t": "스테이크하우스", "f": "semi"},

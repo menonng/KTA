@@ -195,9 +195,9 @@ function buildTreeGeo(s0: TreeSpec, sd: number, v = 0): { wood: THREE.BufferGeom
   const topY = s.leader ? s.h * 0.88 : s.trunk + 0.4;
   const trunkPath = branchPath(new V(0, 0, 0), lean, topY, s.leader ? 6 : 4, vv.curl);
   wood.push(tube(trunkPath, s.r0, s.leader ? s.r0 * 0.25 : s.r0 * 0.75, s.seg ?? 8, s.bark));
-  // Far LOD: the trunk alone, 5 sides, no limbs (the cards carry the crown).
-  const woodFar = tube([trunkPath[0], trunkPath[trunkPath.length - 1]], s.r0, s.r0 * 0.6, 5, s.bark);
-  woodFar.computeBoundingSphere();
+  // Far LOD: the trunk in 5 sides and each limb as one straight piece of 3, or a thin autumn crown
+  // hangs in the air over a stump.
+  const far: THREE.BufferGeometry[] = [tube([trunkPath[0], trunkPath[trunkPath.length - 1]], s.r0, s.r0 * 0.6, 5, s.bark)];
   const centre = new V(0, s.trunk + (s.h - s.trunk) * 0.55, 0);
   const at = (y: number) => {
     // Point on the trunk path at height y.
@@ -222,6 +222,7 @@ function buildTreeGeo(s0: TreeSpec, sd: number, v = 0): { wood: THREE.BufferGeom
     const lr = s.r0 * (s.leader ? 0.42 : 0.62);
     wood.push(tube(path, lr, lr * 0.35, 5, s.bark));
     const end = path[path.length - 1];
+    far.push(tube([base, end], lr * 1.1, lr * 0.5, 3, s.bark));
     const endDir = end.clone().sub(path[path.length - 2]).normalize();
     if (s.pollard) {
       // Knuckle and a crown of thin water shoots.
@@ -256,6 +257,8 @@ function buildTreeGeo(s0: TreeSpec, sd: number, v = 0): { wood: THREE.BufferGeom
     cards.push(card(p, up, rr(s.card[0], s.card[1]), s.cell, centre));
   }
   const w = mergeGeometries(wood)!;
+  const woodFar = mergeGeometries(far)!;
+  woodFar.computeBoundingSphere();
   const c = mergeGeometries(cards)!;
   // Far crown: every other card, a little larger to keep the silhouette.
   const cf = mergeGeometries(cards.filter((_, i) => i % 2 === 0).map((g) => g.clone().scale(1, 1, 1)))!;

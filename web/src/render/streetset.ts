@@ -67,10 +67,9 @@ function rack(lod: number) {
 }
 
 /** A planter 2.4 m long: dark stone walls with a granite coping, a clipped hedge that swells over it. */
-function hedge(lod: number, low = false) {
+function hedge(lod: number) {
   const k = new KB();
-  // (low: planted in the ground between the walk and the road, a granite edging round the soil)
-  const L = 1.2, W = low ? 0.42 : 0.36, H = low ? 0.05 : 0.4;
+  const L = 1.2, W = 0.36, H = 0.4;
   k.s({ layer: SL.STONE, mode: 0, ao: 1 }).box([-L, 0, -W], [L, H, W], { skip: 'yY', aoBottom: 0.6 });
   k.s({ layer: SL.GRANITE });
   for (const s of [-1, 1]) {
@@ -83,9 +82,9 @@ function hedge(lod: number, low = false) {
   const at = (i: number, j: number): V3 => {
     const u = i / nx, a = (j / na) * Math.PI;
     const end = Math.pow(Math.max(0, 1 - Math.abs(u * 2 - 1) ** 7), 0.5);
-    const w = low ? 1.7 : 1, b = (low ? 1.12 : 1) + w * (0.09 * Math.sin(i * 1.9 + j * 0.8) + 0.07 * Math.sin(i * 0.83 - j * 2.1));
+    const b = 1 + 0.09 * Math.sin(i * 1.9 + j * 0.8) + 0.07 * Math.sin(i * 0.83 - j * 2.1);
     const c = Math.cos(a), s = Math.sin(a);
-    const rz = 0.35 * end * b, ry = 0.54 * (0.35 + 0.65 * end) * (0.94 + w * 0.09 * Math.sin(i * 0.7 + 1)) * (low ? 1.2 : 1);
+    const rz = 0.35 * end * b, ry = 0.54 * (0.35 + 0.65 * end) * (0.94 + 0.09 * Math.sin(i * 0.7 + 1));
     return [-1.13 + 2.26 * u, H + 0.02 + Math.pow(s, 0.45) * ry, Math.sign(c) * Math.pow(Math.abs(c), 0.45) * rz];
   };
   k.s({ layer: SL.LEAF, mode: 1 });
@@ -120,6 +119,48 @@ function hedge(lod: number, low = false) {
   return k.build();
 }
 
+/**
+ * 2.4 m of a shrub row planted in the ground between the walk and the road, as along 양화로: loose, knee to
+ * hip high, bare stems at its foot, a low granite edging. Pieces join end to end (their ends are open).
+ */
+function verge(lod: number) {
+  const k = new KB();
+  const L = 1.2, W = 0.42;
+  k.s({ layer: SL.GRANITE });
+  for (const s of [-1, 1]) k.box([-L, 0, s > 0 ? W - 0.1 : -W], [L, 0.1, s > 0 ? W : -W + 0.1], { skip: 'y' });
+  k.s({ layer: SL.SOIL }).plane([[-L, 0.06, W - 0.1], [L, 0.06, W - 0.1], [L, 0.06, -W + 0.1], [-L, 0.06, -W + 0.1]], [0, 1, 0], [[0, 0], [2, 0], [2, 0.6], [0, 0.6]]);
+  // the mass of it: a ragged slab, darker towards its foot (whole waves along x, so that pieces meet)
+  const nx = lod ? 6 : 16, na = lod ? 5 : 8, w = (Math.PI * 2) / nx;
+  const rag = (i: number, j: number) => (lod ? 0.03 : 0.06) * Math.sin(i * w * 5 + j * 2.3) + 0.04 * Math.sin(i * w * 3 - j * 1.7) + 0.03 * Math.sin(i * w * 2 + j * 4.1);
+  const at = (i: number, j: number): V3 => {
+    const a = (j / na) * Math.PI, c = Math.cos(a), s = Math.sin(a), g = rag(i, j);
+    return [-L + (2 * L * i) / nx, 0.16 + Math.pow(s, 0.5) * (0.5 + g * 1.1), Math.sign(c) * Math.pow(Math.abs(c), 0.6) * (0.3 + g)];
+  };
+  k.s({ layer: SL.LEAF, mode: 1 });
+  const ids: number[][] = [];
+  for (let i = 0; i <= nx; i++) {
+    ids.push([]);
+    for (let j = 0; j <= na; j++) {
+      const p = at(i, j), a = (j / na) * Math.PI;
+      // (lit as leaves are, from above, more than as a surface)
+      const n = new THREE.Vector3(0, 0.75 + 0.5 * Math.sin(a), Math.cos(a) * 0.8).normalize();
+      ids[i].push(k.v(p, [n.x, n.y, n.z], [p[0] * 1.25, (j / na) * 2], [0, 0, 0], 0.42 + 0.5 * Math.pow(Math.sin(a), 0.7)));
+    }
+  }
+  for (let i = 0; i < nx; i++) for (let j = 0; j < na; j++) k.quad(ids[i][j], ids[i + 1][j], ids[i + 1][j + 1], ids[i][j + 1]);
+  // shoots all over it: upright on top, leaning out at the sides
+  k.s({ layer: SL.SPRIG, mode: 1 });
+  const n = lod ? 14 : 84;
+  for (let q = 0; q < n; q++) {
+    const h = (v: number) => { const f = Math.sin(q * 12.9898 + v * 78.233) * 43758.5453; return f - Math.floor(f); };
+    const x = -L + 0.1 + ((q + 0.5) / n) * (2 * L - 0.2), a = (0.16 + 0.68 * h(1)) * Math.PI, c = Math.cos(a), s = Math.sin(a);
+    const y = 0.1 + Math.pow(s, 0.5) * 0.46, z = Math.sign(c) * Math.pow(Math.abs(c), 0.6) * 0.27;
+    const t = h(2) * Math.PI, len = 0.24 + 0.16 * h(3), wd = lod ? 0.3 : 0.17, ox = Math.cos(t) * wd, oz = Math.sin(t) * wd, lz = c * 0.75 * len, ly = Math.max(0.35, s) * len, lx = (h(4) - 0.5) * 0.2, u = Math.floor(h(5) * 3) * 0.25;
+    card(k, [[x - ox, y, z - oz], [x + ox, y, z + oz], [x + ox + lx, y + ly, z + oz + lz], [x - ox + lx, y + ly, z - oz + lz]], [[u, 1], [u + 0.36, 1], [u + 0.36, 0.2], [u, 0.2]], [0, 0.6, Math.sign(c) * 0.8], 0.52 + 0.24 * h(6));
+  }
+  return k.build();
+}
+
 function drum(lod: number) {
   const k = new KB();
   const seg = lod === 0 ? 20 : 10;
@@ -134,8 +175,8 @@ function drum(lod: number) {
 }
 
 /** A two-sided card of foliage, lit from above on both sides. */
-function card(k: KB, p: V3[], uv: [number, number][]) {
-  const a = p.map((q, i) => k.v(q, [0, 1, 0], uv[i]));
+function card(k: KB, p: V3[], uv: [number, number][], n: V3 = [0, 1, 0], ao = 1) {
+  const a = p.map((q, i) => k.v(q, n, uv[i], [0, 0, 0], ao));
   k.quad(a[0], a[1], a[2], a[3]);
   k.quad(a[3], a[2], a[1], a[0]);
 }
@@ -347,7 +388,7 @@ function partTypes(ring: number): PartType[] {
     { name: 'sbench', lods: [{ geom: bench(), far }], shadow: 0, fadeOut: 8 },
     two('sstage', stage, far * 1.3, 1),
     { name: 'slitter', lods: [{ geom: litter(), far: Math.min(36, ring * 0.45) }], shadow: -1, fadeOut: 8 },
-    two('sverge', (l) => hedge(l, true), far * 1.3, 1),
+    two('sverge', verge, far * 1.3, 1),
   ];
 }
 
