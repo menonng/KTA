@@ -14,7 +14,7 @@ import type { TextureSet } from './textures';
 import { FACADE_TABLE } from './facadetable';
 import { FACADE_GLASS, FACADE_GLASS_HEAD } from './glassfx';
 import { NIGHT_MIX, NIGHT_DECL } from './nightlight';
-import { NATURAL_NIGHT, NIGHT_GLOW, SPILL_NATURAL } from './nightlook';
+import { NATURAL_NIGHT, SPILL_NATURAL } from './nightlook';
 import { PAD_ON, terrainOn, terrainT } from './terrain';
 import { addWalls, boxOf, dropWalls } from './occlusion';
 import { GroundTiles } from './terrainground';
@@ -466,10 +466,8 @@ vec3 skyRefl;
   float sky = 0.06 + 0.22 * kN(vec2(az * 7.0, 1.0)) + 0.1 * step(0.7, kN(vec2(az * 23.0, 4.0)));
   vec3 skyC = mix(uHorizon, uTop, pow(clamp(rr.y, 0.0, 1.0), 0.55)) * 1.1;
   vec3 bld = mix(vec3(0.16, 0.16, 0.17), vec3(0.012, 0.012, 0.018), uNight);
-  // (lit windows across the street: small, and even out where they are finer than a pixel)
-  vec2 wg = vec2(az * 130.0, rr.y * 170.0), wfw = fwidth(wg);
-  float wfa = smoothstep(0.35, 0.9, max(wfw.x, wfw.y));
-  bld += vec3(1.0, 0.8, 0.55) * uNight * KTA_CITY * mix(step(0.72, kH2(floor(wg))) * step(0.3, fract(wg.x)) * step(0.35, fract(wg.y)), 0.13, wfa);
+  vec2 wg = vec2(az * 40.0, rr.y * 60.0);
+  bld += vec3(1.0, 0.8, 0.55) * uNight * 0.5 * step(0.72, kH2(floor(wg))) * step(0.3, fract(wg.x)) * step(0.35, fract(wg.y));
   vec3 grd = mix(vec3(0.1, 0.1, 0.1), vec3(0.015), uNight);
   skyRefl = rr.y < 0.0 ? grd : (rr.y < sky ? bld : skyC);
 }
@@ -878,13 +876,8 @@ if (fRoof > 0.5) {
       if (shop && sg.x >= 0.0 && sg.y >= 0.0 && sg.x < uShopRect.w && sg.y < uShopRect.w) { float sRaw = floor(texelFetch(uShopMap, ivec2(sg), 0).r * 255.0 + 0.5); kPlan = mod(sRaw, 8.0) - 1.0; KTA_ISUB(sRaw) }
       float roomF = K_ROOM_FADE(max(mwid, fVw / gH));
       if (roomF < 0.999) room = mix(kRoom(cell, rT, vec3(mw * nB, gH, lobby ? 9.0 : 7.0), shopI + fSeed, lobby ? 1.25 : 2.0, back), vec3(0.6, 0.55, 0.5), roomF);
-      float trade = kPlan;
       kPlan = -1.0; // skip the ray-cast where it is faded out
       vec3 lightC = bs < 0.35 ? vec3(1.0, 1.0, 1.02) : bs < 0.7 ? vec3(1.0, 0.86, 0.66) : vec3(1.0, 0.74, 0.55);
-      // The light by the trade: convenience stores, pharmacies and phone shops daylight white; food,
-      // cafes and clothes 2700-3500 K; salons and clinics neutral; PC방 a dim blue.
-      if (trade > -0.5) lightC = trade < 0.5 ? (bs < 0.75 ? vec3(0.94, 0.98, 1.0) : vec3(1.0, 0.9, 0.75)) : trade < 1.5 ? mix(vec3(1.0, 0.68, 0.4), vec3(1.0, 0.8, 0.57), bs)
-        : trade < 2.5 ? mix(vec3(1.0, 0.76, 0.52), vec3(1.0, 0.88, 0.72), bs) : trade < 3.5 ? vec3(1.0, 0.94, 0.86) : vec3(0.6, 0.68, 0.95);
       float on = mix(step(0.15, kH1(floor(bay / (3.0 + floor(kHs(fSeed, 179u) * 3.0))) + fSeed * 0.3)), 0.85, farF);
       vec3 inside = mix(room * lightC, vec3(0.75, 0.7, 0.62), farF);
       float level = mix(0.2, 0.5, uNight) * on;
@@ -892,8 +885,7 @@ if (fRoof > 0.5) {
       // Seoul street after dark; shut ones (by the hour, uNightMix.z) keep a dim night light.
       {
         float openN = step(kH1(shopI * 3.31 + fSeed * 0.71), uNightMix.z);
-        // (a room with its lights off is dim, not a black hole)
-        level = mix(0.2 * mix(0.4, 1.0, on), mix(KTA_SHUT, KTA_SHOP, openN * on), uNight);
+        level = mix(0.2, mix(0.12, 1.25, openN), uNight) * on;
       }
       // <<< night window lighting
       fCol = mix(fCol, vec3(0.02), glass);
@@ -1089,7 +1081,7 @@ if (fRoof > 0.5) {
     // (far away the mean of the lit share, so a tower does not go black or white as a whole)
     lit = mix(lit, 0.85 * uNightMix.x + 0.08, farF);
     // <<< night window lighting
-    float level = mix(0.035, KTA_OFFICE * lit + 0.006, uNight);
+    float level = mix(0.035, 0.62 * lit + 0.006, uNight);
     float fr3 = max(fres, mix(0.32, 0.62, mirrorG));
     level *= 1.0 - 0.7 * mirrorG * (1.0 - uNight);
     // Proud caps: the side of each cap facing away from the light falls in shadow.
@@ -1320,7 +1312,7 @@ if (fRoof > 0.5) {
         float tv = lit * step(fract(rs * 29.3), 0.16) * step(fZone, 1.5);
         float fl = kN(vec2(uNightMix.w * 6.0, rs * 91.0));
         lightC = mix(lightC, vec3(0.55, 0.7, 1.0) * (0.45 + 0.9 * fl), tv);
-        level = mix(0.09, KTA_HOME * (1.0 - 0.3 * tv) * lit + 0.025, uNight);
+        level = mix(0.09, (0.85 - 0.25 * tv) * lit + 0.025, uNight);
         inside = mix(room * mix(vec3(1.0), lightC, uNight), mix(vec3(0.3, 0.27, 0.24), lightC * 0.62, uNight), farF);
       }
       // <<< night window lighting
@@ -1487,7 +1479,7 @@ bool rMid = rDist < 90.0 * (0.4 + 0.3 * float(KTA_Q));
 float rA = vRoad.x;
 float rX = vRoad.y;
 float rZ = vRoad.z;
-// kind + 16 one-way + 32 Hongdae Red Road (어울마당로) + 64 plain bus lane (종로) + 128 a
+// kind + 16 one-way + 32 Hongdae Red Road edges (어울마당로) + 64 plain bus lane (종로) + 128 a
 // median bus lane the street does not have, drawn as a general lane (kta_core::streets) + 256 the
 // core's lane plan paints this road (kta_core::lanes; render/lanemarks.ts lays it near the camera).
 float rMk = step(255.5, rZ);
@@ -1503,8 +1495,6 @@ float rOne = step(15.5, rZ);
 float rK = mod(rZ, 16.0);
 float rHw = vRoad.w;
 float rDt = kDowntown(vGP.xz);
-float rBa;
-int rBk = kBack(vGP.xz, rBa); // a back street with its own paving (render/streetstyle.ts)
 // Pixel footprint in road metres (along, across), taken here outside every branch. Joints, kerb
 // speckle, block colours and painted lines below are box-filtered by it, or fade to their mean
 // once smaller than a pixel: unfiltered they turn to crawling noise as the camera moves.
@@ -1688,7 +1678,6 @@ if (rK > 8.5 && rK < 9.5) {
   // Utility-cut repairs: darker, smoother rectangles with a sealed seam.
   vec2 pc = floor(vec2(rA / 13.0, rX / 3.25));
   float ph = kH2(pc + 41.0);
-  float rCut = 0.0;
   if (ph < 0.14 && (rK < 9.5 || rK > 10.5)) {
     vec2 pf = vec2(fract(rA / 13.0) * 13.0, fract(rX / 3.25) * 3.25);
     vec2 lo = vec2(1.0 + 5.0 * kH2(pc + 2.0), 0.3 + 0.8 * kH2(pc + 3.0));
@@ -1696,35 +1685,15 @@ if (rK > 8.5 && rK < 9.5) {
     vec2 dq = min(pf - lo, hi - pf);
     float inside = kBand(pf.x, lo.x, hi.x, rpW.x) * kBand(pf.y, lo.y, hi.y, rpW.y);
     float seam = inside * smoothstep(0.05, 0.0, min(dq.x, dq.y));
-    rCut = inside * (1.0 - 0.8 * seam);
     rc = mix(rc, rc * vec3(0.7, 0.72, 0.76), inside * 0.9);
     rc *= 1.0 - 0.45 * seam;
     gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), inside * 0.5));
   }
   if (rRed > 0.5) {
-    // Hongdae Red Road (마포구 2023; photographs of 2024 and 2026): red anti-slip surfacing over the
-    // whole lane, faded to a brick brown, with the asphalt's own relief in it: laid in lengths of
-    // about 11 m whose tones differ, greyed by tyres and shoes, rubbed through to the asphalt in the
-    // wheel paths, cut away at trench repairs, ending in a broken edge short of the gutter.
-    float lum = rMid ? dot(rc, vec3(0.333)) / max(dot(textureLod(tGroundA, vec3(0.5, 0.5, 0.0), 12.0).rgb, vec3(0.333)), 0.01) : 1.0;
-    float fine = 1.0 - smoothstep(0.008, 0.03, rpF);
-    float bay = rA / 11.0 + 0.012 * kN(vec2(rX * 2.3, 4.0));
-    vec3 red = mix(vec3(0.132, 0.045, 0.034), vec3(0.11, 0.049, 0.039), kH2(vec2(floor(bay), 71.0))) * (0.86 + 0.26 * kH2(vec2(floor(bay), 73.0)));
-    red *= mix(1.0, clamp(lum, 0.3, 1.7), 0.7) * (0.76 + 0.44 * kN(rp * 0.23 + 3.0)) * (0.86 + 0.26 * kN(rp * 1.3 + 8.0)) * mix(1.0, 0.82 + 0.36 * kN(rp * 47.0), fine);
-    // tyres leave grey-black film in two bands that wander a little; shoes a dusty film everywhere
-    float wx = abs(rX) + 0.12 * (kN(vec2(rA * 0.11, rX > 0.0 ? 3.0 : 9.0)) - 0.5);
-    float tyre = exp(-pow((wx - 0.85) / 0.24, 2.0)) * (0.45 + 0.75 * kN(vec2(rA * 0.4, rX * 5.0)));
-    red = mix(red, vec3(0.05, 0.043, 0.04), clamp(0.5 * tyre, 0.0, 0.6));
-    red = mix(red, vec3(0.115, 0.09, 0.076), 0.24 * smoothstep(0.35, 0.8, kN(rp * 0.6 + 31.0)));
-    // spills and drips: dark, round-edged
-    float spill = smoothstep(0.76, 0.98, kN(rp * 1.15 + 53.0)) * 0.42 + smoothstep(0.89, 0.95, kN(rp * 5.5 + 13.0)) * 0.3 * (1.0 - smoothstep(0.05, 0.12, rpF));
-    red *= 1.0 - spill;
-    float thin = smoothstep(0.64, 0.9, kN(rp * vec2(0.5, 1.4) + 17.0) + 0.1 * tyre) * (0.12 + 0.88 * smoothstep(0.42, 0.78, kN(rp * 9.0 + 2.0)));
-    float eb = rHw - abs(rX) - 0.43 - 0.07 * kN(vec2(rA * 1.7, rX > 0.0 ? 1.0 : 5.0)) - 0.035 * kN(vec2(rA * 9.0, rX * 9.0));
-    float coat = (0.96 - 0.55 * thin) * smoothstep(-0.5 * rpW.y, 0.5 * rpW.y + 0.008, eb) * (1.0 - 0.94 * rCut * step(0.35, kH2(pc + 87.0)));
-    rc = mix(rc, red, coat);
-    // the seam between two lengths
-    rc *= 1.0 - 0.4 * kPulse(bay, 0.0, 0.0014, max(rpW.x / 11.0, 0.0007)) * coat;
+    // Hongdae Red Road: red anti-slip surfacing along both edges (마포구 2023).
+    float band = smoothstep(1.75, 1.6, rHw - abs(rX));
+    float grit = 0.85 + 0.25 * kN(rp * 19.0);
+    rc = mix(rc, vec3(0.5, 0.12, 0.1) * grit * (0.9 + 0.15 * kN(rp * 0.4)), band * 0.92);
   }
 } else {
 #if KTA_RELIEF >= 2
@@ -1753,28 +1722,7 @@ if (rK > 8.5 && rK < 9.5) {
   gNt = texture(tGroundN, vec3(guv, gl)).xyz * 2.0 - 1.0;
 #endif
   rc *= (0.86 + 0.2 * kN(rp * 0.07 + 2.0)) * (0.93 + 0.12 * kN(rp * 0.6 + 8.0));
-  if (rBk > 0) {
-    vec3 bn;
-    float bj;
-    rc = kBackPave(vGP.xz, rpF, rBk, rBa, bn, bj);
-    guv = vGP.xz; // (the bevels' normal is in world metres)
-    gNt = bn;
-#if KTA_RELIEF >= 1
-    rJoint = bj;
-    rH = -0.004 * bj;
-#endif
-    if (rRed > 0.5) {
-      // the walk's edge (홍대 축제거리): a yellow line before the shops, a slot drain inside it
-      float bE = rHw - abs(rX);
-      rc = mix(rc, vec3(0.62, 0.42, 0.07) * (0.8 + 0.25 * kN(rp * 5.0)), kBand(bE, 0.02, 0.12, rpW.y) * (0.7 + 0.3 * kN(vec2(rA * 1.7, rX * 9.0))));
-      float dr = kBand(bE, 0.2, 0.36, rpW.y);
-      vec3 ds = vec3(0.23, 0.225, 0.215) * (0.8 + 0.3 * kN(rp * 7.0));
-      ds = mix(ds, vec3(0.02), kPulse(rA / 0.03, 0.0, 0.42, rpW.x / 0.03) * kBand(bE, 0.235, 0.325, rpW.y));
-      ds *= 1.0 - 0.6 * kPulse(rA, 0.0, 0.008, rpW.x);
-      rc = mix(rc, ds, dr);
-      gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), dr));
-    }
-  } else if (rDt > 0.0) {
+  if (rDt > 0.0) {
     // Downtown footways and pedestrian streets: granite slabs (or the avenue's pavement), not
     // brick pavers.
     int rSt = kStreet(vGP.xz);
@@ -1787,6 +1735,10 @@ if (rK > 8.5 && rK < 9.5) {
     lit.a *= 1.0 - smoothstep(0.006, 0.02, rpF);
     rc = mix(rc, lit.rgb, lit.a);
     gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), lit.a));
+  }
+  if (rRed > 0.5) {
+    float band = smoothstep(1.75, 1.6, rHw - abs(rX));
+    rc = mix(rc, vec3(0.5, 0.12, 0.1) * (0.85 + 0.25 * kN(rp * 19.0)), band * 0.9);
   }
 }
 float wear = 0.75 + 0.25 * kN(vec2(rA * 0.8, rX * 3.0));
@@ -1866,13 +1818,6 @@ if (rDecal) {
       gc *= 1.0 - 0.3 * wear * exp(-pow((aEd - gW * 0.62) / (0.05 + rpW.y), 2.0));
       gc *= 1.0 - 0.4 * kBand(aEd, gW - 0.025, gW + 0.005, rpW.y);
       gc *= 1.0 - 0.45 * kPulse(rA + 0.01, 0.0, 0.016, rpW.x);
-      if (rRed > 0.5) {
-        // (레드로드: a granite kerb stone outside the gutter)
-        vec3 gk = kSpeck(vec3(0.36, 0.36, 0.35) * (0.9 + 0.14 * kH2(vec2(floor(rA), aSd + 5.0))), vec2(rA, rX), rpW);
-        gk *= 1.0 - 0.5 * kPulse(rA + 0.005, 0.0, 0.01, rpW.x);
-        gc = mix(gc, gk, kBand(aEd, -1.0, 0.16, rpW.y));
-        gc *= 1.0 - 0.4 * kBand(aEd, 0.15, 0.17, rpW.y);
-      }
       rc = mix(rc, gc, gut);
       gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), gut * 0.7));
     }
@@ -1938,8 +1883,7 @@ if (rDecal) {
       }
     }
   }
-  if (rRed > 0.5) rc = mix(rc, yel * vec3(0.8, 0.76, 0.8), wear * (0.35 + 0.65 * smoothstep(0.3, 0.5, kN(rp * 8.0 + 21.0))) * kBand(rHw - abs(rX), 0.52, 0.64, rpW.y) * kPulse(rA / 3.2, 0.0, 0.36, rpW.x / 3.2));
-  else if (rHw > 3.4) rc = mix(rc, yel, wear * kBand(rHw - abs(rX), 0.3, 0.45, rpW.y));
+  if (rHw > 3.4) rc = mix(rc, yel, wear * kBand(rHw - abs(rX), 0.3, 0.45, rpW.y));
   float aa = rA + 17.0;
   float along = mod(aa, 140.0);
   if (rHw > 1.95 && along < 3.2) {
@@ -2148,7 +2092,7 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_FACMIX ${FACMIX}\n#define KTA_SHOP ${NIGHT_GLOW.shop.toFixed(3)}\n#define KTA_SHUT ${NIGHT_GLOW.shut.toFixed(3)}\n#define KTA_HOME ${NIGHT_GLOW.home.toFixed(3)}\n#define KTA_OFFICE ${NIGHT_GLOW.office.toFixed(3)}\n#define KTA_CITY ${NIGHT_GLOW.city.toFixed(3)}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform sampler2D uFacPar;\nuniform vec4 uFacRect;\nvarying vec2 vFacade;\nflat varying vec4 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;\n#define kCamB (cameraPosition - vec3(0.0, vKPad, 0.0))\n${HASH}\n${reliefHead(false)}\n${roomHQHead()}\n${INTERIOR}\n${FACADE_GLASS_HEAD}\n${PILOTI_HEAD}\n${OPENINGS_HEAD}`,
+        `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_FACMIX ${FACMIX}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform sampler2D uFacPar;\nuniform vec4 uFacRect;\nvarying vec2 vFacade;\nflat varying vec4 vFacadeId;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;\n#define kCamB (cameraPosition - vec3(0.0, vKPad, 0.0))\n${HASH}\n${reliefHead(false)}\n${roomHQHead()}\n${INTERIOR}\n${FACADE_GLASS_HEAD}\n${PILOTI_HEAD}\n${OPENINGS_HEAD}`,
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\nif (kOpening(vWP, vKPad, vWN)) discard;\n${FACADE}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = fRough;')
@@ -2297,7 +2241,7 @@ export function createRoadMaterial(tex: TextureSet) {
     s.vertexShader = s.vertexShader.replace('vGN = vec3(0.0, 1.0, 0.0);', 'vGN = normalize(normal);\nvRoad = aRoad;');
     s.fragmentShader = s.fragmentShader.replace('varying vec3 vGN;', 'varying vec3 vGN;\nvarying vec4 vRoad;');
   };
-  m.customProgramCacheKey = () => 'kta-road-tex-15-q' + Q.shader + reliefKey();
+  m.customProgramCacheKey = () => 'kta-road-tex-14-q' + Q.shader + reliefKey();
   return m;
 }
 
@@ -2343,19 +2287,6 @@ export function createGroundMaterial(tex: TextureSet) {
        rH *= 1.0 - smoothstep(0.02, 0.6, gRv.y);
 #endif
      }
-     float gBa;
-     int gBk = kBack(vGP.xz, gBa);
-     if (gBk > 0) {
-       vec3 bn;
-       float bj;
-       gc = kBackPave(vGP.xz, max(gpW.x, gpW.y), gBk, gBa, bn, bj);
-       guv = vGP.xz;
-       gNt = bn;
-#if KTA_RELIEF >= 1
-       rJoint = bj;
-       rH = -0.004 * bj;
-#endif
-     }
      float gDt = kDowntown(vGP.xz);
      if (gDt > 0.0) {
        // Downtown open ground (forecourts, plazas): granite slabs, or the avenue's pavement.
@@ -2376,7 +2307,7 @@ export function createGroundMaterial(tex: TextureSet) {
      diffuseColor.rgb = gc;`,
     '',
   );
-  m.customProgramCacheKey = () => 'kta-ground-tex-12-q' + Q.shader + reliefKey();
+  m.customProgramCacheKey = () => 'kta-ground-tex-11-q' + Q.shader + reliefKey();
   return m;
 }
 
