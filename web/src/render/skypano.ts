@@ -117,7 +117,8 @@ float kCumulus(vec3 P, bool fine) {
   float plan = f * 0.5 + 0.44 - (1.0 - uCloud.x * (0.35 + 1.3 * banks));
   if (plan <= 0.0) return 0.0;
   // a heap: as high as its middle is thick, flat below
-  float body = min(plan * 2.6, 1.0) - h * h * 0.95 - h * 0.05; // (domes: with the straight part they were tents)
+  // (the root makes shoulders and round heads of it: straight up from the plan they were tents)
+  float body = sqrt(min(plan * 2.4, 1.0)) - 0.12 - h * h * 0.62 - h * 0.3;
   if (body <= 0.0) return 0.0;
   vec3 q = (P + vec3(uCloudAt.x, 0.0, uCloudAt.y)) * vec3(1.0, 1.25, 1.0) + vec3(uWind.x, 0.0, uWind.y) * time * 0.74;
   float puff = textureLod(tPuff, q * 1.15, 0.0).r;
