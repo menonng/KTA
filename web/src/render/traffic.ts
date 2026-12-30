@@ -43,7 +43,7 @@ const T = { sedan: 0, compact: 1, suv: 2, taxi: 3, truck: 4, bus: 5, large: 6, s
 /** Top speed in traffic for two-wheelers (m/s): delivery scooters keep up, bicycles do not. */
 const TWO_VMAX: Record<number, number> = { 10: 12, 11: 13, 12: 5.5, 13: 4.5 };
 const PARK_RANGE = 175 * Math.min(1.3, Math.max(0.6, Q.lod));
-const MAX_MOVING = 128;
+const MAX_MOVING = 156;
 const LIVE_RANGE = 300;
 /** Nearer the player than this (m) no car is ever taken away or put down. */
 const VIEW = 150;
@@ -643,7 +643,9 @@ export class Traffic {
         // Busways carry only buses: a share of the traffic close to their real headways.
         // (few cars start on what leads off the map or under it: there are not many to spare)
         // (a busway that ends in a bay, no street in reach of it: no buses)
-        w.push(piece * (l.busOnly ? (l.dead ? 0 : 0.35) : l.tunnel ? 0.2 : l.dead ? 0.3 : 1));
+        // (the avenues carry the traffic, a 30 km/h street a third as much a lane)
+        const big = Math.min(1, Math.max(0.25, (l.vmax - 6) / 7.5));
+        w.push(piece * big * (l.busOnly ? (l.dead ? 0 : 0.35) : l.tunnel ? 0.2 : l.dead ? 0.3 : 1));
         const key = cellKey(Math.floor(at.x / SPAWN_CELL), Math.floor(at.z / SPAWN_CELL));
         const c = this.cellPieces.get(key);
         if (c) c.push(id);

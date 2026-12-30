@@ -3833,7 +3833,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       const active = BENCH ? CROWD : test.crowd !== null ? Math.min(CROWD_POOL, Math.round(CROWD * test.crowd)) : Math.round(CROWD * busyK.crowd * streetActivity(regionAtPlayer(), hours, dtp) * weatherLife.crowdK);
       game.set_crowd_active(active);
       people.active = active;
-      traffic.target = BENCH ? Infinity : 96 * Q.traffic * trafficLevel(regionAtPlayer(), hours, dtp);
+      traffic.target = BENCH ? Infinity : 120 * Q.traffic * trafficLevel(regionAtPlayer(), hours, dtp);
     }
     // Shop shutters every 10 game minutes (a flush rebuilds the instance buffers).
     if (modelsLoaded && (Math.abs(hours - shuttersAt) > 1 / 6 || shuttersAt < 0)) {

@@ -658,7 +658,7 @@ export class StreetSet {
     const atCrossing = (x: number, z: number, r: number) =>
       cross.some((i) => {
         const c = this.cross, dx = x - c[i], dz = z - c[i + 1], cs = Math.cos(c[i + 2]), sn = Math.sin(c[i + 2]);
-        return Math.abs(dx * cs - dz * sn) < c[i + 3] / 2 + 0.5 + r && Math.abs(dx * sn + dz * cs) < c[i + 4] / 2 + 3 + r;
+        return Math.abs(dx * cs - dz * sn) < c[i + 3] / 2 + 1.6 + r && Math.abs(dx * sn + dz * cs) < c[i + 4] / 2 + 4 + r;
       });
     const placed: [number, number, number][] = [];
     const lane = (x: number, z: number) => {
@@ -691,15 +691,6 @@ export class StreetSet {
         }
       return false;
     };
-    /** On the way over a crossing: its stripes and the walk they lead to. */
-    const cw = avenue ? game.crosswalks() : new Float32Array(0);
-    const near: number[] = [];
-    for (let i = 0; i + 4 < cw.length; i += 5) if (Math.abs(cw[i] - (cx + 0.5) * CELL) < CELL + 30 && Math.abs(cw[i + 1] - (cz + 0.5) * CELL) < CELL + 30) near.push(i);
-    const crossing = (x: number, z: number) =>
-      near.some((i) => {
-        const dx = x - cw[i], dz = z - cw[i + 1], s = Math.sin(cw[i + 2]), c = Math.cos(cw[i + 2]);
-        return Math.abs(dx * c - dz * s) < cw[i + 3] / 2 + 1.5 && Math.abs(dx * s + dz * c) < cw[i + 4] / 2 + 3;
-      });
     /** Is there room for a piece, and a way past it (on the side `n` away from the street)? */
     const fits = (t: number, x: number, z: number, yaw: number, n?: [number, number]) => {
       const { hx, hz } = SIZE[t], ux = Math.cos(yaw), uz = -Math.sin(yaw), vx = Math.sin(yaw), vz = Math.cos(yaw);
@@ -753,7 +744,7 @@ export class StreetSet {
               if (!mine(x, z) || onAvenue(x, z) < 0) continue;
               // (gaps here and there to the kerb, and wherever a crossing starts)
               if (hash(Math.floor(x / 9), Math.floor(z / 9), 61) > 0.78) continue;
-              if (crossing(x, z) || median(x, z, nx, nz)) continue;
+              if (atCrossing(x, z, 1) || median(x, z, nx, nz)) continue;
               if (fits(P.VERGE, x, z, Math.atan2(-nx, -nz), [nx, nz])) put(P.VERGE, x, z, Math.atan2(-nx, -nz));
             }
         }
