@@ -9,6 +9,7 @@ import { Q } from '../../web/src/settings';
 import { Environment } from '../../web/src/render/environment';
 import { Post } from '../../web/src/render/post';
 import { startStation } from '../../web/src/render/station';
+import { UpPlans } from '../../web/src/render/upplan';
 import { buildEntrances } from '../../web/src/render/entrance';
 import { installSpecularAA } from '../../web/src/render/specaa';
 import { sharedKitTexture } from '../../web/src/render/kit/tex';
@@ -50,6 +51,7 @@ async function boot() {
   mark('core');
   const sb = startStation(game, scene, texts.map((t) => JSON.parse(t))), st = sb.station;
   sb.step(Infinity);
+  const ups = new UpPlans(texts.map((t) => JSON.parse(t)), scene, game);
   if (!st.group.parent) scene.add(st.group);
   mark('data');
   const kt: any = sharedKitTexture();
@@ -79,7 +81,7 @@ async function boot() {
       const yaw = E[b + 2], c = Math.cos(yaw), n = Math.sin(yaw);
       const at = (a: number[]) => [E[b] + c * a[0] + n * a[2], a[1], E[b + 1] - n * a[0] + c * a[2]];
       e = at(v.e); t = at(v.t);
-      env.setTime(13); env.sky.visible = true; scene.environmentIntensity = 1;
+      env.setTime(13); env.sky.visible = true; env.indoor(false); scene.environmentIntensity = 1;
     } else {
       // (v.at: a place on the map, [x, floor y, z, yaw], for the passages)
       const f = v.world ? { x: 0, y: 0, z: 0, yaw: 0 } : v.at ? { x: v.at[0], y: v.at[1], z: v.at[2], yaw: v.at[3] } : s[v.w ?? 'platform'], c = Math.cos(f.yaw), n = Math.sin(f.yaw);
@@ -88,6 +90,7 @@ async function boot() {
       else { e = at(v.e); t = at(v.t); }
       // (main.ts under the street, underK = 1)
       env.sun.intensity = 0; env.sky.visible = false;
+      env.indoor(!v.up);
       if (v.up) { env.setTime(13); env.sky.visible = true; }
       else {
       env.hemi.color.set(0xf4f7fa); env.hemi.groundColor.set(0x8a8c8e); env.hemi.intensity = 1.28;
@@ -98,6 +101,7 @@ async function boot() {
     camera.fov = v.fov ?? 62; camera.updateProjectionMatrix();
     camera.position.set(e[0], e[1], e[2]); camera.lookAt(t[0], t[1], t[2]); camera.updateMatrixWorld();
     st.ensure(e[0], e[2], 200);
+    ups.ensure(e[0], e[2]);
     await new Promise((r) => setTimeout(r, 700));
     const built = Math.round(performance.now() - t0);
     for (let i = 0; i < (v.n ?? 3); i++) { (st as any).showAll = true; st.update(0.001, true, e[0], e[2]); renderer.info.reset(); (post as any).render(scene, camera, (env as any).grade); }

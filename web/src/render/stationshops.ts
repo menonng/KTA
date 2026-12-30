@@ -1443,7 +1443,7 @@ export function* buildShopsSteps(shops: Shop[], ctx: ShopCtx, opts: ShopOpts, la
     paper: lit(paperTex(), 0.18, { roughness: 0.9 }),
     shoes: lit(shoesTex(41), 0.3),
     amber: new THREE.MeshStandardMaterial({ color: 0x241a10, emissive: new THREE.Color(1, 0.72, 0.36), emissiveIntensity: 1.5, roughness: 0.6 }),
-    stainless: objTex(new THREE.MeshStandardMaterial({ color: 0xb9bcbd, roughness: 0.32, metalness: 0.85 }), { layer: TEX.HAIRLINE, scale: 2 }),
+    stainless: objTex(new THREE.MeshStandardMaterial({ color: 0xb9bcbd, roughness: 0.36, metalness: 0.4 }), { layer: TEX.HAIRLINE, scale: 2 }),
     crate: flatMat(0x3d5f8a, 0.6),
     bread: lit(breadTex(51), 0.22, { roughness: 0.55 }),
     trayBread: lit(trayBreadTex(52), 0.25, { roughness: 0.6 }),
