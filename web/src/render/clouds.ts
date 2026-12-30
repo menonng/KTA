@@ -210,7 +210,7 @@ const hue = (azure: number, steel: number, pale: number, fire: number, pastel: n
 export const MOODS: Record<Mood, Fair> = {
   heaps: { cover: [0.6, 0, 0.12, 0.8], k: [1.25, 0.8, 0.5], hue: hue(1, 0, 0, 0.6, 0.4), day: [3.4, 4], low: [0.5, 1] },
   steel: { cover: [0, 0, 0.22, 0.75], k: [0.9, 0.5, 0.5], hue: hue(0.25, 0.75, 0, 0.25, 0.75), day: [1.1, 0.3], low: [1, 0.4] },
-  glare: { cover: [0.44, 0, 0.4, 0.85], k: [1.1, 0.75, 0.5], hue: hue(0.25, 0, 0.75, 0.5, 0.5), day: [1, 2], low: [0.4, 0.8] },
+  glare: { cover: [0.44, 0, 0.4, 0.85], k: [1.1, 0.75, 0.5], hue: hue(0.55, 0, 0.45, 0.5, 0.5), day: [1, 2], low: [0.4, 0.8] },
   mackerel: { cover: [0.1, 0.52, 0.2, 0.4], k: [0.8, 0.7, 1], hue: hue(0.7, 0.1, 0.2, 0.35, 0.65), day: [1.4, 1], low: [2, 1.6] },
   feather: { cover: [0.08, 0.16, 0.56, 0.45], k: [0.9, 0.5, 0.8], hue: hue(0.7, 0.3, 0, 0, 1), day: [1.6, 0.8], low: [1.6, 1.4] },
   banks: { cover: [0.42, 0.4, 0.3, 0.8], k: [1.05, 0.75, 0.9], hue: hue(0.85, 0, 0.15, 1, 0), day: [1.6, 1.6], low: [2, 2] },
