@@ -4,7 +4,7 @@
 //   node tools/checks/streetpage.mjs <out folder> <views.json> [ix,iz]      (cd web && npm ci first)
 //
 // views.json: [{ name, eye: [x, up, z], to: [x, up, z], h: hour (13), fov (60) }] or { views: [...] }, in map
-// metres; HOURS=13,21 takes each view at these hours. The light map round tile ix,iz (default 0,0).
+// metres, or { name, eye, near: 'TUB', nth: 0 } for the nth nearest piece of that kind; HOURS=13,21 takes each view at these hours. The light map round tile ix,iz (default 0,0).
 // QUAL=ultra|high|..., AGAIN=1 (take pictures that are there already), ONLY=name,.., X=&nostreetset, PORT=5268.
 // BOXES=<file>: the solid boxes of render/streetset.ts on the way, for PARKOBS=<file> examples/lanecheck.
 // Each line: draw calls, triangles, programs, textures, ms, what render/streetset.ts put there.

@@ -13,7 +13,7 @@ import { buildEntrances } from '../../web/src/render/entrance';
 import { buildSigns, loadSignTexture, SignView } from '../../web/src/render/signs';
 import { SurfaceDecals } from '../../web/src/render/surfacedecals';
 import { PropStreamer, buildStreetDetails } from '../../web/src/render/props';
-import { ModelLayer } from '../../web/src/render/models';
+import { MODEL, ModelLayer } from '../../web/src/render/models';
 import { Kit } from '../../web/src/render/kit';
 import { updateVeg } from '../../web/src/render/seasonveg';
 import { StreetSet } from '../../web/src/render/streetset';
@@ -101,7 +101,7 @@ async function boot() {
   mark('models');
   const decals = Q.relief >= 2 ? new SurfaceDecals() : null;
   decals?.build(game, scene);
-  const set = p.has('nostreetset') ? null : new StreetSet(game, scene);
+  const set = p.has('nostreetset') ? null : new StreetSet(game, scene, () => [models.list(MODEL.shelter), models.list(MODEL.stoppole)]);
   (env as any).weather = 'clear';
   world.stream.far = Q.far + 150;
   world.stream.near = 500;
@@ -112,7 +112,30 @@ async function boot() {
   w.T = T;
   w.game = game; w.set = set; w.scene = scene;
   w.view = async (v: any) => {
-    const t0 = performance.now(), [ex, ey, ez] = v.eye, [ax, ay, az] = v.to;
+    const t0 = performance.now();
+    // cross: n, the nth crossing round `eye`; stop: true, the nth bus shelter; near: 'TUB' (render/streetsites.ts names): the nth of them round `eye`, seen from the footway
+    if (v.cross !== undefined) {
+      const c = game.crosswalks(), l: number[] = [];
+      for (let i = 0; i < c.length; i += 5) l.push(i);
+      l.sort((a, b) => Math.hypot(c[a] - v.eye[0], c[a + 1] - v.eye[2]) - Math.hypot(c[b] - v.eye[0], c[b + 1] - v.eye[2]));
+      const i = l[v.cross], s = Math.sin(c[i + 2]), k = Math.cos(c[i + 2]);
+      v = { ...v, eye: [c[i] + s * 7, 1.7, c[i + 1] + k * 7], to: [c[i] - s * 2 + k, 0, c[i + 1] - k * 2 - s] };
+    } else if (v.stop) {
+      props.update(v.eye[0], v.eye[2], 0, true);
+      models.flush();
+      const m = models.list(MODEL.shelter).sort((a, b) => Math.hypot(a.x - v.eye[0], a.z - v.eye[2]) - Math.hypot(b.x - v.eye[0], b.z - v.eye[2]))[v.nth ?? 0];
+      if (!m) return null;
+      const s = Math.sin(m.yaw), c = Math.cos(m.yaw), W = (u: number, w: number, y: number) => [m.x + c * u + s * w, y, m.z - s * u + c * w];
+      v = { ...v, eye: W(-4.6, 2.6, 1.7), to: W(1.2, -0.6, 1.4) };
+    } else if (v.near && set) {
+      camera.position.set(v.eye[0], v.eye[1], v.eye[2]);
+      set.flush(camera.position);
+      const r = set.nearest(v.near, v.eye[0], v.eye[2])[v.nth ?? 0];
+      if (!r) return null;
+      const [x, z, yaw] = r, s = Math.sin(yaw), c = Math.cos(yaw), b = v.back ?? 2.4, l = v.along ?? 3;
+      v = { ...v, eye: [x - s * b + c * l, 1.65, z - c * b - s * l], to: [x, 0.6, z] };
+    }
+    const [ex, ey, ez] = v.eye, [ax, ay, az] = v.to;
     updateVeg(332); // (28 November, the date the pictures are compared at)
     env.setTime(v.h ?? 13);
     env.snap();
