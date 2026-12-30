@@ -30,7 +30,7 @@ type Pt = [number, number];
 const TREE = { ginkgo: 7, zelkova: 9, pine: 13, maple: 14 } as const;
 
 /** 서울광장: the footway loop round the lawn (world m). */
-const SEOUL_RING: Pt[] = [
+export const SEOUL_RING: Pt[] = [
   [4672, -886], [4663, -868], [4651, -859], [4637, -857], [4620, -860], [4605, -873], [4597, -893], [4591, -908], [4588, -925],
   [4590, -952], [4591, -964], [4629, -966], [4643, -961], [4658, -947], [4664, -940], [4670, -932], [4676, -903],
 ];
@@ -285,6 +285,10 @@ export function buildPlazas(region: string, group: THREE.Group, free: (x: number
         }
       }
     }
+    // the row of trees by the tunnel fountain (OSM's own points; its bed: render/placegwh.ts)
+    for (const z of [-1567.8, -1572.8, -1575.8, -1582, -1588, -1592.7, -1597.6, -1601.6, -1608]) tree(TREE.zelkova, 4524.4, z, 0.2, 0.85 + 0.2 * hash(z, 1, 8));
+    // (and the tall ones over the fountain's west side)
+    for (const z of [-1566.5, -1573.6, -1581, -1590.4, -1599, -1607.2]) tree(TREE.zelkova, 4512.7, z, 0.2, 1.12 + 0.24 * hash(z, 3, 8));
     group.add(patch(GWH_LAWN, turf, 0.09, 5));
     // The floor fountain: wet, darker granite with a film of water.
     const wet = new THREE.MeshStandardMaterial({ color: 0x4d5a61, roughness: 0.1, metalness: 0.15, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });

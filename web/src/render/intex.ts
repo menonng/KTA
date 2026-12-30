@@ -17,7 +17,7 @@ export function rng(seed: number) {
   return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
 }
 
-type Draw = (g: CanvasRenderingContext2D, r: () => number, w: number, h: number) => void;
+export type Draw = (g: CanvasRenderingContext2D, r: () => number, w: number, h: number) => void;
 
 function speckle(g: CanvasRenderingContext2D, r: () => number, w: number, h: number, n: number, col: string, a: number, s = 2) {
   g.fillStyle = col;
@@ -1043,6 +1043,15 @@ export function indicatorCanvas() {
   return { tex: t, set };
 }
 
+/** How a texture added by another module shines (LOOK's fields). */
+export type Look = { rough?: number; metal?: number; glow?: number; alpha?: boolean; side?: THREE.Side; out?: boolean };
+/** Another module's textures (render/malltex.ts), painted and shared like the ones above. */
+export function defineTex(key: string, w: number, h: number, draw: Draw, rep = false, look?: Look) {
+  T[key] = { w, h, draw, rep };
+  if (look) LOOK[key] = look;
+}
+export const pen = { speckle, grid, tiles, text };
+
 // ------------------------------------------------------------------ materials
 const texCache = new Map<string, THREE.Texture>();
 const matCache = new Map<string, THREE.Material>();
@@ -1062,7 +1071,7 @@ function tex(key: string) {
 }
 
 /** How each surface shines (roughness, metalness) and whether it gives light. */
-const LOOK: Record<string, { rough?: number; metal?: number; glow?: number; alpha?: boolean; side?: THREE.Side; out?: boolean }> = {
+const LOOK: Record<string, Look> = {
   steel: { rough: 0.3, metal: 0.8 },
   grillTop: { rough: 0.35, metal: 0.7 },
   elevator: { rough: 0.3, metal: 0.8 },

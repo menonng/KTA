@@ -1,13 +1,14 @@
 // Bus stop names as the game shows them. Most are the map's own; a stop named after a place whose
 // name the game made up (an apartment complex, a hospital, a school, a shop) has the made-up one
 // (data/<region>.stops.json, tools/world/stop_names.mjs, docs/brand-bible.md 3.15).
+import { packed } from '../net';
 
 const own = new Map<string, string>();
 const key = (x: number, z: number) => `${Math.round(x)},${Math.round(z)}`;
 let ready = false;
 
 export async function loadStopNames(region: string): Promise<void> {
-  const d = await fetch(`data/${region}.stops.json`).then((r) => (r.ok ? (r.json() as Promise<{ names: [number, number, string][] }>) : null)).catch(() => null);
+  const d = await fetch(packed(`data/${region}.stops.json`)).then((r) => (r.ok ? (r.json() as Promise<{ names: [number, number, string][] }>) : null)).catch(() => null);
   for (const [x, z, n] of d?.names ?? []) own.set(key(x, z), n);
   ready = !!d;
 }

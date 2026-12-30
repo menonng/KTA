@@ -10,6 +10,9 @@ export class Input {
   yaw = 0;
   pitch = 0.3;
   dist = 6.5;
+  /** How far the view tilts (up, down): the camera round the hero, or his own eyes (set by main). */
+  pitchMin = -1.0;
+  pitchMax = 1.25;
   enabled = true;
   onKey: ((code: string) => void) | null = null;
   /** Mouse button pressed while the cursor is captured (0 left, 2 right). */
@@ -127,7 +130,7 @@ export class Input {
     document.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== this.el) return;
       this.yaw -= e.movementX * 0.0035 * settings.sens;
-      this.pitch = Math.min(1.25, Math.max(-1.0, this.pitch + e.movementY * 0.0028 * settings.sens * (settings.invertY ? -1 : 1)));
+      this.pitch = Math.min(this.pitchMax, Math.max(this.pitchMin, this.pitch + e.movementY * 0.0028 * settings.sens * (settings.invertY ? -1 : 1)));
     });
     el.addEventListener('pointerdown', (e) => this.down(e));
     window.addEventListener('pointermove', (e) => this.move(e));
@@ -177,7 +180,7 @@ export class Input {
       this.drag.x = e.clientX;
       this.drag.y = e.clientY;
       this.yaw -= dx * 0.006;
-      this.pitch = Math.min(1.25, Math.max(0.05, this.pitch + dy * 0.004));
+      this.pitch = Math.min(this.pitchMax, Math.max(this.pitchMin < -1.2 ? this.pitchMin : 0.05, this.pitch + dy * 0.004));
     }
   }
 

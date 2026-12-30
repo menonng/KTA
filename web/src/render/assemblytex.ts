@@ -82,13 +82,13 @@ const screenTex = () =>
     }
   });
 
-/** Copper gone green, 3.1 x 4 m: sheets in standing seams 0.52 m apart, lapped every 2 m, rain streaks. */
+/** Copper gone green (pale mint in the July 2023 photograph on Commons, Cjb8293), 3.1 x 4 m: sheets in standing seams 0.52 m apart, lapped every 2 m, rain streaks. */
 const copperTex = () =>
   wrap(512, 512, (g) => {
-    speckle(g, 512, 512, [126, 178, 150], 0.07, 13);
+    speckle(g, 512, 512, [154, 214, 188], 0.07, 13);
     const r = rng(21), W = 512 / 6;
     for (let i = 0; i < 6; i++) {
-      g.fillStyle = `rgba(${r() < 0.5 ? '70,120,98' : '186,222,200'},${0.05 + r() * 0.1})`;
+      g.fillStyle = `rgba(${r() < 0.5 ? '104,160,136' : '186,222,200'},${0.05 + r() * 0.1})`;
       g.fillRect(i * W, 0, W, 512);
       for (let k = 0; k < 9; k++) {
         const x = i * W + r() * W;
@@ -96,11 +96,11 @@ const copperTex = () =>
         g.fillRect(x, 0, 1 + r() * 4, 512);
       }
       const y = i % 2 ? 128 : 384;
-      g.fillStyle = 'rgba(50,84,70,0.5)';
+      g.fillStyle = 'rgba(70,112,94,0.5)';
       g.fillRect(i * W, y, W, 2.5);
-      g.fillStyle = '#4f8a72';
+      g.fillStyle = '#7ab39c';
       g.fillRect(i * W, 0, 5, 512);
-      g.fillStyle = '#a9d6bf';
+      g.fillStyle = '#c4ecd9';
       g.fillRect(i * W + 5, 0, 2.5, 512);
     }
   });
@@ -417,7 +417,7 @@ const boardTex = () => {
 };
 
 /** Null: not one of these. `lit`: how strongly the floodlights take it at night. */
-export function asmMaterial(name: string): { m: THREE.MeshStandardMaterial; lit: number; soft?: boolean; day?: number; tread?: number } | null {
+export function asmMaterial(name: string): { m: THREE.MeshStandardMaterial; tread?: number } | null {
   const pic = (map: THREE.Texture, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ map, roughness: 0.8, envMapIntensity: 0.6, vertexColors: true, ...o });
   const stone = (c: [number, number, number]) => {
     const t = graniteTex(c, 0.09);
@@ -428,73 +428,73 @@ export function asmMaterial(name: string): { m: THREE.MeshStandardMaterial; lit:
   const laid = (t: THREE.Texture, size: number, o?: THREE.MeshStandardMaterialParameters) => (t.repeat.set(1 / size, 1 / size), pic(t, o));
   switch (name) {
     case 'ky_tile':
-      return { m: snowTop(laid(tanTex(), 2, { roughness: 0.6 })), lit: 0.12, soft: true };
+      return { m: snowTop(laid(tanTex(), 2, { roughness: 0.6 })) };
     case 'ky_glass':
-      return { m: laid(paneTex(127, [132, 158, 176], [78, 98, 114], 0.4), 12, { roughness: 0.1, metalness: 0.3, envMapIntensity: 1 }), lit: 0.75, soft: true };
+      return { m: laid(paneTex(127, [132, 158, 176], [78, 98, 114], 0.4), 12, { roughness: 0.1, metalness: 0.3, envMapIntensity: 1 }) };
     case 'ky_brown':
-      return { m: laid(plateTex([112, 94, 82], 131), 3, { roughness: 0.6 }), lit: 0.4, soft: true, day: 0.04 };
+      return { m: laid(plateTex([112, 94, 82], 131), 3, { roughness: 0.6 }) };
     case 'ky_board':
-      return { m: pic(boardTex(), { roughness: 0.85 }), lit: 0.8, soft: true, day: 0.05 };
+      return { m: pic(boardTex(), { roughness: 0.85 }) };
     case 'jt_glass':
-      return { m: laid(paneTex(137, [190, 216, 206], [112, 146, 138], 0.4), 12, { roughness: 0.1, metalness: 0.25, envMapIntensity: 1 }), lit: 0.7, soft: true };
+      return { m: laid(paneTex(137, [104, 146, 158], [58, 90, 100], 0.4), 12, { roughness: 0.1, metalness: 0.25, envMapIntensity: 1 }) };
     case 'jt_steel':
-      return { m: snowTop(laid(plateTex([206, 210, 210], 139), 3, { roughness: 0.45, metalness: 0.15 })), lit: 0.5, soft: true };
+      return { m: snowTop(laid(plateTex([206, 210, 210], 139), 3, { roughness: 0.45, metalness: 0.15 })) };
     case 'jt_under':
-      return { m: laid(plateTex([98, 104, 108], 149), 3, { roughness: 0.7 }), lit: 0.8, soft: true, day: 0.04 };
+      return { m: laid(plateTex([128, 134, 137], 149), 3, { roughness: 0.7 }) };
     case 'jt_roof':
-      return { m: snowTop(laid(plateTex([168, 176, 176], 151), 3, { roughness: 0.55, metalness: 0.15 })), lit: 0.05, soft: true };
+      return { m: snowTop(laid(plateTex([168, 176, 176], 151), 3, { roughness: 0.55, metalness: 0.15 })) };
     case 'sj_conc':
-      return { m: snowTop(laid(castTex(), 4, { roughness: 0.88 })), lit: 0.4, soft: true };
+      return { m: snowTop(laid(castTex(), 4, { roughness: 0.88 })) };
     case 'sj_stone':
-      return { m: snowTop(stone([224, 225, 221])), lit: 0.8, soft: true, day: 0.05 };
+      return { m: snowTop(stone([224, 225, 221])) };
     case 'sj_tread':
-      return { m: snowTop(stone([224, 225, 221])), lit: 0.8, soft: true, day: 0.05, tread: 0.36 };
+      return { m: snowTop(stone([224, 225, 221])), tread: 0.36 };
     case 'sj_roof': {
       const m = snowTop(laid(castTex(), 6, { roughness: 0.92 }));
       m.color.setHex(0xd6dad8);
-      return { m, lit: 0.08, soft: true };
+      return { m };
     }
     case 'sj_soffit':
-      return { m: laid(soffitTex(), 2, { roughness: 0.9 }), lit: 0.55, soft: true, day: 0.05 };
+      return { m: laid(soffitTex(), 2, { roughness: 0.9 }) };
     case 'sj_brick':
-      return { m: laid(openBrickTex(), 1.6, { roughness: 0.82 }), lit: 0.6, soft: true, day: 0.07 };
+      return { m: laid(openBrickTex(), 1.6, { roughness: 0.82 }) };
     case 'sj_glass':
-      return { m: laid(tintTex(), 3, { roughness: 0.14, metalness: 0.25, envMapIntensity: 1 }), lit: 0.6, soft: true, day: 0.05 };
+      return { m: laid(tintTex(), 3, { roughness: 0.14, metalness: 0.25, envMapIntensity: 1 }) };
     case 'asm_beige':
-      return { m: snowTop(laid(beigeTex(), 1.6)), lit: 0.35, soft: true, day: 0.03 };
+      return { m: snowTop(laid(beigeTex(), 1.6)) };
     case 'asm_terra':
-      return { m: laid(terraTex(), 0.8, { roughness: 0.75 }), lit: 0.4, soft: true };
+      return { m: laid(terraTex(), 0.8, { roughness: 0.75 }) };
     case 'asm_bronze':
-      return { m: laid(bronzeTex(), 3.2, { metalness: 0.4, roughness: 0.5 }), lit: 0.35, soft: true };
+      return { m: laid(bronzeTex(), 3.2, { metalness: 0.4, roughness: 0.5 }) };
     case 'asm_teal':
-      return { m: laid(tealTex(), 6, { roughness: 0.12, metalness: 0.25, envMapIntensity: 1 }), lit: 0.5, soft: true };
+      return { m: laid(tealTex(), 6, { roughness: 0.12, metalness: 0.25, envMapIntensity: 1 }) };
     case 'asm_sedum':
-      return { m: snowTop(laid(sedumTex(), 7, { roughness: 0.95 })), lit: 0.05, soft: true };
+      return { m: snowTop(laid(sedumTex(), 7, { roughness: 0.95 })) };
     case 'asm_pv':
-      return { m: snowTop(laid(pvTex(), 2, { roughness: 0.25, metalness: 0.2 })), lit: 0.03, soft: true };
+      return { m: snowTop(laid(pvTex(), 2, { roughness: 0.25, metalness: 0.2 })) };
     case 'asm_stone':
-      return { m: snowTop(stone([210, 206, 198])), lit: 0.95, soft: true, day: 0.04 };
+      return { m: snowTop(stone([194, 191, 185])) };
     case 'asm_panel':
-      return { m: snowTop(stone([213, 209, 202])), lit: 0.8, soft: true, day: 0.05 };
+      return { m: snowTop(stone([213, 209, 202])) };
     case 'asm_fascia':
-      return { m: pic(fasciaTex()), lit: 0.75, soft: true };
+      return { m: pic(fasciaTex()) };
     case 'asm_screen':
-      return { m: pic(screenTex(), { metalness: 0.35, roughness: 0.55 }), lit: 0.9, soft: true };
+      return { m: pic(screenTex(), { metalness: 0.35, roughness: 0.55 }) };
     case 'asm_pave': {
       const t = paveTex();
       t.repeat.set(1 / 3.6, 1 / 3.6);
-      return { m: snowTop(pic(t, { roughness: 0.88 })), lit: 0.35, soft: true };
+      return { m: snowTop(pic(t, { roughness: 0.88 })) };
     }
     case 'asm_roof': {
       const t = roofTex();
       t.repeat.set(0.25, 0.25);
-      return { m: snowTop(pic(t, { roughness: 0.7 })), lit: 0.1, soft: true };
+      return { m: snowTop(pic(t, { roughness: 0.7 })) };
     }
     case 'asm_copper':
-      return { m: snowTop(pic(copperTex(), { roughness: 0.62, metalness: 0.1 })), lit: 0.55, soft: true };
+      return { m: snowTop(pic(copperTex(), { roughness: 0.62, metalness: 0.1 })) };
     case 'asm_rib': {
-      const m = pic(copperTex(), { color: 0xb4c4b8, roughness: 0.6 });
-      return { m, lit: 0.4, soft: true };
+      const m = pic(copperTex(), { color: 0xa8b0a0, roughness: 0.6 });
+      return { m };
     }
   }
   return null;

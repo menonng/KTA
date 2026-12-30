@@ -38,7 +38,7 @@ fn main() {
     tick("walls", &mut t);
     let piers = lv.piers(&m);
     tick("piers", &mut t);
-    let boxes = lv.wall_boxes(&m, &walls);
+    let boxes = lv.wall_boxes(&m, &walls, &lv.open_cuts(&m));
     tick("wall boxes", &mut t);
     let _grids = Levels::band_grids(&walls);
     tick("band grids", &mut t);
@@ -102,7 +102,7 @@ fn main() {
                     println!("  wall way {} side {} at {:?} y {:.1} ({} pts)", w.way, w.side, [w.pts[i][0].round(), w.pts[i][1].round()], w.ys[i], w.pts.len());
                 }
             }
-            for b in lv.wall_boxes(&m, &lv.walls(&m)) {
+            for b in lv.wall_boxes(&m, &lv.walls(&m), &lv.open_cuts(&m)) {
                 if b.0.iter().any(near) {
                     println!("  street box {:?} h {:.1}", [b.0[0][0].round(), b.0[0][1].round()], b.1);
                 }
