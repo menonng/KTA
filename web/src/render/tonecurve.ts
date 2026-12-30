@@ -26,7 +26,9 @@ export const TONE = {
    */
   shadeAt: -3.15, shadeFollow: 1.4, shadeMax: 1.3,
   /** EV taken from the streets while the sun is low in a clear sky. */
-  dusk: 0.55,
+  dusk: 0.9,
+  /** EV taken from all that stands under a clear sky while one looks towards the sun (a photograph against the light), by day and with it low. */
+  against: 1.1, againstLow: 1.0,
   /** Seconds to get used to a darker place (the picture brightens) and to a brighter one. */
   brighten: 0.9, darken: 0.45,
   /** Weight of the meter at the picture's edge and on the sky (1 in the middle). */
@@ -36,7 +38,9 @@ export const TONE = {
    * front is: its colours are those of photographs (render/skycolor.ts), where a dark street does not wash the
    * blue out. `skyHold`: how strictly.
    */
-  skyAt: -0.2, skyHold: 0.92,
+  skyAt: -0.2, skyHold: 0.92, skyExposure: 1.02, skyContrast: 1.32,
+  /** EV the sky is given with the sun low, and its tint then: measured beside the table (tools/checks/skypage.entry.ts). */
+  skyLow: 0.62, skyLowTint: [0.985, 1.03, 1.06],
   /** Local tone: EV held back per EV over the average, lifted per EV under it, and the limits. */
   hold: 0.16, lift: 0.14, localMin: -0.8, localMax: 1.4,
   /** Variance (EV squared) round a pixel at which half of its own value counts as surroundings. */
@@ -120,21 +124,24 @@ vec3 toneCurve(vec3 x) {
   vec3 lo = x * x / (x + T) * ((A + T) / A);
   return min(mix(lo, hi, step(A, x)), 1.0);
 }
-/** Scene light to picture (sRGB, before the vignette's dither). metered: the average, log2; skyK: 1 on the sky, 0 in the street. */
-vec3 tonePicture(vec3 c, vec2 uv, float metered, float skyK) {
+/** Scene light to picture (sRGB, before the vignette's dither). metered: the average, log2; skyK: 1 on the sky, 0 in the street; against: 1 with the open sun before one. */
+vec3 tonePicture(vec3 c, vec2 uv, float metered, float skyK, float against) {
   metered = mix(metered, ${f(TONE.skyAt)}, skyK * ${f(TONE.skyHold)} * uDayGrade.w);
   c = max(c, 0.0);
   vec2 wide = wideAt(uv);
   float own = log2(dot(c, vec3(0.2126, 0.7152, 0.0722)) + 1e-4) + 3.0;
   float var = max(wide.y - wide.x * wide.x, 0.0);
   float d = mix(wide.x, own, var / (var + ${f(TONE.mixed)})) - 3.0 - metered;
-  float base = uExposure / 0.6;
+  // (what does not change over the sky: the exposure, tint and contrast its table was made with)
+  float base = mix(uExposure, ${f(TONE.skyExposure)}, skyK * uDayGrade.w) / 0.6;
   float ev = clamp((log2(${f(TONE.target)} / base) - metered) * ${f(TONE.follow)}, ${f(TONE.evMin)}, ${f(TONE.evMax)});
   ev += uDayGrade.z * clamp((${f(TONE.shadeAt)} - metered) * ${f(TONE.shadeFollow)}, 0.0, ${f(TONE.shadeMax)});
   // (against a clear evening sky the city stands darker, towards a silhouette)
   ev -= ${f(TONE.dusk)} * (1.0 - uDayGrade.z) * uDayGrade.w * (1.0 - skyK);
+  ev -= mix(${f(TONE.againstLow)}, ${f(TONE.against)}, uDayGrade.z) * against * uDayGrade.w * (1.0 - skyK);
   ev += clamp(-d * (d > 0.0 ? ${f(TONE.hold)} : ${f(TONE.lift)}), ${f(TONE.localMin)}, ${f(TONE.localMax)});
-  c *= base * exp2(ev);
+  float low = skyK * uDayGrade.w * min(1.4 * (1.0 - uDayGrade.z), 1.0);
+  c *= base * exp2(ev + ${f(TONE.skyLow)} * low) * mix(vec3(1.0), vec3(${TONE.skyLowTint.map(f).join()}), low);
   vec3 tint = uDayTint * mix(uDayShadow, uDayHigh, smoothstep(0.02, 0.8, dot(c, vec3(0.2126, 0.7152, 0.0722))));
   // (the table's colours are for the noon's tint: the evening's would yellow them a second time)
   c *= mix(tint, vec3(1.025, 1.008, 0.92), skyK * uDayGrade.w);
@@ -144,8 +151,8 @@ vec3 tonePicture(vec3 c, vec2 uv, float metered, float skyK) {
   return clamp(mix(vec3(g), c, uDayGrade.y), 0.0, 1.0);
 }
 /** Contrast on the screen's own scale, about its middle: neither end is cut off. */
-vec3 toneContrast(vec3 s) {
+vec3 toneContrast(vec3 s, float skyK) {
   const float P = ${f(TONE.pivot)};
-  float k = uDayGrade.x;
+  float k = mix(uDayGrade.x, ${f(TONE.skyContrast)}, skyK * uDayGrade.w);
   return mix(P * pow(s / P, vec3(k)), 1.0 - (1.0 - P) * pow((1.0 - s) / (1.0 - P), vec3(k)), step(P, s));
 }`;

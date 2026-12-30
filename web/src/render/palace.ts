@@ -21,6 +21,7 @@ import { gwhMaterial } from './gyeongbok';
 import { dropAfterUpload } from './lean';
 import { padOf, PAD_ON } from './terrain';
 import { snowTop } from './topsnow';
+import { snowFloor } from './snowtracks';
 
 const CELL = 110, BUILD = 760, DROP = 1100, MS = 1.5, ROUND = 700, LOW = 11;
 type V3 = [number, number, number];
@@ -407,13 +408,13 @@ class Mats {
       case 'beam': return own('gwh_beam');
       case 'wall': return own('gwh_wall');
       case 'stone': return own('gwh_old');
-      case 'court': return snowTop(pic(courtTex(), off(5)));
+      case 'court': return snowFloor(pic(courtTex(), off(5)));
       case 'pond': return pic(pondTex(), { roughness: 0.12, envMapIntensity: 1.1, ...off(5) });
       case 'sand': return Object.assign(own('gwh_sand'), off(1));
       case 'pave': {
         const t = bmMaterial('granite_tile', 1, 1, 0xffffff, { vertexColors: true, ...off(7) });
         t.color.setRGB(1.6, 1.57, 1.48); // (the photo is darker than sunlit stone)
-        return snowTop(t);
+        return snowFloor(t);
       }
     }
   }

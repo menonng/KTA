@@ -38,6 +38,8 @@ export interface Row {
   on?: string[];
 }
 
+/** The wall of the National Assembly by night, median of the 2024 photograph's lit stone (#d1b18b) and of 2007's (#977559). */
+const SODIUM: Row['color'] = [1, 0.62, 0.29];
 const CREAM: Row['color'] = [1, 0.86, 0.64], WHITE: Row['color'] = [1, 0.95, 0.86], GOLD: Row['color'] = [1, 0.62, 0.26], MINT: Row['color'] = [0.9, 1, 0.92], ICE: Row['color'] = [0.72, 0.9, 1], LANTERN: Row['color'] = [1, 0.9, 0.55];
 
 export const FLOOD: Record<string, Row[]> = {
@@ -45,9 +47,9 @@ export const FLOOD: Record<string, Row[]> = {
   // the soffit, the columns' fronts nearly dark against it, the cornice white from far lamps on the
   // lawn, the dome from a ring of lamps on the roof: bright at the drum, its crown dark.
   assembly: [
-    { y: 4.6, out: 3.4, gap: 4.4, color: CREAM, power: 3000, cone: 26, aim: 0.985, within: [69.6, 49.2], on: ['asm_stone', 'asm_screen', 'asm_panel', 'paint_dark'], from: 3, to: 44 },
-    { y: 38, out: 3.4, gap: 4.4, color: CREAM, power: 1500, cone: 20, aim: -0.985, within: [69.6, 49.2], on: ['asm_stone', 'asm_screen'], from: 3, to: 40 },
-    { y: 4.6, out: 3.2, gap: 4.4, color: CREAM, power: 1200, cone: 26, aim: 0.985, side: -1, on: ['asm_stone', 'asm_fascia'], from: 4, to: 44 },
+    { y: 4.6, out: 3.4, gap: 4.4, color: SODIUM, power: 2000, cone: 26, aim: 0.985, within: [69.6, 49.2], on: ['asm_stone', 'asm_screen', 'asm_panel', 'paint_dark'], from: 3, to: 44 },
+    { y: 38, out: 3.4, gap: 4.4, color: SODIUM, power: 1200, cone: 20, aim: -0.985, within: [69.6, 49.2], on: ['asm_stone', 'asm_screen'], from: 3, to: 40 },
+    { y: 4.6, out: 3.2, gap: 4.4, color: SODIUM, power: 1000, cone: 26, aim: 0.985, side: -1, on: ['asm_stone', 'asm_fascia'], from: 4, to: 44 },
     { y: 44.6, out: 0, r: 36, gap: 5.5, color: MINT, power: 1500, cone: 0.6, aim: 0.45, on: ['asm_copper', 'asm_rib', 'asm_panel'], from: 44.4 },
     { y: 2, out: 46, gap: 0, color: CREAM, power: 1300, cone: 0, aim: 0, side: 1, on: ['asm_fascia'] },
   ],

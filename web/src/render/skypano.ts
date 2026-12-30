@@ -85,6 +85,10 @@ if (uCloud.x > 0.0) {
       tau *= 17.0 * uCloudK.x;
       // light that is scattered many times goes deeper than Beer's law lets it: three orders of it
       float sun = 0.62 * exp(-tau) + 0.3 * exp(-tau * 0.3) + 0.13 * exp(-tau * 0.07);
+#ifdef KTA_SKY_OWN
+      // (a low sun gilds the edges and leaves the bodies slate)
+      sun = mix(sun, 0.8 * exp(-tau * 0.9) + 0.12 * exp(-tau * 0.25), kLow);
+#endif
       float up = clamp((P.y - 1.0) / THICK, 0.0, 1.0);
       vec3 amb = kAmb * mix(0.62 - 0.3 * uCloudK.y, 1.12, smoothstep(0.0, 0.55, up)) * (1.0 - 0.25 * shade);
       vec3 c = (amb + kSun * sun * fwd * 1.12 * (1.0 - shade)) * kDay + kGlow * (0.9 - 0.5 * up);
@@ -94,7 +98,7 @@ if (uCloud.x > 0.0) {
     }
     t += dt;
   }
-  float a = (1.0 - T) * kHz;
+  float a = min((1.0 - T) * 1.03, 1.0) * kHz; // (what the last step left open would let the sun's disc shine through a thick cloud)
   vec3 col = S / max(1.0 - T, 1e-4);
   kPaint
 }
@@ -113,11 +117,11 @@ float kCumulus(vec3 P, bool fine) {
   float plan = f * 0.5 + 0.44 - (1.0 - uCloud.x * (0.35 + 1.3 * banks));
   if (plan <= 0.0) return 0.0;
   // a heap: as high as its middle is thick, flat below
-  float body = min(plan * 2.6, 1.0) - h * h * 0.75 - h * 0.28;
+  float body = min(plan * 2.6, 1.0) - h * h * 0.95 - h * 0.05; // (domes: with the straight part they were tents)
   if (body <= 0.0) return 0.0;
   vec3 q = (P + vec3(uCloudAt.x, 0.0, uCloudAt.y)) * vec3(1.0, 1.25, 1.0) + vec3(uWind.x, 0.0, uWind.y) * time * 0.74;
   float puff = textureLod(tPuff, q * 1.15, 0.0).r;
-  float e = (1.0 - puff) * (0.34 + 0.5 * h);
+  float e = (1.0 - puff) * (0.36 + 0.3 * h);
   if (fine) e += (1.0 - textureLod(tPuff, q * 4.3 + 0.37, 0.0).r) * 0.17;
   return smoothstep(0.0, 0.3, body - e) * smoothstep(0.0, 0.06, h);
 }

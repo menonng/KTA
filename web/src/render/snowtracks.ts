@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { SURFACE } from './surface';
 import { Q } from '../settings';
 import { CAR_HALF } from './traffic';
+import { snowTop } from './topsnow';
 
 const NEAR = Q.shader >= 3 ? { n: 2048, m: 51.2 } : Q.shader >= 2 ? { n: 1024, m: 38.4 } : { n: 512, m: 25.6 };
 const FAR = { n: Q.shader >= 2 ? 1024 : 512, m: 204.8 };
@@ -444,4 +445,35 @@ if (soSnow > 0.0) {
   };
   m.customProgramCacheKey = () => `${key}-snow${road ? 1 : 0}`;
   return m;
+}
+
+/**
+ * A floor that is not the ground shader's (a square's paving, a palace court, the steps before a hall, a square's
+ * lawn): the snow of `snowTop` with everything that is trodden into it, as the pavements have it. `trod`:
+ * how much is walked there (1 a pavement, 0 nobody but those one sees).
+ */
+export function snowFloor<T extends THREE.MeshStandardMaterial>(m: T, trod = 0.6): T {
+  if (Q.shader < 1) return snowTop(m);
+  if (m.userData.ktaSnowTop) return m;
+  // (the lawns' own snow, render/seasonveg.ts, is not used together with this one)
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey(), k = trod.toFixed(2);
+  const own = (g: string) => g.replace(/\bkN\b/g, 'ktsN').replace(/\bkH2\b/g, 'ktsH').replace(/\bkSole\b/g, 'ktfSole').replace(/\bkTrod\b/g, 'ktfTrod');
+  m.onBeforeCompile = (s, r) => {
+    prev.call(m, s, r);
+    Object.assign(s.uniforms, TRACKS, { ktfSnow: SURFACE.uSnow });
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <emissivemap_pars_fragment>', `#include <emissivemap_pars_fragment>\nuniform float ktfSnow;\n${own(TRACKS_LIB)}`)
+      .replace('#include <emissivemap_fragment>', `vec3 bareGround = diffuseColor.rgb;
+#include <emissivemap_fragment>
+if (ktfSnow > 0.0) {
+  float uSnow = ktfSnow, snowC = ktsM, trackWet = 0.0, trackH = 0.0, trodK = ${k}, laneT = 0.0;
+  vec3 vGP = (vec4(-vViewPosition, 0.0) * viewMatrix).xyz + cameraPosition;
+  vec2 trodQ = vec2(vGP.x * 0.96 + vGP.z * 0.28, vGP.z * 0.96 - vGP.x * 0.28);
+${own(TRACKS_BODY)}
+${TRACKS_NORMAL}
+  roughnessFactor = mix(roughnessFactor, 0.34, trackWet * 0.7);
+}`);
+  };
+  m.customProgramCacheKey = () => `${key}-floor${k}`;
+  return snowTop(m);
 }
