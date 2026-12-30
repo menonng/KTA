@@ -95,6 +95,7 @@ export const game_prop_cell_instances: (a: number, b: number, c: number) => [num
 export const game_prop_cells: (a: number) => [number, number];
 export const game_prop_count: (a: number) => number;
 export const game_push_under_boxes: (a: number, b: number, c: number) => void;
+export const game_push_under_boxes_on: (a: number, b: number, c: number) => void;
 export const game_rail_crossings: (a: number) => [number, number];
 export const game_rail_fences: (a: number) => [number, number];
 export const game_rail_piers: (a: number) => [number, number];

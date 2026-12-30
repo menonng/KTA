@@ -537,6 +537,10 @@ impl Game {
     pub fn push_under_boxes(&mut self, b: &[f32]) {
         self.w.under.push_boxes(b);
     }
+    /// The same with each box's foot in place of its level (see Underground::push_boxes_on).
+    pub fn push_under_boxes_on(&mut self, b: &[f32]) {
+        self.w.under.push_boxes_on(b);
+    }
     pub fn begin_under_rebuild(&mut self) {
         self.w.under.begin_rebuild_boxes();
     }

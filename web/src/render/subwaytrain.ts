@@ -168,7 +168,7 @@ export function sideTex(emissive: boolean, band = '#2f9a48') {
 }
 
 /** One door leaf: stainless with a tall window and the black rubber nosing on its leading edge. */
-function leafTex() {
+function leafTex(band: string) {
   return canvasTex(64, 192, (g) => {
     const r = rng(11);
     g.fillStyle = '#bfc3c7';
@@ -183,7 +183,7 @@ function leafTex() {
     g.fillRect(12, 16, 40, 78);
     g.fillStyle = 'rgba(30,45,55,0.35)';
     g.fillRect(12, 16, 40, 78);
-    g.fillStyle = '#2f9a48';
+    g.fillStyle = band;
     g.fillRect(0, 118, 64, 6);
     g.fillStyle = '#111';
     g.fillRect(58, 0, 6, 192);
@@ -192,7 +192,7 @@ function leafTex() {
     g.fillRect(16, 132, 32, 14);
     g.fillStyle = '#222';
     g.font = 'bold 7px sans-serif';
-    g.fillText('기대지마세요', 17, 142);
+    g.fillText('기대지마세요', 17, 142, 30);
   });
 }
 
@@ -294,10 +294,10 @@ export function psdTex() {
     g.fillRect(30, 150, 68, 22);
     g.fillStyle = '#1a1a1a';
     g.font = 'bold 11px sans-serif';
-    g.fillText('기대지 마십시오', 33, 165);
+    g.fillText('기대지 마십시오', 34, 165, 60);
     g.fillStyle = 'rgba(255,255,255,0.85)';
     g.font = '9px sans-serif';
-    g.fillText('비상시 수동개방', 34, 190);
+    g.fillText('비상시 수동개방', 34, 190, 60);
   });
 }
 
@@ -578,7 +578,7 @@ function trainLook(livery: { band: string; led: string }): TrainLook {
   const under = new THREE.MeshStandardMaterial({ map: underTex(), roughness: 0.8 });
   const gang = new THREE.MeshStandardMaterial({ map: underTex(), roughness: 0.9, color: 0x777777 });
   const cab = new THREE.MeshStandardMaterial({ map: cabTex(false, livery.band, livery.led), emissiveMap: cabTex(true, livery.band, livery.led), emissive: new THREE.Color(1, 1, 1), roughness: 0.35, metalness: 0.4 });
-  const leaf = new THREE.MeshStandardMaterial({ map: leafTex(), roughness: 0.35, metalness: 0.5 });
+  const leaf = new THREE.MeshStandardMaterial({ map: leafTex(livery.band), roughness: 0.35, metalness: 0.5 });
   const pg = new THREE.MeshStandardMaterial({ map: psdTex(), transparent: true, roughness: 0.08, metalness: 0.2, depthWrite: false, side: THREE.DoubleSide });
   L = {
     body: new THREE.BoxGeometry(BODY_W, BODY_H, BODY_L),

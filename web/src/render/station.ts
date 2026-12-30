@@ -8,6 +8,7 @@
 // slab, street stair openings) can be cut cell by cell; wall pieces come from the core's wall list.
 
 import { buildShopsSteps, planShops, type ShopClerk, type ShopPoint, type ShopSet, type ShopUnit } from './stationshops';
+import { bakedGeometry, loadBaked, type Baked } from './stationbaked';
 import { meshStats, type MeshStats } from './stationdump';
 import { dropTreeAfterUpload } from './lean';
 import type { Walker } from './humans';
@@ -23,7 +24,7 @@ import { Trains, type TrainEvent } from './subwaytrain';
 import { detail } from './detail';
 import { objTex, TEX } from './objtex';
 import { furnish, AREX, GJ } from './stationkit';
-import { paint, paintOrQueue } from './paintlater';
+import { nextStep, paint, paintOrQueue } from './paintlater';
 import { LINES, LINE_LOOP, MAP_SHOPS, seqOf, stationDef, stationShops, type LineDef, type StationDef, type StationLine } from '../sim/stations';
 import { CEILS, VAULTED, WALLS, lookOf, passLook, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look, type PassLook } from '../sim/stationlooks';
 import { ceilMaterial, finishMaterial, floorMaterial, inlayMaterial, lampMaterial, lineBanded, releaseMaps } from './stationfinish';
@@ -1290,7 +1291,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     const inlayB = () => dynB('inlay', inlayMaterial, true);
     const paintB = (key: string, color: THREE.ColorRepresentation, rough = 0.45, layer: number = TEX.SEAT, amount = 1) => dynB(`paint|${key}`, () => objTex(new THREE.MeshStandardMaterial({ color, roughness: rough }), { layer, scale: 2, amount }));
     /** Painted plaster: undersides of the flights, shaft faces, slab edges. */
-    const plaster = () => paintB('plaster', 0xc6c5c0, 0.72, TEX.RENDER, 0.45);
+    const plaster = () => paintB('plaster', 0xc6c5c0, 0.72, TEX.RENDER, 0.12);
     /** A stripe or belt of a line's colour (even paint; the header's enamel panels are bandOf). */
     const stripeOf = (color: string) => paintB(`stripe${color}`, color, 0.42, TEX.SEAT, 0.35);
     /** Escalators, walkways, their posts (render/stationpassage.ts). */
@@ -2363,7 +2364,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       const exitTex = new Map<number, THREE.Texture>();
       const exitBoard = (no: number) => exitTex.get(no) ?? exitTex.set(no, exitFace(no)).get(no)!;
       const wayTexs = new Map<string, THREE.Texture>();
-      const wayTexFor = (hl: Hall) => wayTexs.get(hl.def.name + hl.ln.n) ?? wayTexs.set(hl.def.name + hl.ln.n, wayFace(hl.pair ? [[AREX, 'A'], [GJ, '경의']] : [[hl.color, hl.L.badge]], hl.pair ? '' : hl.L.ends.join(' · '), [...exitsOf[halls.indexOf(hl)]].sort((a, b) => a - b))).get(hl.def.name + hl.ln.n)!;
+      const wayTexFor = (hl: Hall) => wayTexs.get(hl.def.name + hl.ln.n) ?? wayTexs.set(hl.def.name + hl.ln.n, wayFace(hl.pair ? [[AREX, 'A'], [GJ, '경의']] : [[hl.color, hl.L.badge]], hl.pair ? '' : hl.L.ends.join('\n'), [...exitsOf[halls.indexOf(hl)]].sort((a, b) => a - b))).get(hl.def.name + hl.ln.n)!;
 
       /** Old escalators and walkways have steel sides, the later ones glass. */
       const steelSides = (x: number, z: number) => !!spacesAt(x, z).find((q) => q.pass && inRect(q, x, z, 0))?.pass!.look.steel;
@@ -2532,7 +2533,9 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     phase = P + 'paint';
     while (paints.length) {
       if (late()) yield;
-      const f = paints.shift()! as (() => void) & { label?: string };
+      const f = nextStep(paints, sliceEnd === Infinity);
+      // (all that is left is with the worker: on with it next frame)
+      if (!f) { sliceEnd = 0; yield; continue; }
       const t = performance.now();
       f();
       const k = `paint ${f.label ?? '?'}`, ms = Math.round((performance.now() - t) * 10) / 10;
@@ -2744,15 +2747,26 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
 
   // Stations in their real shape (render/stationshape.ts), built and let go as the halls are: the
   // plan's floors, not a hall's, say how near they are.
-  interface Planned { /** The openings of its street exits. */ holes: Rect[]; S: ReturnType<typeof readShape>; plan: PlanFile; box: [number, number, number, number]; color: string; g: THREE.Group | null; /** Has platforms in the open: what stands over the street is a layer of the street's (`up`, in `above`), seen from afar. */ open: boolean; up: THREE.Group | null; gen: Generator<void, THREE.Group, void> | null; /** Built, its programs compiling. */ wait?: boolean; ms: number; worst: number; slices: number }
+  interface Planned { /** What its first build has for the counters and the core's walls, and whether they have it. */ open_for?: { stock: ShopSet; solids: number[]; list: ShapeOut['shops'] }; registered?: boolean; /** The openings of its street exits. */ holes: Rect[]; S: ReturnType<typeof readShape>; plan: PlanFile; box: [number, number, number, number]; color: string; g: THREE.Group | null; /** Has platforms in the open: what stands over the street is a layer of the street's (`up`, in `above`), seen from afar. */ open: boolean; up: THREE.Group | null; gen: Generator<void, THREE.Group, void> | null; /** Built, its programs compiling. */ wait?: boolean; ms: number; worst: number; slices: number; /** What a build in one go spent on each part (ms). */ parts: Record<string, number>; /** Each picture painted: its size and what it took (ms). */ painted: [string, number][]; /** Its geometry made at build time (stationbaked.ts), `undefined` until it is asked for, a promise on its way. */ baked?: Baked | Promise<void> | null }
   const planned: Planned[] = [];
   /** Side of the cells a planned station's meshes are parted into (so that a view draws what is near it). */
   const PLAN_CELL = 64;
   function* planRun(P: Planned): Generator<void, THREE.Group, void> {
     const paints: (() => void)[] = [], own = new Map<string, Builder>();
+    // (the geometry from its file: the drawing then only names the materials and finds the shops)
+    const baked = P.baked && !(P.baked instanceof Promise) ? P.baked : null;
+    let part = 'start', since = performance.now();
+    P.parts = {};
+    P.painted = [];
+    const at = (k: string) => {
+      const t = performance.now();
+      P.parts[part] = (P.parts[part] ?? 0) + t - since;
+      phase = `plan ${(part = k)}`;
+      since = t;
+    };
     try {
       phase = 'plan start';
-      const M = queued(paints, getMats), B = Object.fromEntries(Object.keys(M).map((k) => [k, new Builder()])) as Record<MatKey, Builder>;
+      const M = queued(paints, getMats), B = Object.fromEntries(Object.keys(M).map((k) => [k, new Builder(!!baked)])) as Record<MatKey, Builder>;
       const dyn = (key: string, make: () => THREE.Material, withRef = false) => {
         let b = own.get(key);
         if (!b) {
@@ -2762,29 +2776,38 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
             m.userData.keep = true;
             dynMats.set(key, m);
           }
-          own.set(key, (b = new Builder()));
+          own.set(key, (b = new Builder(!!baked)));
           b.withRef = withRef;
         }
         return b;
       };
       const out: ShapeOut = { shops: [] };
       if (late()) yield;
-      phase = 'plan draw';
-      yield* drawShape(P.S, P.plan, { B, dyn, tex: (f) => queued(paints, f), late, mark: (k) => { phase = `plan ${k}`; } }, out);
-      phase = 'plan shops';
+      at('draw');
+      yield* drawShape(P.S, P.plan, { B, dyn, tex: (f) => queued(paints, f), late, mark: at }, out);
+      at('shops');
       // (those of a hall over the street apart from those under it, where the station has both)
-      const shopRuns: [boolean, THREE.Mesh[]][] = [];
+      const shopRuns: [boolean, THREE.Mesh[]][] = [], stock: ShopSet = { meshes: new Map(), points: [], clerks: [] }, solids: number[] = [];
+      for (let i = 0, q = out.solids ?? []; i < q.length; i += 10) solids.push(...q.slice(i, i + 10));
       for (const high of P.open ? [false, true] : [false]) {
         const some = P.open ? out.shops.filter((q) => (q.y > 0) === high) : out.shops;
         const r = yield* buildShopsSteps(some, { steel: M.steel, dark: M.dark, glass: M.glass, solid: () => undefined }, { only: 0, paints, rngAt: some.map((q) => 7331 + out.shops.indexOf(q) * 977) }, late);
+        const own = (k: number) => out.shops.indexOf(some[k]);
+        // (a shop's room is no floor to the core: it serves at its front)
+        stock.points.push(...r.points.map((q) => { const k = some[q.shop], at = k.d > 0 ? { x: k.x - k.nx * 0.7, z: k.z - k.nz * 0.7 } : {}; return { ...q, ...at, shop: own(q.shop) }; }));
+        stock.clerks.push(...r.clerks.map((q) => ({ ...q, shop: own(q.shop) })));
         shopRuns.push([high, (r.meshes.get(0) ?? []) as THREE.Mesh[]]);
       }
-      phase = 'plan paint';
+      at('paint');
       while (paints.length) {
         if (late()) yield;
-        paints.shift()!();
+        const f = nextStep(paints, sliceEnd === Infinity);
+        if (!f) { sliceEnd = 0; yield; continue; }
+        const t = performance.now();
+        f();
+        P.painted.push([f.label ?? '', performance.now() - t]);
       }
-      phase = 'plan meshes';
+      at('meshes');
       const g = new THREE.Group();
       g.name = `station ${P.plan.name}`;
       const up = P.open ? new THREE.Group() : g;
@@ -2826,9 +2849,25 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         }
         b.free();
       };
-      for (const k of Object.keys(B) as MatKey[]) yield* place(B[k], M[k], k, k === 'glass' ? 3 : 0);
-      for (const [k, b] of own) yield* place(b, dynMats.get(k)!, k);
+      if (baked) {
+        for (const q of baked.head.meshes) {
+          if (late()) yield;
+          const mat = (M as Record<string, THREE.Material>)[q.n] ?? dynMats.get(q.n);
+          if (!mat) { console.warn('baked station: no material', q.n); continue; }
+          const geo = bakedGeometry(baked, q);
+          geo.computeBoundingSphere();
+          const m = new THREE.Mesh(geo, mat);
+          m.name = q.n;
+          m.matrixAutoUpdate = false;
+          if (q.o) m.renderOrder = q.o;
+          (q.u ? up : g).add(m);
+        }
+      } else {
+        for (const k of Object.keys(B) as MatKey[]) yield* place(B[k], M[k], k, k === 'glass' ? 3 : 0);
+        for (const [k, b] of own) yield* place(b, dynMats.get(k)!, k);
+      }
       for (const [high, ms] of shopRuns) for (const m of ms) (high ? up : g).add(m);
+      at('gates');
       const gates: { view: FareGatesView | null } = { view: null };
       const mine = P.plan.pieces ? readPieces(P.plan.pieces) : [];
       for (const to of P.open ? [g, up] : [g]) {
@@ -2836,6 +2875,8 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
         if (some.length) yield* buildFareGates(some, [], [{ group: to, cx: 0, cz: 0, color: P.color }], late, gates);
       }
       if (P.open) P.up = up;
+      P.open_for = { stock, solids, list: out.shops };
+      at('');
       return g;
     } finally {
       paint.queue = null;
@@ -2851,9 +2892,9 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       box[3] = Math.max(box[3], q.tris[i + 1]);
     }
     const holes = station.holes.filter((h) => h.cx > box[0] - 30 && h.cx < box[2] + 30 && h.cz > box[1] - 30 && h.cz < box[3] + 30);
-    planned.push({ S, plan, box, holes, color: LINES[S.platforms[0]?.line ?? 2].color, g: null, open: plan.floors.some((f) => f.open), up: null, gen: null, ms: 0, worst: 0, slices: 0 });
+    planned.push({ S, plan, box, holes, color: LINES[S.platforms[0]?.line ?? 2].color, g: null, open: plan.floors.some((f) => f.open), up: null, gen: null, ms: 0, worst: 0, slices: 0, parts: {}, painted: [], baked: typeof plan.baked === 'object' ? plan.baked : undefined });
   };
-  station.planStats = () => planned.map((p) => ({ name: p.plan.name, x: (p.box[0] + p.box[2]) / 2, z: (p.box[1] + p.box[3]) / 2, built: !!p.g, ms: Math.round(p.ms), worst: Math.round(p.worst * 10) / 10, slices: p.slices, ...(p.g ? meshStats(p.g) : {}) }));
+  station.planStats = () => planned.map((p) => ({ name: p.plan.name, x: (p.box[0] + p.box[2]) / 2, z: (p.box[1] + p.box[3]) / 2, built: !!p.g, ms: Math.round(p.ms), worst: Math.round(p.worst * 10) / 10, slices: p.slices, parts: p.parts, painted: p.painted, ...(p.g ? meshStats(p.g) : {}) }));
   for (const S of shapes) {
     if (late()) yield;
     const name = stationDef(game.map_name(S.name)).name, ln = S.platforms[0]?.line;
@@ -2866,7 +2907,10 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     const mine = stationDef(P.plan.name).name;
     plats.forEach((q, h) => { if (q.plan && halls[h].def.name === mine && P.S.platforms.some((l) => l.line === halls[h].ln.n)) on ? trains[h].show() : trains[h].drop(); });
   };
+  let regrid = false;
   const plans = (street: boolean, px: number, pz: number, reach: number, now = 0) => {
+    // (the walls a walker meets, made anew a part a frame; the ones before stay in use until then)
+    if (regrid && game.under_rebuild_step(sliceEnd === Infinity && now ? 4294967295 : 6000)) regrid = false;
     for (const P of planned) {
       const d = Math.hypot(Math.max(P.box[0] - px, 0, px - P.box[2]), Math.max(P.box[1] - pz, 0, pz - P.box[3]));
       const far = street && !P.open ? reach + AHEAD : SHOW;
@@ -2893,6 +2937,8 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       // (from the street only on one of its exit stairs: standing over it, it is built in slices)
       const force = now ? d < now : opened && (street ? P.holes.some((h) => (h.cx - px) ** 2 + (h.cz - pz) ** 2 < 9) : d < MUST), was = sliceEnd;
       if (P.wait) continue;
+      if (P.baked === undefined && typeof P.plan.baked === 'string') P.baked = loadBaked(P.plan.baked).catch(() => null).then((b) => void (P.baked = b));
+      if (P.baked instanceof Promise && !force) continue;
       if (!P.gen) {
         P.gen = planRun(P);
         P.ms = P.worst = P.slices = 0;
@@ -2909,6 +2955,20 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   };
   /** Build on a planned station until the slice ends or it stands. */
   const grow = (P: Planned, force: boolean) => {
+    // (its machines and shops sell, and stand in the way, from the first time it is built)
+    const register = () => {
+      const o = P.open_for;
+      if (!o || P.registered) return;
+      P.registered = true;
+      P.open_for = undefined;
+      const had = station.shops, n = had.list.length, name = P.plan.name;
+      station.shops = {
+        points: [...had.points, ...o.stock.points.map((q) => ({ ...q, shop: q.shop + n }))],
+        clerks: [...had.clerks, ...o.stock.clerks.map((q) => ({ ...q, shop: q.shop + n }))],
+        list: [...had.list, ...o.list.map((q) => ({ station: stationDef(name).name, trade: q.trade, name: q.name, x: q.x, z: q.z, y: q.y, nx: q.nx, nz: q.nz, w: q.w, d: q.d }))],
+      };
+      if (o.solids.length) { game.push_under_boxes_on(new Float32Array(o.solids)); game.begin_under_rebuild(); regrid = true; }
+    };
     while (P.gen) {
       const t = performance.now(), r: IteratorResult<void, THREE.Group> = timedNext(P.gen), ms = performance.now() - t;
       P.ms += ms;
@@ -2922,6 +2982,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       const g = r.value, on = () => {
         P.wait = false;
         P.g = g;
+        register();
         dropTreeAfterUpload(g);
         group.add(g);
         if (P.up) {
