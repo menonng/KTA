@@ -57,7 +57,7 @@ const h01 = (a: number, b: number, s: number) => {
 const COMMON = /* glsl */ `
 uniform sampler2D tLut;
 uniform vec3 uCam;
-uniform float uFarD, uDen, uFall, uFogScale, uNight, uPx, uEnv, uSnow, uLeaf;
+uniform float uFarD, uDen, uFall, uFogScale, uNight, uPx, uEnv, uSnow, uLeaf, uTurn;
 uniform vec3 uGlow, uSunD, uSunC, uHemi;
 vec3 skyAt(vec3 dir, float lod) {
   vec3 d = normalize(vec3(dir.x, max(dir.y, 0.015), dir.z));
@@ -101,6 +101,12 @@ const LAND_F = /* glsl */ `
 varying vec3 vP, vN, vC;
 uniform sampler2D tMap;
 ${COMMON}
+// (patches with soft edges: whole cells of h3 show as squares on a hillside)
+float blend3(vec2 p, float k) {
+  vec2 i = floor(p), f = p - i;
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h3(vec3(i, k)), h3(vec3(i + vec2(1.0, 0.0), k)), f.x), mix(h3(vec3(i + vec2(0.0, 1.0), k)), h3(vec3(i + 1.0, k)), f.x), f.y);
+}
 void main() {
   float dist = length(vP - uCam);
   // a square of the ground never smaller than the pixels it is seen by (flat ground: seen edge-on)
@@ -108,10 +114,15 @@ void main() {
   float s = exp2(ceil(log2(max(1.0, dist * uPx / 9.0 * 2.2))));
   vec2 g = vP.xz / (14.0 * s);
   float r1 = h3(vec3(g, 3.0 + s)), r2 = h3(vec3(g, 7.0 + s));
-  float rr = h3(vec3(vP.xz / 90.0, 11.0)), rq = h3(vec3(vP.xz / 34.0, 19.0));
+  float rr = blend3(vP.xz / 90.0, 11.0), rq = blend3(vP.xz / 34.0, 19.0);
   // the woods in the cold months: bare oak grey-brown with stands of pine; green in summer
   vec3 bare = mix(vec3(0.085, 0.072, 0.055), vec3(0.06, 0.054, 0.044), rq);
   vec3 pine = vec3(0.028, 0.04, 0.024), summer = mix(vec3(0.04, 0.066, 0.022), vec3(0.03, 0.052, 0.02), rq);
+  // (autumn: oaks rust and ochre, a maple here and there, some still green; pines stay)
+  vec3 fall = mix(vec3(0.15, 0.085, 0.03), vec3(0.17, 0.125, 0.035), rr);
+  fall = mix(fall, vec3(0.17, 0.05, 0.022), step(0.86, r2) * 0.8);
+  summer = mix(summer, fall, uTurn * smoothstep(0.0, 0.35, 0.25 + 0.6 * r1 + 0.3 * rq - 0.5 * (1.0 - uTurn)));
+  summer = mix(summer, pine, 0.85 * min(1.0, uTurn * 2.0) * smoothstep(0.5, 0.72, 0.55 * rr + 0.45 * rq));
   vec3 wood = mix(mix(bare, pine, smoothstep(0.45, 0.7, 0.55 * rr + 0.45 * rq)), summer, uLeaf);
   // crags where the slope is steep and high (화강암)
   wood = mix(wood, vec3(0.2, 0.19, 0.175), smoothstep(0.8, 0.62, vN.y) * smoothstep(120.0, 380.0, vP.y) * (0.45 + 0.4 * rq));
@@ -283,7 +294,7 @@ export class FarView {
     this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: Q.taa ? 0 : Q.msaa, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     this.u = {
       tLut: { value: null }, uCam: { value: new THREE.Vector3() }, uFarD: { value: Q.far }, uDen: { value: 0 }, uFall: { value: 0.01 }, uFogScale: { value: 1 },
-      uNight: env.night, uPx: { value: 0.001 }, uEnv: { value: 1 }, uSnow: env.surface.uSnow, uLeaf: { value: 0 }, uGlow: { value: new THREE.Color() },
+      uNight: env.night, uPx: { value: 0.001 }, uEnv: { value: 1 }, uSnow: env.surface.uSnow, uLeaf: { value: 0 }, uTurn: { value: 0 }, uGlow: { value: new THREE.Color() },
       uSunD: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color() }, uHemi: { value: new THREE.Color() }, uNightMix: NIGHT_MIX, uT: { value: 0 }, tMap: { value: null }, uRes: { value: 1 },
     };
     const mat = (name: string, v: string, f: string, extra: Partial<THREE.ShaderMaterialParameters> = {}) =>
@@ -631,7 +642,7 @@ export class FarView {
   }
 
   /** Draw the picture for this frame's camera (called with the camera lifted by the land). */
-  draw(camera: THREE.PerspectiveCamera, w: number, h: number, air: FarAir, leaf: number) {
+  draw(camera: THREE.PerspectiveCamera, w: number, h: number, air: FarAir, leaf: number, turn = 0) {
     FAR_U.uFarOn.value = 0;
     if (!this.on || !this.land.length || !air.lut) return;
     const r = this.renderer, u = this.u, cam = this.cam;
@@ -655,6 +666,7 @@ export class FarView {
     (u.uGlow.value as THREE.Color).copy(air.glow);
     u.uPx.value = 2 / (e[5] * h);
     u.uLeaf.value = leaf;
+    u.uTurn.value = turn;
     u.uT.value = (performance.now() / 9000) % 1;
     u.uRes.value = Math.max(1, h / 1080);
     const sun = this.env.sun, hemi = this.env.hemi;

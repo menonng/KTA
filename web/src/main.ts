@@ -82,7 +82,7 @@ import { acts as createActs, type Acts } from './play/acts';
 import { SURFACE } from './render/surface';
 import { mirror } from './render/mirror';
 import { packed as packedVerts } from './render/lean';
-import { updateVeg, vegState, woodsLeaf } from './render/seasonveg';
+import { updateVeg, vegState, woodsLeaf, woodsTurn } from './render/seasonveg';
 import { areaAt, areaOffset, hasArea, setAreas } from './world/areas';
 import { installLampLighting, updateLampGrid } from './render/lampgrid';
 import { updateNightMix } from './render/nightlight';
@@ -1443,7 +1443,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     can: () => farView.stats.land > 0 && !seenUnder,
   });
   if (farView) {
-    post.before = (cam, w, h) => farView.draw(cam, w, h, post.atmo, woodsLeaf());
+    post.before = (cam, w, h) => farView.draw(cam, w, h, post.atmo, woodsLeaf(), woodsTurn());
     void framesDrawn.then(() => farView.load(`data/${here.id}.far.png`, game, new Float32Array(game.minimap_roads()))).catch((e) => console.warn('far view', e));
   }
   /** Streams and river are both there: 안양천 opens into it (render/mouth.ts). */
