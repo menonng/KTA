@@ -121,10 +121,14 @@ export class AlleyBikes {
     if (this.mine.length >= MAX) return;
     const a = this.game.roads_near(px, pz, NEAR);
     const spots: { x: number; z: number; yaw: number; key: string; r: number; d: number }[] = [];
+    const wide: [number, number, number, number, number][] = [];
     for (let i = 0; i < a.length; ) {
-      const w = a[i + 1], n = a[i + 2];
+      // (one carriageway of an avenue is as narrow as an alley: its kind tells)
+      const w = (a[i] & 127) < 4 ? Math.max(a[i + 1], ALLEY_W + 0.1) : a[i + 1], n = a[i + 2];
       const pts = a.slice(i + 3, i + 3 + n * 2);
       i += 3 + n * 2;
+      // (an alley's line runs on into the middle of the street it meets: not to stand in its lanes)
+      if (w > ALLEY_W) for (let k = 0; k + 1 < n; k++) wide.push([pts[k * 2], pts[k * 2 + 1], pts[k * 2 + 2], pts[k * 2 + 3], w / 2 + 0.7]);
       if (w > ALLEY_W || w < 2.5) continue;
       for (let k = 0; k + 1 < n; k++) {
         const ax = pts[k * 2], az = pts[k * 2 + 1], bx = pts[k * 2 + 2], bz = pts[k * 2 + 3];
@@ -150,6 +154,13 @@ export class AlleyBikes {
       if (this.keys.has(s.key)) continue;
       this.stats.tried++;
       if (this.keepOff.some((f) => f(s.x, s.z))) continue;
+      if (
+        wide.some(([ax, az, bx, bz, r]) => {
+          const dx = bx - ax, dz = bz - az, t = Math.min(1, Math.max(0, ((s.x - ax) * dx + (s.z - az) * dz) / (dx * dx + dz * dz || 1)));
+          return Math.hypot(ax + dx * t - s.x, az + dz * t - s.z) < r;
+        })
+      )
+        continue;
       // (not on a path or street a bridge carries: they stand on the ground)
       if (!Number.isNaN(this.game.level_y(s.x, s.z, 8, 7.7))) continue;
       // (nor over a road in a cutting)
