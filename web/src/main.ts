@@ -663,6 +663,8 @@ async function boot() {
   }
   const noTraffic = params.has('notraffic');
   let trafficFrozen = false;
+  /** The cars of the last frame, picked again for the camera as it stands (debug pictures). */
+  let carsShown = () => {};
   /** Debug: a line-up of every vehicle type (__kta.carShow). */
   const showCars: CarInst[] = [];
 
@@ -2469,7 +2471,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       camera.position.set(ex, ey, ez);
       camera.lookAt(tx, ty + terrainW(tx, ty, tz) - terrainW(ex, ey, ez), tz);
       camera.updateMatrixWorld();
-      // (the crowd is culled to the camera it was posed for)
+      // (the crowd and the cars are culled to the camera they were posed for)
+      carsShown();
       people.update(0, pv[0], pv[1], pv[2], pv[3], pv[4], cv, yv, camera);
       setFocus(ex, ey, ez);
       env.follow(tx, tz);
@@ -4069,7 +4072,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     extras?.update();
     if (!game.underground()) insiders?.update(pv[0], pv[2]);
     mark('traffic');
-    carLayer.update(px, pz, people.pushers.length ? [...drawn, ...life.pushed()] : drawn, env.night.value, camera);
+    const carsNow = people.pushers.length ? [...drawn, ...life.pushed()] : drawn;
+    carsShown = () => carLayer.update(px, pz, carsNow, env.night.value, camera);
+    carsShown();
     jolt.restore();
     // Headlamp beams and tail glow on the road by night (made after the first frames: no new first-frame program).
     // 높음·최상: the nearest cars' low beams are real lights; their painted pools give way.

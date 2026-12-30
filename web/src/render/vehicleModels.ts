@@ -13,6 +13,7 @@ import type { CarLods, CarPart, CarType } from './cars';
 import { BUS_ROUTES, CELL, busSignAtlas } from './busRoutes';
 import { busInteriorParts } from './businterior';
 import { streetMirror } from './streetmirror';
+import { trimOf, withoutBox } from './cartrim';
 import { BUS_DIMS, busPieces, busSheet, busWheels, joined } from './citybus';
 
 export interface VehicleModels {
@@ -140,7 +141,9 @@ function bodyMaterial(map: THREE.Texture, night: { value: number }, spin: boolea
         '#include <map_fragment>',
         // Paint: atlas alpha = 1 where the per-vehicle colour applies.
         `vec4 kTex = texture2D(map, vMapUv);
-float kPaint = kTex.a;
+float kPaint = kTex.a, kEm = vMat.x, kRim = 0.0;
+// (rear lamps a model leaves dark: 3 in place of 1, see loadVehicleModels)
+if (kEm > 1.5) { kTex.rgb = vec3(0.36, 0.014, 0.012); kPaint = 0.0; kEm = 1.0; }
 #ifdef KTA_BUS
 {
   // The roof is white on electric buses and the grey of the tank cover on the rest.
@@ -186,10 +189,19 @@ if (vLiv > 1.5) {
     kTex.rgb = liv * shade;
     kPaint = 1.0;
   }
+} else if (vLPos.z > 0.7) {
+  // the cab is one colour: what the model leaves white takes the paint too
+  float hi = max(kTex.r, max(kTex.g, kTex.b)), lo = min(kTex.r, min(kTex.g, kTex.b));
+  if (kPaint < 0.5 && hi > 0.45 && hi - lo < 0.14 && vMat.x < 0.05 && vMat.y < 0.5) { kTex.rgb /= 0.86; kPaint = 1.0; }
 }
 #endif
 #ifdef KTA_RIM
-kTex.rgb *= mix(1.0, KTA_RIM, smoothstep(0.35, 0.7, dot(kTex.rgb, vec3(0.3, 0.5, 0.2))));
+// (plain white wheels: cast alloy, its colour from what it reflects)
+kRim = KTA_RIM < 0.9 ? smoothstep(0.35, 0.7, dot(kTex.rgb, vec3(0.3, 0.5, 0.2))) : 0.0;
+kTex.rgb *= mix(1.0, 0.42, kRim);
+#else
+// (bright trim reflects a street, not a sky)
+kTex.rgb *= mix(1.0, 0.4, vMat.y * (1.0 - kEm) * (1.0 - kPaint));
 #endif
 #if defined(USE_INSTANCING_COLOR) || defined(USE_COLOR)
 diffuseColor.rgb *= mix(kTex.rgb, kTex.rgb * vColor.rgb, kPaint);
@@ -198,14 +210,16 @@ diffuseColor.rgb *= kTex.rgb;
 #endif`,
       )
       .replace('#include <color_fragment>', '')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(0.62, 0.18, vMat.y), 0.3, kPaint);')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix(mix(0.04, 0.95, vMat.y), ' + (bus ? '0.08' : '0.36') + ', kPaint);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(mix(0.62, 0.18, vMat.y), 0.34, kRim), 0.3, kPaint);')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix(mix(mix(0.04, 0.95, vMat.y), 0.8, kRim), ' + (bus ? '0.08' : '0.36') + ', kPaint);')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat = kPaint;\n#endif')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += kTex.rgb * vMat.x * mix(0.12, 2.6, uNight);');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += kTex.rgb * kEm * mix(0.12, 2.6, uNight);');
   };
-  m.customProgramCacheKey = () => `kta-vehicle2-${spin ? 1 : 0}-${rim}-${bus ? 1 : 0}-${police ? 1 : 0}-${service ? 1 : 0}`;
+  m.customProgramCacheKey = () => `kta-vehicle3-${spin ? 1 : 0}-${rim}-${bus ? 1 : 0}-${police ? 1 : 0}-${service ? 1 : 0}`;
   return m;
 }
+
+const dimsOf = (m: THREE.Mesh) => (m.userData as { dims?: [number, number, number] }).dims;
 
 /** Loads models/vehicles.glb; resolves to null (procedural fallback) on failure. */
 export async function loadVehicleModels(renderer: THREE.WebGLRenderer, night: { value: number }, glass: THREE.Material): Promise<VehicleModels | null> {
@@ -246,6 +260,19 @@ export async function loadVehicleModels(renderer: THREE.WebGLRenderer, night: { 
       if (geo.getAttribute('_hub')) {
         geo.setAttribute('aHub', geo.getAttribute('_hub'));
         geo.deleteAttribute('_hub');
+      }
+      // The saloon's rear lamps are drawn in the grey of their glass: marked for the shader. And
+      // the panes over head lamps are clear.
+      const mt = geo.getAttribute('aMat'), pos = geo.getAttribute('position');
+      if (part === 'body' && mt && !(mt.array instanceof Float32Array) && (type === 'sedan' || type === 'taxi' || type === 'large')) {
+        const f = new Float32Array(mt.count * 2);
+        for (let i = 0; i < mt.count; i++) f.set([mt.getX(i) > 0.9 && mt.getY(i) > 0.9 && pos.getZ(i) < 0 ? 3 : mt.getX(i), mt.getY(i)], i * 2);
+        geo.setAttribute('aMat', new THREE.BufferAttribute(f, 2));
+      }
+      if (part === 'glass' && dimsOf(mesh)) {
+        const [, h, l] = dimsOf(mesh)!, f = new Float32Array(pos.count);
+        for (let i = 0; i < f.length; i++) f[i] = Math.abs(pos.getZ(i)) > l * 0.3 && pos.getY(i) < h * 0.6 ? 0.9 : 0;
+        geo.setAttribute('aLit', new THREE.BufferAttribute(f, 1));
       }
       geo.computeBoundingSphere();
       let mat: THREE.Material = glass;
@@ -319,12 +346,43 @@ export async function loadVehicleModels(renderer: THREE.WebGLRenderer, night: { 
       bus.far.push({ geo: inside.far, mat: inside.mat, tint: false, shadow: false });
     }
     const truck = lods.get('truck');
-    if (truck) for (const l of [truck.near, truck.far]) l.push(serviceBar());
+    if (truck) {
+      const cut = (l: CarPart[]) => l.map((p) => (p.route ? { ...p, geo: withoutBox(p.geo) } : p));
+      truck.open = { near: cut(truck.near), far: cut(truck.far) };
+      for (const l of [truck.near, truck.far]) l.push(serviceBar());
+    }
+    // what they carry besides their bodies (render/cartrim.ts)
+    for (const [t, l] of lods) {
+      if (t === 'bus') continue;
+      const body = l.near.find((p) => p.tint)?.geo, panes = l.near.find((p) => p.mat === glass)?.geo ?? null;
+      if (!body?.index) continue;
+      const sign = t === 'taxi' ? oldSign([l.near, l.far]) : null;
+      for (const near of [true, false]) {
+        const a = trimOf(t, body, panes, near, night, sign), b = l.open && trimOf(t, body, panes, near, night, null, true);
+        if (a) l[near ? 'near' : 'far'].push(a);
+        if (b) l.open![near ? 'near' : 'far'].push(b);
+      }
+    }
     return { lods, dims, texBytes };
   } catch (e) {
     console.warn('vehicle models unavailable, using procedural cars', e);
     return null;
   }
+}
+
+/** Takes the model's plain roof lamp off the taxi's bodies; the middle of its foot. */
+function oldSign(lods: CarPart[][]): [number, number, number] {
+  const lo = [9, 9, 9], hi = [-9, -9, -9];
+  for (const l of lods) for (const p of l) {
+    if (!p.tint) continue;
+    const m = p.geo.getAttribute('aMat'), pos = p.geo.getAttribute('position'), I = p.geo.index!.array, keep: number[] = [];
+    for (let i = 0; i < I.length; i += 3) {
+      if (![0, 1, 2].every((k) => Math.abs(m.getX(I[i + k]) - 0.6) < 0.1 && pos.getY(I[i + k]) > 1.4)) { keep.push(I[i], I[i + 1], I[i + 2]); continue; }
+      for (let k = 0; k < 3; k++) [pos.getX(I[i + k]), pos.getY(I[i + k]), pos.getZ(I[i + k])].forEach((v, c) => { lo[c] = Math.min(lo[c], v); hi[c] = Math.max(hi[c], v); });
+    }
+    p.geo.setIndex(keep);
+  }
+  return lo[0] > hi[0] ? [0, 1.5, 0] : [(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2];
 }
 
 /**

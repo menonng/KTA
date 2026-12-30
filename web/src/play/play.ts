@@ -1535,7 +1535,7 @@ export class Play {
    */
   fenceQuote() {
     const c = this.car;
-    if (!c || c.burnt || c.t === TTAREUNGI || c.t === 5 || ((c.t === 0 || c.t === 4) && (c.route ?? 0) >= 1)) return 0;
+    if (!c || c.burnt || c.t === TTAREUNGI || c.t === 5 || ((c.t === 0 && (c.route ?? 0) >= 1) || (c.t === 4 && (c.route ?? 0) >= 2))) return 0;
     const wear = Math.min(0.8, damageTotal(c) * 0.35 + (c.eng ?? 0) / 160);
     return Math.round((FENCE[c.t] * (1 - wear)) / 10000) * 10000;
   }
