@@ -8,4 +8,4 @@
 4. `ray()`로 다른 화소의 치수를 읽습니다. 어느 면(d, y, u) 위의 점인지 정해 줍니다.
 5. `view.py`가 풀린 카메라를 게임의 눈 위치로 바꿉니다. 같은 자리에서 게임을 그려 사진 위에 겹쳐 확인합니다.
 
-`hollys.py`, `ilex.py`, `olive.py`가 실제로 쓴 예입니다. numpy와 scipy가 필요합니다.
+`hollys.py`, `ilex.py`, `olive.py`, `yanghwa.py`, `amanti.py`, `dotted.py`, `metal.py`, `gate.py`가 실제로 쓴 예입니다. `metal.py`는 평면까지 함께 푼 예입니다. numpy와 scipy가 필요합니다.

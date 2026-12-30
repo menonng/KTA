@@ -117,7 +117,7 @@ import { Facilities } from './render/facilities';
 import { serviceClock } from './render/vehicleModels';
 import { loadStopNames, stopName } from './sim/stopnames';
 import { Landmarks } from './render/landmarks';
-import { HEROES, heroes as heroSet } from './render/heroes/places';
+import { HEROES, OUTSIDE, heroes as heroSet } from './render/heroes/places';
 import { bankFloor, HanRiver } from './render/hanriver';
 import { riverDecks } from './render/riverdecks';
 import { Roadside } from './render/roadside';
@@ -423,7 +423,7 @@ async function boot() {
   game.settle_signs(new Float32Array(cxDoc?.flat ?? []), new Float32Array((!params.has('nouses') && useDoc?.restyle) || []), new Float32Array((!params.has('nocampus') && campusDoc?.flat) || []));
   // (what the hand-built buildings round 홍대입구 stand in for: render/heroes; ?noheroes: off)
   const heroesOn = (heroSet.on = here.id === 'seoul' && !params.has('noheroes'));
-  if (heroesOn) game.clear_buildings(new Float32Array(HEROES.flatMap((h) => h.at.flat())));
+  if (heroesOn) game.clear_buildings(new Float32Array(HEROES.flatMap((h) => h.at.flat()))), game.add_obstacles(new Float32Array(OUTSIDE));
   const signList = game.signs();
   if (!params.has('notrade')) streetTrades(signList, atlas.signs); // (render/streettrade.ts)
   const signs = SignView.all(signList);

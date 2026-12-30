@@ -25,6 +25,22 @@ export const HEROES: { id: string; at: [number, number][] }[] = [
   { id: 'leaningSpa', at: [[-131, 617]] },
 ];
 
+/**
+ * What of them stands outside the map's outlines at street level, and must be walked round:
+ * x, z, heading, half sizes, height each (as Game.add_obstacles takes boxes).
+ */
+export const OUTSIDE: number[] = [
+  // waveHotel: its shop's step to the left, and the low wing over the lane beside it
+  ...boxAt([-274.75, 199.75], [-294.5, 215.85], -4.8, 0.2, -13, -1, 17),
+  ...boxAt([-274.75, 199.75], [-294.5, 215.85], -10.3, -4.8, -13, -3.1, 17),
+];
+
+/** A box on the wall a to b (seen from outside, a on the left): u0..u1 along it, d0..d1 out of it. */
+function boxAt(a: [number, number], b: [number, number], u0: number, u1: number, d0: number, d1: number, h: number) {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], u = (u0 + u1) / 2, d = (d0 + d1) / 2;
+  return [a[0] + t[0] * u - t[1] * d, a[1] + t[1] * u + t[0] * d, Math.atan2(-t[1], t[0]), (u1 - u0) / 2, (d1 - d0) / 2, h];
+}
+
 /** Whether they are built this time (set once, by main, before the layers load). */
 export const heroes = { on: false };
 /** Is one of the replaced buildings within r of (x, z)? */
