@@ -66,6 +66,7 @@
  {"floor":"6-B2S","t":[-4,4],"s":[-116,-96],"step":8,"form":"round","size":1.4},
  {"floor":"6-B2N","t":[-4.2,3.9],"s":[-4,116],"step":8,"form":"round","size":1.4},
 ],
+"clear": {"6-PL": "a sunken court, open to the sky in truth"},
 "guess": [
  "place along the track: the platforms' middle is put 58 m south of OSM's stops. The three exits, drawn to the map's own scale, then fall within 3 m of OSM's points along the line, and the operator's distances ask for a shift the same way",
  "depths of B2 and B3 from the game's depth table; the real escalators of exits 2 and 3 rise 13 m from the sunken court (escalator table), here the street is flat and they rise 11.58 m",

@@ -225,8 +225,8 @@ export function pieceTex(p: PieceSpec, spanU = 1.2, spanV = 1.2, seed = 1): Piec
           } else if (grain === 'ribs') {
             // upright ribs, 5 cm
             const q = ((um * 20) % 1) * Math.PI * 2;
-            nX += Math.cos(q) * 0.42 * amt;
-            k *= 1 + Math.sin(q) * 0.12 * amt;
+            nX += Math.cos(q) * 0.24 * amt;
+            k *= 1 + Math.sin(q) * 0.16 * amt;
           } else k *= 1 + ((hash(x, y, seed + 89) - 0.5) * 0.07 + (at(n0, c0, U * 24) - 0.5) * 0.06) * amt;
           let r = c0r * k, g = c0g * k, b = c0b * k;
           // the edge turns down into the joint
