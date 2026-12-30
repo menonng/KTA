@@ -2632,7 +2632,7 @@ uniform sampler2D tDowntown;
 uniform vec4 uDtBox;
 // 0 outside downtown, 1 inside, blended over the edge of a 100 m cell.
 // 양화로 round 홍대입구역: the forecourts between the buildings and the pavement are laid with the same
-// slabs, square to the street (photographs of 2018-2024, docs (138)). x: share, yz: metres along and across it.
+// slabs, square to the street (photographs of 2018-2024, docs (141)). x: share, yz: metres along and across it.
 vec3 kAvenue(vec2 p) {
   const vec2 A = vec2(-450.0, 335.0), D = vec2(0.7246, -0.6892);
   vec2 q = p - A;

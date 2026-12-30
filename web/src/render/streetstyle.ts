@@ -341,7 +341,7 @@ vec3 kPave(vec2 p, vec2 pw, int st, float ac, float aw) {
 }
 // Stamped concrete (스탬프 포장) of the housing lanes: rings of stones pressed into grey concrete round
 // a crossed diamond, two metres apart, straight courses between them (a photograph VSM sent, 2026-12;
-// docs (138)). p: metres along and across the lane.
+// docs (141)). p: metres along and across the lane.
 vec3 kStamp(vec2 p, float pw, out vec3 n, out float jt) {
   const float C = 2.04, R = 0.185;
   vec2 g = floor(p / C), q = p - (g + 0.5) * C;
