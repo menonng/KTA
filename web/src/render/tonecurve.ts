@@ -101,7 +101,7 @@ uniform sampler2D tWide;
 uniform vec2 uWideSize;
 uniform float uTone;
 uniform vec3 uDayTint, uDayShadow, uDayHigh;
-uniform vec3 uDayGrade; // contrast, saturation, 1 under a high sun
+uniform vec4 uDayGrade; // contrast, saturation, 1 under a high clear sun, 1 under a clear sky
 // Cubic B-spline over a coarse grid in four bilinear lookups: no cell shows.
 vec2 wideAt(vec2 uv) {
   vec2 p = uv * uWideSize - 0.5, i = floor(p), t = p - i, t2 = t * t, t3 = t2 * t;
@@ -120,7 +120,7 @@ vec3 toneCurve(vec3 x) {
 }
 /** Scene light to picture (sRGB, before the vignette's dither). metered: the average, log2; skyK: 1 on the sky, 0 in the street. */
 vec3 tonePicture(vec3 c, vec2 uv, float metered, float skyK) {
-  metered = mix(metered, ${f(TONE.skyAt)}, skyK * ${f(TONE.skyHold)});
+  metered = mix(metered, ${f(TONE.skyAt)}, skyK * ${f(TONE.skyHold)} * uDayGrade.w);
   c = max(c, 0.0);
   vec2 wide = wideAt(uv);
   float own = log2(dot(c, vec3(0.2126, 0.7152, 0.0722)) + 1e-4) + 3.0;
