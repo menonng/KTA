@@ -442,7 +442,7 @@ void main() {
 #ifdef TONE
   // By day: metered, local and rolled off (render/tonecurve.ts). By night the lines below, alone.
   vec3 day = vec3(0.0);
-  if (uTone > 0.0) day = tonePicture(c, uv, texture2D(tAdapt, vec2(0.5)).g);
+  if (uTone > 0.0) day = tonePicture(c, uv, texture2D(tAdapt, vec2(0.5)).g, dz >= 0.99999 ? 1.0 : smoothstep(900.0, 7000.0, length(worldAt(uv, dz) - uCamPos)));
 #endif
   // Eye adaptation: partial correction towards a mid-grey key from the adapted average luminance.
   float adapted = max(texture2D(tAdapt, vec2(0.5)).r, 1e-4);

@@ -24,6 +24,12 @@ export const TONE = {
   brighten: 0.9, darken: 0.45,
   /** Weight of the meter at the picture's edge and on the sky (1 in the middle). */
   edge: 0.35, sky: 0.3,
+  /**
+   * The sky (and what fades into it) is exposed as if the picture's average were this (log2), whatever the street in
+   * front is: its colours are those of photographs (render/skycolor.ts), where a dark street does not wash the
+   * blue out. `skyHold`: how strictly.
+   */
+  skyAt: -0.2, skyHold: 0.8,
   /** Local tone: EV held back per EV over the average, lifted per EV under it, and the limits. */
   hold: 0.16, lift: 0.14, localMin: -0.8, localMax: 1.4,
   /** Variance (EV squared) round a pixel at which half of its own value counts as surroundings. */
@@ -107,8 +113,9 @@ vec3 toneCurve(vec3 x) {
   vec3 lo = x * x / (x + T) * ((A + T) / A);
   return min(mix(lo, hi, step(A, x)), 1.0);
 }
-/** Scene light to picture (sRGB, before the vignette's dither). metered: the average, log2. */
-vec3 tonePicture(vec3 c, vec2 uv, float metered) {
+/** Scene light to picture (sRGB, before the vignette's dither). metered: the average, log2; skyK: 1 on the sky, 0 in the street. */
+vec3 tonePicture(vec3 c, vec2 uv, float metered, float skyK) {
+  metered = mix(metered, ${f(TONE.skyAt)}, skyK * ${f(TONE.skyHold)});
   c = max(c, 0.0);
   vec2 wide = wideAt(uv);
   float own = log2(dot(c, vec3(0.2126, 0.7152, 0.0722)) + 1e-4) + 3.0;

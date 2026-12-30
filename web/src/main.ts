@@ -4083,7 +4083,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     post.atmo.density = env.fog.density * (1 - underK);
     post.atmo.falloff = env.fog.falloff;
     post.atmo.blue = env.own * (1 - env.night.value) * (1 - underK);
-    post.atmo.wet = env.surface.uWet.value;
+    post.atmo.wet = env.surface.uWet.value * (1 - 0.88 * Math.min(1, env.surface.uSnow.value)); // (snow is no mirror)
     // At night the haze is lit only by the street, far dimmer than the glowing horizon in the sky LUT.
     post.atmo.fogScale = 1 - 0.7 * env.night.value;
     // City-lit haze after dark; wet or overcast air carries more of it.

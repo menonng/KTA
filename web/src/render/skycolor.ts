@@ -29,7 +29,7 @@ const DAY_GLOW = { glow: '#fff4e2', wide: 0.1, close: 0.7 };
 const DAYS: Record<'azure' | 'steel' | 'pale', Look> = {
   azure: { sun: ['#cfdfec', '#b0cfee', '#86b6f0', '#5596e6', '#2c69c4'], away: ['#b4cfe8', '#94beec', '#6ca6ec', '#4487de', '#255fb8'], lit: '#fffdf9', litK: 1.2, shade: '#7a8fb0', ...DAY_GLOW },
   steel: { sun: ['#c3d3de', '#abc4da', '#88abce', '#608cbf', '#40699f'], away: ['#a8c2d8', '#93b2d1', '#769cc6', '#5482b7', '#386096'], lit: '#fbf8f2', litK: 1.05, shade: '#8a9cb4', ...DAY_GLOW },
-  pale: { sun: ['#e2e4e0', '#d3dce0', '#bdcddb', '#9ab4d2', '#6a8cba'], away: ['#c0ced8', '#b3c7d9', '#9db9d8', '#7ea1cc', '#5a7fb2'], lit: '#fffaf0', litK: 1.15, shade: '#8b98aa', glow: '#fff6e6', wide: 0.3, close: 1.5 },
+  pale: { sun: ['#cdd6da', '#bccad4', '#a6bacd', '#8ba9c9', '#5f86b8'], away: ['#adc0d0', '#9cb6d0', '#85a7d0', '#6993c6', '#4877b2'], lit: '#fffaf0', litK: 1.15, shade: '#8b98aa', glow: '#fff6e6', wide: 0.3, close: 1.5 },
 };
 /** With the sun low, by its height in degrees. */
 const LOW: Record<'fire' | 'pastel' | 'veil', { at: number; look: Look }[]> = {

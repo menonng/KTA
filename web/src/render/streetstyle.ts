@@ -339,6 +339,39 @@ vec3 kPave(vec2 p, vec2 pw, int st, float ac, float aw) {
   }
   return vec3(-1.0);
 }
+// Stamped concrete (스탬프 포장) of the housing lanes: rings of stones pressed into grey concrete round
+// a crossed diamond, two metres apart, straight courses between them (a photograph VSM sent, 2026-12;
+// docs (138)). p: metres along and across the lane.
+vec3 kStamp(vec2 p, float pw, out vec3 n, out float jt) {
+  const float C = 2.04, R = 0.185;
+  vec2 g = floor(p / C), q = p - (g + 0.5) * C;
+  float r = length(q), a = atan(q.y, q.x) / 6.2832 + 0.5, e;
+  float ring = floor(r / R), id;
+  if (ring < 5.0) {
+    float m = ring < 0.5 ? 4.0 : 4.0 + 4.0 * ring, f = fract(a * m + 0.5 * mod(ring, 2.0) * step(0.5, ring));
+    float er = min(fract(r / R), 1.0 - fract(r / R)) * R, ea = min(f, 1.0 - f) / m * 6.2832 * r;
+    e = min(ring < 0.5 ? 1.0 - 0.0 : er, ea);
+    if (ring < 1.0) e = min(ea, abs(abs(q.x) + abs(q.y) - R * 1.25));
+    id = ring * 31.0 + floor(a * m + 0.5 * mod(ring, 2.0) * step(0.5, ring));
+  } else {
+    // the corners: a line that runs on from cell to cell, stones cut to the ring
+    vec2 h = C * 0.5 - abs(q);
+    float d = abs(h.x - h.y) * 0.7071;
+    e = min(min(r - 5.0 * R, min(h.x, h.y)), min(d, abs(r - 6.1 * R)));
+    id = 200.0 + step(0.0, q.x) + 2.0 * step(0.0, q.y) + 4.0 * step(h.x, h.y) + 8.0 * step(6.1 * R, r);
+  }
+  float w = 0.011;
+  jt = 1.0 - smoothstep(w - 0.5 * pw, w + 0.5 * pw + 0.004, e);
+  jt *= mix(1.0, 0.35, smoothstep(0.02, 0.09, pw));
+  n = vec3(0.0, 0.0, 1.0);
+  float tone = kH2(g * 7.0 + id);
+  vec3 c = vec3(0.235, 0.245, 0.262) * (0.88 + 0.2 * tone) * (0.72 + 0.5 * kN(p * 0.5 + 3.0)) * (0.86 + 0.26 * kN(p * 3.1));
+  // the colour is worn through where cars turn, and tar and damp lie in the joints
+  c = mix(c, vec3(0.3, 0.29, 0.27), 0.5 * smoothstep(0.6, 0.85, kN(p * 1.7 + 11.0)));
+  float gF = 1.0 - smoothstep(0.002, 0.008, pw);
+  c *= mix(1.0, 0.82 + 0.36 * kH2(floor(p * 260.0)), gF);
+  return mix(c, vec3(0.045, 0.045, 0.047), 0.85 * jt);
+}
 // A back street's paving (kBack) at world point w, its courses turned by ang; pw: the pixel's
 // footprint in metres. n: the blocks' bevels, along the courses' axes; jt: joint coverage.
 vec3 kBackPave(vec2 w, float pw, int bk, float ang, out vec3 n, out float jt) {

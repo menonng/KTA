@@ -3,10 +3,11 @@
 import { Kit, type Arrays, type Mat, type SignRect } from './kit';
 import * as A from './station';
 import * as B from './hongik';
+import * as C from './corner';
 
 const BUILD: Record<string, (k: Kit) => void> = {
-  waveHotel: A.waveHotel, yanghwa140: A.yanghwa140, redWrap: A.redWrap, palace156: A.palace156, ilex: A.ilex, metalCorner: A.metalCorner, oliveCorner: A.oliveCorner,
-  dottedBox: A.dottedBox, hoodTower: A.hoodTower, pierTower: A.pierTower, cinemaMall: A.cinemaMall, squareGrid: A.squareGrid,
+  waveHotel: A.waveHotel, yanghwa140: A.yanghwa140, redWrap: A.redWrap, palace156: A.palace156, ilex: C.ilex, metalCorner: A.metalCorner, oliveCorner: C.oliveCorner,
+  dottedBox: A.dottedBox, hoodTower: A.hoodTower, pierTower: C.pierTower, cinemaMall: A.cinemaMall, squareGrid: A.squareGrid,
   coralBank: B.coralBank, gate: B.gate, beigeHotel: B.beigeHotel, brickHotel: B.brickHotel, foldedNet: B.foldedNet, archTop: B.archTop,
   braceTower: B.braceTower, redCorner: B.redCorner, leaningSpa: B.leaningSpa,
 };

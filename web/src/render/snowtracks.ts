@@ -83,7 +83,7 @@ export const TRACKS_BODY = /* glsl */ `
   // (trodden to slush where the ribbons are busiest)
   float slush = smoothstep(0.62, 0.95, busy + 0.35 * (kN(vGP.xz * 3.1) - 0.5) + 0.2 * (kN(vGP.xz * 11.0) - 0.5));
   float grit = kN(vGP.xz * 23.0), lump = kN(vGP.xz * 7.7);
-  float lane = laneT * (0.7 + 0.5 * kN(vec2(trodQ.x * 0.7, trodQ.y * 3.0)));
+  float lane = laneT * (0.25 + 0.95 * smoothstep(0.1, 0.65, 0.65 * kN(vec2(trodQ.x * 0.33, trodQ.y * 1.3)) + 0.35 * kN(trodQ * vec2(2.1, 5.0))));
   float press = max(max(tn.r, tf.r), max(old, max(slush * 0.75, lane)));
   float dirt = max(max(tn.g, tf.g), max(old * 0.35, max(slush * 0.8, lane)));
   float thin = 1.0 - smoothstep(0.9, 1.45, uSnow);
@@ -102,7 +102,7 @@ export const TRACKS_BODY = /* glsl */ `
   float dep = 0.034 * min(uSnow, 1.4) * was;
   trackH = dep * (0.32 * smoothstep(0.0, 0.1, press) * (1.0 - smoothstep(0.14, 0.32, press)) - smoothstep(0.16, 0.75, press) * (0.8 + 0.4 * lump)) + dep * 0.12 * (lump + 0.6 * grit) * max(dirt, 0.25)
     // (the snow's own surface: drifted a little, and crumbs that people kick about)
-    + was * (0.012 * kN(vGP.xz * 1.7 + 4.0) + 0.0035 * kN(vGP.xz * 17.0) + 0.006 * smoothstep(0.78, 0.92, kN(vGP.xz * 19.0 + 7.0)) * busy);
+    + was * (0.03 * kN(vGP.xz * 1.7 + 4.0) + 0.008 * kN(vGP.xz * 11.0) + 0.0035 * kN(vGP.xz * 34.0) + 0.006 * smoothstep(0.78, 0.92, kN(vGP.xz * 19.0 + 7.0)) * busy);
   trackH *= 1.0 - smoothstep(0.04, 0.14, px);
 }
 `;

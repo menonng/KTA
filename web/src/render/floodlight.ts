@@ -86,7 +86,7 @@ export const FLOOD: Record<string, Row[]> = {
   // Commons "Myeongdong Cathedral at night 20231223" (Nat4Eben): lamps at the foot of the buttresses and the
   // porch, warm, dying away up the brick; the foot of the spire icy blue; all the rest dark.
   cathedral: [
-    { y: 0.3, out: 1.5, gap: 3.6, color: CREAM, power: 150, cone: 7, aim: 0.92, on: ['brick_wall_001', 'brick_dark'], to: 32 },
+    { y: 0.3, out: 1.5, gap: 3.6, color: CREAM, power: 220, cone: 7, aim: 0.92, on: ['brick_wall_001', 'brick_dark'], to: 32 },
     { y: 33.6, out: 1.6, gap: 0, color: ICE, power: 9, cone: 1, aim: 0.7, on: ['slate'], from: 33.2 },
   ],
 };

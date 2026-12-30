@@ -28,7 +28,7 @@ const CELL = 48;
 const frac = (x: number) => x - Math.floor(x);
 const hash = (x: number, z: number, s: number) => frac(Math.sin(Math.round(x) * 12.9898 + Math.round(z) * 78.233 + s * 37.719) * 43758.5453);
 
-const P = { BOLLARD: 0, RACK: 1, HEDGE: 2, DRUM: 3, BOARD: 4, FINGER: 5, PINE: 6, PEBBLE: 7, BENCH: 8, STAGE: 9, LITTER: 10 } as const;
+const P = { BOLLARD: 0, RACK: 1, HEDGE: 2, DRUM: 3, BOARD: 4, FINGER: 5, PINE: 6, PEBBLE: 7, BENCH: 8, STAGE: 9, LITTER: 10, VERGE: 11 } as const;
 const TYPES = Object.keys(P).length;
 
 // --- parts (local frame: +x along the street, +z towards its middle) -----------------------------
@@ -67,9 +67,10 @@ function rack(lod: number) {
 }
 
 /** A planter 2.4 m long: dark stone walls with a granite coping, a clipped hedge that swells over it. */
-function hedge(lod: number) {
+function hedge(lod: number, low = false) {
   const k = new KB();
-  const L = 1.2, W = 0.36, H = 0.4;
+  // (low: planted in the ground between the walk and the road, a granite edging round the soil)
+  const L = 1.2, W = low ? 0.42 : 0.36, H = low ? 0.05 : 0.4;
   k.s({ layer: SL.STONE, mode: 0, ao: 1 }).box([-L, 0, -W], [L, H, W], { skip: 'yY', aoBottom: 0.6 });
   k.s({ layer: SL.GRANITE });
   for (const s of [-1, 1]) {
@@ -82,9 +83,9 @@ function hedge(lod: number) {
   const at = (i: number, j: number): V3 => {
     const u = i / nx, a = (j / na) * Math.PI;
     const end = Math.pow(Math.max(0, 1 - Math.abs(u * 2 - 1) ** 7), 0.5);
-    const b = 1 + 0.09 * Math.sin(i * 1.9 + j * 0.8) + 0.07 * Math.sin(i * 0.83 - j * 2.1);
+    const w = low ? 1.7 : 1, b = (low ? 1.12 : 1) + w * (0.09 * Math.sin(i * 1.9 + j * 0.8) + 0.07 * Math.sin(i * 0.83 - j * 2.1));
     const c = Math.cos(a), s = Math.sin(a);
-    const rz = 0.35 * end * b, ry = 0.54 * (0.35 + 0.65 * end) * (0.94 + 0.09 * Math.sin(i * 0.7 + 1));
+    const rz = 0.35 * end * b, ry = 0.54 * (0.35 + 0.65 * end) * (0.94 + w * 0.09 * Math.sin(i * 0.7 + 1)) * (low ? 1.2 : 1);
     return [-1.13 + 2.26 * u, H + 0.02 + Math.pow(s, 0.45) * ry, Math.sign(c) * Math.pow(Math.abs(c), 0.45) * rz];
   };
   k.s({ layer: SL.LEAF, mode: 1 });
@@ -325,6 +326,12 @@ function litter() {
   return k.build();
 }
 
+/** Metres inside 양화로's corridor round 홍대입구역 (negative: outside), as world.ts kAvenue has it. */
+function onAvenue(x: number, z: number) {
+  const qx = x + 450, qz = z - 335, u = qx * 0.7246 - qz * 0.6892, v = qx * 0.6892 + qz * 0.7246;
+  return Math.min(36 - Math.abs(v), u, 700 - u);
+}
+
 function partTypes(ring: number): PartType[] {
   const near = Math.min(28, ring * 0.35), far = ring * 1.3;
   const two = (name: string, f: (l: number) => THREE.BufferGeometry, end = far, shadow = 0): PartType => ({ name, lods: [{ geom: f(0), far: near }, { geom: f(1), far: end }], shadow, fadeOut: 8 });
@@ -340,6 +347,7 @@ function partTypes(ring: number): PartType[] {
     { name: 'sbench', lods: [{ geom: bench(), far }], shadow: 0, fadeOut: 8 },
     two('sstage', stage, far * 1.3, 1),
     { name: 'slitter', lods: [{ geom: litter(), far: Math.min(36, ring * 0.45) }], shadow: -1, fadeOut: 8 },
+    two('sverge', (l) => hedge(l, true), far * 1.3, 1),
   ];
 }
 
@@ -401,6 +409,7 @@ const SIZE: Record<number, { hx: number; hz: number; h: number; off: number; nam
   [P.FINGER]: { hx: 0.08, hz: 0.08, h: 2.9, off: 0.45, name: 'finger' },
   [P.PINE]: { hx: 0.5, hz: 0.5, h: 1.6, off: 0.8, name: '' },
   [P.PEBBLE]: { hx: 0.62, hz: 0.32, h: 0.45, off: 0.6, name: '' },
+  [P.VERGE]: { hx: 1.2, hz: 0.42, h: 0.72, off: 0.55, name: '' },
   [P.BENCH]: { hx: 0.9, hz: 0.23, h: 0.44, off: 0.62, name: 'bench' },
 };
 
@@ -530,6 +539,9 @@ export class StreetSet {
     const mine = (x: number, z: number) => Math.floor(x / CELL) === cx && Math.floor(z / CELL) === cz;
     // (nothing for a cell without such a paving: probed on a 6 m grid)
     let any = SITES.some(([, x, z]) => mine(x, z));
+    // (the planted strip between the walk and the road along 양화로: photographs of 2018-2024, docs (138))
+    const avenue = onAvenue((cx + 0.5) * CELL, (cz + 0.5) * CELL) > -CELL;
+    any ||= avenue;
     for (let i = 0; i < 64 && !any; i++) any = !!backAt((cx + ((i & 7) + 0.5) / 8) * CELL, (cz + ((i >> 3) + 0.5) / 8) * CELL);
     if (!any) {
       this.done.set(key, out);
@@ -580,7 +592,8 @@ export class StreetSet {
       const s = SIZE[t];
       rec(t, x, z, yaw, 0, 0.92 + 0.12 * hash(x * 3, z * 3, 3));
       out.boxes.push(x, z, yaw, s.hx, s.hz, s.h);
-      placed.push([x, z, Math.max(s.hx, s.hz)]);
+      // (lengths of the planted strip join end to end)
+      if (t !== P.VERGE) placed.push([x, z, Math.max(s.hx, s.hz)]);
       this.stats.pieces++;
     };
     // the pieces that stand at one place
@@ -591,6 +604,25 @@ export class StreetSet {
       else this.stats.refused++;
     }
     yield;
+    if (avenue)
+      for (const r of roads) {
+        if (r.kind > 3) continue;
+        const p = r.pts;
+        for (let i = 0; i + 3 < p.length; i += 2) {
+          const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], len = Math.hypot(dx, dz);
+          if (len < 2.4) continue;
+          const ux = dx / len, uz = dz / len;
+          for (let m = 1.2; m < len; m += 2.4)
+            for (const sd of [1, -1]) {
+              const nx = -uz * sd, nz = ux * sd, o = r.half + SIZE[P.VERGE].off, x = p[i] + ux * m + nx * o, z = p[i + 1] + uz * m + nz * o;
+              if (!mine(x, z) || onAvenue(x, z) < 0) continue;
+              // (gaps where people cross to the kerb, and at the stops)
+              if (hash(Math.floor(x / 9), Math.floor(z / 9), 61) > 0.78) continue;
+              if (fits(P.VERGE, x, z, Math.atan2(-nx, -nz), [nx, nz])) put(P.VERGE, x, z, Math.atan2(-nx, -nz));
+            }
+        }
+        yield;
+      }
     // along the streets: a row in each 12 m bay of either side
     for (const r of roads) {
       if (r.kind !== 4 && r.kind !== 6) continue;
