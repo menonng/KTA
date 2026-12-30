@@ -21,6 +21,8 @@ import { installSpecularAA } from '../../web/src/render/specaa';
 import { installShadowLookups, installUltraMaterials } from '../../web/src/render/ultramat';
 import { installTopSnow } from '../../web/src/render/topsnow';
 import { installLampLighting, updateLampGrid } from '../../web/src/render/lampgrid';
+import { updateNightMix } from '../../web/src/render/nightlight';
+import { loadRoomHQ, roomHQ } from '../../web/src/render/interiors-ultra';
 import { RELIEF } from '../../web/src/render/relief';
 import { loadTerrain, terrainForCore, setTerrain, setCorePad, setCoreWallPad, warpCamera, liftDuring, liftWith } from '../../web/src/render/terrain';
 const w = window as any;
@@ -109,6 +111,8 @@ async function boot() {
   liftDuring(post);
   (post as any).light = env.sun;
   post.setScale(Q.scale ?? 1);
+  await loadRoomHQ(renderer); // (최상: the baked rooms)
+  T.rooms = roomHQ.state as any;
   w.T = T;
   w.game = game; w.set = set; w.scene = scene;
   w.view = async (v: any) => {
@@ -139,6 +143,7 @@ async function boot() {
     updateVeg(332); // (28 November, the date the pictures are compared at)
     env.setTime(v.h ?? 13);
     env.snap();
+    updateNightMix(v.h ?? 13);
     models.setNight(env.night.value);
     camera.fov = v.fov ?? 60;
     camera.updateProjectionMatrix();
