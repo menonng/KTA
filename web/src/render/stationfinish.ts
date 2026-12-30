@@ -136,7 +136,7 @@ const SPECIAL: Partial<Record<Finish, (band: string) => PieceSpec>> = {
   }),
   // white tiles with short runs of blue ones
   tileBlocks: () => ({ ...WALLS.tile20, h: 0.15, tone: '#e6e6df', joint: '#35393c', bond: 0.5, paint: (i, j) => (Math.abs(Math.sin(Math.floor(((i + j * 5) % 24) / 3) * 12.9898 + j * 78.233) * 43758.5453) % 1 < 0.24 ? '#6f9fc6' : null) }),
-  steel: () => ({ w: 1.2, h: 1.2, tone: '#a9aeb2', joint: '#3f4448', jw: 7, vary: 0.02, grain: 'ribs', rough: 0.26, metal: 0.85, bevel: 3, tilt: 0.002 }),
+  steel: () => ({ w: 1.2, h: 1.2, tone: '#a9aeb2', joint: '#3f4448', jw: 7, vary: 0.02, grain: 'ribs', rough: 0.5, metal: 0.25, bevel: 3, tilt: 0.002 }),
 };
 
 const pieces = new Map<string, { t: PieceTex; users: number }>();
@@ -162,7 +162,7 @@ function pieceMaterial(p: PieceSpec, spanU: number, spanV: number, vm: number, s
   }
   e.users++;
   const t = e.t;
-  const m = new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.relief, roughness: p.rough, metalness: p.metal ?? 0 });
+  const m = new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.relief, roughness: p.rough, metalness: Math.min(p.metal ?? 0, 0.3) });
   return { m, t };
 }
 const seedOf = (s: string) => {
