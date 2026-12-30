@@ -43,7 +43,7 @@ const T = { sedan: 0, compact: 1, suv: 2, taxi: 3, truck: 4, bus: 5, large: 6, s
 /** Top speed in traffic for two-wheelers (m/s): delivery scooters keep up, bicycles do not. */
 const TWO_VMAX: Record<number, number> = { 10: 12, 11: 13, 12: 5.5, 13: 4.5 };
 const PARK_RANGE = 175 * Math.min(1.3, Math.max(0.6, Q.lod));
-const MAX_MOVING = 72;
+const MAX_MOVING = 128;
 const LIVE_RANGE = 300;
 /** Nearer the player than this (m) no car is ever taken away or put down. */
 const VIEW = 150;
@@ -804,9 +804,11 @@ export class Traffic {
     // Keep the population near the player. New cars appear in view only at start-up; later the
     // count follows the hour by adding cars 150 m+ away and letting surplus ones drive off.
     const want = Math.min(MAX_MOVING, Math.round(this.target));
-    const first = this.cars.length === 0;
+    // (a jump, out of a station or a hospital, is a start too: the street there has its cars already)
+    const jumped = Math.hypot(px - this.was.x, pz - this.was.z) > VIEW;
+    const first = this.cars.length === 0 || jumped;
     for (let tries = first ? want * 3 : 1; tries > 0 && this.cars.length < want; tries--) {
-      const c = this.spawn(null, px, pz, first ? 0 : VIEW, first ? LIVE_RANGE * 0.8 : 260);
+      const c = this.spawn(null, px, pz, first ? (jumped ? 14 : 0) : VIEW, first ? LIVE_RANGE * 0.8 : 260);
       if (c) this.cars.push(c);
       else if (!first) break;
     }
@@ -814,7 +816,7 @@ export class Traffic {
       const c = this.cars[i];
       if (Math.hypot(c.x - px, c.z - pz) <= LIVE_RANGE) continue;
       if (this.cars.length > want) (this.moved = true), this.cars.splice(i, 1);
-      else this.spawn(c, px, pz, VIEW, 260);
+      else this.spawn(c, px, pz, jumped ? 14 : VIEW, 260);
     }
     const cars = this.cars;
     const n = cars.length;
