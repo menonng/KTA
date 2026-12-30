@@ -1,4 +1,3 @@
-import { noMast } from './surfacecols';
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm';
 import { Geo, canvas, lineOf, rng, speckle, type Line } from './roadside';
@@ -152,44 +151,6 @@ function deckTexture() {
     g.fillRect(r() * W, r() * H * 0.4, 2 + r() * 6, 30 + r() * 120);
   }
   speckle(g, W, H, 900, r, 120, 190, 0.35);
-  return finish(c);
-}
-
-/** Shafts standing in a stream: off-white paint, a tide mark and mud at the foot, streaks under
- *  the cap, a pier plate on two sides (photographs of 도림천 under line 2). */
-function shaftTexture() {
-  const W = 256, H = 512;
-  const { c, g } = canvas(W, H);
-  const r = rng(311);
-  g.fillStyle = '#cdcac0';
-  g.fillRect(0, 0, W, H);
-  for (let i = 0; i < 70; i++) {
-    g.fillStyle = `rgba(${120 + r() * 40},${116 + r() * 36},${100 + r() * 30},${0.04 + r() * 0.08})`;
-    g.fillRect(r() * W, r() * H * 0.5, 1 + r() * 5, 40 + r() * 260);
-  }
-  for (let y = 128; y < H; y += 128) {
-    g.fillStyle = 'rgba(90,88,80,0.35)';
-    g.fillRect(0, y, W, 1.5);
-  }
-  for (let i = 0; i < 26; i++) {
-    // patches painted over
-    g.fillStyle = `rgba(${196 + r() * 30},${193 + r() * 28},${184 + r() * 26},0.5)`;
-    g.fillRect(r() * W, H * 0.3 + r() * H * 0.5, 20 + r() * 50, 12 + r() * 40);
-  }
-  const mud = g.createLinearGradient(0, H * 0.86, 0, H);
-  mud.addColorStop(0, 'rgba(96,88,68,0)');
-  mud.addColorStop(0.35, 'rgba(96,88,68,0.45)');
-  mud.addColorStop(1, 'rgba(66,62,48,0.8)');
-  g.fillStyle = mud;
-  g.fillRect(0, H * 0.86, W, H * 0.14);
-  for (const x of [52, 180]) {
-    g.fillStyle = '#e9e9e4';
-    g.fillRect(x, H * 0.56, 24, 15);
-    g.fillStyle = '#26384f';
-    g.fillRect(x + 2, H * 0.56 + 2, 20, 5);
-    g.fillRect(x + 5, H * 0.56 + 9, 14, 3);
-  }
-  speckle(g, W, H, 1400, r, 150, 215, 0.3);
   return finish(c);
 }
 
@@ -351,7 +312,7 @@ function strip(G: Geo, L: Line, e0: (i: number) => [number, number], e1: (i: num
     const nx = L.nx[i], nz = L.nz[i];
     const a = G.vert(L.x[i] + nx * o0, y0 + (flat ? level(L, i, o0) : 0), L.z[i] + nz * o0, nx * no, ny, nz * no, L.s[i] / uLen, 0);
     G.vert(L.x[i] + nx * o1, y1 + (flat ? level(L, i, o1) : 0), L.z[i] + nz * o1, nx * no, ny, nz * no, L.s[i] / uLen, dl / vLen);
-    if (prev >= 0) G.quad(prev, prev + 1, a, a + 1);
+    if (prev >= 0) G.idx.push(prev, prev + 1, a, a, prev + 1, a + 1);
     prev = a;
   }
 }
@@ -379,18 +340,10 @@ export class Railway {
   private cells = new Map<string, Cell>();
   private mats: Record<string, THREE.Material> | null = null;
   private box = new THREE.BoxGeometry(1, 1, 1);
-  private oval = new THREE.CylinderGeometry(0.5, 0.5, 1, 20, 1, true);
-  private bedAt: (x: number, z: number) => number = () => 0;
   private job: Generator<void, void, void> | null = null;
   stats = { tracks: 0, km: 0, fenceKm: 0, piers: 0, crossings: 0, cells: 0, built: 0, buildMs: 0 };
 
   build(game: Game, scene: THREE.Scene) {
-    const q = new Float32Array(2);
-    this.bedAt = (x, z) => {
-      q[0] = x;
-      q[1] = z;
-      return game.stream_heights(q, false)[0] || 0; // (NaN: no stream)
-    };
     const t = game.rail_tracks();
     const f = game.rail_fences();
     const p = game.rail_piers();
@@ -426,16 +379,6 @@ export class Railway {
       const spans = Array.from(t.subarray(i + 6 + np * 4, i + 6 + np * 4 + ns * 3));
       i += 6 + np * 4 + ns * 3;
       this.stats.tracks++;
-      // (where each track's middle line runs, every 1.5 m: no other track's mast stands on it)
-      for (let k = 3; k < pts.length; k += 3) {
-        const l = Math.hypot(pts[k] - pts[k - 3], pts[k + 2] - pts[k - 1]), m = Math.max(1, Math.ceil(l / 1.5));
-        for (let q = 0; q <= m; q++) {
-          const x = pts[k - 3] + ((pts[k] - pts[k - 3]) * q) / m, z = pts[k - 1] + ((pts[k + 2] - pts[k - 1]) * q) / m, c = `${Math.floor(x / 4)},${Math.floor(z / 4)}`;
-          const o = this.middles.get(c);
-          if (o) o.push(x, z);
-          else this.middles.set(c, [x, z]);
-        }
-      }
       // cut into pieces by cell (each piece keeps its distance along the whole track); left out
       // over an elevated station, whose track bed and rails are the station's (station.ts)
       let s = 0;
@@ -540,7 +483,6 @@ export class Railway {
       railTop: std(railTopTexture(), { roughness: 0.3, metalness: 0.85 }),
       cross: std(crossingTexture(), { roughness: 0.95 }),
       deck: std(deckTexture()),
-      shaft: std(shaftTexture()),
       retain: std(retainTexture()),
       mesh: std(meshTexture(), { roughness: 0.5, metalness: 0.5, alphaTest: 0.5, side: THREE.DoubleSide }),
       noise: std(noiseTexture(), { roughness: 0.55, side: THREE.DoubleSide }),
@@ -552,23 +494,12 @@ export class Railway {
     return this.mats;
   }
 
-  private middles = new Map<string, number[]>();
-  /** Is (x, z) between the rails of a track (within 1.4 m of its middle line)? */
-  private onTrack(x: number, z: number): boolean {
-    const a = Math.floor(x / 4), b = Math.floor(z / 4);
-    for (let i = -1; i <= 1; i++) for (let k = -1; k <= 1; k++) {
-      const o = this.middles.get(`${a + i},${b + k}`);
-      if (o) for (let q = 0; q < o.length; q += 2) if (Math.hypot(o[q] - x, o[q + 1] - z) < 1.4) return true;
-    }
-    return false;
-  }
-
   private *buildCell(cx: number, cz: number, c: Cell): Generator<void, void, void> {
     const fresh = !this.mats;
     const M = this.materials();
     if (fresh) yield; // the textures were drawn just now
     const G: Record<string, Geo> = { bed: new Geo(), ballast: new Geo(), railSide: new Geo(), railTop: new Geo(), cross: new Geo(), deck: new Geo(), retain: new Geo(), mesh: new Geo(), noise: new Geo() };
-    const masts: THREE.Matrix4[] = [], arms: THREE.Matrix4[] = [], posts: THREE.Matrix4[] = [], piers: THREE.Matrix4[] = [], shafts: THREE.Matrix4[] = [], signs: THREE.Matrix4[] = [], gate: THREE.Matrix4[] = [];
+    const masts: THREE.Matrix4[] = [], arms: THREE.Matrix4[] = [], posts: THREE.Matrix4[] = [], piers: THREE.Matrix4[] = [], signs: THREE.Matrix4[] = [], gate: THREE.Matrix4[] = [];
     const wires: number[] = [];
     const q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
     const put = (list: THREE.Matrix4[], x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, pitch = 0) => {
@@ -668,14 +599,10 @@ export class Railway {
           if (L.s[i] < next) continue;
           next += MAST_STEP;
           if (nbL(i) && nbR(i)) continue;
-          let sd = nbR(i) ? 1 : -1;
-          // (a mast that would stand in the next track goes to the other side, or is left out)
-          if (this.onTrack(L.x[i] + L.nx[i] * sd * off, L.z[i] + L.nz[i] * sd * off)) sd = -sd;
+          const sd = nbR(i) ? 1 : -1;
           const mo = sd * off;
           const yaw = Math.atan2(L.nx[i], L.nz[i]);
           const bx = L.x[i] + L.nx[i] * mo, bz = L.z[i] + L.nz[i] * mo;
-          // (a station at ground level: its own roof and columns carry the wires)
-          if (noMast(bx, bz) || this.onTrack(bx, bz)) continue;
           const dy = level(L, i, mo);
           put(masts, bx, top[i] + 3.6 + dy, bz, yaw, 0.3, 7.2, 0.25);
           const span = off + (nt - 1) * SPACING * 0.5 + 1.0;
@@ -721,13 +648,7 @@ export class Railway {
       const [x, z, dx, dz, half, h] = c.piers.slice(i, i + 6);
       const yaw = Math.atan2(dx, dz);
       const colH = Math.max(1, h - 2.0 - 1.2);
-      // (two columns 9 m apart under an elevated station: kta_core::railway STATION_COLS)
-      for (const k of half > 7 ? [-4.5, 4.5] : [0]) {
-        const px = x + dz * k, pz = z - dx * k, bed = this.bedAt(px, pz);
-        // over a stream: a rounded off-white shaft standing in its bed (도림천, photographs)
-        if (bed < -0.5) put(shafts, px, (colH + bed - 0.4) / 2, pz, yaw, 2.4, colH - bed + 0.4, 1.8);
-        else put(piers, px, colH / 2, pz, yaw, 2.4, colH, 1.8);
-      }
+      put(piers, x, colH / 2, z, yaw, 2.4, colH, 1.8);
       put(piers, x, colH + 0.6, z, yaw, half * 2 + 0.4, 1.2, 2.2);
     }
     // level crossings: on the right of each approach a post with the light head and crossbuck,
@@ -758,9 +679,9 @@ export class Railway {
     }
     const g = new THREE.Group();
     for (const [k, geo] of Object.entries(G)) if (geo.idx.length) g.add(new THREE.Mesh(geo.build(), M[k]));
-    const inst = (list: THREE.Matrix4[], mat: THREE.Material, geo: THREE.BufferGeometry = this.box) => {
+    const inst = (list: THREE.Matrix4[], mat: THREE.Material) => {
       if (!list.length) return;
-      const im = new THREE.InstancedMesh(geo, mat, list.length);
+      const im = new THREE.InstancedMesh(this.box, mat, list.length);
       list.forEach((m, j) => im.setMatrixAt(j, m));
       im.computeBoundingSphere();
       g.add(im);
@@ -769,7 +690,6 @@ export class Railway {
     inst(arms, M.mast);
     inst(posts, M.mast);
     inst(piers, M.deck);
-    inst(shafts, M.shaft, this.oval);
     inst(signs, M.sign);
     inst(gate, M.arm);
     if (wires.length) {
