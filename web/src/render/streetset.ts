@@ -613,6 +613,20 @@ export class StreetSet {
       }
       return d;
     };
+    /** Does another carriageway run further out this way, within a dozen metres (this is a median, not a kerb)? */
+    const median = (x: number, z: number, nx: number, nz: number) => {
+      for (let q = 1.5; q < 14; q += 1.5)
+        for (const r of roads) {
+          if (r.kind > 3) continue;
+          const p = r.pts, qx = x + nx * q, qz = z + nz * q;
+          for (let i = 0; i + 3 < p.length; i += 2) {
+            const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l2 = dx * dx + dz * dz;
+            const t = l2 > 0 ? Math.max(0, Math.min(1, ((qx - p[i]) * dx + (qz - p[i + 1]) * dz) / l2)) : 0;
+            if (Math.hypot(p[i] + dx * t - qx, p[i + 1] + dz * t - qz) < r.half) return true;
+          }
+        }
+      return false;
+    };
     /** Is there room for a piece, and a way past it (on the side `n` away from the street)? */
     const fits = (t: number, x: number, z: number, yaw: number, n?: [number, number]) => {
       const { hx, hz } = SIZE[t], ux = Math.cos(yaw), uz = -Math.sin(yaw), vx = Math.sin(yaw), vz = Math.cos(yaw);
@@ -659,6 +673,7 @@ export class StreetSet {
               if (!mine(x, z) || onAvenue(x, z) < 0) continue;
               // (gaps where people cross to the kerb, and at the stops)
               if (hash(Math.floor(x / 9), Math.floor(z / 9), 61) > 0.78) continue;
+              if (median(x, z, nx, nz)) continue;
               if (fits(P.VERGE, x, z, Math.atan2(-nx, -nz), [nx, nz])) put(P.VERGE, x, z, Math.atan2(-nx, -nz));
             }
         }
