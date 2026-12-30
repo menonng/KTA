@@ -8,10 +8,11 @@
 // with a tie-break so two cars blocking each other at a junction cannot both
 // wait forever.
 
+import { RIDER_LIT } from './acts';
 import { BUS_FLOOR, BUS_SEATS, BUS_STAND } from './businterior';
 import { Q } from '../settings';
 import * as THREE from 'three';
-import { carParts, CAR_TYPES, paintFor } from './cars';
+import { bedOf, carParts, CAR_TYPES, DOTORI_OLIVE, paintFor } from './cars';
 import { BUS_ROUTES, pickRoute } from './busRoutes';
 import { GREEN, RED, type Signals } from './signals';
 import { damageAttributes, damageMaterial } from './damage';
@@ -194,7 +195,7 @@ export interface CarInst {
   roll?: number;
   /** Stable random number per vehicle (who sits inside). */
   seed?: number;
-  /** Buses: index into BUS_ROUTES (number signs, livery); sedans: 1 = police livery. */
+  /** Buses: index into BUS_ROUTES (number signs, livery); sedans: 1 = police livery; trucks: 1 = a drop-side bed, 2 / 3 = ambulance / fire engine. */
   route?: number;
   /** Police: officers out of the car on foot (no one drawn inside). */
   crew?: number;
@@ -294,7 +295,7 @@ export function riders(cars: CarInst[], cx: number, cz: number, out: Float32Arra
     const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
     // (on a ramp or a deck: with the car)
     ly += (c.y ?? 0) + lz * Math.tan(c.pitch ?? 0);
-    out.set([c.x + lx * cs + lz * sn, ly, c.z - lx * sn + lz * cs, c.yaw, seed, pose], n * 6);
+    out.set([c.x + lx * cs + lz * sn, ly, c.z - lx * sn + lz * cs, c.yaw, seed, pose + (c.t === 5 ? RIDER_LIT : 0)], n * 6);
     n++;
   };
   for (const c of cars) {
@@ -746,10 +747,11 @@ export class Traffic {
       // Buses run a real route: trunk (간선) and express (광역) on the median busways,
       // feeder (지선) and village (마을) buses in the kerb lanes; the route sets the livery.
       const route = t === T.bus ? pickRoute(L.busOnly, this.rand()) : undefined;
+      const h = route === undefined ? this.rand() * 1000 : 0;
       Object.assign(c, {
         t,
-        route,
-        color: route !== undefined ? BUS_ROUTES[route].color : paintFor(CAR_TYPES[t], this.rand() * 1000),
+        route: t === T.truck ? bedOf(h) : route,
+        color: route !== undefined ? BUS_ROUTES[route].color : paintFor(CAR_TYPES[t], h),
         lane: li,
         s,
         v: L.vmax * 0.7,
@@ -1468,6 +1470,8 @@ interface TypeMeshes {
   spin?: THREE.InstancedBufferAttribute;
   /** Per-instance route index of the bus parts that show it. */
   route: THREE.InstancedBufferAttribute[];
+  /** Per-instance number, livery and load (render/cartrim.ts). */
+  tag: THREE.InstancedBufferAttribute[];
   /** Crush attributes of every deformable part (render/damage.ts). */
   dmg: ReturnType<typeof damageAttributes>[];
 }
@@ -1484,9 +1488,20 @@ function uploadFirst(a: THREE.BufferAttribute, n: number) {
   a.needsUpdate = true;
 }
 
+/** What aTag says of a car (render/cartrim.ts): its number (0..23) + 32 x its livery + 0.5 for a free taxi. */
+function tagOf(c: CarInst) {
+  const no = Math.floor(hh((c.seed ??= Math.random()), 17) * 24);
+  if (c.t === T.truck) return no + 32 * ((c.route ?? 0) >= 2 ? 7 : (c.color & 255) > (c.color >> 16) + 20 ? 1 : 0);
+  if (c.t !== T.taxi) return no;
+  const r = c.color >> 16, b = c.color & 255;
+  return no + 32 * (c.color === DOTORI_OLIVE ? 3 : r < 70 ? 2 : r - b < 60 ? 1 : 0) + (taxiVacant(c) ? 0.5 : 0);
+}
+
 export class CarLayer {
   readonly group = new THREE.Group();
   private types: TypeMeshes[] = [];
+  /** Where the drop-side trucks' two sets begin. */
+  private openAt = 0;
   private blob: THREE.InstancedMesh;
   private beam: THREE.InstancedMesh;
   private beamMat: THREE.MeshBasicMaterial;
@@ -1511,19 +1526,22 @@ export class CarLayer {
     for (let i = 0; i + 4 < parkedFlat.length; i += 5) {
       const t = parkedFlat[i + 3];
       const route = t === T.bus ? pickRoute(false, (parkedFlat[i + 4] * 0.618) % 1) : undefined;
-      this.parked.push({ x: parkedFlat[i], z: parkedFlat[i + 1], yaw: parkedFlat[i + 2], t, route, color: route !== undefined ? BUS_ROUTES[route].color : paintFor(CAR_TYPES[t], parkedFlat[i + 4]) });
+      this.parked.push({ x: parkedFlat[i], z: parkedFlat[i + 1], yaw: parkedFlat[i + 2], t, seed: (parkedFlat[i + 4] * 0.7236) % 1, route: t === T.truck ? bedOf(parkedFlat[i + 4]) : route, color: route !== undefined ? BUS_ROUTES[route].color : paintFor(CAR_TYPES[t], parkedFlat[i + 4]) });
     }
     const counts = CAR_TYPES.map((_, t) => this.parked.filter((p) => p.t === t).length);
     const parts = carParts(night);
     // Two meshes sets per type: index t * 2 (near detail) and t * 2 + 1 (far).
-    CAR_TYPES.forEach((name, t) => [parts.get(name)!.near, parts.get(name)!.far].forEach((lodParts, lod) => {
+    // and, after them, the drop-side trucks.
+    const open = parts.get('truck')!.open;
+    this.openAt = open ? CAR_TYPES.length * 2 : T.truck * 2;
+    [...CAR_TYPES.map((name, t) => [t, parts.get(name)!] as const), ...(open ? [[T.truck, open] as const] : [])].forEach(([t, set]) => [set.near, set.far].forEach((lodParts, lod) => {
       // (cars: room for the piloti car parks' cars near the player too, render/piloti.ts)
       const cap = counts[t] + (t === T.bus ? 12 : MAX_MOVING) + 4 + (t < T.scooter && t !== T.bus && t !== T.taxi && t !== T.truck ? 40 : 0);
-      const tm: TypeMeshes = { meshes: [], tinted: [], cap, route: [], dmg: [] };
+      const tm: TypeMeshes = { meshes: [], tinted: [], cap, route: [], tag: [], dmg: [] };
       for (const p of lodParts) {
         // Per-instance attributes live on the geometry: types sharing one (sedan / taxi wheels)
         // each need their own copy.
-        const geo = p.spin || p.route || p.geo.getAttribute('aDmg') ? p.geo.clone() : p.geo;
+        const geo = p.spin || p.route || p.tag || p.geo.getAttribute('aDmg') ? p.geo.clone() : p.geo;
         const mesh = new THREE.InstancedMesh(geo, p.mat, cap);
         if (!p.spin) {
           damageMaterial(p.mat);
@@ -1546,6 +1564,12 @@ export class CarLayer {
           a.setUsage(THREE.DynamicDrawUsage);
           geo.setAttribute('aRoute', a);
           tm.route.push(a);
+        }
+        if (p.tag) {
+          const a = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
+          a.setUsage(THREE.DynamicDrawUsage);
+          geo.setAttribute('aTag', a);
+          tm.tag.push(a);
         }
         if (p.tint) {
           mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
@@ -1628,7 +1652,7 @@ export class CarLayer {
         if (!this.frustum.intersectsSphere(this.sphere)) return;
       }
       const far = Q.minLod >= 2 || Math.hypot(c.x - cx, c.z - cz) > NEAR_RANGE * Q.lod ? 1 : 0;
-      const ti = c.t * 2 + far;
+      const ti = (c.t === T.truck && c.route === 1 ? this.openAt : c.t * 2) + far;
       const tm = this.types[ti];
       const k = fill[ti];
       if (k >= tm.cap && !c.shell) return;
@@ -1645,6 +1669,7 @@ export class CarLayer {
         // Service trucks flash their roof lamps while the player drives them.
         const liv = (c.route ?? 0) + (c.player && c.t === T.truck && (c.route ?? 0) >= 2 ? 0.25 : 0);
         for (const a of tm.route) a.setX(k, liv);
+        if (tm.tag.length) { const v = tagOf(c); for (const a of tm.tag) a.setX(k, v); }
         const d = c.dmg;
         for (const a of tm.dmg) {
           if (d) {
@@ -1677,6 +1702,7 @@ export class CarLayer {
       }
       if (tm.spin) uploadFirst(tm.spin, n);
       for (const a of tm.route) uploadFirst(a, n);
+      for (const a of tm.tag) uploadFirst(a, n);
       for (const a of tm.dmg) {
         uploadFirst(a.dmg, n);
         uploadFirst(a.pos, n);

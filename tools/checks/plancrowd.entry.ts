@@ -26,6 +26,11 @@ export function run(web: string, tc = '', _out = '', plans_ = '') {
   st.shapes.forEach((S: any, k: number) => {
     const name = stationDef(game.map_name(S.name)).name;
     if (process.env.NAME && process.env.NAME !== name) return;
+    // (drawn first: its benches, machines and counters are solid from then on)
+    if (process.env.DRESS !== '0') {
+      const P = st.planStats().find((q: any) => stationDef(q.name).name === name && S.platforms.some((l: any) => Math.hypot(l.cx - q.x, l.cz - q.z) < 400));
+      if (P) { st.ensure(P.x, P.z, 1); g.under_rebuild_step(4294967295); }
+    }
     const plats = C.plats.filter((p: number) => C.sp[p].plan === k), exits = C.byPlat.get(plats[0]) ?? [];
     const fail = (s: string) => { bad++; console.log('BAD', name, s); };
     if (plats.length !== S.platforms.length) fail(`${plats.length} of ${S.platforms.length} platforms known`);
