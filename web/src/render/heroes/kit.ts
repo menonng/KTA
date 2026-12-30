@@ -218,18 +218,14 @@ export class Kit {
     }
     this.cap(m, Array.from({ length: seg }, (_, i) => [x + Math.cos((i / seg) * Math.PI * 2) * r, z + Math.sin((i / seg) * Math.PI * 2) * r] as V2), y1, l);
   }
-  /** A tree or shrub in a planter on a terrace: a rough ball of leaves. */
+  /** A shrub about r across from its middle, its foot at y: crossed cards of leaves (signs.ts, `shrub`). */
   shrub(x: number, y: number, z: number, r: number, seed: number) {
-    const R = rng(seed), g = new THREE.IcosahedronGeometry(r, 1), p = g.getAttribute('position');
-    const key = new Map<string, number>();
-    const P = (i: number): V3 => {
-      const k = `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`;
-      let s = key.get(k);
-      if (s === undefined) key.set(k, (s = 0.72 + R() * 0.5));
-      return [x + p.getX(i) * s, y + r * 0.8 + p.getY(i) * s * 0.85, z + p.getZ(i) * s];
-    };
-    for (let i = 0; i < p.count; i += 3) this.tri('conc', P(i), P(i + 1), P(i + 2), { col: shade(rgb(74, 92, 48), 0.7 + R() * 0.6) });
-    g.dispose();
+    const R = rng(seed), s = this.page.at('shrub');
+    for (let i = 0; i < 5; i++) {
+      const a = (i * Math.PI) / 5 + R() * 0.4, w = r * (1 + R() * 0.3), h = r * (1.7 + R() * 0.4), ox = (R() - 0.5) * r * 0.4, oz = (R() - 0.5) * r * 0.4;
+      const P = (e: number, q: number): V3 => [x + ox + Math.cos(a) * w * e, y - r * 0.06 + q * h, z + oz + Math.sin(a) * w * e];
+      for (const e of [1, -1]) this.quad('sign', P(-e, 0), P(e, 0), P(e, 1), P(-e, 1), { col: [0.8, 0.8, 0.8], aux: [0, 0, 0] }, [[s.u0, s.v0], [s.u1, s.v0], [s.u1, s.v1], [s.u0, s.v1]]);
+    }
   }
 }
 

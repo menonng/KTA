@@ -3,57 +3,200 @@
 import type { Draw, SignPage } from './mats';
 import { rng } from './kit';
 
-/** A poster: a figure before a ground of colour, a word across it. */
-const poster = (seed: number, word: string, sub: string, ground: [string, string], ink = '#ffffff'): Draw => (g, w, h) => {
-  const r = rng(seed);
-  const gr = g.createLinearGradient(0, 0, w * 0.4, h);
-  gr.addColorStop(0, ground[0]);
-  gr.addColorStop(1, ground[1]);
-  g.fillStyle = gr;
-  g.fillRect(0, 0, w, h);
-  // soft light behind
-  const rg = g.createRadialGradient(w * 0.6, h * 0.35, 0, w * 0.6, h * 0.35, h * 0.5);
-  rg.addColorStop(0, 'rgba(255,255,255,0.4)');
-  rg.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = rg;
-  g.fillRect(0, 0, w, h);
-  // a person, shoulders up
-  const cx = w * (0.52 + r() * 0.14), hy = h * 0.42, hr = Math.min(w, h) * 0.13;
-  const skin = ['#d9b196', '#e6c3a8', '#c99c80'][Math.floor(r() * 3)], hair = ['#1d1916', '#3a2a20', '#59402c'][Math.floor(r() * 3)], coat = ['#e9e4da', '#30353c', '#8c5f4c', '#66788a'][Math.floor(r() * 4)];
-  g.fillStyle = hair;
-  g.beginPath();
-  g.ellipse(cx, hy + hr * 0.25, hr * 1.18, hr * 1.55, 0, 0, 7);
-  g.fill();
-  g.fillStyle = coat;
-  g.beginPath();
-  g.moveTo(cx - hr * 2.6, h);
-  g.quadraticCurveTo(cx - hr * 2.4, hy + hr * 1.7, cx - hr * 0.55, hy + hr * 1.35);
-  g.lineTo(cx + hr * 0.55, hy + hr * 1.35);
-  g.quadraticCurveTo(cx + hr * 2.4, hy + hr * 1.7, cx + hr * 2.6, h);
-  g.fill();
-  g.fillStyle = skin;
-  g.fillRect(cx - hr * 0.36, hy + hr * 0.7, hr * 0.72, hr * 0.9);
-  g.beginPath();
-  g.ellipse(cx, hy, hr * 0.82, hr * 1.08, 0, 0, 7);
-  g.fill();
-  g.fillStyle = hair;
-  g.beginPath();
-  g.ellipse(cx, hy - hr * 0.62, hr * 0.95, hr * 0.62, 0, Math.PI, 7);
-  g.fill();
-  g.fillStyle = 'rgba(40,24,20,0.8)';
-  for (const s of [-1, 1]) g.fillRect(cx + s * hr * 0.34 - hr * 0.13, hy + hr * 0.02, hr * 0.26, hr * 0.09);
-  g.fillStyle = 'rgba(170,70,66,0.9)';
-  g.fillRect(cx - hr * 0.2, hy + hr * 0.56, hr * 0.4, hr * 0.1);
-  g.fillStyle = ink;
-  let px = h * 0.12;
-  g.font = `900 ${px}px Pretendard, "Noto Sans KR", sans-serif`;
-  const k = Math.min(1, (w * 0.86) / g.measureText(word).width);
-  px *= k;
-  g.font = `900 ${px}px Pretendard, "Noto Sans KR", sans-serif`;
+/** The words on a poster: a big one and a small one under it, from the left edge. */
+function words(g: CanvasRenderingContext2D, w: number, h: number, big: string, small: string, ink: string, y = 0.12, px = 0.12) {
+  let s = h * px;
+  g.textAlign = 'left';
   g.textBaseline = 'middle';
-  g.fillText(word, w * 0.07, h * 0.12 + px * 0.2);
-  g.font = `600 ${px * 0.45}px Pretendard, "Noto Sans KR", sans-serif`;
-  g.fillText(sub, w * 0.07, h * 0.12 + px * 1.05);
+  g.fillStyle = ink;
+  g.font = `900 ${s}px Pretendard, "Noto Sans KR", sans-serif`;
+  s *= Math.min(1, (w * 0.86) / g.measureText(big).width);
+  g.font = `900 ${s}px Pretendard, "Noto Sans KR", sans-serif`;
+  g.fillText(big, w * 0.07, h * y + s * 0.2);
+  g.font = `600 ${s * 0.4}px Pretendard, "Noto Sans KR", sans-serif`;
+  g.fillText(small, w * 0.075, h * y + s * 1.02);
+}
+
+/** Colours along a line, as a fill. */
+const blend = (g: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, ...c: [number, string][]) => {
+  const v = g.createLinearGradient(x0, y0, x1, y1);
+  for (const [t, q] of c) v.addColorStop(t, q);
+  return v;
+};
+
+/** A cosmetics poster: the thing itself on a plinth, light from the left. */
+const thing = (kind: 'scent' | 'tint' | 'cream', big: string, small: string, ground: [string, string], ink: string): Draw => (g, w, h) => {
+  const r = rng(kind.length * 31 + 7), base = h * 0.84, cx = w * 0.52;
+  g.fillStyle = blend(g, 0, 0, w * 0.4, h, [0, ground[1]], [1, ground[0]]);
+  g.fillRect(0, 0, w, h);
+  // the light of a window on the wall, slanting
+  g.fillStyle = 'rgba(255,255,255,0.22)';
+  for (let i = 0; i < 3; i++) {
+    g.beginPath();
+    g.moveTo(w * (0.08 + i * 0.3), h * 0.3);
+    g.lineTo(w * (0.28 + i * 0.3), h * 0.3);
+    g.lineTo(w * (0.46 + i * 0.3), h * 0.78);
+    g.lineTo(w * (0.26 + i * 0.3), h * 0.78);
+    g.fill();
+  }
+  // the plinth
+  g.fillStyle = blend(g, 0, 0, w, 0, [0, 'rgba(255,255,255,0.65)'], [0.4, 'rgba(255,255,255,0.35)'], [1, 'rgba(60,30,30,0.25)']);
+  g.fillRect(w * 0.1, base, w * 0.84, h * 0.2);
+  g.fillStyle = 'rgba(255,255,255,0.55)';
+  g.beginPath();
+  g.ellipse(cx, base, w * 0.42, h * 0.035, 0, 0, 7);
+  g.fill();
+  const shadow = (x: number, q: number) => {
+    g.fillStyle = 'rgba(50,22,24,0.28)';
+    g.beginPath();
+    g.ellipse(x + q * 0.5, base + h * 0.008, q * 1.25, h * 0.017, 0, 0, 7);
+    g.fill();
+  };
+  const can = (x: number, y: number, bw: number, bh: number, dark: string, mid: string, lit: string) => {
+    g.fillStyle = blend(g, x, 0, x + bw, 0, [0, dark], [0.16, lit], [0.32, mid], [0.72, mid], [0.9, dark], [1, mid]);
+    g.beginPath();
+    g.roundRect(x, y, bw, bh, Math.min(6, bw * 0.12));
+    g.fill();
+  };
+  if (kind === 'scent') {
+    shadow(cx, w * 0.24);
+    can(cx - w * 0.23, h * 0.5, w * 0.46, h * 0.34, '#a8543f', '#f0a894', '#ffe9df');
+    can(cx - w * 0.19, h * 0.6, w * 0.38, h * 0.215, '#c4583c', '#ee8a66', '#ffd0b8');
+    can(cx - w * 0.07, h * 0.455, w * 0.14, h * 0.05, '#8a6a2e', '#d8b464', '#fff2c8');
+    can(cx - w * 0.115, h * 0.375, w * 0.23, h * 0.085, '#7e5a28', '#cfa552', '#fff0c0');
+    g.fillStyle = '#fff6ee';
+    g.fillRect(cx - w * 0.12, h * 0.65, w * 0.24, h * 0.085);
+    g.fillStyle = '#8a4030';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `800 ${h * 0.034}px Pretendard, "Noto Sans KR", sans-serif`;
+    g.fillText('봄 빛', cx, h * 0.693);
+    // petals about it
+    for (let i = 0; i < 34; i++) {
+      g.fillStyle = ['#fbd9d2', '#f4b4a8', '#fff0ea'][i % 3];
+      g.beginPath();
+      const low = i < 16;
+      g.ellipse(r() * w, low ? base + r() * h * 0.05 : h * (0.32 + r() * 0.45), w * 0.026, w * 0.015, r() * 3.1, 0, 7);
+      g.fill();
+    }
+  } else if (kind === 'tint') {
+    const C: [string, string, string][] = [['#7c1c30', '#c23a52', '#f4a0ac'], ['#8c2f22', '#d65a40', '#ffb89c'], ['#6a1c44', '#a83a70', '#e89cc0']];
+    C.forEach(([d, m, l], i) => {
+      const x = w * (0.2 + i * 0.25), t = h * (i === 1 ? 0.36 : 0.43), q = w * 0.13;
+      shadow(x + q / 2, q * 0.6);
+      can(x, t + h * 0.2, q, base - t - h * 0.2, d, m, l);
+      can(x, t, q, h * 0.205, '#3a3034', '#7c6e72', '#f4eef0');
+      g.fillStyle = 'rgba(255,255,255,0.85)';
+      g.save();
+      g.translate(x + q * 0.56, base - h * 0.03);
+      g.rotate(-Math.PI / 2);
+      g.textAlign = 'left';
+      g.textBaseline = 'middle';
+      g.font = `800 ${q * 0.42}px Pretendard, sans-serif`;
+      g.fillText('TINT', 0, 0);
+      g.restore();
+      // a swipe of it on the plinth
+      g.strokeStyle = m;
+      g.lineWidth = h * 0.02;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(x - q * 0.2, base + h * 0.085);
+      g.quadraticCurveTo(x + q * 0.6, base + h * 0.055, x + q * 1.3, base + h * 0.09);
+      g.stroke();
+    });
+  } else {
+    shadow(cx, w * 0.32);
+    can(cx - w * 0.31, h * 0.62, w * 0.62, h * 0.22, '#5d8794', '#b7d6dd', '#ffffff');
+    can(cx - w * 0.32, h * 0.52, w * 0.64, h * 0.105, '#8f9a9e', '#e6ebec', '#ffffff');
+    g.fillStyle = '#2f5662';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `800 ${h * 0.05}px Pretendard, "Noto Sans KR", sans-serif`;
+    g.fillText('물빛', cx, h * 0.725);
+    // water thrown up round it
+    for (let i = 0; i < 60; i++) {
+      const a = Math.PI * (1.02 + 0.96 * r()), q = w * (0.34 + 0.2 * r()), x = cx + Math.cos(a) * q, y = h * 0.66 + Math.sin(a) * q * 0.95, z = w * (0.006 + 0.022 * r() * r());
+      g.fillStyle = blend(g, x - z, y - z, x + z, y + z, [0, 'rgba(255,255,255,0.95)'], [0.5, 'rgba(150,200,214,0.75)'], [1, 'rgba(60,120,140,0.7)']);
+      g.beginPath();
+      g.arc(x, y, z, 0, 7);
+      g.fill();
+    }
+  }
+  words(g, w, h, big, small, ink);
+};
+
+/** A drama's poster: two people on a bridge at dusk, the town's lights along the river behind them. */
+const drama = (title: string, sub: string): Draw => (g, w, h) => {
+  const r = rng(12), lineY = h * 0.62;
+  g.fillStyle = blend(g, 0, 0, 0, lineY, [0, '#3c4f7c'], [0.45, '#8f7ea6'], [0.8, '#eaa58a'], [1, '#fbdca6']);
+  g.fillRect(0, 0, w, lineY);
+  g.fillStyle = blend(g, 0, lineY, 0, h, [0, '#c98f82'], [0.3, '#5f5a80'], [1, '#1d2238']);
+  g.fillRect(0, lineY, w, h);
+  for (let i = 0; i < 9; i++) {
+    g.fillStyle = `rgba(255,226,196,${0.1 + r() * 0.16})`;
+    g.beginPath();
+    g.ellipse(r() * w, h * (0.2 + r() * 0.3), w * (0.14 + r() * 0.2), h * (0.008 + r() * 0.012), 0, 0, 7);
+    g.fill();
+  }
+  for (const [c, a, b] of [['#7d6f92', 0.05, 0.09], ['#4a4668', 0.02, 0.15]] as const)
+    for (let x = 0; x < w; ) {
+      const q = 7 + r() * 17, t = h * (a + r() * (b - a));
+      g.fillStyle = c;
+      g.fillRect(x, lineY - t, q, t);
+      for (let i = 0; i < 7; i++) {
+        g.fillStyle = 'rgba(255,214,140,0.9)';
+        if (r() < 0.55) g.fillRect(x + 1.5 + r() * (q - 4), lineY - r() * t, 1.8, 1.8);
+      }
+      x += q + r() * 3;
+    }
+  for (let i = 0; i < 40; i++) {
+    g.fillStyle = `rgba(255,206,138,${0.12 + r() * 0.3})`;
+    g.fillRect(r() * w, lineY + r() * h * 0.12, 2, 6 + r() * 22);
+  }
+  // the rail, and the two of them at it, seen from behind against the light
+  const body = (x: number, s: number, coat: string, hair: string, long: boolean) => {
+    const foot = h * 0.985, H = h * 0.52 * s, top = foot - H, q = H * 0.066;
+    g.fillStyle = '#171a28';
+    g.fillRect(x - H * 0.062, foot - H * 0.42, H * 0.052, H * 0.42);
+    g.fillRect(x + H * 0.012, foot - H * 0.42, H * 0.052, H * 0.42);
+    g.fillStyle = coat;
+    g.beginPath();
+    g.moveTo(x - H * 0.045, top + H * 0.145);
+    g.quadraticCurveTo(x - H * 0.125, top + H * 0.16, x - H * 0.13, top + H * 0.25);
+    g.lineTo(x - H * 0.115, foot - H * (long ? 0.26 : 0.4));
+    g.lineTo(x + H * 0.115, foot - H * (long ? 0.26 : 0.4));
+    g.lineTo(x + H * 0.13, top + H * 0.25);
+    g.quadraticCurveTo(x + H * 0.125, top + H * 0.16, x + H * 0.045, top + H * 0.145);
+    g.fill();
+    g.fillStyle = '#c99a7c';
+    g.fillRect(x - H * 0.022, top + H * 0.1, H * 0.044, H * 0.05);
+    g.fillStyle = hair;
+    g.beginPath();
+    g.ellipse(x, top + q * 1.1, q * 0.86, q * 1.1, 0, 0, 7);
+    g.fill();
+    if (long) {
+      g.beginPath();
+      g.moveTo(x - q * 0.92, top + q);
+      g.quadraticCurveTo(x - q * 1.25, top + H * 0.22, x - q * 0.7, top + H * 0.25);
+      g.lineTo(x + q * 0.7, top + H * 0.25);
+      g.quadraticCurveTo(x + q * 1.25, top + H * 0.22, x + q * 0.92, top + q);
+      g.fill();
+    }
+    // the light's edge on the shoulder
+    g.strokeStyle = 'rgba(255,214,160,0.75)';
+    g.lineWidth = Math.max(1.2, H * 0.008);
+    g.beginPath();
+    g.moveTo(x + H * 0.05, top + H * 0.148);
+    g.quadraticCurveTo(x + H * 0.12, top + H * 0.162, x + H * 0.128, top + H * 0.25);
+    g.lineTo(x + H * 0.114, foot - H * 0.42);
+    g.stroke();
+  };
+  body(w * 0.38, 1, '#38435e', '#14131a', false);
+  body(w * 0.64, 0.91, '#b9694e', '#2a1c18', true);
+  g.fillStyle = '#10131f';
+  g.fillRect(0, h * 0.79, w, h * 0.012);
+  for (let x = 4; x < w; x += 15) g.fillRect(x, h * 0.79, 2.4, h * 0.21);
+  words(g, w, h, title, sub, '#fff8ea', 0.1, 0.115);
 };
 
 /** A film sheet for a cinema's wall. */
@@ -99,12 +242,207 @@ export function drawSigns(p: SignPage) {
   p.text('book2', '새 책 헌 책', 44, W);
   p.text('rent', '임대', 60, '#b8322c', { bg: '#f0e7b8', pad: 10 });
   // pictures
-  p.put('ad_drink', 384, 500, poster(5, '밤에는', '보리음료 한 잔', ['#17171b', '#3a2c22']));
-  p.put('ad_tour', 260, 420, poster(12, '좋은 날', '새 드라마 매주 금토', ['#a9bcd4', '#dfe6ec'], '#27303c'));
-  p.put('ad_phone', 300, 300, poster(23, '새로 접다', '심송 접는 전화', ['#b7ccc2', '#e6ece4'], '#23302c'));
-  p.put('ad_face1', 200, 300, poster(31, 'GLOW', '봄 빛', ['#e4b0a4', '#f2ddd2']));
-  p.put('ad_face2', 200, 300, poster(47, 'TINT', '새 색', ['#c78f9a', '#f0d5d2']));
-  p.put('ad_face3', 200, 300, poster(58, 'CARE', '물빛 크림', ['#a8c4cc', '#e8f0ee'], '#2a3a40'));
+  // the big screen over 양화로: a cold drink on a bar at night, bottle, plate and town lights behind
+  p.put('ad_drink', 384, 500, (g, w, h) => {
+    const r = rng(505), bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#0f1420');
+    bg.addColorStop(0.62, '#1e1a26');
+    bg.addColorStop(0.74, '#3a2016');
+    bg.addColorStop(1, '#170d0a');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+    const glow = (x: number, y: number, q: number, c: string, a: number) => {
+      const v = g.createRadialGradient(x, y, 0, x, y, q);
+      v.addColorStop(0, c);
+      v.addColorStop(0.7, c);
+      v.addColorStop(1, 'rgba(0,0,0,0)');
+      g.globalAlpha = a;
+      g.fillStyle = v;
+      g.beginPath();
+      g.arc(x, y, q, 0, 7);
+      g.fill();
+      g.globalAlpha = 1;
+    };
+    // the town out of focus
+    for (let i = 0; i < 46; i++) glow(r() * w, 150 + r() * 190, 7 + r() * 17, ['#e8a24a', '#f0c878', '#c8543c', '#5c86b8', '#e8dcc0'][Math.floor(r() * 5)], 0.1 + r() * 0.24);
+    // the bar's top, lights lying in its varnish
+    const bar = g.createLinearGradient(0, 372, 0, h);
+    bar.addColorStop(0, '#7a4326');
+    bar.addColorStop(0.12, '#4a2616');
+    bar.addColorStop(1, '#1c0e09');
+    g.fillStyle = bar;
+    g.fillRect(0, 372, w, h - 372);
+    for (let i = 0; i < 12; i++) {
+      g.globalAlpha = 0.05 + r() * 0.1;
+      g.fillStyle = '#ffce86';
+      g.fillRect(r() * w, 374, 8 + r() * 26, 40 + r() * 80);
+    }
+    g.globalAlpha = 1;
+    // the bottle: dark glass lit from behind, a cream label
+    const bottle = () => {
+      g.beginPath();
+      g.moveTo(222, 412);
+      g.lineTo(222, 236);
+      g.bezierCurveTo(222, 200, 246, 196, 247, 164);
+      g.lineTo(247, 118);
+      g.lineTo(275, 118);
+      g.lineTo(275, 164);
+      g.bezierCurveTo(276, 196, 300, 200, 300, 236);
+      g.lineTo(300, 412);
+      g.quadraticCurveTo(261, 424, 222, 412);
+      g.closePath();
+    };
+    const glass = g.createLinearGradient(222, 0, 300, 0);
+    for (const [t, c] of [[0, '#1a0d06'], [0.14, '#a8622a'], [0.24, '#4a240e'], [0.62, '#7a3f18'], [0.86, '#c98238'], [1, '#1c0e07']] as [number, string][]) glass.addColorStop(t, c);
+    g.fillStyle = glass;
+    bottle();
+    g.fill();
+    g.fillStyle = '#c9a45e';
+    g.fillRect(244, 104, 34, 18);
+    const label = g.createLinearGradient(222, 0, 300, 0);
+    label.addColorStop(0, '#8c8270');
+    label.addColorStop(0.3, '#efe6d0');
+    label.addColorStop(0.75, '#e4d9c0');
+    label.addColorStop(1, '#7c7262');
+    g.fillStyle = label;
+    g.fillRect(222, 272, 78, 92);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#7a1f1c';
+    g.font = '900 34px Pretendard, "Noto Sans KR", sans-serif';
+    g.fillText('보리', 261, 306);
+    g.fillStyle = '#4a4034';
+    g.font = '700 12px Pretendard, sans-serif';
+    g.fillText('BORI  0.0', 261, 338);
+    g.fillStyle = 'rgba(255,236,200,0.55)';
+    g.fillRect(229, 220, 4, 188);
+    // the glass: amber, a head of foam, beads of water down it
+    const cup = (y0: number, y1: number, in0: number, in1: number) => {
+      g.beginPath();
+      g.moveTo(66 + in0, y0);
+      g.lineTo(190 - in0, y0);
+      g.lineTo(190 - in1, y1);
+      g.quadraticCurveTo(128, y1 + 12, 66 + in1, y1);
+      g.closePath();
+    };
+    glow(128, 330, 130, '#e88a24', 0.28);
+    const beer = g.createLinearGradient(66, 0, 190, 0);
+    for (const [t, c] of [[0, '#8a4508'], [0.12, '#f0a22c'], [0.34, '#d97c12'], [0.7, '#f3ac34'], [0.9, '#ffd069'], [1, '#8f4a0c']] as [number, string][]) beer.addColorStop(t, c);
+    g.fillStyle = beer;
+    cup(240, 424, 1, 14);
+    g.fill();
+    g.fillStyle = '#f6ecd6';
+    cup(214, 246, 0, 1);
+    g.fill();
+    for (let i = 0; i < 26; i++) {
+      g.fillStyle = i % 3 ? '#fff8ea' : '#e8dabc';
+      g.beginPath();
+      g.arc(70 + i * 4.6, 214 + Math.sin(i * 1.9) * 4, 7 + r() * 5, 0, 7);
+      g.fill();
+    }
+    for (let i = 0; i < 150; i++) {
+      const y = 256 + r() * 156, x = 78 + r() * 100;
+      g.fillStyle = r() < 0.5 ? 'rgba(255,240,206,0.65)' : 'rgba(110,52,8,0.4)';
+      g.beginPath();
+      g.arc(x, y, 0.8 + r() * 1.9, 0, 7);
+      g.fill();
+    }
+    g.fillStyle = 'rgba(255,250,236,0.5)';
+    g.fillRect(82, 252, 6, 156);
+    // a plate of something fried, skewers
+    g.fillStyle = '#d8d2c6';
+    g.beginPath();
+    g.ellipse(318, 446, 88, 24, 0, 0, 7);
+    g.fill();
+    g.fillStyle = '#a9a294';
+    g.beginPath();
+    g.ellipse(318, 448, 70, 16, 0, 0, 7);
+    g.fill();
+    for (let i = 0; i < 26; i++) {
+      g.fillStyle = ['#b8681e', '#d98a2e', '#8a4412', '#e8a848'][i % 4];
+      g.beginPath();
+      g.ellipse(268 + r() * 100, 440 - r() * 30, 13 + r() * 7, 9 + r() * 5, r() * 3, 0, 7);
+      g.fill();
+    }
+    // the words
+    g.textAlign = 'left';
+    g.fillStyle = '#f6f2e8';
+    g.font = '900 44px Pretendard, "Noto Sans KR", sans-serif';
+    g.fillText('밤은 길고,', 26, 46);
+    g.fillStyle = '#f3c342';
+    g.fillText('잔은 차갑게.', 26, 92);
+    g.fillStyle = 'rgba(246,242,232,0.75)';
+    g.font = '600 13px Pretendard, "Noto Sans KR", sans-serif';
+    g.fillText('무알코올 보리음료', 28, 128);
+  });
+  p.put('ad_tour', 260, 420, drama('좋은 날', '새 드라마, 매주 금토 밤'));
+  // the outer screen of a folding telephone: two lenses, the hour, a hill at dusk; and the inside of its other half
+  p.put('ad_phone', 300, 330, (g, w, h) => {
+    const sky = g.createLinearGradient(0, 0, 0, h);
+    for (const [t, c] of [[0, '#26345e'], [0.45, '#8a6f9c'], [0.7, '#e79a78'], [1, '#f6d3a0']] as [number, string][]) sky.addColorStop(t, c);
+    g.fillStyle = sky;
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#fbe6b8';
+    g.beginPath();
+    g.arc(204, 206, 27, 0, 7);
+    g.fill();
+    const r = rng(77), hill = (y: number, a: number, c: string) => {
+      g.fillStyle = c;
+      g.beginPath();
+      g.moveTo(0, h);
+      for (let x = 0; x <= w; x += 6) g.lineTo(x, y - Math.sin(x * 0.012 + a) * 26 - Math.sin(x * 0.05 + a * 3) * 6);
+      g.lineTo(w, h);
+      g.fill();
+    };
+    hill(236, 0.4, '#8d6a86');
+    hill(262, 2.1, '#5d4a72');
+    // the tower on it
+    g.fillStyle = '#43375e';
+    g.fillRect(104, 158, 5, 80);
+    g.fillRect(98, 184, 17, 10);
+    g.fillRect(105.5, 128, 2, 34);
+    hill(292, 4.0, '#322a50');
+    for (let i = 0; i < 70; i++) {
+      g.fillStyle = ['#ffd98c', '#ffb870', '#fff0cc'][i % 3];
+      g.fillRect(r() * w, 292 + r() * 34, 2.4, 2);
+    }
+    for (const x of [44, 104]) {
+      g.fillStyle = '#0b0c10';
+      g.beginPath();
+      g.arc(x, 48, 23, 0, 7);
+      g.fill();
+      g.strokeStyle = '#8b8f98';
+      g.lineWidth = 3;
+      g.stroke();
+      g.fillStyle = '#27345a';
+      g.beginPath();
+      g.arc(x - 4, 44, 8, 0, 7);
+      g.fill();
+    }
+    g.textAlign = 'right';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#ffffff';
+    g.font = '700 54px Pretendard, sans-serif';
+    g.fillText('10:28', 284, 50);
+    g.font = '600 16px Pretendard, "Noto Sans KR", sans-serif';
+    g.fillText('11월 5일 목요일', 284, 90);
+  });
+  p.put('ad_fold', 150, 165, (g, w, h) => {
+    const v = g.createLinearGradient(0, 0, w, h);
+    for (const [t, c] of [[0, '#d98a3a'], [0.5, '#b7502e'], [1, '#4d2438']] as [number, string][]) v.addColorStop(t, c);
+    g.fillStyle = v;
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 6; i++) {
+      g.strokeStyle = `rgba(255,226,180,${0.5 - i * 0.07})`;
+      g.lineWidth = 7 - i;
+      g.beginPath();
+      g.arc(w * 0.72, h * 0.3, 18 + i * 17, 0, 7);
+      g.stroke();
+    }
+  });
+  p.put('ad_face1', 200, 300, thing('scent', 'GLOW', '새 향수 봄 빛', ['#d98f80', '#f8dfd2'], '#fffaf6'));
+  p.put('ad_face2', 200, 300, thing('tint', 'TINT', '세 가지 새 색', ['#c4808e', '#f4d8d6'], '#fffafa'));
+  p.put('ad_face3', 200, 300, thing('cream', 'CARE', '물빛 크림', ['#7fb0be', '#dff0f2'], '#1f3f4a'));
   p.put('film1', 200, 280, film(3, '새벽 열차'));
   p.put('film2', 200, 280, film(9, '강 건너'));
   // what hangs and stands in the shops and on the piers (corner.ts)
@@ -345,8 +683,8 @@ export function drawSigns(p: SignPage) {
   p.put('shrub', 256, 220, (g, w, h) => {
     const r = rng(37);
     // (a dozen boughs, each its own clump, so the outline is ragged and the sky shows through)
-    const B = Array.from({ length: 13 }, (_, i) => [w * (0.16 + 0.68 * r()), h * (i < 5 ? 0.72 : 0.2 + 0.5 * r()), w * (0.09 + 0.09 * r())]);
-    for (let i = 0; i < 2600; i++) {
+    const B = Array.from({ length: 17 }, (_, i) => (i < 6 ? [w * (0.17 + 0.132 * i), h * (0.83 + 0.03 * r()), w * 0.13] : [w * (0.24 + 0.52 * r()), h * (0.24 + 0.44 * r()), w * (0.09 + 0.09 * r())]));
+    for (let i = 0; i < 4200; i++) {
       const [bx, by, br] = B[Math.floor(r() * B.length)], a = r() * 6.283, q = Math.pow(r(), 0.7);
       const x = bx + Math.cos(a) * q * br, y = by + Math.sin(a) * q * br * 0.8, lit = 1 - y / h, z = 2 + r() * 3.4;
       const c = r() < 0.08 ? [112, 104, 48] : [26 + 34 * lit + r() * 14, 44 + 42 * lit + r() * 16, 20 + 12 * lit];
