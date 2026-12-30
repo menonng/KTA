@@ -22,7 +22,7 @@ import { liftedSphere, terrainOn, terrainT, terrainW } from './terrain';
 
 export const MIRROR_ON = Q.planar > 0 && Q.shader >= 2;
 /** Top-level layers (names, or their beginnings) the mirror shows, besides the lights and the sky. */
-const LAYERS = ['surface:buildings', 'surface:signs', 'surface:props', 'surface:models', 'surface:cars', 'surface:signals', 'surface:cityface', 'surface:frontage', 'surface:vista', 'surface:redroad', 'surface:stations-above', 'surface:spill', 'kta-skyline-filler', 'landmarks', 'hanriver', 'facilities', 'railway', 'boats', 'entrances', 'plinths', 'park', 'complex', 'tower:', 'towerRoof'];
+const LAYERS = ['surface:buildings', 'surface:signs', 'surface:props', 'surface:models', 'surface:cars', 'surface:signals', 'surface:cityface', 'surface:frontage', 'surface:vista', 'surface:redroad', 'surface:stations-above', 'surface:spill', 'kta-skyline-filler', 'landmarks', 'hanriver', 'facilities', 'railway', 'boats', 'entrances', 'plinths', 'park', 'complex', 'heroes', 'tower:', 'towerRoof'];
 /** Water further off than this keeps the sky alone (m); a wet street is mirrored round the player only. */
 const REACH = 900;
 

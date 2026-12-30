@@ -34,7 +34,7 @@ const NEAR = 1;
 /** Room left round an object's box (m): leaves and flags that move in the wind. */
 const SWAY = 0.25;
 /** Layers (names of the scene's children) whose meshes stay where their bounds say. */
-const HIDEABLE = ['surface:', 'hanriver', 'hillside', 'railway', 'roadside', 'facilities', 'landmarks', 'park', 'complex', 'rooftop', 'plinths', 'entrances', 'towerRoof', 'tower:'];
+const HIDEABLE = ['surface:', 'hanriver', 'heroes', 'hillside', 'railway', 'roadside', 'facilities', 'landmarks', 'park', 'complex', 'rooftop', 'plinths', 'entrances', 'towerRoof', 'tower:'];
 /** ...but not these: they move, or bend out of their bounds. */
 const MOVING = ['surface:cars', 'surface:breath', 'surface:models', 'surface:decals'];
 
