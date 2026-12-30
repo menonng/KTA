@@ -4,6 +4,7 @@
 // The screen-door leaves are animated here too. Every surface has its own painted texture.
 import * as THREE from 'three';
 import { doorX, edgeOf, inOf } from '../sim/platform';
+import { leaves as railLeaves } from './opendoors';
 import { BOGIE, chordAt, planModules, type BoxAxis } from '../sim/boxline';
 
 type ToWorld = (s: { cx: number; cz: number; yaw: number }, lx: number, lz: number) => [number, number];
@@ -168,7 +169,7 @@ export function sideTex(emissive: boolean, band = '#2f9a48') {
 }
 
 /** One door leaf: stainless with a tall window and the black rubber nosing on its leading edge. */
-function leafTex() {
+function leafTex(band: string) {
   return canvasTex(64, 192, (g) => {
     const r = rng(11);
     g.fillStyle = '#bfc3c7';
@@ -183,7 +184,7 @@ function leafTex() {
     g.fillRect(12, 16, 40, 78);
     g.fillStyle = 'rgba(30,45,55,0.35)';
     g.fillRect(12, 16, 40, 78);
-    g.fillStyle = '#2f9a48';
+    g.fillStyle = band;
     g.fillRect(0, 118, 64, 6);
     g.fillStyle = '#111';
     g.fillRect(58, 0, 6, 192);
@@ -192,7 +193,7 @@ function leafTex() {
     g.fillRect(16, 132, 32, 14);
     g.fillStyle = '#222';
     g.font = 'bold 7px sans-serif';
-    g.fillText('기대지마세요', 17, 142);
+    g.fillText('기대지마세요', 17, 142, 30);
   });
 }
 
@@ -294,10 +295,10 @@ export function psdTex() {
     g.fillRect(30, 150, 68, 22);
     g.fillStyle = '#1a1a1a';
     g.font = 'bold 11px sans-serif';
-    g.fillText('기대지 마십시오', 33, 165);
+    g.fillText('기대지 마십시오', 34, 165, 60);
     g.fillStyle = 'rgba(255,255,255,0.85)';
     g.font = '9px sans-serif';
-    g.fillText('비상시 수동개방', 34, 190);
+    g.fillText('비상시 수동개방', 34, 190, 60);
   });
 }
 
@@ -320,6 +321,9 @@ export class Trains {
   private bogies: THREE.InstancedMesh | null = null;
   private leaves: THREE.InstancedMesh | null = null;
   private psd: THREE.InstancedMesh | null = null;
+  /** The railway's doors in the open air (opendoors.ts): their two leaves differ. */
+  rail = false;
+  private psd2: THREE.InstancedMesh | null = null;
   /** Timeline clock (s); both tracks run off it half a cycle apart. */
   t = 5;
   /**
@@ -371,8 +375,10 @@ export class Trains {
     this.cabs = new THREE.InstancedMesh(L.cabG, L.cabMats, 4);
     this.bogies = new THREE.InstancedMesh(L.bogieG, L.under, 4 * this.ncar);
     this.leaves = new THREE.InstancedMesh(L.leafG, L.leaf, 2 * this.ncar * 8);
-    this.psd = new THREE.InstancedMesh(L.psdG, L.pg, 2 * this.ncar * 8);
-    for (const im of [this.bodies, this.cabs, this.bogies, this.leaves, this.psd]) {
+    const R = this.rail ? railLeaves() : null;
+    this.psd = new THREE.InstancedMesh(R ? R.geo[1] : L.psdG, R ? R.mats : L.pg, 2 * this.ncar * 8);
+    if (R) this.psd2 = new THREE.InstancedMesh(R.geo[0], R.mats, 2 * this.ncar * 4);
+    for (const im of [this.bodies, this.cabs, this.bogies, this.leaves, this.psd, ...(this.psd2 ? [this.psd2] : [])]) {
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       im.frustumCulled = false;
       this.group.add(im);
@@ -382,12 +388,12 @@ export class Trains {
 
   /** Let the meshes go (the shared materials and boxes stay). */
   drop() {
-    for (const im of [this.bodies, this.cabs, this.bogies, this.leaves, this.psd]) {
+    for (const im of [this.bodies, this.cabs, this.bogies, this.leaves, this.psd, this.psd2]) {
       if (!im) continue;
       im.removeFromParent();
       im.dispose();
     }
-    this.bodies = this.cabs = this.bogies = this.leaves = this.psd = null;
+    this.bodies = this.cabs = this.bogies = this.leaves = this.psd = this.psd2 = null;
   }
 
   /** Set the clock so that track `i` is `tt` seconds into its cycle (both tracks move together). */
@@ -446,7 +452,7 @@ export class Trains {
     const prev = this.t;
     this.t = (this.t + dt) % (T * 2);
     const p = this.plat;
-    let nb = 0, nc = 0, ng = 0, nl = 0, np = 0;
+    let nb = 0, nc = 0, ng = 0, nl = 0, np = 0, nq = 0;
     for (let i = 0; i < 2; i++) {
       const side = i === 0 ? 1 : -1;
       // Events at the timeline marks (this frame crossed them).
@@ -487,7 +493,8 @@ export class Trains {
         for (let d = 0; d < 4; d++) {
           const lz = this.door0 + c * CAR + (d + 0.5) * (CAR / 4);
           for (const s of [-1, 1]) {
-            this.put(this.psd, np++, i, side * (edgeOf(p) - inOf(p) * 0.06), this.yP + 1.07, lz, s * (0.46 + st.door * 0.88), 0, 2.5);
+            const two = s > 0 && this.psd2;
+            this.put(two || this.psd, two ? nq++ : np++, i, side * (edgeOf(p) - (this.rail ? 0 : inOf(p) * 0.06)), this.yP + 1.07, lz, s * (0.46 + st.door * 0.88), 0, 2.5);
           }
         }
       }
@@ -498,6 +505,7 @@ export class Trains {
     this.bogies.count = ng;
     this.leaves.count = nl;
     this.psd.count = np;
+    if (this.psd2) { this.psd2.count = nq; this.psd2.instanceMatrix.needsUpdate = true; }
     for (const im of [this.bodies, this.cabs, this.bogies, this.leaves, this.psd]) im.instanceMatrix.needsUpdate = true;
   }
 }
@@ -526,7 +534,7 @@ function trainLook(livery: { band: string; led: string }): TrainLook {
   const under = new THREE.MeshStandardMaterial({ map: underTex(), roughness: 0.8 });
   const gang = new THREE.MeshStandardMaterial({ map: underTex(), roughness: 0.9, color: 0x777777 });
   const cab = new THREE.MeshStandardMaterial({ map: cabTex(false, livery.band, livery.led), emissiveMap: cabTex(true, livery.band, livery.led), emissive: new THREE.Color(1, 1, 1), roughness: 0.35, metalness: 0.4 });
-  const leaf = new THREE.MeshStandardMaterial({ map: leafTex(), roughness: 0.35, metalness: 0.5 });
+  const leaf = new THREE.MeshStandardMaterial({ map: leafTex(livery.band), roughness: 0.35, metalness: 0.5 });
   const pg = new THREE.MeshStandardMaterial({ map: psdTex(), transparent: true, roughness: 0.08, metalness: 0.2, depthWrite: false, side: THREE.DoubleSide });
   L = {
     body: new THREE.BoxGeometry(BODY_W, BODY_H, BODY_L),
