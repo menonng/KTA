@@ -22,7 +22,7 @@ export const HEROES: { id: string; at: [number, number][]; on?: [number, number]
   { id: 'archTop', at: [[-202, 612]], on: [-192.37, 614.01] },
   { id: 'braceTower', on: [524.1, 67.9], at: [[517, 64]] },
   { id: 'redCorner', on: [522.5, 51.7], at: [[515, 51]] },
-  { id: 'leaningSpa', at: [[-131, 617]] },
+  { id: 'leaningSpa', on: [-139.3, 618], at: [[-131, 617]] },
 ];
 
 /**
