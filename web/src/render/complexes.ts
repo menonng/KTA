@@ -409,7 +409,7 @@ export class Acc {
 }
 
 /** Parse the flat list (crates/kta-core/src/complex.rs `to_flat`). */
-export function parseFlat(f: ArrayLike<number>): Site[] {
+function parseFlat(f: ArrayLike<number>): Site[] {
   const out: Site[] = [];
   let i = 0;
   while (i + 6 <= f.length) {
@@ -438,7 +438,7 @@ export function parseFlat(f: ArrayLike<number>): Site[] {
  * complex. Where the 동 has the brand already, another of the era's eight that it lacks; when it has
  * them all, a number (2차).
  */
-export function nameSites(sites: Site[]) {
+function nameSites(sites: Site[]) {
   const used = new Set<string>(), brands = new Set<string>();
   for (const s of sites) {
     const dong = dongAt(s.cx, s.cz).replace(/제?[\d·]*가?동$/, '');
