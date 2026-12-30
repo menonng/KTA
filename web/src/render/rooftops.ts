@@ -391,7 +391,7 @@ export class Rooftops {
       if (r.top < MIN_TOP || r.top > MAX_TOP) continue;
       const key = hash(Math.round(r.pts[0] * 4), Math.round(r.pts[1] * 4));
       if (this.skip.has(key) || this.sites.some((s) => s.key === key)) continue;
-      if ((key % 1000) / 1000 >= SHARE) {
+      if ((key % 1000) / 1000 >= SHARE || this.climb.isBare(r.pts)) {
         this.skip.add(key);
         continue;
       }

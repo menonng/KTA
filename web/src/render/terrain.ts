@@ -134,6 +134,10 @@ vec4 ktaWp = modelMatrix * mvPosition;
 mvPosition = viewMatrix * ktaWp;
 gl_Position = projectionMatrix * mvPosition;
 `;
+// three.js prefilters the sky (the light in every shade: scene.environment) by drawing a small box
+// from its middle to the six sides of a cube. It stands at the map's origin, and must not rise with
+// the land there: lifted, only the side looking up still saw the sky, and walls got none of its light.
+ch.cube_vert = '#define KTA_FLAT\n' + ch.cube_vert;
 ch.worldpos_vertex = ch.worldpos_vertex.replace(
   'worldPosition = modelMatrix * worldPosition;',
   `worldPosition = modelMatrix * worldPosition;

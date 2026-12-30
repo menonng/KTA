@@ -162,6 +162,22 @@ export class Climb {
   /** What the feet stand on (null: the pavement). */
   on: Surface | null = null;
   /** Other modules' surfaces near (x, z) (render/rooftops.ts). */
+  /** Points in the buildings a hand-built one stands in for (x, z, x, z ...): no stairs, huts or lobbies of the old ones. */
+  bare: number[] = [];
+
+  isBare(pts: Float32Array): boolean {
+    const p = this.bare;
+    for (let i = 0; i < p.length; i += 2) if (inPoly(pts, p[i], p[i + 1])) return true;
+    return false;
+  }
+
+  /** The points out of the campus file's flat list (crates/kta-core/src/campus.rs `parse_flat`). */
+  setBare(flat: readonly number[]) {
+    let i = 1;
+    for (let k = 0; k < (flat[0] ?? 0); k++) i += 2 + flat[i + 1] * 2;
+    this.bare = flat.slice(i + 1, i + 1 + (flat[i] ?? 0) * 2);
+  }
+
   readonly providers: ((x: number, z: number) => readonly Surface[])[] = [];
   private stat: Surface[] = [];
   private dyn: Surface[] = [];

@@ -185,7 +185,7 @@ export class Towers {
       if (this.seen.has(key)) continue;
       this.seen.add(key);
       this.stats.looked++;
-      if ((key % 1000) / 1000 >= SHARE) continue;
+      if ((key % 1000) / 1000 >= SHARE || this.d.climb.isBare(pts)) continue;
       const T = this.plan(key, pts, top);
       if (T) {
         this.towers.push(T);
