@@ -54,7 +54,9 @@ void kLeafDirect( const in IncidentLight directLight, const in vec3 geometryPosi
 		float ahead = saturate( - dot( directLight.direction, geometryViewDir ) );
 		vec3 c = material.diffuseContribution;
 		c *= mix( vec3( 1.0 ), vec3( 1.25, 1.12, 0.45 ), 0.7 );
-		reflectedLight.directDiffuse += c * RECIPROCAL_PI * directLight.color * kLeafK * ( back * 0.35 + pow( ahead, 4.0 ) * 0.9 );
+		reflectedLight.directDiffuse += c * RECIPROCAL_PI * directLight.color * kLeafK * ( back * 0.35 + pow( ahead, 4.0 ) * 0.9 )
+			// (past the shadow maps no leaf shades the next, and a whole far crown would shine like a lamp)
+			* mix( 1.0, 0.16, smoothstep( 50.0, 170.0, length( geometryPosition ) ) );
 	}
 }
 #undef RE_Direct

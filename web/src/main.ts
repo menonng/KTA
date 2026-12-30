@@ -3504,7 +3504,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const sx = bm.inside ? bm.inside.x : rp ? rp.x : px, sz = bm.inside ? bm.inside.z : rp ? rp.z : pz;
     // Down a street stair (still open to the sky) the station's light already takes over: the
     // flight is lit by its own fittings, not left in the night.
-    const stairK = Math.min(1, Math.max(0, -py / 2.5));
+    // (the Han's banks and the streams' channels lie as deep, in the open: the day stays as it is there)
+    const lowland = py < -0.2 && ((han?.sdf(px, pz) ?? -1) > 0 || streamAt(px, pz));
+    const stairK = lowland ? 0 : Math.min(1, Math.max(0, -py / 2.5));
     station.update(dt, under, sx, sz, free.up);
     ride.hour = hours;
     {
