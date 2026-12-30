@@ -9,7 +9,8 @@
 import * as THREE from 'three';
 import { bmMaterial, type BmTexId } from './bmtex';
 import { stationCeiling, stationSurface } from './stationlook';
-import { pieceTex, type PieceSpec, type PieceTex } from './stationtiles';
+import type { PieceSpec } from './piecepaint';
+import { pieceTex, type PieceTex } from './stationtiles';
 import { CEILS, FLOORS, WALLS, type CeilKind, type CeilSpec, type Finish, type FloorKind } from '../sim/stationlooks';
 
 /**
@@ -98,11 +99,7 @@ const SPECIAL: Partial<Record<Finish, (band: string) => PieceSpec>> = {
     },
     decor: {
       ink: '#3a2516',
-      draw: (u, v) => {
-        const x = u - 0.5, y = v - 0.5, r = Math.hypot(x, y), a = Math.atan2(y, x), line = (d: number, w: number) => Math.max(0, Math.min(1, (w - Math.abs(d)) * 90));
-        const petal = 0.17 + 0.05 * Math.abs(Math.cos(a * 4)), rim = 0.36 + 0.035 * Math.abs(Math.cos(a * 6));
-        return 0.85 * Math.max(line(r - petal, 0.013), line(r - rim, 0.013), line(r - 0.29, 0.009), line(r - 0.06, 0.02), r < 0.16 ? line(Math.sin(a * 8) * r, 0.007) : 0);
-      },
+      draw: 'rosette',
     },
   }),
   // long tiles in rust and cream chevrons over tan ones
