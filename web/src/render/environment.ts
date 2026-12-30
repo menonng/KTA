@@ -605,7 +605,7 @@ export class Environment {
     this.scene.environmentIntensity = THREE.MathUtils.lerp(L(DAY.ibl, DAY.iblGold, gold) * Q.ibl, NATURAL_NIGHT ? NIGHT_FILL.ibl : 1.5 * Math.max(Q.ibl, 0.75), night) * (1 + overcast * L(0.75, 0.25, night)); // (under cloud the sky is all the light there is)
 
     // Thicker air at dawn and dusk (the low sun lights it, which is where the depth comes from) and by night.
-    const fogScale = THREE.MathUtils.lerp(look.fog * (1 + 0.6 * gold), nightFog * 1.4, night);
+    const fogScale = THREE.MathUtils.lerp(look.fog * (1 + L(0.6, -0.62, this.own) * gold), nightFog * 1.4, night);
     // (rain hangs a curtain: some 4 km in a steady one)
     this.fog.density = FOG_UNIT * fogScale * (1 + 1.5 * n.fall * (1 - n.snow)) * Q.fog;
     this.fog.falloff = L(L(0.011, 0.006, n.fall), 0.0045, Math.max(n.fog, n.dust));
@@ -650,7 +650,7 @@ export class Environment {
     g.saturation = L(L(DAY.sat, DAY.sat - 0.02, gold), 1.04, night) * look.sat;
     g.vignette = L(0.26, 0.4, night);
     g.tone = 1 - night;
-    g.bloom = L(L(0.06, 0.18, gold), 0.72, night) * (1 + 0.25 * Math.max(n.fall * (1 - n.snow), n.fog));
+    g.bloom = L(L(0.06, L(0.18, 0.08, this.own), gold), 0.72, night) * (1 + 0.25 * Math.max(n.fall * (1 - n.snow), n.fog));
     // While snow falls by day: bluer and softer (lower contrast and colour), the lit signs and
     // windows glowing a little more against the grey (the bloom).
     const snowing = n.fall * n.snow * (1 - night);

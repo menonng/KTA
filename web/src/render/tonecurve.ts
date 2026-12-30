@@ -25,6 +25,8 @@ export const TONE = {
    * goes this much further per EV, up to so many EV (a lane at noon must not be darker than the same one at dusk).
    */
   shadeAt: -3.15, shadeFollow: 1.4, shadeMax: 1.3,
+  /** EV taken from the streets while the sun is low in a clear sky. */
+  dusk: 0.55,
   /** Seconds to get used to a darker place (the picture brightens) and to a brighter one. */
   brighten: 0.9, darken: 0.45,
   /** Weight of the meter at the picture's edge and on the sky (1 in the middle). */
@@ -129,6 +131,8 @@ vec3 tonePicture(vec3 c, vec2 uv, float metered, float skyK) {
   float base = uExposure / 0.6;
   float ev = clamp((log2(${f(TONE.target)} / base) - metered) * ${f(TONE.follow)}, ${f(TONE.evMin)}, ${f(TONE.evMax)});
   ev += uDayGrade.z * clamp((${f(TONE.shadeAt)} - metered) * ${f(TONE.shadeFollow)}, 0.0, ${f(TONE.shadeMax)});
+  // (against a clear evening sky the city stands darker, towards a silhouette)
+  ev -= ${f(TONE.dusk)} * (1.0 - uDayGrade.z) * uDayGrade.w * (1.0 - skyK);
   ev += clamp(-d * (d > 0.0 ? ${f(TONE.hold)} : ${f(TONE.lift)}), ${f(TONE.localMin)}, ${f(TONE.localMax)});
   c *= base * exp2(ev);
   vec3 tint = uDayTint * mix(uDayShadow, uDayHigh, smoothstep(0.02, 0.8, dot(c, vec3(0.2126, 0.7152, 0.0722))));
