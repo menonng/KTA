@@ -14,6 +14,7 @@
 // Buildings come per streaming cell (kta_core::stream::CELL) from the core; the plans are made a
 // few buildings per frame inside a time budget and dropped as the camera moves on.
 
+import { SURVEYED } from '../fronts/data';
 import type { Game } from '../../wasm/kta_wasm.js';
 import { L } from './tex';
 import { T } from './parts';
@@ -829,6 +830,7 @@ export class FacadeKit {
    * with the next (update: a budget of 1.5 ms a frame whatever the size of the building).
    */
   private *planRaw(b: Bld, level: number, p: Plan, solids: Solid[]): Generator<void, void, void> {
+    if (SURVEYED.ids.has(b.id)) return; // (render/fronts/ draws all of it)
     const lk = look(b);
     const W = walls(b);
     const s = b.seed;

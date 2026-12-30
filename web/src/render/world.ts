@@ -19,11 +19,13 @@ import { NIGHT_MIX, NIGHT_DECL } from './nightlight';
 import { NATURAL_NIGHT, NIGHT_GLOW, SPILL_NATURAL } from './nightlook';
 import { PANO_ON } from './skypano';
 import { PAD_ON, terrainOn, terrainT } from './terrain';
+import { inPoly } from './fronts/data';
 import { addWalls, boxOf, dropWalls } from './occlusion';
 import { GroundTiles } from './terrainground';
 import { RELIEF, reliefHead, reliefKey } from './relief';
 import { ROOM_HQ, roomHQHead, roomHQKey } from './interiors-ultra';
 import { PILOTI_MASK, PILOTI_HEAD } from './pilotimask';
+import { FRONT_MASK, FRONT_HEAD } from './frontmask';
 import { OPENINGS, OPENINGS_HEAD } from './openings';
 
 const HASH = /* glsl */ `
@@ -933,6 +935,8 @@ if (fRoof > 0.5) {
   vec4 glR = vec4(0.0);
   vec3 glI = vec3(0.0);
   if ((fV < fGr && shop) || lobby) {
+    // [fronts] near the player the shop is really there (render/fronts/city.ts)
+    if (shop && fV < 4.0 && fV < kFrontTop(vWP.xz, nW0.xz)) discard;
     // Ground floor: granite cladding, aluminum frames, deep shop interiors. Lobbies: taller
     // glazing in wider bays, the office floor's lights behind.
     vec2 guv = vec2(fU, fV) / 2.0;
@@ -2429,7 +2433,7 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
     s.uniforms.uFacRect = FACADE_TABLE.uFacRect;
     Object.assign(s.uniforms, FACADE_GLASS); // breakable glass (render/glassfx.ts)
     Object.assign(s.uniforms, OPENINGS); // fronts of the shops one walks into (render/openings.ts)
-    Object.assign(s.uniforms, PILOTI_MASK); // piloti car parks built in 3D (render/piloti.ts)
+    Object.assign(s.uniforms, PILOTI_MASK, FRONT_MASK); // piloti car parks built in 3D (render/piloti.ts)
     if (Q.relief) Object.assign(s.uniforms, RELIEF); // surface relief (render/relief.ts)
     if (Q.interiors) Object.assign(s.uniforms, ROOM_HQ); // 최상 baked rooms (render/interiors-ultra.ts)
     s.vertexShader = s.vertexShader
@@ -2799,7 +2803,7 @@ export class ChunkStream {
     const pos = new Float32Array(buf, d[0], d[1]).slice();
     const nrm = new Int8Array(buf, d[2], d[3]).slice();
     const att = new Uint16Array(buf, d[4], d[5]).slice();
-    const idx = new Uint16Array(buf, d[6], d[7]).slice();
+    const idx = this.without(i, pos, new Uint16Array(buf, d[6], d[7]).slice());
     const sty = new Uint16Array(buf, d[11], d[12]).slice();
     g.setAttribute('aStorey', new THREE.BufferAttribute(sty, 2).onUpload(disposeArray));
     g.setAttribute('aPart', new THREE.BufferAttribute(new Uint16Array(buf, d[13], d[14]).slice(), 4).onUpload(disposeArray));
@@ -2871,6 +2875,37 @@ export class ChunkStream {
       this.dirty.delete(todo[j][1]);
     }
     return todo.length - k;
+  }
+  private left: { h: number; pts: [number, number][]; x: number; z: number }[] = [];
+  /** Leave these buildings out (render/fronts/ draws them); the chunks they stand in are meshed
+   * again within the usual budget (a few frames, seen from far off). */
+  leave(list: { h: number; pts: [number, number][] }[]) {
+    const was = this.left;
+    this.left = list.map((q) => ({ ...q, x: q.pts[0][0], z: q.pts[0][1] }));
+    const key = (q: { x: number; z: number }) => `${q.x},${q.z}`;
+    const a = new Set(was.map(key)), b = new Set(this.left.map(key));
+    const moved = [...was.filter((q) => !b.has(key(q))), ...this.left.filter((q) => !a.has(key(q)))];
+    for (let i = 0; i < this.n; i++) if (this.state[i] && moved.some((q) => this.reaches(i, q))) this.dirty.add(i);
+  }
+  private reaches(i: number, q: { x: number; z: number }) {
+    const b = this.bounds, o = i * 4;
+    return Math.hypot(b[o] - q.x, b[o + 2] - q.z) < b[o + 3] + 30;
+  }
+  /** The triangles not of a building left out (those whose corners all stand on its outline or in it). */
+  private without(i: number, pos: Float32Array, idx: Uint16Array): Uint16Array {
+    const near = this.left.filter((q) => this.reaches(i, q));
+    if (!near.length) return idx;
+    const n = pos.length / 3, own = new Uint8Array(n);
+    for (let v = 0; v < n; v++) {
+      const x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2];
+      near.forEach((q, k) => {
+        if (!own[v] && Math.abs(q.x - x) < 60 && Math.abs(q.z - z) < 60 && y < q.h + 1.5 && inPoly(q.pts, x, z, 0.05)) own[v] = k + 1;
+      });
+    }
+    const out = new Uint16Array(idx.length);
+    let m = 0;
+    for (let t = 0; t < idx.length; t += 3) if (!own[idx[t]] || !own[idx[t + 1]] || !own[idx[t + 2]]) out[m++] = idx[t], out[m++] = idx[t + 1], out[m++] = idx[t + 2];
+    return out.slice(0, m);
   }
   private readonly dirty = new Set<number>();
   /** The core changed these chunks' buildings (apartment complexes, render/complexes.ts): mesh
