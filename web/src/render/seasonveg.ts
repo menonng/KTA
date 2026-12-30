@@ -19,6 +19,7 @@
 import * as THREE from 'three';
 import { N_KINDS, phenology, type RGB, type VegState } from '../sim/phenology';
 import { SURFACE } from './surface';
+import { TRACKS } from './snowtracks';
 import { leafLight } from './subsurface';
 
 const vec4s = () => Array.from({ length: N_KINDS }, () => new THREE.Vector4());
@@ -133,6 +134,9 @@ vec3 kVegGrass(vec3 c, vec2 k) {
   return g > 0.0 ? mix(c, green, g * k.x) : mix(c, straw, -g * k.y);
 }
 `;
+
+/** Blades and leaves have no common surface: seen low against the sun, three's rough mirror would turn a whole far lawn white. */
+const MATT = '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 0.12;';
 
 const CARD_HEAD = /* glsl */ `
 uniform vec2 uVegCells;
@@ -262,6 +266,7 @@ function cardUniforms(l: CardLayout) {
 function cardCompile(this: { veg: ReturnType<typeof cardUniforms> }, s: THREE.WebGLProgramParametersWithUniforms) {
   Object.assign(s.uniforms, this.veg);
   s.fragmentShader = s.fragmentShader
+    .replace('#include <lights_fragment_end>', MATT)
     .replace('#include <common>', `#include <common>\n${VEG_HEAD}`)
     .replace('void main() {', `${CARD_HEAD}\nvoid main() {`)
     .replace('#include <map_fragment>', MAP_FRAGMENT);
@@ -361,9 +366,23 @@ function groundCompile(this: { k: { value: THREE.Vector2 } }, s: THREE.WebGLProg
   s.vertexShader = s.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vVegW;')
     .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n${WORLD_VARYING}`);
+  Object.assign(s.uniforms, TRACKS);
   s.fragmentShader = s.fragmentShader
-    .replace('#include <common>', `#include <common>\nvarying vec3 vVegW;\nuniform vec2 uVegK;\n${VEG_HEAD}`)
-    .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = kVegSnow(kVegGrass(diffuseColor.rgb, uVegK), vVegW.xz);');
+    .replace('#include <lights_fragment_end>', MATT)
+    .replace('#include <common>', `#include <common>\nvarying vec3 vVegW;\nuniform vec2 uVegK;\nuniform sampler2D tTrackN, tTrackF;\nuniform vec4 uTrack, uTrod;\n${VEG_HEAD}`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+diffuseColor.rgb = kVegGrass(diffuseColor.rgb, uVegK);
+if (uSnow > 0.0) {
+  // (prints and wheels in the snow of a lawn, render/snowtracks.ts: packed grey at their edge, the grass in the middle)
+  vec3 kLawn = diffuseColor.rgb;
+  diffuseColor.rgb = kVegSnow(kLawn, vVegW.xz);
+  vec2 kTd = abs(vVegW.xz - uTrack.xy);
+  float kTr = max(kTd.x, kTd.y);
+  float kTp = mix(texture(tTrackN, vVegW.xz * uTrack.z).r * (1.0 - smoothstep(0.42, 0.49, kTr * uTrack.z)), texture(tTrackF, vVegW.xz * uTrack.w).r * (1.0 - smoothstep(0.42, 0.49, kTr * uTrack.w)), smoothstep(0.38, 0.47, kTr * uTrack.z));
+  kTp *= uTrod.z * step(abs(vVegW.y - uTrod.y), 2.5);
+  diffuseColor.rgb *= 1.0 - 0.45 * smoothstep(0.1, 0.5, kTp) * min(uSnow * 2.0, 1.0);
+  diffuseColor.rgb = mix(diffuseColor.rgb, kLawn * 0.6, smoothstep(0.3, 0.8, kTp * (0.65 + 0.6 * kVegN(vVegW.xz * 9.0))) * (1.0 - 0.75 * smoothstep(0.9, 1.45, uSnow)));
+}`);
 }
 
 /**
@@ -382,6 +401,7 @@ function pitCompile(s: THREE.WebGLProgramParametersWithUniforms) {
     .replace('#include <common>', '#include <common>\nattribute float aLit;\nvarying float vLit;\nvarying vec3 vVegW;')
     .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\nvLit = aLit;\n${WORLD_VARYING}`);
   s.fragmentShader = s.fragmentShader
+    .replace('#include <lights_fragment_end>', MATT)
     .replace('#include <common>', `#include <common>\nvarying float vLit;\nvarying vec3 vVegW;\n${VEG_HEAD}`)
     .replace(
       '#include <color_fragment>',

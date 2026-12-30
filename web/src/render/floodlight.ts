@@ -38,6 +38,8 @@ export interface Row {
   on?: string[];
 }
 
+/** The wall of the National Assembly by night, median of the 2024 photograph's lit stone (#d1b18b) and of 2007's (#977559). */
+const SODIUM: Row['color'] = [1, 0.62, 0.29];
 const CREAM: Row['color'] = [1, 0.86, 0.64], WHITE: Row['color'] = [1, 0.95, 0.86], GOLD: Row['color'] = [1, 0.62, 0.26], MINT: Row['color'] = [0.9, 1, 0.92], ICE: Row['color'] = [0.72, 0.9, 1], LANTERN: Row['color'] = [1, 0.9, 0.55];
 
 export const FLOOD: Record<string, Row[]> = {
@@ -45,11 +47,11 @@ export const FLOOD: Record<string, Row[]> = {
   // the soffit, the columns' fronts nearly dark against it, the cornice white from far lamps on the
   // lawn, the dome from a ring of lamps on the roof: bright at the drum, its crown dark.
   assembly: [
-    { y: 4.6, out: 3.4, gap: 4.4, color: CREAM, power: 1650, cone: 26, aim: 0.985, within: [69.6, 49.2], on: ['asm_stone', 'asm_screen', 'asm_panel', 'paint_dark'], from: 3, to: 44 },
-    { y: 38, out: 3.4, gap: 4.4, color: CREAM, power: 850, cone: 20, aim: -0.985, within: [69.6, 49.2], on: ['asm_stone', 'asm_screen'], from: 3, to: 40 },
-    { y: 4.6, out: 3.2, gap: 4.4, color: CREAM, power: 700, cone: 26, aim: 0.985, side: -1, on: ['asm_stone', 'asm_fascia'], from: 4, to: 44 },
+    { y: 4.6, out: 3.4, gap: 4.4, color: SODIUM, power: 2000, cone: 26, aim: 0.985, within: [69.6, 49.2], on: ['asm_stone', 'asm_screen', 'asm_panel', 'paint_dark'], from: 3, to: 44 },
+    { y: 38, out: 3.4, gap: 4.4, color: SODIUM, power: 1200, cone: 20, aim: -0.985, within: [69.6, 49.2], on: ['asm_stone', 'asm_screen'], from: 3, to: 40 },
+    { y: 4.6, out: 3.2, gap: 4.4, color: SODIUM, power: 1000, cone: 26, aim: 0.985, side: -1, on: ['asm_stone', 'asm_fascia'], from: 4, to: 44 },
     { y: 44.6, out: 0, r: 36, gap: 5.5, color: MINT, power: 1500, cone: 0.6, aim: 0.45, on: ['asm_copper', 'asm_rib', 'asm_panel'], from: 44.4 },
-    { y: 2, out: 46, gap: 0, color: CREAM, power: 750, cone: 0, aim: 0, side: 1, on: ['asm_fascia'] },
+    { y: 2, out: 46, gap: 0, color: CREAM, power: 1300, cone: 0, aim: 0, side: 1, on: ['asm_fascia'] },
   ],
   // Commons "Seoul City Hall At Night": gold lamps on the ground against the rusticated base, thin
   // white beams up every pilaster from its cornice, a string of light along the parapet.
@@ -62,9 +64,9 @@ export const FLOOD: Record<string, Row[]> = {
   // foot of the stone base, bright pools fading before the parapet; the brackets and the painted timber
   // lit yellow-white from behind the parapet and from the lower roof; the tiles dark.
   gwanghwamun: [
-    { y: 0.12, out: 1.6, gap: 3.2, color: CREAM, power: 13, cone: 2.5, aim: 0.6, side: 1, on: ['gwh_stone', 'gwh_old', 'brick_dark', 'gwh_flower', 'gwh_lattice', 'gwh_door', 'paint_dark'], to: 8.1 },
-    { y: 7.2, out: 2.2, gap: 2.4, color: LANTERN, power: 26, cone: 1, aim: 0.75, on: ['gwh_red', 'gwh_green', 'wood_coral', 'gwh_beam', 'gwh_wall', 'wood_dark'], from: 7.4 },
-    { y: 12.6, out: 2, gap: 2.4, color: LANTERN, power: 20, cone: 1, aim: 0.75, on: ['gwh_red', 'gwh_green', 'wood_coral', 'gwh_beam', 'gwh_wall', 'wood_dark'], from: 12.4 },
+    { y: 0.12, out: 1.6, gap: 3.2, color: CREAM, power: 18, cone: 2.5, aim: 0.6, side: 1, on: ['gwh_stone', 'gwh_old', 'brick_dark', 'gwh_flower', 'gwh_lattice', 'gwh_door', 'paint_dark'], to: 8.1 },
+    { y: 7.2, out: 2.2, gap: 2.4, color: LANTERN, power: 40, cone: 1, aim: 0.75, on: ['gwh_red', 'gwh_green', 'wood_coral', 'gwh_beam', 'gwh_wall', 'wood_dark'], from: 7.4 },
+    { y: 12.6, out: 2, gap: 2.4, color: LANTERN, power: 32, cone: 1, aim: 0.75, on: ['gwh_red', 'gwh_green', 'wood_coral', 'gwh_beam', 'gwh_wall', 'wood_dark'], from: 12.4 },
   ],
   // Two night views on a stock-photo search page (Adobe Stock, looked at only), one in the snow: the stone
   // base golden from lamps on the grass at its foot, wings and all; the timber of both storeys lit
@@ -79,14 +81,14 @@ export const FLOOD: Record<string, Row[]> = {
   // Korea): the red posts and the brackets of both storeys lit white from the terrace and from the
   // lower roof, the plaster of the ridges a pale line, tiles and terrace dark.
   geunjeongjeon: [
-    { y: 3.3, out: 3.2, gap: 3, color: WHITE, power: 44, cone: 1, aim: 0.7, on: ['gwh_red', 'gwh_green', 'wood_coral', 'gwh_beam', 'gwh_wall', 'gwh_sash', 'gwh_door', 'wood_dark'], from: 2.8, to: 13 },
-    { y: 13, out: 2.6, gap: 3, color: WHITE, power: 34, cone: 1, aim: 0.75, on: ['gwh_red', 'gwh_green', 'wood_coral', 'gwh_beam', 'gwh_wall', 'gwh_sash', 'wood_dark'], from: 13 },
-    { y: 10, out: 26, gap: 0, color: WHITE, power: 420, cone: 0, aim: 0, on: ['paint_white'] },
+    { y: 3.3, out: 3.2, gap: 3, color: WHITE, power: 80, cone: 1, aim: 0.7, on: ['gwh_red', 'gwh_green', 'wood_coral', 'gwh_beam', 'gwh_wall', 'gwh_sash', 'gwh_door', 'wood_dark'], from: 2.8, to: 13 },
+    { y: 13, out: 2.6, gap: 3, color: WHITE, power: 60, cone: 1, aim: 0.75, on: ['gwh_red', 'gwh_green', 'wood_coral', 'gwh_beam', 'gwh_wall', 'gwh_sash', 'wood_dark'], from: 13 },
+    { y: 10, out: 26, gap: 0, color: WHITE, power: 700, cone: 0, aim: 0, on: ['paint_white'] },
   ],
   // Commons "Myeongdong Cathedral at night 20231223" (Nat4Eben): lamps at the foot of the buttresses and the
   // porch, warm, dying away up the brick; the foot of the spire icy blue; all the rest dark.
   cathedral: [
-    { y: 0.3, out: 1.5, gap: 3.6, color: CREAM, power: 220, cone: 7, aim: 0.92, on: ['brick_wall_001', 'brick_dark'], to: 32 },
+    { y: 0.3, out: 1.5, gap: 3.6, color: CREAM, power: 300, cone: 7, aim: 0.92, on: ['brick_wall_001', 'brick_dark'], to: 32 },
     { y: 33.6, out: 1.6, gap: 0, color: ICE, power: 9, cone: 1, aim: 0.7, on: ['slate'], from: 33.2 },
   ],
 };

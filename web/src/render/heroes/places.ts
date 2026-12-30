@@ -18,11 +18,11 @@ export const HEROES: { id: string; at: [number, number][]; on?: [number, number]
   { id: 'gate', at: [[-40, 520], [-88, 557]] },
   { id: 'beigeHotel', at: [[-599, 15]], on: [-585, 11] },
   { id: 'brickHotel', at: [[-436, 387]], on: [-427, 397.5] },
-  { id: 'foldedNet', at: [[-199, 592]] },
-  { id: 'archTop', at: [[-202, 612]] },
-  { id: 'braceTower', at: [[517, 64]] },
-  { id: 'redCorner', at: [[515, 51]] },
-  { id: 'leaningSpa', at: [[-131, 617]] },
+  { id: 'foldedNet', at: [[-199, 592]], on: [-183.28, 595.56] },
+  { id: 'archTop', at: [[-202, 612]], on: [-192.37, 614.01] },
+  { id: 'braceTower', on: [524.1, 67.9], at: [[517, 64]] },
+  { id: 'redCorner', on: [522.5, 51.7], at: [[515, 51]] },
+  { id: 'leaningSpa', on: [-139.3, 618], at: [[-131, 617]] },
 ];
 
 /**
@@ -37,6 +37,12 @@ export const OUTSIDE: number[] = [
   ...[[0, 0.72], [3.84, 4.42], [10.55, 11.5], [16, 16.8]].flatMap(([a, b]) => boxAt([-433.5, 402.53], [-421.25, 391.03], a, b, -0.7, 0.2, 3.7)),
   ...boxAt([-433.5, 402.53], [-421.25, 391.03], -1.9, 3.7, 1.28, 2.12, 1.4),
   ...boxAt([-433.5, 402.53], [-421.25, 391.03], 11, 17.6, 1.08, 1.92, 1.4),
+  // foldedNet: the foot of its leg and the rubble wall of its garden
+  ...boxAt([-187.5, 602.7], [-183.9, 589.45], 3, 4.8, -0.5, 0, 3),
+  ...boxAt([-195.4, 600.55], [-187.5, 602.7], 0.4, 6.6, -0.35, 0.05, 1),
+  // archTop: the deck before its café and the round booth
+  ...boxAt([-197.7, 623.95], [-193.95, 610.35], 0.1, 8.6, 0, 5.4, 0.42),
+  ...boxAt([-196.2, 609.6], [-194.12, 601.6], 4.5, 6.9, -0.2, 2.2, 4),
 ];
 
 /** A box on the wall a to b (seen from outside, a on the left): u0..u1 along it, d0..d1 out of it. */

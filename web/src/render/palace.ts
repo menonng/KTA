@@ -28,6 +28,7 @@ import { Q } from '../settings';
 import { dropAfterUpload } from './lean';
 import { padOf, PAD_ON } from './terrain';
 import { snowTop } from './topsnow';
+import { snowFloor } from './snowtracks';
 
 const CELL = 110, BUILD = 760, DROP = 1100, MS = 1.5, ROUND = 700, LOW = 11, NEAR = 62, NEAR_OFF = 84;
 type V3 = [number, number, number];
@@ -383,7 +384,7 @@ class Mats {
       case 'beam': return own('gwh_beam');
       case 'wall': return own('gwh_wall');
       case 'stone': return worn(own('gwh_old'));
-      case 'court': return snowTop(pic(courtTex(), off(5)));
+      case 'court': return snowFloor(pic(courtTex(), off(5)));
       case 'pond': return pic(pondTex(), { roughness: 0.12, envMapIntensity: 1.1, ...off(5) });
       case 'sand': {
         const t = Object.assign(own('gwh_sand'), off(1));
@@ -391,7 +392,7 @@ class Mats {
         return t;
       }
       case 'pave':
-      case 'way': return snowTop(pic(wayTex(), off(7)));
+      case 'way': return snowFloor(pic(wayTex(), off(7)));
       case 'floor': return snowTop(pic(gateFloorTex()));
     }
   }

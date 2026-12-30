@@ -23,6 +23,7 @@ import type { ModelInst } from './models';
 import { canvasTexture } from './bmtex';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { paintStyle, ST } from './streetstyle';
+import { snowFloor } from './snowtracks';
 
 type Pt = [number, number];
 
@@ -133,12 +134,12 @@ function bed(pts: Pt[], kerb: THREE.Material, turf: THREE.Material, h: number) {
   return g;
 }
 
-function stoneMat(tex: BmTexId, tile: number, rgb: [number, number, number], offset = -2) {
+function stoneMat(tex: BmTexId, tile: number, rgb: [number, number, number], offset = -2, trod = 0.6) {
   // (patch() already writes its UVs in tiles)
   void tile;
   const m = bmMaterial(tex, 1, 1, 0xffffff, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset });
   m.color.setRGB(...rgb);
-  return m;
+  return snowFloor(m, trod);
 }
 
 /**
@@ -212,7 +213,7 @@ export function buildPlazas(region: string, group: THREE.Group, free: (x: number
   const out: Plazas = { trees: [], obstacles: [] };
   if (region !== 'seoul') return out;
   paintStyle(GWH_PLAZA, ST.GWANGHWAMUN);
-  const turf = stoneMat('sparse_grass', 5, TURF, -3);
+  const turf = stoneMat('sparse_grass', 5, TURF, -3, 0.35);
   // Matte: full sky reflection paints the dark zenith into lawns seen from above.
   turf.envMapIntensity = 0.25;
   const tree = (m: number, x: number, z: number, y: number, k: number) => {
@@ -292,6 +293,7 @@ export function buildPlazas(region: string, group: THREE.Group, free: (x: number
     group.add(patch(GWH_LAWN, turf, 0.09, 5));
     // The floor fountain: wet, darker granite with a film of water.
     const wet = new THREE.MeshStandardMaterial({ color: 0x4d5a61, roughness: 0.1, metalness: 0.15, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    snowFloor(wet);
     group.add(patch(GWH_FOUNTAIN, wet, 0.08, 4));
     // 역사물길: a shallow channel 1.2 m wide between granite lips.
     const [[x0, z0], [x1, z1]] = GWH_CHANNEL;

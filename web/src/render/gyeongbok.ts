@@ -18,6 +18,7 @@ import { polySurface, type Surface } from '../play/climb';
 import { levelInstance, terrainT } from './terrain';
 import { vegGround } from './seasonveg';
 import { snowTop } from './topsnow';
+import { snowFloor } from './snowtracks';
 
 /** The gate stands level at this height of the land: the highest under its base and terrace. */
 export function gwhPad(l: Landmark) {
@@ -540,13 +541,13 @@ export function gwhMaterial(name: string, glb = true): { m: THREE.MeshStandardMa
   };
   switch (name) {
     case 'gwh_stone': // new granite, nearly white in the sun
-      return { m: snowTop(pic(graniteTex([204, 202, 197], 0.05))) };
+      return { m: snowFloor(pic(graniteTex([204, 202, 197], 0.05))) };
     case 'gwh_old': // the old stones: posts, beasts, spouts
       return { m: snowTop(pic(graniteTex([176, 170, 159], 0.12))) };
     case 'gwh_sand':
-      return { m: snowTop(pic(sandTex())) };
+      return { m: snowFloor(pic(sandTex())) };
     case 'gwh_floor':
-      return { m: bmMaterial('granite_tile', 1, 1, 0xd4d1ca, vc) };
+      return { m: snowFloor(bmMaterial('granite_tile', 1, 1, 0xd4d1ca, vc)) };
     // painted timber, lit from below by the pale ground as much as from the sky
     case 'wood_coral':
     case 'gwh_green':

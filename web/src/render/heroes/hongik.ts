@@ -584,446 +584,915 @@ function flat(k: Kit, f: Face, m: 'brick' | 'stone' | 'conc', shape: THREE.Shape
   }
 }
 
+/** Corners of a flat ring rounded: `r` metres at each, or 0 to keep one sharp. */
+function rounded(p: [number, number, number][]): V2[] {
+  return p.flatMap((c, i) => {
+    const a = p[(i + p.length - 1) % p.length], b = p[(i + 1) % p.length];
+    if (!c[2]) return [[c[0], c[1]] as V2];
+    const la = Math.hypot(a[0] - c[0], a[1] - c[1]), lb = Math.hypot(b[0] - c[0], b[1] - c[1]), q = Math.min(c[2], la * 0.45, lb * 0.45);
+    const A: V2 = [c[0] + ((a[0] - c[0]) / la) * q, c[1] + ((a[1] - c[1]) / la) * q], B: V2 = [c[0] + ((b[0] - c[0]) / lb) * q, c[1] + ((b[1] - c[1]) / lb) * q];
+    return [0, 1, 2, 3, 4, 5, 6].map((n) => {
+      const s = n / 6, u = 1 - s;
+      return [A[0] * u * u + 2 * c[0] * u * s + B[0] * s * s, A[1] * u * u + 2 * c[1] * u * s + B[1] * s * s] as V2;
+    });
+  });
+}
+
+/** One wall of the concrete net: half bays `du` wide, a floor `st` high, struts `w` thick, `t` deep. */
+const NET = { y1: 3.8, st: 4.25, w: 1.23, t: 0.5, band: 29.1, top: 30.67 };
 /**
- * The concrete net of the folded building: thick diagonals crossing at every second floor, the
- * openings between them rounded at their corners, `t` thick, folded in and out by `bend`.
+ * `nu` half bays along the face. Knots stand where column and floor add up to an odd number (counting
+ * from `odd`), openings between them; `foot` is the wall's lower edge from its left corner to its right.
  */
-function net(k: Kit, f: Face, y0: number, y1: number, nu: number, step: number, w: number, t: number, l: Look, bend: (u: number, y: number) => number) {
-  const du = f.len / nu, rows = Math.round((y1 - y0) / step);
-  // openings: diamonds about (i, j) with i + j odd, cut by the wall's edges
-  const clip = (q: V2[]): V2[] => {
-    let p = q;
-    const e: [(v: V2) => number][] = [[(v) => v[0] - w * 0.55], [(v) => f.len - w * 0.55 - v[0]], [(v) => v[1] - y0 - (y0 > 0 ? w * 0.6 : 0.02)], [(v) => y1 - w - v[1]]];
-    for (const [s] of e) {
-      const o: V2[] = [];
-      for (let i = 0; i < p.length; i++) {
-        const a = p[i], b = p[(i + 1) % p.length], x = s(a), y = s(b);
-        if (x >= 0) o.push(a);
-        if (x >= 0 !== y >= 0) o.push([a[0] + ((b[0] - a[0]) * x) / (x - y), a[1] + ((b[1] - a[1]) * x) / (x - y)]);
-      }
-      p = o;
-    }
-    return p;
+function netWall(k: Kit, f: Face, nu: number, odd: number, foot: (o: { du: number; hx: number; hy: number; y: (j: number) => number; run: number }) => [number, number, number][], ends: [number, number], l: Look) {
+  const { st, w, t, band, top } = NET, du = f.len / nu, sl = Math.hypot(du, st), hx = du - ((w / 2) * sl) / st, hy = st - ((w / 2) * sl) / du;
+  const y = (j: number) => NET.y1 + (j - 1) * st, R = 0.95;
+  const dia = (i: number, j: number) => {
+    const c = [i * du, y(j)];
+    if (j < 7) return rounded([[c[0], c[1] + hy, R], [c[0] - hx, c[1], R], [c[0], c[1] - hy, R], [c[0] + hx, c[1], R]]);
+    const x = hx - ((band - c[1]) * hx) / hy; // the top row is cut flat by the band
+    return rounded([[c[0] - (band > c[1] ? x : hx), band, 0.6], [c[0], c[1] - hy, R], [c[0] + (band > c[1] ? x : hx), band, 0.6]]);
   };
-  const round = (p: V2[], r: number): V2[] =>
-    p.flatMap((c, i) => {
-      const a = p[(i + p.length - 1) % p.length], b = p[(i + 1) % p.length];
-      const la = Math.hypot(a[0] - c[0], a[1] - c[1]), lb = Math.hypot(b[0] - c[0], b[1] - c[1]), q = Math.min(r, la * 0.45, lb * 0.45);
-      const A: V2 = [c[0] + ((a[0] - c[0]) / la) * q, c[1] + ((a[1] - c[1]) / la) * q], B: V2 = [c[0] + ((b[0] - c[0]) / lb) * q, c[1] + ((b[1] - c[1]) / lb) * q];
-      return [0, 0.25, 0.5, 0.75, 1].map((s) => {
-        const u = 1 - s;
-        return [A[0] * u * u + 2 * c[0] * u * s + B[0] * s * s, A[1] * u * u + 2 * c[1] * u * s + B[1] * s * s] as V2;
-      });
-    });
-  const sl = Math.hypot(du, step), hx = du - (w / 2) * (sl / step), hy = step - (w / 2) * (sl / du);
-  const holes: V2[][] = [];
-  for (let j = -1; j <= rows + 1; j++)
-    for (let i = 0; i <= nu; i++) {
-      if ((i + j) % 2 === 0) continue;
-      const c: V2 = [i * du, y0 + j * step];
-      const d = clip([[c[0] - hx, c[1]], [c[0], c[1] - hy], [c[0] + hx, c[1]], [c[0], c[1] + hy]]);
-      if (d.length < 3) continue;
-      let a = 0;
-      for (let q = 0; q < d.length; q++) a += d[q][0] * d[(q + 1) % d.length][1] - d[(q + 1) % d.length][0] * d[q][1];
-      if (Math.abs(a) < 1.2) continue;
-      holes.push(round(d, 0.75));
+  const hole = (i: number, j: number) => (i + j + odd) % 2 === 0;
+  const low = foot({ du, hx, hy, y, run: du / st }), pts: V2[] = rounded(low), holes: V2[][] = [];
+  // up the right corner and down the left one, round the openings that turn the corner
+  const notch = (i: number, up: boolean) => {
+    for (let q = 0; q < 6; q++) {
+      const j = up ? q + 1 : 6 - q;
+      if (j < ends[i ? 1 : 0] || !hole(i, j)) continue;
+      const d = dia(i, j).filter((p) => (i ? p[0] <= i * du + 1e-6 : p[0] >= -1e-6)).sort((a, b) => (up ? a[1] - b[1] : b[1] - a[1]));
+      pts.push(...d.map(([a, b]) => [Math.min(f.len, Math.max(0, a)), b] as V2));
     }
-  // the plate is cut in rows a step high, so the folds fall on its edges
-  const sh = new THREE.Shape();
-  const N = rows * 2;
-  sh.moveTo(0, y0);
-  sh.lineTo(f.len, y0);
-  for (let i = 1; i <= N; i++) sh.lineTo(f.len, y0 + ((y1 - y0) * i) / N);
-  for (let i = N; i >= 1; i--) sh.lineTo(0, y0 + ((y1 - y0) * i) / N);
-  for (const h of holes) sh.holes.push(new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x, y))));
-  flat(k, f, 'conc', sh, 0, l, bend);
-  for (const h of holes)
-    for (let i = 0; i < h.length; i++) {
-      const a = h[i], b = h[(i + 1) % h.length];
-      if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-3) continue;
-      const da = bend(a[0], a[1]), db = bend(b[0], b[1]);
-      k.quad('conc', f.at(b[0], b[1], db), f.at(a[0], a[1], da), f.at(a[0], a[1], da - t), f.at(b[0], b[1], db - t), l);
-      k.quad('conc', f.at(a[0], a[1], da), f.at(b[0], b[1], db), f.at(b[0], b[1], db - t), f.at(a[0], a[1], da - t), l);
-    }
+  };
+  notch(nu, true);
+  pts.push([f.len, top], [0, top]);
+  notch(0, false);
+  const under = (u: number, v: number) => {
+    let n = false;
+    for (let i = 0, m = pts.length - 1; i < pts.length; m = i++) if (pts[i][1] > v !== pts[m][1] > v && u < ((pts[m][0] - pts[i][0]) * (v - pts[i][1])) / (pts[m][1] - pts[i][1]) + pts[i][0]) n = !n;
+    return n;
+  };
+  for (let j = 1; j <= 7; j++) for (let i = 1; i < nu; i++) if (hole(i, j) && dia(i, j).every(([a, b]) => under(a, b))) holes.push(dia(i, j));
+  const sh = new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, b)));
+  for (const h of holes) sh.holes.push(new THREE.Path(h.map(([a, b]) => new THREE.Vector2(a, b))));
+  flat(k, f, 'conc', sh, 0, l);
+  flat(k, new Face(k, f.xz(f.len, 0), f.xz(0, 0)), 'conc', mirror(sh, f.len), t, l);
+  const side = (a: V2, b: V2) => k.quad('conc', f.at(a[0], a[1], 0), f.at(b[0], b[1], 0), f.at(b[0], b[1], -t), f.at(a[0], a[1], -t), l);
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length], edge = (a[0] < 0.01 && b[0] < 0.01) || (a[0] > f.len - 0.01 && b[0] > f.len - 0.01);
+    if (!edge && Math.hypot(a[0] - b[0], a[1] - b[1]) > 1e-3) side(b, a);
+  }
+  for (const h of holes) for (let i = 0; i < h.length; i++) side(h[(i + 1) % h.length], h[i]);
+}
+function mirror(s: THREE.Shape, len: number) {
+  const m = (v: THREE.Vector2[]) => v.map((p) => new THREE.Vector2(len - p.x, p.y)), o = new THREE.Shape(m(s.getPoints()));
+  for (const h of s.holes) o.holes.push(new THREE.Path(m(h.getPoints())));
+  return o;
 }
 
-/** 놀이터 옆 접힌 격자: eight floors behind a white concrete net folded in and out, standing on splayed legs. */
+/**
+ * 와우산로 83, the concrete net by the playground. Measured on three photographs at once
+ * (tools/photo/folded.py): 13.7 m wide and 30.7 m high, seven storeys of 4.25 m; a flat net 0.5 m deep
+ * in front of the slabs, its openings turning the corners, one long leg on each street; glass at the
+ * slab's edge on the second floor, drawn back behind glass rails above.
+ */
 export function foldedNet(k: Kit) {
-  const E0: V2 = [-192.8, 600.65], E1: V2 = [-189.05, 588.8], N1: V2 = [-200.95, 585.1], W1: V2 = [-205.85, 589.1], W0: V2 = [-208.0, 595.95];
-  const ring: V2[] = [E1, E0, W0, W1, N1], C = L(rgb(214, 214, 210)), H = 30.5, fl = 3.6, y0 = 0, inner = inset(ring, 1.5);
-  const tri = (y: number) => Math.abs((((y - y0) / 7.2) % 2) - 1); // 1 at every fourth floor, 0 between
-  const bend = (_u: number, y: number) => 0.75 * tri(y) - 0.25;
-  const faces = k.faces(ring), street = faces.filter((f) => f.len > 11 && (f.n[0] > 0.5 || f.n[1] < -0.5));
-  // the net starts at the second floor; under it two splayed legs a face, those at the shared
-  // corner running out of the net's own knot there
-  const knot: V2 = E1;
-  for (const f of street) {
-    net(k, f, 7.2, 28.8, 4, fl, 0.95, 0.55, C, bend);
-    const near = Math.hypot(f.a[0] - knot[0], f.a[1] - knot[1]) < 0.5, c = near ? 0 : f.len, s = near ? 1 : -1, n: V3 = [f.n[0], 0, f.n[1]];
-    k.bar('conc', f.at(c + s * 5.6, 0, 0.35), f.at(c + s * 0.3, 7.9, 0.2), 1.05, 0.6, C, n);
-    k.bar('conc', f.at(f.len - c - s * 2.6, 0, 0.2), f.at(f.len - c - s * 0.5, 7.9, 0.1), 0.95, 0.6, C, n);
-    f.box('conc', 0, f.len, 3.35, 3.9, -0.6, 0.05, C, true);
+  const E0: V2 = [-187.5, 602.7], E1: V2 = [-183.9, 589.45], N: V2 = [-202.9, 585.8], SW: V2 = [-206.0, 597.45], S: V2 = [-195.4, 600.55];
+  const C = L(rgb(194, 194, 189)), IN = L(rgb(172, 172, 167)), { st, top } = NET, lv = (j: number) => NET.y1 + (j - 1) * st;
+  const front = new Face(k, E0, E1), north = new Face(k, E1, N), south = new Face(k, S, E0), west = new Face(k, N, SW), blank = new Face(k, SW, S);
+  // the front: the leg runs from the second knot on the right down to the left; nothing under the right corner
+  netWall(k, front, 4, 0, ({ du, hx, hy, y, run }) => {
+    const x0 = 4 * du - (y(2) + hy) * run;
+    return [[0, y(1) - 0.95, 0], [0.35, y(1) - 0.95, 0], [du - hx, y(1), 0.5], [du, y(1) + hy, 0.95], [du + hx, y(1), 0.5], [du + hx - (y(1) + 0.3) * run, -0.3, 0], [x0 - 0.3 * run, -0.3, 0], [4 * du, y(2) + hy, 0]];
+  }, [2, 3], C);
+  // along the lane: its mirror image, and the net going on to the back corner
+  netWall(k, north, 4, 0, ({ du, hx, hy, y, run }) => [[0, y(2) + hy, 0], [(y(2) + hy + 0.3) * run, -0.3, 0], [3 * du - hx + (y(1) + 0.3) * run, -0.3, 0], [3 * du - hx, y(1), 0.5], [3 * du, y(1) + hy, 0.95], [3 * du + hx, y(1), 0.5], [4 * du - 0.9, -0.3, 0], [4 * du, -0.3, 0]], [3, 2], C);
+  netWall(k, south, 2, 0, ({ du, hx, hy, y, run }) => [[0, y(1) + 0.2, 0], [(y(1) + 0.2 - 0.8) * run, 0.8, 0], [du - hx + (y(1) - 0.8) * run, 0.8, 0], [du - hx, y(1), 0.5], [du, y(1) + hy, 0.95], [du + hx, y(1), 0.5], [2 * du - 0.35, y(1) - 0.95, 0], [2 * du, y(1) - 0.95, 0]], [2, 2], C);
+  // plain concrete to the neighbour and at the back, up to the stair and lift behind the parapet
+  const HUT = 34.4;
+  blank.rect('conc', 0, blank.len, -0.5, top, -0.45, C);
+  blank.rect('conc', 0, blank.len, top, HUT, -0.45, C);
+  k.quad('conc', blank.at(blank.len, 0, 0), blank.at(blank.len, 0, -0.45), blank.at(blank.len, top, -0.45), blank.at(blank.len, top, 0), C);
+  west.wall('conc', 0, west.len, -0.5, top, [1, 2, 3, 4, 5, 6].map((j) => ({ u0: 1.2, u1: 5.4, y0: lv(j) + 0.35, y1: lv(j) + 3.3 })), C);
+  for (let j = 1; j <= 6; j++) {
+    west.reveal('conc', { u0: 1.2, u1: 5.4, y0: lv(j) + 0.35, y1: lv(j) + 3.3 }, 0.4, IN);
+    k.detail(() => west.pane(1.2, 5.4, lv(j) + 0.35, lv(j) + 1.45, -0.2, 0.1, 0.9));
   }
-  // the parapet over it
-  k.block('conc', inset(ring, -0.5), 28.8, H, C, true);
-  for (const f of faces) if (!street.includes(f)) f.rect('conc', 0, f.len, 0, H, 0, C);
-  // floors: slabs out to the net, glass behind rails
-  for (let i = 1; i < 8; i++) k.block('conc', inset(ring, 0.35), i * fl - 0.32, i * fl, C, true);
-  for (const f of k.faces(inner)) {
-    if (!(f.n[0] > 0.5 || f.n[1] < -0.5)) continue;
-    fitOut(k, f, 0, f.len, 0.1, fl - 0.4, 0, ['cafe', 'clothes'], 3);
-    for (let i = 1; i < 8; i++) fitOut(k, f, 0, f.len, i * fl, (i + 1) * fl - 0.32, 0, i < 3 ? ['clothes', 'beauty'] : ['office'], i + 4);
-    k.detail(() => {
-      const n = Math.max(1, Math.round(f.len / 1.9));
-      for (let j = 0; j <= n; j++) f.box('metal', (f.len * j) / n - 0.03, (f.len * j) / n + 0.03, 0, 28.6, 0, 0.08, L(DARK));
-    });
-  }
+  const hut: V2[] = [south.xz(south.len - 2.3, -0.45), south.xz(south.len - 2.3, -3.35), blank.xz(0.1, -3.35), blank.xz(0.1, -0.45)];
+  const hr = outward(hut);
+  k.ring('conc', hr, top - 1.2, HUT, C);
+  k.cap('conc', hr, HUT, IN);
   k.detail(() => {
-    for (const f of k.faces(inset(ring, 0.55))) if (f.n[0] > 0.5 || f.n[1] < -0.5) for (let i = 1; i < 8; i++) f.glass(0, f.len, i * fl, i * fl + 1.05, 0, { nu: 8, nv: 1, col: rgb(168, 190, 196), line: 0.012, dark: false, use: -1 });
+    const p = south.xz(south.len - 4.2, -1.8), q = south.xz(south.len - 2.0, -4.1);
+    k.tube('metal', p[0], p[1], 0.035, HUT, HUT + 2.7, L(rgb(190, 190, 188)), 6);
+    k.tube('metal', q[0], q[1], 0.12, top - 0.9, top + 1.7, L(rgb(196, 198, 198)), 8);
   });
-  k.cap('conc', inset(ring, 0.3), H - 1.2, L(rgb(150, 150, 146)));
-  k.block('conc', [[-207.2, 595.6], [-205.4, 589.8], [-201.6, 590.9], [-203.4, 596.8]], H - 1.2, H + 5, C);
-  k.tube('metal', -202, 592, 0.05, H + 5, H + 8, L(rgb(180, 180, 178)), 6);
+  // slabs, half a metre inside the net
+  const full: V2[] = [E0, E1, N, SW, S], slab = outward(inset(outward(full), 0.52));
+  for (let j = 1; j <= 6; j++) k.block('conc', slab, lv(j) - 0.4, lv(j) + 0.35, C, true, IN);
+  k.cap('conc', outward(inset(outward(full), 0.3)), NET.band + 0.02, IN, true);
+  k.cap('conc', outward(inset(outward(full), 0.4)), top - 1.0, L(rgb(150, 150, 146)));
+  for (const f of [front, north, west, south]) f.box('conc', 0, f.len, top - 1.05, top, -0.42, -0.4, C);
+  for (const f of [front, north, south, west]) k.quad('conc', f.at(0, top, 0), f.at(f.len, top, 0), f.at(f.len - 0.3, top, -0.42), f.at(0.3, top, -0.42), C);
+  // glazing: 1F under the slab, 2F at its edge, the rest behind balconies that turn the corner
+  const P = (u: number, back: number): V2 => front.xz(u, -back);
+  const walls = (b: number, n: number, s: number, deep: number): Face[] => {
+    const a = P(s, b), c = P(front.len - n, b), d = P(front.len - n + deep * 0.08, deep), e = P(s, deep);
+    return [new Face(k, a, c), new Face(k, c, d), new Face(k, e, a)];
+  };
+  const bars = (f: Face, y0: number, y1: number, n: number, u0 = 0, u1 = f.len) =>
+    k.detail(() => {
+      for (let i = 0; i <= n; i++) f.box('metal', u0 + ((u1 - u0) * i) / n - 0.03, u0 + ((u1 - u0) * i) / n + 0.03, y0, y1, -0.02, 0.07, L(DARK));
+      f.box('metal', u0, u1, y0, y0 + 0.08, -0.02, 0.07, L(DARK));
+      f.box('metal', u0, u1, y1 - 0.08, y1, -0.02, 0.07, L(DARK));
+    });
+  for (let j = 1; j <= 6; j++) {
+    const y0 = lv(j) + 0.35, y1 = lv(j + 1) - (j === 6 ? 0.2 : 0.4), [fr, no, so] = j === 1 ? walls(0.62, 0.62, 0.62, 17.6) : walls(2.05, 2.05, 0.7, 14.2);
+    fitOut(k, fr, 0, fr.len, y0, y1, 0, j === 1 ? ['clothes'] : j === 2 ? ['cafe'] : j === 6 ? ['beauty'] : ['office'], j + 2);
+    bars(fr, y0, y1, 5);
+    fitOut(k, no, 0, no.len, y0, y1, 0, j === 1 ? ['clothes'] : j === 2 ? ['cafe'] : ['office'], j + 5);
+    bars(no, y0, y1, 7);
+    const sg = so.len - 7.2;
+    fitOut(k, so, sg, so.len - (j === 1 ? 0 : 0.9), y0, y1, 0, ['office'], j + 9);
+    if (j > 1) so.rect('conc', so.len - 0.9, so.len, y0, y1, 0.02, IN);
+    bars(so, y0, y1, 4, sg, so.len - 0.9);
+    // round the back of the glass, a terrace in the open net
+    if (j > 1) {
+      const back = new Face(k, no.xz(no.len, 0), P(2.9, 14.2));
+      fitOut(k, back, 0, back.len, y0, y1, 0, ['office'], j);
+      bars(back, y0, y1, 4);
+    }
+    // columns of concrete behind the net
+    for (const [u, b] of [[3.55, 2.4], [11.1, 2.4], [11.1, 9.5], [11.6, 15.6]] as const) {
+      const p = P(u, b);
+      k.box('conc', p[0], y0, p[1], 0.28, y1 - y0, 0.28, Math.atan2(front.n[0], front.n[1]), IN);
+    }
+    if (j > 1)
+      k.detail(() => {
+        // clear glass standing in the slab's edge, a slim joint every metre and a half
+        const rail = (F: Face) => {
+          F.pane(0, F.len, y0, y0 + 1.2, 0, 0.1, 0.9);
+          F.box('metal', 0, F.len, y0, y0 + 0.07, -0.02, 0.02, L(rgb(150, 152, 152)));
+          for (let u = 1.5; u < F.len - 0.4; u += 1.5) F.box('metal', u - 0.008, u + 0.008, y0, y0 + 1.2, -0.01, 0.01, L(rgb(120, 134, 134)));
+          F.box('metal', 0, F.len, y0 + 1.19, y0 + 1.2, -0.008, 0.008, L(rgb(150, 172, 170)));
+        };
+        rail(new Face(k, front.xz(0.6, -0.6), front.xz(front.len - 0.6, -0.6)));
+        rail(new Face(k, front.xz(front.len - 0.6, -0.6), north.xz(north.len - 0.6, -0.6)));
+        rail(new Face(k, south.xz(south.len - 2.2, -0.6), south.xz(south.len - 0.6, -0.6)));
+      });
+  }
+  // the ground floor: shops 1.5 m back, a pier at the lane's corner, the car park's ramp behind it
+  const g = new Face(k, P(0.6, 1.55), P(12.0, 1.55)), y1 = lv(1) - 0.4;
+  fitOut(k, g, 0, 6.6, 0.05, y1, 0, ['cafe'], 4);
+  fitOut(k, g, 6.6, 11.0, 0.05, y1, 0, ['clothes'], 7);
+  g.rect('conc', 11.0, 11.4, 0, y1, 0.04, C);
+  k.detail(() => {
+    const M = L(rgb(222, 222, 218));
+    for (const u of [0, 1.15, 3.1, 4.9, 6.6, 8.75, 11]) g.box('metal', u - 0.07, u + 0.07, 0, y1, -0.05, 0.1, M);
+    g.frame({ u0: 6.65, u1: 8.7, y0: 0.02, y1: 2.32 }, 0.02, 0.09, 0.08, M, { u: [7.67] });
+    g.frame({ u0: 0.05, u1: 1.1, y0: 0.02, y1: 2.32 }, 0.02, 0.09, 0.08, M);
+    for (const u of [7.55, 7.8]) g.box('metal', u - 0.015, u + 0.015, 0.95, 1.5, 0.1, 0.14, L(rgb(150, 152, 154)));
+    // lights in the slab over the pavement
+    for (let u = 1; u < 13; u += 2) {
+      const p = front.xz(u, -1.0);
+      k.box('lamp', p[0], y1 - 0.02, p[1], 0.07, 0.015, 0.07, 0, L(rgb(255, 238, 208)), true);
+    }
+  });
+  const ret = new Face(k, P(12.0, 1.55), P(12.0, 4.9)), bay = new Face(k, P(12.0, 4.9), P(12.6, 19.0));
+  fitOut(k, ret, 0.15, 1.9, 0.05, 2.4, 0, ['cafe'], 5);
+  ret.rect('conc', 0.15, 1.9, 2.4, y1, 0, C);
+  ret.rect('conc', 1.9, ret.len, 0, y1, 0, C);
+  ret.rect('conc', 0, 0.15, 0, y1, 0, C);
+  bay.rect('conc', 0, bay.len, 0, y1, -2.4, L(rgb(120, 118, 114)));
+  k.cap('conc', [P(9.4, 4.9), P(12.9, 4.9), P(12.9, 18.8), P(10.2, 18.8)], 0.03, L(rgb(120, 120, 118)));
+  // the ramp's kerb wall climbs with the lane
+  const q = (u: number, y: number, d: number) => north.at(u, y, d), w0 = 1.1, w1 = 9.4, h0 = 1.25, h1 = 2.05;
+  k.quad('conc', q(w0, -0.5, -0.35), q(w1, -0.5, -0.35), q(w1, h1, -0.35), q(w0, h0, -0.35), C);
+  k.quad('conc', q(w1, -0.5, -0.6), q(w0, -0.5, -0.6), q(w0, h0, -0.6), q(w1, h1, -0.6), C);
+  k.quad('conc', q(w0, h0, -0.35), q(w1, h1, -0.35), q(w1, h1, -0.6), q(w0, h0, -0.6), C);
+  k.quad('conc', q(w0, -0.5, -0.6), q(w0, -0.5, -0.35), q(w0, h0, -0.35), q(w0, h0, -0.6), C);
+  k.detail(() => {
+    k.bar('conc', q(2.3, y1, -1.5), q(5.4, 1.2, -1.5), 1.1, 0.4, C, [north.n[0], 0, north.n[1]]);
+    for (const z of [0.55, 1.1]) k.bar('metal', q(w0, h0 + z, -0.48), q(w1, h1 + z * 0.7, -0.48), 0.02, 0.02, L(DARK));
+    north.box('metal', 1.25, 1.75, 0.62, 1.05, -0.34, -0.3, L(rgb(40, 104, 176)));
+  });
+  // a low wall of rubble with a hedge toward the neighbour
+  const gx = new Face(k, south.xz(0.4, 0.05), south.xz(6.6, 0.05));
+  gx.box('stone', 0, gx.len, -0.5, 0.95, -0.35, 0, L(rgb(142, 136, 128), 0.45, 0.28), true);
+  k.detail(() => {
+    for (let i = 0; i < 9; i++) {
+      const p = gx.at(0.4 + i * 0.68, 1.15 + (i % 3) * 0.14, -0.5);
+      k.shrub(p[0], p[1], p[2], 0.5 + (i % 2) * 0.1, i + 3);
+    }
+  });
 }
 
-/** The pale stone building with the arched top next to it: a round-headed window under the vault, five rows of paired windows, a blank wing half as wide. */
+/**
+ * 와우산로 81, pale stone, eight floors under a barrel vault, and its wing whose vault runs the other
+ * way, along the street. Measured with its neighbour (tools/photo/folded.py): 14.1 m wide, the crown at
+ * 29.9 m, windows every 3.03 m, the great window 8.2 m across with three rings stepping in to it.
+ */
 export function archTop(k: Kit) {
-  const st = rgb(206, 204, 194), S = L(st, 1.3, 1.0);
-  // the arch's front and the wing's, facing 와우산로
-  const f = new Face(k, [-197.9, 624.7], [-193.8, 609.65]), g = new Face(k, [-196.3, 608.95], [-194.15, 601.25]);
-  const deep = 14, H = 30.4, c = f.len / 2, r = f.len / 2, spring = H - r;
-  const N = 24, arch = (q: number): V2[] => Array.from({ length: N + 1 }, (_, i) => [c + Math.cos((Math.PI * i) / N) * q, spring + Math.sin((Math.PI * i) / N) * q]);
-  const holes: Hole[] = [];
-  for (let i = 0; i < 5; i++) for (const s of [-1, 1]) holes.push({ u0: c + (s < 0 ? -3.1 : 0.7), u1: c + (s < 0 ? -0.7 : 3.1), y0: 8.6 + i * 2.95, y1: 9.75 + i * 2.95 });
-  const win = 4.0, wy = 23.6, sh = new THREE.Shape();
-  sh.moveTo(0, 7.2);
-  sh.lineTo(f.len, 7.2);
-  for (const [x, y] of arch(r)) sh.lineTo(x, y);
-  const semi: V2[] = [[c + win, wy], ...Array.from({ length: N - 1 }, (_, i) => [c + Math.cos((Math.PI * (i + 1)) / N) * win, wy + Math.sin((Math.PI * (i + 1)) / N) * win] as V2), [c - win, wy]];
-  sh.holes.push(new THREE.Path(semi.map(([x, y]) => new THREE.Vector2(x, y))));
-  for (const h of holes) sh.holes.push(new THREE.Path([[h.u0, h.y0], [h.u1, h.y0], [h.u1, h.y1], [h.u0, h.y1]].map(([x, y]) => new THREE.Vector2(x, y))));
+  const st = rgb(206, 203, 192), S = L(st, 1.2, 0.62), W = L(rgb(224, 223, 217)), g = 0.77; // (heights were taken from the neighbour's door, 0.77 m lower)
+  const f = new Face(k, [-197.7, 623.95], [-193.95, 610.35]), wing = new Face(k, [-196.2, 609.6], [-194.12, 601.6]);
+  const len = f.len, c = len / 2, r = c, H = 30.66 - g, spring = H - r, deep = 14.6, N = 28;
+  const arc = (q: number, y = spring, n = N, a0 = 0, a1 = Math.PI): V2[] => Array.from({ length: n + 1 }, (_, i) => [c + Math.cos(a0 + ((a1 - a0) * i) / n) * q, y + Math.sin(a0 + ((a1 - a0) * i) / n) * q]);
+  const rows = [21.99, 18.96, 15.91, 12.88, 9.83].map((y) => y - g), wh = 1.08, wins: Hole[] = rows.flatMap((y) => [[-3.5, -0.58], [0.6, 3.5]].map(([a, b]) => ({ u0: c + a, u1: c + b, y0: y - wh, y1: y })));
+  const wy = 23.33 - g, R0 = 4.12, R = 3.45, base = 8.35 - g;
+  // the front over the shops, cut for the windows and the great arch
+  const sh = new THREE.Shape([[0, base] as V2, [len, base] as V2, ...arc(r)].map(([x, y]) => new THREE.Vector2(x, y)));
+  sh.holes.push(new THREE.Path(arc(R0, wy).reverse().map(([x, y]) => new THREE.Vector2(x, y))));
+  for (const h of wins) sh.holes.push(new THREE.Path([[h.u0, h.y0], [h.u1, h.y0], [h.u1, h.y1], [h.u0, h.y1]].map(([x, y]) => new THREE.Vector2(x, y))));
   flat(k, f, 'stone', sh, 0, S);
-  for (const h of holes) {
-    f.reveal('stone', h, 0.25, S);
-    f.glass(h.u0, h.u1, h.y0, h.y1, -0.25, { nu: 2, nv: 1, col: rgb(98, 128, 122), line: 0.05, dark: false });
-  }
-  // rounded boxes between each pair
-  k.detail(() => {
-    for (let i = 0; i < 5; i++) {
-      const y = 8.6 + i * 2.95, q = Array.from({ length: 7 }, (_, j) => f.xz(c + Math.cos((Math.PI * (6 - j)) / 6) * 0.6, Math.sin((Math.PI * j) / 6) * 0.55));
-      for (let j = 0; j < 6; j++) new Face(k, q[j], q[j + 1]).rect('stone', 0, Math.hypot(q[j + 1][0] - q[j][0], q[j + 1][1] - q[j][1]), y - 0.1, y + 1.3, 0, S);
-      k.cap('stone', q, y + 1.3, S);
-      k.cap('stone', q, y - 0.1, S, true);
-    }
-  });
-  // the round window: dark glass, three rings stepping in to it
-  for (let q = 0; q < 3; q++) {
-    const R0 = win + 0.75 - q * 0.28, R1 = R0 - 0.28, d = 0.16 - q * 0.1;
-    for (let i = 0; i < N; i++) {
-      const a = (Math.PI * i) / N, b = (Math.PI * (i + 1)) / N, P = (t: number, R: number, e: number) => f.at(c + Math.cos(t) * R, wy + Math.sin(t) * R, e);
-      k.quad('stone', P(a, R0, d), P(b, R0, d), P(b, R1, d), P(a, R1, d), L(shade(st, 0.96 - q * 0.05)));
-      k.quad('stone', P(b, R0, d - 0.12), P(b, R0, d), P(a, R0, d), P(a, R0, d - 0.12), S);
-      k.quad('stone', P(a, R1, d), P(b, R1, d), P(b, R1, d - 0.4), P(a, R1, d - 0.4), L(shade(st, 0.8)));
-    }
-  }
-  for (let i = 0; i < N; i++) k.tri('glass', f.at(c, wy, -0.3), f.at(c + Math.cos((Math.PI * i) / N) * win, wy + Math.sin((Math.PI * i) / N) * win, -0.3), f.at(c + Math.cos((Math.PI * (i + 1)) / N) * win, wy + Math.sin((Math.PI * (i + 1)) / N) * win, -0.3), { col: rgb(40, 52, 62), aux: [-0.001, 0.001, 0] }, [[0.5, 0.5], [0.5, 0.6], [0.6, 0.6]]);
-  f.box('stone', c - win - 0.5, c + win + 0.5, wy - 0.35, wy, -0.3, 0.25, S);
-  k.detail(() => {
-    for (const x of [-1.4, 0, 1.4]) f.box('metal', c + x - 0.05, c + x + 0.05, wy, wy + Math.sqrt(win * win - x * x), -0.3, -0.2, L(DARK));
-    f.box('metal', c - win, c + win, wy + 1.4, wy + 1.5, -0.3, -0.2, L(DARK));
-  });
-  // the vault running back
-  const A = arch(r);
-  for (let i = 0; i < N; i++) k.quad('stone', f.at(A[i][0], A[i][1], 0), f.at(A[i][0], A[i][1], -deep), f.at(A[i + 1][0], A[i + 1][1], -deep), f.at(A[i + 1][0], A[i + 1][1], 0), L(rgb(176, 172, 158), 2.2, 0));
-  k.quad('stone', f.at(0, 0, -deep), f.at(0, 0, 0), f.at(0, spring, 0), f.at(0, spring, -deep), S);
-  k.quad('stone', f.at(f.len, 0, 0), f.at(f.len, 0, -deep), f.at(f.len, spring, -deep), f.at(f.len, spring, 0), S);
-  const rear = new Face(k, f.xz(f.len, -deep), f.xz(0, -deep));
-  const bs = new THREE.Shape();
-  bs.moveTo(0, 0);
-  bs.lineTo(f.len, 0);
-  for (const [x, y] of A) bs.lineTo(x, y);
-  flat(k, rear, 'stone', bs, 0, S);
-  // two shop floors: dark ribbed bands, a terrace with a deck
-  fitOut(k, f, 0.5, f.len * 0.72, 0.1, 3.0, -0.5, ['cafe', 'music'], 0);
-  fitOut(k, f, 0.5, f.len * 0.72, 3.9, 6.0, -0.3, ['music'], 2);
-  f.rect('metal', 0.5, f.len * 0.72, 3.0, 3.9, -0.1, L(DARK, 0.25, 0));
-  f.rect('metal', 0.5, f.len * 0.72, 6.0, 7.2, 0.05, L(BLACK, 0.22, 0));
-  f.rect('stone', 0, 0.5, 0, 7.2, 0, S);
-  f.wall('stone', f.len * 0.72, f.len, 0, 7.2, [{ u0: f.len * 0.78, u1: f.len * 0.9, y0: 0, y1: 3 }], L(rgb(222, 222, 216)));
-  f.rect('metal', f.len * 0.78, f.len * 0.9, 0, 3, -0.4, L(BLACK));
-  f.sign('sound', f.len * 0.52, 6.6, 0.8, 0.12);
-  f.sign('black', f.len * 0.32, 3.45, 0.6, 0.0);
-  k.detail(() => {
-    // orange awning over the deck
-    k.quad('metal', f.at(1, 2.5, 2.2), f.at(7, 2.5, 2.2), f.at(7, 3.0, 0), f.at(1, 3.0, 0), L(rgb(196, 118, 64)));
-    k.quad('metal', f.at(7, 2.5, 2.2), f.at(1, 2.5, 2.2), f.at(1, 3.0, 0), f.at(7, 3.0, 0), L(rgb(150, 88, 48)));
-    for (let u = 0.6; u < 8.4; u += 1.5) k.bar('metal', f.at(u, 0, 3.0), f.at(u, 1.0, 3.0), 0.07, 0.07, L(rgb(140, 92, 58)));
-    for (const y of [0.55, 1.0]) k.bar('metal', f.at(0.6, y, 3.0), f.at(8.1, y, 3.0), 0.06, 0.09, L(rgb(140, 92, 58)));
-    f.sign('rent', 0.9, 14, 0.9, 0.05);
-  });
-  // the wing: a quarter vault over a blank wall with one slit
-  const gl = g.len, wt = 27.2, q0 = wt - gl * 0.62, M = 10, prof: V2[] = Array.from({ length: M + 1 }, (_, i) => [gl - gl * 0.62 * (1 - Math.cos((Math.PI * i) / 2 / M)), q0 + gl * 0.62 * Math.sin((Math.PI * i) / 2 / M)]);
-  const ws = new THREE.Shape();
-  ws.moveTo(0, 0);
-  ws.lineTo(gl, 0);
-  for (const [x, y] of prof) ws.lineTo(x, y);
-  ws.lineTo(0, wt);
-  ws.holes.push(new THREE.Path([[gl * 0.5, 9], [gl * 0.5 + 0.35, 9], [gl * 0.5 + 0.35, 24], [gl * 0.5, 24]].map(([x, y]) => new THREE.Vector2(x, y))));
-  const wl = L(rgb(200, 192, 172), 1.1, 0.55);
-  flat(k, g, 'stone', ws, -1.6, wl);
-  g.rect('metal', gl * 0.5 - 0.6, gl * 0.5 + 0.95, 8.5, 24.5, -1.95, L(BLACK));
-  g.glass(gl * 0.5, gl * 0.5 + 0.35, 9, 24, -1.75, { nu: 1, nv: 6, col: rgb(44, 54, 60) });
-  for (let i = 0; i < M; i++) k.quad('stone', g.at(prof[i][0], prof[i][1], -1.6), g.at(prof[i][0], prof[i][1], -deep + 1), g.at(prof[i + 1][0], prof[i + 1][1], -deep + 1), g.at(prof[i + 1][0], prof[i + 1][1], -1.6), wl);
-  k.quad('stone', g.at(0, wt, -1.6), g.at(prof[M][0], wt, -1.6), g.at(prof[M][0], wt, -deep + 1), g.at(0, wt, -deep + 1), wl);
-  k.quad('stone', g.at(gl, 0, -1.6), g.at(gl, 0, -deep + 1), g.at(gl, q0, -deep + 1), g.at(gl, q0, -1.6), wl);
-  const wr = new Face(k, g.xz(gl, -deep + 1), g.xz(0, -deep + 1));
-  wr.rect('stone', 0, gl, 0, wt, 0, wl);
-  // the green awning over the stair down
-  k.quad('metal', g.at(0.4, 2.4, 0.6), g.at(gl - 1.2, 2.4, 0.6), g.at(gl - 1.2, 3.3, -1.6), g.at(0.4, 3.3, -1.6), L(rgb(48, 88, 58)));
-  g.rect('metal', 0.5, gl - 1.3, 0, 2.5, -1.55, L(BLACK));
-}
-
-/** 와우산로 179: a slim eight-floor tower in bare concrete, one brace zigzagging from floor to floor round its three street sides. */
-export function braceTower(k: Kit) {
-  const ring: V2[] = [[508.85, 67.3], [515.4, 56.25], [522.45, 60.25], [523.55, 63.75], [518.25, 72.7]];
-  const C = L(rgb(206, 207, 203)), H = 35.8, base = 5.0, fh = 3.55, r = outward(ring), body = inset(ring, 1.0);
-  const faces = k.faces(ring), street = (f: Face) => f.n[0] > 0.1 && !(f.n[1] > 0.8 && f.n[0] < 0.55);
-  const sb = faces.map((f) => (f.n[0] > 0.45 ? 1 : 0));
-  // slabs right round at every floor
-  for (let i = 0; i <= 8; i++) {
-    const y = i === 0 ? 0.6 : base + (i - 1) * fh;
-    k.block('conc', r, y - (i === 0 ? 0.6 : 0.42), y + 0.18, C, true);
-  }
-  faces.forEach((f, i) => {
-    if (!sb[i]) {
-      f.rect('conc', 0, f.len, 0, 32.4, 0, C);
-      if (f.len > 9) for (let j = 1; j < 8; j++) f.glass(f.len * 0.12, f.len * 0.2, base + (j - 1) * fh + 0.6, base + j * fh - 0.9, 0.03, { nu: 1, nv: 1, col: rgb(52, 62, 70) });
-      return;
-    }
-    const next = sb[(i + 1) % faces.length], prev = sb[(i + faces.length - 1) % faces.length];
-    // corner posts only where the building ends; the braces meet at the corners between
-    if (!prev) f.box('conc', 0, 0.55, 0, H - 1.6, -0.6, 0, C, true);
-    if (!next) f.box('conc', f.len - 0.55, f.len, 0, H - 1.6, -0.6, 0, C, true);
-    for (let j = 0; j < 9; j++) {
-      const y0 = j === 0 ? 0.6 : base + (j - 1) * fh, y1 = j === 0 ? base : y0 + fh, up = (i + j) % 2 === 0;
-      if (y1 > H - 0.4) continue;
-      const w = 0.62, a = up ? 0.15 : f.len - 0.15, b = up ? f.len - 0.15 : 0.15;
-      const n: V3 = [f.n[0], 0, f.n[1]];
-      k.bar('conc', f.at(a, y0 + 0.1, -0.28), f.at(b, y1 - 0.2, -0.28), w, 0.56, C, n);
-    }
-  });
-  // rooms behind, tall panes
-  k.faces(body).forEach((f) => {
-    if (!street(f)) return;
-    for (let j = 0; j < 9; j++) {
-      const y0 = j === 0 ? 0.75 : base + (j - 1) * fh + 0.18, y1 = j === 0 ? base - 0.42 : y0 + fh - 0.6;
-      if (y1 > H) continue;
-      fitOut(k, f, 0, f.len, y0, y1, 0, y0 < 3 ? ['cafe'] : ['office'], Math.round(y0));
-    }
+  // two sashes to a window in white frames, a line of water under each sill
+  wins.forEach((h, i) => {
+    f.reveal('stone', h, 0.16, L(shade(st, 0.86)));
+    f.rect('metal', h.u0, h.u1, h.y0, h.y1, -0.16, L(rgb(58, 66, 68)));
+    f.glass(h.u0, h.u1, h.y0, h.y1, -0.13, { nu: 1, nv: 1, col: i % 3 ? rgb(70, 84, 88) : rgb(116, 138, 134), line: 0.01, dark: false });
     k.detail(() => {
-      const n = Math.max(1, Math.round(f.len / 2.0));
-      for (let j = 0; j <= n; j++) f.box('metal', (f.len * j) / n - 0.04, (f.len * j) / n + 0.04, 0.6, 32.6, 0, 0.09, L(rgb(176, 178, 178)));
+      f.frame(h, -0.12, 0.075, 0.1, L(rgb(236, 236, 232)), { u: [(h.u0 + h.u1) / 2] });
+      f.box('stone', h.u0 - 0.05, h.u1 + 0.05, h.y0 - 0.1, h.y0, -0.1, 0.07, W);
     });
   });
-  // the attic: a concrete edge over glass
-  faces.forEach((f, i) => {
-    if (!sb[i]) return;
-    f.box('conc', 0, f.len, H - 0.5, H, -0.7, 0.02, C, true);
-    f.glass(0.3, f.len - 0.3, base + 8 * fh + 0.1, H - 0.5, -0.9, { nu: 3, nv: 1, col: rgb(96, 122, 142), dark: false });
+  // between each pair a half drum, closed above and rounded off below
+  for (const y of rows) {
+    const q = Array.from({ length: 11 }, (_, j) => [Math.cos((Math.PI * (10 - j)) / 10) * 0.56, Math.sin((Math.PI * j) / 10) * 0.52] as V2);
+    for (let j = 0; j < 10; j++) {
+      const nn = (v: V2): V3 => {
+        const l = Math.hypot(v[0], v[1]) || 1;
+        return [(f.t[0] * v[0] + f.n[0] * v[1]) / l, 0, (f.t[1] * v[0] + f.n[1] * v[1]) / l];
+      };
+      const a = q[j], b = q[j + 1], y0 = y - 1.45, y1 = y + 0.1, A = f.at(c + a[0], y0, a[1]), B = f.at(c + b[0], y0, b[1]), D = f.at(c + a[0], y1, a[1]), E = f.at(c + b[0], y1, b[1]);
+      k.tri('stone', A, B, E, S, undefined, [nn(a), nn(b), nn(b)]);
+      k.tri('stone', A, E, D, S, undefined, [nn(a), nn(b), nn(a)]);
+      const m = f.at(c, y0 - 0.16, 0);
+      k.tri('stone', B, A, m, L(shade(st, 0.72)));
+    }
+    k.cap('stone', q.map(([a, d]) => f.xz(c + a, d)), y + 0.1, S);
+  }
+  // the great window: three rings stepping in, dark glass with blue bars, a stone sill between two small lights
+  const P = (t: number, q: number, d: number) => f.at(c + Math.cos(t) * q, wy + Math.sin(t) * q, d);
+  for (let i = 0; i < N; i++) {
+    const a = (Math.PI * i) / N, b = (Math.PI * (i + 1)) / N;
+    for (let s = 0; s < 3; s++) {
+      const o = R0 - s * 0.223, n = o - 0.223, d0 = -s * 0.15, d1 = d0 - 0.15;
+      k.quad('stone', P(a, o, d0), P(b, o, d0), P(b, o, d1), P(a, o, d1), L(shade(st, 0.66)));
+      k.quad('stone', P(a, n, d1), P(a, o, d1), P(b, o, d1), P(b, n, d1), L(shade(st, 0.94 - s * 0.05)));
+    }
+    k.quad('stone', P(a, R, -0.45), P(b, R, -0.45), P(b, R, -0.75), P(a, R, -0.75), L(shade(st, 0.6)));
+    k.tri('glass', f.at(c, wy, -0.72), P(a, R, -0.72), P(b, R, -0.72), { col: rgb(36, 46, 58), aux: [-0.001, 0.001, 0] }, [[0.5, 0.5], [0.5, 0.5], [0.5, 0.5]]);
+  }
+  k.cap('stone', [f.xz(c - R0, 0), f.xz(c + R0, 0), f.xz(c + R0, -0.75), f.xz(c - R0, -0.75)], wy, L(shade(st, 0.9)));
+  f.box('stone', c - 2.55, c + 2.45, wy, wy + 0.6, -0.7, -0.02, S);
+  k.detail(() => {
+    const B = L(rgb(52, 84, 134));
+    for (const x of [-0.62, 0.5]) f.box('metal', c + x - 0.06, c + x + 0.06, wy + 0.6, wy + Math.sqrt(R * R - x * x) - 0.02, -0.72, -0.62, B);
+    f.box('metal', c - 0.62, c + 0.5, wy + 1.62, wy + 1.72, -0.72, -0.62, B);
+    f.box('metal', c - 0.62, c + 0.5, wy + 0.6, wy + 0.7, -0.72, -0.62, B);
+    for (const [a, b] of [[-3.4, -2.6], [2.5, 3.4]]) f.frame({ u0: c + a, u1: c + b, y0: wy, y1: wy + 0.6 }, -0.68, 0.06, 0.08, B);
   });
-  const attic = [r[0], r[1], r[2], r[3], r[4]];
-  k.cap('conc', inset(attic, 0.2), 32.4, L(rgb(150, 150, 146)));
-  k.block('conc', [[515.0, 58.0], [521.6, 61.5], [522.7, 63.8], [518.6, 70.6], [514.0, 67.8]], H - 0.45, H, C, true);
+  // its vault runs back over the whole depth
+  const A = arc(r), BK = L(rgb(188, 182, 166), 1.2, 0.62);
+  const nrm = (i: number): V3 => {
+    const t = (Math.PI * i) / N;
+    return [f.t[0] * Math.cos(t), Math.sin(t), f.t[1] * Math.cos(t)];
+  };
+  for (let i = 0; i < N; i++) {
+    const a = f.at(A[i][0], A[i][1], 0), b = f.at(A[i][0], A[i][1], -deep), d = f.at(A[i + 1][0], A[i + 1][1], -deep), e = f.at(A[i + 1][0], A[i + 1][1], 0), s0 = (Math.PI * r * i) / N, s1 = (Math.PI * r * (i + 1)) / N;
+    k.tri('stone', a, b, d, BK, [[0, s0], [deep, s0], [deep, s1]], [nrm(i), nrm(i), nrm(i + 1)]);
+    k.tri('stone', a, d, e, BK, [[0, s0], [deep, s1], [0, s1]], [nrm(i), nrm(i + 1), nrm(i + 1)]);
+  }
+  const sideN = new Face(k, f.xz(len, 0), f.xz(len, -deep)), sideS = new Face(k, f.xz(0, -deep), f.xz(0, 0)), rear = new Face(k, f.xz(len, -deep), f.xz(0, -deep));
+  sideN.rect('stone', 0, deep, -0.5, spring, 0, S);
+  sideS.rect('stone', 0, deep, -0.5, spring, 0, S);
+  flat(k, rear, 'stone', new THREE.Shape([[0, -0.5] as V2, [len, -0.5] as V2, ...arc(r)].map(([x, y]) => new THREE.Vector2(x, y))), 0, S);
+  k.detail(() => {
+    for (const y of [9.5, 12.5, 15.5, 18.5, 21.5]) for (const u of [2.5, 6, 9.5]) rear.pane(u, u + 1.6, y, y + 1.2, 0.02, 0.3);
+    // aerials on the crown
+    for (const [u, d, h] of [[c + 1.6, -5, 3.2], [c - 3.4, -7, 2.4]] as const) {
+      const p = f.xz(u, d);
+      k.tube('metal', p[0], p[1], 0.03, H - 1.6, H + h, L(rgb(150, 150, 148)), 6);
+    }
+  });
+  // the shops: a black ribbed band, a glazed second floor, a brown band, a striped awning over the deck
+  const sr = 10.73, y2 = 6.94 - g, y3 = 4.77 - g, y4 = 3.8 - g;
+  f.box('stone', -0.1, len, base - 0.06, base + 0.2, -0.05, 0.22, W, true);
+  f.rect('metal', 0, sr, y2, base - 0.06, 0.12, L(BLACK, 0.24, 0));
+  f.box('metal', 0, sr, y2 - 0.08, y2, -0.3, 0.13, L(BLACK), true);
+  fitOut(k, f, 0.35, 6.5, y3, y2 - 0.08, -0.35, ['music'], 2);
+  fitOut(k, f, 7.7, sr - 0.15, y3, y2 - 0.08, -0.35, ['office'], 3);
+  f.box('metal', 6.5, 7.7, y3, y2 - 0.08, -0.4, -0.12, L(rgb(74, 60, 54), 0.3, 0));
+  f.rect('metal', 0, sr, y4, y3, -0.02, L(rgb(78, 58, 52)));
+  f.box('metal', 0, sr, y4 - 0.06, y4, -0.7, 0, L(BLACK), true);
+  fitOut(k, f, 0.35, sr - 0.15, 0.42, y4 - 0.06, -0.7, ['cafe'], 0);
+  f.box('stone', 0, sr, -0.5, 0.42, -0.75, -0.5, L(rgb(120, 116, 110)));
+  for (const u of [0.12, sr - 0.1]) f.box('stone', u - 0.24, u + 0.24, -0.5, y4, -0.7, 0, W);
+  k.detail(() => {
+    for (const u of [2.3, 4.4, 9.2]) f.box('metal', u - 0.04, u + 0.04, y3, y2 - 0.08, -0.36, -0.24, L(DARK));
+    for (const u of [2.4, 4.6, 6.8, 8.8]) f.box('metal', u - 0.05, u + 0.05, 0.42, y4, -0.72, -0.58, L(rgb(96, 70, 54)));
+  });
+  f.sign('sound', 9.0, 7.6 - g, 0.72, 0.2);
+  f.sign('black', 5.6, 4.27 - g, 0.5, 0.05);
+  // the plain stone bay with its picture of a map and the way up
+  f.wall('stone', sr, len, -0.5, base, [{ u0: 11.87, u1: 13.19, y0: 0, y1: 3.66 - g }], L(st, 1.2, 0.62));
+  f.reveal('stone', { u0: 11.87, u1: 13.19, y0: 0, y1: 3.66 - g }, 0.9, S);
+  f.rect('metal', 11.87, 13.19, 0, 3.66 - g, -0.9, L(rgb(56, 50, 46)));
+  f.box('stone', 13.19, len + 0.02, -0.5, 0.72, -0.1, 0.03, L(rgb(52, 52, 54)));
+  k.detail(() => {
+    f.box('metal', 10.95, 14.0, 4.75 - g, 6.95 - g, 0, 0.05, L(rgb(232, 235, 233)));
+    const T = L(rgb(38, 160, 146)), n: V3 = [f.n[0], 0, f.n[1]];
+    for (const [a, b] of [[[11.3, 5.0], [12.6, 6.35]], [[12.6, 6.35], [14.0, 6.35]]] as V2[][]) k.bar('metal', f.at(a[0], a[1] - g, 0.06), f.at(b[0], b[1] - g, 0.06), 0.09, 0.02, T, n);
+    f.box('metal', 13.4, 13.85, 4.95 - g, 5.4 - g, 0.05, 0.07, T);
+    for (const u of [11.6, 12.05, 12.5, 12.95]) {
+      f.box('metal', u - 0.012, u + 0.012, 7.15 - g, 7.95 - g, 0.1, 0.12, L(DARK));
+      f.box('lamp', u - 0.07, u + 0.07, 7.0 - g, 7.16 - g, 0.05, 0.19, L(rgb(255, 226, 176)));
+    }
+    f.box('metal', 11.6, 13, 7.95 - g, 8.0 - g, 0, 0.14, L(DARK));
+    // rubber stop-ends of the drains down the left edge
+    f.box('metal', 0.28, 0.42, base + 0.4, 22.4, 0.02, 0.14, L(rgb(120, 118, 112)));
+  });
+  // the awning, orange then grey
+  for (const [a, b, col] of [[3.2, 5.0, rgb(214, 112, 48)], [5.0, 8.4, rgb(88, 90, 96)]] as [number, number, RGB][]) {
+    k.quad('metal', f.at(a, 2.36 - g, 1.7), f.at(b, 2.36 - g, 1.7), f.at(b, 3.43 - g, 0.05), f.at(a, 3.43 - g, 0.05), L(col));
+    k.quad('metal', f.at(b, 2.36 - g, 1.7), f.at(a, 2.36 - g, 1.7), f.at(a, 3.43 - g, 0.05), f.at(b, 3.43 - g, 0.05), L(shade(col, 0.55)));
+    k.quad('metal', f.at(a, 2.16 - g, 1.72), f.at(b, 2.16 - g, 1.72), f.at(b, 2.38 - g, 1.71), f.at(a, 2.38 - g, 1.71), L(col));
+  }
+  // the timber deck before it, two steps and a rail
+  const WD = L(rgb(150, 96, 60)), RAIL = L(rgb(74, 52, 40)), dk = 0.42;
+  f.box('metal', 0.1, 8.6, -0.4, dk, 0, 5.4, WD, true);
+  k.detail(() => {
+    for (let d = 0.3; d < 5.4; d += 0.3) f.box('metal', 0.1, 8.6, dk, dk + 0.004, d - 0.01, d + 0.01, L(rgb(96, 60, 40)));
+    f.box('metal', 8.6, 9.0, -0.4, 0.22, 0.4, 3.6, WD, true);
+    const post = (u: number, d: number) => k.bar('metal', f.at(u, dk, d), f.at(u, dk + 1.0, d), 0.06, 0.06, RAIL);
+    for (let u = 0.2; u <= 8.5; u += 1.38) post(u, 5.3);
+    for (let d = 0.6; d < 5.2; d += 1.56) post(0.2, d);
+    for (const d of [3.7, 4.5]) post(8.5, d);
+    for (const y of [0.35, 0.68, 1.0]) {
+      k.bar('metal', f.at(0.2, dk + y, 5.3), f.at(8.5, dk + y, 5.3), 0.05, 0.05, RAIL);
+      k.bar('metal', f.at(0.2, dk + y, 0.4), f.at(0.2, dk + y, 5.3), 0.05, 0.05, RAIL);
+      k.bar('metal', f.at(8.5, dk + y, 3.7), f.at(8.5, dk + y, 5.3), 0.05, 0.05, RAIL);
+    }
+  });
+  // the wing: a wall with one slit, bending back over the top into a vault along the street
+  const wl = wing.len, wd = 8.7, q0 = wd / 2, wt = 28.6 - g, ws = wt - q0, BW = L(rgb(200, 190, 170), 1.2, 0.62), M = 14;
+  wing.wall('stone', 0, wl, -0.5, ws, [{ u0: 3.3, u1: 3.62, y0: 9.1 - g, y1: 22.1 - g }], BW);
+  wing.reveal('stone', { u0: 3.3, u1: 3.62, y0: 9.1 - g, y1: 22.1 - g }, 0.35, L(rgb(120, 112, 98)));
+  wing.rect('metal', 3.3, 3.62, 9.1 - g, 22.1 - g, -0.35, L(rgb(44, 54, 60)));
+  const wp = (i: number) => [-q0 + Math.cos((Math.PI * i) / M) * q0, ws + Math.sin((Math.PI * i) / M) * q0], wn = (i: number): V3 => [wing.n[0] * Math.cos((Math.PI * i) / M), Math.sin((Math.PI * i) / M), wing.n[1] * Math.cos((Math.PI * i) / M)];
+  for (let i = 0; i < M; i++) {
+    const [d0, y0] = wp(i), [d1, y1] = wp(i + 1), s0 = (Math.PI * q0 * i) / M, s1 = (Math.PI * q0 * (i + 1)) / M;
+    k.tri('stone', wing.at(0, y0, d0), wing.at(wl, y0, d0), wing.at(wl, y1, d1), BW, [[0, s0], [wl, s0], [wl, s1]], [wn(i), wn(i), wn(i + 1)]);
+    k.tri('stone', wing.at(0, y0, d0), wing.at(wl, y1, d1), wing.at(0, y1, d1), BW, [[0, s0], [wl, s1], [0, s1]], [wn(i), wn(i + 1), wn(i + 1)]);
+  }
+  // its gable to the north has the same round window, smaller
+  const gb = new Face(k, wing.xz(wl, 0), wing.xz(wl, -wd)), gs = new THREE.Shape([[0, -0.5] as V2, [wd, -0.5] as V2, ...Array.from({ length: M + 1 }, (_, i) => [q0 + Math.cos((Math.PI * i) / M) * q0, ws + Math.sin((Math.PI * i) / M) * q0] as V2)].map(([x, y]) => new THREE.Vector2(x, y)));
+  const gw = Array.from({ length: 17 }, (_, i) => [q0 + Math.cos((Math.PI * i) / 16) * 2.2, ws - 0.4 + Math.sin((Math.PI * i) / 16) * 2.2] as V2);
+  gs.holes.push(new THREE.Path([...gw].reverse().map(([x, y]) => new THREE.Vector2(x, y))));
+  flat(k, gb, 'stone', gs, 0, BW);
+  for (let i = 0; i < 16; i++) {
+    k.tri('glass', gb.at(q0, ws - 0.4, -0.4), gb.at(gw[i][0], gw[i][1], -0.4), gb.at(gw[i + 1][0], gw[i + 1][1], -0.4), { col: rgb(36, 46, 58), aux: [-0.001, 0.001, 0] }, [[0.5, 0.5], [0.5, 0.5], [0.5, 0.5]]);
+    k.quad('stone', gb.at(gw[i][0], gw[i][1], 0), gb.at(gw[i + 1][0], gw[i + 1][1], 0), gb.at(gw[i + 1][0], gw[i + 1][1], -0.4), gb.at(gw[i][0], gw[i][1], -0.4), L(shade(st, 0.7)));
+  }
+  gb.rect('stone', q0 - 2.2, q0 + 2.2, ws - 0.4, ws - 0.39, 0, BW);
+  new Face(k, wing.xz(wl, -wd), wing.xz(0, -wd)).rect('stone', 0, wl, -0.5, ws, 0, BW);
+  // the stair head behind the vault, a small barrel with air conditioners before it
+  const hd = new Face(k, wing.xz(0.6, -8.9), wing.xz(5.2, -8.9)), hr = hd.len / 2, hy = 30.2 - g;
+  const hs: V2[] = [[0, 22], [hd.len, 22], ...Array.from({ length: 13 }, (_, i) => [hr + Math.cos((Math.PI * i) / 12) * hr, hy + Math.sin((Math.PI * i) / 12) * hr] as V2)];
+  flat(k, hd, 'stone', new THREE.Shape(hs.map(([x, y]) => new THREE.Vector2(x, y))), 0, S);
+  for (let i = 0; i < hs.length; i++) {
+    const a = hs[i], b = hs[(i + 1) % hs.length];
+    k.quad('stone', hd.at(a[0], a[1], 0), hd.at(a[0], a[1], -4), hd.at(b[0], b[1], -4), hd.at(b[0], b[1], 0), S);
+  }
+  k.detail(() => {
+    for (const u of [0.7, 2.9]) for (const y of [28.7, 29.75]) {
+      hd.box('metal', u, u + 0.95, y, y + 0.95, 0.05, 0.45, L(rgb(214, 212, 204)));
+      const p = hd.at(u + 0.4, y + 0.48, 0.47);
+      k.bar('metal', [p[0] - hd.t[0] * 0.3, p[1], p[2] - hd.t[1] * 0.3], [p[0] + hd.t[0] * 0.3, p[1], p[2] + hd.t[1] * 0.3], 0.6, 0.02, L(rgb(70, 72, 74)), [hd.n[0], 0, hd.n[1]]);
+    }
+  });
+  // the car park's way down under a green awning
+  wing.rect('metal', 0.2, 4.4, -0.4, 2.7, 0.02, L(rgb(30, 30, 32)));
+  k.detail(() => {
+    const G = rgb(48, 98, 58);
+    k.quad('metal', wing.at(-0.3, 2.99 - g, 1.9), wing.at(4.1, 2.99 - g, 1.9), wing.at(4.1, 4.2 - g, 0.05), wing.at(-0.3, 4.2 - g, 0.05), L(G));
+    k.quad('metal', wing.at(4.1, 2.99 - g, 1.9), wing.at(-0.3, 2.99 - g, 1.9), wing.at(-0.3, 4.2 - g, 0.05), wing.at(4.1, 4.2 - g, 0.05), L(shade(G, 0.5)));
+    for (const u of [-0.2, 4]) k.bar('metal', wing.at(u, 0, 1.85), wing.at(u, 2.99 - g, 1.85), 0.05, 0.05, L(rgb(180, 182, 184)));
+  });
+  // a round booth of the same stone at the corner by the garden
+  const bc = wing.xz(5.7, 1.0);
+  k.tube('stone', bc[0], bc[1], 1.35, -0.4, 4.9 - g, S, 18);
+  k.tube('stone', bc[0], bc[1], 1.45, 4.9 - g, 5.1 - g, W, 18);
 }
 
-/** The red corner shop building beside it: windows under gold half-moons, black bookshop floors below. */
-export function redCorner(k: Kit) {
-  const ring: V2[] = [[508.0, 50.4], [510.5, 45.05], [518.95, 49.1], [520.75, 55.4], [520.35, 56.15]];
-  const red = rgb(198, 72, 62), R = L(red, 0.24, 0.12), gold = rgb(206, 162, 62), H = 13.8, y1 = 6.6;
-  for (const f of k.faces(ring)) {
-    const street = f.n[1] < -0.3 || f.n[0] > 0.5;
-    if (!street || f.len < 2) {
-      f.rect('conc', 0, f.len, 0, H, 0, L(rgb(150, 142, 132)));
+/**
+ * 와우산로 179, the braced tower. Measured on two photographs at once (tools/photo/brace.py): nine
+ * storeys of 3.8 m over a plinth, walls that fold round the corner of the street, slabs 0.6 m deep with one
+ * strut a storey zigzagging between them (none stands at the corners: the openings go round), the roof
+ * rising from 33 m at the lane to 35.8 m, the top two storeys drawn back from the north wall.
+ */
+export function braceTower(k: Kit) {
+  const P0: V2 = [519.89, 70.02], P1: V2 = [523.04, 64.86], T: V2 = [520.46, 59.89], P2: V2 = [519.51, 58.36], P3: V2 = [516.45, 56.55], SW: V2 = [510.8, 64.8], T3: V2 = [517.02, 57.86];
+  const c = rgb(178, 180, 178), C = L(c), IN = L(rgb(160, 158, 152)), S = (i: number) => 5.15 + 3.79 * (i - 1), th = 0.305, base = 1.24, W = L(rgb(224, 226, 226)), top3 = 28.63;
+  const A = new Face(k, P0, P1), B = new Face(k, P1, T), D = new Face(k, T, P2), N = new Face(k, P2, P3), south = new Face(k, SW, P0), west = new Face(k, P3, SW);
+  const ring: V2[] = [P0, P1, T, P2, P3, SW], upper: V2[] = [P0, P1, T, T3, [513.6, 60.1], SW];
+  const roofAt: [V2, number][] = [[P0, 32.97], [P1, 34.43], [T, 35.8]];
+  // the roof is one plane through the three corners measured on it
+  const roofY = (p: V2) => {
+    const [a, b, d] = roofAt, x1 = b[0][0] - a[0][0], z1 = b[0][1] - a[0][1], y1 = b[1] - a[1], x2 = d[0][0] - a[0][0], z2 = d[0][1] - a[0][1], y2 = d[1] - a[1], q = x1 * z2 - x2 * z1;
+    const gx = (y1 * z2 - y2 * z1) / q, gz = (x1 * y2 - x2 * y1) / q;
+    return Math.max(31, a[1] + gx * (p[0] - a[0][0]) + gz * (p[1] - a[0][1]));
+  };
+  for (let i = 1; i <= 7; i++) k.block('conc', outward(ring), S(i) - th, S(i) + th, C, true, IN);
+  // struts: at the street corner the even floors and the plinth, at the other ends the odd ones
+  const strut = (f: Face, u0: number, y0: number, u1: number, y1: number, t = 0.55) => {
+    const s = (y1 - y0) / (u1 - u0), v = 0.3 * Math.hypot(1, s), q = (u: number, e: number, d: number) => f.at(u, y0 + s * (u - u0) + e, d);
+    k.quad('conc', q(u0, -v, 0), q(u1, -v, 0), q(u1, v, 0), q(u0, v, 0), C, [[u0, y0 - v], [u1, y1 - v], [u1, y1 + v], [u0, y0 + v]]);
+    k.quad('conc', q(u1, -v, -t), q(u0, -v, -t), q(u0, v, -t), q(u1, v, -t), IN);
+    k.quad('conc', q(u0, v, 0), q(u1, v, 0), q(u1, v, -t), q(u0, v, -t), C);
+    k.quad('conc', q(u1, -v, 0), q(u0, -v, 0), q(u0, -v, -t), q(u1, -v, -t), C);
+  };
+  const odd = (i: number) => (i <= 7 ? S(i) : 0);
+  for (let i = 0; i <= 8; i += 2) {
+    const at = i ? S(i) : base + 0.1;
+    if (i) {
+      strut(A, 0.13, odd(i - 1), A.len, at);
+      strut(B, 0, at, B.len, odd(i - 1));
+    }
+    if (i < 8) {
+      strut(A, 0.13, odd(i + 1), A.len, at);
+      strut(B, 0, at, B.len, odd(i + 1));
+    }
+  }
+  // the last two run up under the roof beam
+  strut(A, 1.7, 32.65, A.len, S(8));
+  strut(B, 0, S(8), 3.6, 34.35);
+  // roof beam and its dark coping, level with nothing: it climbs round the building
+  const up = outward(upper), uf = up.map((p, i) => new Face(k, p, up[(i + 1) % up.length]));
+  for (const f of uf) {
+    const a = roofY(f.a), b = roofY(f.b);
+    const q = (u: number, y: number, d: number) => f.at(u, y, d), l = f.len;
+    k.quad('conc', q(0, a - 1.02, 0), q(l, b - 1.02, 0), q(l, b - 0.4, 0), q(0, a - 0.4, 0), C);
+    k.quad('conc', q(l, b - 1.02, -0.6), q(0, a - 1.02, -0.6), q(0, a - 0.4, -0.6), q(l, b - 0.4, -0.6), IN);
+    k.quad('metal', q(-0.03, a - 0.4, 0.04), q(l + 0.03, b - 0.4, 0.04), q(l + 0.03, b, 0.04), q(-0.03, a, 0.04), L(rgb(150, 156, 160)));
+    k.quad('metal', q(0, a - 0.45, 0.01), q(l, b - 0.45, 0.01), q(l, b - 0.38, 0.01), q(0, a - 0.38, 0.01), L(BLACK));
+    k.quad('metal', q(-0.03, a, 0.04), q(l + 0.03, b, 0.04), q(l, b, -0.3), q(0, a, -0.3), L(rgb(150, 156, 160)));
+  }
+  const tilt = (pts: V2[], drop: number, down: boolean, l: Look) => {
+    const o = inset(outward(pts), 0.05), m: V3 = [0, 0, 0];
+    for (const p of o) (m[0] += p[0] / o.length), (m[2] += p[1] / o.length);
+    m[1] = roofY([m[0], m[2]]) - drop;
+    for (let i = 0; i < o.length; i++) {
+      const p = o[i], q = o[(i + 1) % o.length], a: V3 = [p[0], roofY(p) - drop, p[1]], b: V3 = [q[0], roofY(q) - drop, q[1]];
+      const n = (b[2] - a[2]) * (m[0] - a[0]) - (b[0] - a[0]) * (m[2] - a[2]);
+      if (n > 0 === down) k.tri('conc', b, a, m, l);
+      else k.tri('conc', a, b, m, l);
+    }
+  };
+  tilt(upper, 1.0, true, IN);
+  tilt(upper, 0.3, false, L(rgb(132, 134, 134)));
+  // plain walls: the thin one at the lane hangs from the first floor, the north one stops at the terrace
+  const full = (f: Face, y0: number, ya: number, yb: number, d = 0) => k.quad('conc', f.at(0, y0, d), f.at(f.len, y0, d), f.at(f.len, yb, d), f.at(0, ya, d), C);
+  full(south, 3.0, roofY(SW) - 1.0, roofY(P0) - 1.0);
+  south.rect('conc', 0, south.len - 2.6, -0.5, 3.0, 0, C);
+  full(new Face(k, south.xz(south.len, -0.27), south.xz(0, -0.27)), 3.0, roofY(P0) - 1, roofY(SW) - 1);
+  A.rect('conc', 0, 0.27, 3.0, roofY(P0) - 1, 0, C);
+  k.quad('conc', A.at(0.27, 3.0, 0), A.at(0.27, 3.0, -2.6), A.at(0.27, S(1), -2.6), A.at(0.27, S(1), 0), C);
+  k.quad('conc', A.at(0.27, S(1), 0), A.at(0.27, S(1), -2.6), A.at(0.27, 32, -2.6), A.at(0.27, 32, 0), IN);
+  k.quad('conc', A.at(0, 3, 0), A.at(0.27, 3, 0), A.at(0.27, 3, -2.6), A.at(0, 3, -2.6), C);
+  N.rect('conc', 0, N.len, -0.5, top3, 0, C);
+  west.rect('conc', 0, west.len, -0.5, top3, 0, C);
+  D.rect('conc', D.len - 0.36, D.len, base, top3, 0, C);
+  k.quad('conc', D.at(D.len - 0.36, base, 0), D.at(D.len - 0.36, base, -0.4), D.at(D.len - 0.36, top3, -0.4), D.at(D.len - 0.36, top3, 0), C);
+  new Face(k, N.xz(N.len, -0.3), N.xz(0, -0.3)).rect('conc', 0, N.len, base, top3, 0, IN);
+  const wu = new Face(k, T3, [513.6, 60.1]), wv = new Face(k, [513.6, 60.1], SW);
+  for (const f of [wu, wv]) full(f, S(7), roofY(f.a) - 1, roofY(f.b) - 1);
+  k.cap('conc', outward([T, P2, P3, west.xz(west.len * 0.72), [513.6, 60.1], T3]), S(7) + th + 0.02, L(rgb(140, 142, 142)));
+  k.detail(() => {
+    // the terrace's rail of glass, two aerials
+    N.pane(0, N.len, top3, top3 + 0.95, -0.12, 0.1, 0.9);
+    N.box('metal', 0, N.len, top3 + 0.93, top3 + 0.96, -0.14, -0.1, L(rgb(170, 186, 188)));
+    D.pane(0, D.len, S(7) + th, top3 + 0.95, -0.12, 0.1, 0.9);
+    const p = B.xz(B.len, -3.2);
+    k.tube('metal', p[0], p[1], 0.025, 34, 38.2, L(rgb(150, 152, 152)), 6);
+    // air conditioners on brackets over the gap to the bookshop
+    for (const [u, y] of [[0.1, 2.9], [0.1, 2.0], [1.2, 2.85], [1.2, 1.95]]) {
+      N.box('metal', u, u + 0.82, y, y + 0.72, 0.12, 0.46, L(rgb(212, 212, 206)));
+      N.box('metal', u + 0.1, u + 0.54, y + 0.12, y + 0.6, 0.46, 0.475, L(rgb(64, 66, 68)));
+      N.box('metal', u, u + 0.82, y - 0.06, y - 0.02, 0, 0.5, L(rgb(120, 122, 124)));
+    }
+  });
+  // glazing 0.75 m behind the edge of the slabs, white posts at its corners, open balconies past the last one
+  const g = inset(outward([P0, P1, T, T3, SW]), 0.75), near = (p: V2) => g.reduce((a, b) => (Math.hypot(a[0] - p[0], a[1] - p[1]) < Math.hypot(b[0] - p[0], b[1] - p[1]) ? a : b));
+  const G0 = near(P0), G1 = near(P1), G2 = near(T), G3 = near(T3);
+  const post = (p: V2, y0: number, y1: number) => k.box('metal', p[0], y0, p[1], 0.085, y1 - y0, 0.085, Math.atan2(A.n[0], A.n[1]), W);
+  const light = (f: Face, y: number, seed: number) =>
+    k.detail(() => {
+      // a line of light bent across the ceiling, red pipes of the sprinklers under it
+      const R = rng(seed), a = 0.6 + R() * 0.5, pts: V3[] = [f.at(a, y - 0.45, -2.6), f.at(a + 0.5, y - 0.45, -1.2), f.at(f.len - 1.2, y - 0.45, -1.0), f.at(f.len - 0.6, y - 0.45, -2.2)];
+      for (let i = 0; i < 3; i++) k.bar('lamp', pts[i], pts[i + 1], 0.07, 0.05, L(rgb(255, 214, 164)));
+      const red = L(rgb(176, 44, 40));
+      for (const d of [-1.7, -3.1]) k.bar('metal', f.at(0.2, y - 0.25, d), f.at(f.len - 0.2, y - 0.25, d), 0.07, 0.07, red);
+      for (let u = 0.8; u < f.len; u += 1.7) k.bar('metal', f.at(u, y - 0.25, -3.1), f.at(u, y - 0.25, -1.7), 0.05, 0.05, red);
+    });
+  const glaze = (p: V2, q: V2, y0: number, y1: number, n: number, kind: Parameters<typeof fitOut>[7], seed: number) => {
+    const f = new Face(k, p, q);
+    fitOut(k, f, 0, f.len, y0, y1, 0, kind, seed);
+    k.detail(() => {
+      for (let i = 1; i < n; i++) f.box('metal', (f.len * i) / n - 0.025, (f.len * i) / n + 0.025, y0, y1, -0.02, 0.05, W);
+      f.box('metal', 0, f.len, y0, y0 + 0.07, -0.02, 0.05, W);
+      f.box('metal', 0, f.len, y1 - 0.09, y1, -0.02, 0.05, W);
+    });
+    return f;
+  };
+  const lane = new Face(k, G0, G1), inner = lane.xz(0.05), cut = lane.xz(lane.len - 2.95);
+  for (let i = 0; i <= 7; i++) {
+    const y0 = i ? S(i) + th : base, y1 = S(i + 1) - th, kind = i === 0 ? (['cafe'] as const) : i === 7 ? (['cafe'] as const) : (['office'] as const);
+    if (i === 7) {
+      // two storeys in one behind the street front, the smaller floor over the lane
+      light(glaze(inner, G1, y0, S(8) - th, 3, kind, 31), S(8) - th, 7);
+      glaze(inner, G1, S(8) + 0.1, 32.1, 3, ['office'], 33);
+      const f = glaze(G1, G2, y0, 33.2, 3, kind, 35), h = glaze(G2, G3, y0, 33.2, 4, ['lobby'], 36);
+      k.detail(() => {
+        for (const e of [f, h]) e.box('metal', 0, e.len, 31.15, 31.23, -0.02, 0.06, W);
+        // the slanting strip of glass up to the roof
+        k.quad('pane', f.at(0, 33.2, 0), f.at(f.len, 33.2, 0), f.at(f.len, 34.7, 0), f.at(0, 33.45, 0), { col: [1, 1, 1], aux: [0.3, 1.1, 0] });
+      });
+      for (const p of [G1, G2, G3]) post(p, y0, 34);
       continue;
     }
-    fitOut(k, f, 0.2, f.len - 0.2, 0.3, 2.9, -0.05, ['books'], 5);
-    f.rect('conc', 0, f.len, 0, 0.3, 0, L(BLACK));
-    f.box('metal', 0, f.len, 2.9, 3.5, -0.1, 0.12, L(BLACK));
-    fitOut(k, f, 0.4, f.len - 0.4, 3.5, 5.4, -0.05, ['books', 'cafe'], 8);
-    f.box('metal', 0, f.len, 5.4, y1, -0.1, 0.2, L(BLACK));
-    for (const [a, b] of [[0, 0.4], [f.len - 0.4, f.len]]) f.rect('metal', a, b, 0, 5.4, 0, L(BLACK));
-    f.sign(f.len > 8 ? 'book1' : 'book2', f.len * 0.4, 6.0, 0.72, 0.24);
-    const n = Math.max(2, Math.round(f.len / 2.8)), w = f.len / n, holes: Hole[] = [];
-    for (let i = 0; i < 2; i++) for (let j = 0; j < n; j++) holes.push({ u0: j * w + w * 0.2, u1: j * w + w * 0.8, y0: y1 + 0.9 + i * 3.3, y1: y1 + 2.2 + i * 3.3 });
-    f.wall('brick', 0, f.len, y1, H, holes, R);
-    for (const h of holes) {
-      const c = (h.u0 + h.u1) / 2, r = (h.u1 - h.u0) / 2 + 0.12, N = 12;
-      f.reveal('brick', h, 0.2, L(shade(red, 0.7)));
-      f.glass(h.u0, h.u1, h.y0, h.y1, -0.2, { nu: 2, nv: 1, col: rgb(56, 66, 74), line: 0.06, use: 1 });
-      k.detail(() => f.frame({ u0: h.u0 - 0.08, u1: h.u1 + 0.08, y0: h.y0 - 0.08, y1: h.y1 + 0.08 }, 0, 0.14, 0.14, L(rgb(74, 62, 40))));
-      for (let i = 0; i < N; i++) {
-        const a = (Math.PI * i) / N, b = (Math.PI * (i + 1)) / N, P = (t: number, q: number, d: number) => f.at(c + Math.cos(t) * q, h.y1 + 0.1 + Math.sin(t) * q * 0.62, d);
-        k.tri('metal', P(0, 0, 0.12), P(a, r, 0.12), P(b, r, 0.12), L(gold));
-        k.quad('metal', P(b, r, 0), P(b, r, 0.2), P(a, r, 0.2), P(a, r, 0), L(shade(gold, 0.7)));
-      }
-      f.box('brick', h.u0 - 0.15, h.u1 + 0.15, h.y0 - 0.42, h.y0 - 0.1, 0, 0.28, L(rgb(70, 58, 38)));
-    }
-    f.box('brick', 0, f.len, H - 0.3, H, -0.2, 0.08, L(shade(red, 0.8)));
+    const a = i ? inner : cut;
+    light(glaze(a, G1, y0, y1, i ? 3 : 2, kind, i * 3 + 1), y1, i + 2);
+    light(glaze(G1, G2, y0, y1, 3, kind, i * 3 + 2), y1, i + 20);
+    glaze(G2, new Face(k, G2, G3).xz(2.6), y0, y1, 2, kind, i * 3 + 3);
+    for (const p of i ? [G1, G2] : [cut, G1, G2]) post(p, y0, y1);
+    // the open end: a rail of glass at the slab's edge
+    k.detail(() => {
+      D.pane(0.35, D.len - 0.36, y0, y0 + 1.1, -0.08, 0.1, 0.9);
+      D.box('metal', 0.35, D.len - 0.36, y0 + 1.08, y0 + 1.11, -0.1, -0.06, L(rgb(176, 190, 192)));
+    });
   }
-  k.roof('brick', ring, H, 0.8, 0.25, R);
-  k.detail(() => k.box('metal', 514, H - 0.8, 51, 1.1, 1.8, 0.9, 0.4, L(rgb(196, 194, 186))));
+  // the plinth with its low window and the fire brigade's inlets; it follows the slab's edge
+  const p0 = A.len - 3.25, PL = L(rgb(196, 198, 196));
+  const wh = [{ u0: p0 + 0.6, u1: p0 + 2.36, y0: 0.19, y1: 0.54 }];
+  A.wall('conc', p0, A.len, -0.6, base, wh, PL);
+  A.reveal('conc', wh[0], 0.12, PL);
+  A.rect('metal', wh[0].u0, wh[0].u1, 0.19, 0.54, -0.12, L(rgb(44, 54, 58)));
+  const bw = [{ u0: 0.55, u1: B.len - 1.0, y0: 0.19, y1: 0.54 }];
+  B.wall('conc', 0, B.len, -0.6, base, bw, PL);
+  B.reveal('conc', bw[0], 0.12, PL);
+  B.rect('metal', bw[0].u0, bw[0].u1, 0.19, 0.54, -0.12, L(rgb(44, 54, 58)));
+  D.rect('conc', 0, D.len, -0.6, base, 0, PL);
+  k.cap('conc', outward([A.xz(p0), P1, T, P2, N.xz(1, -1), A.xz(p0, -5)]), base, PL);
+  k.detail(() => {
+    const red = L(rgb(186, 40, 38)), st = L(rgb(150, 154, 156));
+    for (const u of [p0 + 1.03, p0 + 1.3]) {
+      k.bar('metal', A.at(u, 0, 0.1), A.at(u, 0.72, 0.1), 0.06, 0.06, st);
+      const q = A.at(u, 0.76, 0.14);
+      k.box('metal', q[0], q[1] - 0.07, q[2], 0.08, 0.15, 0.06, Math.atan2(A.n[0], A.n[1]), red);
+    }
+  });
+  // under the corner at the lane: a flight straight up from the pavement, a glass door further back
+  const s0 = 1.72, s1 = p0, n = 15;
+  for (let i = 0; i < n; i++) A.box('conc', s0, s1, -0.4, 0.17 * (i + 1), -0.28 * (i + 1) - 3 * (i === n - 1 ? 1 : 0), -0.28 * i, L(rgb(186, 188, 186)));
+  A.box('conc', s0 - 0.16, s0, -0.4, 1.1, -4.6, 0, PL, true);
+  k.quad('conc', A.at(s0 - 0.16, 1.1, 0), A.at(s0, 1.1, 0), A.at(s0, 3.7, -4.4), A.at(s0 - 0.16, 3.7, -4.4), PL);
+  k.quad('conc', A.at(s0, 0, 0), A.at(s0, 0, -4.4), A.at(s0, 3.7, -4.4), A.at(s0, 1.1, 0), PL);
+  k.quad('conc', A.at(s1, -0.4, -6), A.at(s1, -0.4, 0), A.at(s1, base, 0), A.at(s1, S(1), -6), IN);
+  A.rect('conc', s0, s1, 2.4, S(1), -4.6, L(rgb(24, 24, 25)));
+  A.rect('conc', -0.0, s0, 2.55, S(1), -2.6, IN);
+  A.rect('pane', 0.25, s0 - 0.2, 0.1, 2.55, -2.6, { col: [1, 1, 1], aux: [0.55, 1.2, 0] });
+  A.rect('metal', 0, s0, -0.3, 2.55, -2.72, L(rgb(70, 78, 80)));
+  A.box('conc', 0, s0 - 0.16, -0.4, 0.1, -2.6, 0, L(rgb(150, 142, 134)), true);
+  k.detail(() => {
+    A.frame({ u0: 0.25, u1: s0 - 0.2, y0: 0.1, y1: 2.55 }, -2.6, 0.07, 0.08, L(rgb(120, 124, 126)), { y: [2.15] });
+    k.bar('metal', A.at(s1 - 0.08, 1.0, 0), A.at(s1 - 0.08, 3.4, -4), 0.04, 0.04, L(rgb(200, 202, 202)));
+  });
 }
 
-/** 와우산로18길 34: one slab of concrete leaning back from the street and twisting to a point, its corner lifted off a glass hall. */
-export function leaningSpa(k: Kit) {
-  // corners at the ground: north-west (the entrance), north-east, south-east, south-west
-  const NW: V2 = [-137.3, 614.05], NE: V2 = [-125.0, 611.9], SE: V2 = [-122.95, 621.35], SW: V2 = [-136.85, 622.4];
-  const C = L(rgb(150, 151, 150)), D = L(rgb(112, 113, 112));
-  const V = (p: V2, y: number): V3 => [p[0], y, p[1]];
-  const mix = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-  // the leaning face: from the ground at the north-east up to the ridge along the south; its low
-  // west end is lifted to the apex over the door, its high west end pulls up to the point
-  const apex = V([NW[0] + 0.6, NW[1] + 1.2], 6.6), peak = V([SW[0] + 0.2, SW[1] - 1.0], 24.6), top1 = V([SE[0] - 0.6, SE[1] - 1.6], 17.0), foot = V(NE, 0.0);
-  // a hollow, twisted sheet between the west edge (apex to peak) and the east one (foot to ridge)
-  const S = (s: number, t: number): V3 => {
-    const w = mix(apex, peak, t), e = mix(foot, top1, t);
-    const p = mix(w, e, s);
-    const sag = Math.sin(Math.PI * s) * Math.sin(Math.PI * t);
-    return [p[0], p[1] - sag * 0.9 - 1.5 * Math.sin(Math.PI * s) * t ** 4, p[2] + sag * 0.5];
-  };
-  // openings in it, skewed as the sheet leans: s0, s1, t0, t1, shear
-  const op: [number, number, number, number, number][] = [
-    [0.42, 0.92, 0.74, 0.93, 0.04],
-    [0.46, 0.68, 0.48, 0.66, 0.05],
-    [0.2, 0.38, 0.4, 0.53, 0.05],
-    [0.8, 0.9, 0.4, 0.47, 0.03],
-    [0.55, 0.66, 0.15, 0.24, 0.03],
-    [0.86, 0.92, 0.2, 0.25, 0.02],
-    [0.06, 0.12, 0.8, 0.83, 0.02],
+/**
+ * The red corner building beside it, a bookshop on its two lower floors. Measured with the tower
+ * (tools/photo/brace.py): 12.7 m high, a black shop front to 6.45 m, two floors of boxed windows under
+ * gold half moons at 7.0 and 9.9 m.
+ */
+export function redCorner(k: Kit) {
+  const R0: V2 = [520.84, 55.89], R1: V2 = [519.11, 48.64], R2: V2 = [510.4, 45.03], ring: V2[] = [R0, R1, R2, [508.0, 50.4], [520.35, 56.15]];
+  const red = rgb(198, 98, 88), R = L(red, 0.24, 0.12), gold = rgb(208, 170, 98), H = 12.7, wood = L(rgb(70, 48, 44)), BK = L(rgb(40, 40, 44), 0.6, 0);
+  const plan: { f: Face; s: number; box: [number, number][]; plain: [number, number][]; ledge: number[]; shop: [number, number, number][]; sign: string; su: number; aw: [number, number] }[] = [
+    { f: new Face(k, R0, R1), s: 1.028, box: [[1.4, 3.73], [4.4, 6.7]], plain: [], ledge: [0, 1], shop: [[1.45, 6.65, 3.15]], sign: 'book1', su: 4.07, aw: [0.96, 7.25] },
+    { f: new Face(k, R1, R2), s: 1.028, box: [[0.75, 2.94], [3.88, 6.23]], plain: [[6.86, 8.76]], ledge: [1], shop: [[0.54, 3.18, 3.1], [3.7, 6.39, 3.08], [6.93, 8.82, 4.17]], sign: 'book2', su: 3.8, aw: [0.5, 8.46] },
   ];
-  const hole = ([s0, s1, t0, t1, q]: number[]): V2[] => [[s0 - q, t0], [s1 - q, t0], [s1 + q, t1], [s0 + q, t1]];
-  // drawn as a fine grid, the cells under an opening left out and cut to its edge
-  const G = 44, Hh = 40;
-  const polys = op.map(hole);
-  const nrm = (s: number, t: number): V3 => {
-    const a = S(Math.min(1, s + 0.01), t), b = S(Math.max(0, s - 0.01), t), c = S(s, Math.min(1, t + 0.01)), d = S(s, Math.max(0, t - 0.01));
-    const u: V3 = [a[0] - b[0], a[1] - b[1], a[2] - b[2]], v: V3 = [c[0] - d[0], c[1] - d[1], c[2] - d[2]];
-    const n: V3 = [v[1] * u[2] - v[2] * u[1], v[2] * u[0] - v[0] * u[2], v[0] * u[1] - v[1] * u[0]];
-    const l = Math.hypot(...n) || 1, q = n[2] > 0 ? -1 : 1;
-    return [(n[0] / l) * q, (n[1] / l) * q, (n[2] / l) * q];
-  };
-  const put = (m: 'conc', p: V2[], l: Look) => {
-    const P = p.map(([s, t]) => S(s, t)), nn = p.map(([s, t]) => nrm(s, t));
-    for (let i = 1; i + 1 < P.length; i++) {
-      const a = P[0], b = P[i], c = P[i + 1];
-      const nz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-      const uv = (v: V3): V2 => [v[0], v[1] * 1.2];
-      if (nz < 0) k.tri(m, a, b, c, l, [uv(a), uv(b), uv(c)], [nn[0], nn[i], nn[i + 1]]);
-      else k.tri(m, a, c, b, l, [uv(a), uv(c), uv(b)], [nn[0], nn[i + 1], nn[i]]);
+  const fronts = plan.map((p) => p.f);
+  for (const f of k.faces(ring)) if (!fronts.some((g) => Math.hypot(g.n[0] - f.n[0], g.n[1] - f.n[1]) < 0.05 && f.len > 5)) f.rect('conc', 0, f.len, -0.5, H, 0, L(rgb(168, 150, 138), 1.2, 0));
+  plan.forEach(({ f, s, box, plain, ledge, shop, sign, su, aw }, side) => {
+    const holes: Hole[] = [];
+    for (const y of [6.99, 9.87]) {
+      for (const [a, b] of box) holes.push({ u0: a * s + 0.12, u1: b * s - 0.12, y0: y + 0.12, y1: y + 1.42 });
+      for (const [a, b] of plain) holes.push({ u0: a * s, u1: b * s, y0: y + 0.07, y1: y + 1.28 });
     }
-  };
-  // rows of the grid follow the openings' slanting edges, so they come out clean
-  const cutT = [...new Set([0, 1, ...op.flatMap((o) => [o[2], o[3]]), ...Array.from({ length: Hh }, (_, i) => i / Hh)])].sort((a, b) => a - b);
-  for (let i = 0; i + 1 < cutT.length; i++) {
-    const t0 = cutT[i], t1 = cutT[i + 1];
-    if (t1 - t0 < 1e-4) continue;
-    const tm = (t0 + t1) / 2;
-    const act = polys.filter((q) => q[0][1] < tm && q[2][1] > tm);
-    const edge = (q: V2[], left: boolean, t: number) => {
-      const [a, b] = left ? [q[0], q[3]] : [q[1], q[2]];
-      return a[0] + ((b[0] - a[0]) * (t - a[1])) / (b[1] - a[1]);
-    };
-    const spans: [(t: number) => number, (t: number) => number][] = [];
-    let from: (t: number) => number = () => 0;
-    for (const q of act.sort((x, y) => x[0][0] - y[0][0])) {
-      spans.push([from, (t) => edge(q, true, t)]);
-      from = (t) => edge(q, false, t);
-    }
-    spans.push([from, () => 1]);
-    for (const [a, b] of spans) {
-      const n = Math.max(1, Math.round((b(tm) - a(tm)) * G * 0.6));
+    f.wall('brick', 0, f.len, 6.45, H, holes, R);
+    holes.forEach((h, i) => {
+      const plainOne = plain.length > 0 && i % 3 === 2;
+      f.reveal('brick', h, plainOne ? 0.14 : 0.06, L(shade(red, 0.6)));
+      const d = plainOne ? -0.14 : 0.05, slide = plainOne || (i + side) % 4 === 1 || (side === 1 && i % 3 < 2 && i !== 4);
+      f.glass(h.u0, h.u1, h.y0, h.y1, d, { nu: 1, nv: 1, col: i % 2 ? rgb(66, 82, 80) : rgb(84, 96, 88), line: 0.01, dark: false });
+      if (slide) k.detail(() => f.frame(h, d + 0.02, 0.08, 0.07, plainOne ? L(rgb(60, 54, 54)) : L(rgb(224, 226, 226)), { u: [(h.u0 + h.u1) / 2] }));
+      if (plainOne) return;
+      const c = (h.u0 + h.u1) / 2, r = (h.u1 - h.u0) / 2 - 0.12, sy = h.y1 + 0.12, n = 16;
+      // the box round it: dark wood, gold on the cheeks
+      f.box('metal', h.u0 - 0.13, h.u0, h.y0 - 0.1, h.y1 + 0.04, 0, 0.24, L(gold));
+      f.box('metal', h.u1, h.u1 + 0.13, h.y0 - 0.1, h.y1 + 0.04, 0, 0.24, L(gold));
+      f.box('metal', h.u0 - 0.17, h.u1 + 0.17, h.y0 - 0.16, h.y0, 0, 0.27, wood, true);
+      f.box('metal', h.u0 - 0.36, h.u1 + 0.36, h.y1 + 0.03, h.y1 + 0.13, 0, 0.34, L(shade(gold, 0.92)), true);
+      f.box('metal', h.u0 - 0.38, h.u1 + 0.38, h.y1 - 0.01, h.y1 + 0.03, 0, 0.36, wood, true);
+      const P = (t: number, q: number, e: number) => f.at(c + Math.cos(t) * q, sy + Math.sin(t) * q, e);
       for (let j = 0; j < n; j++) {
-        const f = (t: number, x: number) => a(t) + (b(t) - a(t)) * x;
-        put('conc', [[f(t0, j / n), t0], [f(t0, (j + 1) / n), t0], [f(t1, (j + 1) / n), t1], [f(t1, j / n), t1]], C);
+        const a = (Math.PI * j) / n, b = (Math.PI * (j + 1)) / n;
+        k.tri('conc', f.at(c, sy, 0.2), P(a, r, 0.2), P(b, r, 0.2), L(gold));
+        k.quad('metal', P(b, r + 0.04, 0), P(b, r + 0.04, 0.23), P(a, r + 0.04, 0.23), P(a, r + 0.04, 0), wood);
+        k.quad('metal', P(a, r, 0.23), P(a, r + 0.04, 0.23), P(b, r + 0.04, 0.23), P(b, r, 0.23), wood);
+      }
+      k.detail(() => {
+        // a little lantern in the middle of the moon
+        f.box('metal', c - 0.05, c + 0.05, sy + r * 0.34, sy + r * 0.62, 0.2, 0.36, L(BLACK));
+        f.box('metal', c - 0.1, c + 0.1, sy + r * 0.62, sy + r * 0.66, 0.2, 0.4, L(BLACK));
+        f.box('lamp', c - 0.035, c + 0.035, sy + r * 0.37, sy + r * 0.56, 0.36, 0.37, L(rgb(255, 226, 170)));
+        if (i < box.length + plain.length && ledge.includes(i)) {
+          f.box('metal', c - 0.62, c + 0.62, 6.52, 6.86, 0.02, 0.42, wood, true);
+          for (let u = -0.5; u < 0.55; u += 0.2) f.box('metal', c + u - 0.02, c + u + 0.02, 6.86, 7.0, 0.36, 0.4, wood);
+        }
+      });
+    });
+    // the black shop front: books to the ceiling behind the first floor's glass
+    const sh: Hole[] = shop.map(([a, b, y]) => ({ u0: a * s, u1: b * s, y0: y, y1: 5.52 }));
+    f.wall('metal', 0, f.len, 2.7, 6.45, sh, BK, 0.06);
+    f.box('metal', 0, f.len, 6.4, 6.5, -0.1, 0.14, L(BLACK), true);
+    f.box('metal', 0, f.len, 5.62, 5.68, 0.06, 0.12, L(BLACK));
+    for (const h of sh) {
+      f.reveal('metal', h, 0.14, L(BLACK), 0.06);
+      fitOut(k, f, h.u0, h.u1, h.y0, h.y1, -0.08, ['books'], 5 + Math.round(h.u0));
+      k.detail(() => f.frame(h, -0.04, 0.05, 0.05, L(rgb(150, 150, 148))));
+    }
+    f.sign(sign, su * s, 6.1, 0.44, 0.14);
+    // the ground floor open to the street under a brown awning, stalls of books before it
+    f.rect('metal', 0, aw[0] * s, -0.5, 2.7, 0.03, BK);
+    f.rect('metal', aw[1] * s, f.len, -0.5, 2.7, 0.03, BK);
+    fitOut(k, f, aw[0] * s, aw[1] * s, 0.05, 2.7, -0.5, ['books'], 9 + side);
+    f.box('conc', aw[0] * s, aw[1] * s, -0.5, 0.05, -0.55, 0, L(rgb(120, 116, 112)), true);
+    const a0 = aw[0] * s, a1 = aw[1] * s, br = rgb(96, 74, 70);
+    k.quad('metal', f.at(a0, 2.38, 1.15), f.at(a1, 2.38, 1.15), f.at(a1, 2.84, 0.07), f.at(a0, 2.84, 0.07), L(br));
+    k.quad('metal', f.at(a1, 2.38, 1.15), f.at(a0, 2.38, 1.15), f.at(a0, 2.84, 0.07), f.at(a1, 2.84, 0.07), L(shade(br, 0.5)));
+    k.quad('metal', f.at(a0, 2.18, 1.16), f.at(a1, 2.18, 1.16), f.at(a1, 2.4, 1.15), f.at(a0, 2.4, 1.15), L(br));
+    k.detail(() => {
+      const rnd = rng(17 + side), cols = [rgb(226, 222, 212), rgb(206, 196, 176), rgb(150, 168, 186), rgb(176, 92, 80), rgb(108, 132, 116), rgb(222, 198, 130), rgb(88, 96, 116)];
+      for (let u = a0 + 0.3; u < a1 - 1.1; u += 1.18) {
+        if (side === 1 && u > 3 && u < 4.4) continue; // (the way in)
+        f.box('metal', u, u + 1.05, 0, 0.42, 0.12, 0.82, L(rgb(120, 96, 74)));
+        for (let x = 0; x < 4; x++)
+          for (let z = 0; z < 2; z++) {
+            const h = 0.12 + rnd() * 0.42, col = cols[Math.floor(rnd() * cols.length)];
+            f.box('metal', u + 0.03 + x * 0.255, u + 0.25 + x * 0.255, 0.42, 0.42 + h, 0.16 + z * 0.33, 0.45 + z * 0.33, L(col, 0, 0.03));
+          }
+      }
+      // price lists beside the window
+      const pu = side ? [7.55, 8.6] : [0.02, 0.86], py = side ? [2.75, 3.95] : [3.69, 4.89];
+      f.box('metal', pu[0] * s, pu[1] * s, py[0], py[1], 0.06, 0.09, L(rgb(220, 228, 234)));
+      for (let r = 0; r < 4; r++) for (let x = 0; x < 3; x++) f.box('metal', (pu[0] + 0.08 + x * 0.25) * s, (pu[0] + 0.24 + x * 0.25) * s, py[1] - 0.22 - r * 0.27, py[1] - 0.12 - r * 0.27, 0.09, 0.094, L(x % 2 ? rgb(196, 70, 64) : rgb(70, 88, 130)));
+    });
+  });
+  k.roof('brick', ring, H, 0.7, 0.22, R);
+  k.detail(() => {
+    k.box('conc', 513.4, H - 0.7, 50.4, 1.3, 1.9, 1.1, 0.4, L(rgb(196, 186, 176)));
+    k.tube('metal', 514.6, 48.4, 0.02, H - 0.7, H + 1.1, L(rgb(120, 120, 120)), 5);
+  });
+}
+
+/**
+ * 와우산로18길 34: one sheet of concrete that rises from the street and bends back to a ridge along the far
+ * side, its corner lifted off a glass hall; a plumb wall beside it with wavering grooves. Every corner was
+ * found in space from two photographs (tools/photo/leaning.py) and written here as measured, then drawn 1.1
+ * times as large: the map's outline gives a door of 1.8 m and a height of 19.8 m, its register 22.6 m.
+ */
+export function leaningSpa(k: Kit) {
+  const Q = (x: number, y: number, z: number): V3 => [-130.5 + (x + 130.5) * 1.1, y * 1.1, 618 + (z - 618) * 1.1], q2 = (x: number, z: number): V2 => [Q(x, 0, z)[0], Q(x, 0, z)[2]];
+  const C = L(rgb(150, 151, 150)), D = L(rgb(108, 109, 108)), G = L(rgb(44, 45, 46));
+  // the sheet: z over (x, height), a surface through eighteen measured points (0.1 m off at the most)
+  const sheet = (x: number, y: number) => {
+    const u = (x + 130) / 6, v = (y - 10) / 9;
+    return 617.856 + 0.311 * u + 4.747 * v - 0.798 * u * v - 0.445 * v * v - 0.295 * u * u + 0.482 * u * v * v + 0.235 * v * v * v;
+  };
+  const along = (t: [number, number][], y: number) => {
+    let i = 0;
+    while (i + 2 < t.length && y > t[i + 1][0]) i++;
+    const [a, b] = [t[i], t[i + 1]], s = Math.min(1, Math.max(0, (y - a[0]) / (b[0] - a[0])));
+    return a[1] + (b[1] - a[1]) * s;
+  };
+  // its edges at each height: over the opening, up the plumb wall (waving in at 8 m), along the ridge
+  const westT: [number, number][] = [[-0.6, -128.8], [1.2, -128.8], [2.2, -129.7], [3.0, -132], [3.6, -133.6], [4.2, -135.3], [4.6, -136.4], [4.77, -136.84], [5.6, -136.75], [6.7, -136.2], [7.7, -135.7], [8.25, -135.7], [9, -135.85], [10.05, -136.2], [11.1, -136.4], [12.4, -136.7], [14, -136.8], [18.06, -136.9]];
+  const ridge: [number, number][] = [[18.06, -136], [18.18, -135.1], [18.53, -132.8], [19, -129.2], [19.47, -125.5], [19.75, -122.7]];
+  const west = (y: number) => (y > 18.06 ? along(ridge, y) : along(westT, y)), east = (y: number) => along([[-0.6, -124.95], [0.86, -124.79], [5.84, -123.55], [11.3, -123.2], [19.75, -122.7]], y);
+  const holes: V2[][] = [
+    [[-125.23, 14.99], [-125.17, 18.73], [-130.87, 17.94], [-131.05, 15.14]],
+    [[-126.96, 11.09], [-126.7, 12.93], [-129.21, 12.98], [-129.47, 11.12]],
+    [[-130.35, 7.94], [-129.75, 9.8], [-132.35, 9.72], [-132.85, 7.97]],
+    [[-125.23, 8.53], [-125.16, 9.36], [-126.18, 9.38], [-126.32, 8.51]],
+    [[-128.62, 4.92], [-128.76, 5.83], [-130.14, 5.85], [-129.95, 4.74]],
+    [[-123.78, 5.83], [-123.76, 6.29], [-124.12, 6.31], [-124.17, 5.82]],
+    [[-135.31, 15.26], [-135.44, 15.58], [-135.85, 15.63], [-135.79, 15.31]],
+  ];
+  const sN = (x: number, y: number, h = 0.05): V3 => {
+    const zx = (sheet(x + h, y) - sheet(x - h, y)) / (2 * h), zy = (sheet(x, y + h) - sheet(x, y - h)) / (2 * h), l = Math.hypot(zx, zy, 1);
+    return [zx / l, zy / l, -1 / l];
+  };
+  const P = (x: number, y: number, back = 0): V3 => {
+    const n = sN(x, y);
+    return Q(x - n[0] * back, y - n[1] * back, sheet(x, y) - n[2] * back);
+  };
+  // drawn in level rows broken at every corner of an opening, so that their edges come out clean
+  const cuts = [...new Set([-0.6, ...westT.map((t) => t[0]), ...ridge.map((t) => t[0]), ...holes.flat().map((p) => p[1]), ...Array.from({ length: 56 }, (_, i) => 0.3 + i * 0.35)])].filter((y) => y <= 19.75).sort((a, b) => a - b);
+  const span = (h: V2[], y: number): [number, number] => {
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < 4; i++) {
+      const a = h[i], b = h[(i + 1) % 4];
+      if ((a[1] <= y && b[1] >= y) || (b[1] <= y && a[1] >= y)) {
+        const x = Math.abs(a[1] - b[1]) < 1e-6 ? a[0] : a[0] + ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]);
+        (lo = Math.min(lo, x)), (hi = Math.max(hi, x));
+      }
+    }
+    return [lo, hi];
+  };
+  const put = (a: V2, b: V2, c: V2, d: V2) => {
+    const uv = (p: V2): V2 => [p[0] * 1.1, p[1] * 1.25];
+    k.tri('conc', P(...a), P(...c), P(...b), C, [uv(a), uv(c), uv(b)], [sN(...a), sN(...c), sN(...b)]);
+    k.tri('conc', P(...a), P(...d), P(...c), C, [uv(a), uv(d), uv(c)], [sN(...a), sN(...d), sN(...c)]);
+  };
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const y0 = cuts[i], y1 = cuts[i + 1], e = 1e-5;
+    if (y1 - y0 < 1e-3) continue;
+    const ym = (y0 + y1) / 2, act = holes.filter((h) => Math.min(...h.map((p) => p[1])) < ym && Math.max(...h.map((p) => p[1])) > ym).sort((a, b) => a[2][0] - b[2][0]);
+    const edges: [number, number][] = [[west(y0 + e), west(y1 - e)]];
+    for (const h of act) {
+      const a = span(h, y0 + e), b = span(h, y1 - e);
+      edges.push([a[0], b[0]], [a[1], b[1]]);
+    }
+    edges.push([east(y0), east(y1)]);
+    for (let j = 0; j < edges.length; j += 2) {
+      const [a, b] = [edges[j], edges[j + 1]], n = Math.max(1, Math.round((b[0] - a[0]) / 0.7));
+      for (let m = 0; m < n; m++) {
+        const x = (r: number, t: number) => a[r] + ((b[r] - a[r]) * t) / n;
+        put([x(0, m), y0], [x(0, m + 1), y0], [x(1, m + 1), y1], [x(1, m), y1]);
       }
     }
   }
-  // reveals and glass in the openings; the big one near the top is open to the sky
-  polys.forEach((q, i) => {
-    const off = (p: V3, t: number, s: number): V3 => {
-      const n = nrm(s, t);
-      return [p[0] - n[0] * 0.7, p[1] - n[1] * 0.7, p[2] - n[2] * 0.7];
-    };
-    const o = q.map(([s, t]) => S(s, t)), b = q.map(([s, t]) => off(S(s, t), t, s));
+  // the little horn where the plumb wall runs past the ridge
+  k.tri('conc', P(-136.9, 18.06), P(-136.95, 18.3), P(-136, 18.06), C);
+  // openings: cheeks 0.35 m deep, dark frames, glass; the big one is a roof terrace open to the sky
+  holes.forEach((h, i) => {
+    const o = h.map((p) => P(...p)), b = h.map((p) => P(p[0], p[1], i ? 0.32 : 0.45));
     for (let j = 0; j < 4; j++) {
       const m = (j + 1) % 4;
       k.quad('conc', o[j], o[m], b[m], b[j], D);
       k.quad('conc', o[m], o[j], b[j], b[m], D);
     }
     if (i === 0) return;
-    const gl: Look = { col: rgb(120, 146, 160), aux: [-0.02, 0.02, 1] };
-    k.quad('glass', b[1], b[0], b[3], b[2], gl, [[0, 0], [1, 0], [1, 1], [0, 1]]);
-    k.quad('glass', b[0], b[1], b[2], b[3], gl, [[0, 0], [1, 0], [1, 1], [0, 1]]);
-  });
-  // the west wall: upright, from the lifted corner to the point, grooves waving across its middle
-  const wf = new Face(k, NW, SW), W = (u: number, y: number, d = 0): V3 => wf.at(wf.len - u, y, d);
-  const ul = wf.len, ua = ul - 1.2;
-  // its slanting edges: from the point down to the apex (towards the street), then back down to the ground
-  const edgeUp = (y: number) => 1.0 + ((ua - 1.0) * (24.6 - y)) / (24.6 - 6.6), edgeLo = (y: number) => ua * 0.38 + (ua - ua * 0.38) * (y / 6.6);
-  const Y = 60;
-  for (let i = 0; i < Y; i++) {
-    const y0 = (24.6 * i) / Y, y1 = (24.6 * (i + 1)) / Y, e = (y: number) => (y < 6.6 ? edgeLo(y) : edgeUp(y));
-    const u0 = (y: number) => (y > 22 ? ((y - 22) / 2.6) * 0.95 : 0);
-    k.quad('conc', W(u0(y0), y0), W(e(y0), y0), W(e(y1), y1), W(u0(y1), y1), C, [[u0(y0), y0], [e(y0), y0], [e(y1), y1], [u0(y1), y1]]);
-  }
-  k.detail(() => {
-    const r = rng(34);
-    for (let i = 0; i < 30; i++) {
-      const y = 7.0 + i * 0.36, e = edgeUp(y) - 0.05, len = 1.6 + r() * 2.2 + Math.sin(i * 0.33) * 0.8, n = 7;
-      for (let j = 0; j < n; j++) {
-        const a = e - (len * j) / n, b = e - (len * (j + 1)) / n, w = (u: number) => y + Math.sin((e - u) * 1.9 + i * 0.12) * 0.16 * (1 - (e - u) / len);
-        k.bar('conc', W(b, w(b), 0.012), W(a, w(a), 0.012), 0.13, 0.03, L(rgb(52, 53, 54)), [wf.n[0], 0, wf.n[1]]);
-      }
-    }
-    wf.glass(1.3, 2.3, 13.6, 15.2, 0.04, { nu: 1, nv: 1, col: rgb(150, 170, 182), use: 1 });
-  });
-  // back and east walls; behind the big opening the back is open too, under the ridge (a terrace)
-  const R = (q: number): V3 => S(q, 1), Bk = (q: number, y: number): V3 => [SW[0] + (SE[0] - SW[0]) * q, y, SW[1] + (SE[1] - SW[1]) * q];
-  const both = (a: V3, b: V3, c: V3, d: V3) => (k.quad('conc', a, b, c, d, C), k.quad('conc', b, a, d, c, C));
-  for (let i = 0; i < 12; i++) {
-    const a = i / 12, b = (i + 1) / 12, open = a > 0.38 && b < 0.96, r0 = R(a), r1 = R(b);
-    both(Bk(a, 0), Bk(b, 0), Bk(b, open ? 12 : r1[1] - 1), Bk(a, open ? 12 : r0[1] - 1));
-    // the ridge itself: a beam from the sheet to the back wall
-    both(Bk(a, r0[1] - 1), Bk(b, r1[1] - 1), r1, r0);
-    if (open) both([r0[0], r0[1] - 0.9, r0[2] - 0.3], [r1[0], r1[1] - 0.9, r1[2] - 0.3], r1, r0);
-  }
-  k.quad('conc', Bk(0.02, 11.9), Bk(0.98, 11.9), S(0.98, 0.7), S(0.35, 0.62), D);
-  k.tri('conc', V(SE, 0), V(NE, 0), top1, C);
-  k.tri('conc', V(NE, 0), V(SE, 0), top1, C);
-  // the hall under the lifted corner: glass along the street and round to the side, a timber beam, a stair
-  const in0: V2 = [NW[0] + 1.6, NW[1] + 2.4], h1: V2 = [NE[0] - 1.8, NE[1] + 1.6], h2: V2 = [SW[0] + 1.2, SW[1] - 3.2];
-  const hf = new Face(k, h1, in0), hs = new Face(k, in0, h2);
-  for (const f of [hf, hs]) {
-    // cut to what stands under the sheet
-    const n = 12;
-    for (let i = 0; i < n; i++) {
-      const u0 = (f.len * i) / n, u1 = (f.len * (i + 1)) / n, hAt = (u: number) => (f === hf ? Math.max(0.3, 7.0 * (u / f.len)) : Math.max(0.5, 7.0 * (1 - u / f.len)));
-      const a = hAt(u0), b = hAt(u1), l: Look = { col: rgb(250, 228, 190), aux: [6, 4.4, 1] };
-      k.quad('room', f.at(u0, 0.05), f.at(u1, 0.05), f.at(u1, Math.min(b, 4.3)), f.at(u0, Math.min(a, 4.3)), l, [[u0, 0], [u1, 0], [u1, Math.min(b, 4.3)], [u0, Math.min(a, 4.3)]]);
-      if (Math.max(a, b) > 5) k.quad('room', f.at(u0, 5), f.at(u1, 5), f.at(u1, Math.max(5, b)), f.at(u0, Math.max(5, a)), { ...l, aux: [6, 3, 1] }, [[u0, 0], [u1, 0], [u1, Math.max(0, b - 5)], [u0, Math.max(0, a - 5)]]);
-      if (Math.min(a, b) > 3.6) f.box('metal', u0, u1, 4.3, 5.0, -0.2, 0.12, L(rgb(126, 74, 46)));
-    }
+    const gl: Look = { col: i === 2 ? rgb(116, 88, 66) : rgb(150, 172, 184), aux: [-0.02, 0.02, 1] };
+    k.quad('glass', b[0], b[3], b[2], b[1], gl, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    k.quad('glass', b[3], b[0], b[1], b[2], gl, [[0, 0], [1, 0], [1, 1], [0, 1]]);
     k.detail(() => {
-      for (let i = 1; i < 6; i++) f.box('metal', (f.len * i) / 6 - 0.035, (f.len * i) / 6 + 0.035, 0, Math.min(6.4, f === hf ? 7 * (i / 6) : 7 * (1 - i / 6)), 0, 0.08, L(BLACK));
+      for (let j = 0; j < 4; j++) k.bar('metal', b[j], b[(j + 1) % 4], 0.07, 0.07, G);
+    });
+  });
+  // the glass box standing out of the third one: plumb in front, level on top
+  {
+    const [a, , , d] = holes[2], y0 = 7.94, y1 = 9.76, zf = sheet(-131.5, 7.94) - 0.12, z1 = sheet(-131, 9.76), xa = a[0], xb = d[0] + 0.1;
+    const v = [Q(xa, y0, zf), Q(xb, y0, zf), Q(xb, y1, zf), Q(xa, y1, zf), Q(xa, y1, z1), Q(xb, y1, z1)], g = { col: [1, 1, 1] as RGB, aux: [0.16, 1.1, 0] as V3 };
+    k.quad('pane', v[0], v[1], v[2], v[3], g);
+    k.quad('pane', v[3], v[2], v[5], v[4], g);
+    k.tri('pane', v[1], v[5], v[2], g);
+    k.tri('pane', v[4], v[0], v[3], g);
+    k.detail(() => {
+      for (const [p, r] of [[0, 1], [1, 2], [2, 3], [3, 0], [3, 4], [2, 5], [4, 5], [1, 5], [0, 4]]) k.bar('metal', v[p], v[r], 0.08, 0.08, G);
     });
   }
-  // the paving under it, and rails along the pavement
-  k.cap('conc', [NW, NE, [NE[0] + 0.3, NE[1] + 2], [SW[0] + 0.5, SW[1] - 2]], 0.05, L(rgb(122, 122, 118), 1.2, 1.2));
+  // the plumb wall: from the far corner to the sheet's edge, or to the opening's below it
+  const wx = -136.92, sz = 622.6, openT: [number, number][] = [[0, 1.45], [1.85, 3.95], [3.5, 6.4], [4.62, 7.95], [4.77, 8.66]];
+  const uE = (y: number) => (y < 4.77 ? along(openT, Math.max(0, y)) + 0.48 : sz - sheet(west(Math.min(y, 18.06)), Math.min(y, 18.06)));
+  // near its edge it swings in and out with the sheet
+  const bulge = (y: number) => {
+    if (y < 4.77) return 0.35 * Math.sin(Math.min(1, Math.max(0, y) / 4.77) * Math.PI);
+    return west(Math.min(y, 18.06)) - wx;
+  };
+  const W = (u: number, y: number, d = 0): V3 => {
+    const e = uE(y), t = Math.max(0, 1 - (e - u) / 3.1), w = t * t * (3 - 2 * t);
+    return Q(wx + bulge(y) * w - d, y, sz - u);
+  };
+  const wN = (u: number, y: number): V3 => {
+    const q = 0.12, a = W(u - q, y), b = W(u + q, y), c = W(u, y - q), d = W(u, y + q), v: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w: V3 = [d[0] - c[0], d[1] - c[1], d[2] - c[2]];
+    const n: V3 = [v[1] * w[2] - v[2] * w[1], v[2] * w[0] - v[0] * w[2], v[0] * w[1] - v[1] * w[0]], l = Math.hypot(...n) || 1, g = n[0] > 0 ? -1 : 1;
+    return [(n[0] / l) * g, (n[1] / l) * g, (n[2] / l) * g];
+  };
+  const rowsW = [...new Set([-0.6, 0, ...openT.map((t) => t[0]), ...westT.map((t) => t[0]).filter((y) => y > 4.77), 10.25, 11.04, 18.3, ...Array.from({ length: 60 }, (_, i) => i * 0.3)])].sort((a, b) => a - b);
+  for (let i = 0; i + 1 < rowsW.length; i++) {
+    const y0 = rowsW[i], y1 = rowsW[i + 1], n = 20, win = y0 >= 10.24 && y1 <= 11.05 ? 1.4 : 0;
+    for (let j = 0; j < n; j++) {
+      const at = (y: number, t: number) => win + (uE(y) - win) * t, a = at(y0, j / n), b = at(y0, (j + 1) / n), c = at(y1, (j + 1) / n), d = at(y1, j / n);
+      const A = W(a, y0), B = W(b, y0), Cc = W(c, y1), Dd = W(d, y1), na = wN(a, y0), nb = wN(b, y0), nc = wN(c, y1), nd = wN(d, y1);
+      k.tri('conc', B, A, Dd, C, [[b, y0], [a, y0], [d, y1]], [nb, na, nd]);
+      k.tri('conc', B, Dd, Cc, C, [[b, y0], [d, y1], [c, y1]], [nb, nd, nc]);
+    }
+  }
   k.detail(() => {
-    const f = new Face(k, [NE[0] - 1, NE[1] - 1.0], [NW[0] + 4, NW[1] - 1.0]);
-    const n = Math.round(f.len / 1.4);
-    for (let i = 0; i <= n; i++) k.bar('metal', f.at((f.len * i) / n, 0), f.at((f.len * i) / n, 1.0), 0.05, 0.05, L(BLACK));
-    for (const y of [0.4, 0.7, 1.0]) k.bar('metal', f.at(0, y), f.at(f.len, y), 0.045, 0.045, L(BLACK));
-    k.tube('metal', top1[0] - 3, top1[2], 0.04, 19, 23, L(rgb(170, 170, 168)), 6);
+    // grooves, longer and shorter, following the swell
+    const r = rng(34), endT: [number, number][] = [[2.2, 4.2], [2.5, 3.4], [3.1, 2.8], [3.6, 3], [4.5, 3.8], [5.2, 2.2], [6, 2.8], [6.6, 2.1], [6.9, 1.3], [7.4, 3.1], [7.9, 3.6], [8.9, 3.4], [9.6, 4.3], [10.3, 5]];
+    for (let i = 0; i < 31; i++) {
+      const y = 2.2 + i * 0.27, e = uE(y) - (y < 4.77 ? 0.2 : 0.02), s = Math.min(e - 0.4, along(endT, y) + (r() - 0.5) * 1.1), n = Math.max(3, Math.round((e - s) / 0.16));
+      const w = (u: number) => y - 0.16 * Math.sin(((e - u) / Math.max(1.5, e - s)) * Math.PI * 1.15 + 0.2);
+      for (let j = 0; j < n; j++) {
+        const a = s + ((e - s) * j) / n, b = s + ((e - s) * (j + 1)) / n;
+        k.quad('metal', W(b, w(b) - 0.035, 0.035), W(a, w(a) - 0.035, 0.035), W(a, w(a) + 0.035, 0.035), W(b, w(b) + 0.035, 0.035), L(rgb(38, 39, 40)));
+      }
+    }
+  });
+  // a window that turns the far corner
+  k.quad('glass', W(1.4, 10.25, -0.15), W(0, 10.25, -0.15), W(0, 11.04, -0.15), W(1.4, 11.04, -0.15), { col: rgb(176, 196, 206), aux: [-0.02, 0.02, 1] }, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  k.quad('conc', W(1.4, 10.25, -0.3), W(0, 10.25, -0.3), W(0, 10.25), W(1.4, 10.25), D);
+  // the opening's rim, a band of brown metal
+  const rim = L(rgb(96, 84, 72)), low: V3[] = [], lowI: V3[] = [];
+  for (const y of [0, 1.2, 2.2, 3.0, 3.6, 4.2, 4.6, 4.77]) low.push(P(west(y), y, -0.02)), lowI.push(P(west(y), y, 0.5));
+  for (const y of [4.7, 4.62, 3.5, 2.7, 1.85, 0.9, 0]) low.push(W(uE(y), y, 0.02)), lowI.push(W(uE(y), y, -0.45));
+  for (let i = 0; i + 1 < low.length; i++) {
+    k.quad('metal', low[i], low[i + 1], lowI[i + 1], lowI[i], rim);
+    k.quad('metal', low[i + 1], low[i], lowI[i], lowI[i + 1], rim);
+    k.bar('metal', low[i], low[i + 1], 0.12, 0.07, rim);
+  }
+  // the far side and the east one, plumb; a terrace at 15 m behind the big opening
+  const both = (a: V3, b: V3, c: V3, d: V3, l = C) => (k.quad('conc', a, b, c, d, l), k.quad('conc', b, a, d, c, l));
+  const top = (x: number) => {
+    for (let i = 0; i + 1 < ridge.length; i++) if (x <= ridge[i + 1][1]) return ridge[i][0] + ((ridge[i + 1][0] - ridge[i][0]) * (x - ridge[i][1])) / (ridge[i + 1][1] - ridge[i][1]);
+    return 19.75;
+  };
+  const xs = [wx, -136, -134, -132.8, -131, -129.2, -127.2, -125.2, -123.9, -122.7], tf = 14.9;
+  for (let i = 0; i + 1 < xs.length; i++) {
+    const a = xs[i], b = xs[i + 1], ta = Math.max(18.06, top(a)), tb = Math.max(18.06, top(b)), open = a >= -131.01 && b <= -125.1;
+    both(Q(b, -0.6, sz), Q(a, -0.6, sz), Q(a, open ? tf : ta, sz), Q(b, open ? tf : tb, sz));
+    if (open) both(Q(b, tb - 1.0, sz), Q(a, ta - 1.0, sz), Q(a, ta, sz), Q(b, tb, sz));
+    both(Q(a, ta, sheet(a, ta)), Q(b, tb, sheet(b, tb)), Q(b, tb, sz), Q(a, ta, sz));
+    if (open) both(Q(a, ta - 1.0, sheet(a, ta - 1) + 0.3), Q(b, tb - 1.0, sheet(b, tb - 1) + 0.3), Q(b, tb - 1.0, sz), Q(a, ta - 1.0, sz), D);
+  }
+  both(Q(-125.2, tf, sheet(-125.2, tf) + 0.2), Q(-131, tf, sheet(-131, tf) + 0.2), Q(-131, tf, sz), Q(-125.2, tf, sz), L(rgb(134, 132, 126)));
+  for (const x of [-125.2, -131.03]) both(Q(x, tf, sheet(x, tf) + 0.1), Q(x, tf, sz), Q(x, top(x), sz), Q(x, top(x), sheet(x, top(x)) + 0.1));
+  for (let i = 0; i < 24; i++) {
+    const y0 = -0.6 + (i * 20.35) / 24, y1 = -0.6 + ((i + 1) * 20.35) / 24, a = Q(east(y0), y0, sheet(east(y0), y0)), b = Q(east(y1), y1, sheet(east(y1), y1));
+    both(Q(-122.7, y0, sz), a, b, Q(-122.7, y1, sz));
+  }
+  // the hall: glass set back from both edges, a beam of timber, a room above it in the corner's peak
+  const hn = new Face(k, q2(-128.9, 614.55), q2(-135.7, 614.55)), hw = new Face(k, q2(-136.25, 615.1), q2(-136.25, 620.7)), hc = new Face(k, q2(-135.7, 614.55), q2(-136.25, 615.1)), y1 = 3.32, fl = 0.16;
+  fitOut(k, hn, 0, hn.len, fl, y1, 0, ['lobby'], 2);
+  fitOut(k, hw, 0, hw.len, fl, y1, 0, ['cafe'], 6);
+  hc.pane(0, hc.len, fl, y1, 0, 0.1, 1);
+  // what closes the hall off behind the low end of the sheet, and over it
+  both(Q(-128.86, -0.6, 613.45), Q(-128.86, -0.6, sz), Q(-128.86, 3.6, sz), Q(-128.86, 3.6, 615.2), D);
+  both(Q(-128.86, -0.6, 613.45), Q(-128.86, 3.6, 615.2), Q(-128.86, 1.6, 613.5), Q(-128.86, 1.0, 613.42), D);
+  k.cap('conc', outward([q2(-128.86, 614.6), q2(-135.8, 614.6), q2(-136.2, 615), q2(-136.4, sz), q2(-128.86, sz)]), y1 + 0.02, L(rgb(150, 146, 138)), true);
+  const un = new Face(k, q2(-133.4, 615.4), q2(-136.2, 615.4)), uw = new Face(k, q2(-136.3, 615.2), q2(-136.3, 617.2));
+  fitOut(k, un, 0, un.len, 3.95, 5.5, 0, ['cafe'], 3);
+  fitOut(k, uw, 0, uw.len, 3.95, 5.2, 0, ['cafe'], 4);
+  const T = L(rgb(136, 82, 52), 0.3, 0);
+  const bm = [q2(-132.4, 613.95), q2(-136.5, 613.95), q2(-136.6, 614.3), q2(-136.6, 617.1)];
+  for (let i = 0; i < 3; i++) {
+    const f = new Face(k, bm[i], bm[i + 1]);
+    f.rect('metal', 0, f.len, 3.36, 3.92, 0, T);
+  }
+  k.cap('metal', outward([bm[0], bm[1], bm[2], bm[3], q2(-134, 617.1), q2(-132.4, 615)]), 3.36, T, true);
+  k.cap('metal', outward([bm[0], bm[1], bm[2], bm[3], q2(-134, 617.1), q2(-132.4, 615)]), 3.93, T);
+  k.detail(() => {
+    for (const u of [1.1, 2.6, 4.1, 5.4, 6.6]) hn.box('metal', u - 0.025, u + 0.025, fl, y1, 0, 0.06, G);
+    for (const u of [0.05, 1.2, 2.3, 3.45, 4.6]) hw.box('metal', u - 0.025, u + 0.025, fl, y1, 0, 0.06, G);
+    hw.frame({ u0: 2.32, u1: 3.4, y0: fl, y1: 2.45 }, 0.02, 0.07, 0.07, G);
+    hw.box('metal', 3.2, 3.24, 1.0, 1.45, 0.07, 0.12, L(rgb(150, 150, 148)));
+    hn.box('metal', 0, hn.len, fl, fl + 0.06, 0, 0.06, G);
+    // the round window in the hall's far wall
+    for (let i = 0; i < 24; i++) {
+      const a = (i * Math.PI) / 12, b = ((i + 1) * Math.PI) / 12, c = 4.7, z = -3.4;
+      k.tri('inn', hn.at(c, 1.65, z), hn.at(c + Math.cos(a) * 0.95, 1.65 + Math.sin(a) * 0.95, z), hn.at(c + Math.cos(b) * 0.95, 1.65 + Math.sin(b) * 0.95, z), { col: i < 12 ? rgb(150, 132, 106) : rgb(92, 70, 52), aux: [2, 0, 0] });
+    }
+  });
+  // the pier of concrete between the two glazed sides and the block with the fire plug
+  k.box('conc', q2(-136.0, 0)[0], fl, q2(0, 614.85)[1], 0.3, y1 - fl, 0.3, 0.6, L(rgb(134, 142, 140)));
+  const hb = q2(-137.05, 616.2);
+  k.box('conc', hb[0], -0.2, hb[1], 0.32, 0.86, 0.36, 0, L(rgb(150, 152, 150)));
+  k.detail(() => k.box('metal', hb[0] - 0.33, 0.42, hb[1], 0.02, 0.14, 0.07, 0, L(rgb(184, 40, 38))));
+  // a smooth floor out to the kerb, black rails along the higher pavement
+  k.cap('conc', outward([q2(-128.4, 613.2), q2(-134.6, 611.9), q2(-138.6, 612.6), q2(-138.1, 621.2), q2(-136.6, 621.2), q2(-129, 616)]), fl - 0.02, L(rgb(142, 132, 120), 0.8, 1.6));
+  k.ring('conc', outward([q2(-128.4, 613.2), q2(-134.6, 611.9), q2(-138.6, 612.6), q2(-138.1, 621.2), q2(-136.6, 621.2), q2(-129, 616)]), -0.6, fl - 0.02, L(rgb(150, 148, 142)));
+  k.detail(() => {
+    const f = new Face(k, q2(-126.6, 612.5), q2(-134.4, 611.6)), n = Math.round(f.len / 1.5);
+    for (let i = 0; i <= n; i++) k.bar('metal', f.at((f.len * i) / n, -0.1), f.at((f.len * i) / n, 1.12), 0.05, 0.05, L(BLACK));
+    for (const y of [0.35, 0.72, 1.12]) k.bar('metal', f.at(0, y), f.at(f.len, y), 0.04, 0.04, L(BLACK));
+    const p = q2(-125, 622.4);
+    k.tube('metal', p[0], p[1], 0.035, 21, 24.6, L(rgb(170, 170, 168)), 6);
+    for (const x of [-132.6, -133.1, -134]) {
+      const t = Q(x, top(x), sheet(x, top(x)) + 0.1);
+      k.box('metal', t[0], t[1], t[2], 0.05, 0.22, 0.05, 0, L(rgb(52, 52, 54)));
+    }
   });
 }
