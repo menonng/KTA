@@ -12,6 +12,8 @@ export const HEROES: { id: string; at: [number, number][]; on?: [number, number]
   { id: 'dottedBox', at: [[-126, -26]], on: [-113.5, -39] },
   { id: 'hoodTower', at: [[-98, -49]], on: [-89, -43] },
   { id: 'pierTower', at: [[-165, 8]], on: [-155.5, 18.5] },
+  { id: 'coffeeHall', at: [[-274, 113]], on: [-266.7, 123] },
+  { id: 'stripeTower', at: [[-254, 88]], on: [-243.3, 100.8] },
   { id: 'cinemaMall', at: [[-42, 6]], on: [-60, -8] },
   { id: 'squareGrid', at: [[-81, 29]], on: [-87, 23] },
   { id: 'coralBank', at: [[-220, 341]], on: [-214, 354] },
