@@ -817,6 +817,16 @@ impl Game {
         self.w.lane_marks_cell(cx, cz)
     }
 
+    /// The street-name plates and speed limits on the signal masts (kta_core::streetsigns::PLATE
+    /// floats each), and the direction boards (BOARD floats each).
+    pub fn street_plates(&self) -> Vec<f32> {
+        self.w.street_signs().plates
+    }
+
+    pub fn direction_boards(&self) -> Vec<f32> {
+        self.w.street_signs().boards
+    }
+
     /// Streaming cell size of `lane_marks_cell` (m).
     pub fn lane_cell_size(&self) -> f32 {
         kta_core::stream::CELL

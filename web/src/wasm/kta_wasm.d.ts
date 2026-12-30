@@ -152,6 +152,7 @@ export class Game {
      * Doors pedestrians go in at: [x, z, kind] triples (0 shop, 1 subway stair top).
      */
     crowd_set_doors(d: Float32Array | number[]): void;
+    direction_boards(): Float32Array;
     /**
      * The steps up to entrance halls over falling ground (kta_core::World::door_steps): x, z, nx,
      * nz, half, pad, steps, foot each.
@@ -642,6 +643,11 @@ export class Game {
      */
     stream_wade(x: number, z: number): number;
     /**
+     * The street-name plates and speed limits on the signal masts (kta_core::streetsigns::PLATE
+     * floats each), and the direction boards (BOARD floats each).
+     */
+    street_plates(): Float32Array;
+    /**
      * Avenue styles (kta_core::streets): x0, z0, cell, width, height of the raster.
      */
     street_style_box(): Float32Array;
@@ -945,6 +951,7 @@ export interface InitOutput {
     readonly game_crowd_sat: (a: number) => number;
     readonly game_crowd_seated: (a: number) => [number, number];
     readonly game_crowd_set_doors: (a: number, b: number, c: number) => void;
+    readonly game_direction_boards: (a: number) => [number, number];
     readonly game_door_steps: (a: number) => [number, number];
     readonly game_downtown_grid: (a: number) => [number, number];
     readonly game_entrance_halves: (a: number) => [number, number];
@@ -1065,6 +1072,7 @@ export interface InitOutput {
     readonly game_stream_trees: (a: number) => [number, number];
     readonly game_stream_void: (a: number, b: number, c: number) => number;
     readonly game_stream_wade: (a: number, b: number, c: number) => number;
+    readonly game_street_plates: (a: number) => [number, number];
     readonly game_street_style_box: (a: number) => [number, number];
     readonly game_street_styles: (a: number) => [number, number];
     readonly game_strip_cell: (a: number, b: number, c: number, d: number) => [number, number];

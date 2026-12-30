@@ -1300,6 +1300,15 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // Painted lanes near the player from the core's lane plan (render/lanemarks.ts).
     laneMarks = new LaneMarks();
     laneMarks.build(game, scene);
+    // Street-name plates, speed limits, direction boards, the median rail (render/streetsigns.ts; ?nostreetsigns: off).
+    if (!params.has('nostreetsigns')) {
+      const marks = laneMarks;
+      void import('./render/streetsigns').then((m) => {
+        streetSigns = new m.StreetSigns(game, heads, game.signal_head_ys(), (cx, cz) => marks.rails(cx, cz), game.lane_cell_size());
+        scene.add(streetSigns.group);
+        Object.assign((window as unknown as { __kta: object }).__kta, { streetSigns });
+      });
+    }
     // Surface and elevated railways, cells built near the player (render/railway.ts).
     railway = new Railway();
     railway.build(game, scene);
@@ -1424,6 +1433,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       });
   let overpass: Overpass | null = null;
   let laneMarks: LaneMarks | null = null;
+  let streetSigns: import('./render/streetsigns').StreetSigns | null = null;
   let railway: Railway | null = null;
   let streams: import('./render/streams').Streams | null = null;
   let wadeT = 0;
@@ -3868,6 +3878,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     focusGroundHoles(px, pz);
     overpass?.focus(px, pz);
     laneMarks?.update(px, pz, camera.fov, renderer.domElement.height);
+    streetSigns?.update(px, pz);
     surfDecals?.update(px, pz);
     railway?.update(px, pz);
     streams?.update(dt, px, pz, elapsed);

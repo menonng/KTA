@@ -384,6 +384,15 @@ export class Game {
         wasm.game_crowd_set_doors(this.__wbg_ptr, ptr0, len0);
     }
     /**
+     * @returns {Float32Array}
+     */
+    direction_boards() {
+        const ret = wasm.game_direction_boards(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * The steps up to entrance halls over falling ground (kta_core::World::door_steps): x, z, nx,
      * nz, half, pad, steps, foot each.
      * @returns {Float32Array}
@@ -1687,6 +1696,17 @@ export class Game {
     stream_wade(x, z) {
         const ret = wasm.game_stream_wade(this.__wbg_ptr, x, z);
         return ret;
+    }
+    /**
+     * The street-name plates and speed limits on the signal masts (kta_core::streetsigns::PLATE
+     * floats each), and the direction boards (BOARD floats each).
+     * @returns {Float32Array}
+     */
+    street_plates() {
+        const ret = wasm.game_street_plates(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
     }
     /**
      * Avenue styles (kta_core::streets): x0, z0, cell, width, height of the raster.

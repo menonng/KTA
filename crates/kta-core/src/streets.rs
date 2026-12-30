@@ -145,6 +145,13 @@ pub fn street_of(m: &MapData, i: usize, near: Option<&[u32]>) -> Option<u16> {
 /// 10 m where one direction's bus lane ends first).
 pub const MEDIAN_FILL_MAX: f32 = 10.5;
 
+/// The two carriageways of one street, drawn apart by no more than this, are one roadway with a
+/// yellow line for each direction: on street photographs nothing is raised between them where OSM
+/// leaves so little (a planted or paved median is drawn wider). Metres between their edges.
+pub const FACING_MAX: f32 = 3.2;
+/// ... and on the streets known from photographs to have nothing but a rail there (lanes.rs).
+pub const FACING_RAIL: f32 = 8.0;
+
 /// One-way carriageway `i` resampled every few metres along its centre line (its own points
 /// kept), with the gap at each sample from its median (left, +normal) edge to the outer edge of
 /// a median bus lane running beside it: None where none runs there (within `MEDIAN_FILL_MAX`,
@@ -157,6 +164,8 @@ pub struct MedianGap {
     /// Index of the carriageway segment each sample starts (the last sample: the last segment).
     pub seg: Vec<usize>,
     pub gap: Vec<Option<f32>>,
+    /// The street's opposite carriageway, where the gap is half of the one to it (`FACING_MAX`).
+    pub facing: Vec<Option<u32>>,
 }
 
 impl MedianGap {
@@ -170,7 +179,7 @@ impl MedianGap {
 pub fn median_gap(m: &MapData, i: usize, near: Option<&[u32]>) -> MedianGap {
     let r = &m.roads[i];
     let n = r.pts.len();
-    let mut out = MedianGap { pts: Vec::new(), cum: Vec::new(), seg: Vec::new(), gap: Vec::new() };
+    let mut out = MedianGap { pts: Vec::new(), cum: Vec::new(), seg: Vec::new(), gap: Vec::new(), facing: Vec::new() };
     if r.kind & ONEWAY == 0 || !matches!(r.kind & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY) || n < 2 {
         return out;
     }
@@ -182,7 +191,18 @@ pub fn median_gap(m: &MapData, i: usize, near: Option<&[u32]>) -> MedianGap {
         Some(ids) => ids.iter().map(|&j| j as usize).filter(|&j| bus_of(j)).collect(),
         None => (0..m.roads.len()).filter(|&j| bus_of(j)).collect(),
     };
-    if buses.is_empty() {
+    // the other carriageway of the same street
+    let own = !m.name(r.name).is_empty() && m.ext(i).flags & crate::data::ext::MOTORROAD == 0;
+    let facing_max = if crate::lanes::RAIL_STREETS.contains(&m.name(r.name)) { FACING_RAIL } else { FACING_MAX };
+    let other_of = |j: usize| {
+        let o = &m.roads[j];
+        j != i && own && o.name == r.name && o.kind == r.kind && o.pts.len() >= 2
+    };
+    let others: Vec<usize> = match near {
+        Some(ids) => ids.iter().map(|&j| j as usize).filter(|&j| other_of(j)).collect(),
+        None => (0..m.roads.len()).filter(|&j| other_of(j)).collect(),
+    };
+    if buses.is_empty() && others.is_empty() {
         return out;
     }
     let h = r.width * 0.5;
@@ -222,6 +242,27 @@ pub fn median_gap(m: &MapData, i: usize, near: Option<&[u32]>) -> MedianGap {
                     }
                 }
             }
+            let mut facing = None;
+            if best.is_none() {
+                for &j in &others {
+                    let o = &m.roads[j];
+                    for s in o.pts.windows(2) {
+                        let (c, _) = closest_on_segment(p, s[0], s[1]);
+                        let d = [c[0] - p[0], c[1] - p[1]];
+                        let across = d[0] * nv[0] + d[1] * nv[1];
+                        let bt = dir(s[0], s[1]);
+                        if (d[0] * t[0] + d[1] * t[1]).abs() > 2.5 || bt[0] * t[0] + bt[1] * t[1] > -0.97 || across <= 0.0 {
+                            continue;
+                        }
+                        let gap = across - o.width * 0.5 - h;
+                        if (-1.0..=facing_max).contains(&gap) && best.map_or(true, |g| gap * 0.5 < g) {
+                            best = Some(gap * 0.5);
+                            facing = Some(j as u32);
+                        }
+                    }
+                }
+            }
+            out.facing.push(facing);
             out.pts.push(p);
             out.cum.push(along0 + len * f);
             out.seg.push(k);

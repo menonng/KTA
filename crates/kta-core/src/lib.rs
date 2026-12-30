@@ -43,6 +43,7 @@ pub mod station_surface;
 pub mod storey;
 pub mod stream;
 pub mod streets;
+pub mod streetsigns;
 pub mod streetwall;
 pub mod subway;
 pub mod terrain;
@@ -595,6 +596,24 @@ impl World {
         let mut v = lanes::cell(&self.map, &self.cells, &self.levels.joints, (&self.props.crosswalks, &self.props.stop_lines, &self.props.signal_points), (cx, cz));
         v.extend(guide::cell(&self.map, &self.cells, &self.levels.joints, &self.props.crosswalks, (cx, cz), &self.guide));
         v
+    }
+
+    /// What the signs at the signals say and where the direction boards stand (crate::streetsigns).
+    pub fn street_signs(&self) -> streetsigns::Signs {
+        let blocked = |p: geom::P2, r: f32| {
+            let q = self.resolve_circle(p[0], p[1], r);
+            if (q[0] - p[0]).hypot(q[1] - p[1]) > 0.02 {
+                return true;
+            }
+            let k = ((p[0] / stream::CELL).floor() as i32, (p[1] / stream::CELL).floor() as i32);
+            self.cells.roads.get(&k).is_some_and(|ids| {
+                ids.iter().any(|&i| {
+                    let w = &self.map.roads[i as usize];
+                    lanes::marked(w.kind) && w.pts.windows(2).any(|s| geom::dist2(p, geom::closest_on_segment(p, s[0], s[1]).0) < (w.width * 0.5 + r).powi(2))
+                })
+            })
+        };
+        streetsigns::build(&self.map, &self.props.signal_heads, &self.props.signal_points, &blocked)
     }
 
     /// Surface of the road off the ground under `p` nearest height `y` (within `tol`), if any:

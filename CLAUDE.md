@@ -254,6 +254,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 역 출구가 벽에 막혔는지는 `examples/exitwalk`(막힌 곳 0이어야 함)로 봅니다. 타일의 건물을 고치면 `--patch-buildings` → `--patch-roadclear` → `--patch-passages` 뒤에 `kta-datatool --patch-mouths <타일 폴더> seoul`을 돌립니다(두 번째 실행은 0개)
 - **코어 좌표는 32비트 실수입니다.** `resolve_circle` 같은 코어 호출의 결과를 입력과 비교할 때는 `Math.fround(x)`와 비교합니다. 그냥 비교하면 원점에서 2 km 넘게 떨어진 곳에서 왕복 오차(0.1~1 mm)가 '벽에 밀림'으로 읽혀, 빈 공간에서 차가 계속 부딪혔습니다(2026-12-19 고침, 문서 (78))
 - `geom::closest_on_segment`의 두 번째 값은 거리가 아니라 선분 위 위치(0~1)입니다. 거리는 돌려받은 점으로 따로 잽니다
+- **고층 건물이 가는 탑 다발로 서 있으면** 헐린 옛 필지가 남은 것입니다: `tools/world/mapcheck/stalelots.py`로 찾아 고칩니다(2026-12-30, 문서 (143)). 간선의 이름판·방향 표지는 `streetsigns.rs`, 중앙 난간은 사진으로 확인한 길만 `lanes.rs` `RAIL_STREETS`에 넣습니다
 - 건물 윤곽을 다시 받으면 이 순서로 한 번 돌립니다: `kta-datatool --patch-buildings <타일 폴더> seoul tools/world/mapcheck/seoul.buildings.json`(철거된 건물 빼기, 빠진 건물·높이·부푼 주거 고치기) → `--patch-setback <타일 폴더> seoul`(더 움직이는 것이 없을 때까지) → `--patch-roadclear` → `--patch-passages`. 그 뒤 `examples/complex_geo`(`KEEP=<옛 단지 파일>`), `tools/world/mapcheck/complexes.py uses`, `tools/world/bodyshop_sites.mjs`도 다시 돌립니다
   - **`--patch-setback`은 `--patch-roadclear`를 거친 타일(커밋된 타일)에 다시 돌리지 않습니다.** 잘라 낸 모서리를 또 밀고, 다시 자르기를 되풀이하며 건물이 매번 조금씩 깎입니다. 나머지 셋은 두 번째 실행이 0개여야 합니다
 - 차 다루기와 충돌은 `web/src/play/handling.ts`의 `SPEC`(차종별: 질량·축간거리·출력·타이어·조향·자세 제어)·`KNOCK`(충돌) 표 하나에서 조절합니다(2026-12-19, 문서 (82)). 앞뒤 축 타이어 힘·마찰원·하중 이동, 1/240초 조각 계산, 접점 충격량 충돌입니다. 주차 차량은 충돌로 속도가 3.5 m/s 넘게 바뀌면 밀려나 잔해가 됩니다(`knockLoose`). 확인 `__kta.handling.report()`. 실제 GPU에서 몰아 보는 느낌은 아직 사용자 확인이 필요합니다

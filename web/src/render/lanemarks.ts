@@ -177,11 +177,30 @@ vMapUv = vec2((iB.z + 0.02 + uv.x * 0.96) / ${SLOTS}.0, uv.y);`,
     this.mat = snowOver(mat, true);
   }
 
+  /** The pieces of median rail of a cell (kta_core::lanes::tile::RAIL), for render/streetsigns.ts. */
+  rails(cx: number, cz: number): Float32Array {
+    this.cellData(cx, cz);
+    return this.posts.get(`${cx},${cz}`) ?? new Float32Array(0);
+  }
+  private posts = new Map<string, Float32Array>();
+
   private cellData(cx: number, cz: number) {
     const k = `${cx},${cz}`;
     let v = this.cache.get(k);
     if (!v) {
-      v = new Float32Array(this.game.lane_marks_cell(cx, cz));
+      // (the rail comes in the same list: set apart, it is not paint)
+      const all = this.game.lane_marks_cell(cx, cz);
+      const rail: number[] = [];
+      let n = 0;
+      for (let i = 0; i < all.length; i += 8) {
+        if (all[i + 6] < 0) rail.push(...all.subarray(i, i + 8));
+        else {
+          if (n < i) all.copyWithin(n, i, i + 8);
+          n += 8;
+        }
+      }
+      v = all.slice(0, n);
+      if (rail.length) this.posts.set(k, new Float32Array(rail));
       this.cache.set(k, v);
       if (this.cache.size > 16) this.cache.delete(this.cache.keys().next().value as string);
     }

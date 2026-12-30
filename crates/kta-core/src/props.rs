@@ -462,7 +462,7 @@ pub const CAR_HALF: [(f32, f32); 10] = [(0.93, 2.42), (0.81, 1.82), (0.95, 2.34)
 
 /// A number that hangs on a place alone (to half a metre): what is drawn by lot from it stays the
 /// same whatever changes elsewhere on the map, and in whatever order its tiles are read.
-fn place_key(p: P2) -> u32 {
+pub(crate) fn place_key(p: P2) -> u32 {
     ((p[0] * 2.0).round() as i32 as u32).wrapping_mul(0x9e37_79b1) ^ ((p[1] * 2.0).round() as i32 as u32).wrapping_mul(0x85eb_ca77).rotate_left(15)
 }
 
