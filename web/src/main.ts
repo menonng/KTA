@@ -54,6 +54,8 @@ import { ShopPanel } from './hud/shopPanel';
 import { ITEM_NAMES, WEAPONS, type ItemId, type WeaponId } from './play/arsenal';
 import { Post } from './render/post';
 import { installShadowLookups, installUltraMaterials } from './render/ultramat';
+import { installCloudShade } from './render/cloudshade';
+import { SnowTracks } from './render/snowtracks';
 import { installTopSnow, topSnowState, updateTopSnow } from './render/topsnow';
 import { Breath } from './render/breath';
 import { Drift, DRIFT_ON, type Crown, type Fall, type Wheel } from './render/drift';
@@ -87,6 +89,7 @@ import { fromLatLon, loadWorld, pickRegion, regionAt, routesFrom, toLatLon } fro
 import { loadFacadeTable } from './render/facadetable';
 import { Precipitation } from './render/weather';
 import { type Weather } from './render/environment';
+import type { Mood } from './render/clouds';
 import BASELINE from '../../tools/baseline/scenes.json';
 import { TestMode, type TestPlace } from './play/testmode';
 import { Climate, FORCED, SEASON_DOY, dateOf, describe, doyOf, dustGrade, fairSeed, feelsLike, type ClimateSave, type Forced, type Season } from './sim/climate';
@@ -252,6 +255,7 @@ async function boot() {
   if (params.has('noskip')) drawSkip.paused = true;
   installSpecularAA();
   installShadowLookups();
+  installCloudShade();
   installUltraMaterials(renderer); // 최상: soft sun shadows, hashed cut-outs under TAA
   installTopSnow(); // snow on cars, benches, awnings (render/topsnow.ts): chunk text only
 
@@ -588,6 +592,7 @@ async function boot() {
   scene.add(precip.group);
   // Breath in the cold (render/breath.ts): built the first time it is cold enough.
   const breath = new Breath();
+  const snowTracks = Q.shader >= 1 ? new SnowTracks(renderer, CROWD_POOL) : null;
   scene.add(breath.group);
   // Leaves, blossom, spray and tyre smoke (render/drift.ts): nothing is built before the first of them.
   const drift = DRIFT_ON ? new Drift() : null;
@@ -2872,6 +2877,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     landmarks: () => lms.loaded(),
     landmarkStats: () => lms.procStats(),
     /** A fixed sky: cover of [cumulus, sheet, cirrus, horizon towers] and [thickness, base darkness, sheet kind]; no argument gives the weather's back. */
+    /** One of the fair skies held whatever the hour (render/clouds.ts MOODS); nothing: the day's own again. */
+    sky: (mood?: Mood) => { env.mood = mood ?? null; env.snap(); },
     clouds: (cover?: [number, number, number, number], k: [number, number, number] = [1, 0.6, 0.5]) => {
       env.cloudOverride = cover ? { cover, k } : null;
     },
@@ -3036,7 +3043,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   Object.assign(api, free.api);
   // Winter details (render/topsnow.ts, render/breath.ts).
   Object.assign(api, { drift, mirror, packed: () => packed });
-  Object.assign(api, { winter: () => ({ topSnow: topSnowState(), breath: { k: +breath.k.toFixed(3), puffs: breath.puffs } }) });
+  Object.assign(api, { winter: () => ({ topSnow: topSnowState(), tracks: snowTracks?.made ?? 0, breath: { k: +breath.k.toFixed(3), puffs: breath.puffs } }) });
   (window as unknown as { __kta: typeof api }).__kta = api;
   // ---- The crowd's clothes (render/garment/crowd.ts, play/clothes.ts): built after the start.
   // More faces and bodies first (not on the tier for weak machines), so their clothes are made too.
@@ -3610,6 +3617,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       driftLight.copy(env.sun.color).multiplyScalar(0.16 + 0.42 * (1 - env.night.value));
       drift.update(dt, camera.position, driftTrees, vegFall, driftWind, driftWheels, wet, driftLight, driftFloor);
     }
+    snowTracks?.update(!under && !inside && !riding, climate.ground.snow, pv[0], pv[1], pv[2], cv, yv, people.active, [traffic.cars, play.movers(), play.car ? [play.car] : []], play.car || busRide.bus ? null : { yaw: pv[3], phase: people.heroPhase, v: pv[4] });
     card.afterPeople();
     {
       camera.getWorldDirection(aimDir);
@@ -4074,7 +4082,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     post.atmo.lut = env.lut.texture;
     post.atmo.density = env.fog.density * (1 - underK);
     post.atmo.falloff = env.fog.falloff;
-    post.atmo.wet = env.surface.uWet.value;
+    post.atmo.blue = env.own * (1 - env.night.value) * (1 - underK);
+    post.atmo.wet = env.surface.uWet.value * (1 - 0.88 * Math.min(1, env.surface.uSnow.value)); // (snow is no mirror)
     // At night the haze is lit only by the street, far dimmer than the glowing horizon in the sky LUT.
     post.atmo.fogScale = 1 - 0.7 * env.night.value;
     // City-lit haze after dark; wet or overcast air carries more of it.
@@ -4097,6 +4106,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       post.sun.dir.copy(env.sunDirection);
       post.sun.color.copy(env.sun.color);
       post.sun.strength = under ? 0 : (1 - env.night.value) * env.fog.beams * 0.5;
+      post.sun.glare = under ? 0 : (1 - env.night.value) * env.own;
     }
     provoke.draw(camera, window.innerWidth, window.innerHeight);
     busRide.drawSay(dt, camera, window.innerWidth, window.innerHeight);

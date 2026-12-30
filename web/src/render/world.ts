@@ -6,6 +6,7 @@ import { DRESS_ON, WINDOW_DRESS } from './windowdress';
 import { Q } from '../settings';
 /** Second claddings on part of a wall (FACADE fMatW); `?nofacmix` leaves them out (to compare). */
 const FACMIX = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nofacmix') ? 0 : 1;
+import { TRACKS, TRACKS_BODY, TRACKS_LIB, TRACKS_NORMAL } from './snowtracks';
 import { SURFACE } from './surface';
 import { STREET, STREET_LIB, setStreetStyles } from './streetstyle';
 import { RIVER, RIVER_LIB } from './riverground';
@@ -16,6 +17,7 @@ import { FACADE_TABLE } from './facadetable';
 import { FACADE_GLASS, FACADE_GLASS_HEAD } from './glassfx';
 import { NIGHT_MIX, NIGHT_DECL } from './nightlight';
 import { NATURAL_NIGHT, NIGHT_GLOW, SPILL_NATURAL } from './nightlook';
+import { PANO_ON } from './skypano';
 import { PAD_ON, terrainOn, terrainT } from './terrain';
 import { addWalls, boxOf, dropWalls } from './occlusion';
 import { GroundTiles } from './terrainground';
@@ -488,6 +490,10 @@ vec3 skyRefl;
   float az = atan(rr.x, rr.z);
   float sky = 0.06 + 0.22 * kN(vec2(az * 7.0, 1.0)) + 0.1 * step(0.7, kN(vec2(az * 23.0, 4.0)));
   vec3 skyC = mix(uHorizon, uTop, pow(clamp(rr.y, 0.0, 1.0), 0.55)) * 1.1;
+#if defined(KTA_PANE_SKY) && defined(ENVMAP_TYPE_CUBE_UV)
+  // the painted sky itself, clouds and all (the light's image has houses up to 33 degrees: looked at over them)
+  skyC = textureCubeUV(envMap, normalize(vec3(rr.x, mix(0.62, 1.25, clamp(rr.y, 0.0, 1.0)) * max(length(rr.xz), 0.25), rr.z)), 0.0).rgb * mix(0.6, 1.0, uNight); // (by day the sky in the picture is held back too: render/tonecurve.ts skyAt)
+#endif
   // (the houses opposite by day: pale and buff walls with rows of windows, bright where the sun
   // stands on them, which is where the sun is behind this wall)
   vec3 across = mix(vec3(0.27, 0.235, 0.19), vec3(0.33, 0.325, 0.31), kH1(floor(az * 11.0) * 3.1));
@@ -2218,6 +2224,22 @@ diffuseColor.rgb = rc;
 // fill has no width of its own: carriageway all over, both)
 snowMask = vertical ? 0.0 : (rK > 9.5 && rK < 10.5 ? uSnowRoad : rK > 8.5 && rK < 12.5 ? 1.0 : rHw < 0.5 ? uSnowRoad : mix(uSnowRoad, 1.0, smoothstep(rHw - 1.4, rHw - 0.2, abs(rX))) + 0.75 * smoothstep(rHw - 1.1, rHw - 0.55, abs(rX)) * smoothstep(0.5, 1.0, uSnow) * (1.0 - uSnowRoad));
 // (the last term: what the ploughs and shovels pushed off the carriageway, heaped along the kerb)
+// Tracks in it (render/snowtracks.ts): people on the pavements and in the alleys, wheels in the lanes.
+trodQ = rp;
+{
+  bool walk = rK > 8.5 && rK < 9.5 || rK > 10.5 && rK < 12.5;
+  bool drive = !walk && rK < 12.5 && rHw > 0.5;
+  bool onFoot = drive && rRed > 0.5; // (어울마당로: walked from wall to wall, neither salted nor ploughed)
+  trodK = vertical || rK > 12.5 ? 0.0 : walk || onFoot ? 1.0 : drive && rHw < 3.4 ? 0.75 : 0.0;
+  if (onFoot && !vertical) snowMask = 1.0;
+  // (an alley gets no plough and few cars: most of its snow stays, trodden and driven flat)
+  else if (drive && !vertical && rHw < 3.4) snowMask = max(snowMask, 0.82);
+  if (drive && !vertical && !onFoot) {
+    float lp = rHw < 2.8 ? abs(rX) / 3.25 + 0.5 : fract((rOne < 0.5 ? abs(rX) : rX + rHw) / 3.25);
+    lp += 0.03 * (kN(vec2(rA * 0.05, 3.0)) - 0.5);
+    laneT = (exp(-pow((lp - 0.27) / 0.075, 2.0)) + exp(-pow((lp - 0.73) / 0.075, 2.0))) * (rHw < 3.4 ? 0.75 : 1.0) * (1.0 - smoothstep(rHw - 0.7, rHw - 0.2, abs(rX)));
+  }
+}
 `;
 
 // Wet (uWet: it stays after the rain): darker, glossy ground; puddles stand where the water
@@ -2226,6 +2248,7 @@ snowMask = vertical ? 0.0 : (rK > 9.5 && rK < 10.5 ? uSnowRoad : rK > 8.5 && rK 
 const SURFACE_WEATHER = /* glsl */ `
 float puddle = 0.0;
 float snowC = 0.0;
+float trackH = 0.0, trackWet = 0.0;
 vec2 ripN = vec2(0.0);
 if (uWet > 0.0) {
   puddle = smoothstep(0.56, 0.7, kN(vGP.xz * 0.11) * 0.7 + kN(vGP.xz * 0.6) * 0.3 - 0.3 * (1.0 - uPuddle)) * min(uPuddle * 3.0, 1.0);
@@ -2259,7 +2282,11 @@ if (uSnow > 0.0) {
   // (relief) a dusting lies on in the joints after the tops have lost it; proud blocks clear first
   snowC = max(snowC * (1.0 - 0.6 * smoothstep(0.0004, 0.0018, rH) * (1.0 - smoothstep(0.6, 1.0, uSnow))), rJoint * snowMask * min(uSnow * 4.0, 1.0) * (0.5 + 0.4 * kN(vGP.xz * 3.0)));
 #endif
+  vec3 bareGround = diffuseColor.rgb;
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.86, 0.9), snowC);
+#if KTA_Q >= 1
+${TRACKS_BODY}
+#endif
   // Heaps pushed to the kerb: greyed with grit and exhaust, lumpy.
   float pile = smoothstep(1.15, 1.55, snowMask) * snowC;
   if (pile > 0.0) diffuseColor.rgb *= mix(vec3(1.0), vec3(0.93, 0.92, 0.9) * mix(0.7, 1.0, kN(vGP.xz * 2.6) * 0.7 + kN(vGP.xz * 9.0) * 0.3), pile);
@@ -2411,7 +2438,7 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_FACMIX ${FACMIX}\n${DRESS_ON ? '#define KTA_DRESS 1\n' : ''}#define KTA_SHOP ${NIGHT_GLOW.shop.toFixed(3)}\n#define KTA_SHUT ${NIGHT_GLOW.shut.toFixed(3)}\n#define KTA_HOME ${NIGHT_GLOW.home.toFixed(3)}\n#define KTA_OFFICE ${NIGHT_GLOW.office.toFixed(3)}\n#define KTA_CITY ${NIGHT_GLOW.city.toFixed(3)}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform sampler2D uFacPar;\nuniform vec4 uFacRect;\nvarying vec2 vFacade;\nflat varying vec4 vFacadeId;\nflat varying vec4 vPart;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;\n#define kCamB (cameraPosition - vec3(0.0, vKPad, 0.0))\n${HASH}\n${reliefHead(false)}\n${roomHQHead()}\n${INTERIOR}\n${DRESS_ON ? WINDOW_DRESS : ''}\n${FACADE_GLASS_HEAD}\n${PILOTI_HEAD}\n${OPENINGS_HEAD}`,
+        `#include <common>\n#define KTA_Q ${Q.shader}\n${PANO_ON ? '#define KTA_PANE_SKY 1\n' : ''}#define KTA_FACMIX ${FACMIX}\n${DRESS_ON ? '#define KTA_DRESS 1\n' : ''}#define KTA_SHOP ${NIGHT_GLOW.shop.toFixed(3)}\n#define KTA_SHUT ${NIGHT_GLOW.shut.toFixed(3)}\n#define KTA_HOME ${NIGHT_GLOW.home.toFixed(3)}\n#define KTA_OFFICE ${NIGHT_GLOW.office.toFixed(3)}\n#define KTA_CITY ${NIGHT_GLOW.city.toFixed(3)}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform sampler2D uFacPar;\nuniform vec4 uFacRect;\nvarying vec2 vFacade;\nflat varying vec4 vFacadeId;\nflat varying vec4 vPart;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;\n#define kCamB (cameraPosition - vec3(0.0, vKPad, 0.0))\n${HASH}\n${reliefHead(false)}\n${roomHQHead()}\n${INTERIOR}\n${DRESS_ON ? WINDOW_DRESS : ''}\n${FACADE_GLASS_HEAD}\n${PILOTI_HEAD}\n${OPENINGS_HEAD}`,
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\nif (kOpening(vWP, vKPad, vWN)) discard;\n${FACADE}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = fRough;')
@@ -2419,7 +2446,7 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmis;');
     s.fragmentShader = NIGHT_DECL + s.fragmentShader; // night window lighting (render/nightlight.ts)
   };
-  m.customProgramCacheKey = () => 'kta-facade-tex-24-q' + Q.shader + reliefKey() + roomHQKey();
+  m.customProgramCacheKey = () => 'kta-facade-tex-25-q' + Q.shader + reliefKey() + roomHQKey();
   return m;
 }
 
@@ -2491,7 +2518,7 @@ uniform sampler2D tDowntown;
 uniform vec4 uDtBox;
 // 0 outside downtown, 1 inside, blended over the edge of a 100 m cell.
 // 양화로 round 홍대입구역: the forecourts between the buildings and the pavement are laid with the same
-// slabs, square to the street (photographs of 2018-2024, docs (138)). x: share, yz: metres along and across it.
+// slabs, square to the street (photographs of 2018-2024, docs (141)). x: share, yz: metres along and across it.
 vec3 kAvenue(vec2 p) {
   const vec2 A = vec2(-450.0, 335.0), D = vec2(0.7246, -0.6892);
   vec2 q = p - A;
@@ -2545,7 +2572,7 @@ if (vGP.y > KTA_CUT && vGP.y < 0.6 && kChannel(vGP.xz)) discard;`;
 
 function groundShader(tex: TextureSet, body: string, extraVert: string) {
   return (s: THREE.WebGLProgramParametersWithUniforms) => {
-    Object.assign(s.uniforms, HOLES, DOWNTOWN, STREET, RIVER);
+    Object.assign(s.uniforms, HOLES, DOWNTOWN, STREET, RIVER, TRACKS);
     if (Q.relief) Object.assign(s.uniforms, RELIEF); // surface relief (render/relief.ts)
     s.uniforms.tGroundA = tex.u.tGroundA; // shared: the HD set swaps in later (render/textures.ts)
     s.uniforms.tGroundN = tex.u.tGroundN;
@@ -2562,10 +2589,10 @@ function groundShader(tex: TextureSet, body: string, extraVert: string) {
       // the land's slope (render/terrain.ts): the shading normal leans with the drawn ground
       .replace('#include <project_vertex>', '#include <project_vertex>\nvGN = ktaShear(vGN, vGP);');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_CUT ${extraVert ? '0.028' : '-0.1'}\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nuniform float uSnowRoad;\nuniform float uPuddle;\nuniform float uRain;\nuniform float uTime;\nuniform vec4 uHole[${MAX_HOLES}];\nuniform vec2 uHoleH[${MAX_HOLES}];\nuniform int uHoleN;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}\n${DOWNTOWN_LIB}\n${STREET_LIB}\n${RIVER_LIB}\n${reliefHead(true)}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${HOLE_DISCARD}\nfloat snowMask = 1.0;\n${Q.relief ? 'float rH = 0.0, rJoint = 0.0;' : ''}\n${body}\n${SURFACE_WEATHER}`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, mix(0.3, 0.03, puddle), uWet);\nroughnessFactor = mix(roughnessFactor, 0.6, snowC);')
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\ngNt = mix(gNt, vec3(0.0, 0.0, 1.0), max(puddle, snowC));\ngNt.xy += ripN * 0.9;\n${GROUND_NORMAL}`);
+      .replace('#include <common>', `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_CUT ${extraVert ? '0.028' : '-0.1'}\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nuniform float uSnowRoad;\nuniform float uPuddle;\nuniform float uRain;\nuniform float uTime;\nuniform vec4 uHole[${MAX_HOLES}];\nuniform vec2 uHoleH[${MAX_HOLES}];\nuniform int uHoleN;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}\n${DOWNTOWN_LIB}\n${STREET_LIB}\n${RIVER_LIB}\n${TRACKS_LIB}\n${reliefHead(true)}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${HOLE_DISCARD}\nfloat snowMask = 1.0, trodK = 0.25, laneT = 0.0;\nvec2 trodQ = vGP.xz;\n${Q.relief ? 'float rH = 0.0, rJoint = 0.0;' : ''}\n${body}\n${SURFACE_WEATHER}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, mix(0.3, 0.03, puddle), uWet);\nroughnessFactor = mix(roughnessFactor, 0.84, snowC);\nroughnessFactor = mix(roughnessFactor, 0.34, trackWet * 0.7);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\ngNt = mix(gNt, vec3(0.0, 0.0, 1.0), max(puddle, snowC));\ngNt.xy += ripN * 0.9;\n${GROUND_NORMAL}\n#if KTA_Q >= 1\n${TRACKS_NORMAL}\n#endif`);
   };
 }
 
@@ -2577,7 +2604,7 @@ export function createRoadMaterial(tex: TextureSet) {
     s.vertexShader = s.vertexShader.replace('vGN = vec3(0.0, 1.0, 0.0);', 'vGN = normalize(normal);\nvRoad = aRoad;');
     s.fragmentShader = s.fragmentShader.replace('varying vec3 vGN;', 'varying vec3 vGN;\nvarying vec4 vRoad;');
   };
-  m.customProgramCacheKey = () => 'kta-road-tex-17-q' + Q.shader + reliefKey();
+  m.customProgramCacheKey = () => 'kta-road-tex-18-q' + Q.shader + reliefKey();
   return m;
 }
 
@@ -2656,6 +2683,29 @@ export function createGroundMaterial(tex: TextureSet) {
 #if KTA_RELIEF >= 1
        rJoint *= 1.0 - gDt;
        rH *= 1.0 - gDt;
+#endif
+     }
+     // The wooded hills round the city (북악산, 인왕산 and the ranges behind them), which had the pavement's
+     // blocks to their tops: pine and oak in clumps with the light on one side, pale granite where it is steep.
+     vec3 gWp = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz;
+     float gSlope = 1.0 - normalize(vGN).y;
+     float gWood = max(smoothstep(0.02, 0.05, gSlope) * smoothstep(22.0, 42.0, gWp.y) * smoothstep(250.0, 600.0, length(vViewPosition)), smoothstep(95.0, 135.0, gWp.y) * smoothstep(0.012, 0.03, gSlope));
+     if (gWood > 0.0) {
+       float far = smoothstep(2.0, 14.0, max(gpW.x, gpW.y));
+       float big = kN(vGP.xz * 0.011 + 3.0), mid = kN(vGP.xz * 0.05 + 9.0), crown = mix(kN(vGP.xz * 0.19 + 5.0), 0.5, far);
+       // pines keep their green, the oaks between them follow the year (render/seasonveg.ts)
+       float g = uVegGrass.x;
+       vec3 oak = g < 0.0 ? mix(vec3(0.115, 0.085, 0.042), vec3(0.105, 0.082, 0.062), -g) : mix(vec3(0.115, 0.085, 0.042), vec3(0.05, 0.085, 0.022), g);
+       vec3 wood = mix(vec3(0.03, 0.05, 0.026), oak, smoothstep(0.42, 0.62, mid * 0.55 + big * 0.45));
+       wood *= 0.62 + 0.8 * crown;
+       float bare = smoothstep(0.72, 0.84, kN(vGP.xz * 0.018 + 21.0) * 0.6 + kN(vGP.xz * 0.07 + 2.0) * 0.2 + gSlope * 1.3);
+       wood = mix(wood, vec3(0.34, 0.32, 0.29) * (0.75 + 0.5 * crown), bare);
+       gc = mix(gc, wood, gWood);
+       vec2 dome = vec2(kN(vGP.xz * 0.09 + vec2(0.6, 0.0)) - kN(vGP.xz * 0.09 - vec2(0.6, 0.0)), kN(vGP.xz * 0.09 + vec2(0.0, 0.6)) - kN(vGP.xz * 0.09 - vec2(0.0, 0.6)));
+       gNt = normalize(mix(gNt, vec3(dome * 1.1, 1.0), gWood));
+#if KTA_RELIEF >= 1
+       rJoint *= 1.0 - gWood;
+       rH *= 1.0 - gWood;
 #endif
      }
      if (distance(vGP, ktaCam) < 40.0) {

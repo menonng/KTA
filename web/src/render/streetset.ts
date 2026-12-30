@@ -156,7 +156,7 @@ function verge(lod: number) {
     const x = -L + 0.1 + ((q + 0.5) / n) * (2 * L - 0.2), a = (0.16 + 0.68 * h(1)) * Math.PI, c = Math.cos(a), s = Math.sin(a);
     const y = 0.1 + Math.pow(s, 0.5) * 0.46, z = Math.sign(c) * Math.pow(Math.abs(c), 0.6) * 0.27;
     const t = h(2) * Math.PI, len = 0.24 + 0.16 * h(3), wd = lod ? 0.3 : 0.17, ox = Math.cos(t) * wd, oz = Math.sin(t) * wd, lz = c * 0.75 * len, ly = Math.max(0.35, s) * len, lx = (h(4) - 0.5) * 0.2, u = Math.floor(h(5) * 3) * 0.25;
-    card(k, [[x - ox, y, z - oz], [x + ox, y, z + oz], [x + ox + lx, y + ly, z + oz + lz], [x - ox + lx, y + ly, z - oz + lz]], [[u, 1], [u + 0.36, 1], [u + 0.36, 0.2], [u, 0.2]], [0, 0.6, Math.sign(c) * 0.8], 0.52 + 0.24 * h(6));
+    card(k, [[x - ox, y, z - oz], [x + ox, y, z + oz], [x + ox + lx, y + ly, z + oz + lz], [x - ox + lx, y + ly, z - oz + lz]], [[u, 1], [u + 0.36, 1], [u + 0.36, 0.2], [u, 0.2]], [0, 0.6, Math.sign(c) * 0.8], 0.4 + 0.2 * h(6));
   }
   return k.build();
 }
@@ -580,7 +580,7 @@ export class StreetSet {
     const mine = (x: number, z: number) => Math.floor(x / CELL) === cx && Math.floor(z / CELL) === cz;
     // (nothing for a cell without such a paving: probed on a 6 m grid)
     let any = SITES.some(([, x, z]) => mine(x, z));
-    // (the planted strip between the walk and the road along 양화로: photographs of 2018-2024, docs (138))
+    // (the planted strip between the walk and the road along 양화로: photographs of 2018-2024, docs (141))
     const avenue = onAvenue((cx + 0.5) * CELL, (cz + 0.5) * CELL) > -CELL;
     any ||= avenue;
     for (let i = 0; i < 64 && !any; i++) any = !!backAt((cx + ((i & 7) + 0.5) / 8) * CELL, (cz + ((i >> 3) + 0.5) / 8) * CELL);
@@ -627,6 +627,15 @@ export class StreetSet {
         }
       return false;
     };
+    /** On the way over a crossing: its stripes and the walk they lead to. */
+    const cw = avenue ? game.crosswalks() : new Float32Array(0);
+    const near: number[] = [];
+    for (let i = 0; i + 4 < cw.length; i += 5) if (Math.abs(cw[i] - (cx + 0.5) * CELL) < CELL + 30 && Math.abs(cw[i + 1] - (cz + 0.5) * CELL) < CELL + 30) near.push(i);
+    const crossing = (x: number, z: number) =>
+      near.some((i) => {
+        const dx = x - cw[i], dz = z - cw[i + 1], s = Math.sin(cw[i + 2]), c = Math.cos(cw[i + 2]);
+        return Math.abs(dx * c - dz * s) < cw[i + 3] / 2 + 1.5 && Math.abs(dx * s + dz * c) < cw[i + 4] / 2 + 3;
+      });
     /** Is there room for a piece, and a way past it (on the side `n` away from the street)? */
     const fits = (t: number, x: number, z: number, yaw: number, n?: [number, number]) => {
       const { hx, hz } = SIZE[t], ux = Math.cos(yaw), uz = -Math.sin(yaw), vx = Math.sin(yaw), vz = Math.cos(yaw);
@@ -671,9 +680,9 @@ export class StreetSet {
             for (const sd of [1, -1]) {
               const nx = -uz * sd, nz = ux * sd, o = r.half + SIZE[P.VERGE].off, x = p[i] + ux * m + nx * o, z = p[i + 1] + uz * m + nz * o;
               if (!mine(x, z) || onAvenue(x, z) < 0) continue;
-              // (gaps where people cross to the kerb, and at the stops)
+              // (gaps here and there to the kerb, and wherever a crossing starts)
               if (hash(Math.floor(x / 9), Math.floor(z / 9), 61) > 0.78) continue;
-              if (median(x, z, nx, nz)) continue;
+              if (crossing(x, z) || median(x, z, nx, nz)) continue;
               if (fits(P.VERGE, x, z, Math.atan2(-nx, -nz), [nx, nz])) put(P.VERGE, x, z, Math.atan2(-nx, -nz));
             }
         }

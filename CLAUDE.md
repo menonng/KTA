@@ -448,6 +448,14 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - `Math.hypot`은 `platform/fastmath.ts`가 바꿔 놓았습니다(인자 네 개까지). 매 프레임 도는 코드에서 배열을 `length = 0`으로 비우고 다시 채우지 않습니다(쓰레기가 됨).
 - 부착물 키트의 요철은 그린 텍스처의 밝기에서 냅니다(`kit/layer.ts` `KIT_RELIEF`). 글자·유리처럼 평평해야 하는 층은 `FLAT`에 넣습니다.
 
+### 맑은 하늘, 흰 건물의 등, 눈 위의 자국 (2026-12-30, `render/{skycolor,cloudshade,floodlight,snowtracks}.ts`, 문서 (138)~(140))
+- 모든 구현은 실제 사진을 먼저 확인합니다(사용자 규칙 2026-12-30). 사진이 없는 것은 추측으로 고치지 않고 목록에 남깁니다.
+- 맑은 날 하늘은 `clouds.ts` `moodAt`이 날짜와 시각으로 고르는 일곱 가지(`MOODS`)이고 색은 `skycolor.ts` 표입니다. 표는 화면에 나올 색이라 `environment.ts` `GRADE.noon`을 바꾸면 `GAIN`·`SAT`를 다시 맞춥니다. 고정: `__kta.sky('banks')`.
+- 구름 그림자(`cloudshade.ts`)는 해의 빛이 들어가는 모든 재질의 공통 청크에 있습니다. 새 재질에 따로 넣지 않습니다.
+- 벽을 자체 발광(emissive)으로 밝히지 않습니다. 밤 조명은 `floodlight.ts` `FLOOD`에 사진에서 읽은 등의 자리로 적습니다.
+- 눈 위의 자국은 `snowtracks.ts`의 지도 두 장입니다. 땅에 놓는 새 표시(차선, 블록)는 `snowOver`를, 땅이 아닌 물체는 `snowTop`을 부릅니다. 새로 움직이는 탈것은 `SnowTracks.update`의 `cars`에 넣습니다.
+- GLSL에서 `packed`, `half`, `sample`은 예약어입니다(변수 이름으로 쓰면 컴파일이 깨짐).
+
 ### 공식 도면으로 역 맞추기 (2026-12-17, 코어 `station_plan.rs`·`subway.rs` `plan_for`·`BoxPlan`·`PLAN_LIMIT`, `tools/world/flrpln_layout.py`, 문서 (62))
 - 서울교통공사 역사 도면(1~5·7·8호선 2D SHP·3D GLB, 사용자가 받아 준 참고 자료라 커밋 금지)에서 잰 승강장 중심·축·길이·섬식/상대식·승강장 계단 자리·대합실 범위를 생성 표 `STATION_PLAN`(34역)으로 넣었습니다. 표에 있는 역은 승강장이 지도 역 노드 대신 도면 자리에 서고, 한 번에 내려가는 역은 계단을 도면 자리에 놓고 개찰구·대합실 길이를 계단에 맞춥니다. 표에 없는 역은 예전 생성기 그대로입니다(표를 비우면 `station_dump`가 바이트 단위로 같음)
 - 다시 만들기: `python3 -I tools/world/flrpln_layout.py <도면 폴더> <station_dump JSON> crates/kta-core/src/station_plan.rs <보고 JSON>`. 다시 만든 뒤 `stairwalk`가 깨지면 그 역을 `PLAN_LIMIT`에 넣어 낮춥니다(1 = 자리·축·길이만, 0 = 안 씀. 지금 을지로입구·불광 1, 신도림·합정·명동 0). 도면 이용 조건은 `docs/licenses.md`에 '확인 필요'입니다

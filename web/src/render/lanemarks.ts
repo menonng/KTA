@@ -1,3 +1,4 @@
+import { snowOver } from './snowtracks';
 import { CUTTINGS, CUTTINGS_LIB, cuttingDiscard } from './streetstyle';
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm';
@@ -173,7 +174,7 @@ vMapUv = vec2((iB.z + 0.02 + uv.x * 0.96) / ${SLOTS}.0, uv.y);`,
         .replace('#include <common>', `#include <common>\nvarying float vFade;\nvarying vec3 vLm;\n${CUTTINGS_LIB}`)
         .replace('#include <map_fragment>', `// (a street's lines stop where an underpass cuts it away; those down on its road stay)\nif (abs(vLm.y) < 0.15) ${cuttingDiscard('vLm.xz')}\n#include <map_fragment>\ndiffuseColor.a *= vFade;`);
     };
-    this.mat = mat;
+    this.mat = snowOver(mat, true);
   }
 
   private cellData(cx: number, cz: number) {
