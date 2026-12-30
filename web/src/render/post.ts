@@ -433,7 +433,7 @@ void main() {
   if (uGlare.r + uGlare.g + uGlare.b > 0.001) {
     vec2 g = (uv - uSunUv) * vec2(uAspect, 1.0);
     float r = length(g), open = texture2D(tAdapt, vec2(0.5)).b;
-    float veil = 0.018 * exp(-r * 1.6) + 0.085 * exp(-r * 5.0) + 0.6 * exp(-r * 22.0);
+    float veil = 0.008 * exp(-r * 1.6) + 0.07 * exp(-r * 5.0) + 0.6 * exp(-r * 22.0);
     veil += 0.14 * exp(-abs(g.x) * 60.0) * exp(-abs(g.y) * 3.2) + 0.05 * exp(-abs(g.y) * 70.0) * exp(-abs(g.x) * 5.0);
     c += uGlare * veil * open;
   }

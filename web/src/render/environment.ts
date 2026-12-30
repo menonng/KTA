@@ -211,7 +211,7 @@ const DAY = VIVID
  * The light itself carries most of the colour now (blue sky, warm sun), so the tint is a light hand.
  */
 const GRADE = {
-  noon: { tint: [1.01, 1.0, 0.965], shadow: [0.98, 0.995, 1.03], high: [1.03, 1.0, 0.95], contrast: 1.18, sat: 1.18 },
+  noon: { tint: [1.0, 1.004, 0.97], shadow: [0.965, 1.0, 1.03], high: [1.025, 1.004, 0.95], contrast: 1.32, sat: 1.18 },
   gold: { tint: [1.02, 0.99, 0.95], shadow: [0.96, 0.98, 1.1], high: [1.07, 0.99, 0.9], contrast: 1.16, sat: 1.18 },
 };
 

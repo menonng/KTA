@@ -65,7 +65,7 @@ if (direction.y > 0.0) {
   vec3 kGlow = uCity * uNight * 0.9; // the city under the clouds by night
 #ifdef KTA_SKY_OWN
   // a fair sky's clouds: their light and their shade from the table (render/skycolor.ts)
-  kSun = mix(kSun, max(uCloudLit - uCloudShade, 0.0) * uSkyUnit * 1.15, uSkyOwn);
+  kSun = mix(kSun, max(uCloudLit - uCloudShade, 0.0) * uSkyUnit * mix(1.15, 1.9, smoothstep(0.12, 0.4, vSunDirection.y)), uSkyOwn);
   kAmb = mix(kAmb, uCloudShade * uSkyUnit, uSkyOwn);
   kDay = mix(kDay, 1.0, uSkyOwn);
 #endif

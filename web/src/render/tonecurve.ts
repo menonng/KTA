@@ -19,7 +19,7 @@ export const TONE = {
   /** What the metered average should come to after exposure. */
   target: 0.33,
   /** Share of the way there the exposure goes, and its limits (EV). */
-  follow: 0.5, evMin: -1.6, evMax: 1.3,
+  follow: 0.56, evMin: -1.6, evMax: 2.7,
   /** Seconds to get used to a darker place (the picture brightens) and to a brighter one. */
   brighten: 0.9, darken: 0.45,
   /** Weight of the meter at the picture's edge and on the sky (1 in the middle). */
