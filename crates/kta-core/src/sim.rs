@@ -439,6 +439,8 @@ pub struct Crowd {
     /// Where the player was a step ago, and seconds until more people come out ahead (sim/ahead.rs).
     eye_was: Option<P2>,
     fill_t: f32,
+    /// The doors have just become known: who was put down before that where it is too full moves.
+    thin: bool,
     /// How crowded the player's street gets (`set_press`).
     press: f32,
     target: usize,
@@ -940,6 +942,7 @@ impl Crowd {
             target: active,
             eye_was: None,
             fill_t: 0.0,
+            thin: false,
             press: 1.0,
             voff,
             junc_off,
@@ -1001,6 +1004,7 @@ impl Crowd {
         for (k, d) in doors.iter().enumerate() {
             self.dgrid.entry(dcell(d.p)).or_default().push(k as u32);
         }
+        self.thin |= self.doors.is_empty() && !doors.is_empty();
         self.doors = doors;
     }
 
@@ -1217,10 +1221,25 @@ impl Crowd {
         if self.doors.is_empty() {
             return 1.0;
         }
-        let (cx, cz) = dcell(p);
-        let doors: usize = (-1..=1).flat_map(|dx| (-1..=1).map(move |dz| (cx + dx, cz + dz))).filter_map(|k| self.dgrid.get(&k)).map(|l| l.len()).sum();
         let near = self.company_near(p, 35.0);
-        (0.1 + 0.026 * doors as f32 + if near { 0.35 } else { 0.0 }).min(1.0)
+        (0.1 + 0.026 * self.doors_near(p) + if near { 0.35 } else { 0.0 }).min(1.0)
+    }
+
+    fn doors_near(&self, p: P2) -> f32 {
+        let (cx, cz) = dcell(p);
+        (-1..=1).flat_map(|dx| (-1..=1).map(move |dz| (cx + dx, cz + dz))).filter_map(|k| self.dgrid.get(&k)).map(|l| l.len()).sum::<usize>() as f32
+    }
+
+    /// Whether a walkway `half` m wide to each side has all the people it draws within 8 m of `p`:
+    /// one to 20 m2 where there is no shop, one a square metre where every step has one, more in a
+    /// street that is crowded at this hour (`press`). Set by eye against the photographs.
+    fn full(&self, p: P2, half: f32) -> bool {
+        // (by the doors alone: people who stand there must not make room for more; before the
+        // doors are known a street full of shops, see `thin`)
+        let pull = if self.doors.is_empty() { 1.0 } else { (0.1 + 0.026 * self.doors_near(p)).min(1.0) };
+        let most = 2.0 + 16.0 * 2.0 * half * (0.05 + 1.2 * (pull - 0.12).max(0.0) * self.press.max(1.0));
+        let n = self.out.chunks_exact(4).filter(|o| (o[0] - p[0]).abs() < 8.0 && (o[1] - p[1]).abs() < 8.0).count();
+        n as f32 >= most
     }
 
     /// How far round the player a crowded street's people are kept when he does not see them (m):
@@ -1312,7 +1331,15 @@ impl Crowd {
                 }
                 continue;
             }
+            // (nor one more where it is full already: by a square with one path everybody would stand
+            // in one line)
+            if self.full(p, if main { 2.0 } else { self.widths[path] + 0.5 }) {
+                continue;
+            }
             self.place(i, path, seg, t);
+            // (written down now: the next one put out this frame counts them)
+            let at = self.walk_pos(&self.agents[i]).0;
+            (self.out[i * 4], self.out[i * 4 + 1]) = (at[0], at[1]);
             return true;
         }
         if let Some((path, seg, t)) = fallback.filter(|_| self.view.is_none()) {
@@ -1506,6 +1533,23 @@ impl Crowd {
             self.agents.iter_mut().for_each(|a| a.retry = 0.0);
         } else {
             self.fill_ahead(dt);
+        }
+        if let Some(c) = player.filter(|_| std::mem::take(&mut self.thin)) {
+            let gone = |s: &Self, i: usize| s.out[i * 4] >= PARKED;
+            // (a company goes with the one it follows: left behind, they would bring each other back)
+            for follow in [false, true] {
+                for i in 0..active {
+                    let (a, p) = (self.agents[i], [self.out[i * 4], self.out[i * 4 + 1]]);
+                    if !matches!(a.mode, WALK | STAND) || a.park > 0.0 || a.held || a.away || gone(self, i) || dist(p, c) < 12.0 || follow != (a.lead != NO_LEAD) {
+                        continue;
+                    }
+                    let half = if self.sided(a.path) { 2.0 } else { self.widths[a.path] + 0.5 };
+                    if if follow { gone(self, a.lead as usize) } else { self.full(p, half) } {
+                        (self.out[i * 4], self.out[i * 4 + 1]) = (PARKED, PARKED);
+                        self.agents[i].retry = 0.0;
+                    }
+                }
+            }
         }
         self.player_moved(player, dt);
         self.tick = self.tick.wrapping_add(1);

@@ -1907,7 +1907,8 @@ if (rK > 8.5 && rK < 9.5) {
 #endif
   }
   // the yellow guide line: inside the trees' strip where the pavement is wide enough for both
-  float rTa = rHw > 3.2 ? 1.75 : 0.45;
+  // (3.2 m is a width in use, kta_core::kerb: a limit there flickers from pixel to pixel)
+  float rTa = rHw > 3.1 ? 1.75 : 0.45;
   if (rHw > 2.5 && !vertical) rc = kTactile(rc, rp, rpW, rX, rTa, gNt);
   if (rDt > 0.0) {
     // Downtown: granite slabs, the long side along the kerb, or the avenue's own pavement
