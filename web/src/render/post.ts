@@ -170,6 +170,7 @@ uniform float uAspect;
 uniform vec2 uSunUv;
 uniform vec3 uSunCol;
 uniform float uShaft;
+uniform float uAgainst; // how straight one looks at the sun (0..1), under a clear sky
 uniform vec3 uGlare; // colour of the glare of the open sun (0: it is not in view)
 uniform float uAirBlue; // how much more of the blue the clear air adds and takes
 uniform float uContactK;
@@ -404,8 +405,9 @@ void main() {
     c = mix(c, air * mix(vec3(1.0), vec3(0.86, 0.97, 1.16), uAirBlue), min(fog3, 0.82));
   }
 #ifdef VOL_STEPS
-  // In front of the haze: the lit air between the camera and the scene.
-  c += volC;
+  // In front of the haze: the lit air between the camera and the scene. (A clear sky's own colours are
+  // photographs', which have that air in them already: it is not laid over them a second time.)
+  c += volC * (dz >= 0.99999 ? 1.0 - 0.9 * uAirBlue : 1.0);
 #endif
   c += texture2D(tBloom, uv).rgb * uBloom;
 #ifdef SHAFTS
@@ -423,7 +425,7 @@ void main() {
         acc += step(0.99999, textureLod(tDepth, q, 0.0).x) * w;
         w *= 0.955;
       }
-      c += uSunCol * (acc / 14.5) * near * uShaft;
+      c += uSunCol * (acc / 14.5) * near * uShaft * (1.0 - (dz >= 0.99999 ? 0.92 : 0.75) * uAirBlue);
     }
   }
 #endif
@@ -443,7 +445,7 @@ void main() {
   // By day: metered, local and rolled off (render/tonecurve.ts). By night the lines below, alone.
   vec3 day = vec3(0.0);
   float skyK = dz >= 0.99999 ? 1.0 : smoothstep(900.0, 7000.0, length(worldAt(uv, dz) - uCamPos));
-  if (uTone > 0.0) day = tonePicture(c, uv, texture2D(tAdapt, vec2(0.5)).g, skyK);
+  if (uTone > 0.0) day = tonePicture(c, uv, texture2D(tAdapt, vec2(0.5)).g, skyK, uAgainst * mix(texture2D(tAdapt, vec2(0.5)).a, 1.0, 0.7 * (1.0 - uDayGrade.z)));
 #endif
   // Eye adaptation: partial correction towards a mid-grey key from the adapted average luminance.
   float adapted = max(texture2D(tAdapt, vec2(0.5)).r, 1e-4);
@@ -465,7 +467,7 @@ void main() {
   c = toSRGB(c);
 #ifdef TONE
   // (the sky goes over to the night's lines last: its dusk is that of the table too)
-  if (uTone > 0.0) c = mix(c, toneContrast(toSRGB(day * vig)), mix(uTone, 1.0, skyK * uDayGrade.w * smoothstep(0.0, 0.35, uTone)));
+  if (uTone > 0.0) c = mix(c, toneContrast(toSRGB(day * vig), skyK), mix(uTone, 1.0, skyK * uDayGrade.w * smoothstep(0.0, 0.35, uTone)));
 #endif
   // Tiny dither against banding in the night sky.
   c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
@@ -527,6 +529,9 @@ void main() {
   open = min(open / 6.0, 1.0);
   float was = texture2D(tPrev, vec2(0.5)).b;
   gl_FragColor.b = bad(was) || uToneDt > 50.0 ? open : was + (open - was) * (1.0 - exp(-uToneDt * 9.0));
+  // (the same more slowly: the exposure must not flicker as poles go by)
+  was = texture2D(tPrev, vec2(0.5)).a;
+  gl_FragColor.a = bad(was) || uToneDt > 50.0 ? open : was + (open - was) * (1.0 - exp(-uToneDt * 1.4));
 #endif
 }`;
 
@@ -569,7 +574,7 @@ export class Post {
   /** Water on the lens (main.ts drives it from rain, shelter and speed). */
   lens = { wet: 0, phase: 0 };
   /** Sun for the light shafts (top tier): direction towards it, colour, strength 0..1. */
-  sun = { dir: new THREE.Vector3(0, 1, 0), color: new THREE.Color(1, 1, 1), strength: 0, glare: 0 };
+  sun = { dir: new THREE.Vector3(0, 1, 0), /** the sun itself, under the horizon too */ at: new THREE.Vector3(0, 1, 0), color: new THREE.Color(1, 1, 1), strength: 0, glare: 0 };
   private glaring = false;
   private glareP = new THREE.Vector3();
   private sunP = new THREE.Vector3();
@@ -799,6 +804,7 @@ export class Post {
     cu.uSunUv = { value: new THREE.Vector2(0.5, 0.5) };
     cu.uSunCol = { value: new THREE.Color(1, 1, 1) };
     cu.uShaft = { value: 0 };
+    cu.uAgainst = { value: 0 };
     cu.uGlare = { value: new THREE.Vector3() };
     cu.uAirBlue = { value: 0 };
     cu.uContactK = { value: 0 };
@@ -1145,6 +1151,7 @@ export class Post {
       const front = this.sunV.copy(this.sun.dir).dot(cam.getWorldDirection(this.sunW));
       u.uSunUv.value.set(sp.x * 0.5 + 0.5, sp.y * 0.5 + 0.5);
       const off = Math.max(Math.abs(sp.x), Math.abs(sp.y));
+      u.uAgainst.value = THREE.MathUtils.smoothstep(this.sunV.copy(this.sun.at).dot(this.sunW), 0.45, 0.92) * Math.min(1, this.sun.glare * 1.4);
       u.uShaft.value = front > 0.1 ? this.sun.strength * Math.min(1, Math.max(0, 1.8 - off)) : 0;
       u.uSunCol.value.copy(this.sun.color);
       (u.uGlare.value as THREE.Vector3).set(this.sun.color.r, this.sun.color.g, this.sun.color.b).multiplyScalar(this.glaring ? this.sun.glare : 0);
@@ -1159,7 +1166,7 @@ export class Post {
       if (sun) u.uVolDir.value.subVectors(sun.position, sun.target.position).normalize();
       (u.uVolSun.value as THREE.Color).copy(sun?.color ?? (u.uVolSun.value as THREE.Color)).multiplyScalar(map ? sunK * 2 : 0);
       // Thicker air in haze and rain, as the aerial fog; nothing underground (density 0 there).
-      u.uVolDensity.value = this.atmo.density * 1.5;
+      u.uVolDensity.value = this.atmo.density * 1.5 * (1 - 0.75 * this.atmo.blue); // (clear air: less of it lit)
       u.uVolNight.value = lampStrength();
       const cp = u.uCamPos.value as THREE.Vector3;
       if (u.uVolNight.value > 0.01 && cp.distanceToSquared(this.volLampsAt) > 16) {

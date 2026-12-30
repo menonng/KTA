@@ -64,8 +64,12 @@ if (direction.y > 0.0) {
   float kAir = Fex.r;
   vec3 kGlow = uCity * uNight * 0.9; // the city under the clouds by night
 #ifdef KTA_SKY_OWN
+  // 1 under a high sun. With a low one the clouds show their shaded undersides, lit at the edges and in patches alone.
+  float kHigh = smoothstep(0.1, 0.4, vSunDirection.y), kLow = (1.0 - kHigh) * uSkyOwn;
+  // (towards the sun the rims shine, but no more than a photograph can hold)
+  kSilver = mix(kSilver, min(kSilver, 1.15), uSkyOwn);
   // a fair sky's clouds: their light and their shade from the table (render/skycolor.ts)
-  kSun = mix(kSun, max(uCloudLit - uCloudShade, 0.0) * uSkyUnit * mix(0.62, 1.9, smoothstep(0.1, 0.4, vSunDirection.y)), uSkyOwn);
+  kSun = mix(kSun, max(uCloudLit - uCloudShade, 0.0) * uSkyUnit * mix(1.1, 1.9, kHigh), uSkyOwn);
   kAmb = mix(kAmb, uCloudShade * uSkyUnit, uSkyOwn);
   kDay = mix(kDay, 1.0, uSkyOwn);
 #endif
@@ -83,6 +87,11 @@ if (direction.y > 0.0) {
     float d = f * 0.36 + 0.5 - (1.0 - uCloud.z * (0.2 + 1.1 * banks));
     float a = smoothstep(0.0, 0.5, d) * mix(0.42, 0.62, smoothstep(0.35, 0.65, uCloud.z)) * kHz;
     vec3 col = (kAmb * 0.8 + kSun * (1.1 + 0.4 * kSilver)) * kDay + kGlow * 0.4;
+#ifdef KTA_SKY_OWN
+    // (the highest cloud keeps the sun longest: cream tufts on the evening's blue)
+    col = mix(col, vec3(1.0, 0.95, 0.88) * dot(col, vec3(0.3, 0.6, 0.1)) * 1.45, 0.55 * kLow);
+    a = min(a * (1.0 + 0.7 * kLow), 0.92);
+#endif
     texColor = mix(texColor, mix(texColor, col, kAir), a);
   }
 
@@ -122,6 +131,8 @@ if (direction.y > 0.0) {
     float core = smoothstep(0.05, 0.5, d);
     float lit = mix(1.0, 0.46 - 0.3 * uCloudK.y, core) * mix(1.0, 0.25 + 1.15 * toSun, uCloudK.z);
 #ifdef KTA_SKY_OWN
+    a = mix(a, (1.0 - exp(-max(d, 0.0) * 18.0 * uCloudK.x)) * kHz, kLow);
+    lit = mix(lit, (0.55 * pow(1.0 - core, 2.0) + 1.1 * smoothstep(0.28, 0.6, noise(q * 0.55 + 11.0))) * smoothstep(0.35, 0.95, toSun), kLow);
     core *= 1.0 - 0.7 * uSkyOwn; // (the table's shade is as dark as it gets)
 #endif
     vec3 col = (kAmb * (1.0 - 0.65 * core * uCloudK.y) + kSun * lit + kSun * kSilver * (1.0 - core) * 0.3) * kDay + kGlow * (0.5 + 0.8 * lit);
@@ -210,11 +221,11 @@ const hue = (azure: number, steel: number, pale: number, fire: number, pastel: n
 export const MOODS: Record<Mood, Fair> = {
   heaps: { cover: [0.6, 0, 0.12, 0.8], k: [1.25, 0.8, 0.5], hue: hue(1, 0, 0, 0.6, 0.4), day: [3.4, 4], low: [0.5, 1] },
   steel: { cover: [0, 0, 0.22, 0.75], k: [0.9, 0.5, 0.5], hue: hue(0.25, 0.75, 0, 0.25, 0.75), day: [1.1, 0.3], low: [1, 0.4] },
-  glare: { cover: [0.44, 0, 0.4, 0.85], k: [1.1, 0.75, 0.5], hue: hue(0.55, 0, 0.45, 0.5, 0.5), day: [1, 2], low: [0.4, 0.8] },
-  mackerel: { cover: [0.1, 0.52, 0.2, 0.4], k: [0.8, 0.7, 1], hue: hue(0.7, 0.1, 0.2, 0.35, 0.65), day: [1.4, 1], low: [2, 1.6] },
-  feather: { cover: [0.08, 0.16, 0.56, 0.45], k: [0.9, 0.5, 0.8], hue: hue(0.7, 0.3, 0, 0, 1), day: [1.6, 0.8], low: [1.6, 1.4] },
-  banks: { cover: [0.42, 0.4, 0.3, 0.8], k: [1.05, 0.75, 0.9], hue: hue(0.85, 0, 0.15, 1, 0), day: [1.6, 1.6], low: [2, 2] },
-  veil: { cover: [0.2, 0.95, 0.4, 0.5], k: [0.4, 0.7, 0.25], hue: hue(0, 0.3, 0.7, 0, 0, 1), day: [0, 0], low: [0, 0] },
+  glare: { cover: [0.44, 0, 0.4, 0.85], k: [1.1, 0.75, 0.5], hue: hue(0.15, 0, 0.85, 0.5, 0.5), day: [1, 2], low: [0.4, 0.8] },
+  mackerel: { cover: [0.1, 0.5, 0.2, 0.4], k: [0.8, 0.7, 1], hue: hue(0.7, 0.1, 0.2, 0.35, 0.65), day: [1.4, 1], low: [2, 1.6] },
+  feather: { cover: [0.06, 0.4, 0.5, 0.4], k: [0.8, 0.5, 1], hue: hue(0.7, 0.3, 0, 0.3, 0.7), day: [1.6, 0.8], low: [1.6, 1.4] },
+  banks: { cover: [0.36, 0.48, 0.24, 0.5], k: [1.05, 0.75, 0.9], hue: hue(0.85, 0, 0.15, 1, 0), day: [1.6, 1.6], low: [2, 2] },
+  veil: { cover: [0.25, 0.72, 0.4, 0.5], k: [0.6, 0.8, 0.45], hue: hue(0, 0.3, 0.7, 0, 0, 1), day: [0, 0], low: [0, 0] },
 };
 const FAIR: Mood[] = ['heaps', 'steel', 'glare', 'mackerel', 'feather', 'banks'];
 

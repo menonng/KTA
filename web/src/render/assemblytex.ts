@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { canvasTexture } from './bmtex';
 import { graniteTex } from './gyeongbok';
 import { snowTop } from './topsnow';
+import { snowFloor } from './snowtracks';
 
 type G = CanvasRenderingContext2D;
 const rng = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -446,9 +447,9 @@ export function asmMaterial(name: string): { m: THREE.MeshStandardMaterial; trea
     case 'sj_conc':
       return { m: snowTop(laid(castTex(), 4, { roughness: 0.88 })) };
     case 'sj_stone':
-      return { m: snowTop(stone([224, 225, 221])) };
+      return { m: snowFloor(stone([224, 225, 221])) };
     case 'sj_tread':
-      return { m: snowTop(stone([224, 225, 221])), tread: 0.36 };
+      return { m: snowFloor(stone([224, 225, 221])), tread: 0.36 };
     case 'sj_roof': {
       const m = snowTop(laid(castTex(), 6, { roughness: 0.92 }));
       m.color.setHex(0xd6dad8);
@@ -473,7 +474,7 @@ export function asmMaterial(name: string): { m: THREE.MeshStandardMaterial; trea
     case 'asm_pv':
       return { m: snowTop(laid(pvTex(), 2, { roughness: 0.25, metalness: 0.2 })) };
     case 'asm_stone':
-      return { m: snowTop(stone([194, 191, 185])) };
+      return { m: snowFloor(stone([194, 191, 185])) };
     case 'asm_panel':
       return { m: snowTop(stone([213, 209, 202])) };
     case 'asm_fascia':
