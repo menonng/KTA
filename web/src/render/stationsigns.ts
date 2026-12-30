@@ -205,7 +205,40 @@ const runMan = (g: G, x: number, y: number, s: number, ink: string) => {
   g.lineCap = 'butt';
 };
 
-/** Hall board, 3.2 m x 0.45 m: the way to the trains, and the yellow field with the way out and its numbers. */
+/** Exit numbers as the boards give them: 1 2 3 4 7 as 1 … 4, 7. */
+const exitRuns = (exits: number[]) => {
+  const out: string[] = [];
+  for (let i = 0; i < exits.length; ) {
+    let k = i;
+    while (k + 1 < exits.length && exits[k + 1] === exits[k] + 1) k++;
+    out.push(String(exits[i]));
+    if (k > i + 1) out.push('…');
+    if (k > i) out.push(String(exits[k]));
+    i = k + 1;
+  }
+  return out;
+};
+/** Exit numbers in black squares side by side up to `x1`, as large as `room` allows. */
+const exitSquares = (g: G, exits: number[], x1: number, y: number, room: number, size: number) => {
+  const T = exitRuns(exits), units = T.reduce((a, t) => a + (t === '…' ? 0.5 : 1.12), 0);
+  if (!T.length) return;
+  const q = Math.min(size, room / units);
+  let x = x1 - units * q;
+  for (const t of T) {
+    if (t === '…') {
+      g.fillStyle = '#1b1d1f';
+      for (const k of [0.13, 0.27, 0.41]) { g.beginPath(); g.arc(x + (k - 0.06) * q, y, q * 0.05, 0, 7); g.fill(); }
+      x += q * 0.5;
+    } else {
+      g.fillStyle = '#1b1d1f';
+      g.fillRect(x, y - q / 2, q, q);
+      put(g, t, x + q / 2, y + q * 0.04, q * 0.78, EXIT_YELLOW, 'center', 'bold', q * 0.86);
+      x += q * 1.12;
+    }
+  }
+};
+
+/** Hall board, 3.2 m x 0.45 m: the way to the trains (`to`: where they go, a line each way), and the yellow field with the way out and its numbers. */
 export const wayFace = (lines: [string, string][], to: string, exits: number[]) =>
   face(1536, 216, (g, w, h) => {
     g.fillStyle = CHARCOAL;
@@ -213,25 +246,18 @@ export const wayFace = (lines: [string, string][], to: string, exits: number[]) 
     arrow(g, 70, h / 2, 92, -Math.PI / 2, '#fff');
     lines.forEach(([c, t], i) => disc(g, 190 + i * 118, h / 2, 50, c, t));
     const x = 190 + lines.length * 118 - 34;
-    put(g, '타는 곳', x, h * 0.38, 68, '#fff', 'left', 'bold', 300);
-    put(g, 'Platform', x + 2, h * 0.75, 32, '#d8dadb', 'left', 'normal');
-    if (to) put(g, to, x + 270, h * 0.75, 28, '#d8dadb', 'left', 'normal', 240);
-    // the way out: black on yellow, the numbers in two rows
-    const y0 = w * 0.55;
+    const y0 = w * 0.55, tw = put(g, '타는 곳', x, h * 0.36, 76, '#fff', 'left', 'bold', 300);
+    put(g, 'Platform', x + 2, h * 0.76, 42, '#e6e8e8', 'left', 'bold', 240);
+    // where the trains go, as large as the words beside it
+    const ends = to.split('\n').filter(Boolean), ex = x + tw + 34;
+    ends.forEach((t, i) => put(g, t, ex, h * (ends.length > 1 ? (i ? 0.73 : 0.29) : 0.5), 54, '#fff', 'left', 'bold', y0 - ex - 20));
+    // the way out: black on yellow, the numbers in squares
     g.fillStyle = EXIT_YELLOW;
     g.fillRect(y0, 14, w - y0 - 14, h - 28);
     runMan(g, y0 + 66, h / 2, 118, '#1b1d1f');
-    put(g, '나가는 곳', y0 + 128, h * 0.38, 62, '#1b1d1f', 'left', 'bold', 280);
-    put(g, 'Exit', y0 + 130, h * 0.75, 32, '#1b1d1f', 'left', 'normal');
-    const e = exits.slice(0, 10);
-    e.forEach((n, i) => {
-      const two = e.length > 5;
-      const cx = y0 + 452 + (i % 5) * 44, cy = two ? h * (i < 5 ? 0.32 : 0.68) : h / 2;
-      g.strokeStyle = '#1b1d1f';
-      g.lineWidth = 3;
-      g.strokeRect(cx - 19, cy - 26, 38, 52);
-      put(g, String(n), cx, cy + 2, 36, '#1b1d1f', 'center', 'bold', 34);
-    });
+    const ow = put(g, '나가는 곳', y0 + 128, h * 0.36, 68, '#1b1d1f', 'left', 'bold', 290);
+    put(g, 'Exit', y0 + 130, h * 0.76, 44, '#1b1d1f', 'left', 'bold');
+    exitSquares(g, exits, w - 34, h / 2, w - 34 - (y0 + 128 + ow + 18), 104);
   });
 
 /** The other side of a hall board, for those who leave: the way out with every number. */
@@ -242,15 +268,9 @@ export const outFace = (exits: number[]) =>
     g.fillStyle = EXIT_YELLOW;
     g.fillRect(14, 14, w - 28, h - 28);
     runMan(g, 100, h / 2, 128, '#1b1d1f');
-    put(g, '나가는 곳', 190, h * 0.38, 72, '#1b1d1f', 'left', 'bold', 330);
-    put(g, 'Exit', 192, h * 0.75, 34, '#1b1d1f', 'left', 'normal');
-    const e = exits.slice(0, 9), step = Math.min(96, 860 / Math.max(1, e.length));
-    e.forEach((n, i) => {
-      const cx = w - 90 - (e.length - 1 - i) * step;
-      g.fillStyle = '#1b1d1f';
-      g.fillRect(cx - 38, 40, 76, h - 80);
-      put(g, String(n), cx, h / 2 + 4, 92, EXIT_YELLOW, 'center', 'bold', 66);
-    });
+    const ow = put(g, '나가는 곳', 190, h * 0.36, 82, '#1b1d1f', 'left', 'bold', 380);
+    put(g, 'Exit', 192, h * 0.77, 48, '#1b1d1f', 'left', 'bold');
+    exitSquares(g, exits, w - 44, h / 2, w - 44 - (190 + ow + 40), 136);
   });
 
 /** Way-out board over an exit passage, 1.2 m x 0.6 m. */
@@ -283,6 +303,28 @@ export const transferFace = (lines: { color: string; badge: string; to: string; 
       put(g, l.to, x + 34, h * 0.38, 52, '#fff', 'left', 'bold', cw - 200);
       put(g, l.en, x + 36, h * 0.7, 28, '#fff', 'left', 'normal', cw - 200);
     });
+  });
+
+/** The way sign wrapped round a column, 1.5 m x 1.9 m: the transfer on black, the exits on yellow. */
+export const pillarFace = (l: { color: string; badge: string } | null, exits: number[]) =>
+  face(512, 640, (g, w, h) => {
+    if (l) {
+      g.fillStyle = '#26272b';
+      g.fillRect(0, 0, w, h);
+      arrow(g, w / 2, 130, 150, 0, '#fff');
+      put(g, '갈아타는 곳', w / 2, 290, 84, '#fff', 'center', 'bold', w - 50);
+      put(g, 'Transfer  換乘', w / 2, 362, 36, '#d3d5d6', 'center', 'normal', w - 60);
+      disc(g, w / 2, 490, 84, l.color, l.badge);
+      return;
+    }
+    g.fillStyle = '#26272b';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = EXIT_YELLOW;
+    g.fillRect(0, h * 0.42, w, h * 0.3);
+    arrow(g, w / 2, h * 0.21, 150, 0, '#fff');
+    exitSquares(g, exits, w - 30, h * 0.53, w - 60, 92);
+    put(g, '나가는 곳  Exit', w / 2, h * 0.67, 40, '#1b1d1f', 'center', 'bold', w - 40);
+    put(g, '출구', w / 2, h * 0.86, 70, '#fff', 'center');
   });
 
 /** Tall wall strip of a transfer passage, 0.6 m x 2.6 m: arrows and discs one over another. */
@@ -481,7 +523,7 @@ export const fittingsTex = () => face(1024, 512, (g, w, h) => {
   seam(517, 5, 246, 350); seam(517, 361, 246, 146); lock(540, 190); lock(540, 434); note(610, 44, 62, 70, '#e7e4d8', ''); note(610, 392, 66, 22, '#e7e4d8', '');
   // notice, and a pair of sockets
   g.fillStyle = '#e9ecec'; g.fillRect(772, 6, 248, 292); g.fillStyle = '#2b5f8c'; g.fillRect(772, 6, 248, 62); put(g, '이용 안내', 896, 38, 32, '#fff', 'center');
-  for (let k = 0; k < 9; k++) { g.fillStyle = k % 3 ? '#7b8388' : '#39424a'; g.fillRect(794, 92 + k * 21, 200 - ((k * 37) % 70), k % 3 ? 5 : 8); }
+  ['뛰지 마시고 걸어 주십시오', '손잡이를 꼭 잡아 주십시오', '내리는 분이 먼저 내립니다', '어린이의 손을 잡아 주십시오', '금연 구역입니다', '유실물은 역무실에 맡깁니다'].forEach((t, k) => put(g, `${k + 1}. ${t}`, 784, 92 + k * 36, 22, '#2b3238', 'left', 'bold', 226));
   seam(773, 312, 246, 194); for (const x of [846, 946]) { g.fillStyle = '#dfe1e0'; g.fillRect(x - 32, 376, 64, 64); g.fillStyle = '#25282a'; g.beginPath(); g.arc(x - 10, 408, 5, 0, 7); g.arc(x + 10, 408, 5, 0, 7); g.fill(); }
 });
 

@@ -42,6 +42,7 @@ import { cutTris } from './mouth';
 import { leanAt, type RiverDecks } from './riverdecks';
 import { vegTint, willowTint } from './seasonveg';
 import { ballastTexture, concreteTexture, railingTexture, revetmentTexture, rippleTexture, steelTexture, streakTexture, willowTexture } from './hantex';
+import { noteRailing } from '../sim/railings';
 
 /** Water surface (m, street level 0). */
 export const Y_WATER = -8.5;
@@ -1144,6 +1145,7 @@ export class HanRiver {
             // a segment that runs into a deck is split at the deck's edge
             // (as high as the rail drawn: low enough to vault over onto the slope)
             this.wall(ax, az, x, z, 0.15, 1.15);
+            noteRailing(ax, az, x, z, nx, nz);
           }
           run.push(i);
         }

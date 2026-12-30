@@ -236,6 +236,7 @@ export const ACTIONS: Action[] = [
   { id: 'steerL', label: '좌회전', mode: 'car', code: 'KeyA' },
   { id: 'steerR', label: '우회전', mode: 'car', code: 'KeyD' },
   { id: 'handbrake', label: '핸드브레이크', mode: 'car', code: 'Space' },
+  { id: 'wheelie', label: '앞바퀴 들기 (자전거 · 오토바이)', mode: 'car', code: 'ShiftLeft' },
   { id: 'horn', label: '경적', mode: 'car', code: 'KeyE' },
   { id: 'radio', label: '라디오 채널', mode: 'car', code: 'KeyQ' },
   { id: 'exit', label: '내리기', mode: 'car', code: 'KeyF' },
