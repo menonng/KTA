@@ -84,7 +84,7 @@ export const willowTint = (k: RGB = [1, 1, 1]) => (s: VegState): RGB => [s.willo
 
 // ------------------------------------------------------------------------------------- GLSL
 
-export const VEG_HEAD = /* glsl */ `
+const HEAD = /* glsl */ `
 uniform vec4 uVegA[${N_KINDS}];
 uniform vec4 uVegB[${N_KINDS}];
 uniform vec4 uVegC[${N_KINDS}];
@@ -250,14 +250,14 @@ function cardUniforms(l: CardLayout) {
 function cardCompile(this: { veg: ReturnType<typeof cardUniforms> }, s: THREE.WebGLProgramParametersWithUniforms) {
   Object.assign(s.uniforms, this.veg);
   s.fragmentShader = s.fragmentShader
-    .replace('#include <common>', `#include <common>\n${VEG_HEAD}`)
+    .replace('#include <common>', `#include <common>\n${HEAD}`)
     .replace('void main() {', `${CARD_HEAD}\nvoid main() {`)
     .replace('#include <map_fragment>', MAP_FRAGMENT);
 }
 function cardDepthCompile(this: { veg: ReturnType<typeof cardUniforms> }, s: THREE.WebGLProgramParametersWithUniforms) {
   Object.assign(s.uniforms, this.veg);
   s.fragmentShader = s.fragmentShader
-    .replace('#include <common>', `#include <common>\n#define VEG_DEPTH\n${VEG_HEAD}`)
+    .replace('#include <common>', `#include <common>\n#define VEG_DEPTH\n${HEAD}`)
     .replace('void main() {', `${CARD_HEAD}\nvoid main() {`)
     .replace('#include <map_fragment>', MAP_FRAGMENT);
 }
@@ -316,7 +316,7 @@ export function vegTrees(x: number, z: number, n = 5, cell = -1) {
 
 // ------------------------------------------------------------------------------------- grass
 
-export const WORLD_VARYING = /* glsl */ `
+const WORLD_VARYING = /* glsl */ `
 {
   vec4 vp = vec4(transformed, 1.0);
   #ifdef USE_INSTANCING
@@ -332,7 +332,7 @@ function groundCompile(this: { k: { value: THREE.Vector2 } }, s: THREE.WebGLProg
     .replace('#include <common>', '#include <common>\nvarying vec3 vVegW;')
     .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n${WORLD_VARYING}`);
   s.fragmentShader = s.fragmentShader
-    .replace('#include <common>', `#include <common>\nvarying vec3 vVegW;\nuniform vec2 uVegK;\n${VEG_HEAD}`)
+    .replace('#include <common>', `#include <common>\nvarying vec3 vVegW;\nuniform vec2 uVegK;\n${HEAD}`)
     .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = kVegSnow(kVegGrass(diffuseColor.rgb, uVegK), vVegW.xz);');
 }
 
@@ -352,7 +352,7 @@ function pitCompile(s: THREE.WebGLProgramParametersWithUniforms) {
     .replace('#include <common>', '#include <common>\nattribute float aLit;\nvarying float vLit;\nvarying vec3 vVegW;')
     .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\nvLit = aLit;\n${WORLD_VARYING}`);
   s.fragmentShader = s.fragmentShader
-    .replace('#include <common>', `#include <common>\nvarying float vLit;\nvarying vec3 vVegW;\n${VEG_HEAD}`)
+    .replace('#include <common>', `#include <common>\nvarying float vLit;\nvarying vec3 vVegW;\n${HEAD}`)
     .replace(
       '#include <color_fragment>',
       `#include <color_fragment>
