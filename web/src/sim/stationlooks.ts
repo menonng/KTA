@@ -9,7 +9,7 @@
 // boards, benches and adverts. A station with no photograph takes the look of the years its line
 // was built (`BASE`), which was itself drawn from the line's photographed stations.
 
-import type { PieceSpec } from '../render/stationtiles';
+import type { PieceSpec } from '../render/piecepaint';
 
 /** Claddings drawn from Poly Haven photographs or with a pattern of their own (render/stationfinish.ts). */
 export type SpecialFinish =
@@ -51,6 +51,8 @@ export const WALLS = {
   tileSky: { w: 0.095, h: 0.2, tone: '#a9c0c9', joint: '#46525a', jw: 6, vary: 0.05, grain: 'glaze', rough: 0.2, bevel: 4, tilt: 0.007 },
   /** 삼각지 Line 6: turquoise blue. */
   tileBlue: { w: 0.095, h: 0.2, tone: '#4f9fbd', joint: '#22455a', jw: 6, vary: 0.11, grain: 'glaze', rough: 0.17, bevel: 4, tilt: 0.008 },
+  /** 당산 Line 2: long pale blue and teal tiles of several batches, stacked. */
+  tileGlass: { w: 0.15, h: 0.06, tone: '#8db4c2', joint: '#4d5c61', jw: 6, vary: 0.08, grain: 'glaze', rough: 0.16, bevel: 4, tilt: 0.01, mix: [[0.2, '#6c9cc6'], [0.22, '#7fb1b4'], [0.14, '#a7c9cf']] },
   /** 충정로 Line 2, 아현: grey upright tiles of several batches. */
   tileGrey: { w: 0.095, h: 0.2, tone: '#978f86', joint: '#4b4745', jw: 6, vary: 0.13, rows: [[2, 4, '#5f5c5b'], [12, 13, '#5f5c5b']], grain: 'glaze', rough: 0.3, bevel: 4, tilt: 0.01 },
   /** 종로3가 Line 1, 을지로3가 Line 2: long straw-coloured tiles in running bond. */
@@ -142,6 +144,10 @@ export const FLOORS = {
   granite: { w: 0.6, h: 0.6, tone: '#b9b6b0', joint: '#5f5d59', jw: 3, vary: 0.04, grain: 'granite', rough: 0.13, bevel: 1, tilt: 0.002, sheen: 1 },
   /** 이대, 회현, 상수: darker speckled granite. */
   graniteGrey: { w: 0.6, h: 0.6, tone: '#9c9b98', joint: '#4c4b49', jw: 3, vary: 0.05, grain: 'granite', rough: 0.15, bevel: 1, tilt: 0.002, sheen: 1 },
+  /** 용산's front steps: dark grey sawn granite. */
+  stepsDark: { w: 0.9, h: 0.42, tone: '#5d605f', joint: '#34363a', jw: 4, bond: 0.5, vary: 0.06, grain: 'granite', rough: 0.55, bevel: 1.5, tilt: 0.003, sheen: 0 },
+  /** 노량진, a platform in the open: flamed grey-brown granite. */
+  flamed: { w: 0.6, h: 0.6, tone: '#746c60', joint: '#433e37', jw: 4, vary: 0.05, grain: 'granite', rough: 0.62, bevel: 1.5, tilt: 0.003, sheen: 0 },
   /** 홍대입구, 합정: beige terrazzo tiles, 40 cm. */
   terrazzo: { w: 0.4, h: 0.4, tone: '#beb29b', joint: '#71674f', jw: 4, vary: 0.07, grain: 'terrazzo', rough: 0.17, bevel: 1.5, tilt: 0.003, sheen: 0.8 },
   /** 명동, 서울역 1: larger beige-grey slabs. */
@@ -158,6 +164,8 @@ export const FLOORS = {
   tileBeige: { w: 0.3, h: 0.2, tone: '#b3a68f', joint: '#5a513f', jw: 7, vary: 0.09, grain: 'matt', rough: 0.45, bevel: 3, tilt: 0.006, sheen: 0.4 },
   /** 시청 Line 2 platform: matt grey tiles. */
   tile: { w: 0.3, h: 0.3, tone: '#a5a4a0', joint: '#5d5c59', jw: 6, vary: 0.07, grain: 'matt', rough: 0.42, bevel: 3, tilt: 0.005, sheen: 0.4 },
+  /** 당산 Line 2's platforms: pale grey tiles, single dark ones by turns. */
+  tileDot: { w: 0.2, h: 0.2, tone: '#b3b1ac', joint: '#6f6e6a', jw: 5, vary: 0.06, grain: 'matt', rough: 0.36, bevel: 3, tilt: 0.004, sheen: 0.5, paint: (i, j) => (j % 2 === 0 && (i + j) % 4 === 0 ? '#5f5f60' : null) },
   /** 충정로, 아현 Line 2: small pale tiles, 15 cm. */
   tileSmall: { w: 0.15, h: 0.15, tone: '#b9b3a8', joint: '#6b655a', jw: 6, vary: 0.07, grain: 'matt', rough: 0.4, bevel: 3, tilt: 0.006, sheen: 0.45 },
   /** Railway halls: dark stoneware planks. */
@@ -271,8 +279,8 @@ export interface Look {
   belt?: 'plate' | 'wing' | 'capsule';
   /** Name plates on the columns: white framed in the line's colour, printed on it, or slate. */
   board: 'white' | 'line' | 'slate';
-  /** Benches of steel slats or of timber. */
-  bench: 'steel' | 'wood';
+  /** Benches of steel slats, of timber, or timber laid on closed steel boxes (Line 9). */
+  bench: 'steel' | 'wood' | 'box';
   /** Frame of the white name plates (default: the line's colour). */
   frame?: string;
   /** Canopy over the street exits: glass barrel roof (default), green sheet barrel, or a dark steel frame with a flat roof falling with the stair. */
@@ -384,7 +392,7 @@ const LOOKS: Record<string, Partial<Look>> = {
   '신풍|7': { wall: 'tile20', pwall: 'tile20', col: square(0.8, 'tileColumn'), ceil: 'beige', floor: 'granite', src: '사진 4장: 흰 정사각 타일 벽, 올리브 띠와 날개 역명판(743), 베이지 천장, 광택 있는 밝은 바닥, 나무 의자' },
   // ---------------------------------------------------------------- Line 9 and the railways
   '여의도|9': { col: round(1.1, 'coated'), upads: true, src: '사진 8장: 큰 흰 판 벽(검은 줄눈)에 바로 적은 역명(915), 흰 판을 두른 굵은 원기둥, 흰 천장, 머리띠 위 여러 줄의 긴 조명, 짙은 머리띠, 연회색 화강석 바닥' },
-  '당산|9': { floor: 'granite', src: '사진 1장과 환승 조사: 옅은 회색 판 벽, 광택 있는 흰 바닥, 홈 있는 흰 천장, 짙은 유리 문' },
+  '당산|9': { floor: 'granite', fascia: '#4b4a50', bench: 'box', src: '사진 1장과 환승 조사: 옅은 회색 판 벽, 광택 있는 흰 바닥, 홈 있는 흰 천장, 짙은 유리 문' },
   '선유도|9': { wall: 'gres', src: '사진 7장: 옅은 회색 큰 판 벽(짙은 줄눈)에 바로 적은 역명(912), 흰 판 굵은 원기둥, 흰 천장, 짙은 머리띠, 광택 있는 바닥, 진입구의 판 두른 문' },
   '국회의사당|9': { wall: 'gres', col: round(1.1, 'coated'), src: '사진 9장: 큰 흰 판(짙은 줄눈)에 바로 적은 역명(914), 흰 판 원기둥, 흰 천장과 긴 등, 짙은 머리띠, 광택 있는 밝은 화강석 바닥' },
   '샛강|9': { wall: 'gres', col: round(1.1, 'coated'), src: '사진 7장: 옅은 회색 큰 판 벽에 적은 역명, 흰 천장과 긴 등, 짙은 머리띠 위 여러 줄 조명, 광택 있는 바닥' },
@@ -404,11 +412,12 @@ const LOOKS: Record<string, Partial<Look>> = {
   '신목동|9': { wall: 'gres', src: '사진 2장: 옅은 회색 큰 판 벽에 바로 적은 역명(911), 흰 천장의 짧은 등, 윤나는 밝은 바닥, 짙은 머리띠' },
   '서울지방병무청|0': { src: '사진 없음: 신림선의 보라매·샛강을 따름' },
   // over or on the street: their roofs are in CANOPIES below
-  '당산|2': { wall: 'tileBlue', pwall: 'tileBlue', col: square(0.4, 'panelWhite'), floor: 'tile', src: '사진 5장: 하늘색·청록 긴 타일 허리벽과 그 위 이어진 창, 초록 철골 기둥, 가운데 채광창이 난 골판 지붕, 회색 타일 바닥의 짙은 마름모 점, 흰 머리띠의 초록 줄, 나무 의자' },
+  '당산|2': { wall: 'tileGlass', pwall: 'tileGlass', col: square(0.4, 'panelWhite'), floor: 'tileDot', src: '사진 5장: 하늘색·청록 긴 타일 허리벽과 그 위 이어진 창, 초록 철골 기둥, 가운데 채광창이 난 골판 지붕, 회색 타일 바닥의 짙은 마름모 점, 흰 머리띠의 초록 줄, 나무 의자' },
   '구로디지털단지|2': { wall: 'tileMint', pwall: 'tileSky', col: square(0.4, 'panelWhite'), ccol: square(0.8, 'tileUp'), floor: 'granite', src: '사진 9장: 하늘색 타일 허리벽과 이어진 창, 초록 철골 기둥, 어두운 골판 지붕의 채광창, 밝은 바닥, 대합실 금속 살 천장과 크림색 타일 기둥' },
   '대림|2': { wall: 'tileUp', pwall: 'tileUp', col: square(0.4, 'panelWhite'), floor: 'granite', src: '사진 1장: 가운데 채광창이 난 철골 지붕, 밝은 바닥' },
   '영등포|1': { wall: 'tileUp', pwall: 'brickRed', col: round(0.6, 'coatedGrey'), ccol: round(1.1, 'tileYellow'), ceil: 'panel', floor: 'graniteGrey', src: '사진 7장: 청록 원기둥의 빨강·주황 띠, 초록 철골과 황갈색 골판 지붕, 뒤쪽 붉은 벽돌 벽, 회색 바닥. 대합실은 노란 타일 원기둥과 마름모 무늬 벽, 흰 천장' },
   '대방|1': { wall: 'gres', pwall: 'gres', col: square(0.5, 'coatedGrey'), ccol: round(1.1, 'tileColumn'), ceil: 'panel', floor: 'granite', src: '사진 8장: 청록 철골 기둥과 파란 골판 지붕, 어두운 회색 벽돌꼴 바닥, 은색 스크린도어. 대합실은 하늘색 띠를 두른 흰 타일 원기둥' },
+  '노량진|1': { wall: 'gres', pwall: 'gres', col: round(0.6, 'coated'), ceil: 'white', floor: 'graniteGrey', pfloor: 'flamed', fascia: '#c2c6c8', src: '사진 1장(승강장, 사용자 제공): 회백색 문틀과 허리 높이 가로대, 뒤로 누운 깊은 머리띠의 파란 줄, 흰 굵은 원기둥과 벌어진 철골, 갈색 골판 지붕, 거친 회갈색 화강석 바닥, 문 앞만 점자블록' },
   '신길|1': { wall: 'tile20', pwall: 'gres', col: square(0.5, 'coatedGrey'), ccol: round(1.1, 'tileUp'), ceil: 'panel', floor: 'granite', src: '사진 7장: 청록 네모 기둥(노랑·검정 띠), 회녹색 철골과 파란 지붕판, 밝은 회색 타일 바닥' },
   '신도림|1': { wall: 'gres', pwall: 'gres', col: round(0.5, 'coatedGrey'), ceil: 'white', floor: 'graniteGrey', src: '사진 9장: 하늘색 원기둥, 청록 입체 트러스와 골판 지붕, 파란 역명판(140), 회색 타일 바닥, 스테인리스 난간' },
   '서빙고|30': { wall: 'gres', pwall: 'gres', col: round(0.6, 'coatedGrey'), ceil: 'white', floor: 'tile', src: '사진 9장: 은색 원기둥의 파란 띠, 양쪽으로 벌어진 초록 철골과 회색 골판 지붕, 회색 타일 바닥, 은색 스크린도어의 초록 줄, 대합실 흰 벽과 나무색 아래 벽, 윤나는 바닥' },
@@ -423,7 +432,7 @@ const LOOKS: Record<string, Partial<Look>> = {
 /** Paint of a platform roof in the open air, by its photographs (colours read by eye). */
 export interface CanopyLook {
   /** Posts: round or square, side in m, paint; rings of other colours, [height, width, colour]. */
-  post: { round: boolean; d: number; color: string; rings?: [number, number, string][] };
+  post: { round: boolean; d: number; color: string; rings?: [number, number, string][]; /** Bare to the floor, no dark foot. */ bare?: boolean };
   /** Beams and trusses, the underside of the roof sheet, the edge board. */
   steel: string;
   roof: string;
@@ -432,14 +441,20 @@ export interface CanopyLook {
   skylight?: boolean;
   /** A truss of tubes (true) or plain beams spreading from the posts. */
   truss?: boolean;
+  /** Posts end under the roof in a collar with arms to the beams (render/postroof.ts). */
+  arms?: boolean;
+  /** The railway's doors with a rail across and a deep header (render/opendoors.ts). */
+  doors?: boolean;
 }
 const CANOPIES: Record<string, CanopyLook> = {
   '신도림|1': { post: { round: true, d: 0.45, color: '#5fa9b5', rings: [[2.1, 0.25, '#b5473a'], [2.35, 0.12, '#d2a640']] }, steel: '#3f8f98', roof: '#6f9196', edge: '#2f62a0', truss: true },
   '영등포|1': { post: { round: true, d: 0.5, color: '#4f9484', rings: [[1.9, 0.25, '#b34a36'], [2.15, 0.2, '#cf8a3a']] }, steel: '#4a7f66', roof: '#a58d5f', edge: '#6b6a5c', skylight: true, truss: true },
+  // (a photograph of the platform for 용산)
+  '노량진|1': { post: { round: true, d: 0.62, color: '#c9ccca', bare: true }, steel: '#85888a', roof: '#a49a86', edge: '#777b7d', arms: true, doors: true },
   // (Commons, 2 photographs)
-  '남영|1': { post: { round: true, d: 0.6, color: '#b9bdbf', rings: [[1.6, 0.35, '#2f5f9e']] }, steel: '#2c7452', roof: '#474d4a', edge: '#2c7452' },
-  '신길|1': { post: { round: false, d: 0.4, color: '#3f9c98', rings: [[1.2, 0.5, '#d3b03a']] }, steel: '#7c8b80', roof: '#2f5f8f', edge: '#7c8b80' },
-  '대방|1': { post: { round: false, d: 0.4, color: '#4d9295' }, steel: '#8b8f8c', roof: '#2d6187', edge: '#3a83b0' },
+  '남영|1': { post: { round: true, d: 0.6, color: '#b9bdbf', rings: [[1.6, 0.35, '#2f5f9e']] }, steel: '#2c7452', roof: '#474d4a', edge: '#2c7452', doors: true },
+  '신길|1': { post: { round: false, d: 0.4, color: '#3f9c98', rings: [[1.2, 0.5, '#d3b03a']] }, steel: '#7c8b80', roof: '#2f5f8f', edge: '#7c8b80', doors: true },
+  '대방|1': { post: { round: false, d: 0.4, color: '#4d9295' }, steel: '#8b8f8c', roof: '#2d6187', edge: '#3a83b0', doors: true },
   '서빙고|30': { post: { round: true, d: 0.6, color: '#b9bdbf', rings: [[1.7, 0.45, '#2f6aa8']] }, steel: '#2f7a55', roof: '#8d9390', edge: '#2f7a55' },
   '이촌|30': { post: { round: true, d: 0.6, color: '#b9bdbf', rings: [[1.7, 0.4, '#2f6aa8']] }, steel: '#2c5a45', roof: '#2a4c3d', edge: '#7d8684' },
   '신촌|30': { post: { round: true, d: 0.35, color: '#3d8c5c' }, steel: '#3d8c5c', roof: '#5d7f70', edge: '#39424a' },
