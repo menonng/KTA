@@ -219,7 +219,7 @@ const word = (s: string, bg: string, fg: string, font: string) => [512, 64, (g, 
   g.fillText(s, w / 2, h / 2 + 2, w - 20);
 }] as [number, number, (g: CanvasRenderingContext2D, w: number, h: number) => void];
 
-function pictures(M: PlaceMats) {
+export function pictures(M: PlaceMats) {
   common(M);
   M.add({
     jwhite: [512, 512, (g, w, h) => slabs(g, w, h, 4, 4, '#bdbab3', '#8f8c86', 0.035, 71, 0, 3, 12000)],

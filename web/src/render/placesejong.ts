@@ -176,7 +176,7 @@ const panes = (a: number[], b: number[], n: number, fr: string, seed: number): D
   }
 }];
 
-function pictures(M: PlaceMats) {
+export function pictures(M: PlaceMats) {
   common(M);
   M.add({
     swhite: plain('#c4c4bf', 101),

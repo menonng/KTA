@@ -225,7 +225,7 @@ const text = (w: number, h: number, bg: string, f: (g: CanvasRenderingContext2D)
 }] as [number, number, (g: CanvasRenderingContext2D, w: number, h: number) => void];
 const FONT = '"Pretendard", "Noto Sans KR", sans-serif';
 
-function pictures(M: PlaceMats) {
+export function pictures(M: PlaceMats) {
   common(M);
   M.add({
     ipave: [1024, 1024, (g, w, h) => slabs(g, w, h, 8, 4, '#5a5b5b', '#3c3d3d', 0.2, 81, 0.5, 3, 40000)],

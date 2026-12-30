@@ -452,6 +452,7 @@ export class PlaceMats {
   private tex = new Map<string, THREE.Texture>();
   private lit: { m: THREE.MeshStandardMaterial; k: number; day: number }[] = [];
   private night = -1;
+  readonly missing = new Set<string>();
   /** Pictures and materials a place brings along. */
   add(p: typeof PICT, m: Record<string, MatOf>) {
     Object.assign(PICT, p);
@@ -477,6 +478,12 @@ export class PlaceMats {
       snowTop(m);
       this.m.set(k, m);
       return m;
+    }
+    if (!MATS[k]) {
+      // (a name no table has must not stop the game's frame: plain concrete, and it is reported)
+      if (!this.missing.has(k)) console.warn('places: no material', k);
+      this.missing.add(k);
+      return this.get('concrete');
     }
     const q = MATS[k], map = this.pict(q.pict);
     m = new THREE.MeshStandardMaterial({ map, color: q.color ?? PALE, roughness: q.rough ?? 0.85, metalness: q.metal ?? 0, envMapIntensity: q.env ?? 0.8, vertexColors: true });

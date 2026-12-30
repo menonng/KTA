@@ -2461,6 +2461,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     },
     /** Debug: the far city and mountains: finish(x, z) builds all of it round there now. */
     far: farView, skyMap,
+    /** Debug: the places built after photographs (render/photoplaces.ts; tools/softgl/places.js builds them all). */
+    photoPlaces: () => places,
     /** Debug: one full frame (scene, sun shadows centred on the target, post chain at full scale)
      * from an arbitrary eye, drawn synchronously so nothing else moves between two calls. Returns
      * the canvas pixels (RGBA, bottom-up) when `read` is set. Used to measure frame-to-frame shimmer. */

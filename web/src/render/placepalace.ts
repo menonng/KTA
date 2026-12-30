@@ -176,7 +176,7 @@ function* lawn(K: Kit): Generator<void> {
 
 type D = [number, number, (g: CanvasRenderingContext2D, w: number, h: number) => void];
 const plain = (c: string, seed: number, n = 500, a = 0.2): D => [64, 64, (g, w, h) => ((g.fillStyle = c), g.fillRect(0, 0, w, h), grain(g, w, h, n, a, rand(seed), 3))];
-function pictures(M: PlaceMats) {
+export function pictures(M: PlaceMats) {
   common(M);
   const rows = (g: CanvasRenderingContext2D, x: number, y: number, w: number, n: number, d: number, c: string, seed: number) => {
     const r = rand(seed);

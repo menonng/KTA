@@ -34,7 +34,7 @@ const SLICE = 1.5;
 export class PhotoPlaces {
   readonly group = new THREE.Group();
   readonly stats = { built: 0, tris: 0, maxMs: 0 };
-  private mats = new PlaceMats();
+  readonly mats = new PlaceMats();
   private at = new Map<Place, THREE.Group>();
   private job: { p: Place; it: Generator<void> } | null = null;
   private wait = new Set<Place>();
@@ -50,13 +50,15 @@ export class PhotoPlaces {
 
   static async load(region: string, d: ConstructorParameters<typeof PhotoPlaces>[1] & { scene: THREE.Object3D }) {
     if (region !== 'seoul') return null;
-    const list = (await Promise.all([import('./placegwh'), import('./placegwhlife'), import('./placefigures'), import('./placethrone'), import('./placestreets'), import('./placepalace'), import('./placescreen'), import('./placejongno'), import('./placeinsa'), import('./placesejong')])).flatMap((m) => m.PLACES);
-    const p = new PhotoPlaces(list, d);
+    const mods: { PLACES: Place[]; pictures?: (M: PlaceMats) => void }[] = await Promise.all([import('./placegwh'), import('./placegwhlife'), import('./placefigures'), import('./placethrone'), import('./placestreets'), import('./placepalace'), import('./placescreen'), import('./placejongno'), import('./placeinsa'), import('./placesejong')]);
+    const p = new PhotoPlaces(mods.flatMap((m) => m.PLACES), d);
+    // (all of them now: a place may use what another one draws, whichever is walked up to first)
+    for (const m of mods) m.pictures?.(p.mats);
     d.scene.add(p.group);
     return p;
   }
 
-  private *make(p: Place): Generator<void> {
+  *make(p: Place): Generator<void> {
     const K = new Kit(), g = new THREE.Group();
     g.name = `place:${p.id}`;
     yield* p.build(K, this.mats);

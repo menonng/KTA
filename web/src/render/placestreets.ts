@@ -296,7 +296,7 @@ function* roofs(K: Kit): Generator<void> {
 
 type D = [number, number, (g: CanvasRenderingContext2D, w: number, h: number) => void];
 const plain = (c: string, seed: number, n = 500): D => [64, 64, (g, w, h) => ((g.fillStyle = c), g.fillRect(0, 0, w, h), grain(g, w, h, n, 0.2, rand(seed), 3))];
-function pictures(M: PlaceMats) {
+export function pictures(M: PlaceMats) {
   common(M);
   const text = (g: CanvasRenderingContext2D, t: string, s: number, x: number, y: number, c: string) => ((g.fillStyle = c), (g.textAlign = 'center'), (g.textBaseline = 'middle'), (g.font = `800 ${s}px ${FONT}`), g.fillText(t, x, y));
   M.add({

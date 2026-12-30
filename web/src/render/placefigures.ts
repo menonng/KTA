@@ -26,7 +26,7 @@ async function fetchFigures() {
   figs = out;
 }
 
-function pictures(M: PlaceMats) {
+export function pictures(M: PlaceMats) {
   M.add({
     // aged bronze: brown, green where the rain runs, 2 m
     figbronze: [512, 512, (g, w, h) => {

@@ -10,7 +10,8 @@ here=$(cd "$(dirname "$0")" && pwd); repo=$(cd "$here/../.." && pwd)
 [ -d "$here/node_modules" ] || (cd "$here" && npm install --no-audit --no-fund >&2)
 export DISPLAY=${DISPLAY:-:99} PUB=$repo/web/public HTML=$repo/web/index.html SIZE=${SIZE:-960x540} N=${N:-2}
 abs() { case $1 in /*) echo "$1";; *) echo "$PWD/$1";; esac; }
-xup() { [ -e "/tmp/.X11-unix/X${DISPLAY#:}" ] || { nohup Xvfb "$DISPLAY" -screen 0 64x64x24 >/dev/null 2>&1 & sleep 1; }; }
+# (by the process: a dead one leaves its socket behind)
+xup() { pgrep -f "^Xvfb $DISPLAY " >/dev/null || { nohup Xvfb "$DISPLAY" -screen 0 64x64x24 >/dev/null 2>&1 & sleep 1; }; }
 query() { echo "tiles=1&tc=$1&fresh&nosave&quality=${Q:-high}&time=13&date=11-05&weather=clear&nowarm$EXTRA"; }
 case $1 in
   build) node "$here/build.mjs" "$repo" "${3:-$repo/web/src/main.ts}" "$2" ;;
