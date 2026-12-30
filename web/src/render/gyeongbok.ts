@@ -10,12 +10,13 @@
 //   - the lawns either side of the terrace
 //   - what one walks on up there: the terrace, the royal way and the steps (play/climb.ts)
 import * as THREE from 'three';
-import { bmMaterial, bmMaterialGrey, canvasTexture } from './bmtex';
-import type { DowntownData } from './cheonggye';
+import { bmMaterial, bmMaterialGrey, canvasTexture, lazyCanvasTexture } from './bmtex';
+import type { DowntownData } from './downtown';
 import { instancedByCell, splitByCell } from './lean';
 import type { Landmark } from './landmarks';
 import { polySurface, type Surface } from '../play/climb';
 import { levelInstance, terrainT } from './terrain';
+import { vegGround } from './seasonveg';
 import { snowTop } from './topsnow';
 
 /** The gate stands level at this height of the land: the highest under its base and terrace. */
@@ -46,7 +47,8 @@ export function gwhSurfaces(l: Landmark): Surface[] {
 // ---------------------------------------------------------------- the painted surfaces
 
 type G = CanvasRenderingContext2D;
-const C = { green: '#2c7a62', deep: '#17483c', blue: '#2b4f86', sky: '#7fa6b8', red: '#8e3020', coral: '#c8694a', ochre: '#c99a45', white: '#ece6d6', ink: '#1b1c1e' };
+// (mineral pigments dulled by weather: under the eaves they read dark green and brown-red, not bright)
+const C = { green: '#3c5a45', deep: '#1f3a30', blue: '#36487a', sky: '#7d92a4', red: '#6f2a20', coral: '#a85f45', ochre: '#a57e3c', white: '#c9bfa8', ink: '#16171a' };
 
 const rng = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
@@ -94,7 +96,8 @@ function beamEnd(g: G, x: number, H: number, d: number) {
 }
 
 function beamTex() {
-  return canvasTexture(1024, 104, (g) => {
+  return canvasTexture(2048, 208, (g) => {
+    g.scale(2, 2);
     const W = 1024, H = 104;
     g.fillStyle = C.green;
     g.fillRect(0, 0, W, H);
@@ -109,40 +112,86 @@ function beamTex() {
   });
 }
 
-/** Between two bracket sets: green plaster with a flower in a flame-shaped field. */
+/** Between two bracket sets: the arms of the sets on either side one over another, dark, with their
+ *  pale edges and salmon ends, round a small red niche with a flower. Deep in the shade of the eaves. */
 function wallTex() {
-  const t = canvasTexture(256, 256, (g) => {
-    g.fillStyle = '#2f7560';
+  const t = canvasTexture(512, 512, (g) => {
+    g.scale(2, 2);
+    const rnd = rng(23);
+    g.fillStyle = C.deep;
     g.fillRect(0, 0, 256, 256);
-    g.strokeStyle = C.white;
-    g.fillStyle = '#7e2c20';
-    g.lineWidth = 5;
+    g.strokeStyle = C.ochre;
+    g.fillStyle = '#5c241b';
+    g.lineWidth = 3;
     g.beginPath();
-    g.moveTo(128, 22);
-    g.bezierCurveTo(196, 74, 216, 122, 204, 226);
-    g.lineTo(52, 226);
-    g.bezierCurveTo(40, 122, 60, 74, 128, 22);
+    g.moveTo(128, 70);
+    g.bezierCurveTo(168, 104, 182, 140, 176, 226);
+    g.lineTo(80, 226);
+    g.bezierCurveTo(74, 140, 88, 104, 128, 70);
     g.fill();
     g.stroke();
     for (let k = 0; k < 8; k++) {
       g.save();
-      g.translate(128, 144);
+      g.translate(128, 166);
       g.rotate((k * Math.PI) / 4);
-      g.fillStyle = k % 2 ? '#d98a70' : C.white;
+      g.fillStyle = k % 2 ? C.coral : '#b3a78c';
       g.beginPath();
-      g.ellipse(26, 0, 22, 10, 0, 0, 7);
+      g.ellipse(15, 0, 13, 6, 0, 0, 7);
       g.fill();
       g.restore();
     }
     g.fillStyle = C.ochre;
     g.beginPath();
-    g.arc(128, 144, 12, 0, 7);
+    g.arc(128, 166, 7, 0, 7);
     g.fill();
-    g.fillStyle = '#1f5747';
-    g.fillRect(0, 238, 256, 18);
-    g.fillRect(0, 0, 256, 10);
+    // stems curling up on either side of it
+    for (const d of [-1, 1]) for (let k = 0; k < 3; k++) {
+      g.strokeStyle = [C.green, C.sky, C.coral][k];
+      g.lineWidth = 5 - k;
+      g.beginPath();
+      g.arc(128 + d * (36 - k * 9), 208 - k * 8, 15 - k * 3, d > 0 ? 2.4 : -2.4, d > 0 ? 6.3 : 0.7);
+      g.stroke();
+    }
+    // the arms: five tiers, each longer than the one under it
+    for (let j = 0; j < 5; j++) {
+      const y = 206 - j * 46, L = 46 + j * 15 - (j % 2) * 12;
+      for (const d of [0, 1]) {
+        const x = (v: number) => (d ? 256 - v : v);
+        g.fillStyle = 'rgba(6,12,10,0.55)';
+        g.fillRect(Math.min(x(0), x(L + 4)), y + 20, L + 4, 14);
+        g.fillStyle = j % 2 ? C.green : '#2f5a4c';
+        g.beginPath();
+        g.moveTo(x(0), y);
+        g.lineTo(x(L), y);
+        g.lineTo(x(L), y + 9);
+        g.quadraticCurveTo(x(L - 4), y + 22, x(L - 20), y + 22);
+        g.lineTo(x(0), y + 22);
+        g.fill();
+        g.strokeStyle = C.white;
+        g.lineWidth = 1.6;
+        g.stroke();
+        g.fillStyle = [C.coral, C.blue, C.ochre, C.red, C.sky][j];
+        g.fillRect(Math.min(x(L - 1), x(L - 9)), y + 1, 8, 9);
+        // the bearing block on its end
+        g.fillStyle = C.green;
+        g.fillRect(Math.min(x(L - 22), x(L - 2)), y - 13, 20, 12);
+        g.fillStyle = C.coral;
+        g.fillRect(Math.min(x(L - 22), x(L - 2)), y - 4, 20, 3);
+      }
+    }
+    // the light falls off upwards under the eaves
+    const f = g.createLinearGradient(0, 0, 0, 256);
+    f.addColorStop(0, 'rgba(8,10,10,0.6)');
+    f.addColorStop(1, 'rgba(8,10,10,0.05)');
+    g.fillStyle = f;
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 400; i++) {
+      g.fillStyle = `rgba(18,14,10,${rnd() * 0.16})`;
+      g.fillRect(rnd() * 256, rnd() * 256, 3 + rnd() * 16, 0.6 + rnd());
+    }
   });
   t.wrapS = THREE.RepeatWrapping;
+  t.anisotropy = 8;
   return t;
 }
 
@@ -223,17 +272,18 @@ function latticeTex() {
 
 /** A leaf of 근정전's doors: diamond lattice with a flower at every crossing over a painted foot; `low`: the lattice alone (the sashes over the doors). */
 function leafTex(low: boolean) {
-  const t = canvasTexture(low ? 128 : 192, low ? 96 : 384, (g) => {
-    const W = g.canvas.width, H = g.canvas.height, foot = low ? 0 : 118;
-    g.fillStyle = '#2f7560';
+  const t = canvasTexture(low ? 256 : 384, low ? 192 : 768, (g) => {
+    const W = g.canvas.width / 2, H = g.canvas.height / 2, foot = low ? 0 : 118;
+    g.scale(2, 2);
+    g.fillStyle = '#38513c';
     g.fillRect(0, 0, W, H);
-    g.fillStyle = '#c3b796';
+    g.fillStyle = '#8f8870';
     g.fillRect(13, 13, W - 26, H - 26 - foot);
     g.save();
     g.beginPath();
     g.rect(13, 13, W - 26, H - 26 - foot);
     g.clip();
-    g.strokeStyle = '#35806a';
+    g.strokeStyle = '#4a6048';
     g.lineWidth = 5;
     const d = low ? 17 : 24;
     for (let k = -H; k < W + H; k += d) {
@@ -246,7 +296,7 @@ function leafTex(low: boolean) {
     }
     for (let j = 0; j * (d / 2) < H; j++)
       for (let i = 0; i * d < W + d; i++) {
-        g.fillStyle = (i + j) % 2 ? '#b5563c' : '#c99a45';
+        g.fillStyle = (i + j) % 2 ? '#96573f' : '#a3834a';
         g.beginPath();
         g.arc(i * d + (j % 2 ? d / 2 : 0), j * (d / 2), low ? 2.4 : 3.6, 0, 7);
         g.fill();
@@ -481,8 +531,8 @@ function stonesTex() {
   return t;
 }
 
-/** The material of one of the gate's own surfaces (null: not one of them; `glb`: for a model, whose texture coordinates run down the picture), `lit` how strongly it is floodlit, `day` how much of that by day. */
-export function gwhMaterial(name: string, glb = true): { m: THREE.MeshStandardMaterial; lit: number; soft?: boolean; day?: number } | null {
+/** The material of one of the gate's own surfaces (null: not one of them; `glb`: for a model, whose texture coordinates run down the picture). */
+export function gwhMaterial(name: string, glb = true): { m: THREE.MeshStandardMaterial } | null {
   const vc = { vertexColors: true };
   const pic = (map: THREE.Texture) => {
     map.flipY = !glb;
@@ -490,36 +540,36 @@ export function gwhMaterial(name: string, glb = true): { m: THREE.MeshStandardMa
   };
   switch (name) {
     case 'gwh_stone': // new granite, nearly white in the sun
-      return { m: snowTop(pic(graniteTex([204, 202, 197], 0.05))), lit: 0.42 };
+      return { m: snowTop(pic(graniteTex([204, 202, 197], 0.05))) };
     case 'gwh_old': // the old stones: posts, beasts, spouts
-      return { m: snowTop(pic(graniteTex([176, 170, 159], 0.12))), lit: 0.36 };
+      return { m: snowTop(pic(graniteTex([176, 170, 159], 0.12))) };
     case 'gwh_sand':
-      return { m: snowTop(pic(sandTex())), lit: 0 };
+      return { m: snowTop(pic(sandTex())) };
     case 'gwh_floor':
-      return { m: bmMaterial('granite_tile', 1, 1, 0xd4d1ca, vc), lit: 0.12 };
+      return { m: bmMaterial('granite_tile', 1, 1, 0xd4d1ca, vc) };
     // painted timber, lit from below by the pale ground as much as from the sky
     case 'wood_coral':
     case 'gwh_green':
     case 'gwh_red': {
-      const m = bmMaterial('wood_planks_grey', 1, 1, name === 'wood_coral' ? 0xf0a07c : name === 'gwh_green' ? 0x58b296 : 0x9f4630, vc);
+      const m = bmMaterial('wood_planks_grey', 1, 1, name === 'wood_coral' ? 0xb0705a : name === 'gwh_green' ? 0x4c7359 : 0x8a3a2a, vc);
       m.envMapIntensity = 1;
-      return { m, lit: 0.85, soft: true, day: name === 'gwh_red' ? 0.35 : 0.6 };
+      return { m };
     }
     case 'gwh_beam':
-      return { m: pic(beamTex()), lit: 0.95, soft: true, day: 0.16 };
+      return { m: pic(beamTex()) };
     case 'gwh_wall':
-      return { m: pic(wallTex()), lit: 0.95, soft: true, day: 0.16 };
+      return { m: pic(wallTex()) };
     case 'gwh_flower':
-      return { m: pic(flowerTex()), lit: 0.4 };
+      return { m: pic(flowerTex()) };
     case 'gwh_lattice':
-      return { m: pic(latticeTex()), lit: 0.4 };
+      return { m: pic(latticeTex()) };
     case 'gwh_door':
     case 'gwh_sash':
-      return { m: pic(leafTex(name === 'gwh_sash')), lit: 0.6, soft: true, day: 0.1 };
+      return { m: pic(leafTex(name === 'gwh_sash')) };
     case 'gwh_ceil_c':
     case 'gwh_ceil_e':
     case 'gwh_ceil_w':
-      return { m: pic(ceilingTex(name.slice(-1))), lit: 0.4, soft: true, day: 0.07 };
+      return { m: pic(ceilingTex(name.slice(-1))) };
   }
   return null;
 }
@@ -568,6 +618,68 @@ function copingGeo() {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.computeVertexNormals();
   return g;
+}
+
+/** Mown zoysia, 4 m a repeat: short yellow-green blades, straw between them, worn hollows of darker green. */
+const turfTex = () => {
+  const t = lazyCanvasTexture(1024, 1024, (g) => {
+    const r = rng(61), N = 1024;
+    g.fillStyle = '#7f8248';
+    g.fillRect(0, 0, N, N);
+    for (let i = 0; i < 70; i++) {
+      const x = r() * N, y = r() * N, R = 40 + r() * 110, c = r() < 0.32 ? '52,78,34' : r() < 0.6 ? '146,146,84' : '156,140,84', a = 0.16 + r() * 0.3;
+      for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) {
+        if (x + ox + R < 0 || x + ox - R > N || y + oy + R < 0 || y + oy - R > N) continue;
+        const f = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, R);
+        f.addColorStop(0, `rgba(${c},${a})`);
+        f.addColorStop(1, `rgba(${c},0)`);
+        g.fillStyle = f;
+        g.fillRect(x + ox - R, y + oy - R, 2 * R, 2 * R);
+      }
+    }
+    const tone = ['rgba(118,128,62,0.8)', 'rgba(152,154,86,0.7)', 'rgba(78,92,46,0.75)', 'rgba(176,164,96,0.6)', 'rgba(52,72,28,0.7)', 'rgba(140,140,74,0.8)'];
+    g.lineWidth = 1.5;
+    // (a colour at a time: one path each)
+    for (let k = 0; k < 24; k++) {
+      g.strokeStyle = tone[k % 6];
+      g.beginPath();
+      for (let i = 0; i < 620; i++) {
+        const x = r() * N, y = r() * N, q = r() * 6.28, l = 5 + r() * 9;
+        g.moveTo(x, y);
+        g.lineTo(x + Math.cos(q) * l, y + Math.sin(q) * l);
+      }
+      g.stroke();
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+};
+
+/** About a lawn: a flush granite edge, and a row of low square stones 1.9 m inside it along its longer sides. */
+function lawnStones(lawn: number[][], o: { p: number[]; uv: number[] }) {
+  const n = lawn.length - 1;
+  let area = 0;
+  for (let i = 0; i < n; i++) area += lawn[i][0] * lawn[i + 1][1] - lawn[i + 1][0] * lawn[i][1];
+  const box = (cx: number, cz: number, tx: number, tz: number, hl: number, hw: number, y: number) => {
+    const c = [[-hl, -hw], [hl, -hw], [hl, hw], [-hl, hw]].map(([a, b]) => [cx + tx * a - tz * b, cz + tz * a + tx * b]);
+    const face = (q: number[][], t: number[][]) => {
+      for (const j of [0, 1, 2, 0, 2, 3]) (o.p.push(...q[j]), o.uv.push(...t[j]));
+    };
+    const u = cx * 0.37, v = cz * 0.41, L = (2 * hl) / 2.4, W = (2 * hw) / 2.4;
+    face([c[3], c[2], c[1], c[0]].map(([x, z]) => [x, y, z]), [[u, v], [u + L, v], [u + L, v + W], [u, v + W]]);
+    for (let i = 0; i < 4; i++) {
+      const a = c[(i + 1) % 4], b = c[i], l = i & 1 ? W : L;
+      face([[a[0], -0.1, a[1]], [b[0], -0.1, b[1]], [b[0], y, b[1]], [a[0], y, a[1]]], [[u, v], [u + l, v], [u + l, v + 0.08], [u, v + 0.08]]);
+    }
+  };
+  for (let i = 0; i < n; i++) {
+    const [ax, az] = lawn[i], [bx, bz] = lawn[i + 1], L = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / L, tz = (bz - az) / L, s = Math.sign(area), nx = -tz * s, nz = tx * s;
+    if (L < 0.5) continue;
+    for (let k = 0, m = Math.ceil(L / 1.8); k < m; k++) box(ax + (tx * L * (k + 0.5)) / m + nx * 0.1, az + (tz * L * (k + 0.5)) / m + nz * 0.1, tx, tz, L / m / 2 - 0.006, 0.12, 0.085);
+    if (L < 14) continue;
+    for (let q = 2.4; q < L - 2; q += 2.6) box(ax + tx * q + nx * 1.9, az + tz * q + nz * 1.9, tx, tz, 0.36, 0.26, 0.1);
+  }
 }
 
 /** The wall and the lawns into `group`; collision boxes back. */
@@ -659,18 +771,21 @@ export function buildGyeongbok(d: DowntownData, gate: Landmark | undefined, grou
     im.castShadow = im.receiveShadow = true;
     g.add(im);
   }
+  const turf = new THREE.MeshStandardMaterial({ map: turfTex(), roughness: 1, envMapIntensity: 0.25, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  vegGround(turf, 0.3, 0.75);
+  const edge = { p: [] as number[], uv: [] as number[] };
   for (const lawn of d.gyeongbok.lawns) {
     const geo = new THREE.ShapeGeometry(new THREE.Shape(lawn.map(([x, z]) => new THREE.Vector2(x, z))));
     const uv = geo.attributes.uv as THREE.BufferAttribute;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 5, uv.getY(i) / 5);
     geo.rotateX(Math.PI / 2);
-    const turf = bmMaterial('sparse_grass', 1, 1, 0xffffff, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    turf.color.setRGB(0.8, 1.55, 1.5); // (as the lawn of 숭례문)
     const mesh = new THREE.Mesh(geo, turf);
     mesh.position.y = 0.05;
     mesh.receiveShadow = true;
     g.add(mesh);
+    lawnStones(lawn, edge);
   }
+  add(edge, snowTop(new THREE.MeshStandardMaterial({ map: graniteTex([184, 180, 172], 0.12), roughness: 0.85, envMapIntensity: 0.5 })));
   group.add(g);
   return out;
 }

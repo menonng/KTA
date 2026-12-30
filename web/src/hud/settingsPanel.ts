@@ -135,7 +135,8 @@ export class SettingsPanel {
     this.body.innerHTML = `
       <div class="opt-grid">${cards}</div>
       <p class="opt-note">${autoQuality ? `지금 품질은 자동으로 골랐습니다 (${esc(autoQuality.why)}${autoQuality.name ? ` · ${esc(autoQuality.name)}` : ''}). 직접 고르면 그 품질을 계속 씁니다.<br>` : ''}네 단계는 프리셋입니다. 프리셋을 고른 뒤 아래 '항목별 설정'에서 하나씩 바꿀 수 있습니다. 적용하면 화면을 다시 불러오고, 위치·시각·돈은 그대로 이어집니다.</p>
-      <div class="opt-row"><button class="opt-apply"${changed && !qualityForced ? '' : ' disabled'}>${qualityForced ? '주소의 quality 인자로 고정됨' : changed ? `「${QUALITY[this.pick].label}${n ? ' + 사용자 지정 ' + n + '개' : ''}」 적용하고 다시 불러오기` : '지금 설정 그대로'}</button></div>${this.customHtml()}`;
+      <div class="opt-row"><button class="opt-apply"${changed && !qualityForced ? '' : ' disabled'}>${qualityForced ? '주소의 quality 인자로 고정됨' : changed ? `「${QUALITY[this.pick].label}${n ? ' + 사용자 지정 ' + n + '개' : ''}」 적용하고 다시 불러오기` : '지금 설정 그대로'}</button></div>${this.customHtml()}<details class="opt-custom opt-credits"><summary>출처</summary><div></div></details>`;
+    this.credits();
     this.body.querySelectorAll<HTMLButtonElement>('.opt-q').forEach((b) =>
       b.addEventListener('click', () => {
         // a preset picked: its own values (the custom fields start over)
@@ -173,6 +174,21 @@ export class SettingsPanel {
     const a = settings.custom, b = this.draft;
     const ka = Object.keys(a), kb = Object.keys(b);
     return ka.length !== kb.length || kb.some((k) => a[k] !== b[k]);
+  }
+
+  /** 출처: the makers of the models that ask to be named (data/credits.json), read when opened. */
+  private credits() {
+    const d = this.body.querySelector<HTMLDetailsElement>('.opt-credits')!, box = d.querySelector('div')!;
+    d.addEventListener('toggle', async () => {
+      if (!d.open || box.childElementCount) return;
+      type Item = { what: string; title: string; author: string; url: string; license: string; changes: string };
+      type Credits = { licenses: Record<string, string>; groups: { name: string; items: Item[] }[] };
+      const c = (await fetch('data/credits.json').then((r) => r.json()).catch(() => null)) as Credits | null;
+      const link = (url: string, text: string) => `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(text)}</a>`;
+      box.innerHTML = c
+        ? c.groups.map((g) => `<b>${esc(g.name)}</b><ul>${g.items.map((i) => `<li>${esc(i.what)}: ${link(i.url, i.title)}, ${esc(i.author)}, ${link(c.licenses[i.license] ?? '#', i.license)}. ${esc(i.changes)}</li>`).join('')}</ul>`).join('')
+        : '출처 목록을 불러오지 못했습니다.';
+    });
   }
 
   /** 항목별 설정: every custom field over the picked preset, grouped. */
@@ -263,6 +279,7 @@ export class SettingsPanel {
         ${slider('music', '라디오 음악')}
         ${slider('voice', '목소리 · 대사')}
         <label class="opt-check"><input type="checkbox" class="opt-hint"${settings.hint ? ' checked' : ''}> 화면 아래 조작 안내 보이기</label>
+        <label class="opt-check"><input type="checkbox" class="opt-today"${settings.today ? ' checked' : ''}> 새로 시작할 때 오늘 날짜의 저녁으로 (끄면 맑은 가을날 낮 1시)</label>
       </div>
       <p class="opt-note">대사와 지하철 안내방송 음성은 기계로 합성한 목소리입니다. 음악은 차 안과 지하철 안내방송에서 나옵니다.</p>
       ${this.climateHtml()}`;
@@ -276,6 +293,11 @@ export class SettingsPanel {
     const hint = this.body.querySelector<HTMLInputElement>('.opt-hint')!;
     hint.addEventListener('change', () => {
       settings.hint = hint.checked;
+      saveSettings();
+    });
+    const today = this.body.querySelector<HTMLInputElement>('.opt-today')!;
+    today.addEventListener('change', () => {
+      settings.today = today.checked;
       saveSettings();
     });
     const c = this.climate;

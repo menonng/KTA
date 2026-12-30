@@ -13,16 +13,23 @@
 //   - Each surface has its own canvas texture (roof tiles with a normal map).
 //   - Built cell by cell (CELL m) near the player in slices of a frame, merged by material, let go far off.
 //     Halls stand level on one pad; corridors and walls bend with the land.
+//   - On High and Ultra the buildings within NEAR m take a near form of real rafters, tiles, brackets
+//     and joinery (render/palacefine.ts), built one at a time; the far form's part of the merged
+//     meshes is left out while it stands (`mask`). `?nofine`: never.
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import { polySurface, type Climb, type Surface } from '../play/climb';
-import { bmMaterial, canvasTexture } from './bmtex';
+import { canvasTexture } from './bmtex';
 import { gwhMaterial } from './gyeongbok';
+import { canDraw } from './landmarks';
+import { Fine, fineHall, floors, halfLen, rise, SPECS, TREAD, turnUp, type FineHall, type FM, type RoofForm as Roof, type Spec } from './palacefine';
+import { blockTex, courtTex, gateFloorTex, netTex, PalaceArt, slabTex, wayTex } from './palacetex';
+import { Q } from '../settings';
 import { dropAfterUpload } from './lean';
 import { padOf, PAD_ON } from './terrain';
 import { snowTop } from './topsnow';
 
-const CELL = 110, BUILD = 760, DROP = 1100, MS = 1.5, ROUND = 700, LOW = 11;
+const CELL = 110, BUILD = 760, DROP = 1100, MS = 1.5, ROUND = 700, LOW = 11, NEAR = 62, NEAR_OFF = 84;
 type V3 = [number, number, number];
 type G = CanvasRenderingContext2D;
 /** cx, cz, ux, uz, half length, half depth (eaves), kind, open side, lime on the ridges. */
@@ -71,9 +78,9 @@ function tileTex() {
           const lap = (((v * 4 + (h > 0.4 ? 0 : 0.5)) % 1) + 1) % 1;
           const k = (0.5 + 0.62 * h) * tone[(Math.floor(u * 8) * 8 + Math.floor(v * 4 + (h > 0.4 ? 0 : 0.5))) & 63] * (lap < 0.07 ? 0.6 : 1) * (0.95 + r() * 0.1);
           const i = (y * TN + x) * 4;
-          d[i] = 98 * k;
-          d[i + 1] = 101 * k;
-          d[i + 2] = 107 * k;
+          d[i] = 92 * k;
+          d[i + 1] = 89 * k;
+          d[i + 2] = 86 * k;
           d[i + 3] = 255;
         }
       g.putImageData(im, 0, 0);
@@ -313,47 +320,14 @@ const limeTex = () =>
   wrap(
     canvasTexture(128, 128, (g) => {
       const r = rng(23);
-      g.fillStyle = '#dcd8cd';
+      g.fillStyle = '#b4afa3';
       g.fillRect(0, 0, 128, 128);
+      // (weathered: grey runs down the lime)
+      for (let i = 0; i < 60; i++) ((g.fillStyle = `rgba(82,78,70,${r() * 0.22})`), g.fillRect(r() * 128, r() * 60, 1 + r() * 4, 20 + r() * 70));
       for (let i = 0; i < 700; i++) {
         const k = r();
         g.fillStyle = k < 0.7 ? `rgba(110,102,88,${r() * 0.12})` : `rgba(255,255,250,${r() * 0.25})`;
         g.fillRect(r() * 128, r() * 128, 2 + r() * 9, 1 + r() * 4);
-      }
-    }),
-  );
-
-/** 박석: rough thin stones of every size over the court of 근정전, 6 m a repeat. */
-const courtTex = () =>
-  wrap(
-    canvasTexture(512, 512, (g) => {
-      const r = rng(91);
-      g.fillStyle = '#87806f';
-      g.fillRect(0, 0, 512, 512);
-      let y = 0;
-      while (y < 511) {
-        const h = Math.min(512 - y, 34 + r() * 26);
-        let x = -r() * 50;
-        const x00 = x;
-        while (x < 512 + x00) {
-          const w = Math.min(512 + x00 - x, 40 + r() * 70), k = 0.84 + r() * 0.24;
-          g.fillStyle = `rgb(${186 * k},${178 * k},${163 * k})`;
-          const j = () => (r() - 0.5) * 7, c = [j(), j(), j(), j(), j(), j(), j(), j()];
-          for (const o of [0, 512]) {
-            g.beginPath();
-            g.moveTo(x + o + 3 + c[0], y + 3 + c[1]);
-            g.lineTo(x + o + w - 3 + c[2], y + 3 + c[3]);
-            g.lineTo(x + o + w - 3 + c[4], y + h - 3 + c[5]);
-            g.lineTo(x + o + 3 + c[6], y + h - 3 + c[7]);
-            g.fill();
-          }
-          x += w;
-        }
-        y += h;
-      }
-      for (let i = 0; i < 5000; i++) {
-        g.fillStyle = `rgba(${r() < 0.5 ? '50,44,34' : '240,232,215'},${r() * 0.14})`;
-        g.fillRect(r() * 512, r() * 512, 1 + r() * 3, 1 + r() * 2);
       }
     }),
   );
@@ -373,7 +347,7 @@ const pondTex = () =>
     }),
   );
 
-type Mat = 'tile' | 'edge' | 'under' | 'door' | 'outer' | 'plaster' | 'museum' | 'board' | 'lime' | 'red' | 'beam' | 'wall' | 'stone' | 'court' | 'pond' | 'sand' | 'pave';
+type Mat = 'tile' | 'edge' | 'under' | 'door' | 'outer' | 'plaster' | 'museum' | 'board' | 'lime' | 'red' | 'beam' | 'wall' | 'stone' | 'court' | 'pond' | 'sand' | 'pave' | 'way' | 'floor';
 
 class Mats {
   private m = new Map<Mat, THREE.MeshStandardMaterial>();
@@ -389,6 +363,8 @@ class Mats {
     // (the park layer's lawns lie at 2 and 3: the bare sand under them, courts, water and the way over them)
     const off = (k: number) => ({ polygonOffset: true, polygonOffsetFactor: -k, polygonOffsetUnits: -k });
     const own = (n: string) => gwhMaterial(n, false)!.m;
+    // (the terraces' granite has gone brown with age)
+    const worn = (m: THREE.MeshStandardMaterial) => (m.color.setRGB(0.88, 0.81, 0.69), m);
     switch (k) {
       case 'tile': return snowTop(pic(tileTex(), { normalMap: tileNormal(), roughness: 0.78 }));
       case 'edge': return pic(edgeTex());
@@ -401,20 +377,22 @@ class Mats {
       case 'lime': return snowTop(pic(limeTex()));
       case 'red': {
         const t = own('gwh_red');
-        t.color.setRGB(t.color.r * 1.9, t.color.g * 1.7, t.color.b * 1.7); // (석간주 posts read dark red, not black, in the eaves' shade)
+        t.color.setRGB(t.color.r * 1.2, t.color.g * 1.15, t.color.b * 1.1); // (석간주 posts read dark red, not black, in the eaves' shade)
         return t;
       }
       case 'beam': return own('gwh_beam');
       case 'wall': return own('gwh_wall');
-      case 'stone': return own('gwh_old');
+      case 'stone': return worn(own('gwh_old'));
       case 'court': return snowTop(pic(courtTex(), off(5)));
       case 'pond': return pic(pondTex(), { roughness: 0.12, envMapIntensity: 1.1, ...off(5) });
-      case 'sand': return Object.assign(own('gwh_sand'), off(1));
-      case 'pave': {
-        const t = bmMaterial('granite_tile', 1, 1, 0xffffff, { vertexColors: true, ...off(7) });
-        t.color.setRGB(1.6, 1.57, 1.48); // (the photo is darker than sunlit stone)
-        return snowTop(t);
+      case 'sand': {
+        const t = Object.assign(own('gwh_sand'), off(1));
+        t.color.setRGB(1.28, 1.06, 0.78); // (마사토 of the courts is yellower than the terrace's)
+        return t;
       }
+      case 'pave':
+      case 'way': return snowTop(pic(wayTex(), off(7)));
+      case 'floor': return snowTop(pic(gateFloorTex()));
     }
   }
   /** The lamps in the courts at night: walls and timber glow a little, warm, as from below. */
@@ -426,7 +404,7 @@ class Mats {
       m.emissive.setHex(0xffd9a8).multiply(m.color);
     }
     // (a little by day as well: under deep eaves the light comes up from the pale ground)
-    m.emissiveIntensity = lit * this.night + (k === 'under' || k === 'beam' || k === 'wall' ? 0.14 : 0.05) * (1 - this.night);
+    m.emissiveIntensity = lit * this.night + (k === 'under' || k === 'beam' || k === 'wall' ? 0.07 : 0.03) * (1 - this.night);
   }
   setNight(n: number) {
     this.night = n;
@@ -546,13 +524,6 @@ export function* cutByGrid(poly: number[][]): Generator<number[][]> {
   }
 }
 
-/** A roof: half length a and depth b at the eaves (height y), the ridge H over them. */
-interface Roof { a: number; b: number; r: number; tg: number; H: number; y: number; lift: number; white: boolean }
-
-const rise = (R: Roof, t: number) => R.H * (0.72 * t + 0.28 * t ** 2.3);
-const halfLen = (R: Roof, t: number) => (R.tg <= 0 ? R.a : t < R.tg ? R.a - ((R.a - R.r) * t) / R.tg : R.r + 0.35);
-const turnUp = (R: Roof, t: number, s: number) => R.lift * Math.abs(s) ** 4 * (R.tg <= 0 ? 1 : Math.max(0, 1 - t / R.tg) ** 1.5);
-
 function roof(B: Bag, R: Roof, bodyA: number, bodyB: number) {
   const { a, b, y, tg } = R, ns = Math.max(4, Math.min(26, Math.round(a / 0.9)));
   const ts = tg > 0 ? [0, tg * 0.33, tg * 0.66, tg - 1e-6, tg, (tg + 1) / 2, 1] : [0, 0.33, 0.66, 1];
@@ -633,6 +604,7 @@ function roof(B: Bag, R: Roof, bodyA: number, bodyB: number) {
       }
     }
   }
+  if (R.bent) return; // (무량갓: no ridge)
   // the ridge, sagging a little, with a finial at each end of the greater roofs
   const rm: Mat = R.white ? 'lime' : 'stone', k = R.white ? 1 : 0.42, rx = tg > 0 ? R.r + 0.3 : a - 0.1, h = R.white ? 0.75 : 0.36, N = Math.max(6, Math.ceil(a / 2.5));
   const top = (s: number): V3 => [s * rx, y + R.H - 0.1 + (R.white ? 0.3 : 0.12) * s * s + (tg > 0 ? 0 : R.lift * s ** 4), 0];
@@ -649,15 +621,23 @@ export interface PalaceDeps {
   climb?: Climb;
   compile?: (o: THREE.Object3D) => Promise<unknown>;
 }
-interface Cell { key: string; x: number; z: number; halls: Hall[]; walls: [number, number, number, number][]; group: THREE.Group | null; busy: boolean; tris: number }
+interface Cell { meshes: Map<Mat, THREE.Mesh>; parts: Map<Hall, Map<Mat, [number, number]>>; key: string; x: number; z: number; halls: Hall[]; walls: [number, number, number, number][]; group: THREE.Group | null; busy: boolean; tris: number }
 
 /** Kinds of `halls` in the data. */
 const K = { wing: 0, hall: 1, gate: 2, pavilion: 3, hex: 4, museum: 5 };
 const isHip = (k: number) => k === K.hall || k === K.pavilion || k === K.museum;
 
+/** Halls with a form of their own, and the names on the gates' boards. */
+const named = new Map<Hall, string>();
+const BOARDS: Record<string, [string, string, string]> = { 사정문: ['思政門', '사정문', 'white'], 향오문: ['嚮五門', '향오문', 'white'], 양의문: ['兩儀門', '양의문', 'white'] };
+const specOf = (h: Hall): Spec | undefined => SPECS[named.get(h) ?? ''];
+/** Gates standing in the middle of a corridor the map draws in one: name, on the axis at x, near z (from photographs; widths estimated). */
+const GATES: [string, number, number, number][] = [['향오문', 4547.0, -2424.2, 5.6], ['양의문', 4547.9, -2475.05, 5.6]];
+
 /** What a hall stands on and how high its eaves are, by its kind and depth (rules, not surveys). */
 function heights(h: Hall) {
-  const b = h[5], k = h[6];
+  const b = h[5], k = h[6], s = specOf(h);
+  if (s) return { base: s.base, body: s.body, ov: s.ov };
   if (k === K.pavilion) return { base: 0.9, body: 9.3, ov: 2.6 };
   if (k === K.museum) return { base: 1.6, body: Math.min(6.2, 4 + b * 0.18), ov: Math.min(1.6, b * 0.2) };
   if (k === K.gate) return { base: 0.35, body: Math.min(4.6, 3.0 + b * 0.28), ov: Math.min(1.4, b * 0.34) };
@@ -665,19 +645,26 @@ function heights(h: Hall) {
   return { base: 0.35, body: h[7] ? 3.55 : Math.min(3.3, 2.2 + b * 0.28), ov: Math.min(1.25, b * 0.3) };
 }
 
-function hallMesh(B: Bag, h: Hall) {
-  const [cx, cz, ux, uz, a, b, kind, open, white] = h;
-  if (kind === K.hex) return hexMesh(B, cx, cz);
-  const { base, body, ov } = heights(h);
+/** The measures both forms of a building share. */
+function form(h: Hall): FineHall {
+  const [cx, cz, ux, uz, a, b, kind, open, white] = h, spec = specOf(h), { base, body, ov } = heights(h), hip = isHip(kind);
   const C = (s: number, t: number) => [cx + ux * a * s - uz * b * t, cz + uz * a * s + ux * b * t];
   // corridors bend with the land, the rest stands level
   const pad = kind === K.wing && a > 9 ? null : padOf([...C(-1, -1), ...C(1, -1), ...C(1, 1), ...C(-1, 1)]);
+  const eave = spec?.eave ?? 0.25, y = base + body + eave, H = b * (hip ? 0.66 : 0.6), w = !!white || !!spec;
+  const roof: Roof = hip
+    ? { a, b, r: Math.max(a * 0.25, a - b * 0.62), tg: 0.46, H, y, lift: Math.min(1.1, 0.3 + b * 0.06), white: w, bent: spec?.bent }
+    : { a, b, r: a, tg: 0, H, y, lift: 0.12, white: w };
+  // (doors on the sunny side)
+  const front = Math.abs(ux) > 0.7 ? (ux > 0 ? 1 : -1) : (Math.round(cx * 3) & 1 ? 1 : -1);
+  return { a, b, ba: a - (hip ? ov : Math.min(0.75, a * 0.2)), bb: b - ov, base, body, eave, kind: kind === K.gate ? 'gate' : hip ? 'hall' : 'wing', open, front, seed: Math.round(cx * 7 + cz * 13), roof, spec, pad, x: cx, z: cz, ux, uz };
+}
+
+function hallMesh(B: Bag, h: Hall) {
+  const [cx, cz, ux, uz, , b, kind, open] = h;
+  if (kind === K.hex) return hexMesh(B, cx, cz);
+  const { ba, bb, base, body, pad, roof: R } = form(h), hip = isHip(kind), eave = R.y;
   B.frame(cx, cz, ux, uz, pad);
-  const hip = isHip(kind);
-  const ba = a - (hip ? ov : Math.min(0.75, a * 0.2)), bb = b - ov;
-  const eave = base + body + 0.25;
-  const H = b * (hip ? 0.66 : 0.6);
-  const R: Roof = hip ? { a, b, r: Math.max(a * 0.25, a - b * 0.62), tg: 0.46, H, y: eave, lift: Math.min(1.1, 0.3 + b * 0.06), white: !!white } : { a, b, r: a, tg: 0, H, y: eave, lift: 0.12, white: !!white };
   roof(B, R, ba, bb);
   // foundation
   const fa = ba + (hip ? 1.0 : 0.45), fb = bb + (hip ? 1.0 : 0.6);
@@ -820,20 +807,28 @@ export class Palace {
   private job: Generator<void> | null = null;
   private night = -1;
   private box = [0, 0, 0, 0];
-  stats = { cells: 0, tris: 0, maxMs: 0, filler: 0 };
+  stats = { cells: 0, tris: 0, maxMs: 0, filler: 0, near: 0, nearTris: 0 };
 
   constructor(readonly doc: Doc, private d: PalaceDeps) {
     this.group.name = 'surface:palace';
     d.scene.add(this.group);
     const xs = doc.park.map((p) => p[0]), zs = doc.park.map((p) => p[1]);
     this.box = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
+    named.clear();
+    for (const [x, z, n] of doc.names) {
+      if (!SPECS[n] && !BOARDS[n]) continue;
+      const h = doc.halls.reduce((p, q) => (Math.hypot(q[0] - x, q[1] - z) < Math.hypot(p[0] - x, p[1] - z) ? q : p));
+      if (Math.hypot(h[0] - x, h[1] - z) < 5) named.set(h, n);
+    }
+    for (const [n, x, z, half] of GATES) this.cutGate(n, x, z, half);
+    this.openGates();
     this.clearFiller();
     this.solids();
     const cells = new Map<string, Cell>();
     const cell = (x: number, z: number) => {
       const i = Math.floor(x / CELL), j = Math.floor(z / CELL), key = `palace:${i},${j}`;
       let c = cells.get(key);
-      if (!c) cells.set(key, (c = { key, x: (i + 0.5) * CELL, z: (j + 0.5) * CELL, halls: [], walls: [], group: null, busy: false, tris: 0 }));
+      if (!c) cells.set(key, (c = { key, x: (i + 0.5) * CELL, z: (j + 0.5) * CELL, halls: [], walls: [], group: null, busy: false, tris: 0, meshes: new Map(), parts: new Map() }));
       return c;
     };
     for (const h of doc.halls) cell(h[0], h[1]).halls.push(h);
@@ -883,7 +878,7 @@ export class Palace {
 
   /** Collision for all of it, and the floors one can step onto. */
   private solids() {
-    const o: number[] = [];
+    const o: number[] = [], decks: number[] = [];
     for (const h of this.doc.halls) {
       const [x, z, ux, uz, a, b, kind, open] = h, yaw = Math.atan2(-uz, ux);
       const { base, body, ov } = heights(h);
@@ -898,8 +893,19 @@ export class Palace {
         else o.push(...at(0, -open * (bb - 0.05)), yaw, ba, 0.2, top);
         const n = Math.max(1, Math.round((2 * ba) / 3.1));
         for (let i = 0; i <= n; i++) for (const q of kind === K.gate ? [-bb, 0, bb] : [open * bb]) o.push(...at(-ba + (2 * ba * i) / n, q), yaw, 0.2, 0.2, top);
+      } else if (kind === K.hall) {
+        // the walls; the terrace and its steps are walked (an edge higher than a step keeps him out)
+        o.push(x, z, yaw, ba + 0.1, bb + 0.1, top);
+        const f = form(h), pad = f.pad!;
+        for (const [x0, x1, z0, z1, y] of floors(f)) {
+          const p = new Float32Array([...at(x0, z0), ...at(x1, z0), ...at(x1, z1), ...at(x0, z1)]);
+          this.surf.push(polySurface('prop', p, y, { pad, ...(y > 0.6 && z1 - z0 > 1 ? { solid: y + 0.6, stand: true } : {}) }));
+          decks.push(...p, pad + y);
+        }
       } else o.push(x, z, yaw, ba + (hip ? 1 : 0.4), bb + (hip ? 1 : 0.55), top);
     }
+    // (the people of the core stand on them too)
+    if (decks.length) this.d.game.add_decks(new Float32Array(decks));
     for (const w of this.doc.walls)
       for (let i = 0; i + 1 < w.length; i++) {
         const [a, b] = [w[i], w[i + 1]];
@@ -918,15 +924,10 @@ export class Palace {
 
   private *grounds(): Generator<void> {
     const shapes: [Mat, number, number, [number, number][], [number, number][][]][] = [['sand', 3, 0.05, this.doc.park, []]];
-    const M: [Mat, number, number][] = [['sand', 3, 0.065], ['court', 6, 0.085], ['court', 6, 0.085], ['pond', 8, 0.09]];
+    const M: [Mat, number, number][] = [['sand', 3, 0.065], ['court', 7.2, 0.085], ['court', 7.2, 0.085], ['pond', 8, 0.09]];
     for (const [k, r, holes] of this.doc.ground) shapes.push([...M[k], r, holes] as (typeof shapes)[number]);
     // the royal way from the front gate to 근정전 (three lanes; its width is an estimate)
     const way: [number, number][] = [[4533.4, -2075], [4536.7, -2164], [4538, -2192], [4540.4, -2250.5], [4541.3, -2269], [4543.3, -2309]];
-    for (const [w, y] of [[4.4, 0.1], [1.5, 0.13]]) {
-      const l: [number, number][] = [], r: [number, number][] = [];
-      for (const [x, z] of way) (l.push([x - w, z]), r.unshift([x + w, z]));
-      shapes.push(['pave', 3.2, y, [...l, ...r], []]);
-    }
     const by = new Map<Mat, Buf>();
     for (const [m, tile, y, ring, holes] of shapes) {
       const v = (p: [number, number][]) => p.map(([x, z]) => new THREE.Vector2(x, z));
@@ -944,7 +945,7 @@ export class Palace {
               b.p.push(q[0], y, q[1]);
               b.n.push(0, 1, 0);
               b.t.push(q[0] / tile, q[1] / tile);
-              const v = m === 'sand' ? 0.82 : 1;
+              const v = m === 'sand' ? 0.9 : 1;
               b.c.push(v, v, v);
               b.pad.push(0, 0);
             }
@@ -962,6 +963,8 @@ export class Palace {
             kerbs.frame((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (b[0] - a[0]) / L, (b[1] - a[1]) / L, null);
             kerbs.box('stone', 0, 0, L / 2 + 0.15, 0.3, -0.2, 0.32);
           });
+    this.ways(kerbs, way);
+    yield;
     // the rank stones (품계석) either side of the way before 근정전: twelve a side (spacing estimated)
     for (let i = 0; i < 12; i++) for (const s of [-1, 1]) {
       const z = -2305 + i * 2.9, x = 4543.2 + (z + 2309) * -0.05 + s * 6.4;
@@ -973,6 +976,37 @@ export class Palace {
     for (const [m, b] of by) g.add(this.mesh(m, b, false));
     for (const [m, b] of kerbs.b) g.add(this.mesh(m, b, false));
     this.show(g);
+  }
+
+  /** The royal way and the ways to the halls' steps: slabs in three lanes, the middle one of the great way raised, kerbs along them. */
+  private ways(B: Bag, great: [number, number][]) {
+    const strip = (x0: number, z0: number, x1: number, z1: number, w: number, y: number, kerb: boolean) => {
+      const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 1.6), ux = (x1 - x0) / L, uz = (z1 - z0) / L;
+      // (x along the way; the lanes run with v)
+      B.frame(x0, z0, ux, uz, null);
+      for (let i = 0; i < n; i++) {
+        const a = (L * i) / n, b = (L * (i + 1)) / n;
+        B.quad('way', [a, y, w], [b, y, w], [b, y, -w], [a, y, -w], [1, a / 4.4], [1, b / 4.4], [0, b / 4.4], [0, a / 4.4]);
+        for (const s of [1, -1]) {
+          B.quad('way', [s > 0 ? a : b, y - 0.2, w * s], [s > 0 ? b : a, y - 0.2, w * s], [s > 0 ? b : a, y, w * s], [s > 0 ? a : b, y, w * s], [0.02, a / 4.4], [0.02, b / 4.4], [0.06, b / 4.4], [0.06, a / 4.4], 0.9);
+          if (!kerb) continue;
+          B.quad('stone', [a, y + 0.05, (w + 0.24) * s + 0.0], [b, y + 0.05, (w + 0.24) * s], [b, y + 0.05, w * s], [a, y + 0.05, w * s], [a / 2.4, 0], [b / 2.4, 0], [b / 2.4, 0.1], [a / 2.4, 0.1], 1.05);
+          const e = (w + (s > 0 ? 0.24 : 0)) * s, f = (w + (s > 0 ? 0 : 0.24)) * s;
+          for (const [q, d] of [[Math.max(e, f), 1], [Math.min(e, f), -1]]) B.quad('stone', [d > 0 ? a : b, -0.1, q], [d > 0 ? b : a, -0.1, q], [d > 0 ? b : a, y + 0.05, q], [d > 0 ? a : b, y + 0.05, q], [0, 0], [0.6, 0], [0.6, 0.08], [0, 0.08], 0.9);
+        }
+      }
+    };
+    for (let i = 0; i + 1 < great.length; i++) {
+      const [a, b] = [great[i], great[i + 1]];
+      strip(a[0], a[1], b[0], b[1], 4.4, 0.1, true);
+      strip(a[0], a[1], b[0], b[1], 1.5, 0.15, false);
+    }
+    for (const h of this.doc.halls) {
+      const s = specOf(h);
+      if (!s?.way) continue;
+      const f = form(h), z0 = f.bb + s.terrace[0] + (s.low?.[1] ?? 0) + TREAD * (Math.round((s.low?.[2] ?? s.base) / 0.24) - 1), at = (z: number) => [f.x - f.uz * z * f.front, f.z + f.ux * z * f.front] as const;
+      strip(...at(z0), ...at(z0 + s.way[1]), s.way[0], 0.1, true);
+    }
   }
 
   private mesh(m: Mat, b: Buf, cast = true) {
@@ -1000,10 +1034,211 @@ export class Palace {
     else add();
   }
 
+  /** A gate in the middle of a corridor: the corridor in two, the gate between, its roof a little higher and deeper. */
+  /** A corridor whose outline runs on through a gate ends on either side of it: its back wall stood in the way. */
+  private openGates() {
+    const H = this.doc.halls;
+    for (const g of H.filter((h) => h[6] === K.gate)) {
+      const i = H.findIndex((h) => {
+        if (h[6] !== K.wing || Math.abs(h[2] * g[2] + h[3] * g[3]) < 0.98) return false;
+        const dx = g[0] - h[0], dz = g[1] - h[1];
+        return Math.abs(dx * h[3] - dz * h[2]) < 2 && Math.abs(dx * h[2] + dz * h[3]) < h[4] - g[4] - 1.5;
+      });
+      if (i < 0) continue;
+      const [cx, cz, ux, uz, a, b, k, open, white] = H[i], at = (g[0] - cx) * ux + (g[1] - cz) * uz, half = g[4] - 0.55;
+      const part = (p: number, q: number): Hall => [cx + (ux * (p + q)) / 2, cz + (uz * (p + q)) / 2, ux, uz, (q - p) / 2, b, k, open, white];
+      const L = part(-a, at - half), R = part(at + half, a), n = named.get(H[i]);
+      if (n) named.set(L[4] > R[4] ? L : R, n);
+      H.splice(i, 1, L, R);
+    }
+  }
+  private cutGate(name: string, x: number, z: number, half: number) {
+    const i = this.doc.halls.findIndex((h) => h[6] === K.wing && Math.abs(h[1] - z) < 1.5 && Math.abs(h[0] - x) < h[4] - half - 2);
+    if (i < 0) return;
+    const [cx, cz, ux, uz, a, b, , open, white] = this.doc.halls[i], g = (x - cx) / ux;
+    const part = (s0: number, s1: number, d: number, k: number, op: number, w: number): Hall => [cx + (ux * (s0 + s1)) / 2, cz + (uz * (s0 + s1)) / 2, ux, uz, (s1 - s0) / 2, d, k, op, w];
+    const gate = part(g - half, g + half, b + 0.75, K.gate, 0, 1);
+    // (the wings reach in under its gables)
+    this.doc.halls.splice(i, 1, part(-a, g - half + 0.55, b, K.wing, open, white), part(g + half - 0.55, a, b, K.wing, open, white), gate);
+    named.set(gate, name);
+    this.doc.names.push([gate[0], gate[1], name]);
+  }
+
+  // ---- the near form
+
+  private readonly fineOn = Q.relief > 0 ? !new URLSearchParams(location.search).has('nofine') : false;
+  private near = new Map<Hall, { g: THREE.Group; tris: number; on: boolean }>();
+  private art = new PalaceArt();
+  private fmats = new Map<string, THREE.MeshStandardMaterial>();
+  private fmat(k: FM) {
+    if (k === 'floor' || k === 'tile' || k === 'lime' || k === 'outer' || k === 'red') return this.mats.get(k);
+    let m = this.fmats.get(k);
+    if (!m && k === 'net') {
+      m = new THREE.MeshStandardMaterial({ map: netTex(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8, envMapIntensity: 0.5, vertexColors: true });
+      this.fmats.set(k, m);
+      return m;
+    }
+    if (!m) {
+      const map = k === 'paint' ? this.art.paint : k === 'join' ? this.art.join : k === 'block' ? blockTex() : k === 'slab' ? slabTex() : null;
+      m = map ? new THREE.MeshStandardMaterial({ map, roughness: 0.85, envMapIntensity: k === 'paint' || k === 'join' ? 0.8 : 0.5, vertexColors: true }) : gwhMaterial('gwh_old', false)!.m;
+      if (!map) m.color.setRGB(0.88, 0.81, 0.69);
+      if (k !== 'paint' && k !== 'join') snowTop(m);
+      this.fmats.set(k, m);
+      this.fglow();
+    }
+    return m;
+  }
+  /** Timber under the eaves is lit from the pale ground by day, by the courts' lamps at night. */
+  private fglow() {
+    for (const k of ['paint', 'join', 'board']) {
+      const m = this.fmats.get(k);
+      if (!m) continue;
+      m.emissiveMap = m.map;
+      m.emissive.setHex(0xffd9a8);
+      const n = Math.max(0, this.night);
+      m.emissiveIntensity = 0.42 * n + (k === 'paint' ? 0.2 : 0.09) * (1 - n);
+    }
+  }
+
+  private far_(h: Hall, x: number, z: number) {
+    const dx = x - h[0], dz = z - h[1];
+    return Math.hypot(Math.max(0, Math.abs(dx * h[2] + dz * h[3]) - h[4]), Math.max(0, Math.abs(dz * h[2] - dx * h[3]) - h[5]));
+  }
+
+  private *buildNear(h: Hall): Generator<void> {
+    if (!this.art.ready) yield* this.art.paintAll();
+    const B = new Fine(), f = form(h), g = new THREE.Group();
+    yield* fineHall(B, f);
+    g.name = `palace:near:${named.get(h) ?? 'hall'}`;
+    let tris = 0;
+    for (const [k, b] of B.b) {
+      const geo = b.geometry();
+      geo.computeBoundingSphere();
+      const m = new THREE.Mesh(geo, this.fmat(k));
+      m.name = `palace:${k}`;
+      m.castShadow = k !== 'paint' && k !== 'net';
+      m.receiveShadow = true;
+      m.matrixAutoUpdate = false;
+      tris += b.ni / 3;
+      g.add(m);
+      yield;
+    }
+    const plaque = f.spec?.plaque ?? BOARDS[named.get(h) ?? ''];
+    if (plaque) g.add(this.board(f, plaque));
+    const n = { g, tris, on: false };
+    this.near.set(h, n);
+    const add = () => {
+      if (this.near.get(h) !== n) return;
+      n.on = true;
+      this.group.add(g);
+      this.stats.near++;
+      this.stats.nearTris += tris;
+      this.mask(h);
+      g.traverse((o) => (o as THREE.Mesh).isMesh && dropAfterUpload((o as THREE.Mesh).geometry));
+    };
+    if (this.d.compile) void this.d.compile(g).catch(() => undefined).then(add);
+    else add();
+  }
+
+  /** The name board under the eaves, read right to left. */
+  private board(f: FineHall, [hanja, hangul, how]: [string, string, string]) {
+    const key = `board:${hanja}`, w = f.kind === 'gate' ? 1.5 : f.b > 6 ? 2.3 : 1.7, hgt = w * 0.42;
+    let m = this.fmats.get(key);
+    if (!m) {
+      const gold = how === 'gold', map = canvasTexture(512, 216, (g) => {
+        const W = 512, H = 216, t = [...(canDraw(hanja) ? hanja : hangul)].reverse();
+        g.fillStyle = '#7c2f25';
+        g.fillRect(0, 0, W, H);
+        g.fillStyle = '#3c7a66';
+        g.fillRect(8, 8, W - 16, H - 16);
+        for (let i = 0; i < 26; i++) for (const y of [12, H - 24]) ((g.fillStyle = i % 2 ? '#cf8d68' : '#dfd2b2'), g.fillRect(14 + i * 18.8, y, 11, 12));
+        g.fillStyle = gold ? '#15120f' : '#ece7da';
+        g.fillRect(28, 28, W - 56, H - 56);
+        g.fillStyle = gold ? '#d9ae52' : '#1a1815';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.font = '700 126px "Noto Serif KR", "Noto Serif CJK KR", "Nanum Myeongjo", Batang, serif';
+        t.forEach((c, i) => g.fillText(c, 28 + ((W - 56) * (i + 0.5)) / t.length, H / 2 + 4));
+      });
+      this.fmats.set(key, (m = new THREE.MeshStandardMaterial({ map, roughness: 0.6, vertexColors: true })));
+    }
+    // (leaning out at its top, hung before the brackets)
+    const top = f.base + f.body, z0 = f.bb + (f.kind === 'gate' ? 0.32 : 0.62), y0 = top - 0.32, lean = hgt * 0.34, p: number[] = [], pad: number[] = [];
+    const q = (x: number, y: number, z: number) => (p.push(f.x + (f.ux * x - f.uz * z) * f.front, y, f.z + (f.uz * x + f.ux * z) * f.front), pad.push(f.pad ?? 0, f.pad === null ? 0 : PAD_ON));
+    for (const [x, y] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) q((x * w) / 2, y0 + y * hgt, z0 + y * lean);
+    for (const [x, y] of [[1, 0], [-1, 0], [-1, 1], [1, 1]]) q((x * w) / 2, y0 + y * hgt, z0 - 0.08 + y * lean);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 0.01, 0, 0.01, 0.01, 0, 0.01], 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(24).fill(1), 3));
+    g.setAttribute('ktaPad', new THREE.Float32BufferAttribute(pad, 2));
+    g.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+    g.computeVertexNormals();
+    const mesh = new THREE.Mesh(g, m);
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    return mesh;
+  }
+
+  /** The far form without the buildings that stand in their near form: the rest of each merged mesh in as few runs as it takes. */
+  private mask(h: Hall) {
+    const c = this.cells.find((q) => q.halls.includes(h));
+    if (!c?.group) return;
+    for (const [m, mesh] of c.meshes) {
+      const cut = c.halls.filter((q) => this.near.get(q)?.on).flatMap((q) => (c.parts.get(q)?.has(m) ? [c.parts.get(q)!.get(m)!] : [])).sort((a, b) => a[0] - b[0]);
+      const g = mesh.geometry, all = g.attributes.position.count;
+      g.clearGroups();
+      let at = 0;
+      for (const [s, n] of [...cut, [all, 0]]) {
+        if (s > at) g.addGroup(at, s - at, 0);
+        at = Math.max(at, s + n);
+      }
+      const own = this.mats.get(m);
+      mesh.visible = g.groups.length > 0;
+      mesh.material = cut.length ? [own] : own;
+    }
+  }
+
+  private unNear(h: Hall) {
+    const n = this.near.get(h)!;
+    this.near.delete(h);
+    if (n.on) {
+      this.group.remove(n.g);
+      this.stats.near--;
+      this.stats.nearTris -= n.tris;
+      this.mask(h);
+    }
+    n.g.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+  }
+
+  /** The nearest building still in its far form within NEAR m; those left behind go back to it. */
+  private nextNear(px: number, pz: number) {
+    if (!this.fineOn) return null;
+    let best: Hall | null = null, bd = NEAR;
+    for (const c of this.cells) {
+      if (!c.group || Math.hypot(c.x - px, c.z - pz) > NEAR_OFF + CELL) {
+        for (const h of c.halls) if (this.near.get(h)?.on) this.unNear(h);
+        continue;
+      }
+      for (const h of c.halls) {
+        if (h[6] > K.gate) continue;
+        const d = this.far_(h, px, pz), has = this.near.has(h);
+        if (has && d > NEAR_OFF && this.near.get(h)!.on) this.unNear(h);
+        else if (!has && d < bd) (bd = d), (best = h);
+      }
+    }
+    return best;
+  }
+
   private *build(c: Cell): Generator<void> {
     const B = new Bag();
+    c.meshes.clear();
+    c.parts.clear();
     for (const h of c.halls) {
+      const was = new Map([...B.b].map(([m, b]) => [m, b.p.length / 3])), part = new Map<Mat, [number, number]>();
       hallMesh(B, h);
+      for (const [m, b] of B.b) if (b.p.length / 3 > (was.get(m) ?? 0)) part.set(m, [was.get(m) ?? 0, b.p.length / 3 - (was.get(m) ?? 0)]);
+      c.parts.set(h, part);
       yield;
     }
     for (const w of c.walls) wallMesh(B, w);
@@ -1012,7 +1247,9 @@ export class Palace {
     g.name = c.key;
     const t0 = this.stats.tris;
     for (const [m, b] of B.b) {
-      g.add(this.mesh(m, b));
+      const mesh = this.mesh(m, b);
+      c.meshes.set(m, mesh);
+      g.add(mesh);
       yield;
     }
     c.tris = this.stats.tris - t0;
@@ -1024,7 +1261,7 @@ export class Palace {
 
   private started = false;
   update(px: number, pz: number, night: number) {
-    if (Math.abs(night - this.night) > 0.01) this.mats.setNight((this.night = night));
+    if (Math.abs(night - this.night) > 0.01) this.mats.setNight((this.night = night)), this.fglow();
     const t0 = performance.now();
     if (!this.job) {
       const [x0, z0, x1, z1] = this.box;
@@ -1044,7 +1281,9 @@ export class Palace {
           if (!c.group && e < bd) (bd = e), (best = c);
           else if (c.group && e > DROP) this.drop(c);
         }
+        const h = best ? null : this.nextNear(px, pz);
         if (best) (best.busy = true), (this.job = this.build(best));
+        else if (h) this.job = this.buildNear(h);
       }
     }
     while (this.job && performance.now() - t0 < MS) if (this.job.next().done) this.job = null;
@@ -1052,6 +1291,7 @@ export class Palace {
   }
 
   private drop(c: Cell) {
+    for (const h of c.halls) if (this.near.has(h)) this.unNear(h);
     this.group.remove(c.group!);
     c.group!.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
     c.group = null;
@@ -1063,7 +1303,7 @@ export class Palace {
   buildNow(px: number, pz: number, night = Math.max(0, this.night)) {
     for (let i = 0; i < 1e5; i++) {
       this.update(px, pz, night);
-      if (!this.job && this.started && !this.cells.some((c) => !c.group && Math.hypot(c.x - px, c.z - pz) < BUILD)) break;
+      if (!this.job && this.started && !this.cells.some((c) => !c.group && Math.hypot(c.x - px, c.z - pz) < BUILD) && !this.nextNear(px, pz)) break;
     }
     return this.stats;
   }

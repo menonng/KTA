@@ -9,6 +9,7 @@ import { levelInstance } from './terrain';
 import * as THREE from 'three';
 import { ktx2Loader } from './ktx2';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { loadGlb } from '../net';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { kitMaterials, parasol, shelter, smartShelter, speciesTrees, stopPole, TREE_VARIANTS, type StreetKitMats } from './streetkit';
 import { vegShadow } from './seasonveg';
@@ -45,6 +46,8 @@ export interface ModelInst {
   color?: number;
   /** Hangs on a wall: kept level where the land slopes, this far to either side (render/terrain.ts levelInstance). */
   level?: number;
+  /** A tree in a pit with a grating, or in a pot: no grass and litter round its foot. */
+  bare?: boolean;
 }
 
 interface Part {
@@ -55,6 +58,7 @@ interface Part {
   lod?: 'near' | 'far';
   variant?: number;
   shadow?: boolean;
+  pit?: boolean;
 }
 
 /** Shape variant of an instance (stable per position). */
@@ -87,7 +91,7 @@ export class ModelLayer {
     const loader = new GLTFLoader().setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
     const seen = new Set<THREE.Texture>();
     const I = new THREE.Matrix4();
-    const asParts = (kp: { geo: THREE.BufferGeometry; mat: THREE.Material; lod?: 'near' | 'far'; variant?: number; shadow?: boolean }[]): Part[] => kp.map((k) => ({ geo: k.geo, mat: k.mat, local: I, mesh: null, lod: k.lod, variant: k.variant, shadow: k.shadow }));
+    const asParts = (kp: { geo: THREE.BufferGeometry; mat: THREE.Material; lod?: 'near' | 'far'; variant?: number; shadow?: boolean; pit?: boolean }[]): Part[] => kp.map((k) => ({ geo: k.geo, mat: k.mat, local: I, mesh: null, lod: k.lod, variant: k.variant, shadow: k.shadow, pit: k.pit }));
     const kitBuilders: Record<string, (m: StreetKitMats) => { geo: THREE.BufferGeometry; mat: THREE.Material }[]> = {
       shelter,
       smartshelter: smartShelter,
@@ -105,7 +109,7 @@ export class ModelLayer {
           this.parts[mi] = asParts(kitBuilders[name](this.kit));
           return;
         }
-        const gltf = await loader.loadAsync(`models/${name}.glb`);
+        const gltf = await loadGlb(loader, `models/${name}.glb`);
         gltf.scene.updateMatrixWorld(true);
         gltf.scene.traverse((o) => {
           const mesh = o as THREE.Mesh;
@@ -275,6 +279,7 @@ export class ModelLayer {
       for (const part of this.parts[mi]) {
         let list = part.lod === 'near' ? near : part.lod === 'far' ? far : all;
         if (part.variant !== undefined) list = list.filter((it) => variantOf(it) === part.variant);
+        if (part.pit) list = list.filter((it) => !it.bare);
         if (part.mesh && part.mesh.instanceMatrix.count < list.length) {
           this.group.remove(part.mesh);
           part.mesh.dispose();

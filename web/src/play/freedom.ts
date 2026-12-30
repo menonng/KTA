@@ -4,6 +4,7 @@
 // play/walkin.ts: every other trade), the tall buildings' lifts to their roofs (play/towers.ts),
 // the BASE canopy off them (play/chute.ts) and the bikes and scooters one rides
 // (sim/twowheel.ts). Each part loads when first needed.
+import { SURVEYED } from '../render/fronts/data';
 import type * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import type { Moves } from './moves';
@@ -16,10 +17,12 @@ import type { Stores } from './stores';
 import type { Shopping } from './shopping';
 import type { StreetCvs } from '../render/storefront';
 import type { Walker } from '../render/humans';
+import { AQ } from '../render/aqsite';
 import { AlleyBikes } from '../sim/twowheel';
 import { WallGaps } from './gaps';
 import type { ShopSign, Walkin } from './walkin';
 import type { Towers } from './towers';
+import type { Mall } from './mall';
 import type { Chute } from './chute';
 import type { Piloti } from '../render/piloti';
 import type { Passages } from '../render/passages';
@@ -63,6 +66,8 @@ export interface FreedomDeps {
 
 /** The canopy at the black market: dearer than the outdoor shop (cash, no questions). */
 const BM_CHUTE = 240000;
+/** `?nomall`: 애겸타워 stays shut (compare). */
+const NO_MALL = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nomall');
 /** `?eager`: the street stores' layer at once, not 6 s in (tests under the software renderer). */
 /** `?nopassages`: the streets through buildings stay bare inside (compare). */
 const NO_PASSAGES = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nopassages');
@@ -98,6 +103,8 @@ export function freedom(d: FreedomDeps) {
   // Every other shop, the tall buildings' lifts, the canopy: a little later still.
   let walkin: Walkin | null = null;
   let towers: Towers | null = null;
+  // The mall inside 애겸타워 (render/aqmall.ts): loaded when he comes near it.
+  let mall: Mall | null = null, loadingMall = false;
   let chute: Chute | null = null;
   // The villas' piloti car parks near the player, built in 3D (render/piloti.ts).
   let piloti: Piloti | null = null;
@@ -108,6 +115,7 @@ export function freedom(d: FreedomDeps) {
   const at = [0, 0];
   return {
     climb,
+    gaps,
     bikes,
     get roofs() {
       return roofs;
@@ -135,7 +143,7 @@ export function freedom(d: FreedomDeps) {
         loadingMore = true;
         if (!NO_PILOTI)
           void import('../render/piloti').then(
-            (m) => (piloti = new m.Piloti({ game, scene: d.scene, cars: d.cars, gaps: (g) => gaps.set('piloti', g), taken: (x, z, r) => (walkin?.blocks(x, z, r) ?? false) || (towers?.blocks(x, z, r) ?? false) })),
+            (m) => (piloti = new m.Piloti({ game, scene: d.scene, cars: d.cars, gaps: (g) => gaps.set('piloti', g), taken: (x, z, r) => SURVEYED.near(x, z, r * 0.6) || (walkin?.blocks(x, z, r) ?? false) || (towers?.blocks(x, z, r) ?? false) })),
           );
         void import('./chute').then(
           (m) =>
@@ -152,9 +160,10 @@ export function freedom(d: FreedomDeps) {
             (towers = new m.Towers({
               game, scene: d.scene, climb, free,
               signs: () => d.shops?.map((s) => s.g) ?? [],
-              taken: (x, z, r) => (walkin?.blocks(x, z, r) ?? false) || (piloti?.blocks(x, z, r) ?? false),
+              taken: (x, z, r) => SURVEYED.near(x, z, r * 0.6) || (walkin?.blocks(x, z, r) ?? false) || (piloti?.blocks(x, z, r) ?? false),
               gaps: (g) => gaps.set('tower', g),
               toast: d.toast, sound: d.sound,
+              hour: () => d.clock?.().hour ?? 13,
             })),
         );
         if (d.shops?.length && d.clock)
@@ -165,10 +174,14 @@ export function freedom(d: FreedomDeps) {
                 list: d.shops!, text: d.signText ?? (() => ''), cvs: d.cvs, clock: d.clock!,
                 aiming: d.aiming, panes: d.panes,
                 gaps: (g) => gaps.set('shop', g),
-                taken: (x, z, r) => (towers?.blocks(x, z, r) ?? false) || (piloti?.blocks(x, z, r) ?? false),
+                taken: (x, z, r) => SURVEYED.near(x, z, 0.5) || (towers?.blocks(x, z, r) ?? false) || (piloti?.blocks(x, z, r) ?? false),
                 toast: d.toast, sound: d.sound,
               })),
           );
+      }
+      if (!loadingMall && t > 7 && !NO_MALL && Math.hypot(pv[0] - AQ.x, pv[2] - AQ.z) < 190) {
+        loadingMall = true;
+        void import('./mall').then((m) => (mall = new m.Mall({ game, scene: d.scene, climb, free, hour: () => d.clock?.().hour ?? 13, toast: d.toast, sound: d.sound })));
       }
       const P = d.prof ?? (() => undefined);
       P('pre.free.load');
@@ -184,6 +197,8 @@ export function freedom(d: FreedomDeps) {
       chute?.update(dt, pv);
       towers?.update(dt, pv, d.camera);
       P('pre.free.towers');
+      mall?.update(dt, pv, d.camera);
+      P('pre.free.mall');
       climb.pre(dt, pv);
       P('pre.free.climb');
       stores?.update(dt, pv, d.camera);
@@ -205,13 +220,13 @@ export function freedom(d: FreedomDeps) {
       climb.post(pv);
     },
     /** E on foot: the canopy in the air, a lift, a seat or a shop's counter (false: none here). */
-    interact: () => chute?.deploy() || towers?.interact(at[0], at[1]) || walkin?.interact(at[0], at[1]) || stores?.interact() || false,
+    interact: () => chute?.deploy() || towers?.interact(at[0], at[1]) || mall?.interact() || walkin?.interact(at[0], at[1]) || stores?.interact() || false,
     /** The shops' staff and customers, the lobbies' guards, for the people layer. */
-    walkers: (): Walker[] => [...(stores?.walkers(at[0], at[1]) ?? []), ...(walkin?.walkers(at[0], at[1]) ?? []), ...(towers?.walkers(at[0], at[1]) ?? [])],
+    walkers: (): Walker[] => [...(stores?.walkers(at[0], at[1]) ?? []), ...(walkin?.walkers(at[0], at[1]) ?? []), ...(towers?.walkers(at[0], at[1]) ?? []), ...(mall?.walkers() ?? [])],
     /** The shop's room the player is in (audio/street.ts): 0 none, 1 a shop, 2 a convenience store. */
-    room: () => (stores?.entered ? 2 : walkin?.entered ? 1 : 0),
+    room: () => (stores?.entered ? 2 : walkin?.entered || (mall && mall.here !== null) ? 1 : 0),
     /** The camera kept inside a shop, a lobby or a lift car (distance from the target to the camera). */
-    cameraClamp: (cam: THREE.Vector3, target: THREE.Vector3) => Math.min(stores?.cameraClamp(cam, target) ?? Infinity, walkin?.cameraClamp(cam, target) ?? Infinity, towers?.cameraClamp(cam, target) ?? Infinity),
+    cameraClamp: (cam: THREE.Vector3, target: THREE.Vector3) => Math.min(stores?.cameraClamp(cam, target) ?? Infinity, walkin?.cameraClamp(cam, target) ?? Infinity, towers?.cameraClamp(cam, target) ?? Infinity, mall?.cameraClamp(cam, target) ?? Infinity),
     /** The camera held under the soffit of a piloti car park or of a street through a building. */
     ceiling: (cam: THREE.Vector3, target: THREE.Vector3) => {
       piloti?.cameraCeil(cam);
@@ -220,7 +235,10 @@ export function freedom(d: FreedomDeps) {
     /** The player sat on a shop's chair (hip and heading), or null. */
     seatPose: () => walkin?.seatPose() ?? null,
     /** The customers sat in the shops near (riders' buffer, 6 floats each): the count after. */
-    riders: (out: Float32Array, n: number) => walkin?.riders(out, n, at[0], at[1]) ?? n,
+    riders: (out: Float32Array, n: number) => {
+      const k = walkin?.riders(out, n, at[0], at[1]) ?? n;
+      return mall?.riders(out, k) ?? k;
+    },
     /** The black market's extra goods (the canopy), and buying one (null: the money is short). */
     bmGoods: () => [{ id: 'parachute', name: GOODS.parachute?.name ?? 'BASE 낙하산', note: '공중에서 Space 또는 E로 펼침 · 한 번 쓰면 끝', price: BM_CHUTE, have: bag.count('parachute') ? `${bag.count('parachute')}개 있음` : '' }],
     bmBuy: (id: string): string | null => {
@@ -274,6 +292,13 @@ export function freedom(d: FreedomDeps) {
         state: () => towers?.state() ?? null,
         get towers() {
           return towers;
+        },
+      },
+      /** The mall inside 애겸타워 (play/mall.ts). */
+      mall: {
+        state: () => mall?.state() ?? null,
+        get mall() {
+          return mall;
         },
       },
       chute: {
