@@ -311,8 +311,10 @@ export function riders(cars: CarInst[], cx: number, cz: number, out: Float32Arra
     n++;
   };
   for (const c of cars) {
-    if (Math.abs(c.x - cx) > RIDER_RANGE || Math.abs(c.z - cz) > RIDER_RANGE) continue;
-    if (Math.hypot(c.x - cx, c.z - cz) > RIDER_RANGE) continue;
+    // (behind glass they are lost in 45 m; whoever sits on two wheels is most of what there is to see)
+    const reach = c.t >= T.scooter ? 3 * RIDER_RANGE : RIDER_RANGE;
+    if (Math.abs(c.x - cx) > reach || Math.abs(c.z - cz) > reach) continue;
+    if (Math.hypot(c.x - cx, c.z - cz) > reach) continue;
     if (c.player || c.crew || c.empty) continue;
     const seed = (c.seed ??= Math.random());
     const st = SEATS[c.t];
