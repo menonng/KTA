@@ -508,6 +508,15 @@ if (uYouth > 0.5 && vHair + vFace > 0.0) {
     diffuseColor.rgb = kn;
   }
 }
+{
+  // A body's own magenta shirt: nobody on these streets wears a pure one. Dusty rose, burgundy, navy or grey instead.
+  float km = min(diffuseColor.r, diffuseColor.b) - diffuseColor.g;
+  if (km > 0.1) {
+    float ks = fract(vShade * 53.0), kl = max(diffuseColor.r, diffuseColor.b);
+    vec3 kd = ks < 0.3 ? vec3(0.46, 0.27, 0.28) : ks < 0.5 ? vec3(0.2, 0.05, 0.07) : ks < 0.75 ? vec3(0.06, 0.08, 0.14) : vec3(0.3, 0.29, 0.28);
+    diffuseColor.rgb = mix(diffuseColor.rgb, kd * kl * 1.3, smoothstep(0.1, 0.2, km));
+  }
+}
 if (vVest > 0.5) {
   // Neon patrol vest with two reflective bands; POLICE across the back.
   vec3 kv = vec3(0.74, 0.9, 0.14);
