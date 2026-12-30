@@ -170,6 +170,8 @@ uniform float uAspect;
 uniform vec2 uSunUv;
 uniform vec3 uSunCol;
 uniform float uShaft;
+uniform vec3 uGlare; // colour of the glare of the open sun (0: it is not in view)
+uniform float uAirBlue; // how much more of the blue the clear air adds and takes
 uniform float uContactK;
 uniform float uLitAO;
 uniform float uSkyK;
@@ -397,7 +399,9 @@ void main() {
     // distance fades into a dull warm glow instead of into black: that is what separates the
     // rows of buildings after dark. Thinner higher up.
     vec3 air = skyAt(dir, 4.5) * 0.85 * uFogScale + uAirGlow * mix(0.55, 1.0, exp(-max(wp.y, 0.0) * 0.03));
-    c = mix(c, air, clamp(fogA, 0.0, 0.82));
+    // clear air hands back more blue than red on the way: far blocks and hills go blue before they go pale
+    vec3 fog3 = 1.0 - pow(vec3(1.0 - clamp(fogA, 0.0, 0.999)), mix(vec3(1.0), vec3(0.78, 1.0, 1.42), uAirBlue));
+    c = mix(c, air * mix(vec3(1.0), vec3(0.86, 0.97, 1.16), uAirBlue), min(fog3, 0.82));
   }
 #ifdef VOL_STEPS
   // In front of the haze: the lit air between the camera and the scene.
@@ -421,6 +425,17 @@ void main() {
       }
       c += uSunCol * (acc / 14.5) * near * uShaft;
     }
+  }
+#endif
+#ifdef SHAFTS
+  // The sun in view, through what stands before it (tAdapt.b: how much of it is open): the lens and the eye
+  // flare: a wide veil over the picture, a close bright one, a tall thin streak through it.
+  if (uGlare.r + uGlare.g + uGlare.b > 0.001) {
+    vec2 g = (uv - uSunUv) * vec2(uAspect, 1.0);
+    float r = length(g), open = texture2D(tAdapt, vec2(0.5)).b;
+    float veil = 0.018 * exp(-r * 1.6) + 0.085 * exp(-r * 5.0) + 0.6 * exp(-r * 22.0);
+    veil += 0.14 * exp(-abs(g.x) * 60.0) * exp(-abs(g.y) * 3.2) + 0.05 * exp(-abs(g.y) * 70.0) * exp(-abs(g.x) * 5.0);
+    c += uGlare * veil * open;
   }
 #endif
   c *= 1.0 + glint;
@@ -481,6 +496,8 @@ uniform sampler2D tLum;
 uniform sampler2D tPrev;
 uniform vec2 uSize;
 uniform float uDt;
+uniform vec3 uSunAt; // the sun on the picture (x, y) and 1 while it is in it
+uniform sampler2D tSunSky;
 #ifdef TONE
 ${meterGlsl}
 #endif
@@ -497,6 +514,17 @@ void main() {
   gl_FragColor = vec4(prev + (target - prev) * (1.0 - exp(-uDt * rate)), 0.0, 0.0, 1.0);
 #ifdef TONE
   gl_FragColor.g = meterEase(texture2D(tPrev, vec2(0.5)).g);
+  // how much of the sun is open to the eye: past leaves and corners (depth) and clouds (the picture's own light there)
+  float open = 0.0;
+  if (uSunAt.z > 0.5) for (int i = 0; i < 24; i++) {
+    float a = float(i) * 2.39996, r = sqrt((float(i) + 0.5) / 24.0) * 0.012;
+    vec2 p = uSunAt.xy + vec2(cos(a) * r * 0.5625, sin(a) * r);
+    if (p.x < 0.0 || p.y < 0.0 || p.x > 1.0 || p.y > 1.0) continue;
+    if (textureLod(tDepth, p, 0.0).x >= 0.99999) open += smoothstep(1.0, 5.0, dot(textureLod(tSunSky, p, 0.0).rgb, vec3(0.333)));
+  }
+  open = min(open / 6.0, 1.0);
+  float was = texture2D(tPrev, vec2(0.5)).b;
+  gl_FragColor.b = bad(was) || uToneDt > 50.0 ? open : was + (open - was) * (1.0 - exp(-uToneDt * 9.0));
 #endif
 }`;
 
@@ -539,11 +567,13 @@ export class Post {
   /** Water on the lens (main.ts drives it from rain, shelter and speed). */
   lens = { wet: 0, phase: 0 };
   /** Sun for the light shafts (top tier): direction towards it, colour, strength 0..1. */
-  sun = { dir: new THREE.Vector3(0, 1, 0), color: new THREE.Color(1, 1, 1), strength: 0 };
+  sun = { dir: new THREE.Vector3(0, 1, 0), color: new THREE.Color(1, 1, 1), strength: 0, glare: 0 };
+  private glaring = false;
+  private glareP = new THREE.Vector3();
   private sunP = new THREE.Vector3();
   private sunV = new THREE.Vector3();
   private sunW = new THREE.Vector3();
-  atmo: { lut: THREE.Texture | null; density: number; falloff: number; wet: number; fogScale: number; glow: THREE.Color } = { lut: null, density: 0.002, falloff: 0.01, wet: 0, fogScale: 1, glow: new THREE.Color(0, 0, 0) };
+  atmo: { lut: THREE.Texture | null; density: number; falloff: number; wet: number; fogScale: number; glow: THREE.Color; blue: number } = { blue: 0, lut: null, density: 0.002, falloff: 0.01, wet: 0, fogScale: 1, glow: new THREE.Color(0, 0, 0) };
   bytes = 0;
   private bpp = 4;
   private samples = 0;
@@ -767,6 +797,8 @@ export class Post {
     cu.uSunUv = { value: new THREE.Vector2(0.5, 0.5) };
     cu.uSunCol = { value: new THREE.Color(1, 1, 1) };
     cu.uShaft = { value: 0 };
+    cu.uGlare = { value: new THREE.Vector3() };
+    cu.uAirBlue = { value: 0 };
     cu.uContactK = { value: 0 };
     cu.uLitAO = { value: 1 };
     cu.uSkyK = { value: 0 };
@@ -788,7 +820,7 @@ export class Post {
     if (TONE_ON) {
       this.wideMat = new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: BAD + wideFs, uniforms: { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 1 } }, depthTest: false, depthWrite: false });
       this.adaptMat.defines = { TONE: 1 };
-      Object.assign(this.adaptMat.uniforms, { tWide: { value: null }, tDepth: { value: null }, uToneDt: { value: 0 } });
+      Object.assign(this.adaptMat.uniforms, { uSunAt: { value: new THREE.Vector3() }, tSunSky: { value: null }, tWide: { value: null }, tDepth: { value: null }, uToneDt: { value: 0 } });
       Object.assign(cu, { tWide: { value: null }, uWideSize: { value: new THREE.Vector2(1, 1) }, uTone: { value: 0 }, uDayTint: { value: new THREE.Color(1, 1, 1) }, uDayShadow: { value: new THREE.Color(1, 1, 1) }, uDayHigh: { value: new THREE.Color(1, 1, 1) }, uDayGrade: { value: new THREE.Vector2(1, 1) } });
     }
     const small = (w: number, h: number) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
@@ -1050,6 +1082,10 @@ export class Post {
       const au = this.adaptMat.uniforms;
       au.tWide.value = this.wide[1].texture;
       au.tDepth.value = this.scene.depthTexture;
+      au.tSunSky.value = this.scene.texture;
+      const sp = this.glareP.copy(this.sun.dir).multiplyScalar(1000).add(camAt).project(cam);
+      this.glaring = Q.shafts && this.sun.glare > 0.001 && this.sunV.copy(this.sun.dir).dot(cam.getWorldDirection(this.sunW)) > 0.1 && Math.abs(sp.x) < 1.02 && Math.abs(sp.y) < 1.02;
+      au.uSunAt.value.set(sp.x * 0.5 + 0.5, sp.y * 0.5 + 0.5, this.glaring ? 1 : 0);
       au.uToneDt.value = this.toneCut || camAt.distanceToSquared(this.toneCam) > 100 ? 100 : dt;
       this.toneCut = false;
     } else this.toneCut = true;
@@ -1082,6 +1118,7 @@ export class Post {
     u.uLensPhase.value = this.lens.phase;
     u.uAspect.value = this.scene.width / this.scene.height;
     u.uFogScale.value = this.atmo.fogScale;
+    u.uAirBlue.value = this.atmo.blue;
     (u.uAirGlow.value as THREE.Color).copy(this.atmo.glow);
     u.uExposure.value = g.exposure;
     u.uTint.value.copy(g.tint);
@@ -1108,6 +1145,7 @@ export class Post {
       const off = Math.max(Math.abs(sp.x), Math.abs(sp.y));
       u.uShaft.value = front > 0.1 ? this.sun.strength * Math.min(1, Math.max(0, 1.8 - off)) : 0;
       u.uSunCol.value.copy(this.sun.color);
+      (u.uGlare.value as THREE.Vector3).set(this.sun.color.r, this.sun.color.g, this.sun.color.b).multiplyScalar(this.glaring ? this.sun.glare : 0);
     }
     u.uContactK.value = ULTRA.contact ? this.contactK * sunK : 0;
     u.uLitAO.value = this.litAO;

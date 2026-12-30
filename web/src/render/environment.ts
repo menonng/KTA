@@ -15,8 +15,10 @@ import { SURFACE } from './surface';
 import { TERRAIN_U } from './terrain';
 import { Q } from '../settings';
 import { NATURAL_NIGHT, NIGHT_CITY, NIGHT_FILL, NIGHT_REFL_HOR, NIGHT_REFL_TOP } from './nightlook';
-import { CLOUD_BODY, CLOUD_HEAD, cloudState, type CloudState } from './clouds';
+import { CLOUD_BODY, CLOUD_HEAD, cloudState, type CloudState, type Mood } from './clouds';
+import { CLOUD_BASE, cloudShade } from './cloudshade';
 import { PANO_BODY, PANO_HEAD, PANO_ON, SkyPano } from './skypano';
+import { SkyColor, SKYCOLOR_GLOW, SKYCOLOR_HEAD, SKYCOLOR_LIN } from './skycolor';
 import { kindOf, sunOf, type Air, type Ground } from '../sim/climate';
 
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'snow';
@@ -32,7 +34,7 @@ const LAND = {
   ground: new THREE.Vector3(0.2, 0.178, 0.152), houses: new THREE.Vector3(0.34, 0.31, 0.27),
   sunlit: 0.4, sunlitWalls: 0.6, skyline: [0.22, 0.55], built: 0.8,
   /** How much of the drawn sky's blue the light keeps (the picture's sky is richer than daylight measures). */
-  skyHue: 0.45,
+  skyHue: PANO_ON ? 0.58 : 0.45,
 };
 
 const NIGHT_UNIFORMS = /* glsl */ `
@@ -51,6 +53,31 @@ uniform vec3 uHouses;
 float h21s(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 `;
 
+// Stars: many faint ones, few bright, blue-white to amber, each a point of its own size a little off
+// its cell's middle; the bright ones waver. A band of denser, bluer sky runs across (the photograph of
+// the starry night has its glow in the middle of the frame).
+const STARS = PANO_ON ? /* glsl */ `
+    vec3 sP = direction.xzy / (direction.y + 0.4);
+    float band = exp(-pow(dot(direction, normalize(vec3(0.62, 0.28, -0.73))) * 3.2, 2.0));
+    texColor += vec3(0.0009, 0.0016, 0.0042) * (0.35 + band) * uStars * smoothstep(0.05, 0.6, direction.y);
+    for (int k = 0; k < 2; k++) {
+      vec2 q = sP.xy * (k == 0 ? 95.0 : 210.0) + float(k) * 17.3, g = floor(q), f = fract(q) - 0.5;
+      float a = h21s(g), b = h21s(g + 31.7), m = h21s(g + 7.9);
+      if (a > (k == 0 ? 0.9 : 0.86 - 0.14 * band)) {
+        float mag = pow(b, k == 0 ? 7.0 : 3.0);
+        vec2 o = (vec2(m, fract(m * 57.0)) - 0.5) * 0.6;
+        float r = k == 0 ? mix(0.05, 0.13, mag) : 0.12;
+        float tw = 1.0 - 0.35 * mag * sin(time * (3.0 + 5.0 * m) + a * 90.0);
+        vec3 tone = mix(vec3(1.0, 0.78, 0.55), vec3(0.72, 0.84, 1.0), smoothstep(0.1, 0.45, fract(m * 13.0)));
+        texColor += tone * exp(-dot(f - o, f - o) / (r * r)) * (k == 0 ? 0.012 + 0.22 * mag : 0.004 + 0.018 * mag) * tw * uStars * uNight * smoothstep(0.03, 0.4, direction.y);
+      }
+    }
+` : /* glsl */ `
+    vec2 g = floor(direction.xz / (direction.y + 0.4) * 300.0);
+    float st = step(0.9982, h21s(g)) * smoothstep(0.02, 0.25, direction.y);
+    texColor += vec3(0.02) * st * uStars;
+`;
+
 // Inserted before the cloud block: night sky base, stars, moon, city glow.
 const NIGHT_SKY = /* glsl */ `
 {
@@ -60,9 +87,7 @@ const NIGHT_SKY = /* glsl */ `
   // Light pollution: warm glow hugging the horizon.
   texColor += uCity * (pow(1.0 - up, 5.0) + 0.55 * pow(1.0 - up, 1.8)) * uNight;
   if (direction.y > 0.02 && uStars > 0.0) {
-    vec2 g = floor(direction.xz / (direction.y + 0.4) * 300.0);
-    float st = step(0.9982, h21s(g)) * smoothstep(0.02, 0.25, direction.y);
-    texColor += vec3(0.02) * st * uStars;
+    ${STARS}
   }
   float md = dot(direction, normalize(uMoonDir));
   texColor += vec3(0.05, 0.052, 0.058) * smoothstep(0.99985, 0.99992, md) * uNight;
@@ -124,8 +149,8 @@ if (uBounce.w < 0.5) {
 const SKY_PATCH = (frag: string) => {
   const a = frag.indexOf('// Clouds'), b = frag.indexOf('gl_FragColor = vec4( texColor, 1.0 );');
   if (a < 0 || b < a) throw new Error('sky shader: cloud block not found');
-  return (frag.slice(0, a) + NIGHT_SKY + (PANO_ON ? PANO_BODY : CLOUD_BODY) + SKY_AIR + GROUND_LIGHT + UNDER + 'gl_FragColor = vec4( texColor * uSkyTint * uSkyScale, 1.0 );' + frag.slice(b + 'gl_FragColor = vec4( texColor, 1.0 );'.length))
-    .replace('void main() {', `${PANO_ON ? PANO_HEAD : CLOUD_HEAD(Q.shader >= 2)}\nvoid main() {`)
+  return ((PANO_ON ? frag.slice(0, a).replace('// nightsky', `${SKYCOLOR_LIN}\n// nightsky`) + SKYCOLOR_GLOW : frag.slice(0, a)) + NIGHT_SKY + (PANO_ON ? PANO_BODY : CLOUD_BODY) + SKY_AIR + GROUND_LIGHT + UNDER + 'gl_FragColor = vec4( texColor * uSkyTint * uSkyScale, 1.0 );' + frag.slice(b + 'gl_FragColor = vec4( texColor, 1.0 );'.length))
+    .replace('void main() {', `${PANO_ON ? SKYCOLOR_HEAD + PANO_HEAD : CLOUD_HEAD(Q.shader >= 2)}\nvoid main() {`)
     .replace('uniform float time;', `uniform float time;\n${NIGHT_UNIFORMS}`);
 };
 
@@ -176,7 +201,7 @@ const LOOK: Record<Weather, WeatherLook> = {
  */
 const VIVID = Q.shader >= 2;
 const DAY = VIVID
-  ? { exposure: 1.02, exposureGold: 1.08, sat: 1.22, contrast: 1.1, sun: 3.3, sunGold: 2.6, hemi: 0, ibl: 0.45, iblGold: 0.68, aureole: 0.35, shadeBlue: 1.02 }
+  ? { exposure: 1.02, exposureGold: 1.08, sat: 1.22, contrast: 1.1, sun: 4.7, sunGold: 3.4, hemi: 0, ibl: 0.74, iblGold: 0.9, aureole: 0.35, shadeBlue: 1.02 }
   : { exposure: 0.66, exposureGold: 0.82, sat: 1.08, contrast: 1.06, sun: 2.6, sunGold: 1.9, hemi: 0, ibl: 0.6, iblGold: 0.9, aureole: 0.35, shadeBlue: 1.07 };
 
 /**
@@ -186,10 +211,12 @@ const DAY = VIVID
  * The light itself carries most of the colour now (blue sky, warm sun), so the tint is a light hand.
  */
 const GRADE = {
-  noon: { tint: [1.05, 1.0, 0.9], shadow: [0.98, 0.99, 1.02], high: [1.05, 1.0, 0.9], contrast: 1.18, sat: 1.18 },
-  gold: { tint: [1.07, 0.976, 0.85], shadow: [0.99, 0.985, 1.06], high: [1.12, 0.98, 0.82], contrast: 1.1, sat: 1.12 },
+  noon: { tint: [1.01, 1.0, 0.965], shadow: [0.98, 0.995, 1.03], high: [1.03, 1.0, 0.95], contrast: 1.18, sat: 1.18 },
+  gold: { tint: [1.02, 0.99, 0.95], shadow: [0.96, 0.98, 1.1], high: [1.07, 0.99, 0.9], contrast: 1.16, sat: 1.18 },
 };
 
+/** Without a kind of sky given (the debug console's own clouds). */
+const HUE_PLAIN = { azure: 1, steel: 0, pale: 0, fire: 0.5, pastel: 0.5, veil: 0 };
 const TINT_OVERCAST = new THREE.Color(0.97, 1.0, 1.05);
 const GREY_DAY = new THREE.Color(0.55, 0.58, 0.62), GREY_NIGHT = new THREE.Color(0.08, 0.07, 0.08);
 const BOUNCE_NIGHT = new THREE.Color(0x3d352d);
@@ -282,6 +309,12 @@ export class Environment {
   /** 높음·최상: the clouds, painted a piece a frame (render/skypano.ts). */
   readonly pano: SkyPano | null = null;
   private panoHours = NaN;
+  /** 높음·최상: the clear sky's colours and the clouds' light (render/skycolor.ts). */
+  private colors = new SkyColor();
+  /** Debug: one of the fair skies whatever the hour (window.__kta.sky, `?sky=`). */
+  mood: Mood | null = null;
+  /** How much of the picture is a fair sky's (0 under rain, snow and fog). */
+  own = 0;
   /** Debug: a fixed sky in place of the weather's (window.__kta.clouds). */
   cloudOverride: CloudState | null = null;
   private tmp4 = new THREE.Vector4();
@@ -312,9 +345,16 @@ export class Environment {
         uCloud: { value: new THREE.Vector4(0.3, 0, 0.3, 0.5) },
         uCloudK: { value: new THREE.Vector4(1, 0.6, 0.5, 0) },
         uWind: { value: new THREE.Vector2(0.0036, 0.0021) },
+        uCloudAt: { value: new THREE.Vector2() },
+        uTrail: { value: new THREE.Vector4() },
+        uSkyOwn: { value: 0 },
+        uSkyUnit: { value: 1 },
+        uSunGlowK: { value: new THREE.Vector3() },
       },
     ]);
     if (PANO_ON) {
+      const sc = this.colors;
+      Object.assign(skyUniforms, { tSkyRow: { value: sc.tex }, uCloudLit: { value: sc.lit }, uCloudShade: { value: sc.shade }, uSunGlow: { value: sc.glow } });
       this.pano = new SkyPano(renderer, skyUniforms, base, CLOUD_HEAD(true), CLOUD_BODY, NIGHT_UNIFORMS);
       Object.assign(skyUniforms, this.pano.u);
     }
@@ -357,6 +397,8 @@ export class Environment {
     // wrap round the seam (due west): clamped, the fog's coarse mips leave a hard line on the Han
     this.lut.texture.wrapS = THREE.RepeatWrapping;
     this.light = this.lut.clone();
+    // (as reflections it is seen sharp: the clouds in the glass and on the car bonnets)
+    if (PANO_ON) this.light.setSize(Q.skyHdr >= 2 ? 1024 : 512, Q.skyHdr >= 2 ? 512 : 256);
     this.light.texture.mapping = THREE.EquirectangularReflectionMapping;
     this.pmrem = new THREE.PMREMGenerator(renderer);
     // (its box is never out of view, whatever height the culling takes the ground to have)
@@ -490,13 +532,22 @@ export class Environment {
     u.time.value = this.time;
     // (warm: 0 in the cold of the year, 1 in high summer: towering cumulus then, cirrus and sheets in winter)
     const warm = 0.5 - 0.5 * Math.cos(((this.doy - 20) / 365) * Math.PI * 2);
-    const cs = this.cloudOverride ?? cloudState({ cloud: n.cover, fall: n.fall, snow: n.snow, heavy: n.heavy, warm }, this.time, this.skySeed);
+    const cs = this.cloudOverride ?? cloudState({ cloud: n.cover, fall: n.fall, snow: n.snow, heavy: n.heavy, warm, doy: this.doy, hours }, this.time, this.skySeed, this.mood);
     const jump = !this.cloudSet;
     const k = this.cloudSet && !this.cloudOverride ? Math.min(1, dt * 0.25) : 1; // a change of weather comes over in a few seconds
     this.cloudSet = true;
     (u.uCloud.value as THREE.Vector4).lerp(this.tmp4.set(cs.cover[0], cs.cover[1], cs.cover[2], cs.cover[3]), k);
     (u.uCloudK.value as THREE.Vector4).lerp(this.tmp4.set(cs.k[0], cs.k[1], cs.k[2], 0), k);
     u.uNight.value = night;
+    // The fair sky's own colours; the wet and the overcast ones keep the model's (a dry overcast lets them in towards evening).
+    const lowSun = 1 - THREE.MathUtils.smoothstep(elDeg, 5, 16);
+    this.own = PANO_ON ? (1 - n.fall) * (1 - n.cloud * (this.mood ? 0 : 1 - 0.85 * lowSun)) * (1 - n.fog) * (1 - 0.7 * n.dust) : 0;
+    if (PANO_ON) {
+      u.uSkyOwn.value = this.own;
+      this.colors.set(elDeg, cs.hue ?? HUE_PLAIN);
+      (u.uSunGlowK.value as THREE.Vector3).set(this.colors.glowK.x, this.colors.glowK.y, 1);
+      this.fly(dt, cs.cover[1] < 0.7 && this.own > 0.6);
+    }
     u.uStars.value = (1 - THREE.MathUtils.smoothstep(n.cover, 0.2, 0.7)) * (1 - n.fog) * (1 - n.dust);
     u.uDust.value = n.dust * 0.8;
     u.uMurk.value = Math.min(0.92, Math.max(n.fog, 0.75 * n.heavy));
@@ -512,10 +563,12 @@ export class Environment {
     u.uSkyScale.value = THREE.MathUtils.lerp(0.5, 0.24, THREE.MathUtils.smoothstep(elDeg, 4, 28)) * THREE.MathUtils.lerp(1, 0.55, overcastK);
     // The sun low over a clear horizon: the model's sky falls off faster than the eye's and turns olive
     // between the blue and the orange. Brighter, and its green taken back: rose over the houses, blue above.
-    const low = gold * (1 - THREE.MathUtils.smoothstep(elDeg, 3, 15)) * fair;
+    const low = gold * (1 - THREE.MathUtils.smoothstep(elDeg, 3, 15)) * fair * (1 - this.own);
     u.uSkyScale.value *= 1 + 1.6 * low;
     (u.uSkyTint.value as THREE.Vector3).set(1 + 0.13 * low, 1 - 0.08 * low, 1 + 0.16 * low);
 
+    u.uSkyUnit.value = L(1, 0.4, THREE.MathUtils.smoothstep(-elDeg, 8, 14)) / u.uSkyScale.value;
+    if (PANO_ON) cloudShade((u.uCloud.value as THREE.Vector4).x, this.own * day * L(0.74, 0.55, gold), this.sunDir, u.uWind.value, this.time);
     if (this.pano) {
       // A whole sky at once at the start and when the clock or the weather was set by hand; else a tile a frame.
       const h = Math.abs(hours - this.panoHours);
@@ -628,12 +681,29 @@ export class Environment {
     const twilight = (hours > 4.5 && hours < 8.5) || (hours > 16.5 && hours < 20.5);
     // (and as the air changes: each of its strengths in a few steps, so a front coming over
     // costs a handful of rebuilds, not one a frame)
-    const key = `${Math.round(u.uMurk.value * 4)}${Math.round(n.cloud * 5)}${Math.round(n.fall * 4)}${Math.round(n.snow * 2)}${Math.round(n.heavy * 2)}${Math.round(n.fog * 5)}${Math.round(n.haze * 3)}${Math.round(n.dust * 4)}${Math.round(n.cover * 6)}|${Math.round(hours * (twilight ? 12 : 3))}`;
+    const key = `${Math.round(u.uMurk.value * 4)}${Math.round(n.cloud * 5)}${Math.round(n.fall * 4)}${Math.round(n.snow * 2)}${Math.round(n.heavy * 2)}${Math.round(n.fog * 5)}${Math.round(n.haze * 3)}${Math.round(n.dust * 4)}${Math.round(n.cover * 6)}${this.mood ?? ''}${Math.round((cs.cover[0] + cs.cover[1]) * 6)}|${Math.round(hours * (twilight ? 12 : 3))}`;
     if (key !== this.envKey) {
       this.envKey = key;
       this.updateEnvironment();
     }
   }
+
+  /** An airliner's trail every few minutes (`uTrail`: its head over the plane 10 km up, heading, length). */
+  private trailT = -20;
+  private fly(dt: number, on: boolean) {
+    const v = this.skyMat.uniforms.uTrail.value as THREE.Vector4;
+    this.trailT += dt;
+    if (this.trailT > 200) this.trailT = 0;
+    if (this.trailT < 0 || this.trailT > 130 || !on) { v.w = 0; return; }
+    if (v.w === 0) {
+      this.trailA = Math.random() * Math.PI * 2;
+      this.trailO = (Math.random() - 0.5) * 2.4;
+    }
+    const s = -1.6 + this.trailT * 0.025, ca = Math.cos(this.trailA), sa = Math.sin(this.trailA);
+    v.set(ca * s - sa * this.trailO, sa * s + ca * this.trailO, this.trailA, 0.7);
+  }
+  private trailA = 0;
+  private trailO = 0;
 
   /** Render the sky into the equirect LUT and prefilter it for IBL. */
   private updateEnvironment() {
@@ -651,9 +721,11 @@ export class Environment {
     (u.uBounce.value as THREE.Vector4).set(sun.color.r * k, sun.color.g * k, sun.color.b * k, 1);
     // (the glow round the sun is the sun's own light: as sky light no building would shade it)
     u.mieCoefficient.value = mie * DAY.aureole;
+    if (u.uSunGlowK) u.uSunGlowK.value.z = DAY.aureole;
     r.setRenderTarget(this.light);
     r.render(this.lutScene, this.lutCam);
     u.mieCoefficient.value = mie;
+    if (u.uSunGlowK) u.uSunGlowK.value.z = 1;
     (u.uBounce.value as THREE.Vector4).w = 0;
     r.setRenderTarget(prev);
     u.showSunDisc.value = disc;
@@ -676,6 +748,7 @@ export class Environment {
 
   /** Keep the shadow frustum around the player. */
   follow(x: number, z: number) {
+    if (PANO_ON) (this.skyMat.uniforms.uCloudAt.value as THREE.Vector2).set(x / CLOUD_BASE, z / CLOUD_BASE);
     // Move the frustum in whole shadow-map texels (in the light's own frame): a frustum sliding
     // by fractions of a texel resamples every shadow edge each frame, and the edges crawl and
     // sparkle as the player walks. Snapped, the texel grid stays fixed to the world.

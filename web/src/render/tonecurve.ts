@@ -17,7 +17,7 @@ export const TONE_ON = Q.tone && Q.bloom > 0;
 /** The numbers, in one place. EV = stops (powers of two). */
 export const TONE = {
   /** What the metered average should come to after exposure. */
-  target: 0.26,
+  target: 0.33,
   /** Share of the way there the exposure goes, and its limits (EV). */
   follow: 0.5, evMin: -1.6, evMax: 1.3,
   /** Seconds to get used to a darker place (the picture brightens) and to a brighter one. */

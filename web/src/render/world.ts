@@ -16,6 +16,7 @@ import { FACADE_TABLE } from './facadetable';
 import { FACADE_GLASS, FACADE_GLASS_HEAD } from './glassfx';
 import { NIGHT_MIX, NIGHT_DECL } from './nightlight';
 import { NATURAL_NIGHT, NIGHT_GLOW, SPILL_NATURAL } from './nightlook';
+import { PANO_ON } from './skypano';
 import { PAD_ON, terrainOn, terrainT } from './terrain';
 import { addWalls, boxOf, dropWalls } from './occlusion';
 import { GroundTiles } from './terrainground';
@@ -488,6 +489,10 @@ vec3 skyRefl;
   float az = atan(rr.x, rr.z);
   float sky = 0.06 + 0.22 * kN(vec2(az * 7.0, 1.0)) + 0.1 * step(0.7, kN(vec2(az * 23.0, 4.0)));
   vec3 skyC = mix(uHorizon, uTop, pow(clamp(rr.y, 0.0, 1.0), 0.55)) * 1.1;
+#if defined(KTA_PANE_SKY) && defined(ENVMAP_TYPE_CUBE_UV)
+  // the painted sky itself, clouds and all (the light's image has houses up to 33 degrees: looked at over them)
+  skyC = textureCubeUV(envMap, normalize(vec3(rr.x, mix(0.62, 1.25, clamp(rr.y, 0.0, 1.0)) * max(length(rr.xz), 0.25), rr.z)), 0.0).rgb;
+#endif
   // (the houses opposite by day: pale and buff walls with rows of windows, bright where the sun
   // stands on them, which is where the sun is behind this wall)
   vec3 across = mix(vec3(0.27, 0.235, 0.19), vec3(0.33, 0.325, 0.31), kH1(floor(az * 11.0) * 3.1));
@@ -2383,7 +2388,7 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_FACMIX ${FACMIX}\n${DRESS_ON ? '#define KTA_DRESS 1\n' : ''}#define KTA_SHOP ${NIGHT_GLOW.shop.toFixed(3)}\n#define KTA_SHUT ${NIGHT_GLOW.shut.toFixed(3)}\n#define KTA_HOME ${NIGHT_GLOW.home.toFixed(3)}\n#define KTA_OFFICE ${NIGHT_GLOW.office.toFixed(3)}\n#define KTA_CITY ${NIGHT_GLOW.city.toFixed(3)}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform sampler2D uFacPar;\nuniform vec4 uFacRect;\nvarying vec2 vFacade;\nflat varying vec4 vFacadeId;\nflat varying vec4 vPart;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;\n#define kCamB (cameraPosition - vec3(0.0, vKPad, 0.0))\n${HASH}\n${reliefHead(false)}\n${roomHQHead()}\n${INTERIOR}\n${DRESS_ON ? WINDOW_DRESS : ''}\n${FACADE_GLASS_HEAD}\n${PILOTI_HEAD}\n${OPENINGS_HEAD}`,
+        `#include <common>\n#define KTA_Q ${Q.shader}\n${PANO_ON ? '#define KTA_PANE_SKY 1\n' : ''}#define KTA_FACMIX ${FACMIX}\n${DRESS_ON ? '#define KTA_DRESS 1\n' : ''}#define KTA_SHOP ${NIGHT_GLOW.shop.toFixed(3)}\n#define KTA_SHUT ${NIGHT_GLOW.shut.toFixed(3)}\n#define KTA_HOME ${NIGHT_GLOW.home.toFixed(3)}\n#define KTA_OFFICE ${NIGHT_GLOW.office.toFixed(3)}\n#define KTA_CITY ${NIGHT_GLOW.city.toFixed(3)}\nprecision highp sampler2DArray;\nuniform float uNight;\nuniform float uWet;\nuniform float uSnow;\nuniform vec3 uTop;\nuniform vec3 uHorizon;\nuniform sampler2DArray tWallA;\nuniform sampler2DArray tWallN;\nuniform sampler2D uShopMap;\nuniform vec4 uShopRect;\nuniform vec2 uKitRing;\nuniform sampler2D uFacIdx;\nuniform sampler2D uFacPar;\nuniform vec4 uFacRect;\nvarying vec2 vFacade;\nflat varying vec4 vFacadeId;\nflat varying vec4 vPart;\nvarying vec3 vWP;\nvarying vec3 vWN;\nvarying float vKPad;\n#define kCamB (cameraPosition - vec3(0.0, vKPad, 0.0))\n${HASH}\n${reliefHead(false)}\n${roomHQHead()}\n${INTERIOR}\n${DRESS_ON ? WINDOW_DRESS : ''}\n${FACADE_GLASS_HEAD}\n${PILOTI_HEAD}\n${OPENINGS_HEAD}`,
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\nif (kOpening(vWP, vKPad, vWN)) discard;\n${FACADE}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = fRough;')
@@ -2604,6 +2609,29 @@ export function createGroundMaterial(tex: TextureSet) {
        rH *= 1.0 - gDt;
 #endif
      }
+     // The wooded hills round the city (북악산, 인왕산 and the ranges behind them), which had the pavement's
+     // blocks to their tops: pine and oak in clumps with the light on one side, pale granite where it is steep.
+     vec3 gWp = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz;
+     float gSlope = 1.0 - normalize(vGN).y;
+     float gWood = max(smoothstep(0.02, 0.05, gSlope) * smoothstep(22.0, 42.0, gWp.y) * smoothstep(250.0, 600.0, length(vViewPosition)), smoothstep(95.0, 135.0, gWp.y) * smoothstep(0.012, 0.03, gSlope));
+     if (gWood > 0.0) {
+       float far = smoothstep(2.0, 14.0, max(gpW.x, gpW.y));
+       float big = kN(vGP.xz * 0.011 + 3.0), mid = kN(vGP.xz * 0.05 + 9.0), crown = mix(kN(vGP.xz * 0.19 + 5.0), 0.5, far);
+       // pines keep their green, the oaks between them follow the year (render/seasonveg.ts)
+       float g = uVegGrass.x;
+       vec3 oak = g < 0.0 ? mix(vec3(0.115, 0.085, 0.042), vec3(0.105, 0.082, 0.062), -g) : mix(vec3(0.115, 0.085, 0.042), vec3(0.05, 0.085, 0.022), g);
+       vec3 wood = mix(vec3(0.03, 0.05, 0.026), oak, smoothstep(0.42, 0.62, mid * 0.55 + big * 0.45));
+       wood *= 0.62 + 0.8 * crown;
+       float bare = smoothstep(0.72, 0.84, kN(vGP.xz * 0.018 + 21.0) * 0.6 + kN(vGP.xz * 0.07 + 2.0) * 0.2 + gSlope * 1.3);
+       wood = mix(wood, vec3(0.34, 0.32, 0.29) * (0.75 + 0.5 * crown), bare);
+       gc = mix(gc, wood, gWood);
+       vec2 dome = vec2(kN(vGP.xz * 0.09 + vec2(0.6, 0.0)) - kN(vGP.xz * 0.09 - vec2(0.6, 0.0)), kN(vGP.xz * 0.09 + vec2(0.0, 0.6)) - kN(vGP.xz * 0.09 - vec2(0.0, 0.6)));
+       gNt = normalize(mix(gNt, vec3(dome * 1.1, 1.0), gWood));
+#if KTA_RELIEF >= 1
+       rJoint *= 1.0 - gWood;
+       rH *= 1.0 - gWood;
+#endif
+     }
      if (distance(vGP, ktaCam) < 40.0) {
        vec4 lit = kLitter(vGP.xz, 0.035 * smoothstep(0.5, 0.85, kN(vGP.xz * 0.06 + 4.0)) + 0.003);
        lit.a *= 1.0 - smoothstep(0.006, 0.02, max(gpW.x, gpW.y));
@@ -2613,7 +2641,7 @@ export function createGroundMaterial(tex: TextureSet) {
      diffuseColor.rgb = gc;`,
     '',
   );
-  m.customProgramCacheKey = () => 'kta-ground-tex-12-q' + Q.shader + reliefKey();
+  m.customProgramCacheKey = () => 'kta-ground-tex-13-q' + Q.shader + reliefKey();
   return m;
 }
 

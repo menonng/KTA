@@ -1,11 +1,12 @@
 // The sky alone (web/src/render/environment.ts, clouds.ts, skypano.ts): w.sky(hours, look yaw, look
 // pitch, clouds) gives a picture through the game's own post chain; `clouds` = [cover x4, k x3] or null
-// for the weather's. For tools/softgl (page.mjs) or a browser.
+// for the weather's, or the name of a fair sky (clouds.ts MOODS), or a whole CloudState. For tools/softgl (page.mjs) or a browser.
 import * as THREE from 'three';
 import { Environment, type Weather } from '../../web/src/render/environment';
+import type { CloudState, Mood } from '../../web/src/render/clouds';
 import { Post } from '../../web/src/render/post';
 
-const w = window as unknown as { ready?: boolean; err?: string; sky: (h: number, yaw: number, pitch: number, c: number[] | null, weather?: Weather, fov?: number) => string; env: Environment };
+const w = window as unknown as { ready?: boolean; err?: string; sky: (h: number, yaw: number, pitch: number, c: number[] | Mood | CloudState | null, weather?: Weather, fov?: number) => string; env: Environment };
 try {
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   const r = new THREE.WebGLRenderer({ canvas, preserveDrawingBuffer: true });
@@ -36,7 +37,8 @@ try {
   w.sky = (h, yaw, pitch, c, weather = 'clear', fov = 60) => {
     env.setWeather(weather);
     env.snap();
-    env.cloudOverride = c ? { cover: c.slice(0, 4) as [number, number, number, number], k: c.slice(4, 7) as [number, number, number] } : null;
+    env.mood = typeof c === 'string' ? c : null;
+    env.cloudOverride = c && typeof c !== 'string' ? !Array.isArray(c) ? c : { cover: c.slice(0, 4) as [number, number, number, number], k: c.slice(4, 7) as [number, number, number] } : null;
     env.setTime(h);
     env.follow(0, 0);
     cam.fov = fov;
