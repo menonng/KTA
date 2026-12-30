@@ -145,10 +145,11 @@ export function polySurface(kind: Surface['kind'], pts: Float32Array, top: numbe
 export function topAt(s: Surface, x: number, z: number) {
   const sl = s.slope;
   if (s.level !== undefined) return s.level - groundAt(x, z);
-  if (s.pad !== undefined) return s.top + s.pad - terrainT(x, z);
-  if (!sl) return s.top;
+  // (a flight may be on a building's pad too: 애겸타워's escalators)
+  const top = s.pad !== undefined ? s.top + s.pad - terrainT(x, z) : s.top;
+  if (!sl) return top;
   const u = Math.max(0, Math.min(sl.len, (x - sl.ox) * sl.ux + (z - sl.oz) * sl.uz));
-  return s.top + (sl.rise * u) / sl.len;
+  return top + (sl.rise * u) / sl.len;
 }
 
 const contains = (s: Surface, x: number, z: number) => x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1 && inPoly(s.pts, x, z);

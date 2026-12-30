@@ -3,6 +3,9 @@ import { level } from '../../web/src/play/level';
 import { Walkin } from '../../web/src/play/walkin';
 import { Stores } from '../../web/src/play/stores';
 import { Towers } from '../../web/src/play/towers';
+import { Mall } from '../../web/src/play/mall';
+import { FLOORS, HOTEL_Y, aqWorld } from '../../web/src/render/aqsite';
+import { HOTEL_F, LIFTS, lanes } from '../../web/src/render/aqmall';
 
 /** Heights of the feet, what the core says of them (World::player_level) and whether a street shop is there. */
 const AT: [string, number, number, boolean][] = [
@@ -88,5 +91,83 @@ export async function run() {
     console.log(`${ok ? 'ok ' : 'BAD'} ${name.padEnd(26)} ${String(y).padStart(6)} m  ${want ? 'in the shop' : 'not in it'}${ok ? '' : `: ${[...new Set(got)].join(' | ')}`}`);
   }
   console.log(`heights ${AT.length}, wrong ${bad}`);
+  return bad + mall();
+}
+
+/**
+ * The mall in 애겸타워 (play/mall.ts): five floors of shops and a hotel lobby over a station, at the same
+ * x and z. At each height: the floor he is on, its greeting, the lift's E, the camera, whose people are
+ * drawn, what is solid. Flat land, the core's level given.
+ */
+function mall() {
+  const pv = new Float32Array(8), said: string[] = [];
+  let core = 0;
+  level.bind({ player_level: () => core, floor_under: () => pv[1], stand: () => new Float32Array([0, 0, pv[1], core]) } as never, () => pv);
+  const climb = { providers: [] as ((x: number, z: number) => readonly unknown[])[], feet: 0, on: null as unknown, settle() {}, surfaces() {} };
+  const m = new Mall({ game: { place_player() {} }, scene: { add() {} }, climb, free: () => true, hour: () => 13, toast: (t: string) => said.push(t), sound() {} } as never);
+  const cam = { position: { x: 0, y: 0, z: 0 } } as never;
+  const go = (u: number, v: number, y: number, k: number, on: unknown = null) => {
+    [pv[0], pv[2]] = aqWorld(u, v);
+    pv[1] = y;
+    core = k;
+    climb.on = on;
+    climb.feet = k ? 0 : y; // (the climb layer knows no station and no deck)
+    level.update(false, false);
+    said.length = 0;
+    const q = m as never as { told: number; hintT: number };
+    (q.told = -2), (q.hintT = 0);
+    m.update(0.016, pv, cam);
+  };
+  // the floors, the escalators and the lifts, built from the street in front
+  go(-54, 0, 0, 0);
+  m.buildNow();
+  for (let i = 0; i < 40; i++) m.update(0.016, pv, cam);
+  const L = LIFTS[0], H = LIFTS[2], lift = [L.u, L.v + L.stops[0].side * 2.6] as const, top = FLOORS[4];
+  type Row = [string, number, number, number, number, number | null];
+  const rows: Row[] = [];
+  const add = (name: string, [u, v]: readonly [number, number], y: number, k: number, want: number | null) => rows.push([name, u, v, y, k, want]);
+  for (const [f, y] of FLOORS.slice(0, 5).entries()) {
+    add(`floor ${f + 1}`, lift, y + 0.02, 0, f);
+    add(`floor ${f + 1}, a jump`, lift, y + 0.9, 0, f);
+    if (f) add(`right under floor ${f + 1}`, lift, y - 0.8, 0, null);
+  }
+  add('hotel lobby', [H.u, H.v + 3], HOTEL_Y + 0.02, 0, HOTEL_F);
+  add('plant floor under it', [H.u, H.v + 3], HOTEL_Y - 2.4, 0, null);
+  add('garden over floor 5', lift, 27.6, 0, null);
+  add('roof of the tower', [H.u, H.v + 3], 75.6, 0, null);
+  for (const [name, y] of [['platform under it', -18], ['station hall under it', -6], ['station stair, low', -1.2], ['station stair, top steps', -0.3], ['elevated station', top]] as const) add(name, lift, y, 1, null);
+  for (const [name, y] of [['underpass', -4], ['deck at floor 2', FLOORS[1]], ['deck at floor 5', top]] as const) add(name, lift, y, 2, null);
+  for (const l of lanes()) add(`escalator ${l.floor + 1}-${l.floor + 2}, half way`, [(l.a[0] + l.b[0]) / 2, (l.a[1] + l.b[1]) / 2], (l.y0 + l.y1) / 2, 0, null);
+  let bad = 0;
+  for (const [name, u, v, y, k, want] of rows) {
+    const slope = name.startsWith('escalator') ? { slope: {} } : null, wrong: string[] = [];
+    go(u, v, y, k, slope);
+    const s = m.state(), away = k !== 0 || y > FLOORS[4] + 5 && want === null && y < HOTEL_Y - 1.2 || y > HOTEL_Y + 5;
+    if (m.here !== want) wrong.push(`on floor ${m.here}`);
+    const greet = said.some((t) => /층 · /.test(t));
+    if (greet !== (want !== null && y - (want === HOTEL_F ? HOTEL_Y : FLOORS[want]) < 0.8)) wrong.push(greet ? `greeted: ${said[0]}` : 'not greeted');
+    const E = m.interact();
+    if (E !== (want !== null)) wrong.push(E ? 'E: lift' : 'no lift by E');
+    // (half way up an escalator the camera keeps under the ceiling of the floor he leaves)
+    const c = { x: pv[0] + 3, y: y + 2, z: pv[2], set() {} }, held = Number.isFinite(m.cameraClamp(c as never, { x: pv[0], y: y + 1.5, z: pv[2] } as never));
+    if (away && held) wrong.push('camera held');
+    if (want !== null && !held) wrong.push('camera free');
+    const people = m.walkers(), riders = m.riders(new Float32Array(600), 0);
+    if (away && (people.length || riders)) wrong.push(`${people.length} people, ${riders} seated`);
+    // (those who stand on another floor; the escalators' riders are between two)
+    if (want !== null && people.some((w) => FLOORS.concat(HOTEL_Y).some((g) => Math.abs(g - y) > 2 && Math.abs((w.y ?? 0) - g) < 0.02))) wrong.push('people of another floor');
+    if (want !== null && !people.length) wrong.push('nobody here');
+    if (k && climb.providers.some((f) => f(pv[0], pv[2]).length)) wrong.push('walls of the mall');
+    if (wrong.length) bad++;
+    console.log(`${wrong.length ? 'BAD' : 'ok '} mall: ${name.padEnd(28)} ${y.toFixed(1).padStart(6)} m  ${want === null ? 'on no floor' : `floor ${want}`}${wrong.length ? `: ${wrong.join(' | ')}` : ''}${s.inCar ? ' (in the lift)' : ''}`);
+  }
+  // in a lift's car, then in the station under it: its E is not his
+  go(L.u, L.v, 0.02, 0);
+  const inCar = m.state().inCar;
+  go(L.u, L.v, -6, 1);
+  const lost = !inCar || m.state().inCar || m.interact();
+  if (lost) bad++;
+  console.log(`${lost ? 'BAD' : 'ok '} mall: the station under the lift's car`);
+  console.log(`mall: places ${rows.length + 1}, wrong ${bad}`);
   return bad;
 }

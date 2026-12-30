@@ -32,6 +32,8 @@ export interface KitPart {
   variant?: number;
   /** false: never casts a shadow (flat on the ground). */
   shadow?: boolean;
+  /** The grass and litter of an open tree pit: not for a tree in a grating (ModelInst.bare). */
+  pit?: boolean;
 }
 
 let seed = 1;
@@ -131,6 +133,22 @@ function tube(path: THREE.Vector3[], r0: number, r1: number, seg: number, col: n
   return g;
 }
 
+/** The atlas' grey-brown furrowed bark, and its red pine. */
+const FURROWED = 3, PINE_BARK = 2;
+/**
+ * The bark's tint. The atlas has the pine red-orange all over; a red pine's trunk is grey-brown and
+ * coarse below and turns a dull rust above, where its limbs are. So its trunk takes the furrowed
+ * bark, warmer with the height, and the limbs the pine's, dulled. (The others: as painted.)
+ */
+function barkTint(g: THREE.BufferGeometry, pine: boolean) {
+  const p = g.getAttribute('position'), uv = g.getAttribute('uv'), c = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const t = Math.min(1, Math.max(0, (p.getY(i) - 1.6) / 2.6)), k = t * t * (3 - 2 * t);
+    c.set(!pine ? [1, 1, 1] : uv.getX(i) * 4 > FURROWED ? [1 + 0.2 * k, 1 - 0.12 * k, 1 - 0.32 * k] : [0.5, 0.78, 1.3], i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+}
+
 /** Bent branch path from p along dir (unit), with a little droop/curl. */
 function branchPath(p: THREE.Vector3, dir: THREE.Vector3, len: number, steps: number, curl: number): THREE.Vector3[] {
   const out = [p.clone()];
@@ -194,10 +212,11 @@ function buildTreeGeo(s0: TreeSpec, sd: number, v = 0): { wood: THREE.BufferGeom
   if (s.cell === 5) lean.set(rr(-0.25, 0.25), 1, rr(-0.25, 0.25)).normalize();
   const topY = s.leader ? s.h * 0.88 : s.trunk + 0.4;
   const trunkPath = branchPath(new V(0, 0, 0), lean, topY, s.leader ? 6 : 4, vv.curl);
-  wood.push(tube(trunkPath, s.r0, s.leader ? s.r0 * 0.25 : s.r0 * 0.75, s.seg ?? 8, s.bark));
+  const trunkBark = s.bark === PINE_BARK ? FURROWED : s.bark;
+  wood.push(tube(trunkPath, s.r0, s.leader ? s.r0 * 0.25 : s.r0 * 0.75, s.seg ?? 8, trunkBark));
   // Far LOD: the trunk in 5 sides and each limb as one straight piece of 3, or a thin autumn crown
   // hangs in the air over a stump.
-  const far: THREE.BufferGeometry[] = [tube([trunkPath[0], trunkPath[trunkPath.length - 1]], s.r0, s.r0 * 0.6, 5, s.bark)];
+  const far: THREE.BufferGeometry[] = [tube([trunkPath[0], trunkPath[trunkPath.length - 1]], s.r0, s.r0 * 0.6, 5, trunkBark)];
   const centre = new V(0, s.trunk + (s.h - s.trunk) * 0.55, 0);
   const at = (y: number) => {
     // Point on the trunk path at height y.
@@ -259,6 +278,8 @@ function buildTreeGeo(s0: TreeSpec, sd: number, v = 0): { wood: THREE.BufferGeom
   const w = mergeGeometries(wood)!;
   const woodFar = mergeGeometries(far)!;
   woodFar.computeBoundingSphere();
+  barkTint(w, s.cell === 5);
+  barkTint(woodFar, s.cell === 5);
   const c = mergeGeometries(cards)!;
   // Far crown: every other card, a little larger to keep the silhouette.
   const cf = mergeGeometries(cards.filter((_, i) => i % 2 === 0).map((g) => g.clone().scale(1, 1, 1)))!;
@@ -274,7 +295,7 @@ export function speciesTrees(cardsTex: THREE.Texture, barkTex: THREE.Texture, ba
   barkTex.colorSpace = THREE.SRGBColorSpace;
   barkTex.wrapT = THREE.RepeatWrapping;
   barkN.wrapS = barkN.wrapT = THREE.RepeatWrapping;
-  const woodMat = new THREE.MeshStandardMaterial({ map: barkTex, normalMap: barkN, roughness: 0.93 });
+  const woodMat = new THREE.MeshStandardMaterial({ map: barkTex, normalMap: barkN, roughness: 0.93, vertexColors: true });
   // Alpha to coverage on the multisampled tiers: the leaf cut-outs get soft, stable edges instead
   // of a hard test that makes thin twigs and distant crowns flicker.
   const cardMat = new THREE.MeshStandardMaterial({ map: cardsTex, alphaTest: 0.5, alphaToCoverage: Q.msaa > 0, side: THREE.DoubleSide, roughness: 0.82 });
@@ -291,7 +312,7 @@ export function speciesTrees(cardsTex: THREE.Texture, barkTex: THREE.Texture, ba
       if (v === 0) parts.push({ geo: g.woodFar, mat: woodMat, lod: 'far' }, { geo: g.cardsFar, mat: cardMat, lod: 'far' });
     }
     // (litter of this species' atlas cell; flat on the ground, so no shadow)
-    parts.push({ geo: grassTuft(7, s.cell), mat: grassMat, lod: 'near', shadow: false });
+    parts.push({ geo: grassTuft(7, s.cell), mat: grassMat, lod: 'near', shadow: false, pit: true });
     return parts;
   });
 }
