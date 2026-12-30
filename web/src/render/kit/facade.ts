@@ -17,12 +17,12 @@
 import type { Game } from '../../wasm/kta_wasm.js';
 import { L } from './tex';
 import { T } from './parts';
-import { FRONT_BIT, STRIDE, type KitLayer } from './layer';
+import { STRIDE, type KitLayer } from './layer';
 import { FACADE_ROWS } from '../facadetable';
 import { padKeyOf, padOf, padOverride, terrainOn, terrainT } from '../terrain';
 import { boxSurface, type Climb, type Surface } from '../../play/climb';
 import { BLD_HEAD, storeyOf, storeysAt, storeyY } from '../storey';
-import { garageHeight, garageStep, garageWidth, glazedDoor, groundClass, groundPlanAt, groundWin, bigLobby, isLobby, KIT_MAX, lobbyEdge, lobbyTop, plinth, type GroundPlan, type GroundWin } from '../groundfloor';
+import { garageHeight, garageStep, garageWidth, glazedDoor, groundClass, groundPlanAt, groundWin, isLobby, KIT_MAX, plinth, type GroundPlan, type GroundWin } from '../groundfloor';
 
 // ---- the shader's hashes in float32 ---------------------------------------------------------
 const f = Math.fround;
@@ -106,12 +106,7 @@ export interface Look {
   /** A house or villa: its upper windows are homeWin's (kta_core::storey::home); winW and winH are
    * then a bedroom window's, the lowest sill and the head line all of them share. */
   home: boolean;
-  /** The windows of a public building (world.ts fForm, kta_core::realuse::form), -1: not one. */
-  form: number;
 }
-
-/** Is bay k of the upper floors blank wall (the slabs of a museum)? */
-export const blankBay = (s: number, lk: Look, k: number) => lk.form === 3 && kHc(s, k, 0, 839) < f(0.6);
 
 export function look(b: Bld): Look {
   const s = b.seed, z = b.zone, k = b.kind;
@@ -133,8 +128,6 @@ export function look(b: Bld): Look {
   } else if (z > 5.5) {
     colW = f(3.0 + kHs(s, 21) * 0.5);
   }
-  const form = !row && z === 5 && fen === 0 && k !== 5 ? Math.floor(f(kHs(s, 837) * 4)) : -1;
-  if (form >= 0) colW = f(2.8 + f(kHs(s, 21) * f(0.9)));
   // apartment blocks: bays by era (kta_core::complex; the shader's fEra)
   const era = Math.floor((s % 256) / 64);
   if (k === 5) {
@@ -153,10 +146,10 @@ export function look(b: Bld): Look {
   const piloti = pA && h193 < f(0.42);
   let winW = 0.4 + kHs(s, 43) * 0.32;
   let winH = 0.42 + kHs(s, 59) * 0.2;
-  if (z < 1.5 && k !== 6) {
+  if (z < 1.5) {
     winW = 0.36 + kHs(s, 43) * 0.26;
     winH = 0.4 + kHs(s, 59) * 0.16;
-  } else if (z < 3.5) {
+  } else if (z > 1.5 && z < 3.5) {
     winW = Math.min(0.92, winW + 0.26);
     winH += 0.08;
   } else if (z > 3.5 && z < 4.5) {
@@ -186,10 +179,6 @@ export function look(b: Bld): Look {
     winW = 0.42 + 0.22 * kHs(s, 43) + (fH > 30 ? 0.12 : 0);
     winH = 0.48 + 0.14 * kHs(s, 59) + (fH > 30 ? 0.06 : 0);
   }
-  if (form >= 0) {
-    const a = kHs(s, 43), c = kHs(s, 59);
-    [winW, winH] = form === 0 ? [0.62 + 0.16 * a, 0.5 + 0.08 * c] : form === 1 ? [0.93, 0.46 + 0.08 * c] : form === 2 ? [0.5 + 0.12 * a, 0.64] : [0.34 + 0.1 * a, 0.6];
-  }
   if (home) {
     winW = (1.5 + 0.3 * kHs(s, 829)) / colW;
     winH = Math.min(2.3, floorH - 0.35) / floorH - 0.3;
@@ -200,7 +189,7 @@ export function look(b: Bld): Look {
   const h217 = kHs(s, 217);
   const stairOK = sA && h217 <= f(0.7);
   // podium storeys (no windows of the storeys above on them) and the crown band
-  const podAuto = (z === 3 || k === 6 || fen >= (z === 5 ? 3 : 2)) && (fH > 20 || fen === 3) && k !== 5 && z < 5.5;
+  const podAuto = (z === 3 || k === 6 || fen >= 2) && (fH > 20 || fen === 3) && k !== 5 && z < 5.5;
   const podK = row ? row.podium : podAuto ? 1 : 0;
   const podStoreys = podK > 0 ? (row?.podiumStoreys ? Math.min(4, row.podiumStoreys) : fH > 60 && kHs(s, 353) < 0.5 ? 2 : 1) : 0;
   const crA = !row && fH > 14 && k !== 5 && z > 0.5 && z < 5.5;
@@ -210,7 +199,7 @@ export function look(b: Bld): Look {
   const bars = (k === 1 || k === 0) && z < 1.5 && kHs(s, 33) < f(0.6);
   const mw = 1.6 + kHs(s, 77) * 1.4;
   const nB = 3 + Math.floor(f(kHs(s, 179) * 3));
-  return { floorH, groundH, colW, fH, winW, winH, brick, curtain, piloti, stairOK, bars, mw, nB, podStoreys, crown, home, form };
+  return { floorH, groundH, colW, fH, winW, winH, brick, curtain, piloti, stairOK, bars, mw, nB, podStoreys, crown, home };
 }
 
 /** An upper-floor window of a home: width as a share of the bay, sill and height in metres. */
@@ -281,7 +270,7 @@ function inPoly(x: number, z: number, p: Float32Array, n: number) {
 /** Instance records of one building, per part type (typed once planned: copied fast). */
 type Plan = Map<number, number[] | Float32Array>;
 /** The part types the façade planner fills (handed to the layer in this order). */
-const ASSEMBLED = [T.FRAME, T.BARS, T.AC, T.BALCONY, T.RAIL, T.PIPE, T.FIT, T.EMETER, T.PRAIL, T.AWNING, T.SLAB, T.ENTRY, T.VNAME, T.BANNER, T.SHUTTER, T.BAY, T.EDGE, T.FRONT];
+const ASSEMBLED = [T.FRAME, T.BARS, T.AC, T.BALCONY, T.RAIL, T.PIPE, T.FIT, T.EMETER, T.PRAIL, T.AWNING, T.SLAB, T.ENTRY, T.VNAME, T.BANNER, T.SHUTTER, T.BAY, T.EDGE];
 /** Those that stand well out from the wall (0.3 m and more): level across their depth too. */
 const DEEP = new Set<number>([T.AC, T.BALCONY, T.RAIL, T.AWNING, T.ENTRY, T.BAY, T.PRAIL]);
 
@@ -290,19 +279,6 @@ function put(p: Plan, t: number, x: number, y: number, z: number, yaw: number, p
   if (!a) p.set(t, (a = []));
   a.push(x, y, z, yaw, pitch, roll, sx, sy, sz, parts, r, g, b, lo);
 }
-
-/** Height of a step before a shop door (m), about. */
-const STEP_RISE = 0.165;
-/** The makes of shop-front joinery: share (running total), layer, tint, how many have small panes
- * and plants on the sill. After the photographs of 어울마당로 and its side streets: dark steel first. */
-const FRONTS: { to: number; layer: number; c: [number, number, number]; panes: number; plants: number }[] = [
-  { to: 0.42, layer: L.SASH, c: [0.13, 0.135, 0.145], panes: 0.25, plants: 0.2 },
-  { to: 0.64, layer: L.SASH, c: [0.44, 0.27, 0.165], panes: 0.55, plants: 0.45 },
-  { to: 0.8, layer: L.SASH, c: [1.0, 1.0, 1.0], panes: 0, plants: 0.05 },
-  { to: 0.9, layer: L.SASH, c: [1.4, 1.38, 1.3], panes: 0.35, plants: 0.4 },
-  { to: 0.96, layer: L.SASH, c: [0.15, 0.25, 0.2], panes: 0.5, plants: 0.4 },
-  { to: 2, layer: L.SASH, c: [0.36, 0.1, 0.085], panes: 0.4, plants: 0.15 },
-];
 
 const GRID = 32;
 /** The relief parts (bay windows, portals and steps, base bands, sign bands, copings, cornices,
@@ -732,49 +708,6 @@ export class FacadeKit {
     }
 
     yield;
-    // ---- shop fronts: joinery over the painted glazing, a make for each shop (the shader's shop is
-    // nB bays wide): slim black steel, varnished wood with small panes, silver or white aluminium,
-    // deep green or dark red paint; one bay of each has the door, some a mat, plants, a light strip.
-    if (RELIEF && level >= 2) {
-      const pave = (x: number, z: number) => this.game.contact_at(x, z, 0.12)[0] === 0;
-      for (const w of W) {
-        if (!w.shop || w.len < 1.2) continue;
-        const k0 = Math.ceil(w.u0 / lk.mw - 0.03), k1 = Math.floor(w.u1 / lk.mw - 0.03) - 1;
-        for (let k = k0; k <= k1 + 1; k++) {
-          const shop = Math.floor(k / lk.nB), h = (q: number) => kHc(s, shop, 0, 841 + q);
-          const M = FRONTS.find((m) => (h(0) < m.to))!;
-          const u = (k + 0.035) * lk.mw;
-          if (u - 0.05 < w.u0 || u + 0.05 > w.u1) continue;
-          const [x, z] = at(w, u);
-          const t = 0.9 + 0.2 * h(1);
-          let mask = 1 | FRONT_BIT, own = 0, glow = 0;
-          if (k <= k1) {
-            const n = k - shop * lk.nB, door = n === (h(2) < 0.5 ? Math.floor(lk.nB / 2) : h(3) < 0.5 ? 0 : lk.nB - 1);
-            mask |= 2 | 8 | (door ? 32 : 4);
-            if (!door && h(4) < M.panes) mask |= 16;
-            if (door) own |= 512 | (h(5) < 0.55 ? 64 : 0);
-            if (h(6) < 0.5) {
-              mask |= 128;
-              glow = h(7) < 0.62 ? 1 : 2;
-            }
-            if (!door && h(8) < M.plants && pave(...at(w, u + lk.mw / 2).map((v, i) => v + (i ? w.nz : w.nx) * 0.3) as [number, number])) own |= 256;
-          }
-          put(p, T.FRONT, x, 0, z, yawOf(w), 0, 0, k <= k1 ? lk.mw : 0.1, 0, glow, mask, M.c[0] * t, M.c[1] * t, M.c[2] * t, M.layer - L.PAINT);
-          if (own) put(p, T.FRONT, x, 0, z, yawOf(w), 0, 0, lk.mw, 0, 0, own | FRONT_BIT, 0.74, 0.76, 0.7, 0);
-          if (own & 512 && terrainOn()) {
-            // where the building's level leaves the door over the pavement: granite steps down to it
-            const [dx, dz] = at(w, u + lk.mw / 2);
-            const drop = padOf(b.pts) - terrainT(dx + w.nx * 0.6, dz + w.nz * 0.6);
-            const n = Math.round(drop / STEP_RISE), out = (i: number) => 0.32 + 0.28 * i;
-            if (n >= 1 && n <= 5 && pave(dx + w.nx * (out(n - 1) + 0.1), dz + w.nz * (out(n - 1) + 0.1)))
-              for (let i = 0; i < n; i++) put(p, T.SLAB, dx, -drop - 0.03, dz, yawOf(w), 0, 0, lk.mw + 0.1 + 0.2 * i, drop + 0.03 - (i * drop) / n - 0.012, out(i), 0, 1.25, 1.24, 1.2, L.GRANITE - L.RENDER);
-          }
-        }
-        yield;
-      }
-    }
-
-    yield;
     // ---- pilotis: column jackets and the beam over the open bays, clad as the street photographs
     // show them (granite slabs or small white tile)
     const pilBw = 3.6 + 1.4 * kHs(s, 209);
@@ -807,7 +740,7 @@ export class FacadeKit {
     const dase = b.zone <= 1 && housing && lk.fH >= 6.5 && lk.fH <= 19.5 && !lk.curtain;
     let doorW: Wall | null = null, doorU = 0;
     /** The ground-floor windows of wall w (none on a surveyed building, or one the shader keeps painted). */
-    const ground = !FACADE_ROWS.has(b.id) && b.gf.on > 0 && (lk.fH <= KIT_MAX || b.zone === 5);
+    const ground = !FACADE_ROWS.has(b.id) && b.gf.on > 0 && lk.fH <= KIT_MAX;
     const groundWins = (w: Wall): [number, GroundWin][] => {
       const c = ground ? groundClass(b.gf, w.i, w.shop) : 0;
       if (!c) return [];
@@ -892,11 +825,10 @@ export class FacadeKit {
       // painted steel leaf, a concrete canopy, the address plate, a wall lamp, a gas meter.
       const w = door, yaw = yawOf(w), [x, z] = at(w, doorAt);
       if (isLobby(b.gf)) {
-        const big = bigLobby(b, lk), e = lobbyEdge(b, lk) + 0.2;
-        const a = Math.max(w.u0 + 0.1, doorAt - e), c = Math.min(w.u1 - 0.1, doorAt + e), top = lobbyTop(b, lk);
+        const a = Math.max(w.u0 + 0.1, doorAt - 2.4), c = Math.min(w.u1 - 0.1, doorAt + 2.4), top = Math.min(lk.groundH - 0.45, 2.9);
         const [cx, cz] = at(w, (a + c) / 2);
-        if (b.gf.on === 1 && c - a > 1.8 && faces(w, doorAt)) put(p, T.SLAB, cx, top + 0.02, cz, yaw, 0, 0, c - a, big ? 0.38 : 0.25, big ? (lk.fH > 20 ? 2.8 : 1.9) : 1.15, 0, 0.9, 0.9, 0.9, L.ACM2 - L.RENDER);
-        keepOut.push([w, doorAt - e - 0.2, doorAt + e + 0.2]);
+        if (b.gf.on === 1 && c - a > 1.8 && faces(w, doorAt)) put(p, T.SLAB, cx, top + 0.02, cz, yaw, 0, 0, c - a, 0.25, 1.15, 0, 0.9, 0.9, 0.9, L.ACM2 - L.RENDER);
+        keepOut.push([w, doorAt - 2.6, doorAt + 2.6]);
       } else if (level >= 2) {
         const stone = kHs(s, 807) >= 0.5;
         const c = stone ? 0.86 : 1.12, lo = stone ? L.BASE - L.RENDER : 0;
@@ -1060,7 +992,6 @@ export class FacadeKit {
         }
         for (const k of bays(w, lk.home ? 0.1 : lk.winW * 0.5)) {
           const stair = k === 0 && lk.stairOK;
-          if (blankBay(s, lk, k)) continue;
           const hw = lk.home && !stair ? homeWin(s, lk, sideWall(w), k) : null;
           if (lk.home && !stair && (!hw || (k + 0.5 - hw.w / 2) * lk.colW < w.u0 - 1e-6 || (k + 0.5 + hw.w / 2) * lk.colW > w.u1 + 1e-6)) continue;
           const uc = (k + 0.5) * lk.colW;
@@ -1079,8 +1010,7 @@ export class FacadeKit {
           for (let j = b.kind === 5 ? 0 : Math.max(1, lk.podStoreys); j <= jTop; j++) {
             if (covered.has(`${w.i}:${k}:${j}`)) continue;
             const y = hw ? storeyY(lk, j) + hw.sill : storeyY(lk, j + 0.3), wh = hw ? hw.h : lk.winH * lk.floorH, ww = hw ? hw.w * lk.colW : lk.winW * lk.colW;
-            // (the strips of a public building run past the storeys: no surround)
-            if (lk.form < 2) put(p, T.FRAME, x, y, z, yaw, 0, 0, ww, wh, 0, fParts, fTint, fTint, fTint, 0);
+            put(p, T.FRAME, x, y, z, yaw, 0, 0, ww, wh, 0, fParts, fTint, fTint, fTint, 0);
             if (lk.bars && j <= 2) put(p, T.BARS, x, y, z, yaw, 0, 0, ww, wh, 0, 0, bt[0], bt[1], bt[2], 0);
             if (b.kind === 5) put(p, T.RAIL, x, y, z, yaw, 0, 0, ww, 0.42, 0, 0, 1, 1, 1, 0);
           }
