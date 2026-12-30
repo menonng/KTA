@@ -365,9 +365,10 @@ vec3 kStamp(vec2 p, float pw, out vec3 n, out float jt) {
   jt *= mix(1.0, 0.35, smoothstep(0.02, 0.09, pw));
   n = vec3(0.0, 0.0, 1.0);
   float tone = kH2(g * 7.0 + id);
-  vec3 c = vec3(0.235, 0.245, 0.262) * (0.88 + 0.2 * tone) * (0.72 + 0.5 * kN(p * 0.5 + 3.0)) * (0.86 + 0.26 * kN(p * 3.1));
+  vec3 c = vec3(0.196, 0.202, 0.212) * (0.86 + 0.24 * tone) * (0.64 + 0.6 * kN(p * 0.5 + 3.0)) * (0.86 + 0.26 * kN(p * 3.1));
   // the colour is worn through where cars turn, and tar and damp lie in the joints
-  c = mix(c, vec3(0.3, 0.29, 0.27), 0.5 * smoothstep(0.6, 0.85, kN(p * 1.7 + 11.0)));
+  c *= 1.0 - 0.34 * smoothstep(0.55, 0.8, kN(p * 0.9 + 23.0)) * (0.6 + 0.6 * kN(p * 6.0));
+  c = mix(c, vec3(0.26, 0.25, 0.235), 0.5 * smoothstep(0.6, 0.85, kN(p * 1.7 + 11.0)));
   float gF = 1.0 - smoothstep(0.002, 0.008, pw);
   c *= mix(1.0, 0.82 + 0.36 * kH2(floor(p * 260.0)), gF);
   return mix(c, vec3(0.045, 0.045, 0.047), 0.85 * jt);

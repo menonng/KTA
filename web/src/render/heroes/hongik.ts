@@ -287,6 +287,40 @@ export function brickHotel(k: Kit) {
   });
   f.sign('ninebrick', f.len * 0.46, 5.2, 0.95, 0.26, [1, 1, 1], 0.7);
   f.sign('steak', f.len * 0.86, 5.2, 0.62, 0.26, [1, 1, 1], 0.7);
+  // black planters of shrubs before the arcade, wire posts with creepers over the way in, small lamps on the piers
+  k.detail(() => {
+    const shrub = (u: number, y: number, d: number, w: number, h: number) => {
+      const s = k.page.at('shrub');
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 4 + u, c = f.xz(u, d), x = (Math.cos(a) * w) / 2, z = (Math.sin(a) * w) / 2, P = (e: number, q: number): V3 => [c[0] + x * e, y + q * h, c[1] + z * e];
+        for (const e of [1, -1]) k.quad('sign', P(-e, 0), P(e, 0), P(e, 1), P(-e, 1), { col: [0.8, 0.8, 0.8], aux: [0, 0, 0] }, [[s.u0, s.v0], [s.u1, s.v0], [s.u1, s.v1], [s.u0, s.v1]]);
+      }
+    };
+    for (const [a, b] of [[-0.4, 6.6], [18.8, f.len + 0.4]]) {
+      const n = Math.round((b - a) / 1.15), w = (b - a) / n;
+      for (let i = 0; i < n; i++) {
+        f.box('metal', a + i * w + 0.03, a + (i + 1) * w - 0.03, 0, 0.55, 1.9, 2.5, L(rgb(52, 55, 60)), true);
+        for (const q of [0.3, 0.72]) shrub(a + (i + q) * w, 0.42, 2.2, 0.95 + 0.2 * Math.sin(i * 2.3 + q), 0.75 + 0.22 * Math.sin(i * 1.7 + q * 4));
+      }
+    }
+    for (const u of [7.1, 19.2]) {
+      for (const [x, d] of [[-0.45, 1.5], [0.45, 1.5], [-0.45, 2.3], [0.45, 2.3]]) f.box('metal', u + x - 0.02, u + x + 0.02, 0, 4.1, d, d + 0.04, L(BLACK));
+      for (let y = 0.3; y < 4.1; y += 0.3) for (const d of [1.5, 2.3]) f.box('metal', u - 0.45, u + 0.45, y, y + 0.012, d, d + 0.012, L(BLACK));
+      for (let i = 0; i < 6; i++) shrub(u + 0.2 * Math.sin(i * 2.1), 0.3 + i * 0.6, 1.9, 0.85, 0.8);
+    }
+    // the wire arch from post to post
+    const N = 14;
+    for (const d of [1.55, 2.25]) for (let i = 0; i < N; i++) {
+      const at = (t: number): V3 => f.at(7.1 + 12.1 * t, 3.9 + 0.75 * Math.sin(Math.PI * t), d);
+      k.bar('metal', at(i / N), at((i + 1) / N), 0.03, 0.03, L(BLACK));
+      if (d < 2 && i % 3 === 1) shrub(7.1 + (12.1 * i) / N, 3.75 + 0.7 * Math.sin((Math.PI * i) / N), 1.9, 0.6, 0.5);
+    }
+    for (let i = 0; i <= 5; i++) {
+      const u = 0.7 + ((f.len - 1.4) * i) / 5;
+      f.box('metal', u - 0.07, u + 0.07, 9.7, 10.1, 0.1, 0.26, L(BLACK));
+      f.box('lamp', u - 0.05, u + 0.05, 9.68, 9.7, 0.12, 0.24, L(rgb(255, 214, 150)));
+    }
+  });
   // the arched windows between brick piers
   const n = 5, m = 0.7, w = (f.len - m * 2) / n, sill = y1 + 0.35, cap = 13.6;
   for (let i = 0; i < n; i++) {
@@ -349,15 +383,6 @@ export function brickHotel(k: Kit) {
   }
   k.roof('brick', T, 37, 1.0, 0.35, B);
   plant(k, inset(T, 5), 36.1, 32);
-  // planters and shrubs along the pavement
-  k.detail(() => {
-    for (const [a, b] of [[0.2, 5.8], [19.4, f.len - 0.4]])
-      for (let x = a; x + 1.1 < b; x += 1.35) {
-        f.box('metal', x, x + 1.15, 0, 0.7, 0.75, 1.35, L(rgb(70, 70, 74)));
-        const p = f.xz(x + 0.58, 1.05);
-        k.shrub(p[0], 0.62, p[1], 0.5, Math.round(x * 100));
-      }
-  });
 }
 
 /** A flat shape (x along the wall, y up) with holes, on a face at depth d. */

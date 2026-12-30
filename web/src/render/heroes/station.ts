@@ -102,7 +102,8 @@ export function waveHotel(k: Kit) {
   m.glass(0, m.len, base, F0 - 0.7, 0, { nu: 14, nv: 1, col: rgb(48, 58, 66), use: 2 });
   for (const u of [0, m.len * 0.3, m.len * 0.62, m.len - 1.4]) m.box('stone', u, u + 1.4, base, F0 - 0.7, 0, 0.35, brown);
   f.sign('cure', len * 0.72, F0 - 1.6, 1.0, -0.8, [1, 1, 1], 0.4);
-  k.block('stone', at(0.4, len, -deep + 1, -1.3), 0, base, brown);
+  // (behind the shops' rooms)
+  k.block('stone', at(0.4, len, -deep + 1, -7.4), 0, base, brown);
   // the store: clear glass in a black grid, grey panels at its left, a glass rail on top
   for (const g of k.faces(ring)) {
     const front = g.n[0] * f.n[0] + g.n[1] * f.n[1] > 0.9;
@@ -562,7 +563,6 @@ export function hoodTower(k: Kit) {
     }
   });
   k.faces(ring).filter((f) => f.len > 20).forEach((f) => {
-    if (f.n[1] > 0) f.sign('elec', f.len * 0.5, 5.8, 1.2, 0.32);
   });
 }
 

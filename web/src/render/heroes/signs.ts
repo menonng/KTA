@@ -341,4 +341,19 @@ export function drawSigns(p: SignPage) {
     g.textAlign = 'center';
     g.fillText('소리만 남기다', w / 2, 34);
   });
+  // a shrub as seen from the side, cut out: leaves thick at the heart, twigs at the edge
+  p.put('shrub', 256, 220, (g, w, h) => {
+    const r = rng(37);
+    // (a dozen boughs, each its own clump, so the outline is ragged and the sky shows through)
+    const B = Array.from({ length: 13 }, (_, i) => [w * (0.16 + 0.68 * r()), h * (i < 5 ? 0.72 : 0.2 + 0.5 * r()), w * (0.09 + 0.09 * r())]);
+    for (let i = 0; i < 2600; i++) {
+      const [bx, by, br] = B[Math.floor(r() * B.length)], a = r() * 6.283, q = Math.pow(r(), 0.7);
+      const x = bx + Math.cos(a) * q * br, y = by + Math.sin(a) * q * br * 0.8, lit = 1 - y / h, z = 2 + r() * 3.4;
+      const c = r() < 0.08 ? [112, 104, 48] : [26 + 34 * lit + r() * 14, 44 + 42 * lit + r() * 16, 20 + 12 * lit];
+      g.fillStyle = `rgb(${c.map((v) => Math.round(v)).join(',')})`;
+      g.beginPath();
+      g.ellipse(x, y, z, z * 0.5, r() * 3.14, 0, 7);
+      g.fill();
+    }
+  });
 }
