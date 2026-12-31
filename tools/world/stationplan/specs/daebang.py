@@ -12,10 +12,10 @@
 "floors":[
  {"id":"0-1F","frame":"L0","line":0,"role":"hall","y":1.0,"clear":3.2,
   "outline":[("w",57.7,4897.6),("w",57.5,4907.7),("w",7.5,4907.3),("w",7.4,4908.7),("w",12.9,4911.0),("w",9.6,4919.1),("w",4.1,4916.9),("w",2.5,4919.4),("w",-8.0,4919.8),("w",-26.9,4911.7),("w",-24.8,4906.3),("w",-20.1,4908.8),("w",-12.5,4892.2),("w",-5.4,4895.5),("w",49.1,4897.4)],
-  "paid":[[("m",-51.5,-21.5),("m",-34,-21.5),("m",-34,12),("m",-51.5,12)]]},
+  "paid":[[("w",-60,4880),("w",70,4880),("w",70,4908.3),("w",7.45,4908.3),("w",3.6,4909.8),("w",0.3,4920.5),("w",-60,4925)]]},
  {"id":"0-2F","frame":"L0","line":0,"role":"passage","y":7.0,"clear":3.0,
   "outline":[("w",48.5,4897.6),("w",50.2,4897.6),("w",50.2,4876.2),("w",58.2,4876.2),("w",58.2,4881.0),("w",57.8,4881.0),("w",57.8,4907.6),("w",48.5,4907.6)],
-  "paid":[[("w",50.2,4892),("w",50.2,4876.2),("w",58.2,4876.2),("w",58.2,4881.0),("w",57.8,4881.0),("w",57.8,4892)]]},
+  "paid":[[("w",50.2,4892),("w",50.2,4876.2),("w",58.2,4876.2),("w",58.2,4881.0),("w",57.8,4881.0),("w",57.8,4892)],[("w",48.5,4892),("w",57.8,4892),("w",57.8,4907.6),("w",48.5,4907.6)]]},
  {"id":"0-M","frame":"L0","line":0,"role":"hall","y":-12.0,"clear":3.0,"outline":[("m",-25.4,-17),("m",-15.5,-17),("m",-15.5,12),("m",-25.4,12)],"paid":[[("m",-25.4,-17),("m",-15.5,-17),("m",-15.5,12),("m",-25.4,12)]]},
  {"id":"0-E","frame":"L0","line":0,"role":"platform","y":-24.5,"clear":3.2,"outline":[("m",-45,-3.5),("m",-45,-8.5),("m",-24,-8.5),("m",-24,-11.5),("m",24,-11.5),("m",24,-3.5)],"paid":[[("m",-45,-3.5),("m",-45,-11.5),("m",24,-11.5),("m",24,-3.5)]]},
  {"id":"0-W","frame":"L0","line":0,"role":"platform","y":-24.5,"clear":3.2,"outline":[("m",-45,3.5),("m",24,3.5),("m",24,11.5),("m",-24,11.5),("m",-24,7.5),("m",-45,7.5)],"paid":[[("m",-45,3.5),("m",24,3.5),("m",24,11.5),("m",-45,11.5)]]},
@@ -59,8 +59,8 @@
  {"no":"7","osm":3404991286,"floor":"1-H","foot":("w",122,4838.2),"top":(121.9,4829.3),"w":4,"form":"stair","land":0},
 ],
 "gates":[
- {"floor":"0-1F","line":0,"a":("m",-51.5,-10.5),"b":("m",-51.5,-2),"lanes":7,"into":("m",-49,-6)},
- {"floor":"0-2F","line":1,"a":("w",51.2,4892),"b":("w",56.8,4892),"lanes":5,"into":("w",54,4889)},
+ {"floor":"0-1F","line":0,"a":("w",3.25,4910.95),"b":("w",1.42,4916.9),"lanes":7,"into":("w",-1,4912.9)},
+ {"floor":"0-2F","line":1,"a":("w",51.2,4892),"b":("w",56.8,4892),"lanes":5,"into":("w",54,4889),"transfer":True},
  {"floor":"1-H","line":1,"a":("w",118,4851),"b":("w",118,4863),"lanes":10,"into":("w",115,4851)},
 ],
 "lifts":[
@@ -79,6 +79,7 @@
  "from sources: line 1's three platforms, both tracks' edges, the outline of the 신림선 building with its long corridor, the bridge over the main line and the landing at platform 1 (OSM); hall of the 신림선 on the ground with one exit, 6 (Wikipedia, namu.moe; OSM's entrance in the building's east wall), platforms four storeys down, lifts from the platforms straight to the ground, the change from platform 1 over the bridge, along the ground floor and down (namu.moe), gates on the bridge (photograph)",
  "heights: none published; the ground floor 1.0 m, the bridge 7 m, line 1's platforms 1.4 m (the game's train doors) and its hall 4.6 m down, the 신림선 landing 12 m and platforms 24.5 m down are by rule (four storeys of about 6 m; it comes from 26.5 m at 샛강)",
  "escalators of the 신림선: the register has ten, two for each of the five flights; lifts: it has four, all set",
+ "the gates on the bridge are a transfer gate: the 신림선 has them on its ways to the other lines, touched without a fare being added (Seoul city news 2004706, in words); so the corridor on the ground floor lies inside the gates, and those of the 신림선 stand before exit 6, by rule",
  "gates of the 신림선 on the ground floor, the landing half way down and the flights' places are by rule; the platforms run on to the north under the building only to reach the lifts, by rule",
  "line 1's hall: under the platforms (namu.moe), its passages to exits 1 to 5 as in OA-21213 but the way at x 150 is left out, because OSM's tunnel of the main line begins there, and exits 1 and 2 are reached by a link south of it; hall outline, gates, flights and lifts by rule; exit 7 is OSM's second '6'",
  "platforms of the 신림선 48 m for three cars and tracks 4 m apart by rule (OSM draws 11 m); line 1's trains are set at both sides of the island platform 2-3, as at 신길; that platform is given one width, 6.6 m (OSM 4.2 to 7.8 m)",
