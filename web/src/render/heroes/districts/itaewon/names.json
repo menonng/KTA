@@ -18,5 +18,41 @@
  "itaewon_hall": {
   "t": "HANNAM HALL",
   "f": "jost"
+ },
+ "itaewon_yun": {
+  "t": "YOONSEUL HOTEL",
+  "f": "jost"
+ },
+ "itaewon_yunk": {
+  "t": "윤슬호텔",
+  "f": "black"
+ },
+ "itaewon_mall": {
+  "t": "YOONSEUL MALL",
+  "f": "jost"
+ },
+ "itaewon_diner": {
+  "t": "Maple Griddle House",
+  "f": "jost"
+ },
+ "itaewon_diner2": {
+  "t": "DINER",
+  "f": "black"
+ },
+ "itaewon_run": {
+  "t": "RUNWELL",
+  "f": "jost"
+ },
+ "itaewon_soap": {
+  "t": "BUBBLE MOSS",
+  "f": "black"
+ },
+ "itaewon_glow": {
+  "t": "SOON GLOW",
+  "f": "jost"
+ },
+ "itaewon_dew": {
+  "t": "ISEUL",
+  "f": "jost"
  }
 }

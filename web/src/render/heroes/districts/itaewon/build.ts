@@ -9,6 +9,8 @@ import { burrow } from './burrow';
 import { goldHotel } from './goldhotel';
 import { drum, fold, rust } from './leeum';
 import { playhouse } from './playhouse';
+import { junction } from './junction';
+import { mosque } from './mosque';
 import names from './names.json';
 
 export { glyphs, names };
@@ -23,4 +25,6 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   itaewon_rust: rust,
   itaewon_fold: fold,
   itaewon_hall: playhouse,
+  itaewon_yun: junction,
+  itaewon_mosque: mosque,
 };
