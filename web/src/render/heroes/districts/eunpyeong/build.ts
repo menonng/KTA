@@ -6,8 +6,10 @@ import glyphs from './glyphs.json';
 import { arcTower, bluePlaza, finBlock, gridTower } from './gupabal';
 import { guHall, office } from './guoffice';
 import { hospital } from './hospital';
+import { library } from './library';
 import { mall } from './mall';
 import { museum } from './museum';
+import { village } from './village';
 import names from './names.json';
 
 export { glyphs, names };
@@ -23,4 +25,6 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   eunpyeong_gu: office,
   eunpyeong_guhall: guHall,
   eunpyeong_museum: museum,
+  eunpyeong_library: library,
+  eunpyeong_village: village,
 };
