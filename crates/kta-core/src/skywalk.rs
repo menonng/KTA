@@ -4,7 +4,7 @@
 //! the land under them. Where the deck runs is OpenStreetMap's (ways 550625236, 183272683,
 //! 495003434 and the short links); its heights are estimates off street photographs and the
 //! published greatest height above the ground (17 m), not survey values. Its ends at 만리동,
-//! 청파동 and 남대문 come down to the street; the 중림동 end stays up (stairs: render/placeseoullo.ts).
+//! 청파동 and 남대문 come down to the street; the 중림동 end stays up (no stairs there yet).
 
 use crate::data::{road, MapData, ONEWAY};
 use crate::geom::{closest_on_segment, dist2, P2};
