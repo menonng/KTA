@@ -8,6 +8,7 @@
 // with a tie-break so two cars blocking each other at a junction cannot both
 // wait forever.
 
+import { RIDER_LIT } from './acts';
 import { BUS_FLOOR, BUS_SEATS, BUS_STAND } from './businterior';
 import { Q } from '../settings';
 import * as THREE from 'three';
@@ -294,7 +295,7 @@ export function riders(cars: CarInst[], cx: number, cz: number, out: Float32Arra
     const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
     // (on a ramp or a deck: with the car)
     ly += (c.y ?? 0) + lz * Math.tan(c.pitch ?? 0);
-    out.set([c.x + lx * cs + lz * sn, ly, c.z - lx * sn + lz * cs, c.yaw, seed, pose], n * 6);
+    out.set([c.x + lx * cs + lz * sn, ly, c.z - lx * sn + lz * cs, c.yaw, seed, pose + (c.t === 5 ? RIDER_LIT : 0)], n * 6);
     n++;
   };
   for (const c of cars) {
@@ -1517,8 +1518,8 @@ export class CarLayer {
     const parts = carParts(night);
     // Two meshes sets per type: index t * 2 (near detail) and t * 2 + 1 (far).
     CAR_TYPES.forEach((name, t) => [parts.get(name)!.near, parts.get(name)!.far].forEach((lodParts, lod) => {
-      // (cars: room for the piloti car parks' cars near the player too, render/piloti.ts)
-      const cap = counts[t] + (t === T.bus ? 12 : MAX_MOVING) + 4 + (t < T.scooter && t !== T.bus && t !== T.taxi && t !== T.truck ? 40 : 0);
+      // (room for the cars the piloti car parks and the lanes' walls add near the player too)
+      const cap = counts[t] + (t === T.bus ? 12 : MAX_MOVING) + 4 + (t < T.scooter && t !== T.bus && t !== T.taxi ? 60 : 0);
       const tm: TypeMeshes = { meshes: [], tinted: [], cap, route: [], dmg: [] };
       for (const p of lodParts) {
         // Per-instance attributes live on the geometry: types sharing one (sedan / taxi wheels)
