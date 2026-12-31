@@ -41,47 +41,6 @@ function tex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) 
   return t;
 }
 
-/** 6 m x 3 m of ivy hanging over a wall from its top: thick at the coping, strands of uneven length
- * below, the wall bare between them (stone walls by a city road in Seoul, a photograph VSM sent). */
-function ivy(g: CanvasRenderingContext2D) {
-  const W = 1024, H = 512, r = rng(71);
-  g.clearRect(0, 0, W, H);
-  const far: number[] = [];
-  let a = 0.4;
-  for (let x = 0; x < 64; x++) far.push((a = Math.max(0.06, Math.min(1, a + (r() - 0.5) * 0.34))));
-  for (let x = 58; x < 64; x++) far[x] += ((far[0] - far[x]) * (x - 57)) / 6;
-  const leaf = (x: number, y: number, z: number) => {
-    const k = r();
-    g.fillStyle = k < 0.05 ? rgb(142, 70, 42) : k < 0.13 ? rgb(150, 118, 52) : k < 0.6 ? rgb(52 + r() * 18, 76 + r() * 22, 36) : rgb(34 + r() * 14, 54 + r() * 16, 28);
-    g.save();
-    g.translate(x, y);
-    g.rotate(r() * 6.3);
-    g.beginPath();
-    g.moveTo(0, -z);
-    g.lineTo(z * 0.9, -z * 0.2);
-    g.lineTo(z * 0.5, z * 0.8);
-    g.lineTo(-z * 0.5, z * 0.8);
-    g.lineTo(-z * 0.9, -z * 0.2);
-    g.fill();
-    g.restore();
-  };
-  g.strokeStyle = 'rgb(58,46,32)';
-  g.lineWidth = 1.6;
-  for (let i = 0; i < 120; i++) {
-    let x = r() * W, y = 0;
-    const end = far[Math.floor((x / W) * 64) % 64] * H * (0.6 + r() * 0.5);
-    g.beginPath();
-    g.moveTo(x, y);
-    while (y < end) g.lineTo((x += (r() - 0.5) * 9), (y += 10));
-    g.stroke();
-    for (let q = 0; q < end; q += 5) leaf(x + (r() - 0.5) * 16, q, 3 + r() * 5);
-  }
-  for (let i = 0; i < 9000; i++) {
-    const x = r() * W, f = far[Math.floor((x / W) * 64) % 64], y = Math.pow(r(), 1.6) * f * H;
-    leaf(x, y, 3 + r() * 5.5);
-  }
-}
-
 /** 1 m x 0.5 m of brick (23 x 7.5 cm with 1 cm joints). */
 function brick(g: CanvasRenderingContext2D) {
   const W = 256, H = 128, r = rng(11);
@@ -403,7 +362,6 @@ export function hillTextures() {
       setts: tex(256, 256, setts),
       hump: tex(256, 64, hump),
       iron: tex(64, 64, iron),
-      ivy: tex(1024, 512, ivy),
     };
   return cache;
 }
@@ -419,5 +377,4 @@ export const HILL_TEX_M: Record<string, [number, number]> = {
   setts: [1.2, 1.2],
   hump: [1.6, 0.4],
   iron: [1, 1],
-  ivy: [6, 3],
 };

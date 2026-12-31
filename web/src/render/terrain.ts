@@ -7,8 +7,7 @@
 //   W = Tu(x, z)           deep underground: T smoothed over ~150 m, but not above T smoothed
 //                          over ~40 m (nor 0.5 m above T): a platform under a ridge stays level
 //                          instead of following the street; under a hollow (where streets and
-//                          lines run) it follows the street, smoothed; over the Han it is set so
-//                          that the water stays level under a lifted deck
+//                          lines run) it follows the street, smoothed; the river's bed stays put
 //   W = T - (T - Tu) u     in between, u = (-2 - y) / L clamped to 0..1, L = max(8, T - Tu):
 //                          the band of the stairs down. As Tu <= T (+0.5), y + W stretches there
 //                          (d/dy = 1 + (T - Tu) / L, 2 at most) and never folds or squeezes a
@@ -32,8 +31,6 @@
 // Hand-written ShaderMaterials bend with `#include <kta_warp_vertex>` and `ktaMV(position)`.
 
 import * as THREE from 'three';
-import { packVertices } from './lean';
-import { fetchBinz, packed } from '../net';
 
 /** The magic second component of `ktaPad`: (pad, PAD_ON) lifts by `pad` instead of W. */
 export const PAD_ON = 4096;
@@ -88,7 +85,6 @@ vec4 ktaMV(vec3 p) { return viewMatrix * ktaBend(modelMatrix * vec4(p, 1.0)); }
 
 const ch = THREE.ShaderChunk as unknown as Record<string, string>;
 ch.kta_warp_vertex = GLSL_VERTEX;
-ch.kta_warp_common = GLSL_COMMON; // (for a pass that works places out from the depth)
 ch.common = ch.common + GLSL_COMMON;
 // The pad attribute: not with skinning, instancing or batching (attribute slots are precious there).
 ch.logdepthbuf_pars_vertex =
@@ -134,10 +130,6 @@ vec4 ktaWp = modelMatrix * mvPosition;
 mvPosition = viewMatrix * ktaWp;
 gl_Position = projectionMatrix * mvPosition;
 `;
-// three.js prefilters the sky (the light in every shade: scene.environment) by drawing a small box
-// from its middle to the six sides of a cube. It stands at the map's origin, and must not rise with
-// the land there: lifted, only the side looking up still saw the sky, and walls got none of its light.
-ch.cube_vert = '#define KTA_FLAT\n' + ch.cube_vert;
 ch.worldpos_vertex = ch.worldpos_vertex.replace(
   'worldPosition = modelMatrix * worldPosition;',
   `worldPosition = modelMatrix * worldPosition;
@@ -300,18 +292,15 @@ export interface TerrainData {
   base: number;
   /** T per point, row z (m). */
   t: Float32Array;
-  /** One bit per point: over the Han or on its bank (the file's 'RIVR' block), if it has one. */
-  river?: Uint8Array;
-  /** Points of the deep field moved after it is worked out, and by how much: pairs (the file's 'DEEP' block,
-   *  tools/world/road_level.py: level across the road tunnels under the hills). */
-  deeper?: Float32Array;
 }
 
 /** Fetch and decode data/<region>.terrain.bin (null without one: the world stays flat). */
 export async function loadTerrain(url: string): Promise<TerrainData | null> {
   if (new URLSearchParams(location.search).has('flat')) return null;
   try {
-    const buf = await fetchBinz(packed(url));
+    const r = await fetch(url);
+    if (!r.ok) return null;
+    const buf = await r.arrayBuffer();
     const dv = new DataView(buf);
     if (dv.getUint32(0, true) !== 0x5441544b) return null; // 'KTAT'
     const x0 = dv.getFloat32(8, true), z0 = dv.getFloat32(12, true), step = dv.getFloat32(16, true);
@@ -320,16 +309,7 @@ export async function loadTerrain(url: string): Promise<TerrainData | null> {
     const q = new Uint16Array(buf, 36, nx * nz);
     const t = new Float32Array(nx * nz);
     for (let i = 0; i < t.length; i++) t[i] = q[i] * unit;
-    const tail = 36 + t.length * 2, bits = (t.length + 7) >> 3;
-    const river = buf.byteLength >= tail + 4 + bits && dv.getUint32(tail, true) === 0x52564952 ? new Uint8Array(buf, tail + 4, bits) : undefined; // 'RIVR'
-    const at = tail + (river ? 4 + bits : 0);
-    let deeper: Float32Array | undefined;
-    if (buf.byteLength >= at + 8 && dv.getUint32(at, true) === 0x50454544) { // 'DEEP'
-      const n = Math.min(dv.getUint32(at + 4, true), Math.floor((buf.byteLength - at - 8) / 6));
-      deeper = new Float32Array(n * 2);
-      for (let i = 0; i < n; i++) (deeper[i * 2] = dv.getUint32(at + 8 + i * 6, true)), (deeper[i * 2 + 1] = dv.getInt16(at + 12 + i * 6, true) * unit);
-    }
-    return { x0, z0, step, nx, nz, base, t, river, deeper };
+    return { x0, z0, step, nx, nz, base, t };
   } catch {
     return null;
   }
@@ -365,9 +345,6 @@ const TU_R = 7;
 /** ...and of the street's own field it may not rise above: two passes of this radius (~40 m). */
 const TU_NEAR = 2;
 
-/** The Han's surface (render/hanriver.ts Y_WATER). */
-const RIVER_Y = -8.5;
-
 /** Put a height field in use (the texture, the CPU copy, the culling blocks). */
 export function setTerrain(d: TerrainData) {
   X0 = d.x0;
@@ -384,10 +361,6 @@ export function setTerrain(d: TerrainData) {
   const near = new Float32Array(d.t);
   for (let p = 0; p < 2; p++) boxBlur(near, NX, NZ, TU_NEAR);
   for (let k = 0; k < n; k++) tu[k] = Math.min(tu[k], near[k], d.t[k] + 0.5);
-  // Over the Han the land under a bridge is lifted to carry its deck (tools/world/river_banks.py);
-  // the water, RIVER_Y below, stays level: Tu is what makes W 0 there (exact while T <= 6.5 m).
-  if (d.river) for (let k = 0; k < n; k++) if (d.river[k >> 3] & (1 << (k & 7))) tu[k] = -d.t[k] * (8 / (-2 - RIVER_Y) - 1);
-  if (d.deeper) for (let i = 0; i < d.deeper.length; i += 2) tu[d.deeper[i]] += d.deeper[i + 1];
   F = new Float32Array(n * 4);
   const t = d.t;
   for (let j = 0; j < NZ; j++)
@@ -433,14 +406,9 @@ export function setTerrain(d: TerrainData) {
   // The core gets the same field (building pads, roofs): see main.ts.
 }
 
-/** The field as the core takes it: [x0, z0, step, nx, nz] and T per point, then the moved deep points. */
+/** The field as the core takes it: [x0, z0, step, nx, nz] and T per point. */
 export function terrainForCore(d: TerrainData): [Float32Array, Float32Array] {
-  const head = new Float32Array([d.x0, d.z0, d.step, d.nx, d.nz]);
-  if (!d.deeper?.length) return [head, d.t];
-  const t = new Float32Array(d.t.length + d.deeper.length);
-  t.set(d.t);
-  t.set(d.deeper, d.t.length);
-  return [head, t];
+  return [new Float32Array([d.x0, d.z0, d.step, d.nx, d.nz]), d.t];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -474,11 +442,7 @@ THREE.Frustum.prototype.intersectsBox = function (this: THREE.Frustum, b: THREE.
 // move: the sphere in the world, lifted by the land under it, is kept per object and worked out
 // again only when the matrix or the bounds it came from have changed (compared by value: both
 // are edited in place all over). Same answer as the sphere test above, without the terrain lookup.
-interface CullKey {
-  cullKey?: Float64Array;
-  /** Placed at its height as drawn (its own pad is 0: the helicopters): the land adds nothing. */
-  ktaDrawn?: boolean;
-}
+interface CullKey { cullKey?: Float64Array }
 const origObject = THREE.Frustum.prototype.intersectsObject;
 const keepCulls = !new URLSearchParams(location.search).has('nocullkey');
 /** Spheres worked out and spheres reused since the start (debug: __kta.terrain.culls). */
@@ -507,8 +471,7 @@ export function liftedSphere(o: THREE.Object3D): Float64Array {
     k[0] = e[0]; k[1] = e[1]; k[2] = e[2]; k[3] = e[4]; k[4] = e[5]; k[5] = e[6]; k[6] = e[8]; k[7] = e[9]; k[8] = e[10]; k[9] = e[12]; k[10] = e[13]; k[11] = e[14];
     k[12] = c.x; k[13] = c.y; k[14] = c.z; k[15] = s.radius; k[16] = fieldNo;
     tmpSphere.copy(s).applyMatrix4(o.matrixWorld);
-    if ((o as CullKey).ktaDrawn) rng[0] = rng[1] = 0;
-    else terrainRange(tmpSphere.center.x, tmpSphere.center.z, tmpSphere.radius, rng);
+    terrainRange(tmpSphere.center.x, tmpSphere.center.z, tmpSphere.radius, rng);
     k[17] = tmpSphere.center.x;
     k[18] = tmpSphere.center.y + (rng[0] + rng[1]) / 2;
     k[19] = tmpSphere.center.z;
@@ -779,137 +742,98 @@ export function splitLong(g: THREE.BufferGeometry, len = 8, tol = 0.02, matrix?:
   const names = Object.keys(g.attributes).filter((n) => !(g.attributes[n] as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute && g.attributes[n].array);
   const attrs = names.map((n) => g.attributes[n] as THREE.BufferAttribute);
   const n0 = pos.count;
-  const idx: ArrayLike<number> = g.index ? g.index.array : Uint32Array.from({ length: n0 }, (_, i) => i);
-  const ni0 = Math.floor(idx.length / 3) * 3;
-  // World xz per vertex, and T there (NaN until asked for).
-  let cap = n0 + (n0 >> 1) + 64;
-  let X = new Float64Array(cap), Z = new Float64Array(cap), Tv = new Float64Array(cap).fill(NaN);
+  const idx: ArrayLike<number> = g.index ? g.index.array : Array.from({ length: n0 }, (_, i) => i);
+  // World xz per vertex.
+  const wx = new Float64Array(n0), wz = new Float64Array(n0);
   const v = new THREE.Vector3();
-  if (!matrix && !pos.normalized && pos.itemSize === 3) for (let i = 0, p = pos.array; i < n0; i++) (X[i] = p[i * 3]), (Z[i] = p[i * 3 + 2]);
-  else
-    for (let i = 0; i < n0; i++) {
-      v.fromBufferAttribute(pos, i);
-      if (matrix) v.applyMatrix4(matrix);
-      X[i] = v.x;
-      Z[i] = v.z;
-    }
+  for (let i = 0; i < n0; i++) {
+    v.fromBufferAttribute(pos, i);
+    if (matrix) v.applyMatrix4(matrix);
+    wx[i] = v.x;
+    wz[i] = v.z;
+  }
+  // Growable vertex store: per attribute a number[] of item values.
+  const data = attrs.map((a) => Array.from(a.array as ArrayLike<number>).slice(0, a.count * a.itemSize));
+  const sizes = attrs.map((a) => a.itemSize);
+  const X: number[] = Array.from(wx), Z: number[] = Array.from(wz);
+  const mids = new Map<number, number>();
   const len2 = len * len, far2 = 36 * len2;
-  const tOf = (i: number) => {
-    const t = Tv[i];
-    return t === t ? t : (Tv[i] = terrainT(X[i], Z[i]));
+  const mid = (a: number, b: number): number => {
+    const lo = a < b ? a : b, hi = a < b ? b : a;
+    const key = lo * 4194304 + hi; // < 2^53 for counts under 2^31 / 2^22
+    const m = mids.get(key);
+    if (m !== undefined) return m;
+    const k = X.length;
+    X.push((X[lo] + X[hi]) / 2);
+    Z.push((Z[lo] + Z[hi]) / 2);
+    for (let q = 0; q < attrs.length; q++) {
+      const s = sizes[q], d = data[q];
+      for (let c = 0; c < s; c++) d.push((d[lo * s + c] + d[hi * s + c]) / 2);
+    }
+    mids.set(key, k);
+    return k;
   };
-  const needs = (lo: number, hi: number) => {
+  const needs = (a: number, b: number) => {
+    const lo = a < b ? a : b, hi = a < b ? b : a;
     const dx = X[hi] - X[lo], dz = Z[hi] - Z[lo];
     const l2 = dx * dx + dz * dz;
     if (l2 <= len2) return false;
     if (l2 > far2) return true;
-    return Math.abs(terrainT((X[lo] + X[hi]) / 2, (Z[lo] + Z[hi]) / 2) - (tOf(lo) + tOf(hi)) / 2) > tol;
+    const tm = terrainT((X[lo] + X[hi]) / 2, (Z[lo] + Z[hi]) / 2);
+    return Math.abs(tm - (terrainT(X[lo], Z[lo]) + terrainT(X[hi], Z[hi])) / 2) > tol;
   };
-  // (most of what comes has nothing to split: found out before anything is copied)
-  let first = 0;
-  while (first < ni0 && !needs(idx[first], idx[first + 1]) && !needs(idx[first + 1], idx[first + 2]) && !needs(idx[first + 2], idx[first])) first += 3;
-  if (first >= ni0) return g;
-  // Growable stores: the attributes' values, the triangles, and the halves of edges by their ends.
-  const sizes = attrs.map((a) => a.itemSize);
-  const grown = <T extends THREE.TypedArray>(a: T, n: number): T => {
-    const b = new (a.constructor as new (n: number) => T)(n);
-    b.set(a.length > n ? (a.subarray(0, n) as T) : a);
-    return b;
-  };
-  const data = attrs.map((a, q) => grown((a.array as THREE.TypedArray).subarray(0, n0 * sizes[q]), cap * sizes[q]));
-  let nv = n0;
-  let ends = new Uint32Array((cap - n0) * 2);
-  let slots = 256;
-  while (slots < (cap - n0) * 2) slots *= 2;
-  let table = new Int32Array(slots).fill(-1);
-  const slotOf = (lo: number, hi: number) => {
-    let h = (Math.imul(lo, 0x9e3779b1) ^ Math.imul(hi, 0x85ebca6b)) >>> 0;
-    h = (h ^ (h >>> 15)) & (slots - 1);
-    for (let k = table[h]; k >= 0 && (ends[(k - n0) * 2] !== lo || ends[(k - n0) * 2 + 1] !== hi); k = table[h]) h = (h + 1) & (slots - 1);
-    return h;
-  };
-  const mid = (a: number, b: number): number => {
-    const lo = a < b ? a : b, hi = a < b ? b : a;
-    let h = slotOf(lo, hi);
-    if (table[h] >= 0) return table[h];
-    if (nv === cap) {
-      cap = cap * 2 - (n0 >> 1);
-      X = grown(X, cap);
-      Z = grown(Z, cap);
-      Tv = grown(Tv, cap).fill(NaN, nv);
-      for (let q = 0; q < data.length; q++) data[q] = grown(data[q], cap * sizes[q]);
-      ends = grown(ends, (cap - n0) * 2);
-      while (slots < (cap - n0) * 2) slots *= 2;
-      table = new Int32Array(slots).fill(-1);
-      for (let k = n0; k < nv; k++) table[slotOf(ends[(k - n0) * 2], ends[(k - n0) * 2 + 1])] = k;
-      h = slotOf(lo, hi);
-    }
-    const k = nv++;
-    X[k] = (X[lo] + X[hi]) / 2;
-    Z[k] = (Z[lo] + Z[hi]) / 2;
-    for (let q = 0; q < data.length; q++) {
-      const s = sizes[q], d = data[q];
-      for (let c = 0; c < s; c++) d[k * s + c] = (d[lo * s + c] + d[hi * s + c]) / 2;
-    }
-    ends[(k - n0) * 2] = lo;
-    ends[(k - n0) * 2 + 1] = hi;
-    table[h] = k;
-    return k;
-  };
-  let out = new Uint32Array(ni0 * 2 + 96), no = 0;
-  const triStart = new Uint32Array(ni0 / 3 + 1);
-  for (let t = 0; t < first; t += 3) triStart[t / 3] = t;
-  for (; no < first; no++) out[no] = idx[no];
-  const stack = new Float64Array(4 * 64);
-  for (let t = first; t < ni0; t += 3) {
-    triStart[t / 3] = no;
-    stack[0] = idx[t], stack[1] = idx[t + 1], stack[2] = idx[t + 2], stack[3] = 0;
-    let sp = 4;
-    const push = (a: number, b: number, c: number, d: number) => {
-      stack[sp] = a, stack[sp + 1] = b, stack[sp + 2] = c, stack[sp + 3] = d;
-      sp += 4;
-    };
-    while (sp) {
-      sp -= 4;
-      const a = stack[sp], b = stack[sp + 1], c = stack[sp + 2], depth = stack[sp + 3];
-      // (each edge from its lower end, so that both its triangles judge it alike)
-      const deep = depth > 12;
-      const sab = !deep && (a < b ? needs(a, b) : needs(b, a)), sbc = !deep && (b < c ? needs(b, c) : needs(c, b)), sca = !deep && (c < a ? needs(c, a) : needs(a, c));
-      if (!sab && !sbc && !sca) {
-        if (no + 3 > out.length) out = grown(out, out.length * 2);
-        out[no] = a, out[no + 1] = b, out[no + 2] = c;
-        no += 3;
+  const out: number[] = [];
+  const stack: number[] = [];
+  let split = false;
+  const triStart = new Int32Array(Math.floor(idx.length / 3) + 1);
+  for (let t = 0; t + 2 < idx.length; t += 3) {
+    triStart[t / 3] = out.length;
+    stack.push(idx[t], idx[t + 1], idx[t + 2], 0);
+    while (stack.length) {
+      const depth = stack.pop()!, c = stack.pop()!, b = stack.pop()!, a = stack.pop()!;
+      if (depth > 12) {
+        out.push(a, b, c);
         continue;
       }
+      const sab = needs(a, b), sbc = needs(b, c), sca = needs(c, a);
+      if (!sab && !sbc && !sca) {
+        out.push(a, b, c);
+        continue;
+      }
+      split = true;
       const d = depth + 1;
       if (sab && sbc && sca) {
         const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a);
-        push(a, ab, ca, d), push(ab, b, bc, d), push(ca, bc, c, d), push(ab, bc, ca, d);
+        stack.push(a, ab, ca, d, ab, b, bc, d, ca, bc, c, d, ab, bc, ca, d);
       } else if (sab && sbc) {
         const ab = mid(a, b), bc = mid(b, c);
-        push(a, ab, c, d), push(ab, bc, c, d), push(ab, b, bc, d);
+        stack.push(a, ab, c, d, ab, bc, c, d, ab, b, bc, d);
       } else if (sbc && sca) {
         const bc = mid(b, c), ca = mid(c, a);
-        push(a, b, bc, d), push(a, bc, ca, d), push(ca, bc, c, d);
+        stack.push(a, b, bc, d, a, bc, ca, d, ca, bc, c, d);
       } else if (sca && sab) {
         const ca = mid(c, a), ab = mid(a, b);
-        push(a, ab, ca, d), push(ab, b, c, d), push(ab, c, ca, d);
+        stack.push(a, ab, ca, d, ab, b, c, d, ab, c, ca, d);
       } else if (sab) {
         const ab = mid(a, b);
-        push(a, ab, c, d), push(ab, b, c, d);
+        stack.push(a, ab, c, d, ab, b, c, d);
       } else if (sbc) {
         const bc = mid(b, c);
-        push(a, b, bc, d), push(a, bc, c, d);
+        stack.push(a, b, bc, d, a, bc, c, d);
       } else {
         const ca = mid(c, a);
-        push(a, b, ca, d), push(ca, b, c, d);
+        stack.push(a, b, ca, d, ca, b, c, d);
       }
     }
   }
-  triStart[ni0 / 3] = no;
-  const n1 = nv;
+  if (!split) return g;
+  triStart[Math.floor(idx.length / 3)] = out.length;
+  const n1 = X.length;
   attrs.forEach((a, q) => {
-    const arr = data[q].slice(0, n1 * sizes[q]) as THREE.TypedArray;
+    const Arr = (a.array as unknown as { constructor: new (n: number) => THREE.TypedArray }).constructor;
+    const arr = new Arr(n1 * a.itemSize);
+    const d = data[q];
+    for (let i = 0; i < d.length; i++) arr[i] = d[i];
     const na = new THREE.BufferAttribute(arr, a.itemSize, a.normalized);
     na.usage = a.usage;
     const cb = (a as unknown as { onUploadCallback: () => void }).onUploadCallback;
@@ -922,7 +846,7 @@ export function splitLong(g: THREE.BufferGeometry, len = 8, tol = 0.02, matrix?:
     }
     g.setAttribute(names[q], na);
   });
-  const ni = n1 < 65536 ? new Uint16Array(out.subarray(0, no)) : out.slice(0, no);
+  const ni = n1 < 65536 ? new Uint16Array(out) : new Uint32Array(out);
   const ia = new THREE.BufferAttribute(ni, 1);
   const icb = g.index ? (g.index as unknown as { onUploadCallback: () => void }).onUploadCallback : undefined;
   if (icb) ia.onUpload(icb);
@@ -932,7 +856,7 @@ export function splitLong(g: THREE.BufferGeometry, len = 8, tol = 0.02, matrix?:
   g.clearGroups();
   const nt = Math.floor(idx.length / 3);
   for (const gr of groups) {
-    const a = Math.min(nt, Math.floor(gr.start / 3)), b = Math.min(nt, Math.floor(Math.min(gr.start + gr.count, ni0) / 3));
+    const a = Math.min(nt, Math.floor(gr.start / 3)), b = Math.min(nt, Math.floor(Math.min(gr.start + gr.count, idx.length) / 3));
     g.addGroup(triStart[a], triStart[b] - triStart[a], gr.materialIndex);
   }
   splitStats.geos++;
@@ -1141,20 +1065,13 @@ function maybeSplit(o: THREE.Object3D) {
   const m = o as THREE.Mesh;
   if (!m.isMesh || !m.geometry || seenGeo.has(m.geometry)) return;
   seenGeo.add(m.geometry);
-  if (!noSplitWhy(m)) splitLong(m.geometry, 8, 0.02, m.matrixWorld);
-  // (an instanced mesh's own few vertices are not worth it; round and polished things keep finer normals)
-  if ((m as THREE.InstancedMesh).isInstancedMesh && (m.geometry.attributes.position?.count ?? 0) < 1500) return;
-  const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial | undefined;
-  packVertices(m.geometry, (m as THREE.SkinnedMesh).isSkinnedMesh || !mat || (mat.roughness ?? 1) < 0.5 || (mat.metalness ?? 0) > 0.4);
+  if (noSplitWhy(m)) return;
+  splitLong(m.geometry, 8, 0.02, m.matrixWorld);
 }
 
 const SPLIT_MS = 6;
 let queue: THREE.Mesh[] = [];
-let free = true;
-/** While the loading cover is up everything is split at once. */
-export function splitFreely(on: boolean) {
-  free = on;
-}
+let splitCalls = 0;
 /** Split what was added since the last frames (called before each lifted draw). */
 function splitPending(all = false) {
   if (pending.length) {
@@ -1166,7 +1083,7 @@ function splitPending(all = false) {
       });
   }
   if (!queue.length) return;
-  const t0 = performance.now(), unlimited = all || free;
+  const t0 = performance.now(), unlimited = all || splitCalls++ < 40;
   let i = 0;
   for (; i < queue.length; i++) {
     if (!unlimited && performance.now() - t0 > SPLIT_MS) break;
@@ -1184,10 +1101,9 @@ export function splitScene(root: THREE.Object3D) {
 /**
  * A rigid model (a landmark) lifted by one height for all of it: the lowest T under the corners
  * of its box, `parent` the group it is going into (placed already). Its plain meshes take a
- * `ktaPad`; instanced ones bend with the land, as do those with `userData.onLand` (what stands at
- * places of its own on the pavement). `at`: this height instead. Returns the pad.
+ * `ktaPad`; instanced ones bend with the land. Returns the pad.
  */
-export function padTree(root: THREE.Object3D, parent: THREE.Object3D, at?: number) {
+export function padTree(root: THREE.Object3D, parent: THREE.Object3D) {
   if (!on) return 0;
   parent.updateMatrixWorld(true);
   root.updateMatrixWorld(true);
@@ -1201,10 +1117,10 @@ export function padTree(root: THREE.Object3D, parent: THREE.Object3D, at?: numbe
     box.union(mesh.geometry.boundingBox!.clone().applyMatrix4(m));
   });
   if (box.isEmpty()) return 0;
-  const pad = at ?? Math.min(terrainT(box.min.x, box.min.z), terrainT(box.max.x, box.min.z), terrainT(box.min.x, box.max.z), terrainT(box.max.x, box.max.z), terrainT((box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2));
+  const pad = Math.min(terrainT(box.min.x, box.min.z), terrainT(box.max.x, box.min.z), terrainT(box.min.x, box.max.z), terrainT(box.max.x, box.max.z), terrainT((box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2));
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
-    if (!mesh.isMesh || mesh.userData.onLand || (mesh as THREE.InstancedMesh).isInstancedMesh || (mesh as THREE.SkinnedMesh).isSkinnedMesh || !mesh.geometry?.getAttribute('position')) return;
+    if (!mesh.isMesh || (mesh as THREE.InstancedMesh).isInstancedMesh || (mesh as THREE.SkinnedMesh).isSkinnedMesh || !mesh.geometry?.getAttribute('position')) return;
     padGeometry(mesh.geometry, pad);
   });
   return pad;
