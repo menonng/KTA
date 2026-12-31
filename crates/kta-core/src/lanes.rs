@@ -24,8 +24,6 @@ use crate::stream::{CellIndex, Key, CELL};
 pub const STRIDE: usize = 8;
 
 pub mod tile {
-    /// Not paint: a piece of the median rail (중앙분리대 휀스) standing on the centre line.
-    pub const RAIL: f32 = -1.0;
     pub const WHITE: f32 = 0.0;
     pub const YELLOW: f32 = 1.0;
     pub const AHEAD: f32 = 2.0;
@@ -44,8 +42,6 @@ pub mod tile {
     pub const G_START: f32 = 2.0;
     pub const G_END: f32 = 3.0;
     pub const G_DASH: f32 = 4.0;
-    /// The speed limit in figures (노면표시 517), in every lane out of a junction.
-    pub const SPEED50: f32 = 18.0;
 }
 
 /// Lanes of one road: per direction (forward = point order), lane width, the gap the centre
@@ -217,7 +213,7 @@ impl<'a> Walk<'a> {
         let (n0, n1) = (self.mitre(k, true), self.mitre(k + 1, false));
         let n = [n0[0] + (n1[0] - n0[0]) * u, n0[1] + (n1[1] - n0[1]) * u];
         let p = [c[0] + n[0] * o, c[1] + n[1] * o];
-        (p, t, crate::mesh::road_y(self.m.roads[self.i].kind & !ONEWAY) + 0.012 + self.m.road_lift(self.i, if self.m.levels.as_ref().is_some_and(|l| l.deck[self.i]) { p } else { c }))
+        (p, t, crate::mesh::road_y(self.m.roads[self.i].kind & !ONEWAY) + 0.012 + self.m.road_lift(self.i, c))
     }
 }
 
@@ -427,41 +423,7 @@ fn line(o: &mut Out, w: &Walk, off: f32, s0: f32, s1: f32, width: f32, l1: f32, 
     let mut s = s0;
     while s < s1 - 0.2 {
         let solid = l2 <= 0.0 || s >= solid_from;
-        let mut len = if solid { (s1 - s).min(4.0) } else { l1.min(s1 - s) };
-        // (an edge line at a bend: only a short piece across the corner, a long one cuts it, off
-        // the asphalt; not where it is moved off the oncoming lanes below)
-        if solid {
-            let k = w.cum.partition_point(|&c| c <= s + 0.45);
-            if k + 1 < w.cum.len() {
-                let v = w.cum[k];
-                let ((_, a), (_, b)) = (w.at(v - 0.05), w.at(v + 0.05));
-                let dot = a[0] * b[0] + a[1] * b[1];
-                let hairpin = dot < -0.26;
-                // A hairpin (not mitred): the line stops where the two legs part, on both sides.
-                let lead = if !hairpin {
-                    0.5
-                } else {
-                    let (q, t) = w.at(v - 0.05);
-                    let (p, _, _) = w.off(v - 0.05, off);
-                    let inner = (p[0] - q[0]) * (b[0] - t[0]) + (p[1] - q[1]) * (b[1] - t[1]) > 0.0;
-                    if inner { (off.abs() * ((1.0 - dot) / (1.0 + dot).max(1e-3)).sqrt()).min(12.0) } else { 4.0 }
-                };
-                let moved = || {
-                    let (p, t, y) = w.off(v, off);
-                    o.median && o.cross.is_some_and(|c| c.oncoming(o.road, p, y, t) > 0.4)
-                };
-                if (hairpin || (a[0] * b[1] - a[1] * b[0]).abs() > 0.08) && v - lead < s + len && !moved() {
-                    if v - lead - s > 0.3 {
-                        len = v - lead - s;
-                    } else if hairpin {
-                        s = v + lead;
-                        continue;
-                    } else {
-                        len = (v + 0.5 - s).min(len);
-                    }
-                }
-            }
-        }
+        let len = if solid { (s1 - s).min(4.0) } else { l1.min(s1 - s) };
         // laid between its two ends, so it turns with a bend instead of stepping at the vertex
         let (mut a, t, y0) = w.off(s, off);
         let (mut b, u, y1) = w.off(s + len, off);
@@ -504,12 +466,6 @@ pub fn cell(m: &MapData, ix: &CellIndex, j: &Joints, street: (&[f32], &[f32], &[
         }
         let mut o = Out { lo, hi, v: &mut v, seed: ri.wrapping_mul(2654435761), road: ri, cross: Some(&cross), edge: false, median: false };
         road_marks(m, j, &net, i, r.kind, &mut o, Some(ids));
-    }
-    // (30 round the schools: crate::marks letters those; not where a photograph shows 50)
-    if v.chunks_exact(STRIDE).any(|d| d[6] == tile::SPEED50) {
-        let zones = crate::marks::schools(m, ix, k);
-        let kept: Vec<f32> = v.chunks_exact(STRIDE).filter(|d| d[6] != tile::SPEED50 || LIMIT_AT.iter().any(|l| dist2(l.0, [d[0], d[2]]) < 225.0) || zones.iter().all(|z| dist2(*z, [d[0], d[2]]) > crate::marks::ZONE_R * crate::marks::ZONE_R)).flatten().copied().collect();
-        v = kept;
     }
     v
 }
@@ -582,9 +538,7 @@ fn cuts(m: &MapData, net: &Net, i: usize, w: &Walk, cross: &Crossings) -> Vec<Cu
             }
             // inside one signalised junction: nothing between its vertices
             let next = if ahead { forks.get(q + 1) } else { q.checked_sub(1).map(|q| &forks[q]) };
-            // (nor between the two carriageways of a street this one runs onto behind a crossing)
-            let twin = |n: &&(usize, f32, Option<f32>)| (n.1 - s).abs() < 16.0 && done.contains(&(n.0, ahead));
-            if let Some(n) = next.filter(|n| (n.1 - s).abs() < 45.0 && site.is_some() && n.2 == site || twin(n)) {
+            if let Some(n) = next.filter(|n| (n.1 - s).abs() < 45.0 && site.is_some() && n.2 == site) {
                 out.push(Cut { a: s.min(n.1), b: s.max(n.1), stop: [None, None] });
                 continue;
             }
@@ -645,20 +599,6 @@ fn runs_on(m: &MapData, net: &Net, i: usize, k: usize, t: P2) -> bool {
     })
 }
 
-/// Where street photographs show the figures and the rule in `road_marks` does not come to them:
-/// a point on the carriageway and the bearing of travel (Mapillary 364182652786084; 1154430506142904).
-const LIMIT_AT: &[(P2, f32)] = &[([4275.0, 94.0], 67.0), ([4448.4, -420.5], 17.0)];
-
-/// The limit in figures in every lane going one way (0: with the point order) at `s` along road.
-fn limit(o: &mut Out, w: &Walk, pl: Plan, half: f32, oneway: bool, s: f32, d: usize) {
-    let way = if d == 0 { 1.0f32 } else { -1.0 };
-    let (sg, first) = if d == 0 { (-1.0f32, if oneway { half - pl.margin } else { -pl.gap * 0.5 }) } else { (1.0, pl.gap * 0.5) };
-    for q in 0..if d == 0 { pl.fwd } else { pl.back } {
-        let (p, t, y) = w.off(s, first + sg * (q as f32 + 0.5) * pl.lane_w);
-        o.put(p, y, [t[0] * way, t[1] * way], 1.7, 5.0, tile::SPEED50);
-    }
-}
-
 fn road_marks(m: &MapData, j: &Joints, net: &Net, i: usize, kind: u8, o: &mut Out, near: Option<&[u32]>) {
     let r = &m.roads[i];
     let w = Walk::new(m, i);
@@ -712,36 +652,12 @@ fn road_marks(m: &MapData, j: &Joints, net: &Net, i: usize, kind: u8, o: &mut Ou
                     }
                 }
             }
-            // the limit, painted 30 m out of the junction where the street runs on for a while (50 on
-            // the city's arterials; street photographs at 서울역 and 숭례문 show it in every lane)
-            if art && !crate::roadside::no_walking(m, i) && (0..r.pts.len()).any(|q| w.cum[q] >= c.a - 0.5 && w.cum[q] <= c.b + 0.5 && net.marked_arms(m, r.pts[q]) >= 3) {
-                for (d, s, room) in [(0usize, c.b + 30.0, cs.get(k + 1).map_or(len, |n| n.a) - c.b), (1, c.a - 30.0, c.a - from)] {
-                    let n = if d == 0 { pl.fwd } else { pl.back } as usize;
-                    // (clear of the arrows before the next line, 8 and 28 m back)
-                    if n < 2 || room < 46.0 || (room - 58.0).abs() < 6.5 {
-                        continue;
-                    }
-                    limit(o, &w, pl, half, oneway, s, d);
-                }
-            }
             from = c.b;
         }
     }
-    for &(p, b) in LIMIT_AT {
-        let (s, off, t) = w.project(p);
-        let u = t[0] * b.to_radians().sin() - t[1] * b.to_radians().cos();
-        if art && off.abs() < half && s > 0.0 && s < len && u.abs() > 0.85 && (u > 0.0 || !oneway) {
-            limit(o, &w, pl, half, oneway, s, (u < 0.0) as usize);
-        }
-    }
-    taper(m, j, i, &w, pl, &cs, o);
+    taper(m, j, i, &w, pl, o);
     gore(m, j, i, &w, o);
 }
-
-/// Streets with a rail of posts and two bars between their two carriageways, seen on street
-/// photographs (을지로 from 시청 to 을지로2가, June 2025; on to 3가 there are only the lines); the
-/// others are not looked at yet.
-pub(crate) const RAIL_STREETS: [&str; 1] = ["을지로"];
 
 /// The lines of one unbroken stretch `span` of a road; `stops`: whether the traffic stops at its
 /// start (coming backwards) and its end, where the lane lines are solid over the last 30 m.
@@ -764,8 +680,7 @@ fn lines(m: &MapData, width: f32, pl: Plan, kind: u8, o: &mut Out, w: &Walk, mg:
             line(o, w, edge, s0, s1, 0.15, 0.0, 0.0, left, 0.0);
         } else {
             let flat = |k: usize| m.road_lift(w.i, mg.pts[k]).abs() < 0.3;
-            // (towards the oncoming carriageway its yellow line stays, whatever lies between)
-            let state = |k: usize| if !flat(k) || !flat(k + 1) || mg.facing[k].is_some() || mg.facing[k + 1].is_some() { 0 } else { match (mg.gap[k], mg.gap[k + 1]) {
+            let state = |k: usize| if !flat(k) || !flat(k + 1) { 0 } else { match (mg.gap[k], mg.gap[k + 1]) {
                 (Some(a), Some(b)) if a.max(b) >= 0.8 => 2u8,
                 (Some(_), Some(_)) => 1,
                 _ => 0,
@@ -790,17 +705,6 @@ fn lines(m: &MapData, width: f32, pl: Plan, kind: u8, o: &mut Out, w: &Walk, mg:
             }
         }
         o.median = false;
-        if let Some(mg) = Some(mg).filter(|_| RAIL_STREETS.contains(&m.name(m.roads[w.i].name))) {
-            for k in 0..mg.pts.len().saturating_sub(1) {
-                let (a, b) = (mg.cum[k].max(s0 + 1.0), mg.cum[k + 1].min(s1 - 1.0));
-                if let (true, Some(g), Some(h), Some(j)) = (b > a + 0.5, mg.gap[k], mg.gap[k + 1], mg.facing[k]) {
-                    // (once for the two of them)
-                    if (w.i as u32) < j {
-                        line(o, w, half + (g + h) * 0.5, a, b, 0.1, 0.0, 0.0, tile::RAIL, 0.0);
-                    }
-                }
-            }
-        }
         line(o, w, -edge, s0, s1, 0.15, 0.0, 0.0, tile::WHITE, 0.0);
         o.edge = false;
         for k in 1..pl.fwd {
@@ -924,40 +828,36 @@ fn arrow(k: usize, n: usize, art: bool, turns: u8) -> f32 {
     }
 }
 
-/// A lane dropped or added where this road meets the next (or the one before it) at a plain joint:
-/// the outer lane line turns into a 30 m taper to the edge line.
-fn taper(m: &MapData, j: &Joints, i: usize, w: &Walk, pl: Plan, breaks: &[Cut], o: &mut Out) {
+/// A lane dropped or added where this road meets the next at a plain joint: the outer lane
+/// line turns into a 30 m taper to the narrower road's edge line.
+fn taper(m: &MapData, j: &Joints, i: usize, w: &Walk, pl: Plan, o: &mut Out) {
     let r = &m.roads[i];
-    if r.kind & ONEWAY == 0 {
+    let last = r.pts[r.pts.len() - 1];
+    if j.degree(last) != 2 || r.kind & ONEWAY == 0 {
         return;
     }
-    for ending in [true, false] {
-        let at = if ending { r.pts[r.pts.len() - 1] } else { r.pts[0] };
-        if j.degree(at) != 2 {
-            continue;
-        }
-        let Some(other) = j.ends.get(&key(at)).and_then(|l| l.iter().find(|&&(o2, start)| o2 as usize != i && start == ending)) else { continue };
-        let ox = other.0 as usize;
-        if !marked(m.roads[ox].kind) || m.roads[ox].kind & ONEWAY == 0 || plan(m, ox).fwd >= pl.fwd {
-            continue;
-        }
-        // this road is wider: its rightmost lane ends over the last 30 m, or opens over the first
-        let len = w.len();
-        let run = len.min(30.0);
-        let from = r.width * 0.5 - pl.margin - (pl.fwd - 1) as f32 * pl.lane_w;
-        let to = -(r.width * 0.5 - 0.25);
-        let steps = (run / 3.0).ceil().max(1.0) as usize;
-        let lean = (to - from) / run.max(1.0) * if ending { 1.0 } else { -1.0 };
-        for k in 0..steps {
-            let u = (k as f32 + 0.5) / steps as f32;
-            let s = if ending { len - run + run * u } else { run * (1.0 - u) };
-            if breaks.iter().any(|c| s > c.a - 1.5 && s < c.b + 1.5) {
-                continue; // (a crossing or a junction)
-            }
-            let (p, t, y) = w.off(s, from + (to - from) * u);
-            let d = [t[0] + t[1] * lean, t[1] - t[0] * lean];
-            o.put(p, y, d, 0.15, run / steps as f32 + 0.1, tile::WHITE);
-        }
+    let Some(next) = j.ends.get(&key(last)).and_then(|l| l.iter().find(|&&(o2, start)| o2 as usize != i && start)) else { return };
+    let nx = next.0 as usize;
+    if !marked(m.roads[nx].kind) || m.roads[nx].kind & ONEWAY == 0 {
+        return;
+    }
+    let pn = plan(m, nx);
+    if pn.fwd >= pl.fwd {
+        return;
+    }
+    // this road is wider: its rightmost lane ends over the last 30 m
+    let len = w.len();
+    let s0 = (len - 30.0).max(0.0);
+    let from = r.width * 0.5 - pl.margin - (pl.fwd - 1) as f32 * pl.lane_w;
+    let to = -(r.width * 0.5 - 0.25);
+    let steps = ((len - s0) / 3.0).ceil().max(1.0) as usize;
+    for k in 0..steps {
+        let u = (k as f32 + 0.5) / steps as f32;
+        let off = from + (to - from) * u;
+        let (p, t, y) = w.off(s0 + (len - s0) * u, off);
+        let lean = (to - from) / (len - s0).max(1.0);
+        let d = [t[0] + t[1] * lean, t[1] - t[0] * lean];
+        o.put(p, y, d, 0.15, (len - s0) / steps as f32 + 0.1, tile::WHITE);
     }
 }
 

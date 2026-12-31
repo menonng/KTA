@@ -1,7 +1,7 @@
 # 삼각지 lines 4 and 6 (maps m110 and m185 laid side by side: line 6's points are those of m185 with 3400 added to u).
 # m110 is seen from the north-west: left is north-east (숙대입구). m185 is seen from the north: left is east (녹사평)
 {
-"name": "삼각지", "lines": [4, 6], "map": "OA-11984 4호선/428 삼각지.jpg + 6호선/19.-삼각지.jpg", "img": "m110-m185.jpg", "photos": 37,
+"name": "삼각지", "lines": [4, 6], "map": "0428+2628", "img": "m110-m185.jpg", "photos": 37,
 "frames": {
  # STATION_PLAN's centre and axis: s grows to the north-east, t to the south-east
  "P": {"px": [(1480,1790),(2740,1420)], "cross": (1,.56), "world": [(4157.0,2560.1),(4217.45,2480.44)],

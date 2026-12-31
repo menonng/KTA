@@ -1,6 +1,6 @@
 # 오목교, line 5 (map 521 of the operator, dl/maps/m130.jpg, 3376 px)
 {
-"name": "오목교", "lines": [5], "map": "OA-11984 5호선/521 오목교(2차수정).jpg", "img": "m130.jpg", "photos": 0,
+"name": "오목교", "lines": [5], "map": "m130", "img": "m130.jpg", "photos": 0,
 "frames": {
  # s along the tracks to the east, 0 at OSM's stop; t to the south (towards the reader). B3's plane
  "M": {"px": [(1000,2175),(2000,2299)], "cross": (-1,.555), "world": [(-4737.05,3565.7),(-4442,3620),(-4245.3,3656.2)], "s0": -300,

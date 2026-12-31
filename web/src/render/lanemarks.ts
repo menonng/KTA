@@ -1,5 +1,3 @@
-import { snowOver } from './snowtracks';
-import { CUTTINGS, CUTTINGS_LIB, cuttingDiscard } from './streetstyle';
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm';
 import { STREET } from './streetstyle';
@@ -20,11 +18,9 @@ import { GUIDE_FIRST_SLOT, GUIDE_SLOTS, paintGuideSlots } from './guidelines';
  */
 
 /** Atlas slots (kta_core::lanes::tile): white paint, yellow paint, ahead, left, ahead + left,
- *  ahead + right, right, left + right, then the colour guide lines (render/guidelines.ts, 8-17), the
- *  speed limit in figures (18); slots of
+ *  ahead + right, right, left + right, then the colour guide lines (render/guidelines.ts, 8-17); slots of
  *  128 x 640 px (1 m x 5 m for the arrows). */
-const SPEED50 = GUIDE_FIRST_SLOT + GUIDE_SLOTS;
-const SLOTS = SPEED50 + 1;
+const SLOTS = GUIDE_FIRST_SLOT + GUIDE_SLOTS;
 const TW = 128;
 const TH = 640;
 
@@ -115,34 +111,12 @@ function arrowSlot(g: CanvasRenderingContext2D, x0: number, kind: number, seed: 
   g.restore();
 }
 
-/** '50' as the driver reads it: tall figures, their tops to +z. */
-function speedSlot(g: CanvasRenderingContext2D, x0: number) {
-  g.save();
-  g.translate(x0 + TW / 2, TH / 2);
-  g.rotate(Math.PI);
-  g.fillStyle = `rgb(${WHITE[0]},${WHITE[1]},${WHITE[2]})`;
-  g.font = '700 100px Arial, "Liberation Sans", sans-serif';
-  g.textAlign = 'center';
-  g.scale(118 / g.measureText('50').width, 590 / 72);
-  g.fillText('50', 0, 36);
-  g.restore();
-  const r = rng(61);
-  g.save();
-  g.globalCompositeOperation = 'destination-out';
-  for (let i = 0; i < 900; i++) {
-    g.fillStyle = `rgba(0,0,0,${0.2 + 0.6 * r()})`;
-    g.fillRect(x0 + r() * TW, r() * TH, 1 + r() * 3, 1 + r() * 3);
-  }
-  g.restore();
-}
-
 function atlas() {
   const { c, g } = canvas(TW * SLOTS, TH);
   paintSlot(g, 0, WHITE, 11);
   paintSlot(g, TW, YELLOW, 12);
   for (let k = 2; k <= 7; k++) arrowSlot(g, TW * k, k, 20 + k);
   paintGuideSlots(g, TW, TH);
-  speedSlot(g, TW * SPEED50);
   // paint wear on the line slots: small chips out of the film
   const r = rng(7);
   g.save();
@@ -179,9 +153,8 @@ export class LaneMarks {
     const mat = new THREE.MeshStandardMaterial({ map: atlas(), roughness: 0.72, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     mat.onBeforeCompile = (s) => {
       s.uniforms.uPx = this.px;
-      Object.assign(s.uniforms, CUTTINGS);
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec4 iA;\nattribute vec4 iB;\nuniform float uPx;\nvarying float vFade;\nvarying vec3 vLm;')
+        .replace('#include <common>', '#include <common>\nattribute vec4 iA;\nattribute vec4 iB;\nuniform float uPx;\nvarying float vFade;')
         .replace(
           '#include <begin_vertex>',
           `// decal: centre iA.xyz, yaw iA.w (local +z along), width iB.x, length iB.y, slot iB.z
@@ -191,40 +164,20 @@ vFade = iB.x / lmW;
 vec3 transformed = vec3(position.x * lmW, 0.0, position.z * max(iB.y, lmMin));
 float lmC = cos(iA.w), lmS = sin(iA.w);
 transformed = vec3(transformed.x * lmC + transformed.z * lmS, 0.0, -transformed.x * lmS + transformed.z * lmC) + iA.xyz;
-vLm = transformed;
 vMapUv = vec2((iB.z + 0.02 + uv.x * 0.96) / ${SLOTS}.0, uv.y);`,
         );
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying float vFade;\nvarying vec3 vLm;\n${CUTTINGS_LIB}`)
-        .replace('#include <map_fragment>', `// (a street's lines stop where an underpass cuts it away; those down on its road stay)\nif (abs(vLm.y) < 0.15) ${cuttingDiscard('vLm.xz')}\n#include <map_fragment>\ndiffuseColor.a *= vFade;`);
+        .replace('#include <common>', '#include <common>\nvarying float vFade;')
+        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= vFade;');
     };
-    this.mat = snowOver(mat, true);
+    this.mat = mat;
   }
-
-  /** The pieces of median rail of a cell (kta_core::lanes::tile::RAIL), for render/streetsigns.ts. */
-  rails(cx: number, cz: number): Float32Array {
-    this.cellData(cx, cz);
-    return this.posts.get(`${cx},${cz}`) ?? new Float32Array(0);
-  }
-  private posts = new Map<string, Float32Array>();
 
   private cellData(cx: number, cz: number) {
     const k = `${cx},${cz}`;
     let v = this.cache.get(k);
     if (!v) {
-      // (the rail comes in the same list: set apart, it is not paint)
-      const all = this.game.lane_marks_cell(cx, cz);
-      const rail: number[] = [];
-      let n = 0;
-      for (let i = 0; i < all.length; i += 8) {
-        if (all[i + 6] < 0) rail.push(...all.subarray(i, i + 8));
-        else {
-          if (n < i) all.copyWithin(n, i, i + 8);
-          n += 8;
-        }
-      }
-      v = all.slice(0, n);
-      if (rail.length) this.posts.set(k, new Float32Array(rail));
+      v = new Float32Array(this.game.lane_marks_cell(cx, cz));
       this.cache.set(k, v);
       if (this.cache.size > 16) this.cache.delete(this.cache.keys().next().value as string);
     }
