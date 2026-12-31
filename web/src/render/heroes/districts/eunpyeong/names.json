@@ -166,5 +166,21 @@
  "eunpyeong_arc": {
   "t": "파발마루타워",
   "f": "extra"
+ },
+ "eunpyeong_latte": {
+  "t": "LATTE MALL",
+  "f": "extra"
+ },
+ "eunpyeong_latte_ko": {
+  "t": "라떼몰 은평",
+  "f": "extra"
+ },
+ "eunpyeong_open": {
+  "t": "OPEN",
+  "f": "black"
+ },
+ "eunpyeong_hosp": {
+  "t": "푸른결병원",
+  "f": "extra"
  }
 }
