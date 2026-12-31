@@ -50,25 +50,21 @@ export function* streamArray(size: number): Generator<boolean, THREE.DataArrayTe
   return t;
 }
 
-/** A card texture painted a batch of strokes and read back a band of rows a step (colour `bg` under
- *  the clear parts, else the mips grow dark rims). */
-export function* card(w: number, h: number, bg: [number, number, number], draw: (g: CanvasRenderingContext2D) => Generator<void>): Generator<void, THREE.DataTexture> {
+/** Colour under the clear parts of a card (else the mips grow dark rims). */
+function cardTexture(w: number, h: number, bg: [number, number, number], draw: (g: CanvasRenderingContext2D) => void) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   const g = c.getContext('2d', { willReadFrequently: true })!;
-  yield* draw(g);
-  const d = new Uint8Array(w * h * 4), B = 16;
-  for (let y0 = 0; y0 < h; y0 += B) {
-    const s = g.getImageData(0, y0, w, B).data;
-    for (let y = 0; y < B; y++)
-      for (let x = 0; x < w; x++) {
-        const i = (y * w + x) * 4, j = ((h - 1 - y0 - y) * w + x) * 4, a = s[i + 3] / 255; // (bottom row first)
-        for (let k = 0; k < 3; k++) d[j + k] = s[i + k] * a + bg[k] * (1 - a);
-        d[j + 3] = s[i + 3];
-      }
-    yield;
-  }
+  draw(g);
+  const s = g.getImageData(0, 0, w, h).data, d = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4, j = ((h - 1 - y) * w + x) * 4; // (bottom row first)
+      const a = s[i + 3] / 255;
+      for (let k = 0; k < 3; k++) d[j + k] = s[i + k] * a + bg[k] * (1 - a);
+      d[j + 3] = s[i + 3];
+    }
   c.width = c.height = 0;
   const t = new THREE.DataTexture(d, w, h);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -81,9 +77,9 @@ export function* card(w: number, h: number, bg: [number, number, number], draw: 
 }
 
 /** Plants, four cells across: common reed with plumes, silver grass, a shrub, low weeds. */
-export function plantTexture(): Generator<void, THREE.DataTexture> {
+export function plantTexture() {
   const C = 256;
-  return card(C * 4, C, [126, 112, 72], function* (g) {
+  return cardTexture(C * 4, C, [126, 112, 72], (g) => {
     let sd = 5;
     const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
     const blade = (x: number, y: number, h: number, lean: number, w: number, col: string, droop = 0) => {
@@ -119,7 +115,6 @@ export function plantTexture(): Generator<void, THREE.DataTexture> {
           g.lineTo(px + (r() - 0.3) * 13, py + 6 + r() * 6);
           g.stroke();
         }
-      if (i % 8 === 7) yield;
     }
     g.restore();
     // silver grass: a fountain of arching leaves, pale plumes
@@ -130,7 +125,6 @@ export function plantTexture(): Generator<void, THREE.DataTexture> {
     for (let i = 0; i < 120; i++) {
       const a = (r() - 0.5) * 2;
       blade(C * 1.5 + a * 26, C, 90 + r() * 80 - Math.abs(a) * 20, a * 105, 2.2, straw(r()), Math.abs(a) * 46);
-      if (i % 40 === 39) yield;
     }
     for (let i = 0; i < 15; i++) {
       const a = (r() - 0.5) * 2, h = 170 + r() * 60, x = C * 1.5 + a * 16, tx = x + a * 62;
@@ -144,7 +138,6 @@ export function plantTexture(): Generator<void, THREE.DataTexture> {
         g.quadraticCurveTo(tx + a * 14, C - h + 4 + k, tx + a * 18 + (r() - 0.5) * 12, C - h + 20 + k * 1.2);
         g.stroke();
       }
-      if (i % 5 === 4) yield;
     }
     g.restore();
     // shrub: bare twigs with some dull green leaves
@@ -169,10 +162,7 @@ export function plantTexture(): Generator<void, THREE.DataTexture> {
         g.fill();
       }
     };
-    for (let i = 0; i < 9; i++) {
-      twig(C * 2.5 + (r() - 0.5) * 60, C, (r() - 0.5) * 1.3, 60 + r() * 30, 3.6);
-      yield;
-    }
+    for (let i = 0; i < 9; i++) twig(C * 2.5 + (r() - 0.5) * 60, C, (r() - 0.5) * 1.3, 60 + r() * 30, 3.6);
     g.restore();
     // low weeds
     g.save();
@@ -182,15 +172,14 @@ export function plantTexture(): Generator<void, THREE.DataTexture> {
     for (let i = 0; i < 240; i++) {
       const x = C * 3 + 14 + r() * (C - 28);
       blade(x, C, 40 + r() * 130 * (0.4 + 0.6 * r()), (r() - 0.5) * 90, 2.4, r() < 0.45 ? `rgb(${88 + r() * 34 | 0},${104 + r() * 34 | 0},${50 + r() * 16 | 0})` : straw(r() * 0.7), r() * 26);
-      if (i % 40 === 39) yield;
     }
     g.restore();
   });
 }
 
 /** Balusters of the light steel railing, 1.2 m a tile (alpha cut). */
-export function* balusterTexture(): Generator<void, THREE.DataTexture> {
-  const t = yield* card(128, 64, [150, 165, 172], function* (g) {
+export function balusterTexture() {
+  const t = cardTexture(128, 64, [150, 165, 172], (g) => {
     for (let i = 0; i < 10; i++) {
       const x = i * 12.8 + 4;
       const k = g.createLinearGradient(x, 0, x + 4.4, 0);
