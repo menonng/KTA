@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { boot } from './stationhalls.entry';
+import { UpPlans } from '../../web/src/render/upplan';
 
 type P2 = [number, number];
 interface Tri { p: ArrayLike<number>; n: ArrayLike<number>; c: number[]; own: boolean }
@@ -10,12 +11,12 @@ interface View { n: string; top?: { c: P2; h: number; lo: number; hi: number; ou
 const W = 800, H = 450;
 const NAMED: Record<string, number[]> = { steel: [170, 175, 180], dark: [40, 42, 45], lamp: [255, 255, 235], tactile: [235, 190, 40], guide: [240, 200, 60], nosing: [90, 90, 90], tunnel: [70, 70, 75], bed: [60, 55, 50], void: [0, 0, 0] };
 
-export function trisOf(g: THREE.Object3D): Tri[] {
+function trisOf(g: THREE.Object3D): Tri[] {
   const T: Tri[] = [];
   g.traverse((m: any) => {
     if (!m.isMesh || m.isInstancedMesh) return;
     const G = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, a = G.getAttribute('position'), q = G.getAttribute('normal'), k = m.name || 'shop';
-    if (!a || !q || k === 'glass' || k.startsWith('ao')) return;
+    if (!a || !q || k === 'glass' || k === 'sky' || k === 'canopy' || k.startsWith('ao')) return;
     let h = 7;
     for (const c of k) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     const c = NAMED[k] ?? (k.startsWith('floor') ? [165, 160, 155] : k.startsWith('ceil') ? [215, 215, 210] : k.startsWith('fin') ? [205, 185, 150] : k.includes('plaster') ? [160, 160, 175] : [90 + (h % 150), 90 + ((h >> 8) % 150), 90 + ((h >> 16) % 150)]);
@@ -25,7 +26,7 @@ export function trisOf(g: THREE.Object3D): Tri[] {
 }
 
 /** One picture; the share of it where one sees the back of something or nothing at all. */
-export function draw(T: Tri[], v: View, file: string): number {
+function draw(T: Tri[], v: View, file: string): number {
   const cam = v.top ? new THREE.OrthographicCamera((-v.top.h * W) / H / 2, (v.top.h * W) / H / 2, v.top.h / 2, -v.top.h / 2, 0.1, 200) : new THREE.PerspectiveCamera(v.fov ?? 70, W / H, 0.1, 400);
   if (v.top) { cam.position.set(v.top.c[0], 100, v.top.c[1]); cam.up.set(0, 0, -1); cam.lookAt(v.top.c[0], 0, v.top.c[1]); } else { cam.position.set(v.e![0], v.e![1], v.e![2]); cam.lookAt(v.t![0], v.t![1], v.t![2]); }
   cam.updateMatrixWorld();
@@ -120,14 +121,18 @@ function views(plan: any): View[] {
 /** `out`: `folder` or `folder:key,key` (none: every station), or `folder:key@views.json` ([{n, e, t}]). */
 export function run(web: string, tc: string, out: string, plans_ = '') {
   const [dir, keys = ''] = out.split(':'), [only, own] = keys.split('@'), D = plans_ || `${web}/public/data/stations`;
-  const { st } = boot(web, tc, plans_);
+  const { st, game } = boot(web, tc, plans_);
   for (const { key } of JSON.parse(readFileSync(`${D}/index.json`, 'utf8'))) {
     if (only && !only.split(',').includes(key)) continue;
     if (process.env.VIEWS) { writeFileSync(`${process.env.VIEWS}/${key}.json`, JSON.stringify(views(JSON.parse(readFileSync(`${D}/${key}.json`, 'utf8'))).filter((v) => !v.top).map((v) => ({ ...v, n: `${key}-${v.n}`, world: 1 })))); continue; }
     const plan = JSON.parse(readFileSync(`${D}/${key}.json`, 'utf8')), P = st.planStats().find((q: any) => q.name === plan.name);
     if (!P) { console.log(key, 'not drawn'); continue; }
     st.ensure(P.x, P.z, 1);
-    const g = st.group.children.find((q: any) => q.name === `station ${plan.name}`), T = trisOf(g), L: string[] = [];
+    const T: Tri[] = [], L: string[] = [];
+    st.group.parent?.updateMatrixWorld(true);
+    // (a station over the street has a part of its own there, and its shell from render/upplan.ts)
+    (st.group.parent ?? st.group).traverse((q: any) => { if (q.name === `station ${plan.name}` || q.name === `station ${plan.name} over the street`) T.push(...trisOf(q)); });
+    if (plan.up) { const u = new UpPlans([plan], new THREE.Scene(), game); u.ensure(plan.up.along[0][0], plan.up.along[0][1]); T.push(...trisOf(u.group)); }
     for (const v of own && existsSync(own) ? (JSON.parse(readFileSync(own, 'utf8')) as View[]) : views(plan)) {
       const s = draw(T, v, `${dir}/${key}.${v.n}.ppm`);
       if (!v.top && s > 0.001) L.push(`${v.n} ${(s * 100).toFixed(1)}`);

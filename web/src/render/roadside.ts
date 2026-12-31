@@ -9,10 +9,9 @@
 // Built after the first frames from the core's lines (x, y, z per point: y is the road surface,
 // a deck's parapet stands on it); every part has a procedural texture of its own, drawn when
 // this is built, so nothing is downloaded and the first screen compiles nothing new. The core
-// already holds the same lines as solid boxes (contact BARRIER). Grouped in 400 m cells that
-// drop out past 700 m (render/farcells.ts).
+// already holds the same lines as solid boxes (contact BARRIER). Grouped in 400 m cells, each a
+// LOD that drops out past 700 m.
 import * as THREE from 'three';
-import { farCell } from './farcells';
 import { snowTop } from './topsnow';
 
 type Game = { roadside(): Float32Array };
@@ -349,8 +348,12 @@ export class Roadside {
         im.computeBoundingSphere();
         g.add(im);
       }
-      this.group.add(g);
-      farCell(g, (cx + 0.5) * CELL, (cz + 0.5) * CELL, FAR);
+      const lod = new THREE.LOD();
+      lod.position.set((cx + 0.5) * CELL, 0, (cz + 0.5) * CELL);
+      g.position.set(-lod.position.x, 0, -lod.position.z);
+      lod.addLevel(g, 0);
+      lod.addLevel(new THREE.Object3D(), FAR);
+      this.group.add(lod);
       this.stats.cells++;
     }
     this.group.name = 'roadside';
