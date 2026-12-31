@@ -1,6 +1,6 @@
 # 서대문, line 5 (map 2533 of the operator's site, 4600 px; the same drawing is dl/maps/m141.jpg)
 {
-"name": "서대문", "lines": [5], "map": "data.go.kr 15004974 532 서대문.jpg", "img": "2533.jpg", "photos": 14,
+"name": "서대문", "lines": [5], "map": "2533", "img": "2533.jpg", "photos": 14,
 "frames": {
  # s along the tracks to the south-west, 0 at OSM's stop in the crossing; t to the north-west (towards the reader of the map). B1's plane
  "M": {"px": [(2000,2400),(3000,2258)], "cross": (1,.4), "world": [(3704.7,-1035.4),(3647.2,-959.9),(3633.1,-939.3),(3619,-918.7),(3553.9,-811.9)], "s0": -120,
