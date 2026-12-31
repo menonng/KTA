@@ -24,7 +24,7 @@
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import { CAR_HALF, type CarInst } from '../render/traffic';
-import { blankBay, homeWin, kHs, look, walls, type Bld, type Wall } from '../render/kit/facade';
+import { homeWin, kHs, look, walls, type Bld, type Wall } from '../render/kit/facade';
 import { FACADE_ROWS } from '../render/facadetable';
 import { FACADE_GLASS, FACADE_GLASS_N, GlassDebris, GK, GS, PANEL_GLASS_N, breakableGlass, ensureCrackAtlas, panelUniforms, type PanelUniforms } from '../render/glassfx';
 import { BLD_HEAD, storeyOf, storeysAt, storeyY } from '../render/storey';
@@ -331,7 +331,7 @@ export class Glass {
     // apartment blocks (world.ts fAptGab, aptCorr): blank gable ends, open corridors, flats on
     // the ground floor
     if (k === 5 && (w.gable || (Math.floor((s % 256) / 64) === 3 && w.nz < -0.3))) return null;
-    const podAuto = (z === 3 || k === 6 || fen >= (z === 5 ? 3 : 2)) && (fH > 20 || fen === 3) && k !== 5 && z < 5.5;
+    const podAuto = (z === 3 || k === 6 || fen >= 2) && (fH > 20 || fen === 3) && k !== 5 && z < 5.5;
     const podK = row ? row.podium : podAuto ? (kHs(s, 359) < f32(0.3) ? 3 : 1) : 0;
     const podH = podK > 0 ? storeyY(L, L.podStoreys) : 0;
     const fBase = k === 5 ? 0 : Math.max(gr, podH);
@@ -401,7 +401,6 @@ export class Glass {
       }
       const fx = gx - Math.floor(gx), fy = gy - Math.floor(gy);
       let wS = 0.3;
-      if (!stair && blankBay(s, L, Math.floor(gx))) return null;
       if (L.home && !stair) {
         const g = homeWin(s, L, groundClass(b.gf, w.i, shop) === 1, Math.floor(gx));
         if (!g || storeyY(L, Math.floor(gy)) + g.sill + g.h > fH - 0.9 + 1e-3) return null;
