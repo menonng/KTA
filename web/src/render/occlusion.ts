@@ -34,7 +34,7 @@ const NEAR = 1;
 /** Room left round an object's box (m): leaves and flags that move in the wind. */
 const SWAY = 0.25;
 /** Layers (names of the scene's children) whose meshes stay where their bounds say. */
-const HIDEABLE = ['surface:', 'hanriver', 'heroes', 'hillside', 'railway', 'roadside', 'facilities', 'landmarks', 'park', 'complex', 'rooftop', 'plinths', 'entrances', 'towerRoof', 'tower:'];
+const HIDEABLE = ['surface:', 'hanriver', 'hillside', 'railway', 'roadside', 'facilities', 'landmarks', 'park', 'complex', 'rooftop', 'plinths', 'entrances', 'towerRoof', 'tower:'];
 /** ...but not these: they move, or bend out of their bounds. */
 const MOVING = ['surface:cars', 'surface:breath', 'surface:models', 'surface:decals'];
 
@@ -211,6 +211,7 @@ export class Occlusion {
   private lay() {
     this.cnt.fill(0);
     this.heads.fill(-1);
+    this.owner.length = 0;
     const { X, Y, Z } = this;
     const pil = (PILOTI_MASK.uPilMask.value.version << 1) | (PILOTI_MASK.uPilRect.value.w > 0 ? 1 : 0);
     if (pil !== this.pilAt) {
@@ -230,7 +231,7 @@ export class Occlusion {
         const d = Math.min(Math.hypot(ax, az), Math.hypot(bx, bz));
         if (d >= REACH) continue;
         if (n === this.next.length) this.grow();
-        this.owner[n] = c; // (kept from frame to frame: emptied and refilled it cost 0.8 MB of garbage a frame)
+        this.owner.push(c);
         this.wall[n] = i;
         this.cols[n * 2] = colOf(ax, az);
         this.cols[n * 2 + 1] = colOf(bx, bz);

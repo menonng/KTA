@@ -37,136 +37,10 @@ pub mod style {
     pub const GWANGHWAMUN: u8 = 6;
     /// Inside the 덕수궁 wall: decomposed granite (the renderer adds it).
     pub const PALACE: u8 = 7;
-    /// Set in the cells of the second window (`StreetStyles`): a back street's paving. The two bits
-    /// above the angle say which (`BACK_*`), the low five its block courses' angle (32 steps of a
-    /// right angle, from +x towards +z).
-    pub const BACK: u8 = 0x80;
-    /// 레드로드 (어울마당로): red-brown blocks beside the red lane.
-    pub const BACK_RED: u8 = 0;
-    /// Its pedestrian stretch (홍대 축제거리): ochre 200 mm blocks with coloured discs.
-    pub const BACK_OCHRE: u8 = 1;
-    /// A lane laid in grey setts from wall to wall, carriageway and all (연남동 세모길).
-    pub const BACK_SETT: u8 = 2;
-    /// 명동 (`CAR_FREE`): small blocks from wall to wall. The lowest bit of the courses' angle says
-    /// which: 0 the red-brown granite of 명동길 and 명동8길, 1 the near-black pavers of its lanes.
-    pub const BACK_MYEONG: u8 = 3;
 }
 
 /// Streets and their styles (exact OSM names).
 const STREETS: &[(&str, u8)] = &[("종로", style::JONGNO), ("세종대로", style::SEJONG), ("청계천로", style::CHEONGGYE), ("을지로", style::EULJI), ("덕수궁길", style::DEOKSU)];
-
-/// Back streets with a paving of their own from wall to wall (exact OSM names): the lanes' style and
-/// the pedestrian stretches'. Service lanes that carry the street's name keep the plain look.
-/// 어울마당로: street photographs of 2024 and 2026 (see docs/implementation-plan.md, 홍대 바닥).
-const BACK_STREETS: &[(&str, u8, u8)] = &[("어울마당로", style::BACK_RED, style::BACK_OCHRE)];
-/// Lanes laid in setts from wall to wall by the city's alley projects. They keep the furniture of
-/// any other lane (`back_street` does not name them). 연남동 세모길: 동교로51길 (financial news and
-/// 경향신문, 2021-03, with their photographs).
-const SETT_LANES: &[&str] = &["동교로51길"];
-/// Their setts end at the walls: a narrower reach than the shopping streets'.
-const SETT_REACH: f32 = 3.0;
-/// How far from such a street's edge its paving reaches (the shops stand 3 to 6 m back,
-/// round the square at 걷고싶은거리 up to 11).
-const BACK_REACH: f32 = 11.0;
-/// Streets closed to cars by day (명동 차없는거리, 10:00-23:00: the gate at 명동길 says so), which the
-/// map has as lanes for cars: walked from wall to wall. Name; the box its lines must lie in (x0, z0,
-/// x1, z1); dark pavers (or red-brown); its width between the shop fronts' forecourts (0: the map's);
-/// how far east its middle lies of the map's line (the map runs 명동8길 along its western fronts).
-/// Paving: Mapillary street photographs of 2023-2025, looked at only.
-struct CarFree {
-    name: &'static str,
-    area: [f32; 4],
-    dark: bool,
-    width: f32,
-    east: f32,
-}
-const MYEONG: [f32; 4] = [4990.0, -840.0, 5510.0, -380.0];
-const CAR_FREE: &[CarFree] = &[
-    CarFree { name: "명동길", area: MYEONG, dark: false, width: 12.0, east: 0.0 },
-    CarFree { name: "명동8길", area: [5200.0, -720.0, 5262.0, -380.0], dark: false, width: 9.0, east: 4.4 },
-    CarFree { name: "명동8길", area: MYEONG, dark: true, width: 0.0, east: 0.0 },
-    CarFree { name: "명동2길", area: [5210.0, -670.0, 5285.0, -640.0], dark: true, width: 0.0, east: 0.0 },
-    CarFree { name: "명동4길", area: MYEONG, dark: true, width: 0.0, east: 0.0 },
-    CarFree { name: "명동6길", area: MYEONG, dark: true, width: 0.0, east: 0.0 },
-    CarFree { name: "명동10길", area: MYEONG, dark: true, width: 0.0, east: 0.0 },
-];
-const CAR_FREE_REACH: f32 = 8.0;
-
-fn car_free_row(m: &MapData, i: usize) -> Option<&'static CarFree> {
-    let r = &m.roads[i];
-    if r.name == 0 || !matches!(r.kind & !ONEWAY, road::RESIDENTIAL | road::PEDESTRIAN) {
-        return None;
-    }
-    let name = m.name(r.name);
-    if !name.starts_with("명동") {
-        return None;
-    }
-    // (the wide street of a name is the one that runs one way in the map; its spurs do not)
-    CAR_FREE.iter().find(|c| c.name == name && r.pts.iter().all(|p| p[0] >= c.area[0] && p[0] <= c.area[2] && p[1] >= c.area[1] && p[1] <= c.area[3]) && (c.width == 0.0 || r.width != 6.0))
-}
-
-/// Is road `i` a street of 명동 closed to cars?
-pub fn car_free(m: &MapData, i: usize) -> bool {
-    car_free_row(m, i).is_some()
-}
-
-/// Makes the car-free streets walks (`road::PEDESTRIAN`) of their real width, on their real middle.
-/// A point other roads share moves with them. Returns how many.
-fn close_to_cars(m: &mut MapData) -> usize {
-    let rows: Vec<(usize, &CarFree)> = (0..m.roads.len()).filter_map(|i| car_free_row(m, i).map(|c| (i, c))).collect();
-    for &(i, c) in &rows {
-        m.roads[i].kind = road::PEDESTRIAN;
-        if c.width > 0.0 {
-            m.roads[i].width = c.width;
-        }
-        if c.east != 0.0 {
-            let was = m.roads[i].pts.clone();
-            let key = |p: &P2| (p[0].to_bits(), p[1].to_bits());
-            let set: std::collections::HashSet<_> = was.iter().map(key).collect();
-            for r in m.roads.iter_mut() {
-                for p in r.pts.iter_mut().filter(|p| set.contains(&key(p))) {
-                    p[0] += c.east;
-                }
-            }
-        }
-    }
-    rows.len()
-}
-
-/// Its courses keep one angle until the street has turned this far from it (radians).
-const BACK_TURN: f32 = 0.12;
-
-/// Is road `i` a lane of a back street with its own paving (`BACK_STREETS`)?
-pub fn back_street(m: &MapData, i: usize) -> Option<u8> {
-    let r = &m.roads[i];
-    let ped = match r.kind & !ONEWAY {
-        road::PEDESTRIAN => true,
-        road::RESIDENTIAL => false,
-        _ => return None,
-    };
-    if car_free(m, i) {
-        return Some(style::BACK_MYEONG);
-    }
-    let name = m.name(r.name);
-    BACK_STREETS.iter().find(|s| s.0 == name).map(|s| if ped { s.2 } else { s.1 })
-}
-
-/// Is road `i` a closed ring of footway (a square's outline) that lies wholly on the paving of a
-/// back street beside it?
-pub fn square_beside(m: &MapData, i: usize) -> bool {
-    let r = &m.roads[i];
-    let n = r.pts.len();
-    if n < 4 || crate::geom::dist2(r.pts[0], r.pts[n - 1]) > 0.01 {
-        return false;
-    }
-    let on = |p: P2| {
-        m.roads.iter().enumerate().any(|(j, s)| {
-            let reach = BACK_REACH + s.width * 0.5; // (its middle line)
-            j != i && back_street(m, j).is_some() && s.pts.windows(2).any(|w| crate::geom::dist2(p, crate::geom::closest_on_segment(p, w[0], w[1]).0) < reach * reach)
-        })
-    };
-    r.pts.iter().all(|&p| on(p))
-}
 
 /// Streets whose median bus lanes in the map are not on the street, between two latitudes
 /// (see the module comment): 서울광장's south edge to 광화문.
@@ -216,13 +90,6 @@ pub fn street_of(m: &MapData, i: usize, near: Option<&[u32]>) -> Option<u16> {
 /// 10 m where one direction's bus lane ends first).
 pub const MEDIAN_FILL_MAX: f32 = 10.5;
 
-/// The two carriageways of one street, drawn apart by no more than this, are one roadway with a
-/// yellow line for each direction: on street photographs nothing is raised between them where OSM
-/// leaves so little (a planted or paved median is drawn wider). Metres between their edges.
-pub const FACING_MAX: f32 = 3.2;
-/// ... and on the streets known from photographs to have nothing but a rail there (lanes.rs).
-pub const FACING_RAIL: f32 = 8.0;
-
 /// One-way carriageway `i` resampled every few metres along its centre line (its own points
 /// kept), with the gap at each sample from its median (left, +normal) edge to the outer edge of
 /// a median bus lane running beside it: None where none runs there (within `MEDIAN_FILL_MAX`,
@@ -235,8 +102,6 @@ pub struct MedianGap {
     /// Index of the carriageway segment each sample starts (the last sample: the last segment).
     pub seg: Vec<usize>,
     pub gap: Vec<Option<f32>>,
-    /// The street's opposite carriageway, where the gap is half of the one to it (`FACING_MAX`).
-    pub facing: Vec<Option<u32>>,
 }
 
 impl MedianGap {
@@ -250,7 +115,7 @@ impl MedianGap {
 pub fn median_gap(m: &MapData, i: usize, near: Option<&[u32]>) -> MedianGap {
     let r = &m.roads[i];
     let n = r.pts.len();
-    let mut out = MedianGap { pts: Vec::new(), cum: Vec::new(), seg: Vec::new(), gap: Vec::new(), facing: Vec::new() };
+    let mut out = MedianGap { pts: Vec::new(), cum: Vec::new(), seg: Vec::new(), gap: Vec::new() };
     if r.kind & ONEWAY == 0 || !matches!(r.kind & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY) || n < 2 {
         return out;
     }
@@ -262,18 +127,7 @@ pub fn median_gap(m: &MapData, i: usize, near: Option<&[u32]>) -> MedianGap {
         Some(ids) => ids.iter().map(|&j| j as usize).filter(|&j| bus_of(j)).collect(),
         None => (0..m.roads.len()).filter(|&j| bus_of(j)).collect(),
     };
-    // the other carriageway of the same street
-    let own = !m.name(r.name).is_empty() && m.ext(i).flags & crate::data::ext::MOTORROAD == 0;
-    let facing_max = if crate::lanes::RAIL_STREETS.contains(&m.name(r.name)) { FACING_RAIL } else { FACING_MAX };
-    let other_of = |j: usize| {
-        let o = &m.roads[j];
-        j != i && own && o.name == r.name && o.kind == r.kind && o.pts.len() >= 2
-    };
-    let others: Vec<usize> = match near {
-        Some(ids) => ids.iter().map(|&j| j as usize).filter(|&j| other_of(j)).collect(),
-        None => (0..m.roads.len()).filter(|&j| other_of(j)).collect(),
-    };
-    if buses.is_empty() && others.is_empty() {
+    if buses.is_empty() {
         return out;
     }
     let h = r.width * 0.5;
@@ -313,27 +167,6 @@ pub fn median_gap(m: &MapData, i: usize, near: Option<&[u32]>) -> MedianGap {
                     }
                 }
             }
-            let mut facing = None;
-            if best.is_none() {
-                for &j in &others {
-                    let o = &m.roads[j];
-                    for s in o.pts.windows(2) {
-                        let (c, _) = closest_on_segment(p, s[0], s[1]);
-                        let d = [c[0] - p[0], c[1] - p[1]];
-                        let across = d[0] * nv[0] + d[1] * nv[1];
-                        let bt = dir(s[0], s[1]);
-                        if (d[0] * t[0] + d[1] * t[1]).abs() > 2.5 || bt[0] * t[0] + bt[1] * t[1] > -0.97 || across <= 0.0 {
-                            continue;
-                        }
-                        let gap = across - o.width * 0.5 - h;
-                        if (-1.0..=facing_max).contains(&gap) && best.map_or(true, |g| gap * 0.5 < g) {
-                            best = Some(gap * 0.5);
-                            facing = Some(j as u32);
-                        }
-                    }
-                }
-            }
-            out.facing.push(facing);
             out.pts.push(p);
             out.cum.push(along0 + len * f);
             out.seg.push(k);
@@ -348,10 +181,8 @@ pub fn median_gap(m: &MapData, i: usize, near: Option<&[u32]>) -> MedianGap {
 /// `NO_MEDIAN_BUS` streets take the street's name (so they are drawn as its general lanes), and
 /// the median stops the tile builder put on them lose their shelters: the platform stays as a
 /// bare refuge island (`stop::ISLAND`), as the carriageway beside it was narrowed round it.
-/// Returns the number of lanes renamed. The streets of `CAR_FREE` become walks first.
+/// Returns the number of lanes renamed.
 pub fn settle(m: &mut MapData) -> usize {
-    close_to_cars(m);
-    crate::skywalk::widen(m);
     // Map z of a latitude (kta-datatool's projection: 110,574 m a degree).
     let z_of = |lat: f64| (-(lat - m.origin_lat) * 110_574.0) as f32;
     let spans: Vec<(&str, f32, f32)> = NO_MEDIAN_BUS.iter().map(|&(n, s, nn)| (n, z_of(nn), z_of(s))).collect();
@@ -421,51 +252,7 @@ pub struct StreetStyles {
     z0: f32,
     w: usize,
     h: usize,
-    /// The avenues' window, `w` x `h`, then the back streets' (`back`), rows of `w` cells too.
     cells: Vec<u8>,
-    back: Window,
-}
-
-/// A second window of cells: far from the first (홍대 and 종로 are 5 km apart), so not one raster.
-#[derive(Clone, Copy, Default)]
-struct Window {
-    x0: f32,
-    z0: f32,
-    w: usize,
-    h: usize,
-}
-
-impl Window {
-    /// The window round the roads `ids`, `pad` m wider on each side.
-    fn round(m: &MapData, ids: impl Iterator<Item = usize>, pad: f32) -> Window {
-        let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
-        for i in ids {
-            for p in &m.roads[i].pts {
-                lo = [lo[0].min(p[0]), lo[1].min(p[1])];
-                hi = [hi[0].max(p[0]), hi[1].max(p[1])];
-            }
-        }
-        if lo[0] > hi[0] {
-            return Window::default();
-        }
-        let x0 = ((lo[0] - pad) / CELL).floor() * CELL;
-        let z0 = ((lo[1] - pad) / CELL).floor() * CELL;
-        Window { x0, z0, w: ((hi[0] + pad - x0) / CELL).ceil() as usize, h: ((hi[1] + pad - z0) / CELL).ceil() as usize }
-    }
-
-    /// Every cell of the window within `reach` m of the line a-b: column, row, distance.
-    fn cells(&self, a: P2, b: P2, reach: f32, f: &mut dyn FnMut(usize, usize, f32)) {
-        let i0 = (((a[0].min(b[0]) - reach - self.x0) / CELL).floor().max(0.0)) as usize;
-        let i1 = ((((a[0].max(b[0]) + reach - self.x0) / CELL).ceil()) as usize).min(self.w);
-        let j0 = (((a[1].min(b[1]) - reach - self.z0) / CELL).floor().max(0.0)) as usize;
-        let j1 = ((((a[1].max(b[1]) + reach - self.z0) / CELL).ceil()) as usize).min(self.h);
-        for j in j0..j1 {
-            for i in i0..i1 {
-                let p = [self.x0 + (i as f32 + 0.5) * CELL, self.z0 + (j as f32 + 0.5) * CELL];
-                f(i, j, dist2(p, closest_on_segment(p, a, b).0).sqrt());
-            }
-        }
-    }
 }
 
 impl StreetStyles {
@@ -478,83 +265,51 @@ impl StreetStyles {
             .map(|(i, r)| (i, style_of(m.name(r.name))))
             .filter(|s| s.1 != style::NONE)
             .collect();
-        let sett = |i: usize| {
-            let r = &m.roads[i];
-            (matches!(r.kind & !ONEWAY, road::RESIDENTIAL | road::SERVICE) && SETT_LANES.contains(&m.name(r.name))).then_some(style::BACK_SETT)
-        };
-        let backs: Vec<(usize, u8)> = (0..m.roads.len()).filter_map(|i| back_street(m, i).or_else(|| sett(i)).map(|st| (i, st))).collect();
-        if styled.is_empty() && backs.is_empty() {
+        if styled.is_empty() {
             return StreetStyles::default();
         }
-        let win = Window::round(m, styled.iter().map(|s| s.0), REACH + 12.0);
-        let back = Window::round(m, backs.iter().map(|s| s.0), BACK_REACH + 8.0);
-        // (both windows in rows of the wider one's length)
-        let w = win.w.max(back.w);
-        let win = Window { w, ..win };
-        let h = win.h;
-        let mut cells = vec![style::NONE; w * (h + back.h)];
+        let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+        for &(i, _) in &styled {
+            for p in &m.roads[i].pts {
+                lo = [lo[0].min(p[0]), lo[1].min(p[1])];
+                hi = [hi[0].max(p[0]), hi[1].max(p[1])];
+            }
+        }
+        let pad = REACH + 12.0;
+        let x0 = ((lo[0] - pad) / CELL).floor() * CELL;
+        let z0 = ((lo[1] - pad) / CELL).floor() * CELL;
+        let w = ((hi[0] + pad - x0) / CELL).ceil() as usize;
+        let h = ((hi[1] + pad - z0) / CELL).ceil() as usize;
+        let mut cells = vec![style::NONE; w * h];
         // Distance (m, to the street's edge) of the style written so far.
-        let mut best = vec![f32::MAX; w * (h + back.h)];
+        let mut best = vec![f32::MAX; w * h];
         for &(i, st) in &styled {
             let r = &m.roads[i];
             let half = r.width * 0.5;
+            let reach = half + REACH;
             for s in r.pts.windows(2) {
-                win.cells(s[0], s[1], half + REACH, &mut |i, j, d| {
-                    let (d, k) = (d - half, j * w + i);
-                    if d < REACH && d < best[k] {
-                        best[k] = d;
-                        cells[k] = st;
+                let (a, b) = (s[0], s[1]);
+                let i0 = (((a[0].min(b[0]) - reach - x0) / CELL).floor().max(0.0)) as usize;
+                let i1 = ((((a[0].max(b[0]) + reach - x0) / CELL).ceil()) as usize).min(w);
+                let j0 = (((a[1].min(b[1]) - reach - z0) / CELL).floor().max(0.0)) as usize;
+                let j1 = ((((a[1].max(b[1]) + reach - z0) / CELL).ceil()) as usize).min(h);
+                for j in j0..j1 {
+                    for ii in i0..i1 {
+                        let p = [x0 + (ii as f32 + 0.5) * CELL, z0 + (j as f32 + 0.5) * CELL];
+                        let d = dist2(p, closest_on_segment(p, a, b).0).sqrt() - half;
+                        let k = j * w + ii;
+                        if d < REACH && d < best[k] {
+                            best[k] = d;
+                            cells[k] = st;
+                        }
                     }
-                });
+                }
             }
         }
-        for &(i, st) in &backs {
-            let r = &m.roads[i];
-            let half = r.width * 0.5;
-            let quarter = std::f32::consts::FRAC_PI_2;
-            let mut held: Option<f32> = None;
-            for s in r.pts.windows(2) {
-                let d = [s[1][0] - s[0][0], s[1][1] - s[0][1]];
-                if d[0] * d[0] + d[1] * d[1] < 0.01 {
-                    continue;
-                }
-                let a = d[1].atan2(d[0]).rem_euclid(quarter);
-                let off = |h: f32| ((a - h + quarter * 0.5).rem_euclid(quarter) - quarter * 0.5).abs();
-                let a = held.filter(|&h| off(h) < BACK_TURN).unwrap_or(a);
-                held = Some(a);
-                let mut turn = (a / quarter * 32.0).round() as u8 & 31;
-                if st == style::BACK_MYEONG {
-                    turn = turn & 30 | car_free_row(m, i).is_some_and(|c| c.dark) as u8;
-                }
-                let byte = style::BACK | st << 5 | turn;
-                let reach = match st {
-                    style::BACK_SETT => SETT_REACH,
-                    style::BACK_MYEONG => CAR_FREE_REACH,
-                    _ => BACK_REACH,
-                };
-                back.cells(s[0], s[1], half + reach, &mut |i, j, d| {
-                    let (d, k) = (d - half, (h + j) * w + i);
-                    if d < reach && d < best[k] {
-                        best[k] = d;
-                        cells[k] = byte;
-                    }
-                });
-            }
-        }
-        StreetStyles { x0: win.x0, z0: win.z0, w, h, cells, back }
+        StreetStyles { x0, z0, w, h, cells }
     }
 
-    /// The paving of a shopping street at p (`style::BACK_*`), if any (a sett lane is no such street).
-    pub fn back_at(&self, p: P2) -> Option<u8> {
-        let (i, j) = (((p[0] - self.back.x0) / CELL).floor(), ((p[1] - self.back.z0) / CELL).floor());
-        if i < 0.0 || j < 0.0 || i as usize >= self.back.w || j as usize >= self.back.h {
-            return None;
-        }
-        let c = self.cells[(self.h + j as usize) * self.w + i as usize];
-        (c & style::BACK != 0 && c >> 5 & 3 != style::BACK_SETT).then_some(c >> 5 & 3)
-    }
-
-    /// Avenue style at p.
+    /// Style at p.
     pub fn at(&self, p: P2) -> u8 {
         let i = ((p[0] - self.x0) / CELL).floor();
         let j = ((p[1] - self.z0) / CELL).floor();
@@ -564,11 +319,9 @@ impl StreetStyles {
         self.cells[j as usize * self.w + i as usize]
     }
 
-    /// x0, z0, cell, width, height of the avenues' window, then x0, z0, width, height of the back
-    /// streets' (its rows follow the first's, as long as they are).
-    pub fn header(&self) -> [f32; 9] {
-        let b = &self.back;
-        [self.x0, self.z0, CELL, self.w as f32, self.h as f32, b.x0, b.z0, b.w as f32, b.h as f32]
+    /// x0, z0, cell, width, height of the raster.
+    pub fn header(&self) -> [f32; 5] {
+        [self.x0, self.z0, CELL, self.w as f32, self.h as f32]
     }
 
     pub fn cells(&self) -> &[u8] {
@@ -604,27 +357,6 @@ mod tests {
         assert_eq!(s.at([-38.0, 100.0]), style::SEJONG);
         assert_eq!(s.at([100.0, 60.0]), style::NONE);
         assert_eq!(s.at([5000.0, 0.0]), style::NONE);
-    }
-
-    #[test]
-    fn back_streets_have_their_own_window() {
-        let mut m = MapData::default();
-        street(&mut m, "종로", road::PRIMARY, vec![[5000.0, 0.0], [5100.0, 0.0]], 20.0);
-        street(&mut m, "어울마당로", road::RESIDENTIAL | ONEWAY, vec![[0.0, 0.0], [40.0, 0.0], [80.0, 80.0]], 6.0);
-        street(&mut m, "어울마당로", road::PEDESTRIAN, vec![[80.0, 80.0], [80.0, 160.0]], 8.0);
-        street(&mut m, "어울마당로", road::SERVICE, vec![[0.0, 0.0], [0.0, 60.0]], 4.0);
-        let s = StreetStyles::new(&m);
-        assert_eq!(s.at([5050.0, 14.0]), style::JONGNO);
-        assert_eq!(s.at([20.0, 6.0]), style::NONE);
-        assert_eq!(s.back_at([20.0, 6.0]), Some(style::BACK_RED));
-        assert_eq!(s.back_at([85.0, 130.0]), Some(style::BACK_OCHRE));
-        assert_eq!(s.back_at([0.0, 40.0]), None);
-        assert_eq!(s.back_at([5050.0, 14.0]), None);
-        // the courses turn with the street
-        let b = &s.back;
-        let cell = |p: P2| s.cells[(s.h + ((p[1] - b.z0) / CELL) as usize) * s.w + ((p[0] - b.x0) / CELL) as usize] & 31;
-        assert_eq!(cell([20.0, 6.0]), 0);
-        assert!((22..=23).contains(&cell([62.0, 44.0])));
     }
 
     #[test]
