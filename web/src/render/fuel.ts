@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import { bmMaterial } from './bmtex';
 import { Acc, T, lazyCanvas, mats, noise } from './complexes';
+import { packed } from '../net';
 
 const BUILD = 300, DROP = 450;
 const CANOPY_Y = 4.7, CANOPY_T = 0.85;
@@ -120,7 +121,7 @@ export class FuelStations {
   constructor(private game: Game, private scene: THREE.Scene) {}
 
   static async load(region: string, game: Game, scene: THREE.Scene) {
-    const r = await fetch(`data/${region}.uses.json`).catch(() => null);
+    const r = await fetch(packed(`data/${region}.uses.json`)).catch(() => null);
     if (!r || !r.ok) return null;
     const d = (await r.json()) as { fuel?: number[] };
     const f = new FuelStations(game, scene);

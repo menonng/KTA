@@ -24,7 +24,9 @@ export const FL = {
   CRATE: 21, // plastic bottle crate, side
   SOIL: 22, // bark mulch
   SHELF: 23, // white enamelled shelf edge with price rail
-  COUNT: 24,
+  CARTON: 24, // corrugated cartons: a side with its tape and print (left half two, right half the top)
+  REAM: 25, // printing paper in its wrappers, stacked on a pallet
+  COUNT: 26,
 } as const;
 
 type G = CanvasRenderingContext2D;
@@ -514,6 +516,70 @@ const PAINT: Painter[] = [
     }
     grime(g, r, 8, 0.12);
     rough(0.4);
+  },
+  // CARTON: two sides (a brand line, arrows, tape) and the top with its tape across
+  (g, rough) => {
+    const r = rng(71);
+    for (let q = 0; q < 4; q++) {
+      const x0 = (q % 2) * 128, y0 = Math.floor(q / 2) * 128;
+      g.fillStyle = ['#a47c50', '#b58d5f', '#ad8557', '#c3a27a'][q];
+      g.fillRect(x0, y0, 128, 128);
+      for (let i = 0; i < 32; i++) {
+        g.fillStyle = `rgba(${r() < 0.5 ? '70,46,24' : '214,180,136'},${0.03 + r() * 0.05})`;
+        g.fillRect(x0 + i * 4, y0, 2, 128);
+      }
+      const gr = g.createLinearGradient(0, y0, 0, y0 + 128);
+      gr.addColorStop(0, 'rgba(50,30,14,0.28)');
+      gr.addColorStop(0.08, 'rgba(50,30,14,0)');
+      gr.addColorStop(0.92, 'rgba(50,30,14,0)');
+      gr.addColorStop(1, 'rgba(40,24,12,0.45)');
+      g.fillStyle = gr;
+      g.fillRect(x0, y0, 128, 128);
+      g.fillStyle = 'rgba(226,206,166,0.75)';
+      if (q > 1) g.fillRect(x0, y0 + 56, 128, 16);
+      else {
+        g.fillRect(x0 + 56, y0, 16, 30);
+        text(g, ['A4 복사지', '볼트 M8'][q], x0 + 64, y0 + 62, 21, ['#23406a', '#7a2a1e'][q], true, 'center', 112);
+        text(g, ['80g · 2,500매', '육각 · 500개'][q], x0 + 64, y0 + 84, 11, '#3a2a1c', false);
+        for (const x of [16, 28]) {
+          g.fillStyle = 'rgba(40,26,14,0.8)';
+          g.fillRect(x0 + x, y0 + 100, 3, 14);
+          g.beginPath();
+          g.moveTo(x0 + x - 4, y0 + 102);
+          g.lineTo(x0 + x + 1.5, y0 + 95);
+          g.lineTo(x0 + x + 7, y0 + 102);
+          g.fill();
+        }
+      }
+    }
+    grime(g, r, 12, 0.18);
+    rough(0.92);
+  },
+  // REAM: wrapped packs of paper, one course above another, a label on every other end
+  (g, rough) => {
+    const r = rng(72);
+    g.fillStyle = '#d8d3c6';
+    g.fillRect(0, 0, U, U);
+    for (let y = 0, k = 0; y < U; y += 32, k++)
+      for (let x = (k & 1) * -32; x < U; x += 64) {
+        const v = Math.floor(196 + r() * 40);
+        g.fillStyle = r() < 0.18 ? '#9fb3bb' : r() < 0.12 ? '#c9b48c' : `rgb(${v},${v - 3},${v - 12})`;
+        g.fillRect(x, y, 63, 31);
+        g.fillStyle = 'rgba(40,36,30,0.35)';
+        g.fillRect(x, y + 30, 64, 2);
+        g.fillRect(x + 62.5, y, 1.5, 32);
+        if (r() < 0.55) {
+          g.fillStyle = 'rgba(250,248,240,0.95)';
+          g.fillRect(x + 8, y + 7, 26, 16);
+          g.fillStyle = pick(r, ['#2d4d74', '#7b2f26', '#33543f']);
+          g.fillRect(x + 8, y + 7, 26, 4);
+          g.fillStyle = 'rgba(50,50,50,0.7)';
+          g.fillRect(x + 11, y + 14, 18, 1.4);
+          g.fillRect(x + 11, y + 18, 12, 1.4);
+        }
+      }
+    grime(g, r, 14, 0.14);
+    rough(0.6);
   },
 ];
 

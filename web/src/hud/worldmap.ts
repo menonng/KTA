@@ -182,6 +182,19 @@ export class WorldMap {
   onToggle: ((open: boolean) => void) | null = null;
   /** A click (not a drag) on the map picks a place (game metres): the taxi's destination (sim/taxi.ts). */
   onPick: ((x: number, z: number) => void) | null = null;
+  /** The test mode: a click goes there at once (play/testmode.ts). */
+  onJump: ((x: number, z: number) => void) | null = null;
+  /** Where the player is, for the view from the air (hud/skymap.ts). */
+  where() {
+    return this.player;
+  }
+  /** The neighbourhoods open to play, in game metres. */
+  areas() {
+    return PLACES.filter((p) => p.state === 'open').map((p) => {
+      const [x, z] = proj(p.lat, p.lon);
+      return { x: x - this.off[0], z: z - this.off[1], name: p.name };
+    });
+  }
   /** A destination flag drawn on the map (null: none). */
   mark: { x: number; z: number; label: string } | null = null;
   /** Route finding (sim/nav.ts): a click picks the destination when no taxi is asking. */
@@ -287,7 +300,7 @@ export class WorldMap {
     this.canvas.addEventListener('pointerup', (e) => {
       const d = this.down;
       this.down = null;
-      const pick = this.onPick ?? this.onNavPick;
+      const pick = this.onJump ?? this.onPick ?? this.onNavPick;
       if (!d || !pick || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) return;
       const r = this.canvas.getBoundingClientRect(), dp = this.dpr();
       const x = this.view.cx + ((e.clientX - r.left) * dp - this.canvas.width / 2) / this.view.scale;
