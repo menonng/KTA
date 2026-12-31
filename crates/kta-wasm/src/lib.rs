@@ -290,10 +290,15 @@ impl Game {
         self.w.props.streets().cells().to_vec()
     }
 
-    /// Debug: roads with a point within `r` of (x, z): kind, width, n, then n (x, z) pairs each.
+    /// Roads with a point within `r` of (x, z): kind, width, n, then n (x, z) pairs each. The layers that
+    /// stand things on the ground ask this, so the walks in the sky (Levels::sky) are left out.
     pub fn roads_near(&self, x: f32, z: f32, r: f32) -> Vec<f32> {
         let mut o = Vec::new();
-        for rd in &self.w.map.roads {
+        let sky = self.w.map.levels.as_ref().map(|l| &l.sky);
+        for (i, rd) in self.w.map.roads.iter().enumerate() {
+            if sky.is_some_and(|s| s.get(i) == Some(&true)) {
+                continue;
+            }
             if rd.pts.iter().any(|p| (p[0] - x).powi(2) + (p[1] - z).powi(2) < r * r) {
                 o.extend_from_slice(&[rd.kind as f32, rd.width, rd.pts.len() as f32]);
                 for p in &rd.pts {

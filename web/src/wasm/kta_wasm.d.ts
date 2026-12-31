@@ -436,7 +436,8 @@ export class Game {
      */
     roads_desc(): Uint32Array;
     /**
-     * Debug: roads with a point within `r` of (x, z): kind, width, n, then n (x, z) pairs each.
+     * Roads with a point within `r` of (x, z): kind, width, n, then n (x, z) pairs each. The layers that
+     * stand things on the ground ask this, so the walks in the sky (Levels::sky) are left out.
      */
     roads_near(x: number, z: number, r: number): Float32Array;
     /**

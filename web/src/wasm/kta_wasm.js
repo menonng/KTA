@@ -1096,7 +1096,8 @@ export class Game {
         return v1;
     }
     /**
-     * Debug: roads with a point within `r` of (x, z): kind, width, n, then n (x, z) pairs each.
+     * Roads with a point within `r` of (x, z): kind, width, n, then n (x, z) pairs each. The layers that
+     * stand things on the ground ask this, so the walks in the sky (Levels::sky) are left out.
      * @param {number} x
      * @param {number} z
      * @param {number} r
