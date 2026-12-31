@@ -24,7 +24,7 @@ export const SLOT_ORDER: readonly Slot[] = ['hat', 'outer', 'top', 'bottom', 'sh
 
 export type Fabric =
   | 'jersey' | 'knit' | 'check' | 'oxford' | 'fleece' | 'quilt' | 'down' | 'denim' | 'twill' | 'nylon'
-  | 'flannel' | 'wool' | 'sweat' | 'canvas' | 'leather' | 'cap' | 'beanie' | 'rubber' | 'silk';
+  | 'flannel' | 'wool' | 'sweat' | 'canvas' | 'leather' | 'cap' | 'beanie' | 'rubber';
 
 export interface Shape {
   /** Torso hem (torso scale); undefined: no torso part. */
@@ -37,9 +37,6 @@ export interface Shape {
   leg?: number;
   /** A long coat's skirt below the hips: its hem on the leg scale. */
   skirt?: number;
-  /** Where the skirt begins (torso scale; the hips when absent), and how far it bells out at the hem (m). */
-  skirtTop?: number;
-  bell?: number;
   /** Shoes: a shell over the foot from this point on the leg scale; slides: sole and strap. */
   shoe?: 'sneaker' | 'slide';
   /** Socks up to this point on the leg scale (with slides). */
@@ -58,16 +55,14 @@ export interface Shape {
 }
 
 /** Shapes the crowd's wardrobe meshes are built in (one mesh per body, render/garment/crowd.ts). */
-export type CrowdShape = 'pants' | 'top' | 'jacket' | 'longpad' | 'coat' | 'apron' | 'cap' | 'beanie' | 'shorts' | 'tee' | 'shirt' | 'light' | 'trench' | 'scarf' | 'baji' | 'chima' | 'jeogori' | 'bolero' | 'kwaeja' | 'dopo';
+export type CrowdShape = 'pants' | 'top' | 'jacket' | 'longpad' | 'coat' | 'apron' | 'cap' | 'beanie' | 'shorts' | 'tee' | 'shirt' | 'light' | 'trench' | 'scarf';
 /** The crowd's two wardrobes (2026-12-11): eight slots each, inner to outer, by the season. */
-export type WearSet = 'cold' | 'warm' | 'hanbok';
+export type WearSet = 'cold' | 'warm';
 export const CROWD_SETS: Record<WearSet, readonly CrowdShape[]> = {
   // November to mid-April: padding, long padding, wool coats, scarves and beanies.
   cold: ['pants', 'top', 'jacket', 'longpad', 'coat', 'apron', 'scarf', 'beanie'],
   // Mid-April to October: shorts and tees in summer, shirts, light jackets and trench coats either side.
   warm: ['pants', 'shorts', 'tee', 'shirt', 'light', 'apron', 'cap', 'trench'],
-  // Only on the hanbok visitors in and round the palace (render/humans.ts `costume`).
-  hanbok: ['baji', 'chima', 'jeogori', 'bolero', 'kwaeja', 'dopo'],
 };
 /** Every crowd shape (either wardrobe). */
 export const CROWD_SHAPES: readonly CrowdShape[] = [...new Set([...CROWD_SETS.cold, ...CROWD_SETS.warm])];
@@ -113,7 +108,7 @@ export const CLOTHES: Record<string, Cloth> = Object.fromEntries(
     C({ id: 'mtm', slot: 'top', name: '맨투맨', note: '먹색 기모 맨투맨 · 가슴에 작은 상표', price: 22000, col: '#2e3138', col2: '#c9c3b6', fabric: 'sweat', print: '뭐신사', shape: { hem: -0.1, sleeve: 0.95, neck: 'crew', thick: 0.011, loose: 0.016, rib: true }, crowd: 'top', tags: ['young', 'student', 'adult', 'm', 'f'] }),
     C({ id: 'pj_top', slot: 'top', name: '잠옷 상의', note: '회청색 줄무늬 면 플란넬 · 단추', price: 15000, col: '#8c9bb0', col2: '#e9e6de', fabric: 'flannel', shape: { hem: -0.13, sleeve: 0.97, neck: 'v', thick: 0.008, loose: 0.02, buttons: true } }),
     // ---- outer
-    C({ id: 'longpad', slot: 'outer', name: '롱패딩', note: '검정 · 무릎 아래까지 오는 거위털 패딩', price: 89000, col: '#1c1d21', col2: '#3a3c42', fabric: 'down', print: '뭐신사', shape: { hem: -0.2, sleeve: 0.99, neck: 'stand', hood: true, skirt: 0.64, thick: 0.035, loose: 0.03, zip: true }, crowd: 'longpad', tags: ['young', 'student', 'adult', 'old', 'm', 'f', 'winter'] }),
+    C({ id: 'longpad', slot: 'outer', name: '롱패딩', note: '검정 · 무릎 아래까지 오는 거위털 패딩', price: 89000, col: '#1c1d21', col2: '#3a3c42', fabric: 'down', print: '뭐신사', shape: { hem: -0.2, sleeve: 0.99, neck: 'stand', skirt: 0.64, thick: 0.035, loose: 0.03, zip: true }, crowd: 'longpad', tags: ['young', 'student', 'adult', 'old', 'm', 'f', 'winter'] }),
     C({ id: 'shortpad', slot: 'outer', name: '숏패딩', note: '감청색 · 엉덩이까지 오는 오리털 패딩', price: 59000, col: '#27304a', col2: '#3b4566', fabric: 'down', shape: { hem: -0.13, sleeve: 0.99, neck: 'stand', thick: 0.03, loose: 0.028, zip: true }, crowd: 'jacket', tags: ['young', 'adult', 'm', 'f', 'winter'] }),
     C({ id: 'vest', slot: 'outer', name: '누빔 조끼', note: '카키색 · 가볍게 걸치기', price: 15000, col: '#5a6448', col2: '#4a5238', fabric: 'quilt', shape: { hem: -0.06, sleeve: 0, neck: 'stand', thick: 0.018, loose: 0.02, zip: true }, crowd: 'jacket', tags: ['adult', 'old', 'm', 'f'] }),
     C({ id: 'coat', slot: 'outer', name: '울 코트', note: '낙타색 · 무릎 길이', price: 79000, col: '#a5835c', col2: '#7a5f40', fabric: 'wool', shape: { hem: -0.2, sleeve: 0.99, neck: 'collar', skirt: 0.55, thick: 0.014, loose: 0.02, buttons: true }, crowd: 'coat', tags: ['adult', 'office', 'old', 'f', 'm', 'winter'] }),
@@ -138,8 +133,8 @@ export const CLOTHES: Record<string, Cloth> = Object.fromEntries(
     C({ id: 'x_fleece', slot: 'top', name: '플리스', note: '', price: 0, crowdOnly: true, col: '#d9d3c3', fabric: 'fleece', shape: { hem: -0.1, sleeve: 0.95, neck: 'stand', thick: 0.014, loose: 0.02, zip: true }, crowd: 'top', tags: ['young', 'adult', 'old', 'm', 'f', 'winter'] }),
     C({ id: 'x_pad_black', slot: 'outer', name: '숏패딩', note: '', price: 0, crowdOnly: true, col: '#1b1c20', fabric: 'down', shape: { hem: -0.13, sleeve: 0.99, neck: 'stand', thick: 0.03, loose: 0.028, zip: true }, crowd: 'jacket', tags: ['young', 'student', 'adult', 'm', 'f', 'winter'] }),
     C({ id: 'x_pad_ivory', slot: 'outer', name: '숏패딩', note: '', price: 0, crowdOnly: true, col: '#e4dfd2', fabric: 'down', shape: { hem: -0.13, sleeve: 0.99, neck: 'stand', thick: 0.03, loose: 0.028, zip: true }, crowd: 'jacket', tags: ['young', 'f', 'winter'] }),
-    C({ id: 'x_longpad_navy', slot: 'outer', name: '롱패딩', note: '', price: 0, crowdOnly: true, col: '#222a3c', fabric: 'down', shape: { hem: -0.2, sleeve: 0.99, neck: 'stand', hood: true, skirt: 0.64, thick: 0.035, loose: 0.03, zip: true }, crowd: 'longpad', tags: ['adult', 'old', 'm', 'f', 'winter'] }),
-    C({ id: 'x_longpad_grey', slot: 'outer', name: '롱패딩', note: '', price: 0, crowdOnly: true, col: '#6b6e73', fabric: 'down', shape: { hem: -0.2, sleeve: 0.99, neck: 'stand', hood: true, skirt: 0.64, thick: 0.035, loose: 0.03, zip: true }, crowd: 'longpad', tags: ['adult', 'old', 'f', 'winter'] }),
+    C({ id: 'x_longpad_navy', slot: 'outer', name: '롱패딩', note: '', price: 0, crowdOnly: true, col: '#222a3c', fabric: 'down', shape: { hem: -0.2, sleeve: 0.99, neck: 'stand', skirt: 0.64, thick: 0.035, loose: 0.03, zip: true }, crowd: 'longpad', tags: ['adult', 'old', 'm', 'f', 'winter'] }),
+    C({ id: 'x_longpad_grey', slot: 'outer', name: '롱패딩', note: '', price: 0, crowdOnly: true, col: '#6b6e73', fabric: 'down', shape: { hem: -0.2, sleeve: 0.99, neck: 'stand', skirt: 0.64, thick: 0.035, loose: 0.03, zip: true }, crowd: 'longpad', tags: ['adult', 'old', 'f', 'winter'] }),
     C({ id: 'x_coat_char', slot: 'outer', name: '코트', note: '', price: 0, crowdOnly: true, col: '#34363b', fabric: 'wool', shape: { hem: -0.2, sleeve: 0.99, neck: 'collar', skirt: 0.55, thick: 0.014, loose: 0.02, buttons: true }, crowd: 'coat', tags: ['adult', 'office', 'm', 'f', 'winter'] }),
     C({ id: 'x_coat_navy', slot: 'outer', name: '코트', note: '', price: 0, crowdOnly: true, col: '#28304a', fabric: 'wool', shape: { hem: -0.2, sleeve: 0.99, neck: 'collar', skirt: 0.55, thick: 0.014, loose: 0.02, buttons: true }, crowd: 'coat', tags: ['adult', 'office', 'old', 'm', 'f', 'winter'] }),
     C({ id: 'x_apron_brown', slot: 'outer', name: '앞치마', note: '', price: 0, crowdOnly: true, col: '#6b4a32', col2: '#d8cbb2', fabric: 'canvas', shape: { hem: -0.2, sleeve: 0, neck: 'v', skirt: 0.42, front: true, thick: 0.012, loose: 0.01 }, crowd: 'apron', tags: ['clerk'] }),
@@ -188,43 +183,6 @@ export const CLOTHES: Record<string, Cloth> = Object.fromEntries(
     C({ id: 'x_beanie_grey', slot: 'hat', name: '비니', note: '', price: 0, crowdOnly: true, col: '#76787c', fabric: 'beanie', shape: { hat: 'beanie', thick: 0.01, loose: 0 }, crowd: 'beanie', tags: ['young', 'student', 'adult', 'old', 'm', 'f'] }),
     C({ id: 'x_beanie_navy', slot: 'hat', name: '비니', note: '', price: 0, crowdOnly: true, col: '#28304a', fabric: 'beanie', shape: { hat: 'beanie', thick: 0.01, loose: 0 }, crowd: 'beanie', tags: ['adult', 'old', 'm'] }),
     C({ id: 'x_beanie_oat', slot: 'hat', name: '비니', note: '', price: 0, crowdOnly: true, col: '#cfc3ab', fabric: 'beanie', shape: { hat: 'beanie', thick: 0.01, loose: 0 }, crowd: 'beanie', tags: ['young', 'f', 'winter'] }),
-    // Rented hanbok of the palace's visitors (2026-12-25; colours and cuts after photographs of many
-    // of them): a chima bound over the chest and belled to the ground, a short jeogori, a fleece
-    // waistcoat over it in the cold; for the men baji, jeogori and a sleeveless kwaeja or a dopo.
-    C({ id: 'h_baji0', slot: 'bottom', name: '바지저고리 바지', note: '', price: 0, crowdOnly: true, col: '#e8e4d8', col2: '#d8d2c2', fabric: 'silk', shape: { waist: 0.2, leg: 0.95, thick: 0.012, loose: 0.03 }, crowd: 'baji', wear: ['hanbok'] }),
-    C({ id: 'h_baji1', slot: 'bottom', name: '바지저고리 바지', note: '', price: 0, crowdOnly: true, col: '#c9cbd0', col2: '#b4b7be', fabric: 'silk', shape: { waist: 0.2, leg: 0.95, thick: 0.012, loose: 0.03 }, crowd: 'baji', wear: ['hanbok'] }),
-    C({ id: 'h_baji2', slot: 'bottom', name: '바지저고리 바지', note: '', price: 0, crowdOnly: true, col: '#d6c9ae', col2: '#bfb092', fabric: 'silk', shape: { waist: 0.2, leg: 0.95, thick: 0.012, loose: 0.03 }, crowd: 'baji', wear: ['hanbok'] }),
-    C({ id: 'h_baji3', slot: 'bottom', name: '바지저고리 바지', note: '', price: 0, crowdOnly: true, col: '#3a3f52', col2: '#2c3040', fabric: 'silk', shape: { waist: 0.2, leg: 0.95, thick: 0.012, loose: 0.03 }, crowd: 'baji', wear: ['hanbok'] }),
-    C({ id: 'h_chima0', slot: 'bottom', name: '치마', note: '', price: 0, crowdOnly: true, col: '#c9b3cf', col2: '#c8a24e', fabric: 'silk', shape: { hem: -0.06, sleeve: 0, neck: 'crew', skirt: 0.97, skirtTop: 0.5, bell: 0.3, thick: 0.01, loose: 0.012 }, crowd: 'chima', wear: ['hanbok'] }),
-    C({ id: 'h_chima1', slot: 'bottom', name: '치마', note: '', price: 0, crowdOnly: true, col: '#d9a9b4', col2: '#c8a24e', fabric: 'silk', shape: { hem: -0.06, sleeve: 0, neck: 'crew', skirt: 0.97, skirtTop: 0.5, bell: 0.3, thick: 0.01, loose: 0.012 }, crowd: 'chima', wear: ['hanbok'] }),
-    C({ id: 'h_chima2', slot: 'bottom', name: '치마', note: '', price: 0, crowdOnly: true, col: '#a9c0d2', col2: '#d9d4c4', fabric: 'silk', shape: { hem: -0.06, sleeve: 0, neck: 'crew', skirt: 0.97, skirtTop: 0.5, bell: 0.3, thick: 0.01, loose: 0.012 }, crowd: 'chima', wear: ['hanbok'] }),
-    C({ id: 'h_chima3', slot: 'bottom', name: '치마', note: '', price: 0, crowdOnly: true, col: '#8d2531', col2: '#c9a14a', fabric: 'silk', shape: { hem: -0.06, sleeve: 0, neck: 'crew', skirt: 0.97, skirtTop: 0.5, bell: 0.3, thick: 0.01, loose: 0.012 }, crowd: 'chima', wear: ['hanbok'] }),
-    C({ id: 'h_chima4', slot: 'bottom', name: '치마', note: '', price: 0, crowdOnly: true, col: '#e4ddcd', col2: '#b9933f', fabric: 'silk', shape: { hem: -0.06, sleeve: 0, neck: 'crew', skirt: 0.97, skirtTop: 0.5, bell: 0.3, thick: 0.01, loose: 0.012 }, crowd: 'chima', wear: ['hanbok'] }),
-    C({ id: 'h_chima5', slot: 'bottom', name: '치마', note: '', price: 0, crowdOnly: true, col: '#2c3c66', col2: '#c9a14a', fabric: 'silk', shape: { hem: -0.06, sleeve: 0, neck: 'crew', skirt: 0.97, skirtTop: 0.5, bell: 0.3, thick: 0.01, loose: 0.012 }, crowd: 'chima', wear: ['hanbok'] }),
-    C({ id: 'h_chima6', slot: 'bottom', name: '치마', note: '', price: 0, crowdOnly: true, col: '#7fa08c', col2: '#d8cfae', fabric: 'silk', shape: { hem: -0.06, sleeve: 0, neck: 'crew', skirt: 0.97, skirtTop: 0.5, bell: 0.3, thick: 0.01, loose: 0.012 }, crowd: 'chima', wear: ['hanbok'] }),
-    C({ id: 'h_chima7', slot: 'bottom', name: '치마', note: '', price: 0, crowdOnly: true, col: '#5a3560', col2: '#c8a24e', fabric: 'silk', shape: { hem: -0.06, sleeve: 0, neck: 'crew', skirt: 0.97, skirtTop: 0.5, bell: 0.3, thick: 0.01, loose: 0.012 }, crowd: 'chima', wear: ['hanbok'] }),
-    C({ id: 'h_jeogori0', slot: 'top', name: '저고리', note: '', price: 0, crowdOnly: true, col: '#f0ece2', col2: '#b5505f', fabric: 'silk', shape: { hem: 0.44, sleeve: 0.97, neck: 'v', thick: 0.012, loose: 0.018 }, crowd: 'jeogori', wear: ['hanbok'] }),
-    C({ id: 'h_jeogori1', slot: 'top', name: '저고리', note: '', price: 0, crowdOnly: true, col: '#efe6d6', col2: '#3d5a86', fabric: 'silk', shape: { hem: 0.44, sleeve: 0.97, neck: 'v', thick: 0.012, loose: 0.018 }, crowd: 'jeogori', wear: ['hanbok'] }),
-    C({ id: 'h_jeogori2', slot: 'top', name: '저고리', note: '', price: 0, crowdOnly: true, col: '#e8c9cf', col2: '#8d2f42', fabric: 'silk', shape: { hem: 0.44, sleeve: 0.97, neck: 'v', thick: 0.012, loose: 0.018 }, crowd: 'jeogori', wear: ['hanbok'] }),
-    C({ id: 'h_jeogori3', slot: 'top', name: '저고리', note: '', price: 0, crowdOnly: true, col: '#cfdbe2', col2: '#7a3f6b', fabric: 'silk', shape: { hem: 0.44, sleeve: 0.97, neck: 'v', thick: 0.012, loose: 0.018 }, crowd: 'jeogori', wear: ['hanbok'] }),
-    C({ id: 'h_jeogori4', slot: 'top', name: '저고리', note: '', price: 0, crowdOnly: true, col: '#e6d9a8', col2: '#8d2f42', fabric: 'silk', shape: { hem: 0.44, sleeve: 0.97, neck: 'v', thick: 0.012, loose: 0.018 }, crowd: 'jeogori', wear: ['hanbok'] }),
-    C({ id: 'h_jeogori5', slot: 'top', name: '저고리', note: '', price: 0, crowdOnly: true, col: '#efece4', col2: '#6f5a94', fabric: 'silk', shape: { hem: 0.44, sleeve: 0.97, neck: 'v', thick: 0.012, loose: 0.018 }, crowd: 'jeogori', wear: ['hanbok'] }),
-    C({ id: 'h_jeogori6', slot: 'top', name: '저고리', note: '', price: 0, crowdOnly: true, col: '#d5c6de', col2: '#5a3560', fabric: 'silk', shape: { hem: 0.44, sleeve: 0.97, neck: 'v', thick: 0.012, loose: 0.018 }, crowd: 'jeogori', wear: ['hanbok'] }),
-    C({ id: 'h_jeogori7', slot: 'top', name: '저고리', note: '', price: 0, crowdOnly: true, col: '#f2efe8', col2: '#26324a', fabric: 'silk', shape: { hem: 0.44, sleeve: 0.97, neck: 'v', thick: 0.012, loose: 0.018 }, crowd: 'jeogori', wear: ['hanbok'] }),
-    C({ id: 'h_bolero0', slot: 'outer', name: '털배자', note: '', price: 0, crowdOnly: true, col: '#f1ede4', col2: '#e3ddd0', fabric: 'fleece', shape: { hem: 0.36, sleeve: 0.9, neck: 'stand', thick: 0.02, loose: 0.024 }, crowd: 'bolero', wear: ['hanbok'] }),
-    C({ id: 'h_bolero1', slot: 'outer', name: '털배자', note: '', price: 0, crowdOnly: true, col: '#e6c5c9', col2: '#d8b3b8', fabric: 'fleece', shape: { hem: 0.36, sleeve: 0.9, neck: 'stand', thick: 0.02, loose: 0.024 }, crowd: 'bolero', wear: ['hanbok'] }),
-    C({ id: 'h_bolero2', slot: 'outer', name: '털배자', note: '', price: 0, crowdOnly: true, col: '#d9d2c6', col2: '#c8bfb0', fabric: 'fleece', shape: { hem: 0.36, sleeve: 0.9, neck: 'stand', thick: 0.02, loose: 0.024 }, crowd: 'bolero', wear: ['hanbok'] }),
-    C({ id: 'h_kwaeja0', slot: 'outer', name: '쾌자', note: '', price: 0, crowdOnly: true, col: '#25345c', col2: '#c3a04c', fabric: 'silk', shape: { hem: -0.2, sleeve: 0, neck: 'v', skirt: 0.76, bell: 0.05, thick: 0.014, loose: 0.026 }, crowd: 'kwaeja', wear: ['hanbok'] }),
-    C({ id: 'h_kwaeja1', slot: 'outer', name: '쾌자', note: '', price: 0, crowdOnly: true, col: '#4b3270', col2: '#c3a04c', fabric: 'silk', shape: { hem: -0.2, sleeve: 0, neck: 'v', skirt: 0.76, bell: 0.05, thick: 0.014, loose: 0.026 }, crowd: 'kwaeja', wear: ['hanbok'] }),
-    C({ id: 'h_kwaeja2', slot: 'outer', name: '쾌자', note: '', price: 0, crowdOnly: true, col: '#1f5557', col2: '#b9b089', fabric: 'silk', shape: { hem: -0.2, sleeve: 0, neck: 'v', skirt: 0.76, bell: 0.05, thick: 0.014, loose: 0.026 }, crowd: 'kwaeja', wear: ['hanbok'] }),
-    C({ id: 'h_kwaeja3', slot: 'outer', name: '쾌자', note: '', price: 0, crowdOnly: true, col: '#7c2430', col2: '#c3a04c', fabric: 'silk', shape: { hem: -0.2, sleeve: 0, neck: 'v', skirt: 0.76, bell: 0.05, thick: 0.014, loose: 0.026 }, crowd: 'kwaeja', wear: ['hanbok'] }),
-    C({ id: 'h_kwaeja4', slot: 'outer', name: '쾌자', note: '', price: 0, crowdOnly: true, col: '#22242b', col2: '#8d8a80', fabric: 'silk', shape: { hem: -0.2, sleeve: 0, neck: 'v', skirt: 0.76, bell: 0.05, thick: 0.014, loose: 0.026 }, crowd: 'kwaeja', wear: ['hanbok'] }),
-    C({ id: 'h_dopo0', slot: 'outer', name: '도포', note: '', price: 0, crowdOnly: true, col: '#3e3a78', col2: '#8c2f3a', fabric: 'silk', shape: { hem: -0.2, sleeve: 0.98, neck: 'v', skirt: 0.84, bell: 0.09, thick: 0.013, loose: 0.036 }, crowd: 'dopo', wear: ['hanbok'] }),
-    C({ id: 'h_dopo1', slot: 'outer', name: '도포', note: '', price: 0, crowdOnly: true, col: '#9fb6c4', col2: '#8c2f3a', fabric: 'silk', shape: { hem: -0.2, sleeve: 0.98, neck: 'v', skirt: 0.84, bell: 0.09, thick: 0.013, loose: 0.036 }, crowd: 'dopo', wear: ['hanbok'] }),
-    C({ id: 'h_dopo2', slot: 'outer', name: '도포', note: '', price: 0, crowdOnly: true, col: '#2a2c34', col2: '#5d6f8c', fabric: 'silk', shape: { hem: -0.2, sleeve: 0.98, neck: 'v', skirt: 0.84, bell: 0.09, thick: 0.013, loose: 0.036 }, crowd: 'dopo', wear: ['hanbok'] }),
-    C({ id: 'h_dopo3', slot: 'outer', name: '도포', note: '', price: 0, crowdOnly: true, col: '#e6e2d6', col2: '#31456e', fabric: 'silk', shape: { hem: -0.2, sleeve: 0.98, neck: 'v', skirt: 0.84, bell: 0.09, thick: 0.013, loose: 0.036 }, crowd: 'dopo', wear: ['hanbok'] }),
-    C({ id: 'h_dopo4', slot: 'outer', name: '도포', note: '', price: 0, crowdOnly: true, col: '#5b4a72', col2: '#c3a04c', fabric: 'silk', shape: { hem: -0.2, sleeve: 0.98, neck: 'v', skirt: 0.84, bell: 0.09, thick: 0.013, loose: 0.036 }, crowd: 'dopo', wear: ['hanbok'] }),
-    C({ id: 'h_dopo5', slot: 'outer', name: '도포', note: '', price: 0, crowdOnly: true, col: '#6f8a7c', col2: '#8c2f3a', fabric: 'silk', shape: { hem: -0.2, sleeve: 0.98, neck: 'v', skirt: 0.84, bell: 0.09, thick: 0.013, loose: 0.036 }, crowd: 'dopo', wear: ['hanbok'] }),
   ].map((c) => [c.id, c]),
 );
 

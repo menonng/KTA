@@ -412,7 +412,7 @@ mod tests {
         assert_eq!(w.hill_top([94.0, 64.5]), 1.0, "in the upper step's box but not on it");
         assert_eq!(w.hill_top([70.0, 70.0]), 0.0);
         // on land half a metre up the tops count from the street under them
-        w.set_terrain(crate::terrain::Terrain { x0: -500.0, z0: -500.0, step: 100.0, nx: 11, nz: 11, t: vec![0.5; 121], deeper: vec![] });
+        w.set_terrain(crate::terrain::Terrain { x0: -500.0, z0: -500.0, step: 100.0, nx: 11, nz: 11, t: vec![0.5; 121] });
         assert_eq!(w.hill_top([82.0, 61.0]), 0.5);
     }
 

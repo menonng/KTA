@@ -30,10 +30,17 @@ interface Drum {
   tower: [number, number, number, number];
   /** Direction of the name's middle. */
   sign: number;
+  /** Foot of the belly that hangs out of the underside down to the front canopy's level. */
+  belly?: number;
 }
 const DRUMS: Record<string, Drum> = {
-  용산: { u: 43.4, v: 101.5, r: 22.2, skirt: 28.2, y0: 20.2, y1: 48.5, storeys: 5, arc: [-42, 128], legs: [-28, 2, 30, 58, 100, 126], legR: 19, tower: [78, 25.6, 2.9, 31], sign: 62 },
+  용산: { u: 43.4, v: 101.5, r: 22.2, skirt: 28.2, y0: 20.2, y1: 48.5, storeys: 5, arc: [-42, 128], legs: [-28, 2, 30, 58, 100, 126], legR: 19, tower: [31.1, 41.2, 2.35, 31], sign: 62, belly: 13.9 },
 };
+/** The drum's middle on the map, the radius of its belly at the canopy, and its legs and tower: place, radius. */
+export function drumPlan(s: Frame) {
+  const d = DRUMS[s.name], on = (t: number, r: number) => onMap(s, ...at(d, t, r));
+  return { at: on(0, 0), r: 21.5, legs: d.legs.map((t) => [...on(t, d.legR), 1.05] as [number, number, number]), tower: [...on(d.tower[0], d.tower[1]), d.tower[2]] as [number, number, number] };
+}
 /** Whether the station has one, and the solid boxes of its legs (x, z, yaw, half sizes, height each). */
 export function drumBoxes(s: Frame): number[] {
   const d = DRUMS[s.name];
@@ -159,23 +166,28 @@ const rimTex = () => wrap(lazyCanvasTexture(256, 128, (g: Ctx) => {
   g.fillStyle = 'rgba(50,56,58,0.6)';
   g.fillRect(0, 86, 256, 3);
 }));
-/** Fair-faced concrete of the stair tower, 4 x 4 m: board joints, tie holes, streaks under the top. */
+/** Fair-faced concrete of the stair tower, 4 x 4 m: painted pale, lift joints, streaks, flakes. */
 const towerTex = () => wrap(lazyCanvasTexture(512, 512, (g: Ctx) => {
   const r = rng(971);
-  g.fillStyle = '#b4b2aa';
+  g.fillStyle = '#d6d7d1';
   g.fillRect(0, 0, 512, 512);
   for (let i = 0; i < 6000; i++) {
-    const v = 130 + r() * 80;
-    g.fillStyle = `rgba(${v},${v},${v - 6},0.2)`;
+    const v = 175 + r() * 60;
+    g.fillStyle = `rgba(${v},${v},${v - 5},0.25)`;
     g.fillRect(r() * 512, r() * 512, 1 + r() * 3, 1 + r() * 3);
   }
-  for (let i = 0; i < 26; i++) {
-    g.fillStyle = `rgba(82,80,72,${0.03 + r() * 0.06})`;
-    g.fillRect(r() * 512, 0, 3 + r() * 14, 512);
+  for (let i = 0; i < 30; i++) {
+    g.fillStyle = `rgba(112,104,88,${0.03 + r() * 0.07})`;
+    g.fillRect(r() * 512, r() * 200, 3 + r() * 16, 120 + r() * 200);
   }
-  g.fillStyle = 'rgba(80,78,72,0.6)';
-  for (const k of [0, 256]) { g.fillRect(0, k, 512, 3); g.fillRect(k, 0, 3, 512); }
-  for (const x of [64, 192, 320, 448]) for (const y of [70, 186, 326, 442]) { g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); }
+  // flaking paint, a few places
+  for (let i = 0; i < 14; i++) {
+    const x = r() * 512, y = 330 + r() * 160;
+    g.fillStyle = `rgba(134,126,110,${0.25 + r() * 0.3})`;
+    for (let k = 0; k < 14; k++) g.fillRect(x + (r() - 0.5) * 40, y + (r() - 0.5) * 22, 2 + r() * 12, 1 + r() * 6);
+  }
+  g.fillStyle = 'rgba(96,94,88,0.5)';
+  for (const k of [0, 256]) g.fillRect(0, k, 512, 3);
 }));
 const stoneTex = () => wrap(lazyCanvasTexture(512, 512, (g: Ctx) => {
   const r = rng(977);
@@ -250,18 +262,23 @@ export function* buildDrum(s: Frame, en: string, g: THREE.Group, mat: (key: stri
   band(d, s, d.r - 1.5, sy, d.skirt, sy + 0.25, a0, a1, [5, 5], to('under'));
   band(d, s, d.skirt, sy + 0.25, d.skirt, sy + 1.65, a0, a1, [3, 1.4], to('rim'));
   band(d, s, d.skirt, sy + 1.65, d.r - 0.1, sy + 1.2, a0, a1, [4, 4], to('metal'));
+  // the belly: smooth panels rounding down to the level of the canopy over the steps
+  const y0 = d.belly ?? d.y0;
+  if (d.belly !== undefined) for (const [r0, h0, r1, h1] of [[0.01, 0, 19.6, 0], [19.6, 0, 21, 0.35], [21, 0.35, 22.4, 1.3], [22.4, 1.3, 24, 3], [24, 3, 25.4, 4.9], [25.4, 4.9, 26, 6.3]]) band(d, s, r0, y0 + h0, r1, y0 + h1, 0, 360, [5, 5], to(r1 > 20 ? 'metal' : 'under'));
   yield;
   const round = (k: string, t: number, r: number, rad: number, y0: number, y1: number, m: number) => {
     const [cu, cv] = at(d, t, r);
     band({ ...d, u: cu, v: cv }, s, rad, y0, rad, y1, 0, 360, [(2 * Math.PI * rad) / Math.max(1, Math.round((2 * Math.PI * rad) / m)), m], to(k));
   };
   for (const t of d.legs) {
-    round('stone', t, d.legR, 1.05, -0.1, d.y0 - 0.4, 2.4);
-    round('metal', t, d.legR, 1.3, d.y0 - 1.5, d.y0 - 0.2, 4);
+    round('stone', t, d.legR, 1.05, -0.1, d.belly ?? d.y0 - 0.4, 2.4);
+    if (d.belly === undefined) round('metal', t, d.legR, 1.3, d.y0 - 1.5, d.y0 - 0.2, 4);
   }
   const [tt, tr, rad, top] = d.tower;
   round('tower', tt, tr, rad, -0.1, top, 4);
   const [cu, cv] = at(d, tt, tr);
+  // (two ledges round it, as in the photograph)
+  for (const y of [4.6, 9.2]) for (const [r0, h0, r1, h1] of [[rad + 0.18, 0, rad + 0.18, 0.22], [rad + 0.18, 0.22, rad, 0.22], [rad, 0, rad + 0.18, 0]]) band({ ...d, u: cu, v: cv }, s, r0, y + h0, r1, y + h1, 0, 360, [4, 4], to('tower'));
   band({ ...d, u: cu, v: cv }, s, rad, top, 0.01, top + 0.15, 0, 360, [4, 4], to('tower'));
   // the name on the top storeys
   const half = (Math.asin(9 / (d.r + 1.2)) * 180) / Math.PI;
