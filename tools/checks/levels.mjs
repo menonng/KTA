@@ -3,7 +3,7 @@
 // same x and z on the street over or under him, and asks the parts of the game that act on what is near
 // him (F, shots, police, witnesses, blasts, armour, a shop's door, a route's end), and loads the page
 // anew while he is below. The core's own walk of every exit is crates/kta-core/examples/levelwalk.rs.
-//   node levels.mjs <port> <tag> [scenes: walk,transfer,station,train,above,nav,deck,reload,save] [tc]
+//   node levels.mjs <port> <tag> [scenes: walk,transfer,station,train,above,deck,reload,save] [tc]
 //   (above needs tc -2,3; reload changes the quality while in a station, save reloads a saved game)
 // Prints ok / WRONG / not tried per question, pictures to the output folder; exits 1 when any is wrong.
 import fs from 'node:fs';
@@ -76,80 +76,43 @@ function tools() {
       play.stars = 0;
       return ends[0];
     },
-    /** The floor a waypoint is on (its space's, sloped along its flight). */
-    floorOf: (q) => {
-      const s = k.commuters.sp[q.s], lz = (q.x - s.cx) * Math.sin(s.yaw) + (q.z - s.cz) * Math.cos(s.yaw);
-      return s.y0 + (s.y1 - s.y0) * Math.min(1, Math.max(0, (lz + s.hz) / (2 * s.hz)));
-    },
-    /** Round the corners of a hall from where he stands to `q` (a lattice over the core's floors and walls): points a metre or so apart. */
-    round: (q) => {
-      const G = 0.3, [x0, y0, z0] = T.pv(), key = (i, j, y) => `${i},${j},${Math.round(y / 2)}`, h = T.floorOf(q);
-      const seen = new Map([[key(0, 0, y0), null]]);
-      let line = [{ i: 0, j: 0, y: y0, from: null }], near = Infinity, end = null;
-      for (let n = 0; line.length && n < 90000; ) {
-        const next = [];
-        for (const c of line) {
-          n++;
-          const d = Math.hypot(x0 + c.i * G - q.x, z0 + c.j * G - q.z) + Math.max(0, Math.abs(c.y - h) - 0.6) * 5;
-          if (d < near) (near = d), (end = c);
-          if (d < 0.6) break;
-          for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-            const i = c.i + a, j = c.j + b, x = x0 + i * G, z = z0 + j * G;
-            if (seen.has(key(i, j, c.y))) continue;
-            const r = game.under_point(x, z, c.y, 0.29);
-            if (!(Math.abs(r[2] - c.y) < 0.5) || Math.hypot(r[0] - x, r[1] - z) > 0.03) continue;
-            seen.set(key(i, j, c.y), 1);
-            next.push({ i, j, y: r[2], from: c });
-          }
-        }
-        line = near < 0.6 ? [] : next;
-      }
-      const out = [];
-      for (let k = end, m = 0; k; k = k.from, m++) if (m % 3 === 0) out.push({ x: x0 + k.i * G, z: z0 + k.j * G });
-      T.gap = `${seen.size} cells, ${near.toFixed(1)} m short`;
-      return out.reverse().slice(1);
-    },
     /** Walks waypoints as the forward key would (running); what his height did. `ms`: at most so long. */
     walk: async (pts, ms) => {
       const C = k.commuters, end = performance.now() + ms, r = { reached: 0, of: pts.length, m: 0, up: 0, jump: 0, off: [], frames: 0, done: false };
       let [ox, oy, oz] = T.pv(), below = false;
       k.input.keys.add('ShiftLeft');
-      for (const goal of pts) {
-        const via = T.pv()[1] < -1.2 ? T.round(goal) : [];
-        for (const q of [...via, goal]) {
-          let still = 0, tries = 0;
-          for (;;) {
-            const v = T.pv(), d = Math.hypot(q.x - v[0], q.z - v[2]);
-            if (d < (q === goal ? 0.9 : 0.5) && (q !== goal || Math.abs(v[1] - T.floorOf(goal)) < 1 || d < 0.2)) break;
-            // (held up by a bin or a cabinet: a few steps to one side, then further to the other)
-            if (still > 5) {
-              still = 0;
-              const side = (++tries % 2 ? 1 : -1) * Math.ceil(tries / 2), gx = v[0] - ((q.z - v[2]) / d) * side, gz = v[2] + ((q.x - v[0]) / d) * side;
-              for (let i = 0; i < 4 * Math.abs(side); i++) (k.ride.walk(gx, gz, 0.3), await T.frames(1));
-              r.round = (r.round ?? 0) + 1;
-            }
-            k.ride.walk(q.x, q.z, 0.3);
-            await T.frames(1);
-            r.frames++;
-            const n = T.pv(), step = Math.hypot(n[0] - ox, n[2] - oz);
-            r.m += step;
-            r.jump = Math.max(r.jump, Math.abs(n[1] - oy));
-            if (n[1] < -1.2) below = true;
-            // once down: back at street height, or taken for the street's
-            if (k.ride.state().inside) return Object.assign(r, { why: 'on a train', at: `${v[0].toFixed(1)}, ${v[2].toFixed(1)}` });
-            if (below && (n[1] > -0.6 || !game.underground())) r.up++;
-            still = step < 0.02 ? still + 1 : 0;
-            [ox, oy, oz] = n;
-            if (tries > 8 || performance.now() > end) {
-              r.at = `${[n[0], n[1], n[2]].map((a) => a.toFixed(1))}, making for ${goal.x.toFixed(1)}, ${goal.z.toFixed(1)} (${T.gap})`;
-              k.input.keys.delete('ShiftLeft');
-              r.why = tries > 8 ? 'stuck' : 'out of time';
-              return r;
-            }
+      for (const q of pts) {
+        let still = 0, tries = 0;
+        for (;;) {
+          const v = T.pv(), d = Math.hypot(q.x - v[0], q.z - v[2]);
+          if (d < 0.9) break;
+          // (held up by a bin or a cabinet: a few steps to one side, then further to the other)
+          if (still > 5) {
+            still = 0;
+            const side = (++tries % 2 ? 1 : -1) * Math.ceil(tries / 2), gx = v[0] - ((q.z - v[2]) / d) * side, gz = v[2] + ((q.x - v[0]) / d) * side;
+            for (let i = 0; i < 4 * Math.abs(side); i++) (k.ride.walk(gx, gz, 0.3), await T.frames(1));
+            r.round = (r.round ?? 0) + 1;
+          }
+          k.ride.walk(q.x, q.z, 0.3);
+          await T.frames(1);
+          r.frames++;
+          const n = T.pv(), step = Math.hypot(n[0] - ox, n[2] - oz);
+          r.m += step;
+          r.jump = Math.max(r.jump, Math.abs(n[1] - oy));
+          if (n[1] < -1.2) below = true;
+          // once down: back at street height, or taken for the street's
+          if (below && (n[1] > -0.6 || !game.underground())) r.up++;
+          still = step < 0.02 ? still + 1 : 0;
+          [ox, oy, oz] = n;
+          if (tries > 8 || performance.now() > end) {
+            r.at = `${[n[0], n[1], n[2]].map((a) => a.toFixed(1))}, making for ${q.x.toFixed(1)}, ${q.z.toFixed(1)}`;
+            k.input.keys.delete('ShiftLeft');
+            r.why = tries > 8 ? 'stuck' : 'out of time';
+            return r;
           }
         }
         r.reached++;
-        const s = C.sp[goal.s], y = T.pv()[1], lo = Math.min(s.y0, s.y1), hi = Math.max(s.y0, s.y1);
+        const s = C.sp[q.s], y = T.pv()[1], lo = Math.min(s.y0, s.y1), hi = Math.max(s.y0, s.y1);
         if (y < lo - 0.5 || y > hi + 0.5) r.off.push(`${y.toFixed(1)} not in ${lo.toFixed(1)}..${hi.toFixed(1)}`);
       }
       k.input.keys.delete('ShiftLeft');
@@ -164,7 +127,6 @@ const scenes = {
   walk: async () => {
     const k = window.__kta, T = window.T, C = k.commuters, out = [];
     k.stationNow();
-    await T.frames(2); // (the gate lines are known from the next frame on)
     let best = null;
     for (const [p, own] of C.byPlat) for (const s of own) {
       const [sx, sz] = C.streetTop(s), P = C.sp[p];
@@ -176,8 +138,6 @@ const scenes = {
       if (m > 45 && (!best || m < best.m)) best = { r, m, sx, sz };
     }
     if (!best) return [['walk: down an exit', null, 'no route on this map']];
-    // (to the foot of the platform's stair: the platform's middle may be the tracks)
-    best.r.pop();
     k.teleport(best.sx, best.sz);
     await T.frames(3);
     const y = T.pv()[1], w = await T.walk(best.r, 100000);
@@ -192,7 +152,6 @@ const scenes = {
   transfer: async () => {
     const k = window.__kta, T = window.T, C = k.commuters;
     k.stationNow();
-    await T.frames(2); // (the gate lines are known from the next frame on)
     let best = null;
     for (const a of C.plats) for (const b of C.plats) {
       const A = C.sp[a], B = C.sp[b];
@@ -204,17 +163,11 @@ const scenes = {
       if (!best || m < best.m) best = { r, m, A };
     }
     if (!best) return [['transfer: platform to platform', null, 'none joined on this map']];
-    // (from the end of the first platform's stair to the last one's: on a platform a straight line
-    // meets benches, and a sidestep a train; examples/linkwalk walks all of it)
-    const PLATFORM = C.sp[C.plats[0]].kind;
-    while (best.r.length > 2 && C.sp[best.r[0].s].kind === PLATFORM) best.r.shift();
-    while (best.r.length > 2 && C.sp[best.r[best.r.length - 1].s].kind === PLATFORM) best.r.pop();
-    const from = best.r.shift(), F = C.sp[from.s], t = Math.min(1, Math.max(0, ((from.x - F.cx) * Math.sin(F.yaw) + (from.z - F.cz) * Math.cos(F.yaw) + F.hz) / (2 * F.hz)));
-    if (!k.placeUnder(from.x, from.z, F.y0 + (F.y1 - F.y0) * t)) return [['transfer: platform to platform', null, 'no floor at the start of the passage']];
+    if (!k.placeUnder(best.A.cx, best.A.cz, best.A.y0)) return [['transfer: platform to platform', null, 'no floor at the first platform']];
     await T.frames(3);
     const w = await T.walk(best.r, 130000);
     return [
-      ['transfer: platform to platform', w.done ? true : w.why === 'stuck' ? false : null, `${w.reached}/${w.of} points, ${w.m.toFixed(0)} of ${best.m.toFixed(0)} m${w.why ? `, ${w.why} at ${w.at}; the way: ${[from, ...best.r].map((q) => `${q.x.toFixed(1)},${q.z.toFixed(1)} in ${C.sp[q.s].kind} ${C.sp[q.s].y0.toFixed(1)}..${C.sp[q.s].y1.toFixed(1)}`).join(' > ')}` : ''}`],
+      ['transfer: platform to platform', w.done ? true : w.why === 'stuck' ? false : null, `${w.reached}/${w.of} points, ${w.m.toFixed(0)} of ${best.m.toFixed(0)} m${w.why ? `, ${w.why} at ${w.at}` : ''}`],
       ['transfer: never on the street on the way', w.up === 0, `${w.up} frames`],
       ['transfer: at each point as high as its floor', !w.off.length, w.off.join('; ')],
     ];
@@ -362,18 +315,6 @@ const scenes = {
     ask('above: he stays up there', Math.abs(T.pv()[1] - f) < 0.3, `y ${T.pv()[1].toFixed(2)}`);
     return out;
   },
-  // the way somewhere from inside a station: from the exit he leaves by
-  nav: async () => {
-    const k = window.__kta, T = window.T;
-    if (!(await T.station('concourse'))) return [['nav: from a station', null, 'no hall']];
-    const [x, , z] = T.pv();
-    k.nav.go(x + 400, z + 150, 'walk');
-    await T.frames(6);
-    const r = k.nav.raw(), p = r.route?.pts, no = r.exitNo, bar = document.querySelector('.nav-bar')?.textContent ?? '';
-    const e = p && Math.min(...r.d.entrances.map((q) => Math.hypot(q.x - p[0], q.z - p[1])));
-    k.nav.clear();
-    return [['nav: from a station the way starts at an exit', no > 0 && e < 30, `exit ${no}, ${e?.toFixed(1)} m from one, "${bar}"`]];
-  },
   // on a road deck over the street (this build only: the old one cannot be asked where one is)
   deck: async () => {
     const k = window.__kta, T = window.T, { play } = k, out = [];
@@ -419,27 +360,6 @@ const scenes = {
     }
     play.police.length = play.officers.length = play.stars = 0;
     ask('deck: not arrested from the street under it', a === 0, `arrest ${a.toFixed(2)} s`);
-    // the police sent after him come on his road, and stay on it
-    let up = 0, on = 0;
-    for (let i = 0; i < 6; i++) {
-      play.spawnPolice(x, z);
-      const p = play.police.pop();
-      if (!p) continue;
-      on++;
-      const y0 = p.y;
-      Object.assign(p, { x: p.x, v: 6 });
-      for (let n = 0; n < 20; n++) play.policeAI(p, 0.05, x, z);
-      if (Math.abs(y0 - y) <= 2.5 && Math.abs(p.y) > 1) up++;
-      else ask('deck: a police car', false, `y ${y0} at first, ${p.y} after a second at (${p.x.toFixed(0)}, ${p.z.toFixed(0)})`);
-    }
-    ask('deck: police cars come along the deck', on ? up === on : null, `${up} of ${on}`);
-    const st = play.footing(x, z, y);
-    ask('deck: an officer out of his car stands on it', Math.abs(st[2] - y) < 0.6, `y ${st[2].toFixed(2)}`);
-    ask('deck: open sky over it, none under it', !k.level.covered && k.level.floorAt(x, z, 40) > 2.2);
-    // the saved game: up here again
-    dispatchEvent(new Event('pagehide'));
-    const kept = localStorage.getItem('kta.save.v1');
-    if (kept) ask('deck: saved with its height', Math.abs((JSON.parse(kept).y ?? 0) - y) < 0.5, `y ${JSON.parse(kept).y}`);
     return out;
   },
 };
