@@ -6,7 +6,7 @@ import { DARK, DECK, L, STEEL, WHITE, belt, every, fins, front, rail, rect, roof
 /** 한강대로 416: a brick podium with slit windows on a glazed ground floor, a slab of brick piers over it. */
 export function square(k: Kit) {
   const podium: V2[] = [[4226.15, 248.5], [4224.7, 147.4], [4263, 147], [4263, 148.7], [4273.15, 149.1], [4273, 141.25], [4281.4, 141.3], [4292.55, 154.25], [4292.85, 179.85], [4295.3, 181.65], [4297.15, 184.2], [4297.6, 204.95], [4296.6, 208.4], [4293.85, 211.55], [4296.35, 214.1], [4297.85, 218.95], [4298, 236.75], [4296.3, 240.75], [4293.8, 242.75], [4293.85, 246.85], [4264.4, 247.15], [4264.45, 248.1]];
-  const brick = L(rgb(120, 82, 74), 0.6, 0.09, 2), pale = L(rgb(196, 190, 180)), steel = L(rgb(158, 162, 164), 0, 2.4), gran = L(rgb(112, 112, 112), 1.2, 0.75);
+  const brick = L(rgb(98, 65, 58), 0.6, 0.09, 2), pale = L(rgb(196, 190, 180)), steel = L(rgb(158, 162, 164), 0, 2.4), gran = L(rgb(112, 112, 112), 1.2, 0.75);
   const S = 7.7, T = 22.8;
   for (const f of k.faces(podium)) {
     const road = f.n[0] < -0.9 && f.len > 40;
