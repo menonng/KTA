@@ -397,67 +397,21 @@ export class RideTunnel {
   startPasser(s: number, v: number, ncar: number, color: string, badge: string) {
     if (this.passer && this.passer.color !== color) this.endPasser();
     if (!this.passer) {
-      const { body, cab: front } = this.train(color, badge);
+      const side = new THREE.MeshStandardMaterial({ map: sideTex(false, color), emissiveMap: sideTex(true, color), emissive: new THREE.Color(0.85, 0.83, 0.76), roughness: 0.32, metalness: 0.55 });
+      const roof = new THREE.MeshStandardMaterial({ map: roofTex(), roughness: 0.7 });
+      const under = new THREE.MeshStandardMaterial({ map: underTex(), roughness: 0.8 });
+      const gang = new THREE.MeshStandardMaterial({ map: underTex(), roughness: 0.9, color: 0x777777 });
+      const cab = new THREE.MeshStandardMaterial({ map: cabTex(false, color, badge), emissiveMap: cabTex(true, color, badge), emissive: new THREE.Color(1, 1, 1), roughness: 0.35, metalness: 0.4 });
+      const body = new THREE.InstancedMesh(new THREE.BoxGeometry(BODY_W, BODY_H, BODY_L), [side, side, roof, under, gang, gang], 12);
+      body.frustumCulled = false;
+      const front = new THREE.Mesh(new THREE.BoxGeometry(BODY_W - 0.06, BODY_H - 0.1, 0.4), [side, side, roof, under, cab, gang]);
+      front.frustumCulled = false;
+      front.matrixAutoUpdate = false;
       this.passer = { s, v, ncar: Math.min(12, ncar), body, cab: front, color };
+      this.group.add(body, front);
     }
     Object.assign(this.passer, { s, v, ncar: Math.min(12, ncar) });
     this.passer.body.visible = this.passer.cab.visible = true;
-  }
-
-  /** A train's cars and its cab end as seen from outside, in a line's colours. */
-  private train(color: string, badge: string) {
-    const side = new THREE.MeshStandardMaterial({ map: sideTex(false, color), emissiveMap: sideTex(true, color), emissive: new THREE.Color(0.85, 0.83, 0.76), roughness: 0.32, metalness: 0.55 });
-    const roof = new THREE.MeshStandardMaterial({ map: roofTex(), roughness: 0.7 });
-    const under = new THREE.MeshStandardMaterial({ map: underTex(), roughness: 0.8 });
-    const gang = new THREE.MeshStandardMaterial({ map: underTex(), roughness: 0.9, color: 0x777777 });
-    const cab = new THREE.MeshStandardMaterial({ map: cabTex(false, color, badge), emissiveMap: cabTex(true, color, badge), emissive: new THREE.Color(1, 1, 1), roughness: 0.35, metalness: 0.4 });
-    const body = new THREE.InstancedMesh(new THREE.BoxGeometry(BODY_W, BODY_H, BODY_L), [side, side, roof, under, gang, gang], 12);
-    body.frustumCulled = false;
-    const front = new THREE.Mesh(new THREE.BoxGeometry(BODY_W - 0.06, BODY_H - 0.1, 0.4), [side, side, roof, under, cab, gang]);
-    front.frustumCulled = false;
-    front.matrixAutoUpdate = false;
-    this.group.add(body, front);
-    return { body, cab: front };
-  }
-
-  /** The player's own train from outside: the cars but for those drawn with their inside, and its two ends. */
-  private own: { color: string; body: THREE.InstancedMesh; cab: THREE.Mesh; tail: THREE.Mesh } | null = null;
-
-  /** Show it (null: not) with its first car's middle at s, `skip` the cars left out. */
-  showOwn(o: { s: number; ncar: number; skip: number[]; color: string; badge: string } | null) {
-    const p = this.path;
-    if (!o || !p) {
-      if (this.own) this.own.body.visible = this.own.cab.visible = this.own.tail.visible = false;
-      return;
-    }
-    if (this.own?.color !== o.color) {
-      if (this.own) this.group.remove(this.own.body, this.own.cab, this.own.tail);
-      const { body, cab } = this.train(o.color, o.badge), ends = cab.material as THREE.MeshStandardMaterial[], back = ends[4].clone(), tail = new THREE.Mesh(cab.geometry, ends.map((m, i) => (i === 4 ? back : m)));
-      back.emissive.setRGB(0.9, 0.05, 0.03); // (its lamps red)
-      tail.frustumCulled = tail.matrixAutoUpdate = false;
-      this.group.add(tail);
-      this.own = { color: o.color, body, cab, tail };
-    }
-    const W = this.own!, q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
-    const put = (s: number, turn: number, out: THREE.Matrix4) => {
-      const f = Math.max(0, Math.min(p.n - 1.001, s / p.step)), i = Math.floor(f), t = f - i;
-      const yaw = p.yaw[i] + Math.atan2(Math.sin(p.yaw[i + 1] - p.yaw[i]), Math.cos(p.yaw[i + 1] - p.yaw[i])) * t;
-      v.set(p.x[i] + (p.x[i + 1] - p.x[i]) * t, p.y[i] + (p.y[i + 1] - p.y[i]) * t + BODY_H / 2 - 0.3, p.z[i] + (p.z[i + 1] - p.z[i]) * t);
-      q.setFromAxisAngle(up, yaw + turn);
-      out.compose(v, q, one);
-    };
-    let n = 0;
-    for (let c = 0; c < Math.min(12, o.ncar); c++) {
-      if (o.skip.includes(c)) continue;
-      put(o.s - c * 20, 0, this.m);
-      W.body.setMatrixAt(n++, this.m);
-    }
-    W.body.count = n;
-    W.body.instanceMatrix.needsUpdate = true;
-    put(o.s + BODY_L / 2 + 0.1, 0, W.cab.matrix);
-    put(o.s - (o.ncar - 1) * 20 - BODY_L / 2 - 0.1, Math.PI, W.tail.matrix);
-    W.cab.matrixWorldNeedsUpdate = W.tail.matrixWorldNeedsUpdate = true;
-    W.body.visible = W.cab.visible = W.tail.visible = true;
   }
 
   /** The passing train's front (s), or null when there is none. */
@@ -502,7 +456,6 @@ export class RideTunnel {
 
   /** Drop everything (the ride is over). */
   clear() {
-    this.showOwn(null);
     this.setPath(null);
     this.endPasser();
     this.group.visible = false;
