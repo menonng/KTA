@@ -40,4 +40,52 @@ export function drawSigns(p: SignPage) {
     g.font = '600 15px Pretendard, sans-serif';
     g.fillText('공덕 네거리 가을 글판', w - 190, h - 20);
   });
+  // the garden hotel's banners: a set table seen from above, and an evening of candles
+  p.put('g_banner', 512, 190, (g, w, h) => {
+    const r = rng(19);
+    g.fillStyle = '#d8d5cc';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#6f5a48';
+    g.fillRect(w * 0.42, 0, w * 0.58, h);
+    for (let i = 0; i < 15; i++) {
+      const x = w * 0.46 + (i % 5) * 58 + r() * 14, y = 34 + Math.floor(i / 5) * 62 + r() * 10, q = 20 + r() * 9;
+      g.fillStyle = '#ece8de';
+      g.beginPath();
+      g.arc(x, y, q, 0, 7);
+      g.fill();
+      for (let j = 0; j < 9; j++) {
+        g.fillStyle = ['#a8513a', '#6d8648', '#d3a04c', '#8a3f34', '#c9b27a'][Math.floor(r() * 5)];
+        g.beginPath();
+        g.arc(x + (r() - 0.5) * q, y + (r() - 0.5) * q, 3 + r() * 5, 0, 7);
+        g.fill();
+      }
+    }
+    g.fillStyle = '#4a4038';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = '700 38px Pretendard, sans-serif';
+    g.fillText('솔뜰 밥상', w * 0.21, h * 0.46);
+    g.font = '500 17px Pretendard, sans-serif';
+    g.fillText('2층 뷔페 · 점심과 저녁', w * 0.21, h * 0.7);
+  });
+  p.put('g_banner2', 480, 190, (g, w, h) => {
+    const r = rng(23), q = g.createLinearGradient(0, 0, w, h);
+    q.addColorStop(0, '#3c4a44');
+    q.addColorStop(1, '#8d7a5c');
+    g.fillStyle = q;
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 70; i++) {
+      g.fillStyle = `rgba(240,206,140,${0.12 + r() * 0.3})`;
+      g.beginPath();
+      g.arc(r() * w, r() * h, 3 + r() * 13, 0, 7);
+      g.fill();
+    }
+    g.fillStyle = '#f1e8d4';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = '700 34px Pretendard, sans-serif';
+    g.fillText('연회 · 작은 결혼식', w / 2, h * 0.45);
+    g.font = '500 17px Pretendard, sans-serif';
+    g.fillText('솔뜰 호텔 3층 소나무홀', w / 2, h * 0.7);
+  });
 }

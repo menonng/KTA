@@ -5,6 +5,14 @@ export const HEROES: HeroPlace[] = [
   { id: 'gongdeok_soil', at: [[2297, 1549]], on: [2278, 1534], show: 900 },
   { id: 'gongdeok_mirror', at: [[2289, 1596]], on: [2262, 1578], show: 900 },
   { id: 'gongdeok_bands', at: [[2214, 1617]], on: [2201, 1610] },
+  { id: 'gongdeok_hub', at: [[2390, 1316]], on: [2373, 1305] },
+  { id: 'gongdeok_post', at: [[2425, 1254]], on: [2412, 1246] },
+  { id: 'gongdeok_noeul', at: [[2012, 1712]], on: [2024, 1726] },
+  { id: 'gongdeok_greenhub', at: [[2072, 1648]], on: [2085, 1664] },
+  { id: 'gongdeok_dawn', at: [[2110, 1587], [2133, 1613.5]], on: [2124, 1593] },
+  { id: 'gongdeok_black', at: [[2137, 1708]], on: [2128, 1696] },
+  { id: 'gongdeok_clinics', at: [[2074, 1764]], on: [2064, 1752] },
+  { id: 'gongdeok_garden', at: [[2012, 1830]], on: [1995, 1812] },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
@@ -15,4 +23,15 @@ export const OUTSIDE: number[] = [
   ...boxAt([2274.75, 1573.03], [2259.95, 1597.8], 3.4, 11.6, 0.2, 12, 5.6),
   // gongdeok_bands: the bed beside its canopy
   ...boxAt([2218.9, 1593.85], [2192.4, 1634.55], 12.6, 17.4, 1.6, 2.9, 0.5),
+  // gongdeok_hub: the box of its door, the beds
+  ...boxAt([2393.05, 1285.85], [2365.25, 1333.1], 8.6, 28.4, 0, 2.6, 4.5),
+  ...boxAt([2393.05, 1285.85], [2365.25, 1333.1], 30, 52, 3.2, 5, 0.95),
+  ...boxAt([2393.05, 1285.85], [2365.25, 1333.1], 0.6, 7.6, 3.2, 5, 0.75),
+  // gongdeok_post: the beds
+  ...boxAt([2427.45, 1232], [2406.85, 1266.1], 1, 11, 3, 4.6, 0.6),
+  ...boxAt([2427.45, 1232], [2406.85, 1266.1], 25.5, 38.8, 3, 4.6, 0.6),
+  // gongdeok_garden: the porch's piers and the stone walls of its pines
+  ...[6.8, 20.4, 34, 47.6, 61.2].flatMap((u) => boxAt([2027.85, 1796.75], [1977.25, 1842.65], u - 0.55, u + 0.55, 5.3, 6.4, 7)),
+  ...boxAt([2027.85, 1796.75], [1977.25, 1842.65], 1, 28.5, 9.4, 10.9, 1.35),
+  ...boxAt([2027.85, 1796.75], [1977.25, 1842.65], 36, 63, 9.4, 10.9, 1.35),
 ];
