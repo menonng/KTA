@@ -12,7 +12,7 @@ import { RIDER_LIT } from './acts';
 import { BUS_FLOOR, BUS_SEATS, BUS_STAND } from './businterior';
 import { Q } from '../settings';
 import * as THREE from 'three';
-import { bedOf, carParts, CAR_TYPES, CRANK, DOTORI_OLIVE, paintFor } from './cars';
+import { bedOf, carParts, CAR_TYPES, DOTORI_OLIVE, paintFor } from './cars';
 import { BUS_ROUTES, pickRoute } from './busRoutes';
 import { GREEN, RED, type Signals } from './signals';
 import { damageAttributes, damageMaterial } from './damage';
@@ -43,7 +43,7 @@ const T = { sedan: 0, compact: 1, suv: 2, taxi: 3, truck: 4, bus: 5, large: 6, s
 /** Top speed in traffic for two-wheelers (m/s): delivery scooters keep up, bicycles do not. */
 const TWO_VMAX: Record<number, number> = { 10: 12, 11: 13, 12: 5.5, 13: 4.5 };
 const PARK_RANGE = 175 * Math.min(1.3, Math.max(0.6, Q.lod));
-const MAX_MOVING = 156;
+const MAX_MOVING = 72;
 const LIVE_RANGE = 300;
 /** Nearer the player than this (m) no car is ever taken away or put down. */
 const VIEW = 150;
@@ -210,8 +210,6 @@ export interface CarInst {
   y?: number;
   /** Nose-up pitch (radians) on stairs. */
   pitch?: number;
-  /** Two-wheelers: the front wheel lifted (radians), about the rear hub. */
-  up?: number;
   /** In the subway station (player's vehicle, or one left there). */
   under?: boolean;
   /** Crush per face and dent centres (render/damage.ts). */
@@ -253,20 +251,10 @@ export const SEATS: { d: [number, number, number]; p: [number, number, number]; 
   { d: [0, 0.84, -0.22], p: [0, 0, 0] }, // scooter (riders sit astride: no passengers)
   { d: [0, 0.92, -0.26], p: [0, 0, 0] }, // motorbike
   { d: [0, 0.98, -0.3], p: [0, 0, 0] }, // bicycle
-  { d: [0, 0.98, -0.3], p: [0, 0, 0] }, // 또롱이 (the same places of saddle, bars and cranks: the 'cycle' clip)
+  { d: [0, 0.92, -0.28], p: [0, 0, 0] }, // 또롱이
 ];
 const RIDER_RANGE = 45;
-export const RIDER_DRIVE = 0, RIDER_SIT = 1, RIDER_STAND = 2, RIDER_RIDE = 3, RIDER_CYCLE = 4;
-/** A point (height, ahead) of a two-wheeler with its front wheel up by `u`: it turns about the rear hub. */
-export function lifted(t: number, u: number, y: number, z: number): [number, number] {
-  const r = WHEEL_R[t], c = Math.cos(u), s = Math.sin(u), dy = y - r, dz = z + 0.55;
-  return [r + dy * c + dz * s, -0.55 + dz * c - dy * s];
-}
-/** How far round a bicycle's cranks are (0..1): with the wheels as drawn (render/cars.ts CRANK). */
-export const crankOf = (c: CarInst) => {
-  const u = (((c as CarInst & { roll?: number }).roll ?? 0) / WHEEL_R[c.t]) * (CRANK / (Math.PI * 2));
-  return u - Math.floor(u);
-};
+export const RIDER_DRIVE = 0, RIDER_SIT = 1, RIDER_STAND = 2, RIDER_RIDE = 3;
 
 /**
  * Drivers and passengers of the moving cars near the camera, written as
@@ -311,14 +299,12 @@ export function riders(cars: CarInst[], cx: number, cz: number, out: Float32Arra
     n++;
   };
   for (const c of cars) {
-    // (behind glass they are lost in 45 m; whoever sits on two wheels is most of what there is to see)
-    const reach = c.t >= T.scooter ? 3 * RIDER_RANGE : RIDER_RANGE;
-    if (Math.abs(c.x - cx) > reach || Math.abs(c.z - cz) > reach) continue;
-    if (Math.hypot(c.x - cx, c.z - cz) > reach) continue;
+    if (Math.abs(c.x - cx) > RIDER_RANGE || Math.abs(c.z - cz) > RIDER_RANGE) continue;
+    if (Math.hypot(c.x - cx, c.z - cz) > RIDER_RANGE) continue;
     if (c.player || c.crew || c.empty) continue;
     const seed = (c.seed ??= Math.random());
     const st = SEATS[c.t];
-    put(c, st.d[0], st.d[1], st.d[2], seed, c.t >= T.bicycle ? RIDER_CYCLE + 0.999 * crankOf(c) : c.t >= T.scooter ? RIDER_RIDE : RIDER_DRIVE);
+    put(c, st.d[0], st.d[1], st.d[2], seed, c.t >= T.scooter ? RIDER_RIDE : RIDER_DRIVE);
     if (c.t === 5) {
       // City bus: window seats (low floor up front, raised rear section) and a few standing.
       // On the seats of the bus interior (render/businterior.ts), window seats first.
@@ -645,9 +631,7 @@ export class Traffic {
         // Busways carry only buses: a share of the traffic close to their real headways.
         // (few cars start on what leads off the map or under it: there are not many to spare)
         // (a busway that ends in a bay, no street in reach of it: no buses)
-        // (the avenues carry the traffic, a 30 km/h street a third as much a lane)
-        const big = Math.min(1, Math.max(0.25, (l.vmax - 6) / 7.5));
-        w.push(piece * big * (l.busOnly ? (l.dead ? 0 : 0.35) : l.tunnel ? 0.2 : l.dead ? 0.3 : 1));
+        w.push(piece * (l.busOnly ? (l.dead ? 0 : 0.35) : l.tunnel ? 0.2 : l.dead ? 0.3 : 1));
         const key = cellKey(Math.floor(at.x / SPAWN_CELL), Math.floor(at.z / SPAWN_CELL));
         const c = this.cellPieces.get(key);
         if (c) c.push(id);
@@ -809,11 +793,9 @@ export class Traffic {
     // Keep the population near the player. New cars appear in view only at start-up; later the
     // count follows the hour by adding cars 150 m+ away and letting surplus ones drive off.
     const want = Math.min(MAX_MOVING, Math.round(this.target));
-    // (a jump, out of a station or a hospital, is a start too: the street there has its cars already)
-    const jumped = Math.hypot(px - this.was.x, pz - this.was.z) > VIEW;
-    const first = this.cars.length === 0 || jumped;
+    const first = this.cars.length === 0;
     for (let tries = first ? want * 3 : 1; tries > 0 && this.cars.length < want; tries--) {
-      const c = this.spawn(null, px, pz, first ? (jumped ? 14 : 0) : VIEW, first ? LIVE_RANGE * 0.8 : 260);
+      const c = this.spawn(null, px, pz, first ? 0 : VIEW, first ? LIVE_RANGE * 0.8 : 260);
       if (c) this.cars.push(c);
       else if (!first) break;
     }
@@ -821,7 +803,7 @@ export class Traffic {
       const c = this.cars[i];
       if (Math.hypot(c.x - px, c.z - pz) <= LIVE_RANGE) continue;
       if (this.cars.length > want) (this.moved = true), this.cars.splice(i, 1);
-      else this.spawn(c, px, pz, jumped ? 14 : VIEW, 260);
+      else this.spawn(c, px, pz, VIEW, 260);
     }
     const cars = this.cars;
     const n = cars.length;
@@ -1553,8 +1535,8 @@ export class CarLayer {
     const open = parts.get('truck')!.open;
     this.openAt = open ? CAR_TYPES.length * 2 : T.truck * 2;
     [...CAR_TYPES.map((name, t) => [t, parts.get(name)!] as const), ...(open ? [[T.truck, open] as const] : [])].forEach(([t, set]) => [set.near, set.far].forEach((lodParts, lod) => {
-      // (room for the cars the piloti car parks and the lanes' walls add near the player too)
-      const cap = counts[t] + (t === T.bus ? 12 : MAX_MOVING) + 4 + (t < T.scooter && t !== T.bus && t !== T.taxi ? 60 : 0);
+      // (cars: room for the piloti car parks' cars near the player too, render/piloti.ts)
+      const cap = counts[t] + (t === T.bus ? 12 : MAX_MOVING) + 4 + (t < T.scooter && t !== T.bus && t !== T.taxi && t !== T.truck ? 40 : 0);
       const tm: TypeMeshes = { meshes: [], tinted: [], cap, route: [], tag: [], dmg: [] };
       for (const p of lodParts) {
         // Per-instance attributes live on the geometry: types sharing one (sedan / taxi wheels)
@@ -1674,15 +1656,9 @@ export class CarLayer {
       const tm = this.types[ti];
       const k = fill[ti];
       if (k >= tm.cap && !c.shell) return;
-      if (c.lean || c.pitch || c.up) this.q.setFromEuler(this.eul.set(-(c.pitch ?? 0) - (c.up ?? 0), c.yaw, -(c.lean ?? 0), 'YXZ'));
+      if (c.lean || c.pitch) this.q.setFromEuler(this.eul.set(-(c.pitch ?? 0), c.yaw, -(c.lean ?? 0), 'YXZ'));
       else this.q.setFromAxisAngle(this.up, c.yaw);
       this.v.set(c.x, c.y ?? 0, c.z);
-      if (c.up) {
-        const [oy, oz] = lifted(c.t, c.up, 0, 0);
-        this.v.x += Math.sin(c.yaw) * oz;
-        this.v.y += oy;
-        this.v.z += Math.cos(c.yaw) * oz;
-      }
       if (!c.shell) {
         this.s.setScalar(sc);
         this.m.compose(this.v, this.q, this.s);
