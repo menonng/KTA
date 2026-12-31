@@ -84,8 +84,8 @@ function left(k: Kit) {
   k.detail(() => {
     for (let i = 0; i < 14; i++) b.box('metal', 0.4 + (i * (bw - 0.8)) / 14, 0.4 + ((i + 0.55) * (bw - 0.8)) / 14, 67.2, 67.9, -5.8, -0.4, L(150, 152, 152));
   });
-  b.letters('yongsan_rail', bw / 2, 61.9, 2.7, { col: rgb(226, 228, 228), d: 0.06, t: 0.35, day: 0.14, night: 1.1 });
-  b.letters('yongsan_mall', bw / 2, 57.7, 2.5, { col: rgb(226, 228, 228), d: 0.06, t: 0.35, day: 0.14, night: 1.1 });
+  b.letters('yongsan_rail', bw / 2, 61.9, 2.3, { col: rgb(226, 228, 228), d: 0.06, t: 0.35, day: 0.14, night: 1.1 });
+  b.letters('yongsan_mall', bw / 2, 58, 2.2, { col: rgb(226, 228, 228), d: 0.06, t: 0.35, day: 0.14, night: 1.1 });
   const side = new Face(k, b.xz(bw, 0), b.xz(bw, -6.2));
   side.letters('yongsan_rp', 3.1, 60, 3, { col: rgb(196, 62, 52), t: 0.2, day: 0.12 });
   // letters, bars, the poster
