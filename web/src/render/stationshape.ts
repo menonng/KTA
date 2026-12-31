@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { Builder } from './station';
 import { TEX, objTex } from './objtex';
-import { CEILS, WALLS, lookOf, passLook, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look, type PassLook } from '../sim/stationlooks';
+import { CEILS, WALLS, canopyOf, lookOf, passLook, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look, type PassLook } from '../sim/stationlooks';
 import { LINES, stationDef, stationShops } from '../sim/stations';
 import { boxAxis, boxToLocal, boxToWorld, doorLz, planModules, type BoxAxis, type BoxDoors } from '../sim/boxline';
 import { ceilMaterial, finishMaterial, floorMaterial, inlayMaterial, lineBanded } from './stationfinish';
@@ -22,6 +22,7 @@ import { Clutter } from './stationclutter';
 import { ALONG, DRESS, MOST, STANDS, dressTex, type Fitting } from './stationdress';
 import { FITTINGS, adUv, beltFace, columnFace, exitFace, outFace, fittingsTex, floorFace, headerFace, passBandFace, transferFace, pillarFace, wallAds, wayFace, type BoardLine } from './stationsigns';
 import { tactileLineTex } from './entrance';
+import { HEAD_FACE, HEAD_Y, doorSheet, openDoors, queueSheet, railHead, thingsSheet, type OpenDoors } from './opendoors';
 import { NAMES, type Shop } from './stationshops';
 import type { Baked } from './stationbaked';
 
@@ -561,7 +562,11 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   const mark = (line: number, other: number) => { const L = LINES[line]; return { color: L.color, badge: L.badge, to: line >= 30 ? L.ko : `${L.badge}호선`, en: `Line ${L.badge}`, ends: L.ends, other }; };
   /** The flights whose head is an exit's street end. */
   const toStreet = new Set(S.flights.filter((q) => S.exits.some((e) => Math.hypot(e.top[0] - q.b[0], e.top[1] - q.b[2]) < 1.5)).map((q) => q.stair));
+  // (broad outdoor steps under a front canopy, render/greathall.ts: dark stone, no walls beside them, no rail down the middle)
+  const outer = plan as unknown as { surface?: { portal?: { exit: string }; drum?: boolean }; exits?: { no: string; path: P3[] }[] }, broad = outer.surface?.drum ? outer.exits?.find((e) => e.no === outer.surface!.portal?.exit)?.path : undefined;
+  const steps = new Set(broad ? S.flights.filter((q) => broad.some((p) => Math.hypot(p[0] - q.a[0], p[1] - q.a[2]) < 0.3) && broad.some((p) => Math.hypot(p[0] - q.b[0], p[1] - q.b[2]) < 0.3)).map((q) => q.stair) : []);
   for (const w of S.walls) {
+    if (w.kind === 7 && steps.has(w.f)) continue;
     if (late()) yield;
     const P = w.pts, last = P[P.length - 1], closed = Math.hypot(P[0].x - last.x, P[0].z - last.z) < 0.01;
     if (w.kind === 7) {
@@ -706,7 +711,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
     // (u to the right going up; the box frames' own x is to the left)
     const at = (u: number, s: number): P2 => [a[0] - dz * u + dx * s, a[2] + dx * u + dz * s];
     const base = levelAt(a[0] - dx * 0.4, a[1], a[2] - dz * 0.4) ?? footOf(q.stair) ?? levelAt(b[0] + dx * 0.4, b[1], b[2] + dz * 0.4) ?? [...levels.values()][0];
-    const fk = base.floor === 'setts' ? 'granite' : base.floor, BF = floorB(fk, base.ceil), wall = fin(base.look.stair ?? base.look.wall, '');
+    const fk = steps.has(q.stair) ? 'stepsDark' : base.floor === 'setts' ? 'granite' : base.floor, BF = floorB(fk, base.ceil), wall = fin(base.look.stair ?? base.look.wall, '');
     const steel = !!base.pass?.steel;
     if (q.form & 32) {
       const c = [at(-q.w / 2, 0), at(q.w / 2, 0), at(q.w / 2, run), at(-q.w / 2, run)];
@@ -726,7 +731,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
           B.nosing.box(nx, y + 0.003, nz, yaw, w - 0.1, 0.008, 0.05, 0.3);
         }
         // a rail down the middle of a broad stair
-        if (w > 3.4) {
+        if (w > 3.4 && !steps.has(q.stair)) {
           const p = at(um, 0.15), r = at(um, run - 0.15);
           rod(B.steel, [p[0], a[1] + 0.92, p[1]], [r[0], b[1] + 0.92, r[1]], 0.025);
           for (let k = 0, m = Math.max(1, Math.round(run / 1.6)); k <= m; k++) { const s = 0.15 + ((run - 0.3) * k) / m, [x, z] = at(um, s); B.steel.box(x, a[1] + (rise * s) / run + 0.45, z, yaw, 0.04, 0.95, 0.04); }
@@ -752,7 +757,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
     }
     const deep = q.strips.some((t) => t[2] === 2 || t[2] === 4) ? 1.36 : 0.5;
     for (const e of [-1, 1]) {
-      const [mx, mz] = at(e * (q.w / 2 + 0.05), run / 2), own = walled(q.stair, mx, mz), i = e * (q.w / 2);
+      const [mx, mz] = at(e * (q.w / 2 + 0.05), run / 2), own = !steps.has(q.stair) && walled(q.stair, mx, mz), i = e * (q.w / 2);
       const kind = (e < 0 ? q.strips[0] : q.strips[q.strips.length - 1])?.[2];
       if (own) {
         // the rail on the wall beside the steps
@@ -761,7 +766,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
       }
       const s = (t: number, o = 0): P3 => { const [x, z] = at(i + e * o, run * t); return [x, a[1] + rise * t, z]; }, up = (p: P3, h: number): P3 => [p[0], p[1] + h, p[2]];
       boxAlong(plaster(), up(s(0, 0.03), 0.13 - deep / 2), up(s(1, 0.03), 0.13 - deep / 2), 0.1, deep);
-      if (kind === 1 || kind === 16) {
+      if ((kind === 1 || kind === 16) && !steps.has(q.stair)) {
         rod(B.steel, up(s(0, -0.05), 1.0), up(s(1, -0.05), 1.0), 0.028);
         for (let k = 0, m = Math.max(1, Math.round(run / 1.2)); k <= m; k++) { const p = s(k / m, -0.05); B.steel.box(p[0], p[1] + 0.5, p[2], yaw, 0.04, 1.0, 0.04); }
         boxAlong(B.glass, up(s(0, -0.05), 0.55), up(s(1, -0.05), 0.55), 0.02, 0.66);
@@ -1013,6 +1018,10 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
       // (a reader on the platform has the way of the run on his left)
       const HF = face(`head${p.line}|${side}`, () => headerFace(b, lk.fascia, lum > 0.62 ? '#1b1d1f' : '#fff', { to, toEn, from, fromEn }, dir * fw < 0), 0.03);
       const PF = face(`belt${p.line}|${side}`, () => beltFace((K.zNext?.(p.line) ?? 1) * fw < 0 ? b : { ...b, prev: b.next, prevEn: b.nextEn, next: b.prev, nextEn: b.prevEn }, false), 0.05);
+      const sky = !!plan.floors[v.f]?.open;
+      // (the railway's own doors in the open air: render/opendoors.ts)
+      const rail: OpenDoors | null = sky && canopyOf(name, p.line)?.doors ? { frame: paint('raildoor', 0xbfc2c1, 0.35, TEX.ENAMEL, 0.6), sheet: dyn('raildoor|sheet', doorSheet), queue: dyn('raildoor|queue', queueSheet), things: dyn('raildoor|things', thingsSheet), head: bandB(lk.fascia), stripe: stripe(b.color), glass: B.glass, tactile: B.tactile } : null;
+      const RF = rail && face(`railhead${p.line}|${side}`, () => railHead(b, { to, toEn, from, fromEn }, dir * fw < 0), 0.03);
       // (a platform in the open: slate frames, and glass one sees the dark of the tracks in)
       const air = !!plan.floors[v.f]?.open, post = air ? dyn('psdSlate', () => objTex(new THREE.MeshStandardMaterial({ color: 0x4b525b, roughness: 0.42, metalness: 0.45 }), { layer: TEX.ENAMEL, scale: 1.2 })) : B.steel;
       const pane = air ? dyn('psdOpen', () => new THREE.MeshStandardMaterial({ color: 0x2a3332, transparent: true, opacity: 0.4, roughness: 0.06, metalness: 0.35, depthWrite: false })) : lum < 0.4 ? dyn('psdDark', () => new THREE.MeshStandardMaterial({ color: 0x20282c, transparent: true, opacity: 0.68, roughness: 0.07, metalness: 0.3, depthWrite: false })) : B.glass;
@@ -1021,6 +1030,12 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
         if (late()) yield;
         const a = at(0, k), c = at(0, k + 1), L = Math.hypot(c[0] - a[0], c[1] - a[1]), dx = (c[0] - a[0]) / L, dz = (c[1] - a[1]) / L, yaw = Math.atan2(dx, dz), inYaw = Math.atan2(dz, -dx);
         const m = (s: number, d = 0): P2 => [(a[0] + c[0]) / 2 + dx * s + dz * d, (a[1] + c[1]) / 2 + dz * s - dx * d];
+        if (rail) {
+          openDoors(rail, k, y, m, at, yaw, inYaw);
+          if (k % 2 === 1) plane(RF!, 2.72, 0.34, ...xyz(m(0, HEAD_FACE), y + HEAD_Y), inYaw);
+          bar(B.slab, -0.15, k, y - 0.55, 0.3, 1.1);
+          continue;
+        }
         for (const e of [-1, 1]) {
           pane.box(...xyz(m(e * 1.67), y + 1.15), yaw, 0.03, 2.3, 1.54);
           post.box(...xyz(m(e * 0.9), y + 1.15), yaw, 0.08, 2.3, 0.05);
@@ -1045,7 +1060,6 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
         if (!air && chg.length && k % 4 === 1) { const [x, z] = m(-1.67, 0.055); plane(face(`plat${p.line}t`, () => transferFace(chg.slice(0, 2).map((q) => mark(q, p.line)))), 1.5, 0.21, x, y + 2.12, z, inYaw); }
       }
       // (a platform in the open, render/surfaceplan.ts: its tracks are the railway's, over it is the sky)
-      const sky = !!plan.floors[v.f]?.open;
       // the wall over the doors to the ceiling
       const over = Array.from({ length: n + 1 }, (_, k) => at(0.06, k)).map(([x, z]) => ({ x, z, y0: y + 3.2, y1: top }));
       if (top > y + 3.25 && !sky) {
@@ -1053,6 +1067,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
         for (let k = 0; k < n; k++) bar(B.slab, 0, k, (y + 3.2 + top) / 2, 0.1, top - y - 3.2);
       }
       // (the ceiling's edge goes on behind them, and the floor's: they end on the platform's curve, the doors are straight)
+if (!sky) for (let k = 0; k < n; k++) { const Q = [at(-0.05, k), at(0.9, k), at(0.9, k + 1), at(-0.05, k + 1)]; lay(ceilB(v.ceil), Q, false, () => top + 0.006, (p) => { const l = legAt(v, p[0], p[1]) ?? v.legs[0]; return [0.5 + across(l, p[0], p[1]) / T, along(l, p[0], p[1]) / T]; }, null); }
       if (!sky) for (let k = 0; k < n; k++) { const Q = [at(-0.05, k), at(0.9, k), at(0.9, k + 1), at(-0.05, k + 1)]; lay(ceilB(v.ceil), Q, false, () => top + 0.006, (p) => { const l = legAt(v, p[0], p[1]) ?? v.legs[0]; return [0.5 + across(l, p[0], p[1]) / T, along(l, p[0], p[1]) / T]; }, null); }
       for (let k = 0; k < n; k++) { const l = legAt(v, ...at(0.3, k)) ?? v.legs[0]; lay(floorB(v.floor, v.ceil), [at(0, k), at(0.9, k), at(0.9, k + 1), at(0, k + 1)], true, () => y - 0.004, (p) => [across(l, p[0], p[1]) / T, along(l, p[0], p[1]) / T], (p) => refOf(v, l, p[0], p[1])); }
       // (the ends of the edge the modules do not fill: plain metal)
