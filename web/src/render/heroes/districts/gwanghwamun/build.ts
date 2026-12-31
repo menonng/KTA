@@ -2,6 +2,23 @@
 import type { Kit } from '../../kit';
 import glyphs from './glyphs.json';
 import names from './names.json';
+import { cornerBlock, dutyFree, hotel, insurer, media, post, press, stacks } from './cross';
+import { govSlab, govTower, mission, museum, phoneEast, phoneWest } from './plaza';
 
 export { glyphs, names };
-export const BUILD: Record<string, (k: Kit) => void> = {};
+export const BUILD: Record<string, (k: Kit) => void> = {
+  gwanghwamun_gov: govSlab,
+  gwanghwamun_gov2: govTower,
+  gwanghwamun_museum: museum,
+  gwanghwamun_mission: mission,
+  gwanghwamun_phoneW: phoneWest,
+  gwanghwamun_phoneE: phoneEast,
+  gwanghwamun_press: press,
+  gwanghwamun_post: post,
+  gwanghwamun_media: media,
+  gwanghwamun_duty: dutyFree,
+  gwanghwamun_insurer: insurer,
+  gwanghwamun_corner: cornerBlock,
+  gwanghwamun_hotel: hotel,
+  gwanghwamun_stacks: stacks,
+};

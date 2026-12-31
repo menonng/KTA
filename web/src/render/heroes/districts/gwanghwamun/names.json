@@ -1,1 +1,22 @@
-{}
+{
+  "gov": {"t": "정부서울청사", "f": "extra"},
+  "gov2": {"t": "정부별관", "f": "extra"},
+  "museum": {"t": "나라역사박물관", "f": "extra"},
+  "museum_en": {"t": "NATIONAL HISTORY MUSEUM", "f": "semi"},
+  "qt": {"t": "QT", "f": "black"},
+  "qt_say": {"t": "내일을", "f": "extra"},
+  "qt_say2": {"t": "잇다", "f": "extra"},
+  "press": {"t": "한빛미술관", "f": "extra"},
+  "press_en": {"t": "HANBIT MUSEUM OF ART", "f": "semi"},
+  "post": {"t": "광화문우체국", "f": "extra"},
+  "daily": {"t": "새벽일보", "f": "black"},
+  "dfs": {"t": "DONGHAENG", "f": "extra"},
+  "dfs2": {"t": "DUTY FREE", "f": "extra"},
+  "sea": {"t": "한누리해상", "f": "extra"},
+  "bank": {"t": "두나은행", "f": "black"},
+  "hotel": {"t": "SAGYEJEOL HOTEL", "f": "jost"},
+  "books": {"t": "다온커피", "f": "extra"},
+  "pharm": {"t": "광화문약국", "f": "extra"},
+  "tower": {"t": "D", "f": "jost"},
+  "law": {"t": "법무법인 새길", "f": "extra"}
+}
