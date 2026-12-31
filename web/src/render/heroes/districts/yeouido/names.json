@@ -3,5 +3,7 @@
   "yeouido_art1": {"t": "MULGYEOL ART", "f": "black"},
   "yeouido_art2": {"t": "물결미술관", "f": "semi"},
   "yeouido_inds": {"t": "산업인연합회관", "f": "semi"},
-  "yeouido_hall": {"t": "컨퍼런스홀", "f": "semi"}
+  "yeouido_hall": {"t": "컨퍼런스홀", "f": "semi"},
+  "yeouido_hotel": {"t": "CORDELL", "f": "extra"},
+  "yeouido_mall": {"t": "YFC MALL", "f": "semi"}
 }

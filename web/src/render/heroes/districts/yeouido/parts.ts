@@ -119,3 +119,13 @@ export function roofKit(p: Plan, u0: number, u1: number, v0: number, v1: number,
     b(u0 + W * 0.28, v0 + D * 0.5, W * 0.1, D * 0.18, 1.8, rgb(196, 196, 190), 'metal', 3.6);
   });
 }
+
+/** A flat convex polygon anywhere in space, facing n. */
+export function cap3(k: Kit, m: Mat, pts: V3[], n: V3, l: Look) {
+  for (let i = 1; i + 1 < pts.length; i++) {
+    const a = pts[0], b = pts[i], c = pts[i + 1], u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const s = (u[1] * v[2] - u[2] * v[1]) * n[0] + (u[2] * v[0] - u[0] * v[2]) * n[1] + (u[0] * v[1] - u[1] * v[0]) * n[2];
+    if (s > 0) k.tri(m, a, b, c, l);
+    else k.tri(m, a, c, b, l);
+  }
+}
