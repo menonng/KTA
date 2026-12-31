@@ -4,7 +4,7 @@
 //   cargo run --release -p kta-core --example stationcuts -- web/public/data/tiles seoul
 use kta_core::{data, subway};
 
-const KIND: [&str; 9] = ["hall", "passage", "street stair", "platform", "flight", "shop", "landing", "room", "deck"];
+const KIND: [&str; 8] = ["hall", "passage", "street stair", "platform", "flight", "shop", "landing", "room"];
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
@@ -25,7 +25,6 @@ fn main() {
     let mut m = map.unwrap();
     subway::settle_entrances(&mut m.entrances);
     subway::Underground::settle_against_halls(&mut m);
-    kta_core::station_shape::lay_for_check(&mut m, &a[1]);
     let u = subway::Underground::new(&m);
     let boxes: Vec<&[f32]> = u.features.chunks(7).filter(|f| f[0] == subway::F_STATION).collect();
     let mut cuts = u.cuts();

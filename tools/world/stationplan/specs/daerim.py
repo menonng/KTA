@@ -1,7 +1,7 @@
 # 대림 (2 on the viaduct over the stream, 7 under it; map m046 = 0233, seen from the south-east; m245 the same from the north-east).
 # Line 2: s runs north to 신도림, t to its right (east). Line 7: s runs north-east to 신풍, t to its right (south-east).
 {
-"name": "대림", "lines": [2,7], "map": "OA-11984 2호선/233 대림역.jpg", "img": "m046.jpg", "photos": 15,
+"name": "대림", "lines": [2,7], "map": "m046", "img": "m046.jpg", "photos": 15,
 "frames": {
  "F3": {"px": [(1141,1545),(2350,1086)], "cross": (1,.55), "s0": 0, "world": [(-2696.75,7061.0),(-2753.71,6869.28)],
        "S": [(1150,-114),(1359,-82),(1417,-72),(1486,-63),(1513,-54),(1569,-44),(1966,18.5),(2027,28.5),(2123,46),(2183,56),(2374,86)],

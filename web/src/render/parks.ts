@@ -22,11 +22,10 @@
 // Places other layers draw are left out offline: the Han's parks, school grounds, apartment
 // complexes, the plazas, 청계천, 덕수궁 and the start of the forest trail by 애겸타워 (render/aqsite.ts).
 import * as THREE from 'three';
-import { clearOverStream, offStream, overStream } from './streamclear';
 import type { Game } from '../wasm/kta_wasm.js';
 import { bmMaterial, lazyCanvasTexture, type BmTexId } from './bmtex';
 import { sharedMat } from './grounds';
-import { b64bytes, decodeGround, laidElsewhere } from './parkground';
+import { b64bytes, decodeGround } from './parkground';
 import { snowTop } from './topsnow';
 import { vegCards, vegGround } from './seasonveg';
 import { Acc, noise, tileUV } from './complexes';
@@ -84,13 +83,6 @@ const FS = 5;
  * jittered, where the ground 1.5 m round is all forest floor. x, z, pine 0/1, scale.
  */
 /** Clearings other layers keep in the woods (render/campus.ts: the spire's plaza, the name stones); set before the blocks are built. */
-/** Squares other layers furnish after photographs (render/placebok.ts: the fountain): no park furniture there. */
-const TAKEN = [{ x: 4900, z: -456.5, r: 17.5 }];
-const keepOff = (o: number[]) => {
-  const out: number[] = [];
-  for (let k = 0; k + 5 < o.length; k += 6) if ((o[k] >= 10 || !TAKEN.some((t) => Math.hypot(o[k + 1] - t.x, o[k + 2] - t.z) < t.r)) && !laidElsewhere(o[k + 1], o[k + 2])) for (let i = 0; i < 6; i++) out.push(o[k + i]);
-  return out;
-};
 export const forestClear: { x: number; z: number; r: number }[] = [];
 
 export function forestTrees(bi: number, bj: number, cls: (x: number, z: number) => number): Float32Array {
@@ -285,7 +277,7 @@ function litterCanvas(g: CanvasRenderingContext2D) {
  * Late-November lawn: dormant zoysia (잔디) gone straw-coloured, short blades in tufts, a little
  * green left low down and bare patches where people walk (the forest trail's winter photos).
  */
-export function lawnCanvas(g: CanvasRenderingContext2D) {
+function lawnCanvas(g: CanvasRenderingContext2D) {
   noise(g, 0, 0, 256, 256, [168, 146, 98], 26, 81, 900);
   const r = rnd(82);
   for (let k = 0; k < 9; k++) {
@@ -985,7 +977,7 @@ export class Parks {
     for (const b of doc.blocks) {
       const [bi, bj] = b.b;
       if (!ok(Math.floor((bi * BLOCK) / 1000), Math.floor((bj * BLOCK) / 1000))) continue;
-      p.blocks.push({ bi, bj, x0: bi * BLOCK, z0: bj * BLOCK, g: b.g, t: b.t, o: keepOff(b.o), group: null, forest: null, solid: false, tris: 0 });
+      p.blocks.push({ bi, bj, x0: bi * BLOCK, z0: bj * BLOCK, g: b.g, t: b.t, o: b.o, group: null, forest: null, solid: false, tris: 0 });
     }
     return p;
   }
@@ -1055,11 +1047,7 @@ export class Parks {
   private *steps(b: Block): Generator<void, void> {
     const M = mats();
     const cls = decodeGround(b.g);
-    if (b.bi === 17 && b.bj < 0 && b.bj > -3) for (let i = 0; i < cls.length; i++) if (cls[i] && laidElsewhere(b.x0 + (i % BLOCK) + 0.5, b.z0 + Math.floor(i / BLOCK) + 0.5)) cls[i] = G.OUT;
     yield;
-    // (the streams' channels are open: nothing of the park lies or stands over them)
-    const wet = yield* clearOverStream(this.d.game, cls, BLOCK, 1, b.x0, b.z0);
-    const items = wet ? offStream(this.d.game, b.o, 6, 1) : b.o;
     const at = (x: number, z: number) => {
       const i = Math.floor(x - b.x0), j = Math.floor(z - b.z0);
       return i < 0 || j < 0 || i >= BLOCK || j >= BLOCK ? G.OUT : cls[j * BLOCK + i];
@@ -1100,7 +1088,7 @@ export class Parks {
     yield;
     // furniture
     const acc = { obj: new Acc(), glow: new Acc(), net: new Acc(), boards: new Map<THREE.Material, Acc>() };
-    furnish(items, acc);
+    furnish(b.o, acc);
     if (!acc.obj.empty) group.add(acc.obj.mesh(M.obj, true));
     if (!acc.glow.empty) group.add(acc.glow.mesh(M.glow));
     if (!acc.net.empty) group.add(acc.net.mesh(M.net));
@@ -1112,7 +1100,6 @@ export class Parks {
     const trees: ModelInst[] = [];
     for (let k = 0; k + 4 < tb.length + 0; k += 5) {
       const x = b.x0 + (tb[k] | (tb[k + 1] << 8)) / 10, z = b.z0 + (tb[k + 2] | (tb[k + 3] << 8)) / 10;
-      if ((wet && overStream(this.d.game, [x, z])[0]) || laidElsewhere(x, z)) continue;
       const sp = tb[k + 4] & 15, sc = 0.72 + (tb[k + 4] >> 4) * 0.03;
       trees.push(...ModelLayer.fromFlat([MODEL.tree + Math.min(8, sp), x, 0, z, hash2(x * 10, z * 10) / 683565275, sc, sc, sc]));
     }
@@ -1127,7 +1114,7 @@ export class Parks {
     // solids, once: furniture, fences, trunks
     if (!b.solid) {
       const s: number[] = [];
-      for (let k = 0; k + 5 < items.length; k += 6) solidOf(items.slice(k, k + 6), s);
+      for (let k = 0; k + 5 < b.o.length; k += 6) solidOf(b.o.slice(k, k + 6), s);
       for (const t of trees) s.push(t.x, t.z, 0, 0.2, 0.2, 3);
       for (let k = 0; k < b.forest.length; k += 4) s.push(b.forest[k], b.forest[k + 1], 0, 0.2, 0.2, 3);
       if (s.length) this.d.game.add_obstacles(new Float32Array(s));
