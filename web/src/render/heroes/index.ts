@@ -13,7 +13,8 @@ import { PAD_ON, padTree, terrainOn, terrainT } from '../terrain';
 import type { Ask, Built } from './build';
 import { PAINTERS } from './districts';
 import type { Arrays, Mat } from './kit';
-import { geometryOf, HERO_U, heroMaterials, type HeroMats, signMaterials, SignPage } from './mats';
+import { pageOf } from './common';
+import { geometryOf, HERO_U, heroMaterials, type HeroMats, signMaterials, type SignPage } from './mats';
 import { heroFloor, HEROES, type HeroPlace } from './places';
 
 /** What throws no shadow: thin or inside. */
@@ -139,9 +140,9 @@ export class Heroes {
   private async open(id: string): Promise<District> {
     const known = this.districts.get(id);
     if (known) return known;
-    const p = await PAINTERS[id](), page = new SignPage(...(p.PAGE ?? [1024, 1024]));
+    const p = await PAINTERS[id]();
     await (document.fonts?.ready ?? Promise.resolve());
-    p.drawSigns(page);
+    const page = pageOf(p);
     await page.done(rest);
     const d = { page, mats: signMaterials(page), told: false };
     this.districts.set(id, d);

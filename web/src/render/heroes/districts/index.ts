@@ -13,6 +13,8 @@ export interface Painter {
   drawSigns(p: SignPage): void;
   /** Width and height of its page (px). */
   PAGE?: [number, number];
+  /** The common pictures (../common.ts) are on it already. */
+  whole?: boolean;
 }
 export const BUILDERS: Record<string, () => Promise<Builders>> = {
   hongdae: () => import('../hongdae'),

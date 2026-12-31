@@ -57,6 +57,8 @@ cd web && npx tsc --noEmit                                                     #
 
 게임 전체를 띄우는 화면(한 번에 5~7 GB), wasm 빌드, `npm run build`, 푸시는 메인만 합니다.
 
+진열 상품(`g_beauty`·`g_game`·`g_bakery`), 메뉴판(`menu`), 관목(`shrub`) 그림은 `common.ts`가 모든 구역의 쪽에 넣습니다(자기 `PAGE` 밑에 640 px를 더합니다). 같은 이름을 자기 `signs.ts`에서 그리면 그쪽을 씁니다.
+
 ## 기록 문서의 꼴
 
 `docs/districts/<구역>.md`, 합니다체:
