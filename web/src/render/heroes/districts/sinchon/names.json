@@ -1,1 +1,14 @@
-{}
+{
+  "sc_gg": {"t": "GG24", "f": "black"},
+  "sc_paper": {"t": "햇살지물포", "f": "black"},
+  "sc_paper2": {"t": "벽지 · 장판 · 모노륨", "f": "extra"},
+  "sc_gimbap": {"t": "동글김밥", "f": "black"},
+  "sc_photo": {"t": "길목사진관", "f": "black"},
+  "sc_land": {"t": "바른부동산", "f": "black"},
+  "sc_land3": {"t": "부동산", "f": "black"},
+  "sc_apt": {"t": "초록아파트", "f": "extra"},
+  "sc_retro": {"t": "Loop Vintage", "f": "jost"},
+  "sc_grill": {"t": "골목닭갈비", "f": "extra"},
+  "sc_gate_han": {"t": "門立獨", "f": "serif"},
+  "sc_gate_ko": {"t": "문립독", "f": "extra"}
+}
