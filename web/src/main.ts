@@ -996,12 +996,27 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     },
   });
   // Through the gangways to the next car: not in the middle of a quarrel, nor with a charge set in this one.
-  ride.canPass = () => provoke.state().cur === null && play.charges.length === 0;
+  // The train taken from its driver (sim/drivecab.ts), loaded on the first ride.
+  let cab: import('./sim/drivecab').DriveCab | null = null, cabLoad = false;
+  const loadCab = () => {
+    cabLoad = true;
+    void Promise.all([import('./sim/drivecab'), import('./audio/water')]).then(([m, w]) => {
+      const snd = new w.WaterAudio(audio);
+      cab = new m.DriveCab({
+        ride, play, people,
+        toast: (t, ms) => hud.toast(t, ms),
+        horn: () => snd.horn(1),
+        sound: (k, v) => audio.event(k as Parameters<typeof audio.event>[0], v),
+        look: (yaw, pitch) => ((input.yaw = yaw), (input.pitch = pitch)),
+      });
+    });
+  };
+  ride.canPass = () => !cab?.active && provoke.state().cur === null && play.charges.length === 0;
   /** Debug: walk as the forward key would, in a set direction, for t seconds (tests). */
   // (fx, fz: a direction on the map, turned into the car's frame while the player is in one)
   let debugWalk: { fx: number; fz: number; t: number } | null = null;
   /** Debug: doors just opened at box `name` (line) on track i, the player `back` m out from a door; the way in. */
-  const standAt = (name: string, line: number | undefined, i: number, back: number) => {
+  const standAt = (name: string, line: number | undefined, i: number, back: number, first = false) => {
     stationTick(Infinity);
     const b = station.boxes.findIndex((q) => q.name === name && (line === undefined || q.line === line));
     if (b < 0) return null;
@@ -1009,7 +1024,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     station.ensure(B.cx, B.cz);
     station.trainPhase(b, i, OPEN1 + 2);
     const sd = i === 0 ? 1 : -1, edge = edgeOf(B), IN = B.side ? -1 : 1;
-    const lx = sd * (edge - IN * back), lz = doorLz(B, doorX(B, i), B.stopZ - B.ncar * 10 + 4.5 * 20 + 2.5);
+    const lx = sd * (edge - IN * back), lz = doorLz(B, doorX(B, i), B.stopZ - B.ncar * 10 + (first ? (B.run[i] > 0 ? B.ncar - 0.5 : 0.5) : 4.5) * 20 + (first && B.run[i] < 0 ? -2.5 : 2.5));
     const yaw = boxYaw(B, lz), c = Math.cos(yaw), n = Math.sin(yaw);
     game.place_under(...boxToWorld(B, lx, lz), B.y0);
     const ax = sd * IN;
@@ -1885,6 +1900,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     camera,
     letGo: () => {
       play.leaveNow();
+      cab?.drop();
       if (ride.heroSeat >= 0) ride.stand();
       ride.eject();
       acts?.letGo();
@@ -1991,6 +2007,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // In the river (swimming, a car in the water): its own keys first.
     if (!wmap.open && river?.key(code, pv)) return;
     if (!wmap.open && track?.key(code, pv)) return;
+    if (!wmap.open && !phone.open && cab?.key(code, pv)) return;
     if (!wmap.open && !phone.open && acts?.key(code, pv)) return;
     const free = play.state === 'play' && !phone.open && !wmap.open;
     const onFoot = !play.driving && free;
@@ -2004,7 +2021,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // walking was never blocked by it, so a dead jump key read as a bug).
     const afoot = !play.driving && play.state === 'play' && !wmap.open;
     if ((code === 'Space' || code === 'ControlLeft') && onFoot) shopping.use.cancel('');
-    if (code === 'Space' && afoot && play.stunT <= 0 && !tumble?.locked) moves.jump(pv[0], pv[1], pv[2], pv[3], pv[4]);
+    if (code === 'Space' && afoot && !cab?.active && play.stunT <= 0 && !tumble?.locked) moves.jump(pv[0], pv[1], pv[2], pv[3], pv[4]);
     if (code === 'ControlLeft' && afoot) moves.roll(pv[4], pv[3]);
     // ↑ takes the phone out; Esc / Backspace / ↓ go back and put it away.
     if (code === 'ArrowUp' && !phone.open && !wmap.open) return phone.toggle();
@@ -2121,7 +2138,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const fire = () => {
     if (test.flying) return;
     if (play.state !== 'play' || phone.open || wmap.open || shop.open) return;
-    if (river?.blocksWeapon(play.arsenal.cur)) return;
+    if (cab?.active || river?.blocksWeapon(play.arsenal.cur)) return;
     if (acts?.fire(input.yaw + Math.PI, camera.getWorldDirection(aimDir).clone(), pv)) return;
     const spec = play.arsenal.spec;
     camera.getWorldDirection(aimDir);
@@ -2582,6 +2599,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     },
     commuters,
     delivery,
+    cab: () => cab,
     /** Debug: the subway ride. */
     ride: {
       /** Where the forward key walks the player in a set direction for t seconds, or null. */
@@ -2599,8 +2617,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         return r.label;
       },
       /** As stand, 1 m out, then walking in as the forward key would (the same way in as on foot). */
-      board: (name: string, line?: number, i = 0) => {
-        const r = standAt(name, line, i, 1);
+      board: (name: string, line?: number, i = 0, first = false) => {
+        const r = standAt(name, line, i, 1, first);
         if (!r) return 'no box';
         debugWalk = { fx: r.fx, fz: r.fz, t: 1.8 };
         return r.label;
@@ -3597,9 +3615,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     // Aiming (right mouse held): the hero stands, faces the crosshair and raises the gun; a punch
     // roots him for its 0.6 s. Tased: flat on the ground, no control until it wears off.
-    const aiming = !play.driving && !test.flying && !play.boarding && play.state === 'play' && play.stunT <= 0 && !tumble?.locked && input.mouseR && !phone.open && !wmap.open;
+    const aiming = !play.driving && !cab?.active && !test.flying && !play.boarding && play.state === 'play' && play.stunT <= 0 && !tumble?.locked && input.mouseR && !phone.open && !wmap.open;
     aimK += ((aiming ? 1 : 0) - aimK) * Math.min(1, dt * 10);
-    const bits = test.flying || play.stunT > 0 || tumble?.locked || play.heldT > 0 || aiming || play.punchT >= 0 || ride.busy || ride.heroSeat >= 0 || busRide.seat >= 0 || shop.open || shopping.open ? 0 : shopping.use.bits(input.bits | walkBits);
+    const bits = test.flying || play.stunT > 0 || tumble?.locked || play.heldT > 0 || aiming || play.punchT >= 0 || ride.busy || cab?.active || ride.heroSeat >= 0 || busRide.seat >= 0 || shop.open || shopping.open ? 0 : shopping.use.bits(input.bits | walkBits);
     // Automatic weapons keep firing while the button is held.
     if (input.mouseL && play.arsenal.spec.auto) fire();
     sub('pre.start');
@@ -3743,6 +3761,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // (the Han's banks and the streams' channels lie as deep, in the open: the day stays as it is there)
     const lowland = py < -0.2 && ((han?.sdf(px, pz) ?? -1) > 0 || streamAt(px, pz));
     const stairK = lowland ? 0 : Math.min(1, Math.max(0, -py / 2.5));
+    if (ride.inside && !cabLoad) loadCab();
+    cab?.pre(dt, pv, input.held('KeyW') && !phone.open && !wmap.open, input.held('KeyS') && !phone.open && !wmap.open);
     station.update(dt, under, sx, sz, free.up);
     ride.hour = hours;
     {
@@ -3762,6 +3782,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       servedAt = hours;
     }
     ride.update(dt, px, py, pz);
+    cab?.update(dt);
     for (const t of ride.toasts) hud.toast(t, 3400);
     ride.toasts.length = 0;
     for (const k of ride.sounds) audio.event(k, 0.75);
@@ -3815,7 +3836,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     // (seen from his own eyes he faces where he looks: only his legs know he steps aside)
     if (ride.inside !== rideStep >= 0) rideStep = ride.inside ? (camStep === EYES ? RIDE_VIEWS.length - 1 : 0) : -1;
-    const eyes = (rideStep >= 0 ? rideStep === RIDE_VIEWS.length - 1 : camStep === EYES) && !BENCH && !test.flying && play.state === 'play' && !people.heroDown && !tumble?.onBody && (!river || river.mode === 'off');
+    const viewStep = cab?.mode ?? rideStep; // (5, 6: from the train's cab)
+    const eyes = !cab?.driving && (rideStep >= 0 ? rideStep === RIDE_VIEWS.length - 1 : camStep === EYES) && !BENCH && !test.flying && play.state === 'play' && !people.heroDown && !tumble?.onBody && (!river || river.mode === 'off');
     people.update(dt, wpx, wpy, wpz, eyes && !play.car ? input.yaw + Math.PI + ride.yawOff : wyaw, pv[4], cv, yv, camera);
     {
       // (the mouth a little under the eye of the rest pose)
@@ -4012,7 +4034,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       // In the car with its doors shut: two lines of white tubes over cream panels, an even bright
       // light (eased in from the station's as the doors close, and back as they open).
       // (out over the street the day outside its windows keeps its light, all of it for a view from outside)
-      const k = ride.inK * (openRide ? (rideStep === 3 || rideStep === 4 ? 0 : 0.45) : 1);
+      const k = ride.inK * (openRide ? (viewStep === 3 || viewStep === 4 ? 0 : 0.45) : 1);
       env.sun.intensity *= 1 - k;
       env.hemi.color.lerp(CAR_SKY, k);
       env.hemi.groundColor.lerp(CAR_GROUND, k);
@@ -4174,9 +4196,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     if (!pc) tumble?.camera(camTarget.x, camTarget.y, camTarget.z, dt, camTarget);
     // (thrown about: the camera goes round the body, wherever the core has the player)
     const [cpx, cpy, cpz] = tumble?.onBody ? [camTarget.x, camTarget.y - 1.45, camTarget.z] : [px, py, pz];
-    const fov = (eyes || (rideStep > 0 && rideStep < 4) ? 68 : test.flying ? 60 : 55) + (pc ? 0 : moves.fov) - aimK * (eyes ? 24 : 13);
+    const fov = (eyes || cab?.driving || (rideStep > 0 && rideStep < 4) ? 68 : test.flying ? 60 : 55) + (pc ? 0 : moves.fov) - aimK * (eyes ? 24 : 13);
     // (his own chest and hands, or the dashboard, are nearer than anything round the hero)
-    const posted = rideStep > 0 && !eyes; // (a view in the train that does not go round him)
+    const posted = viewStep > 0 && !eyes; // (a view in the train that does not go round him)
     const nearAt = eyes || posted ? 0.12 : 0.3;
     if (camera.near !== nearAt) {
       camera.near = nearAt;
@@ -4307,7 +4329,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     // In a train car: the camera, placed in the car's room, carried to where the car really is.
     ride.viewCamera(camera);
-    if (ride.placeView(test.flying || eyes ? 0 : Math.max(0, rideStep), camYaw, input.pitch, camera)) people.heroHidden = false;
+    if (ride.placeView(test.flying || eyes ? 0 : Math.max(0, viewStep), camYaw, input.pitch, camera)) people.heroHidden = viewStep === 5 && !!cab?.driving;
     if (ride.traceBuf) ride.traceFrame(people.heroSeat?.x ?? wpx, people.heroSeat?.y ?? wpy, people.heroSeat?.z ?? wpz, camera);
     // Deep in a station, a tunnel or a cellar nothing of the street shows but a sliver up a stair
     // well: the view ends at 320 m there, so the city overhead (out to Q.far, 1.6 km on 높음) is

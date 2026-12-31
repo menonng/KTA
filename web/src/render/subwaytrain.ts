@@ -336,6 +336,10 @@ export class Trains {
    */
   /** The cars drawn by the ride instead (sim/metro.ts): track, car, and the next car through the gangway (-1: none). */
   hide: [number, number, number] = [-1, -1, -1];
+  /** Tracks whose clock stands still but for what is set (the player drives that train: sim/metro.ts). */
+  readonly held: [boolean, boolean] = [false, false];
+  /** The front of the car the ride draws is left off too (its cab stands open: render/drivecab.ts). */
+  static openCab = false;
   readonly ncar: number;
   readonly stopZ: number;
   /** Where the first car's screen doors begin (local z). */
@@ -489,6 +493,7 @@ export class Trains {
     if (!this.bodies) draw = false;
     const prev = this.t;
     this.t = (this.t + dt) % (T * 2);
+    for (let i = 0; i < 2; i++) if (this.held[i]) this.off[i] = (((this.off[i] - dt) % T) + T) % T;
     const p = this.plat;
     let nb = 0, nc = 0, ng = 0, nl = 0, np = 0;
     for (let i = 0; i < 2; i++) {
@@ -531,6 +536,7 @@ export class Trains {
           }
         }
         for (const e of [-1, 1]) {
+          if (Trains.openCab && i === this.hide[0] && this.hide[1] === (e > 0 ? this.ncar - 1 : 0) && e === this.run[i]) continue;
           this.put(this.cabs, nc++, i, tx, yBody, st.z + e * (this.ncar - 1) * CAR * 0.5, e * (CAR * 0.5 - 0.1), e > 0 ? 0 : Math.PI);
         }
       }

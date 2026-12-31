@@ -200,6 +200,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 최상은 느린 기기에서 기능을 끄지 않고 단계로 내립니다(`main.ts` `LADDER`: 내부 해상도는 고른 값에서 '동적 해상도 하한'까지(최상 75 %), 그림자 지도 4096→2048, 그림자 격 프레임). 낮춘 해상도는 TAA가 출력 해상도 이력으로 되살립니다(TAAU, `post-ultra.ts` `uUp`). TAA 재투영은 이번 프레임의 흔들림을 뺍니다(`uJitVel`, 빼지 않으면 이력이 흐려짐). 소프트웨어 렌더러에서는 단계가 고정입니다(`?dynres`로 켬). 디버그 `__kta.rung(i)`, `renderScale(s)`
 - 무거운 짓기는 조각내어 프레임당 1.5 ms씩 합니다(공원 `parks.ts` `steps`, 가게 실내 `interiors.ts` `buildInteriorSteps`). 새로 짓는 층도 생성기로 나눕니다. 가게 실내는 나눴지만 p99 12 ms로 거의 그대로입니다(한 단계가 큼). 아직 한 번에 짓는 것: 고층 로비(p99 4~4.8 ms), 옥상(3.2~3.4), 쓰임새(2.3~2.8), 래그돌(7.5)
 - 플레이어 근처를 짓는 새 층은 `main.ts`에서 `turns.run(이름, dt, …)`으로 부릅니다(`render/turns.ts`, 2026-12-31, 문서 (152)). 새 재질은 셰이더가 준비될 때까지 그 물체만 빠져 보입니다(`render/drawskip.ts`, 끄기 `?nogate`). 메인 스레드 시간은 `tools/softgl/perf.mjs`로 재고, 견줄 때는 두 빌드를 연달아 잽니다
+- 전철은 맨 앞 칸 운전실에서 F로 빼앗아 몹니다(`sim/drivecab.ts`, `sim/metro.ts` `take`·`pre`, 문서 (153)). 열차의 시각표(`station.trainPhase`)를 건드리는 새 코드는 `ride.taken`이면 비켜 갑니다. 연기 시험은 `tools/softgl/run.sh act`(`view`·`key`)
 - 옛 지도 로딩이 8초 느려진 문제
 - 새 구역 랜드마크 모델
 

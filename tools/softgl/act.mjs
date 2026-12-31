@@ -17,6 +17,12 @@ const shot = (name, eye, to, fov = 50, n = 1) => {
   stats.skip = false; for (let i = 0; i < n; i++) K.frame(...eye, ...to, fov, false); stats.skip = true;
   fs.writeFileSync(`${OUT}/${name}.jpg`, Buffer.from(document.querySelector('canvas').toDataURL('image/jpeg').split(',')[1], 'base64'));
 };
+// (the game's own camera and frame)
+const view = async (name, n = 2) => {
+  stats.skip = false; for (let i = 0; i < n; i++) { globalThis.__pump((clock += 1000 / 30)); if (i < n - 1) await nap(1); } stats.skip = true;
+  fs.writeFileSync(`${OUT}/${name}.jpg`, Buffer.from(document.querySelector('canvas').toDataURL('image/jpeg').split(',')[1], 'base64'));
+};
+const key = async (code, frames = 0) => { window.dispatchEvent(new KeyboardEvent('keydown', { code, key: code })); if (frames) await run(frames); window.dispatchEvent(new KeyboardEvent('keyup', { code })); };
 say('game up');
-try { await (await import(pathToFileURL(path.resolve(SCENE)))).default({ K, run, shot, say, nap }); } catch (e) { say('ERR', e.stack); }
+try { await (await import(pathToFileURL(path.resolve(SCENE)))).default({ K, run, shot, view, key, say, nap }); } catch (e) { say('ERR', e.stack); }
 process.exit(0);

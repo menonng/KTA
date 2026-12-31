@@ -564,6 +564,7 @@ export class Track {
   private holdTrain(dt: number) {
     const h = this.stopAt, R = this.d.ride;
     if (!h) return;
+    if (R.taken) return void (this.stopAt = null); // (the player has the controls)
     if (h.pending) {
       if (R.inside && R.phase === 'station' && R.box >= 0) {
         h.pending = false;

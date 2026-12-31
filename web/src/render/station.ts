@@ -432,6 +432,8 @@ export interface Station {
   train(b: number, i: number): { t: number; z: number | null; door: number };
   /** Set box b's clock so that track i is `tt` seconds into its cycle. */
   trainPhase(b: number, i: number, tt: number): void;
+  /** The clock of box b's track i stands still but for what `trainPhase` sets (the player drives its train). */
+  trainHold(b: number, i: number, on: boolean): void;
   /** Trains run at this hour or not; `flow`: the clock came here by itself (a last train still comes). */
   serve(run: boolean, flow: boolean): void;
   /** A train is still to come on box b's track i. */
@@ -563,7 +565,7 @@ interface LazyCtl {
 export function startStation(game: Game, scene: THREE.Scene, plans: PlanFile[] = []): { station: Station; step(ms: number): boolean; slowest: number } {
   const station: Station = {
     group: new THREE.Group(), stops: [], holes: [], doors: [], openAt: () => false, platform: null, concourse: null, update: () => {}, solids: [], events: [], setTrainTime: () => {}, shops: { points: [], clerks: [], list: [] },
-    boxes: [], train: () => ({ t: 0, z: null, door: 0 }), trainPhase: () => {}, serve: () => {}, due: () => true, lastTrain: () => false, nameBoard: () => new THREE.Texture(),
+    boxes: [], train: () => ({ t: 0, z: null, door: 0 }), trainPhase: () => {}, trainHold: () => {}, serve: () => {}, due: () => true, lastTrain: () => false, nameBoard: () => new THREE.Texture(),
     hideCar: () => {}, mouths: () => {}, fareGates: null, ensure: () => {}, addPlan: () => {}, shapes: [], planStats: () => [],
   };
   station.group.name = 'station';
@@ -2695,6 +2697,9 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   station.serve = (run, flow) => trains.forEach((tr) => tr.serve(run, flow));
   station.due = (b, i) => trains[b].due(i);
   station.lastTrain = (b, i) => trains[b].last[i];
+  station.trainHold = (b, i, on) => {
+    trains[b].held[i] = on;
+  };
   station.trainPhase = (b, i, tt) => {
     trains[b].phase(i, tt);
     trains[b].update(0, false);
