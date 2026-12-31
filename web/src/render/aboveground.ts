@@ -37,7 +37,8 @@ const BUILD = 800, DROP = 1100;
 /** Time a frame may spend building a station's shell (ms). */
 const SLICE_MS = 4;
 /** Platform wall: the dado, the windows' top, the louvres' top (m over the platform floor). */
-const DADO = 1.1, WIN = 2.75, WALL_H = 4.3;
+const DADO = 1.1, WIN = 2.75;
+export const WALL_H = 4.3;
 /** Roof over a side platform: at the eave (outside the wall) and over the screen doors. */
 const EAVE_Y = 4.45, INNER_Y = 5.5, RIDGE_Y = 6.1;
 /** Contact wire over the rail head (5.2 m), the rail head under the platform floor (station.ts). */
@@ -60,8 +61,8 @@ interface Site {
 }
 
 /** How each station's platform walls are finished (from the photographs). */
-type Dado = 'mosaic' | 'chevron';
-const LOOKS: Record<string, { dado: Dado; steel: string }> = {
+type Dado = 'mosaic' | 'chevron' | 'glazed';
+export const ABOVE_LOOKS: Record<string, { dado: Dado; steel: string }> = {
   당산: { dado: 'mosaic', steel: '#b9c6bb' },
   대림: { dado: 'chevron', steel: '#c4c8c6' },
 };
@@ -77,7 +78,7 @@ const tex = (w: number, h: number, draw: (g: CanvasRenderingContext2D, r: () => 
  * Platform wall, 3 m along by WALL_H up (v = 0 at the floor): the dado's tiles, a band of windows
  * in bronze aluminium frames (two lights to the 3 m bay, a transom), louvres under the eaves.
  */
-function wallTex(dado: Dado) {
+export function wallTex(dado: Dado) {
   return tex(512, 736, (g, r) => {
     const W = 512, H = 736, px = H / WALL_H; // pixels per metre up
     const y = (m: number) => H - m * px;
@@ -89,6 +90,18 @@ function wallTex(dado: Dado) {
         const l = 0.9 + r() * 0.1;
         g.fillStyle = blue ? `rgb(${Math.round(92 * l)},${Math.round(142 * l)},${Math.round(186 * l)})` : `rgb(${Math.round(226 * l)},${Math.round(232 * l)},${Math.round(236 * l)})`;
         g.fillRect(i * s, y((j + 1) * 0.1), s - 1.5, 0.1 * px - 1.5);
+      }
+    } else if (dado === 'glazed') {
+      // long glazed tiles, pale blue and teal of several batches, 15 x 6 cm, a granite sill over them
+      const s = 512 / 20, hues = [[141, 180, 194], [141, 180, 194], [108, 156, 198], [127, 177, 180], [167, 201, 207]];
+      g.fillStyle = '#4d5c61';
+      g.fillRect(0, y(DADO), W, DADO * px);
+      for (let i = 0; i < 20; i++) for (let j = 0; j < 18; j++) {
+        const l = 0.86 + r() * 0.2, c = hues[Math.floor(r() * 5)];
+        g.fillStyle = `rgb(${c.map((v) => Math.min(255, Math.round(v * l))).join(',')})`;
+        g.fillRect(i * s + 0.6, y((j + 1) * 0.06), s - 1.4, 0.06 * px - 1.6);
+        g.fillStyle = 'rgba(255,255,255,0.22)';
+        g.fillRect(i * s + 0.6, y((j + 1) * 0.06), s - 1.4, 1.6);
       }
     } else {
       const s = 512 / 12; // 25 x 10 cm white glazed tiles
@@ -126,7 +139,7 @@ function wallTex(dado: Dado) {
       g.fillRect(r() * W, gy0 + (gy1 - gy0) * 0.62 - bh, bw, bh);
     }
     // frames: mullions every 1.5 m, a transom, the sill
-    g.fillStyle = '#4a3a2e';
+    g.fillStyle = dado === 'glazed' ? '#31393b' : '#4a3a2e';
     for (const m of [0, 1.5, 3]) g.fillRect((m / 3) * W - 7, gy0, 14, gy1 - gy0);
     g.fillRect(0, y(DADO + 0.85) - 5, W, 10);
     g.fillRect(0, gy0 - 8, W, 12);
@@ -155,7 +168,7 @@ function wallTex(dado: Dado) {
  * The concourse storey outside, 3 m along by 6 m up (v = 0 at the slab's underside): grey
  * aluminium panels, a ribbon of windows at the concourse, the line's band under the platform.
  */
-function facadeTex(color: string) {
+export function facadeTex(color: string) {
   return tex(512, 1024, (g, r) => {
     const W = 512, H = 1024, px = H / 6;
     const y = (m: number) => H - m * px;
@@ -196,7 +209,7 @@ function facadeTex(color: string) {
 }
 
 /** Bridge sides, 3 m along by 3.8 m up from the slab's underside: panels, a glass band, the parapet. */
-function bridgeTex() {
+export function bridgeTex() {
   return tex(512, 640, (g, r) => {
     const W = 512, H = 640, px = H / 3.8;
     const y = (m: number) => H - m * px;
@@ -227,7 +240,7 @@ function bridgeTex() {
 }
 
 /** Standing-seam steel roof (2 m square): grey sheet, seams every 0.5 m, rust at the laps. */
-function roofTopTex() {
+export function roofTopTex() {
   return tex(256, 256, (g, r) => {
     g.fillStyle = '#8f9693';
     g.fillRect(0, 0, 256, 256);
@@ -245,7 +258,7 @@ function roofTopTex() {
 }
 
 /** The roof seen from below (2 m square): ribbed white-grey deck between purlins. */
-function roofUnderTex() {
+export function roofUnderTex() {
   return tex(256, 256, (g, r) => {
     g.fillStyle = '#d6d8d4';
     g.fillRect(0, 0, 256, 256);
@@ -264,7 +277,7 @@ function roofUnderTex() {
 }
 
 /** Ribbed polycarbonate (2 m square, translucent): pale with the ribs and a dirty film. */
-function skylightTex() {
+export function skylightTex() {
   return tex(256, 256, (g, r) => {
     g.fillStyle = '#e9efe9';
     g.fillRect(0, 0, 256, 256);
@@ -282,7 +295,7 @@ function skylightTex() {
 }
 
 /** Viaduct concrete (4 m square): board-marked, pale grey, rain-stained. */
-function concreteTex() {
+export function concreteTex() {
   return tex(256, 256, (g, r) => {
     g.fillStyle = '#a3a39d';
     g.fillRect(0, 0, 256, 256);
@@ -301,7 +314,7 @@ function concreteTex() {
 }
 
 /** Painted steel (1 m square): the colour with brush marks and chipped edges. */
-function steelTex(color: string) {
+export function steelTex(color: string) {
   return tex(128, 128, (g, r) => {
     g.fillStyle = color;
     g.fillRect(0, 0, 128, 128);
@@ -317,7 +330,7 @@ function steelTex(color: string) {
 }
 
 /** Light strip (2 m): a white diffuser in an aluminium channel. */
-function lampTex() {
+export function lampTex() {
   return tex(64, 128, (g) => {
     g.fillStyle = '#9aa09c';
     g.fillRect(0, 0, 64, 128);
@@ -329,7 +342,7 @@ function lampTex() {
 }
 
 /** The station's name on its long sides: the line's roundel, the name in Korean and English. */
-function nameTex(name: string, en: string, line: number, color: string) {
+export function nameTex(name: string, en: string, line: number, color: string) {
   const t = lazyCanvasTexture(1024, 160, (g) => {
     g.fillStyle = '#f3f4f1';
     g.fillRect(0, 0, 1024, 160);
@@ -444,7 +457,7 @@ export class AboveGround {
   }
 
   private *build(s: Site): Generator<void, THREE.Group, void> {
-    const look = LOOKS[s.name] ?? LOOKS['당산'];
+    const look = ABOVE_LOOKS[s.name] ?? ABOVE_LOOKS['당산'];
     const def = stationDef(s.name, s.line);
     const color = (LINES[s.line] ?? LINES[2]).color;
     const g = new THREE.Group();

@@ -49,7 +49,7 @@ p['surface'] = {'building': {'at': w(-150, 15), 'parts': [{'poly': ccw(hall), 'u
 # stands 3 m over the tracks' ground, so a stair goes down to it)
 for x in p['exits']:
     if x['no'] == '2':
-        x.update(path=[[-749.5, 4459.5, 7.0], [-756.4, 4462.15, 2.97], [-757.7, 4462.65, 2.97]], w=4, form='stair', road=True, moved='on to the deck of 영등포로 beside the hall')
+        x.update(path=[[-749.5, 4459.5, 7.0], [-756.4, 4462.15, 3.88], [-757.7, 4462.65, 3.88]], w=4, form='stair', road=True, moved='on to the deck of 영등포로 beside the hall')
 G = ["roof of the hall over line 1: 12.4 m; the platforms' roofs: whole length", "exit 2's stair down to the deck of 영등포로: really all but level"]
 p['guess'] = [g.replace("line 1's platforms 1.1 m over the street as at 신도림", "line 1's platforms 1.365 m over the rails") for g in p['guess'] if g not in G] + G 
 json.dump(p, open(sys.argv[2], 'w'), ensure_ascii=False, separators=(',', ':'))
