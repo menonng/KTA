@@ -17,7 +17,7 @@ const unit = (k: Kit, f: Face, u: number, y: number) => {
  * picture of the 2020s and the street of July 2018, side lane from the same; the plan is the map's. The lower wing behind was seen from the lane only.
  */
 export function youthHall(k: Kit) {
-  const R: V2[] = [[5248.7, -1446.65], [5301.9, -1446.6], [5307.6, -1451.45], [5307.5, -1462.95], [5248.8, -1463.05]], ST = L(rgb(186, 180, 168), 1.1, 0.8), TI = L(rgb(104, 124, 122), 0.15, 0.15), WF: RGB = rgb(186, 188, 184), GL = rgb(52, 60, 64);
+  const R: V2[] = [[5248.7, -1446.65], [5301.9, -1446.6], [5307.6, -1451.45], [5307.5, -1462.95], [5248.8, -1463.05]], ST = L(rgb(186, 180, 168), 1.1, 0.8), TI = L(rgb(104, 114, 114), 0.15, 0.15), WF: RGB = rgb(186, 188, 184), GL = rgb(52, 60, 64);
   const g = 4.2, fh = 3.22, top = g + 6 * fh, H = 28;
   for (const f of k.faces(R)) {
     const back = f.n[1] < -0.9, n = Math.max(1, Math.round(f.len / (f.len < 9 ? 3.8 : 4.42))), w = f.len / n, p = 0.42;
@@ -53,20 +53,20 @@ export function youthHall(k: Kit) {
     const own = f.n[1] > 0.9 ? 6 : -1, INK: RGB[] = [rgb(66, 74, 84), rgb(146, 114, 62), rgb(62, 92, 82), rgb(104, 62, 54)];
     for (let i = 0; i < n; i++) {
       const a = Math.max(0, i * w), b = (i + 1) * w, bank = f.n[1] < 0.9 || i > 8;
-      f.box('stone', Math.max(0, a - 0.3), a + 0.3, 0, g - 0.3, -0.5, 0.05, i === own || i === own + 1 ? ST : L(bank ? rgb(48, 62, 86) : rgb(172, 168, 158)));
+      f.box('stone', Math.max(0, a - 0.3), a + 0.3, 0, g - 0.3, -0.5, 0.05, i === own || i === own + 1 ? ST : L(bank ? rgb(52, 62, 80) : rgb(172, 168, 158)));
       const kind = i === own ? 'lobby' : bank ? 'bank' : (['cafe', 'books', 'shoes', 'cafe', 'clothes', 'beauty', 'office', 'shoes', 'music'] as const)[i % 9];
       fitOut(k, f, a + 0.32, b - 0.32, 0.06, 3.0, -0.3, [kind], 200 + i * 3);
-      const c = i === own ? ST.col : bank ? rgb(48, 62, 86) : INK[i % 4];
+      const c = i === own ? ST.col : bank ? rgb(52, 62, 80) : INK[i % 4];
       f.box('metal', a + 0.05, b - 0.05, 3.0, g - 0.25, -0.3, 0.16, L(c, 1.4, 0));
       if (i === own) f.letters('jongno_youth', (a + b) / 2, 3.22, 0.42, { col: rgb(120, 48, 42), d: 0.18, t: 0.05, day: 0.04, night: 0.7 });
       else if (!bank) f.letters((['jongno_y1', 'jongno_y2', 'jongno_y3', 'jongno_y4'] as const)[i % 4], (a + b) / 2, 3.24, 0.42, { col: rgb(214, 210, 198), d: 0.18, t: 0.05, day: 0.06, night: 0.9 });
     }
-    f.box('stone', f.len - 0.3, f.len, 0, g - 0.3, -0.5, 0.05, L(rgb(48, 62, 86)));
+    f.box('stone', f.len - 0.3, f.len, 0, g - 0.3, -0.5, 0.05, L(rgb(52, 62, 80)));
     if (f.n[1] > 0.9) f.letters('jongno_bank', 11 * w - 0.4, 3.22, 0.46, { col: rgb(214, 216, 216), d: 0.18, t: 0.05, day: 0.06, night: 1 });
   }
   // the old letters on the roof edge
   const S = k.faces(R).find((f) => f.n[1] > 0.9 && f.len > 40)!;
-  S.letters('jongno_youth', S.len / 2, H - 1.45, 1.35, { col: rgb(150, 54, 44), d: 0.12, t: 0.12, day: 0.05, night: 0.8 });
+  S.letters('jongno_youth', S.len / 2, H - 1.5, 1.5, { track: 0.35, col: rgb(150, 54, 44), d: 0.12, t: 0.12, day: 0.05, night: 0.8 });
   k.cap('conc', inset(R, 0.3), H - 0.9, ROOF);
   for (const f of k.faces(inset(R, 0.3))) k.quad('conc', f.at(f.len, H - 0.9, 0), f.at(0, H - 0.9, 0), f.at(0, H, 0), f.at(f.len, H, 0), L(rgb(166, 162, 152)));
   k.cap('stone', R, H, L(rgb(176, 172, 160)), false, [inset(R, 0.3)]);
@@ -101,7 +101,7 @@ export function ribbonSlab(k: Kit) {
       for (let j = 0; j < N; j++) for (const c of [0.3, 0.52, 0.74]) hs.push({ u0: f.len * c - 0.62, u1: f.len * c + 0.62, y0: g + j * fh + 1.15, y1: g + j * fh + 3.1 });
       f.wall('metal', 0, f.len, 0, H, hs, P);
       for (const h of hs) f.reveal('metal', h, 0.12, L(rgb(120, 116, 108))), f.glass(h.u0, h.u1, h.y0, h.y1, -0.12, { nu: 1, nv: 2, col: GL, line: 0.04, dark: false, use: 0 });
-      f.letters('jongno_dawn', f.len / 2, H - 2.6, 1.9, { col: rgb(156, 52, 44), d: 0.1, t: 0.18, day: 0.05, night: 1 });
+      f.letters('jongno_dawn', f.len / 2, H - 3.2, 2.4, { col: rgb(156, 52, 44), d: 0.1, t: 0.18, day: 0.05, night: 1 });
       // rounded edges
       for (const u of [0.05, f.len - 0.05]) { const p = f.xz(u, -0.35); k.tube('metal', p[0], p[1], 0.42, 0, H, L(shade(P.col, 1.04), 0, 0.96), 10); }
     } else if (slab) f.wall('metal', 0, f.len, 0, H, [], P);
