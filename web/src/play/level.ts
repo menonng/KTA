@@ -51,12 +51,6 @@ class Level {
     return !this.inTrain && Math.abs(y - this.y) <= tol;
   }
 
-  /** A deck, a station or a passage is over his head: no rain or snow falls on him there. */
-  get covered() {
-    const p = this.pv();
-    return !!this.core && this.floorAt(p[0], p[2], p[1] + 40) > p[1] + 2.2;
-  }
-
   /** Two heights belong to one level. */
   same(a = 0, b = 0, tol = TOL) {
     return Math.abs(a - b) <= tol;
@@ -65,15 +59,6 @@ class Level {
   /** On the street, a pavement or something low on it (shops, doors, stops, parked cars are there). */
   get street() {
     return this.with(0) && this.place !== 'station' && this.place !== 'room' && this.place !== 'aloft';
-  }
-
-  /**
-   * He stands in a room whose floor is at `floor`, or at its door. (`with` would do for what is
-   * merely near: its 2.5 m each way also take in the upper steps of a station stair under a shop
-   * and what is right over its ceiling.)
-   */
-  room(floor = 0, high = 2.2) {
-    return this.street && this.y > floor - 0.5 && this.y < floor + high;
   }
 
   /** The floor under something at height `y` over (x, z): what it stands on or falls to. */
