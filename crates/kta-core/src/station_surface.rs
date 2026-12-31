@@ -312,8 +312,9 @@ pub fn settle(m: &mut MapData, plans: &[Plan]) -> Vec<Lifted> {
 }
 
 /// On (or within `r` of) an open floor of a planned station: no mast, fence or tree stands there.
+/// (No platform is a kilometre long: asked of the whole city's street things.)
 pub fn on_platform(m: &MapData, p: P2, r: f32) -> bool {
-    m.plans.as_ref().is_some_and(|q| q.list.iter().any(|q| q.surface.is_some() && q.floors.iter().any(|f| f.open && (point_in_polygon(p, &f.outline) || edge_dist(p, &f.outline) < r))))
+    m.plans.as_ref().is_some_and(|q| q.list.iter().any(|q| q.surface.is_some() && q.floors.iter().any(|f| f.open && dist2(p, f.outline[0]) < (1000.0 + r).powi(2) && (point_in_polygon(p, &f.outline) || edge_dist(p, &f.outline) < r))))
 }
 
 /// The yards of the planned stations at street level, levelled as those of

@@ -24,7 +24,19 @@ export const SL = {
   LENS: 15, // the stage's cream lens with its lettering (cut out round it)
   LITTER: 16, // 4 x 4 flat things (cut out)
   SPRIG: 17, // leaf sprigs standing out of the hedge (cut out)
-  COUNT: 18,
+  MAIL: 18, // post box: left half the front, right half its plain red side
+  GRIT: 19, // grit box front, lower strip plain yellow
+  BINS: 20, // twin litter bin: left refuse, right recycling
+  TAXI: 21, // taxi stand sign, 2 rows
+  NOTICE: 22, // notice board: a cork field of papers behind glass
+  HOARD: 23, // works hoarding: ribbed white sheet with papers low on it
+  BARRIER: 24, // yellow plastic: upper half the barrier's lettering, lower half plain
+  NOPARK: 25, // orange plastic: upper half the no-parking plate
+  BLOOM: 26, // bedding flowers over leaves (cut out)
+  POSTER: 27, // three light-box posters, each two layers high (upper, lower): 27 .. 32
+  ROUTES: 33, // the routes that stop here, a sheet of coloured numbers and their stops
+  BIT: 34, // upper half the arrivals display, lower half the stop's name board
+  COUNT: 35,
 } as const;
 
 const N = 256;
@@ -93,6 +105,18 @@ function leaves(g: CanvasRenderingContext2D, r: () => number, n: number, hue: nu
         g.fill();
       }
   }
+}
+
+/** A poster 256 x 512 as two layers, its upper and lower halves. */
+function poster(draw: (g: CanvasRenderingContext2D, r: () => number) => void): [Painter, Painter] {
+  const half = (up: number): Painter => (g, rough) => {
+    g.save();
+    g.translate(0, -up * N);
+    draw(g, rng(41));
+    g.restore();
+    rough(0.12);
+  };
+  return [half(0), half(1)];
 }
 
 const PAINTERS: Painter[] = [
@@ -529,6 +553,373 @@ const PAINTERS: Painter[] = [
       }
     }
     rough(0.72);
+  },
+  // MAIL
+  (g, rough) => {
+    const r = rng(31);
+    g.fillStyle = '#a8231c';
+    g.fillRect(0, 0, N, N);
+    dirt(g, r, 16, '60,10,8', 0.3, 50);
+    g.fillStyle = '#2a0f0d';
+    g.fillRect(16, 52, 96, 13); // the slot under its hood
+    g.fillStyle = '#c4473c';
+    g.fillRect(12, 44, 104, 8);
+    text(g, '우체통', 64, 100, 30, '#f1ebe2', { weight: 800, width: 96 });
+    text(g, 'POST', 64, 126, 15, '#f1ebe2', { weight: 600 });
+    g.fillStyle = '#ece7dc';
+    g.fillRect(26, 150, 76, 44);
+    text(g, '수집 시각', 64, 160, 10, '#5a201b', { weight: 700 });
+    text(g, '평일 14:00', 64, 174, 10, '#332f2b', { weight: 600 });
+    text(g, '토·공휴일 쉼', 64, 187, 8.5, '#332f2b', { weight: 500 });
+    g.strokeStyle = 'rgba(50,6,4,0.7)';
+    g.lineWidth = 1.5;
+    g.strokeRect(12, 142, 104, 102);
+    scuffs(g, r, 50, 'rgba(230,170,160,0.35)', 150);
+    dirt(g, r, 12, '40,30,24', 0.35, 34);
+    rough(0.42);
+  },
+  // GRIT
+  (g, rough) => {
+    const r = rng(32);
+    g.fillStyle = '#d3a52a';
+    g.fillRect(0, 0, N, N);
+    dirt(g, r, 24, '110,76,20', 0.28, 60);
+    text(g, '제 설 함', 128, 60, 48, '#2b3a55', { weight: 800, width: 220 });
+    text(g, '눈이 오면 누구나 쓰실 수 있습니다', 128, 98, 13.5, '#3a3428', { weight: 700, width: 226 });
+    g.fillStyle = '#ece6d6';
+    g.fillRect(24, 114, 208, 38);
+    text(g, '염화칼슘 · 모래 · 삽', 128, 133, 17, '#2b3a55', { weight: 700 });
+    scuffs(g, r, 80, 'rgba(90,66,24,0.4)', 20);
+    dirt(g, r, 18, '50,42,34', 0.4, 40);
+    rough(0.6);
+  },
+  // BINS
+  (g, rough) => {
+    const r = rng(33);
+    g.fillStyle = '#6d7274';
+    g.fillRect(0, 0, N, N);
+    dirt(g, r, 20, '40,42,42', 0.3, 50);
+    for (const [x, name, en, col] of [[0, '일반쓰레기', 'GENERAL', '#39424b'], [128, '재활용품', 'RECYCLE', '#2f6f58']] as const) {
+      g.fillStyle = col;
+      g.fillRect(x + 8, 20, 112, 82);
+      g.fillStyle = '#0d0e0f';
+      g.beginPath();
+      if (x) g.arc(x + 64, 56, 22, 0, 6.29);
+      else g.roundRect(x + 24, 38, 80, 34, 8);
+      g.fill();
+      text(g, name, x + 64, 124, 19, '#eef0ee', { weight: 800, width: 108 });
+      text(g, en, x + 64, 144, 11, '#d2d6d4', { weight: 600 });
+      g.strokeStyle = 'rgba(20,22,22,0.7)';
+      g.lineWidth = 2;
+      g.strokeRect(x + 8, 158, 112, 90);
+    }
+    for (let i = 0; i < 9; i++) { // what ran down from the mouths
+      const x = 20 + r() * 216, y = 80 + r() * 20;
+      g.fillStyle = `rgba(30,24,18,${0.15 + r() * 0.25})`;
+      g.fillRect(x, y, 2 + r() * 5, 30 + r() * 90);
+    }
+    scuffs(g, r, 60, 'rgba(190,194,194,0.4)', 150);
+    rough(0.45);
+  },
+  // TAXI
+  (g, rough) => {
+    const r = rng(34);
+    g.fillStyle = '#28486e';
+    g.fillRect(0, 0, N, 128);
+    text(g, '택시', 88, 58, 66, '#f3f1ea', { weight: 800 });
+    text(g, 'TAXI', 204, 58, 28, '#f3f1ea', { weight: 800 });
+    text(g, '타는 곳', 128, 108, 20, '#dfe4ea', { weight: 700 });
+    g.fillStyle = '#e9e6dc';
+    g.fillRect(0, 128, N, 128);
+    text(g, '줄을 서서 차례로 타 주세요', 128, 156, 17, '#28486e', { weight: 700, width: 236 });
+    for (let i = 0; i < 5; i++) text(g, ['기본 거리를 지나면 요금이 더해집니다', '밤에는 할증 요금이 붙습니다', '짐은 기사에게 알려 주세요', '승차 거부 신고는 구청으로', '금연 구역입니다'][i], 16, 180 + i * 15, 10, '#4a4844', { weight: 500, align: 'left' });
+    dirt(g, r, 14, '70,64,56', 0.25, 36);
+    rough(0.35);
+  },
+  // NOTICE
+  (g, rough) => {
+    const r = rng(35);
+    g.fillStyle = '#7e6a4d';
+    g.fillRect(0, 0, N, N);
+    grain(g, r, 1500, 'rgba(50,36,20,0.4)', 'rgba(170,146,110,0.4)', 2.4);
+    g.fillStyle = '#35523f';
+    g.fillRect(0, 0, N, 34);
+    text(g, '우리 동네 게시판', 128, 18, 21, '#efece2', { weight: 800 });
+    const heads = ['강좌 안내', '분리배출 요일', '주차 단속 안내', '벼룩시장', '헌혈의 날', '공사 안내', '도서관 소식', '잃어버린 고양이', '방역 일정'];
+    for (let i = 0; i < 9; i++) {
+      const w = 58 + r() * 14, h = 58 + r() * 8, x = 10 + (i % 3) * 82 + r() * 8, y = 42 + Math.floor(i / 3) * 71 + r() * 5;
+      g.save();
+      g.translate(x + w / 2, y + h / 2);
+      g.rotate((r() - 0.5) * 0.09);
+      const c = ['#ece8dd', '#e2d9a8', '#cfdde2', '#e6cfc4', '#d6e0c6'][Math.floor(r() * 5)];
+      g.fillStyle = c;
+      g.fillRect(-w / 2, -h / 2, w, h);
+      g.fillStyle = ['#8f3b2d', '#2d4c6e', '#3c5b3c', '#5a4570'][Math.floor(r() * 4)];
+      g.fillRect(-w / 2, -h / 2, w, 15);
+      text(g, heads[i], 0, -h / 2 + 8, 9.5, '#f4f1ea', { weight: 700, width: w - 4 });
+      for (let q = 0; q < 6; q++) {
+        g.fillStyle = 'rgba(50,48,44,0.55)';
+        g.fillRect(-w / 2 + 5, -h / 2 + 21 + q * 6, (w - 10) * (0.5 + 0.5 * r()), 1.8);
+      }
+      g.restore();
+    }
+    rough(0.3);
+  },
+  // HOARD
+  (g, rough) => {
+    const r = rng(36);
+    g.fillStyle = '#c3c5c3';
+    g.fillRect(0, 0, N, N);
+    for (let x = 0; x < N; x += 16) {
+      g.fillStyle = 'rgba(70,74,74,0.35)';
+      g.fillRect(x, 0, 2, N);
+      g.fillStyle = 'rgba(255,255,255,0.4)';
+      g.fillRect(x + 2, 0, 3, N);
+    }
+    g.fillStyle = '#c69a2c';
+    g.fillRect(150, 118, 34, 22);
+    text(g, '안전제일', 167, 130, 8, '#25231f', { weight: 800 });
+    for (const [x, y, w, h, c] of [[34, 128, 26, 36, '#2f4c72'], [64, 130, 26, 36, '#dcd6c6'], [206, 134, 28, 38, '#8c3a30']] as const) {
+      g.fillStyle = c;
+      g.fillRect(x, y, w, h);
+      g.fillStyle = 'rgba(240,238,230,0.7)';
+      for (let q = 0; q < 5; q++) g.fillRect(x + 3, y + 5 + q * 6, (w - 6) * (0.5 + 0.5 * r()), 2);
+    }
+    for (let i = 0; i < 16; i++) {
+      const x = r() * N, h = 40 + r() * 130;
+      const gr = g.createLinearGradient(0, 0, 0, h);
+      gr.addColorStop(0, `rgba(88,70,52,${0.1 + r() * 0.2})`);
+      gr.addColorStop(1, 'rgba(88,70,52,0)');
+      g.fillStyle = gr;
+      g.fillRect(x, 0, 2 + r() * 8, h);
+    }
+    const gr = g.createLinearGradient(0, 200, 0, N);
+    gr.addColorStop(0, 'rgba(70,58,44,0)');
+    gr.addColorStop(1, 'rgba(70,58,44,0.6)');
+    g.fillStyle = gr;
+    g.fillRect(0, 200, N, 56);
+    scuffs(g, r, 50, 'rgba(70,66,60,0.4)', 120);
+    rough(0.5);
+  },
+  // BARRIER
+  (g, rough) => {
+    const r = rng(37);
+    g.fillStyle = '#d2a01f';
+    g.fillRect(0, 0, N, N);
+    text(g, '안전제일', 128, 64, 56, '#262420', { weight: 800, width: 230 });
+    dirt(g, r, 22, '70,50,20', 0.4, 46);
+    scuffs(g, r, 90, 'rgba(90,62,16,0.5)');
+    rough(0.55);
+  },
+  // NOPARK
+  (g, rough) => {
+    const r = rng(38);
+    g.fillStyle = '#c4491d';
+    g.fillRect(0, 0, N, N);
+    g.fillStyle = '#ebe6dc';
+    g.fillRect(14, 10, 228, 106);
+    text(g, '주차금지', 128, 66, 56, '#a3281c', { weight: 800, width: 210 });
+    dirt(g, r, 24, '60,26,14', 0.35, 44);
+    scuffs(g, r, 60, 'rgba(240,190,160,0.4)', 128);
+    rough(0.5);
+  },
+  // BLOOM: a bed seen from the side, dense below, flowers above
+  (g, rough) => {
+    const r = rng(39);
+    for (let i = 0; i < 520; i++) {
+      const h = Math.pow(r(), 0.8) * 190, x = r() * N;
+      g.fillStyle = `hsl(${88 + r() * 30},${18 + r() * 20}%,${12 + r() * 18 + h * 0.03}%)`;
+      g.beginPath();
+      g.ellipse(x, N - h, 9, 4.5, r() * 6.28, 0, 6.29);
+      g.fill();
+    }
+    for (let i = 0; i < 95; i++) {
+      const x = 8 + r() * 240, y = N - 60 - r() * 150, s = 5 + r() * 4;
+      g.fillStyle = `hsl(${[44, 8, 330, 280][Math.floor(r() * 4)] + r() * 10},${45 + r() * 20}%,${45 + r() * 16}%)`;
+      for (let q = 0; q < 5; q++) {
+        g.beginPath();
+        g.arc(x + Math.cos(q * 1.257) * s * 0.6, y + Math.sin(q * 1.257) * s * 0.6, s * 0.55, 0, 6.29);
+        g.fill();
+      }
+      g.fillStyle = '#c99a3a';
+      g.beginPath();
+      g.arc(x, y, s * 0.3, 0, 6.29);
+      g.fill();
+    }
+    rough(0.8);
+  },
+  // POSTER 0: an evening concert by the river
+  ...poster((g, r) => {
+    const gr = g.createLinearGradient(0, 0, 0, 512);
+    gr.addColorStop(0, '#141b38');
+    gr.addColorStop(0.55, '#4a3a63');
+    gr.addColorStop(0.72, '#c08466');
+    gr.addColorStop(0.73, '#26304a');
+    gr.addColorStop(1, '#10162a');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, N, 512);
+    for (let i = 0; i < 90; i++) {
+      g.fillStyle = `rgba(240,236,220,${0.2 + r() * 0.7})`;
+      g.fillRect(r() * N, r() * 240, 1.4, 1.4);
+    }
+    g.fillStyle = '#1a2036'; // the far bank
+    for (let x = 0; x < N; x += 14) g.fillRect(x, 372 - 14 - r() * 50, 13, 80);
+    for (let i = 0; i < 60; i++) {
+      g.fillStyle = `rgba(250,206,130,${0.25 + r() * 0.5})`;
+      g.fillRect(r() * N, 376 + Math.pow(r(), 2) * 120, 8 + r() * 26, 1.6);
+    }
+    g.strokeStyle = '#e8dcc0';
+    g.lineWidth = 2;
+    for (let i = 0; i < 5; i++) {
+      g.beginPath();
+      g.arc(128, 372, 40 + i * 16, Math.PI, 0);
+      g.stroke();
+    }
+    text(g, '강바람 음악회', 128, 86, 37, '#f3ecd8', { weight: 800, width: 226 });
+    text(g, '해 질 무렵 둔치 잔디밭에서', 128, 126, 16, '#e6d9c4', { weight: 600 });
+    text(g, '토요일 저녁 7시 · 무료', 128, 446, 20, '#f3ecd8', { weight: 700 });
+    text(g, '비가 오면 다음 주로 미룹니다', 128, 474, 12, '#c6bfb4', { weight: 500 });
+  }),
+  // POSTER 1: a coffee
+  ...poster((g, r) => {
+    g.fillStyle = '#d9c7a6';
+    g.fillRect(0, 0, N, 512);
+    g.fillStyle = '#b8472c';
+    g.beginPath();
+    g.arc(128, 300, 112, 0, 6.29);
+    g.fill();
+    g.fillStyle = 'rgba(40,20,10,0.28)';
+    g.beginPath();
+    g.ellipse(140, 432, 84, 13, 0, 0, 6.29);
+    g.fill();
+    const c = g.createLinearGradient(70, 0, 190, 0);
+    c.addColorStop(0, '#5a3a22');
+    c.addColorStop(0.3, '#8c5f38');
+    c.addColorStop(0.5, '#6b4527');
+    c.addColorStop(1, '#2c190e');
+    g.fillStyle = c;
+    g.beginPath();
+    g.moveTo(72, 220);
+    g.lineTo(186, 220);
+    g.lineTo(170, 430);
+    g.lineTo(88, 430);
+    g.fill();
+    for (let i = 0; i < 9; i++) {
+      g.save();
+      g.translate(88 + r() * 80, 232 + r() * 70);
+      g.rotate(r() * 3);
+      g.fillStyle = 'rgba(240,226,200,0.4)';
+      g.fillRect(-13, -13, 26, 26);
+      g.restore();
+    }
+    g.fillStyle = 'rgba(255,255,255,0.35)';
+    g.fillRect(84, 230, 7, 180);
+    g.fillStyle = '#efe9dd';
+    g.beginPath();
+    g.roundRect(64, 204, 130, 18, 8);
+    g.fill();
+    g.strokeStyle = '#2f4a3c';
+    g.lineWidth = 8;
+    g.beginPath();
+    g.moveTo(134, 206);
+    g.lineTo(158, 122);
+    g.stroke();
+    text(g, '오늘도, 한 잔', 128, 62, 38, '#3b2417', { weight: 800, width: 226 });
+    text(g, '겨울 콜드브루', 80, 112, 17, '#6d3a20', { weight: 700 });
+    text(g, '기가커피', 128, 474, 28, '#3b2417', { weight: 800 });
+  }),
+  // POSTER 2: the city's own notice, walk on the right side of a phone
+  ...poster((g, r) => {
+    g.fillStyle = '#e4e1d6';
+    g.fillRect(0, 0, N, 512);
+    g.fillStyle = '#2d5a6e';
+    g.fillRect(0, 0, N, 206);
+    text(g, '걸을 때는', 128, 66, 42, '#f0ede2', { weight: 800 });
+    text(g, '앞을 봐 주세요', 128, 118, 36, '#e6c25a', { weight: 800, width: 226 });
+    text(g, '휴대전화를 보며 건너지 않습니다', 128, 164, 14.5, '#d5dfe0', { weight: 600, width: 226 });
+    g.fillStyle = '#4b4e50';
+    g.fillRect(0, 340, N, 100);
+    g.fillStyle = '#dcd9cf';
+    for (let x = 8; x < N; x += 40) g.fillRect(x, 346, 22, 88);
+    for (const [x, col] of [[84, '#8a3b2a'], [170, '#35593f']] as const) {
+      g.fillStyle = '#c99b78';
+      g.beginPath();
+      g.arc(x, 252, 17, 0, 6.29);
+      g.fill();
+      g.fillStyle = col;
+      g.beginPath();
+      g.roundRect(x - 20, 272, 40, 66, 10);
+      g.fill();
+      g.fillStyle = '#26282c';
+      g.fillRect(x - 16, 334, 12, 52);
+      g.fillRect(x + 4, 334, 12, 46);
+    }
+    dirt(g, r, 6, '120,110,96', 0.12, 60);
+    text(g, '우리 구가 함께합니다', 128, 474, 17, '#2d5a6e', { weight: 700 });
+  }),
+  // ROUTES
+  (g, rough) => {
+    const r = rng(43);
+    g.fillStyle = '#eceae2';
+    g.fillRect(0, 0, N, N);
+    g.fillStyle = '#29415f';
+    g.fillRect(0, 0, N, 30);
+    text(g, '노선 안내', 128, 16, 18, '#f0eee6', { weight: 800 });
+    const rows: [string, string][] = [['273', '#2552a3'], ['7016', '#3f8f36'], ['602', '#1f4797'], ['마포16', '#6f9a35'], ['9711', '#b22c33']];
+    rows.forEach(([n, c], i) => {
+      const y = 38 + i * 43;
+      g.fillStyle = c;
+      g.fillRect(8, y, 62, 24);
+      text(g, n, 39, y + 13, 17, '#f4f2ec', { weight: 800, width: 58 });
+      g.fillStyle = c;
+      g.fillRect(80, y + 11, 166, 2.4);
+      for (let q = 0; q < 13; q++) {
+        const x = 82 + q * 13.4;
+        g.fillStyle = q === 5 ? '#b23a28' : '#f4f2ec';
+        g.strokeStyle = c;
+        g.beginPath();
+        g.arc(x, y + 12, q === 5 ? 4 : 2.6, 0, 6.29);
+        g.fill();
+        g.stroke();
+        g.fillStyle = 'rgba(50,50,52,0.75)';
+        g.fillRect(x - 1, y + 18, 2, 6 + r() * 10);
+      }
+      text(g, '첫차 04:20  막차 23:10', 39, y + 32, 6.4, '#56585a', { weight: 600 });
+    });
+    dirt(g, r, 8, '110,100,84', 0.12, 40);
+    rough(0.3);
+  },
+  // BIT
+  (g, rough) => {
+    g.fillStyle = '#0b0c0d';
+    g.fillRect(0, 0, N, 128);
+    const rows: [string, string, string][] = [['273', '3분', '2번째 전'], ['7016', '5분', '4번째 전'], ['마포16', '곧 도착', '']];
+    rows.forEach(([n, t, w], i) => {
+      text(g, n, 10, 22 + i * 32, 25, '#d99a32', { weight: 700, align: 'left', width: 84 });
+      text(g, t, 106, 22 + i * 32, 25, i === 2 ? '#c8503c' : '#7fae5a', { weight: 700, align: 'left', width: 74 });
+      text(g, w, 186, 22 + i * 32, 17, '#bdb7a8', { weight: 600, align: 'left', width: 66 });
+    });
+    text(g, '오늘 맑음 · 찬바람 조심하세요', 10, 116, 13, '#8f9aa4', { weight: 600, align: 'left' });
+    g.fillStyle = 'rgba(0,0,0,0.35)'; // the diodes' grid
+    for (let y = 0; y < 128; y += 3) g.fillRect(0, y, N, 1);
+    g.fillStyle = '#ebe9e0';
+    g.fillRect(0, 128, N, 128);
+    g.fillStyle = '#2b5c9c';
+    g.fillRect(0, 128, N, 24);
+    g.beginPath();
+    g.roundRect(14, 168, 62, 62, 10);
+    g.fill();
+    g.fillStyle = '#ebe9e0';
+    g.beginPath();
+    g.roundRect(26, 180, 38, 34, 5);
+    g.fill();
+    g.fillRect(30, 214, 7, 7);
+    g.fillRect(53, 214, 7, 7);
+    g.fillStyle = '#2b5c9c';
+    g.fillRect(30, 185, 30, 14);
+    text(g, '버스 정류소', 166, 184, 28, '#2a2d30', { weight: 800, width: 160 });
+    text(g, 'BUS STOP', 166, 216, 17, '#55585c', { weight: 700 });
+    rough(0.3);
   },
 ];
 if (PAINTERS.length !== SL.COUNT) throw new Error('street furniture texture layers out of step');
