@@ -27,5 +27,15 @@
   "sd_cafe": {"t": "빡다방", "f": "black"},
   "sd_bank": {"t": "농업은행", "f": "black"},
   "sd_seam": {"t": "솔샘빌딩", "f": "semi"},
-  "sd_long": {"t": "통일로센터", "f": "semi"}
+  "sd_long": {"t": "통일로센터", "f": "semi"},
+  "cj_pension": {"t": "나라연금", "f": "black"},
+  "cj_ban": {"t": "함께걷는내일", "f": "extra"},
+  "cj_mono": {"t": "모노 다방", "f": "semi"},
+  "cj_grill": {"t": "남가네 불판", "f": "black"},
+  "cj_tuna": {"t": "새물참치", "f": "black"},
+  "cj_ginseng": {"t": "삼뿌리", "f": "extra"},
+  "cj_cafe2": {"t": "CAFE BANDAL", "f": "extra"},
+  "cj_arcade": {"t": "황토제약", "f": "semi"},
+  "sc_store": {"t": "흔대백화점 신촌별관", "f": "extra"},
+  "sc_store_en": {"t": "HEUNDAE", "f": "black"}
 }
