@@ -20,7 +20,9 @@ export function blackBlock(k: Kit) {
         last[i] = j + (tall ? 1 : 0);
         const ww = q < 0.66 ? 0.34 : q < 0.93 ? 0.95 : 1.75, u = u0 + (i + 0.5) * ((u1 - u0) / c) - ww / 2 + (r() - 0.5) * 0.3, y = y0 + j * F + 0.35 + (i % 2) * 0.55, h = tall ? 7.1 : 3.5, fr = 0.055;
         f.glass(u, u + ww, y, y + h, 0.02, { nu: 1, nv: ww > 0.5 ? (tall ? 4 : 2) : 1, col: sky, line: 0.03, dark: false });
-        for (const [a, b, p, s] of [[u - fr, u, y - fr, y + h + fr], [u + ww, u + ww + fr, y - fr, y + h + fr], [u, u + ww, y - fr, y], [u, u + ww, y + h, y + h + fr]]) f.box('metal', a, b, p, s, 0, 0.09, white);
+        k.detail(() => {
+          for (const [a, b, p, s] of [[u - fr, u, y - fr, y + h + fr], [u + ww, u + ww + fr, y - fr, y + h + fr], [u, u + ww, y - fr, y], [u, u + ww, y + h, y + h + fr]]) f.box('metal', a, b, p, s, 0, 0.09, white);
+        });
       }
   };
   for (const f of [NW, SW]) f.rect('stone', 0, f.len, G, T, 0, st);
