@@ -10,6 +10,8 @@ export const HEROES: HeroPlace[] = [
   { id: 'yeonnam_granite', at: [[-209.5, -52]], on: [-217.5, -57] },
   { id: 'yeonnam_estate', at: [[-466.5, -447]], on: [-473.5, -449] },
   { id: 'yeonnam_grid', at: [[-434, -368]], on: [-429.5, -374.5] },
+  { id: 'yeonnam_board', at: [[-690, -202]], on: [-695.5, -196.5] },
+  { id: 'yeonnam_cloth', at: [[-481, -434]], on: [-482.5, -442.5] },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [];

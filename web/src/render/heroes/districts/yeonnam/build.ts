@@ -2,7 +2,7 @@
 import type { Kit } from '../../kit';
 import { blueCorner, darkArcade, slantBank } from './arcade';
 import { brickBlock } from './brick';
-import { graniteCafe, gridGrey, orangeBrick, zincFold } from './crossings';
+import { boardHouse, graniteCafe, gridGrey, orangeBrick, upholstery, zincFold } from './crossings';
 import glyphs from './glyphs.json';
 import names from './names.json';
 
@@ -16,4 +16,6 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   yeonnam_granite: graniteCafe,
   yeonnam_estate: orangeBrick,
   yeonnam_grid: gridGrey,
+  yeonnam_board: boardHouse,
+  yeonnam_cloth: upholstery,
 };

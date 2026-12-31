@@ -329,3 +329,129 @@ export function gridGrey(k: Kit) {
     main.wire('metal', [[U(0.3, 0.3)[0], 0.1, 0.06], [U(0.3, 0.3)[0], H, 0.06]], 0.08, L(rgb(96, 98, 100)));
   });
 }
+
+/**
+ * The boarded house at the sharp corner: dark red-brown boards laid flat over the upper floor, four tall strips of upright slats let into them; under it
+ * white roughcast piers with a coloured sheet over every window.
+ */
+export function boardHouse(k: Kit) {
+  const ring: V2[] = [[-681.9, -202.25], [-688.85, -192.6], [-697.9, -202.8], [-692.65, -210.6], [-688.05, -207.55], [-688.6, -206.65]];
+  const wd = rgb(70, 42, 36), W = L(wd, 40, 0.17), S = L(shade(wd, 0.8)), st = L(rgb(188, 184, 174)), H = 8.3, y1 = 3.05;
+  const f = between(k, ring, [-688.85, -192.6], [-697.9, -202.8]), lane = between(k, ring, [-681.9, -202.25], [-688.85, -192.6]);
+  // u counted from the sharp corner
+  const first = Math.hypot(f.a[0] + 688.85, f.a[1] + 192.6) < 0.5, U = (a: number, b: number): V2 => (first ? [a, b] : [f.len - b, f.len - a]);
+  const strips = [2.0, 5.0, 8.0, 11.2].map((a) => U(a, a + 1.25)), wins = [U(0.95, 3.6), U(4.3, 6.2), U(6.9, 9.0), U(9.8, 13.0)];
+  f.wall('metal', 0, f.len, y1, H, strips.map(([a, b]) => ({ u0: a, u1: b, y0: y1 + 0.1, y1: H - 0.9 })), W, 0.12);
+  f.wall('conc', 0, f.len, 0, y1, wins.map(([a, b]) => ({ u0: a, u1: b, y0: 0.32, y1: y1 - 0.05 })), st);
+  k.quad('metal', f.at(0, y1, -0.05), f.at(f.len, y1, -0.05), f.at(f.len, y1, 0.12), f.at(0, y1, 0.12), S);
+  for (const [a, b] of strips) {
+    f.reveal('metal', { u0: a, u1: b, y0: y1 + 0.1, y1: H - 0.9 }, 0.13, S, 0.12);
+    f.rect('metal', a, b, y1 + 0.1, H - 0.9, 0.0, L(shade(wd, 0.5)));
+    f.glass(a + 0.1, b - 0.1, y1 + 1.2, H - 1.6, 0.01, { nu: 2, nv: 1, col: rgb(120, 128, 130), line: 0.05, dark: true, use: 0 });
+    for (let u = a + 0.05; u < b - 0.02; u += 0.15) f.box('metal', u, u + 0.05, y1 + 0.1, H - 0.9, 0.02, 0.13, S);
+  }
+  const R = rng(2798);
+  for (const [i, [a, b]] of wins.entries()) {
+    const c = [rgb(66, 88, 158), rgb(206, 138, 84), rgb(204, 84, 134), rgb(52, 144, 162)][i], h = { u0: a, u1: b, y0: 0.32, y1: y1 - 0.05 }, m = (a + b) / 2, r = Math.min(0.72, (b - a) * 0.36);
+    f.reveal('conc', h, 0.3, st);
+    f.rect('face', a, b, h.y0, h.y1, -0.24, G(c, 0.1, 0.5));
+    k.detail(() => {
+      f.frame(h, -0.26, 0.06, 0.08, L(DARK));
+      // a pale disc and a little town of blocks on it, each sheet its own
+      const disc = (q: number, col: RGB, d: number) => f.plate('face', Array.from({ length: 20 }, (_, j) => [m + Math.cos(j * 0.314) * q, 1.55 + Math.sin(j * 0.314) * q] as V2), d, d + 0.003, G(col, 0.1, 0.5));
+      disc(r * 1.12, shade(c, 1.12), -0.236);
+      disc(r * 0.92, shade(c, 1.25), -0.231);
+      for (let j = 0; j < 9; j++) {
+        const u = m + (R() - 0.5) * r * 1.1, y = 1.3 + R() * 0.45, w = 0.06 + R() * 0.12, t = 0.08 + R() * 0.2;
+        f.rect('face', u - w, u + w, y, y + t, -0.225 + j * 0.0006, G([rgb(216, 212, 204), rgb(90, 96, 130), rgb(214, 176, 96), rgb(170, 84, 90)][j % 4], 0.1, 0.4));
+      }
+      f.letters('y_soon', m, h.y1 - 0.42, 0.16, { col: rgb(236, 234, 228), d: -0.236, t: 0.004, day: 0.15, night: 0.6 });
+    });
+  }
+  // the lane: the boards go on, one door under them
+  for (const g of k.faces(ring)) {
+    if (Math.hypot(g.a[0] - f.a[0], g.a[1] - f.a[1]) < 0.1) continue;
+    const is = Math.hypot(g.a[0] - lane.a[0], g.a[1] - lane.a[1]) < 0.1, near = Math.hypot(g.a[0] + 688.85, g.a[1] + 192.6) < 0.5, D: Hole[] = is ? [near ? { u0: 1.6, u1: 2.8, y0: 0.1, y1: 2.5 } : { u0: g.len - 2.8, u1: g.len - 1.6, y0: 0.1, y1: 2.5 }, { u0: g.len / 2 - 0.7, u1: g.len / 2 + 0.7, y0: 1.1, y1: 2.3 }] : [];
+    g.wall('conc', 0, g.len, 0, y1, D, st);
+    g.rect('metal', 0, g.len, y1, H, is ? 0.12 : 0, W);
+    for (const [i, h] of D.entries()) g.reveal('conc', h, 0.2, st), g.glass(h.u0, h.u1, h.y0, h.y1, -0.2, { nu: i ? 2 : 1, nv: 1, col: rgb(54, 60, 62), line: 0.06, dark: true, use: 0 });
+    if (is) k.detail(() => { cooler(g, g.len / 2 + 2.2, 0.1, 0.02); cooler(g, g.len / 2 + 2.2, 0.85, 0.02); });
+  }
+  k.roof('metal', ring, H, 0.35, 0.12, S);
+  k.detail(() => {
+    const [s0] = U(0.35, 0.75);
+    f.box('metal', s0, s0 + 0.55, 3.45, 3.7, 0.13, 0.2, L(rgb(60, 84, 130)));
+    f.box('metal', U(0.15, 0.7)[0], U(0.15, 0.7)[1], 1.75, 2.1, 0, 0.02, L(rgb(196, 160, 58)));
+  });
+}
+
+/**
+ * The upholsterer's: a brown brick house of four floors with a cut corner, small white windows, three humped dormers on the roof; red boards round the
+ * foot over a sagging cream awning, rolls of cloth and a settee put out before them.
+ */
+export function upholstery(k: Kit) {
+  const ring: V2[] = [[-474.6, -432.3], [-482.2, -425.8], [-486.2, -430.4], [-484.75, -431.6], [-489.2, -437.25], [-484.35, -440.85], [-480.05, -440.15]];
+  const br = rgb(78, 58, 50), B = L(br), H = 13.1, IN = L(shade(br, 0.6)), wh = L(rgb(190, 190, 184)), gl = rgb(66, 84, 92);
+  const cut = between(k, ring, [-484.35, -440.85], [-480.05, -440.15]), main = between(k, ring, [-489.2, -437.25], [-484.35, -440.85]), long = between(k, ring, [-480.05, -440.15], [-474.6, -432.3]);
+  const same = (a: Face, b: Face) => Math.hypot(a.a[0] - b.a[0], a.a[1] - b.a[1]) < 0.1;
+  for (const f of k.faces(ring)) {
+    const street = [cut, main, long].some((g) => same(g, f)), H0: [number, number, number, number][] = [];
+    if (same(f, main)) H0.push([0.8, 3.6, 4.5, 1.25], [0.9, 3.7, 7.1, 1.25], [0.9, 1.9, 9.9, 1.0], [2.4, 3.9, 9.8, 1.1]);
+    else if (same(f, cut)) H0.push([1.2, 3.0, 4.6, 1.15], [1.1, 2.7, 7.2, 1.15], [0.9, 1.4, 10.4, 0.5]);
+    else if (same(f, long)) for (const y of [4.6, 7.3, 10]) H0.push([1.2, 2.6, y, 1.2], [4.6, 6.2, y, 1.2], [7.4, 8.4, y, 1.2]);
+    else if (f.len > 4) for (const y of [4.6, 7.3, 10]) H0.push([f.len / 2 - 0.7, f.len / 2 + 0.7, y, 1.2]);
+    const holes = H0.map(([u0, u1, y, h]) => ({ u0, u1, y0: y, y1: y + h }));
+    f.wall('brick', 0, f.len, street ? 3.0 : 0, H, holes, B);
+    for (const h of holes) {
+      f.reveal('brick', h, 0.14, IN);
+      f.glass(h.u0, h.u1, h.y0, h.y1, -0.12, { nu: h.u1 - h.u0 > 2 ? 3 : 2, nv: 1, col: gl, line: 0.05, dark: false, use: 1 });
+      k.detail(() => f.frame(h, -0.1, 0.05, 0.07, wh));
+    }
+    f.box('conc', -0.05, f.len + 0.05, H, H + 0.16, -0.3, 0.14, L(rgb(84, 80, 76)));
+    if (!street) continue;
+    // ---- the foot
+    for (const u of [0, f.len - 0.35]) f.box('brick', u, u + 0.35, 0, 3.0, -0.4, 0.02, B);
+    f.rect('metal', 0, f.len, 2.55, 3.0, -0.08, L(DARK));
+    fitOut(k, f, 0.35, f.len - 0.35, 0.05, 2.6, -0.12, ['clothes'], 1871 + Math.round(f.len));
+    if (same(f, long)) continue;
+    lightbox(f, 0.02, f.len - 0.02, 3.0, 3.85, 0.02, 0.3, rgb(146, 42, 46), { day: 0.05, night: 0.5 });
+    f.letters('y_deco', f.len / 2, 3.33, 0.42, { col: rgb(220, 214, 204), d: 0.305, t: 0.03, day: 0.15, night: 1.0, fit: f.len * 0.72 });
+    f.letters('y_deco2', f.len / 2, 3.07, 0.16, { col: rgb(220, 214, 204), d: 0.305, t: 0.01, day: 0.15, night: 1.0, fit: f.len * 0.5 });
+    const aw = rgb(172, 152, 106), n = Math.round(f.len / 0.8);
+    for (let i = 0; i < n; i++) {
+      const a = (i * f.len) / n, b = ((i + 1) * f.len) / n, sag = (u: number) => 2.32 + 0.05 * Math.sin(u * 2.4), c = L(shade(aw, i % 2 ? 1 : 0.93));
+      k.quad('metal', f.at(a, sag(a), 1.5), f.at(b, sag(b), 1.5), f.at(b, 2.98, 0.05), f.at(a, 2.98, 0.05), c);
+      k.quad('metal', f.at(a, sag(a) - 0.26, 1.5), f.at(b, sag(b) - 0.26, 1.5), f.at(b, sag(b), 1.5), f.at(a, sag(a), 1.5), c);
+    }
+    f.letters('y_deco3', f.len / 2, 2.13, 0.16, { col: rgb(74, 58, 40), d: 1.51, t: 0.005, day: 0.02, night: 0.05, fit: f.len * 0.7 });
+    k.detail(() => {
+      const R = rng(Math.round(f.len * 100));
+      for (const u of [0.1, f.len - 0.1]) f.wire('metal', [[u, 2.3, 1.48], [u, 1.9, 0.05]], 0.04, L(rgb(120, 118, 112)));
+      // rolls of cloth on end, leaning on the glass
+      for (let i = 0; i < 11; i++) {
+        const u = 0.5 + i * 0.17, p = f.xz(u, 0.2 + R() * 0.08);
+        k.tube('conc', p[0], p[1], 0.065, 0, 1.3 + R() * 0.55, L([rgb(150, 60, 56), rgb(172, 150, 104), rgb(66, 84, 100), rgb(108, 116, 82), rgb(190, 182, 166), rgb(120, 84, 60)][Math.floor(R() * 6)]), 8);
+      }
+    });
+  }
+  {
+    // the settee at the corner, under its sheet
+    const f = cut, s = L(rgb(170, 168, 160));
+    k.detail(() => {
+      f.box('conc', 0.9, 2.9, 0.1, 0.45, 1.5, 2.3, s, true);
+      f.box('conc', 0.9, 2.9, 0.45, 0.85, 1.5, 1.72, s, true);
+      for (const u of [0.9, 2.7]) f.box('conc', u, u + 0.2, 0.45, 0.65, 1.7, 2.3, s, true);
+    });
+    const end = Math.hypot(cut.a[0] + 480.05, cut.a[1] + 440.15) < 0.5 ? 0.12 : cut.len - 0.12;
+    blade(k, f, end, 6.6, 9.4, 0.2, 0.75, rgb(190, 190, 184), (q) => { q.letters('y_noraebang', q.len / 2, 8.6, 0.36, { col: rgb(50, 54, 72), d: 0.004, t: 0.01, day: 0.1, night: 0.6, down: 1.35 }); });
+  }
+  k.roof('conc', ring, H + 0.1, 0.4, 0.2, L(rgb(84, 80, 76)));
+  for (const [f, u] of [[cut, cut.len / 2], [main, 1.6], [main, 4.4]] as [Face, number][]) {
+    const a: Arch = { u0: u - 0.5, u1: u + 0.5, y0: H + 0.35, y1: H + 1.15, spring: H + 0.8 };
+    archWall(k, f, 'conc', u - 0.65, u + 0.65, H + 0.1, H + 1.3, [a], L(rgb(96, 94, 90)), 0.2, L(rgb(70, 68, 66)), -0.2);
+    archHead(k, f, a, -0.4, gl);
+    f.glass(a.u0, a.u1, a.y0, a.spring, -0.4, { nu: 2, nv: 1, col: gl, line: 0.06, dark: false, use: 1 });
+    archBand(f, { u0: u - 0.65, u1: u + 0.65, y0: H, y1: H + 1.5, spring: H + 1.1 }, 0.1, 0, 'metal', L(rgb(52, 52, 54)));
+    f.box('conc', u - 0.65, u + 0.65, H + 0.1, H + 1.28, -2.2, -0.42, L(rgb(80, 78, 76)));
+  }
+}
