@@ -16,5 +16,12 @@
   "euljiro_hotel": {"t": "라떼 시티호텔", "f": "extra"},
   "euljiro_saffron": {"t": "사프란", "f": "black"},
   "euljiro_angel": {"t": "천사네커피", "f": "extra"},
-  "euljiro_bone": {"t": "청계두빛타워", "f": "extra"}
+  "euljiro_bone": {"t": "청계두빛타워", "f": "extra"},
+  "euljiro_theatre": {"t": "명동연희극장", "f": "black"},
+  "euljiro_theatreEn": {"t": "MYEONGDONG STAGE", "f": "extra"},
+  "euljiro_sbank": {"t": "새한은행", "f": "black"},
+  "euljiro_pals": {"t": "보들친구들 광장", "f": "black"},
+  "euljiro_wbank": {"t": "너희은행", "f": "black"},
+  "euljiro_glow": {"t": "볼빛", "f": "black"},
+  "euljiro_floor": {"t": "화장품 2F", "f": "extra"}
 }

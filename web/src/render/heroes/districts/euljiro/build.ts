@@ -2,6 +2,7 @@
 import type { Kit } from '../../kit';
 import { bankHead, officeTower } from './cross';
 import { boneTowers, foldedTower, hotel, netTower, silverSlab, twinLines } from './towers';
+import { curtainBank, drumBank, theatre } from './myeong';
 import glyphs from './glyphs.json';
 import names from './names.json';
 
@@ -15,4 +16,7 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   euljiro_fold: foldedTower,
   euljiro_hotel: hotel,
   euljiro_bone: boneTowers,
+  euljiro_theatre: theatre,
+  euljiro_drum: drumBank,
+  euljiro_curtain: curtainBank,
 };
