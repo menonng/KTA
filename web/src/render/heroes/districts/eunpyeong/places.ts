@@ -3,6 +3,11 @@ import type { HeroPlace } from '../../places';
 
 export const HEROES: HeroPlace[] = [
   { id: 'eunpyeong_heads', at: [[-566.5, -8864.6]], on: [-580, -8863] },
+  { id: 'eunpyeong_carpark', at: [[-560, -8930]], on: [-586, -8912] },
+  { id: 'eunpyeong_plaza', at: [[-575, -8995]], on: [-586, -8974] },
+  { id: 'eunpyeong_arc', at: [[-535.8, -8681.5]], on: [-570, -8690] },
+  { id: 'eunpyeong_grid', at: [[-524.4, -8636]], on: [-568, -8636] },
+  { id: 'eunpyeong_fins', at: [[-514, -8576]], on: [-520, -8593] },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [];
