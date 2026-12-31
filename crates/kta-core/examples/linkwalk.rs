@@ -5,6 +5,9 @@
 //   cargo run --release -p kta-core --example linkwalk -- web/public/data/tiles seoul [station ...]
 // MIDDLE=1: also from the middle of each platform to the middle of the other (slow).
 // WAYS=<file>: also writes every way walked (x, floor, z), for tools/checks/transfers.mjs.
+// CHANGES=<file> (with PLANS=<folder> PLANS_ALL=1): writes the walks between the lines of the planned
+// stations for route search (web/public/data/seoul.changes.json: "name|line|line": [metres,
+// 1 inside the gates]). CHECK=<file>: compares with that file instead; more than 3 m off ends with 1.
 // WALKS=<file>: also writes the walks of the table's links, for examples/linkplan.
 use kta_core::station_links::{station_row, Kind};
 use kta_core::{data, subway};
@@ -173,6 +176,9 @@ fn main() {
     if std::env::var_os("BOXES").is_some() {
         boxes.iter().for_each(|b| println!("box {b:?}"));
     }
+    // (the name on the map, without its brackets and 역)
+    let full = |key: &str| m.stations.iter().map(|s| &m.names[s.name as usize]).find(|n| subway::depth_key(n) == key).map_or(key.to_string(), |n| n.split('(').next().unwrap().trim_end().trim_end_matches('역').to_string());
+    let mut changes: std::collections::BTreeMap<String, (u32, bool)> = Default::default();
     let middles = std::env::var_os("MIDDLE").is_some();
     let (mut out, mut ways) = (String::new(), String::new());
     let (mut pairs, mut bad, mut outside, mut shut_out) = (0, 0, 0, 0);
@@ -250,6 +256,14 @@ fn main() {
             let row = station_row(&b.0).and_then(|r| r.links.iter().enumerate().find(|(_, l)| (l.a, l.b) == (b.1, c.1) || (l.b, l.a) == (b.1, c.1)));
             let real = row.map_or(0.0, |r| r.1.walk);
             if ok {
+                if p.outline.is_some() && b.1 != c.1 {
+                    // (a line with several platforms: the nearest)
+                    let w = (best[0].min(best[1]).round() as u32, paid);
+                    let v = changes.entry(format!("{}|{}|{}", full(&b.0), b.1.min(c.1), b.1.max(c.1))).or_insert(w);
+                    if (!w.1, w.0) < (!v.1, v.0) {
+                        *v = w;
+                    }
+                }
                 out.push_str(&format!("{}\t{}\t{}\t{:.1}\n", b.0, b.1, c.1, best[0].min(best[1])));
             }
             if !ok {
@@ -270,6 +284,24 @@ fn main() {
         }
     }
     println!("pairs of lines {pairs}, not joined {bad}, only through the gates {outside}");
+    if let Ok(f) = std::env::var("CHANGES") {
+        let rows: Vec<String> = changes.iter().map(|(k, (w, paid))| format!("  \"{k}\": [{w}, {}]", *paid as u8)).collect();
+        std::fs::write(f, format!("{{\n{}\n}}\n", rows.join(",\n"))).unwrap();
+    }
+    if let Ok(f) = std::env::var("CHECK") {
+        // ("name|a|b": [metres, inside], one to a line)
+        let kept: HashMap<String, (u32, bool)> = std::fs::read_to_string(f).unwrap().lines().filter_map(|l| {
+            let (k, v) = l.trim().trim_end_matches(',').split_once("\": [")?;
+            let (w, p) = v.trim_end_matches(']').split_once(", ")?;
+            Some((k.trim_start_matches('"').to_string(), (w.parse().ok()?, p == "1")))
+        }).collect();
+        for (k, w) in &changes {
+            if !kept.get(k).is_some_and(|v| v.1 == w.1 && v.0.abs_diff(w.0) <= 3) {
+                println!("seoul.changes.json: {k} is {:?}, walked {w:?}", kept.get(k));
+                bad += 1;
+            }
+        }
+    }
     if let Ok(f) = std::env::var("WALKS") {
         std::fs::write(f, out).unwrap();
     }
