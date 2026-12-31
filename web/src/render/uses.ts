@@ -30,9 +30,7 @@
 // Names are the game's own (docs/brand-bible.md 3.11); public buildings take the place name and
 // a generic word. Every object has its own procedural texture, drawn the first time a site is
 // built. Sites are thrown away again once the player is far: nothing here covers the whole map.
-import { HELIPADS } from '../sim/helipads';
 import * as THREE from 'three';
-import { heroNear } from './heroes/places';
 import { atOnce, slice } from './slices';
 import type { Game } from '../wasm/kta_wasm.js';
 import { lazyCanvasTexture } from './bmtex';
@@ -41,7 +39,6 @@ import { markSurface } from './viewcull';
 import { dongAt, loadDongs } from '../sim/dongs';
 import { districtAt } from '../world/areas';
 import { BLD_HEAD, storeysAt } from './storey';
-import { packed } from '../net';
 
 /** Site codes (crates/kta-core/examples/uses_geo.rs `code`). */
 export const CODE = { CHURCH_ROOF: 1, CHURCH: 2, CATHOLIC: 3, HOSPITAL: 4, CLINIC: 5, GU: 6, DONG: 7, POST: 8, LIBRARY: 9, HOTEL: 10, MOTEL: 11 } as const;
@@ -611,7 +608,7 @@ function drawCurtain(g: CanvasRenderingContext2D) {
 }
 
 /** Flags: 0 the national flag (태극기), 1-2 plain district flags with a wave mark, 3 a hotel flag. */
-export function drawFlags(g: CanvasRenderingContext2D) {
+function drawFlags(g: CanvasRenderingContext2D) {
   const W = 256, H = 170;
   const at = (k: number): [number, number] => [(k % 2) * W, Math.floor(k / 2) * H];
   // the national flag, after the statutory proportions (3:2; the circle half the height)
@@ -800,7 +797,7 @@ export class Uses {
   constructor(private d: UsesDeps) {}
 
   static async load(region: string, d: UsesDeps): Promise<Uses | null> {
-    const r = await fetch(packed(`data/${region}.uses.json`)).catch(() => null);
+    const r = await fetch(`data/${region}.uses.json`).catch(() => null);
     if (!r || !r.ok) return null;
     const doc = (await r.json()) as { restyle?: number[]; sites?: number[]; arcades?: number[] };
     const [names] = await Promise.all([
@@ -811,8 +808,6 @@ export class Uses {
     const s = doc.sites ?? [];
     for (let k = 0; k + 8 < s.length; k += 9)
       u.sites.push({ code: s[k], v: s[k + 1], x: s[k + 2], z: s[k + 3], ax: s[k + 4], az: s[k + 5], bx: s[k + 6], bz: s[k + 7], room: s[k + 8], group: null, solid: false, skip: false, own: [] });
-    // (a hotel built by hand has its own name and door: render/heroes)
-    for (const q of u.sites) q.skip = heroNear(q.x, q.z, 14);
     // (by place: rounded, so the nearest within a few metres)
     for (const [x, z, name] of names?.names ?? []) {
       let best: Site | null = null, bd = 9;
@@ -1166,8 +1161,7 @@ export class Uses {
             let cx = 0, cz = 0;
             const n = b.pts.length / 2;
             for (let i = 0; i < n; i++) (cx += b.pts[i * 2] / n), (cz += b.pts[i * 2 + 1] / n);
-            // (not where a real one stands: sim/helipads.ts)
-            if (inPoly(b.pts, cx, cz) && !HELIPADS.some((p) => p.roof && inPoly(b.pts, p.x, p.z))) {
+            if (inPoly(b.pts, cx, cz)) {
               const df = new Frame(cx, cz, f.ux, f.uz, f.nx, f.nz);
               box(P.steel, df, 0, 0, H, 13, 1.1, 13, 1);
               const e = 0.02;
