@@ -13,7 +13,7 @@ const say = (g: C, t: string, x: number, y: number, px: number, fill: string, w 
 const fill = (g: C, c: string, x: number, y: number, w: number, h: number) => ((g.fillStyle = c), g.fillRect(x, y, w, h));
 export function drawSigns(p: SignPage) {
   // the department store's two great banners: folded paper in cool greys, a coat on a hanger
-  p.put('yp_b1', 232, 330, (g, w, h) => {
+  p.put('ydp_b1', 232, 330, (g, w, h) => {
     fill(g, '#5d8a96', 0, 0, w, h);
     for (let j = 0; j < 12; j++)
       for (let i = 0; i < 9; i++) {
@@ -26,7 +26,7 @@ export function drawSigns(p: SignPage) {
     say(g, '신세기 정기전 12.4 - 12.20', w / 2, h - 13, 11, '#b9c2c2', 600);
     say(g, '겨울', w / 2, 112, 76, '#eee9dd', 900);
   });
-  p.put('yp_b2', 210, 330, (g, w, h) => {
+  p.put('ydp_b2', 210, 330, (g, w, h) => {
     const q = g.createLinearGradient(0, 0, w, h);
     q.addColorStop(0, '#d9d6cf'), q.addColorStop(1, '#a9a6a2');
     g.fillStyle = q;
@@ -42,7 +42,7 @@ export function drawSigns(p: SignPage) {
     say(g, '도래솔', w / 2, h - 40, 26, '#3a3530', 700);
     say(g, '1층 외투 특별전', w / 2, h - 16, 12, '#5a544e', 600);
   });
-  p.put('yp_b3', 200, 336, (g, w, h) => {
+  p.put('ydp_b3', 200, 336, (g, w, h) => {
     const q = g.createLinearGradient(0, 0, 0, h);
     q.addColorStop(0, '#c9ab62'), q.addColorStop(1, '#8a7038');
     g.fillStyle = q;
@@ -56,21 +56,34 @@ export function drawSigns(p: SignPage) {
     fill(g, '#2b2a2c', 0, h - 46, w, 46);
     say(g, '신세기백화점 패션관 3층', w / 2, h - 22, 13, '#e2d3a8', 600);
   });
+  p.put('ydp_b4', 190, 176, (g, w, h) => {
+    fill(g, '#e6ddcf', 0, 0, w, h);
+    const C = ['#c46a5a', '#d9a24e', '#7f9f6c', '#5f86a3', '#8d6a94', '#d58f86'];
+    for (let i = 0; i < 26; i++) {
+      const a = i * 2.4, r = 60 + (i % 4) * 14, x = w / 2 + Math.cos(a) * r * 1.05, y = h / 2 + Math.sin(a) * r * 0.95, s = 9 + (i % 3) * 5;
+      g.fillStyle = C[i % 6];
+      for (let j = 0; j < 5; j++) g.beginPath(), g.ellipse(x + Math.cos(j * 1.257 + i) * s * 0.7, y + Math.sin(j * 1.257 + i) * s * 0.7, s * 0.62, s * 0.42, j * 1.257 + i, 0, 7), g.fill();
+      g.fillStyle = '#f0e2ad', g.beginPath(), g.arc(x, y, s * 0.32, 0, 7), g.fill();
+    }
+    fill(g, '#f3ecdf', w / 2 - 50, h / 2 - 25, 100, 50);
+    say(g, '들꽃향', w / 2, h / 2 - 6, 25, '#5b4a44', 900);
+    say(g, '새봄 화장품전', w / 2, h / 2 + 15, 10, '#7a665e', 700);
+  });
   // the supermarket's and the cinema's boards
-  p.put('yp_c1', 150, 180, (g, w, h) => {
+  p.put('ydp_c1', 150, 180, (g, w, h) => {
     fill(g, '#b98295', 0, 0, w, h);
     for (let i = 0; i < 9; i++) (g.fillStyle = ['#d9b3bd', '#8d5a74', '#e5cfc8'][i % 3]), g.beginPath(), g.ellipse(20 + i * 16, 60 + Math.sin(i * 1.3) * 30, 34, 13, i * 0.4, 0, 7), g.fill();
     say(g, '영등포쇼핑몰', w / 2, 120, 19, '#f2ebe4', 900);
     say(g, '겨울 축제', w / 2, 148, 24, '#f2ebe4', 900);
   });
-  p.put('yp_c2', 150, 180, (g, w, h) => {
+  p.put('ydp_c2', 150, 180, (g, w, h) => {
     fill(g, '#d0a53e', 0, 0, w, h);
     say(g, '신세기마트', w / 2, 30, 20, '#3b2a18', 900);
     say(g, '장보는 날', w / 2, 66, 28, '#8e3324', 900);
     for (let i = 0; i < 5; i++) (g.fillStyle = ['#a8432f', '#5f8240', '#d9793a', '#7a4b2a', '#e9d9a8'][i]), g.beginPath(), g.arc(26 + i * 25, 122 + (i % 2) * 14, 15, 0, 7), g.fill();
     say(g, '지하 2층 - 1층', w / 2, 166, 12, '#3b2a18', 700);
   });
-  p.put('yp_c3', 128, 180, (g, w, h) => {
+  p.put('ydp_c3', 128, 180, (g, w, h) => {
     fill(g, '#aebec6', 0, 0, w, h);
     fill(g, '#2f3a46', 14, 40, w - 28, 78);
     g.fillStyle = 'rgba(240,226,190,0.5)';
@@ -80,14 +93,14 @@ export function drawSigns(p: SignPage) {
     say(g, '용접공의 노래', w / 2, 158, 13, '#23303c', 700);
   });
   // the mall's hoarding on the plaza
-  p.put('yp_d1', 150, 220, (g, w, h) => {
+  p.put('ydp_d1', 150, 220, (g, w, h) => {
     fill(g, '#26304a', 0, 0, w, h);
     for (let i = 0; i < 60; i++) fill(g, ['#5d6fa0', '#8a7bb0', '#c6b06a'][i % 3], (i * 53) % w, (i * 37) % 120, 3 + (i % 4) * 2, 3 + (i % 3) * 2);
     say(g, '영등포쇼핑몰', w / 2, 144, 19, '#e4dfd2', 900);
     say(g, '빛의 나무', w / 2, 172, 22, '#d9b768', 900);
     say(g, '11.20 - 1.10  1층 아트리움', w / 2, 200, 10, '#c9cbd4', 600);
   });
-  p.put('yp_d2', 96, 230, (g, w, h) => {
+  p.put('ydp_d2', 96, 230, (g, w, h) => {
     fill(g, '#9caa58', 0, 0, w, h);
     g.fillStyle = '#e8e3cf';
     g.beginPath(), g.ellipse(w / 2, 96, 26, 34, 0, 0, 7), g.fill();

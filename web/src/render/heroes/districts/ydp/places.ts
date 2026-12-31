@@ -1,6 +1,12 @@
 // 영등포·문래·당산·대림: where its hand-built buildings stand (docs/districts/ydp.md: photographs and measures).
 import type { HeroPlace } from '../../places';
 
+/** A box on the wall a to b, as ../../places.ts has it (that file reads this one, so it cannot be asked for it). */
+function boxAt(a: [number, number], b: [number, number], u0: number, u1: number, d0: number, d1: number, h: number) {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], u = (u0 + u1) / 2, d = (d0 + d1) / 2;
+  return [a[0] + t[0] * u - t[1] * d, a[1] + t[1] * u + t[0] * d, Math.atan2(-t[1], t[0]), (u1 - u0) / 2, (d1 - d0) / 2, h];
+}
+
 // The mall is one outline on the map (백화점, hotel, atrium, offices, cinema): its parts share these points, each first in its own, so
 // they come and go together.
 const MALL: [number, number][] = [[-1788, 4380], [-1890, 4400], [-1892, 4391], [-2006, 4410], [-1950, 4493], [-2010, 4470],
@@ -14,9 +20,16 @@ export const HEROES: HeroPlace[] = [
   { id: 'ydp_office', at: part(3), on: [-1888, 4368], show: 1500 },
   { id: 'ydp_office2', at: part(4), on: [-1888, 4368], show: 1500 },
   { id: 'ydp_cinema', at: part(5), on: [-1888, 4368], show: 1500 },
+  // (its two halves and the way between them are three buildings once the station's plan has cut the map's outline; the fourth is the older wing)
+  { id: 'ydp_station', at: [[-1590, 4545], [-1646, 4580], [-1633, 4569], [-1495, 4557]], on: [-1600, 4500], show: 1500 },
   { id: 'ydp_fashion', at: [[-1755, 4430]], on: [-1721, 4420] },
   { id: 'ydp_bank', at: [[-1745, 4393]], on: [-1731, 4391] },
   { id: 'ydp_millOffice', at: [[-1861.9, 4469], [-1853.4, 4472.9], [-1866.9, 4478.4]], on: [-1860, 4481] },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
-export const OUTSIDE: number[] = [];
+export const OUTSIDE: number[] = [
+  // ydp_station: the posts of its two arcades and the shop under the glass
+  ...Array.from({ length: 6 }, (_, i) => boxAt([-1588.1, 4516.7], [-1622.1, 4534.4], 1.4 + i * 7, 3.55 + i * 7, -1.7, -0.7, 6)).flat(),
+  ...[0.4, 19.6, 27.6, 34.6].flatMap((u) => boxAt([-1629.9, 4545.2], [-1661.2, 4562.3], u, u + 1.1, -1.5, -0.4, 6)),
+  ...boxAt([-1561, 4509.3], [-1585.3, 4521.6], 5.6, 27.2, -9, -3, 5),
+];

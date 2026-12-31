@@ -1,6 +1,7 @@
 // 영등포·문래·당산·대림: its hand-built buildings (docs/districts/ydp.md).
 import type { Kit } from '../../kit';
 import { fashionBlock, millOffice, oldBank } from './crossing';
+import { railStore } from './railstore';
 import glyphs from './glyphs.json';
 import names from './names.json';
 import { cinemaBlock, mallHotel, mallPodium, officeNorth, officeSouth } from './mall';
@@ -14,6 +15,7 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   ydp_office: officeNorth,
   ydp_office2: officeSouth,
   ydp_cinema: cinemaBlock,
+  ydp_station: railStore,
   ydp_fashion: fashionBlock,
   ydp_bank: oldBank,
   ydp_millOffice: millOffice,

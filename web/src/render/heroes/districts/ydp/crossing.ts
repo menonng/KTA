@@ -23,7 +23,7 @@ export function fashionBlock(k: Kit) {
   k.quad('stone', f.at(s0, H - 2.4, -5), f.at(s1, H - 2.4, -5), f.at(s1, H - 2.4, -4), f.at(s0, H - 2.4, -4), S);
   // the way in under the slot: a black box
   f.box('metal', s0 - 0.6, s1 + 0.6, 3.9, 7.6, -5, 0.9, L(rgb(30, 31, 34)), true);
-  f.letters('yp_dept', (s0 + s1) / 2, 5.5, 0.75, { col: rgb(228, 226, 220), side: rgb(90, 90, 92), d: 0.9, day: 0.14, night: 1.2, fit: 4.4 });
+  f.letters('ydp_dept', (s0 + s1) / 2, 5.5, 0.75, { col: rgb(228, 226, 220), side: rgb(90, 90, 92), d: 0.9, day: 0.14, night: 1.2, fit: 4.4 });
   fitOut(k, f, s0, s1, 0.1, 3.9, -3.5, ['lobby'], 4);
   // shop windows in both shafts
   for (const [a, b, n] of [[1.2, s0 - 1, 3], [s1 + 1, f.len - 1.2, 4]] as [number, number, number][]) {
@@ -31,8 +31,8 @@ export function fashionBlock(k: Kit) {
     f.wall('stone', a - 1.3 < 0 ? 0 : a - 1, b + 1.2 > f.len ? f.len : b + 1, 0, 6.4, H1, S);
     for (const h of H1) f.reveal('stone', h, 0.35, L(shade(st, 0.5))), fitOut(k, f, h.u0, h.u1, h.y0, h.y1, -0.35, ['clothes', 'shoes', 'beauty'], Math.round(h.u0)), f.frame(h, -0.35, 0.09, 0.2, L(rgb(60, 60, 62)));
   }
-  banner(f, 'yp_b3', 22.8, 32.5, 12.3, 28.6, 0.12);
-  f.letters('yp_fash', 6.6, 32.6, 1.25, { col: rgb(222, 222, 218), side: rgb(100, 100, 100), day: 0.14, night: 1.1, fit: 10.4 });
+  banner(f, 'ydp_b3', 22.8, 32.5, 12.3, 28.6, 0.12);
+  f.letters('ydp_fash', 6.6, 32.6, 1.25, { col: rgb(222, 222, 218), side: rgb(100, 100, 100), day: 0.14, night: 1.1, fit: 10.4 });
   // the long side, its slot of light, darker courses above
   const slot: Hole = { u0: 12, u1: 30, y0: 29.3, y1: 30.9 };
   side.wall('stone', 0, side.len, 0, H, [slot], S);
@@ -85,7 +85,7 @@ export function oldBank(k: Kit) {
   for (const q of [pr, new Face(k, pr.xz(0, -1.4), pr.xz(0)), new Face(k, pr.xz(3.2), pr.xz(3.2, -1.4))]) q.pane(0, q.len, 0.5, 3.1, 0, 0.3, 1), q.frame({ u0: 0, u1: q.len, y0: 0.5, y1: 3.1 }, -0.05, 0.09, 0.1, bz, q === pr ? { u: [1.6] } : {});
   pr.box('metal', -0.1, 3.3, 3.1, 3.45, -1.5, 0.15, bz, true);
   lightbox(f, a - 0.2, b + 0.2, 7.35, 8.25, -0.45, -0.3, rgb(52, 74, 104), { night: 0.7 });
-  f.letters('yp_bankold', w / 2, 7.55, 0.5, { col: rgb(232, 232, 228), d: -0.29, t: 0.03, day: 0.14, night: 1.1 });
+  f.letters('ydp_bankold', w / 2, 7.55, 0.5, { col: rgb(232, 232, 228), d: -0.29, t: 0.03, day: 0.14, night: 1.1 });
   // the north side: buff tile, four rows of small windows, white corners
   const wn = (q: Face, us: V2[], floors: number[]) => {
     const Hs: Hole[] = floors.flatMap((y) => us.map(([u, x]) => ({ u0: u, u1: u + x, y0: x < 0.9 ? y + 0.4 : y, y1: y + 1.45 })));

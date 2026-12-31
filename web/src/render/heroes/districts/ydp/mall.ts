@@ -76,14 +76,14 @@ export function mallPodium(k: Kit) {
     });
     f.box('metal', 1, f.len - 1, 3.3, 3.6, -0.2, 2.4, L(rgb(178, 180, 180)), true);
     cloud(k, f, f.len / 2, 7, 11, 3.2, 0.3, 5);
-    f.letters('yp_mall', f.len / 2, 4.1, 0.8, { col: rgb(232, 232, 226), side: rgb(90, 92, 96), d: 0.5, day: 0.16, night: 1.2 });
+    f.letters('ydp_mall', f.len / 2, 4.1, 0.8, { col: rgb(232, 232, 226), side: rgb(90, 92, 96), d: 0.5, day: 0.16, night: 1.2 });
     f.box('metal', 0, f.len, H, H + 0.4, -0.3, 0.1, L(STEEL));
   }
   const [A, B, C] = run(k, [P[4], P[5], P[6], P[7]]);
   block(A, 0, A.len, H, [[5.2, 9.3], [14.1, 16.2]], [[1.6, 15.6], [3.2, 9.4], [11, 6.2], [12.2, 13], [19, 9], [39.8, 15], [40.8, 7.4]]);
   block(B, 0, B.len, H, [[8, 12.2], [15.2, 17.2], [24, 27]], [[2, 15], [4.4, 7], [13.4, 9.4], [20.4, 14.6], [22, 6.6]]);
   block(C, 0, C.len, H, [[2.4, 4.6]], [[8, 15], [15.6, 8]]);
-  banner(C, 'yp_d2', 10, 14, 7.4, 17, 0.2);
+  banner(C, 'ydp_d2', 10, 14, 7.4, 17, 0.2);
   // the round hall
   const n = 40, ang = (i: number) => (i / n) * Math.PI * 2, R = (r: number, i: number): V2 => [DRUM[0] + Math.cos(ang(i)) * r, DRUM[1] + Math.sin(ang(i)) * r], top = 28.2, white = L(rgb(206, 208, 208));
   for (let i = 0; i < n; i++) {
@@ -111,7 +111,7 @@ export function mallPodium(k: Kit) {
     const f = new Face(k, R(RD + 0.3, 31.6), R(RD + 0.3, 27.4));
     f.box('metal', -0.6, f.len + 0.6, 4.2, 4.6, -0.6, 3.2, L(rgb(178, 180, 180)), true);
     cloud(k, f, f.len / 2, 7.4, 9.5, 3, 0.8, 6);
-    f.letters('yp_mall', f.len / 2, 4.9, 0.75, { col: rgb(232, 232, 226), side: rgb(90, 92, 96), d: 2.6, day: 0.16, night: 1.2 });
+    f.letters('ydp_mall', f.len / 2, 4.9, 0.75, { col: rgb(232, 232, 226), side: rgb(90, 92, 96), d: 2.6, day: 0.16, night: 1.2 });
   }
   // the third block: windows in a field, posters, and the roof that folds upward
   const W = run(k, Q), hw = 20.8;
@@ -121,8 +121,8 @@ export function mallPodium(k: Kit) {
   w1.wall('stone', 0, w1.len, foot, hw, field, S);
   for (const h of field) w1.reveal('stone', h, 0.2, IN), w1.glass(h.u0, h.u1, h.y0, h.y1, -0.2, { nu: 1, nv: 2, col: PANE, line: 0.05, dark: true, use: 0 });
   for (const [u, y] of [[2.4, 14], [22.8, 14.8], [25.4, 8], [28, 13], [30, 6.4], [38, 14.6], [40.4, 7]] as V2[]) w1.box('metal', u - 0.06, u + 0.86, y - 0.06, y + 3.96, 0, 0.03, L(shade(STONE, 0.5))), w1.glass(u, u + 0.8, y, y + 3.9, 0.04, slim);
-  banner(w1, 'yp_d2', 32.4, 36.8, 6.6, 17.2, 0.25);
-  banner(w1, 'yp_d1', 42, 49.4, 6.4, 17.2, 0.25);
+  banner(w1, 'ydp_d2', 32.4, 36.8, 6.6, 17.2, 0.25);
+  banner(w1, 'ydp_d1', 42, 49.4, 6.4, 17.2, 0.25);
   {
     const g = w1.part(0.5, w1.len - 0.5, -2);
     fitOut(k, g, 0, g.len, 0.1, 4.1, 0, ['cafe', 'clothes', 'books', 'cafe', 'bakery'], 17);
@@ -168,7 +168,7 @@ export function mallPodium(k: Kit) {
     for (const [a, b] of [[4, 1], [f.len - 5, 0]]) { const g = b ? new Face(k, f.xz(a, -15), f.xz(a, -1.2)) : new Face(k, f.xz(a, -1.2), f.xz(a, -15)); g.rect('stone', 0, g.len, 18, 24.4, 0, pale); }
     f.box('stone', 4, f.len - 5, 18, 24.4, -15, -14.9, pale);
     k.detail(() => { for (let u = 8; u < f.len - 8; u += 8) for (const s of [-2.4, 2.4]) k.bar('metal', f.at(u, 18, -0.4), f.at(u + s, 24.4, -0.4), 0.3, 0.3, L(rgb(206, 206, 202))); });
-    f.letters('yp_hall', 16, 20.4, 1.5, { col: rgb(224, 222, 214), side: rgb(110, 110, 108), day: 0.14, night: 1, d: 0 });
+    f.letters('ydp_hall', 16, 20.4, 1.5, { col: rgb(224, 222, 214), side: rgb(110, 110, 108), day: 0.14, night: 1, d: 0 });
   }
   k.cap('conc', [P[0], P[1], P[2], P[3], P[4], P[5], P[6], P[7], [-1955, 4423], back[0], back[1], back[2], back[3], back[4], back[5], back[6], back[7], back[8], back[9], back[10], back[11], back[12]], 18, ROOF);
   k.cap('conc', [P[4], P[5], P[6], P[7], [-1942, 4421], [-1922, 4416], [-1888, 4402], [-1846, 4387]], H, ROOF);
@@ -257,7 +257,7 @@ export function mallHotel(k: Kit) {
   }
   f1.box('metal', 23, 37, 4.95, 5.35, 8.3, 8.7, L(rgb(196, 198, 196)));
   for (const u of [24.2, 35.8]) k.bar('metal', f1.at(u, 0, 7.6), f1.at(u, 5.2, 7.9), 0.34, 0.34, L(rgb(188, 190, 190)));
-  f1.letters('yp_hotel', 30, 5.45, 0.55, { col: rgb(228, 228, 222), side: rgb(120, 122, 122), d: 8.4, day: 0.16, night: 1.2 });
+  f1.letters('ydp_hotel', 30, 5.45, 0.55, { col: rgb(228, 228, 222), side: rgb(120, 122, 122), d: 8.4, day: 0.16, night: 1.2 });
   // the open floor on its posts, dark glass behind
   k.cap('metal', [A, B, C, c2, b2, a2], y0, L(rgb(168, 168, 164)), true);
   for (const f of [f1, f2, g1, g2, e, w]) {
@@ -279,7 +279,7 @@ export function mallHotel(k: Kit) {
   for (const [f, a, b] of [[f1, cut, f1.len], [f2, 0, f2.len], [g1, 0, g1.len], [g2, 0, uP], [w, 0, w.len], [step, 0, step.len]] as [Face, number, number][]) crown(f, a, b, high, 2.4);
   k.block('glass', inset(L2, 4), high, high + 4.4, L(rgb(140, 158, 154), 0.03, 0.03, -1), false, ROOF);
   plant(k, inset(L1, 4), low, 33);
-  f1.letters('yp_hotel', cut + 9, high - 2.4, 1.7, { col: rgb(214, 220, 214), side: rgb(70, 90, 82), day: 0.14, night: 1.2, d: 0.25 });
+  f1.letters('ydp_hotel', cut + 9, high - 2.4, 1.7, { col: rgb(214, 220, 214), side: rgb(70, 90, 82), day: 0.14, night: 1.2, d: 0.25 });
 }
 
 /** An office tower of the mall: panes half a storey high, clear and fritted by turns without order, white tubes up its ends. */
@@ -313,7 +313,7 @@ function tower(k: Kit, ring: V2[], H: number, y0: number, seed: number, name: nu
   });
   k.cap('conc', ring, H - 4, ROOF);
   plant(k, inset(ring, 5), H - 4, seed, rgb(160, 162, 160));
-  F[name].letters('yp_mall', F[name].len / 2, H - 5.6, 2.9, { col: rgb(214, 218, 220), side: rgb(70, 78, 86), day: 0.12, night: 1.2, d: 0.3, t: 0.3 });
+  F[name].letters('ydp_mall', F[name].len / 2, H - 5.6, 2.9, { col: rgb(214, 218, 220), side: rgb(70, 78, 86), day: 0.12, night: 1.2, d: 0.3, t: 0.3 });
 }
 /** The higher office tower, over the third block. */
 export function officeNorth(k: Kit) {
@@ -400,10 +400,10 @@ export function cinemaBlock(k: Kit) {
     k.bar('conc', f.at(2.4, 34.8, -3), f.at(7, 37.4, -3), 1.6, 0.3, L(rgb(180, 182, 184)));
     for (const h of [0.5, 1]) k.bar('metal', f.at(1.4, 34.6 + h, -0.4), f.at(7.8, 34.6 + h, -0.4), 0.05, 0.05, L(rgb(120, 124, 128)));
   });
-  banner(f, 'yp_c1', 3, 9.6, 10.6, 22.4, 0.1), banner(f, 'yp_c2', 11.4, 18.4, 10.6, 22.4, 0.1), banner(f, 'yp_c3', 19, 25.8, 10.6, 22.4, 0.1);
-  f.letters('yp_mart', 4, 41.6, 2, { col: rgb(196, 160, 84), side: rgb(60, 48, 34), day: 0.08, night: 1, fit: 6.8, t: 0.3 });
+  banner(f, 'ydp_c1', 3, 9.6, 10.6, 22.4, 0.1), banner(f, 'ydp_c2', 11.4, 18.4, 10.6, 22.4, 0.1), banner(f, 'ydp_c3', 19, 25.8, 10.6, 22.4, 0.1);
+  f.letters('ydp_mart', 4, 41.6, 2, { col: rgb(196, 160, 84), side: rgb(60, 48, 34), day: 0.08, night: 1, fit: 6.8, t: 0.3 });
   const up = new Face(k, f.xz(17.2, dep(17.2)), f.xz(55.8, 0));
-  up.letters('yp_cinema', 17, 40.6, 2.6, { col: rgb(62, 108, 168), side: rgb(34, 60, 96), day: 0.08, night: 1.1, fit: 25, t: 0.35 });
+  up.letters('ydp_cinema', 17, 40.6, 2.6, { col: rgb(62, 108, 168), side: rgb(34, 60, 96), day: 0.08, night: 1.1, fit: 25, t: 0.35 });
   for (const g of [e, n]) g.rect('metal', 0, g.len, 0, 44, 0, M(rgb(176, 174, 170)));
   // the roof: a lawn sunk between plant and seats (aerial view)
   const ring: V2[] = [A, B, C, D];

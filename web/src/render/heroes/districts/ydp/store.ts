@@ -58,11 +58,11 @@ export function departmentStore(k: Kit) {
   flecks(k, north, 0.4, north.len - 2, y0, B1, 14, { d: out, not: [{ u0: 2.2, u1: 19.2, y0: 12.6, y1: 31 }] });
   flecks(k, run(k, [E, F])[0], 1, 55, 26, H - 2, 15);
   // the two banners (measured: 11.6 m and 15.4 m wide, 13.6 to 30 m up)
-  banner(east, 'yp_b1', 22.1, 33.6, 13.6, 30, out + 0.15);
-  banner(north, 'yp_b2', 3.4, 14, 13.2, 29.8, out + 0.15);
+  banner(east, 'ydp_b1', 22.1, 33.6, 13.6, 30, out + 0.15);
+  banner(north, 'ydp_b2', 3.4, 14, 13.2, 29.8, out + 0.15);
   // names: the store's on the side, the mall's round the front
-  east.letters('yp_dept', 7.2, 41.6, 1.7, { col: rgb(226, 226, 222), side: rgb(120, 120, 120), day: 0.14, night: 1.1, t: 0.2 });
-  north.letters('yp_mall', 12.4, 43, 3.1, { col: rgb(84, 92, 106), side: rgb(40, 44, 50), day: 0.04, night: 1.6, t: 0.3, fit: 21 });
+  east.letters('ydp_dept', 7.2, 41.6, 1.7, { col: rgb(226, 226, 222), side: rgb(120, 120, 120), day: 0.14, night: 1.1, t: 0.2 });
+  north.letters('ydp_mall', 12.4, 43, 3.1, { col: rgb(84, 92, 106), side: rgb(40, 44, 50), day: 0.04, night: 1.6, t: 0.3, fit: 21 });
   // lamps in the pavement wash the stone after dark
   for (const f of [...round, north]) f.wash(0, f.len, y0, 34, out + 0.04, rgb(62, 58, 46));
   east.wash(0, su, y0, 34, 0.04, rgb(62, 58, 46));
@@ -82,7 +82,7 @@ export function departmentStore(k: Kit) {
       k.detail(() => {
         for (let u = 3; u < f.len; u += 0.9) f.box('metal', u, u + 0.07, u > 8 && u < 16 ? 4.7 : 0.2, y0, 0, 0.22, L(rgb(70, 72, 74)));
         f.box('metal', 8, 16, 3.5, 3.75, 0, 2.2, L(rgb(178, 178, 176)), true);
-        f.letters('yp_dept', 12, 3.95, 0.5, { col: rgb(232, 230, 224), side: rgb(110, 110, 108), d: 1.9, day: 0.14, night: 1.2 });
+        f.letters('ydp_dept', 12, 3.95, 0.5, { col: rgb(232, 230, 224), side: rgb(110, 110, 108), d: 1.9, day: 0.14, night: 1.2 });
         for (const u of [8.6, 10.5, 12.4, 14.3]) f.frame({ u0: u, u1: u + 1.8, y0: 0.1, y1: 3.3 }, -0.12, 0.06, 0.1, L(rgb(150, 150, 148)));
       });
     } else if (i <= 17 && f.len < 60) {
