@@ -17,7 +17,9 @@ export const BUS_FLOOR = 0.36, BUS_FLOOR_REAR = 0.62;
 /** Where the floor steps up (z), just behind the middle door. */
 export const STEP_Z = -2.5;
 /** Inner face of the side walls (|x|), the window band, the ceiling. */
-export const WX = 1.19, WIN0 = 1.42, WIN1 = 2.72, CEIL = 2.9;
+export const WX = 1.19, WIN0 = 1.2, WIN1 = 2.62, CEIL = 2.9;
+/** The windows along each side, z from and to (the doors take their places on the -x side: citybus.ts). */
+export const BUS_WINDOWS: [number, number][] = [[-5.2, -4.05], [-3.95, -2.57], [-2.47, -1.11], [-1.01, 0.33], [0.43, 1.78], [1.88, 3.23], [3.33, 4.75]];
 /** Doors on the -x side: (z0, z1) of the front and middle door openings. */
 export const DOORS: [number, number][] = [[3.42, 4.6], [-2.38, -1.2]];
 export const FRONT = 4.95, REAR = -5.3;
@@ -41,12 +43,12 @@ export const BUS_SEATS: BusSeat[] = (() => {
     out.push({ x: side * 0.86, z, hip }, { x: side * 0.42, z, hip });
   };
   // over the front wheel arches, on pedestals
-  for (const z of [2.75, 1.95]) for (const s of [1, -1]) pair(s, z, 1.0);
+  for (const z of [2.75, 1.95]) for (const s of [1, -1]) pair(s, z, 1.18);
   // low floor ahead of the middle door; the wheelchair bay takes the driver's side behind
   for (const z of [1.15, 0.35]) for (const s of [1, -1]) pair(s, z, BUS_FLOOR + 0.5);
   pair(-1, -0.45, BUS_FLOOR + 0.5);
   // raised rear section
-  for (const z of [-2.95, -3.75, -4.55]) for (const s of [1, -1]) pair(s, z, BUS_FLOOR_REAR + 0.46);
+  for (const z of [-2.95, -3.75, -4.55]) for (const s of [1, -1]) pair(s, z, z > -3 ? 1.18 : BUS_FLOOR_REAR + 0.46);
   for (const x of [-0.88, -0.44, 0, 0.44, 0.88]) out.push({ x, z: -5.0, hip: BUS_FLOOR_REAR + 0.5 });
   return out;
 })();
@@ -55,9 +57,9 @@ export const BUS_SEATS: BusSeat[] = (() => {
 export const BUS_STAND: [number, number][] = [[0, 0.9], [0.1, -0.2], [0.6, -1.0], [0.55, -1.8], [-0.1, -1.5], [0.05, 1.7]];
 
 // ------------------------------------------------------------------ atlas
-const CELLS = 4;
-type Cell = 'floor' | 'wall' | 'ceil' | 'seat' | 'prio' | 'shell' | 'yellow' | 'steel' | 'dash' | 'reader' | 'stepedge' | 'poster' | 'driver' | 'rubber' | 'frame' | 'arch';
-const CELL_AT: Record<Cell, number> = { floor: 0, wall: 1, ceil: 2, seat: 3, prio: 4, shell: 5, yellow: 6, steel: 7, dash: 8, reader: 9, stepedge: 10, poster: 11, driver: 12, rubber: 13, frame: 14, arch: 15 };
+const CELLS = 5;
+type Cell = 'floor' | 'wall' | 'ceil' | 'seat' | 'prio' | 'shell' | 'yellow' | 'steel' | 'dash' | 'reader' | 'stepedge' | 'poster' | 'driver' | 'rubber' | 'frame' | 'arch' | 'screen' | 'grip' | 'stop';
+const CELL_AT: Record<Cell, number> = { floor: 0, wall: 1, ceil: 2, seat: 3, prio: 4, shell: 5, yellow: 6, steel: 7, dash: 8, reader: 9, stepedge: 10, poster: 11, driver: 12, rubber: 13, frame: 14, arch: 15, screen: 16, grip: 17, stop: 18 };
 
 function rng(seed: number) {
   let s = seed >>> 0;
@@ -134,7 +136,7 @@ function atlas(): THREE.CanvasTexture {
     g.lineWidth = 6;
     g.strokeRect(x + 6, y + 6, S - 12, S - 12);
   };
-  moquette('seat', '#2f4f86', '#7f9fd2', 5000);
+  moquette('seat', '#1f56a8', '#6f9fe0', 5000);
   moquette('prio', '#c9772e', '#f0b46a', 5000);
   {
     // pink band of the seat for expectant mothers is drawn on the priority cell's lower half
@@ -166,8 +168,22 @@ function atlas(): THREE.CanvasTexture {
     g.fillRect(x, y, S, S);
     speckle(x, y, 300, 40, 90, 0.12);
   };
-  tube('yellow', '#b88c12', '#f2c531');
+  // (orange poles, as in the city's newer buses)
+  tube('yellow', '#a8420d', '#f0772a');
   tube('steel', '#8d9298', '#e3e6e8');
+  tube('grip', '#c99a10', '#ffd23c');
+  {
+    const [x, y] = at('stop');
+    g.fillStyle = '#d8dad8'; g.fillRect(x, y, S, S); g.fillStyle = '#c8231a'; g.beginPath(); g.arc(x + 128, y + 110, 78, 0, 7); g.fill();
+    g.fillStyle = '#fff'; g.font = 'bold 60px sans-serif'; g.textAlign = 'center'; g.fillText('STOP', x + 128, y + 130); g.fillStyle = '#22262a'; g.fillText('하차', x + 128, y + 238); g.textAlign = 'left';
+  }
+  {
+    // the screen over the aisle: this stop, the next, the time
+    const [x, y] = at('screen');
+    g.fillStyle = '#0d2a4f'; g.fillRect(x, y, S, S); g.fillStyle = '#f3f6f8'; g.fillRect(x, y + 58, S, 120); g.fillStyle = '#1d8a55'; g.fillRect(x, y + 178, S, 78);
+    g.fillStyle = '#fff'; g.font = 'bold 30px sans-serif'; g.fillText('이번 정류장', x + 14, y + 40); g.fillText('다음', x + 14, y + 228); g.font = 'bold 34px sans-serif'; g.fillText('홍대입구역', x + 90, y + 229);
+    g.fillStyle = '#16202b'; g.font = 'bold 52px sans-serif'; g.fillText('동교동삼거리', x + 12, y + 126, 232); g.font = '22px sans-serif'; g.fillText('Donggyo-dong', x + 14, y + 162);
+  }
   {
     // dashboard: black grained plastic, a cluster of dials, the ticket-machine slot
     const [x, y] = at('dash');
@@ -299,7 +315,7 @@ class Geo {
     let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
     const l = Math.hypot(n[0], n[1], n[2]) || 1;
     n = n.map((q) => q / l);
-    const k = CELL_AT[cell], cx = (k % CELLS) / CELLS, cy = 1 - (Math.floor(k / CELLS) + 1) / CELLS, s = 1 / CELLS, e = 2 / 1024;
+    const k = CELL_AT[cell], cx = (k % CELLS) / CELLS, cy = 1 - (Math.floor(k / CELLS) + 1) / CELLS, s = 1 / CELLS, e = 2 / (256 * CELLS);
     const U = (u: number, v: number) => [cx + e + (s - 2 * e) * u, cy + e + (s - 2 * e) * v];
     const ua = U(u0, v0), ub = U(u1, v0), uc = U(u1, v1), ud = U(u0, v1);
     this.pos.push(...a, ...b, ...c, ...a, ...c, ...d);
@@ -326,6 +342,11 @@ class Geo {
     }
   }
   /** Rail along z at (x, y) from z0 to z1 (4 sides). */
+  bar(a: number[], b: number[], r: number, cell: Cell) {
+    const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), u = Math.abs(d.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+    const x = u.cross(d).normalize().multiplyScalar(r), y = d.clone().cross(x).normalize().multiplyScalar(r), at = (p: number[], i: number, j: number) => [p[0] + x.x * i + y.x * j, p[1] + x.y * i + y.y * j, p[2] + x.z * i + y.z * j];
+    for (const [i, j, m, n] of [[1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1], [-1, -1, 1, -1]]) this.quad(at(a, i, j), at(a, m, n), at(b, m, n), at(b, i, j), cell);
+  }
   rail(x: number, y: number, z0: number, z1: number, r: number, cell: Cell) {
     this.box(x, y, (z0 + z1) / 2, r * 2, r * 2, z1 - z0, cell, 'xXyY');
   }
@@ -347,7 +368,7 @@ function seat(G: Geo, s: BusSeat, near: boolean) {
   const prio = s.z > 0.0 && s.z < 3.2 && s.x > 0; // the driver's-side front seats are the priority ones
   const cell: Cell = prio ? 'prio' : 'seat';
   const ch = s.hip - 0.06; // cushion top
-  const base = s.z > 1.5 ? BUS_FLOOR : floorAt(s.z);
+  const base = s.hip > 1.15 ? 1.02 : floorAt(s.z); // (on the wheels' housings, or the floor)
   G.box(s.x, ch - 0.05, s.z, 0.42, 0.1, 0.44, cell, near ? 'xXYzZ' : 'Yz');
   G.box(s.x, ch + 0.33, s.z - 0.24, 0.42, 0.6, 0.06, cell, near ? 'xXYzZ' : 'Z');
   if (near) {
@@ -358,16 +379,22 @@ function seat(G: Geo, s: BusSeat, near: boolean) {
   }
 }
 
+/** The wheels' housings, z from and to. */
+const ARCHES = [[-3.75, -2.45], [1.6, 3.1]];
+
 /** The interior as one geometry (near: full detail; far: shell, floor and seat blocks). */
 function interiorGeometry(near: boolean): THREE.BufferGeometry {
   const G = new Geo();
   // floor in 1 m tiles: low front, step up, raised rear; dark rubber in the door wells
-  for (let z = REAR; z < FRONT - 0.01; z += 1) {
-    const z1 = Math.min(FRONT, z + 1);
-    for (const [za, zb] of z < STEP_Z && z1 > STEP_Z ? [[z, STEP_Z], [STEP_Z, z1]] : [[z, z1]]) {
-      const y = floorAt((za + zb) / 2);
-      G.quad([-WX, y, zb], [WX, y, zb], [WX, y, za], [-WX, y, za], 'floor', 0, 0, 1, (zb - za));
-    }
+  // (narrow between the housings of the wheels, which would cut through it)
+  const tiles = [STEP_Z, ...ARCHES.flatMap(([a, b]) => [a, b]), FRONT];
+  for (let z = REAR; z < FRONT; z += 1) tiles.push(z);
+  tiles.sort((a, b) => a - b);
+  for (let i = 0; i + 1 < tiles.length; i++) {
+    const za = tiles[i], zb = tiles[i + 1], zm = (za + zb) / 2;
+    if (zb - za < 0.001) continue;
+    const y = floorAt(zm), w = ARCHES.some(([a, b]) => zm > a && zm < b) ? 0.46 : WX, u = 0.5 - w / WX / 2;
+    G.quad([-w, y, zb], [w, y, zb], [w, y, za], [-w, y, za], 'floor', u, 0, 1 - u, zb - za);
   }
   for (const [a, b] of DOORS) G.box(-WX + 0.3, BUS_FLOOR + 0.004, (a + b) / 2, 0.6, 0.008, b - a, 'rubber', 'Y');
   // the step riser and its yellow nosing
@@ -417,8 +444,8 @@ function interiorGeometry(near: boolean): THREE.BufferGeometry {
   G.quad([-WX, 2.55, REAR], [WX, 2.55, REAR], [1.0, CEIL, REAR], [-1.0, CEIL, REAR], 'wall');
   // wheel arch housings (front: under the pedestal seats)
   for (const sx of [-1, 1]) {
-    G.box(sx * 0.82, (BUS_FLOOR + 0.92) / 2, 2.35, 0.74, 0.92 - BUS_FLOOR, 1.5, 'arch', sx > 0 ? 'xYzZ' : 'XYzZ');
-    G.box(sx * 0.82, (BUS_FLOOR_REAR + 0.95) / 2, -3.1, 0.74, 0.95 - BUS_FLOOR_REAR, 1.3, 'arch', sx > 0 ? 'xYzZ' : 'XYzZ');
+    G.box(sx * 0.82, (BUS_FLOOR + 1.02) / 2, 2.35, 0.74, 1.02 - BUS_FLOOR, 1.5, 'arch', sx > 0 ? 'xYzZ' : 'XYzZ');
+    G.box(sx * 0.82, (BUS_FLOOR_REAR + 1.02) / 2, -3.1, 0.74, 1.02 - BUS_FLOOR_REAR, 1.3, 'arch', sx > 0 ? 'xYzZ' : 'XYzZ');
   }
   for (const s of BUS_SEATS) seat(G, s, near);
   // driver's cab: raised platform, seat, dashboard across the front, steering wheel, the
@@ -450,12 +477,22 @@ function interiorGeometry(near: boolean): THREE.BufferGeometry {
     for (const z of [-1.2, -2.4]) G.box(-0.9, 1.3, z, 0.14, 0.2, 0.06, 'reader', z > -2 ? 'z' : 'Z');
     // stanchions: yellow at the doors and the step, stainless by the aisle seats; rails and straps
     for (const [x, z] of [[-0.3, 3.38], [-0.3, 4.62], [-0.9, -1.15], [-0.9, -2.45], [0.32, -2.45], [-0.32, -2.45]] as [number, number][]) G.pole(x, z, floorAt(z), CEIL, 0.02, 'yellow');
-    for (const s of BUS_SEATS) if (Math.abs(s.x) < 0.5 && s.x !== 0 && Math.round(s.z * 100) % 2 === 1) G.pole(s.x - Math.sign(s.x) * 0.2, s.z + 0.25, floorAt(s.z), CEIL, 0.017, 'steel');
+    for (const s of BUS_SEATS) if (Math.abs(s.x) < 0.5 && s.x !== 0 && s.z > -4.9) {
+      // a pole by every aisle seat, the stop button on it in its red box
+      const x = s.x - Math.sign(s.x) * 0.2, z = s.z - 0.25;
+      G.pole(x, z, s.z > 1.5 ? BUS_FLOOR : floorAt(s.z), CEIL, 0.017, 'yellow');
+      G.box(x - Math.sign(s.x) * 0.03, 1.62, z, 0.03, 0.1, 0.07, 'stop');
+    }
+    // over the driver's shoulder: the screen with the next stops; cases of the lamps along the ceiling
+    G.box(0.1, 2.68, 3.5, 0.62, 0.3, 0.05, 'screen', 'z');
+    G.box(0.1, 2.68, 3.53, 0.66, 0.34, 0.03, 'frame', 'xXyYZz');
     for (const sx of [-1, 1]) {
-      G.rail(sx * 0.45, 2.05, -4.9, 3.3, 0.016, 'steel');
+      G.rail(sx * 0.45, 2.05, -4.9, 3.3, 0.016, 'yellow');
       for (let z = -4.6; z < 3.2; z += 0.45) {
-        G.box(sx * 0.45, 1.93, z, 0.02, 0.22, 0.012, 'shell', 'xXzZ');
-        G.box(sx * 0.45, 1.79, z, 0.012, 0.09, 0.1, 'shell', 'xX');
+        // a strap and its yellow three-cornered grip
+        const x = sx * 0.45, y = 1.9;
+        G.box(x, y + 0.075, z, 0.02, 0.15, 0.008, 'shell', 'xXzZ');
+        for (const [a, b] of [[[0, 0], [-0.065, -0.11]], [[-0.065, -0.11], [0.065, -0.11]], [[0.065, -0.11], [0, 0]]]) G.bar([x, y + a[1], z + a[0]], [x, y + b[1], z + b[0]], 0.009, 'grip');
       }
     }
   }

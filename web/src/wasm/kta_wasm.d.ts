@@ -337,6 +337,10 @@ export class Game {
      */
     push_under_boxes(b: Float32Array | number[]): void;
     /**
+     * The same with each box's foot in place of its level (see Underground::push_boxes_on).
+     */
+    push_under_boxes_on(b: Float32Array | number[]): void;
+    /**
      * Level crossings: x, z, kind, track direction x, z, road direction x, z, road half width,
      * reach of its tracks from the centre (9 each; kta_core::data::xing).
      */
@@ -933,6 +937,7 @@ export interface InitOutput {
     readonly game_prop_cells: (a: number) => [number, number];
     readonly game_prop_count: (a: number) => number;
     readonly game_push_under_boxes: (a: number, b: number, c: number) => void;
+    readonly game_push_under_boxes_on: (a: number, b: number, c: number) => void;
     readonly game_rail_crossings: (a: number) => [number, number];
     readonly game_rail_fences: (a: number) => [number, number];
     readonly game_rail_piers: (a: number) => [number, number];
