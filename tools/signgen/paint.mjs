@@ -780,7 +780,7 @@ export function paintH(d, ctx, g, W, H) {
   if (m.metal) opt.fillStyle = metalGrad(ctx, m.color, mainY - f.asc, mainY + f.desc);
   if (m.neon) {
     opt.fillStyle = mix(m.color, '#FFFFFF', 0.55);
-    if (!m.soft) opt.glowColor = m.color;
+    opt.glowColor = m.color;
     opt.stroke = m.color;
     opt.strokeW = 0.05;
   }
@@ -1328,23 +1328,6 @@ export function encodeSign(cctx, gctx, W, H) {
 }
 
 export const PAINT = { vflex: paintV, stack: paintStack, board: paintBoard, banner: paintBanner, exit: paintExit, decal: paintDecal, stand: paintStand, awning: paintAwning, disc: paintDisc, band: paintBand, cross: paintCross };
-
-/** How a sign with letters set on it is put together, for a shader that gives them real depth:
- * 1 letters cut out and stood off the wall (a rail behind them), 2 letters on a panel, lit, 3 not
- * lit, 4 lit from behind, 5 on a light box that says nothing but the name. 0: the sign is as flat as it is drawn. */
-export function reliefKind(d) {
-  if (!d.main?.text || PAINT[d.style] || ['bands7', 'bk', 'kfz', 'subway', 'gg', 'cu'].includes(d.layout)) return 0;
-  const open = !d.bg || d.bg.type === 'none';
-  if (d.style === 'channel' || d.style === 'neon') return open ? 1 : 2;
-  if (d.style === 'galva') return open ? 1 : d.glow === 'letters' ? 2 : d.glow === 'halo' ? 4 : 3;
-  if (d.style === 'flex' && d.glow === 'face' && !open && !d.sub?.length && !d.mark && !d.floorTag && !d.split) return 5;
-  return 0;
-}
-/** The same design for that shader: no drawn-on returns, shadows or halo, the letters alone in the glow. */
-export function asRelief(d) {
-  const flat = { extrude: null, halo: null, shadow: false, ret: null };
-  return { ...d, glow: 'letters', main: { ...d.main, ...flat, stroke: d.main.neon ? d.main.stroke : null, soft: true } };
-}
 
 /** One sign painted at `scale` times its nominal density: its size in pixels and its RGBA.
  * `canvas.keep`: canvases already as large as any sign, used as they are. (The first stroke after a

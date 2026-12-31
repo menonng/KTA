@@ -149,11 +149,10 @@ export function polySurface(kind: Surface['kind'], pts: Float32Array, top: numbe
 export function topAt(s: Surface, x: number, z: number) {
   const sl = s.slope;
   if (s.level !== undefined) return s.level - groundAt(x, z);
-  // (a flight may be on a building's pad too: 애겸타워's escalators)
-  const top = s.pad !== undefined ? s.top + s.pad - terrainT(x, z) : s.top;
-  if (!sl) return top;
+  if (s.pad !== undefined) return s.top + s.pad - terrainT(x, z);
+  if (!sl) return s.top;
   const u = Math.max(0, Math.min(sl.len, (x - sl.ox) * sl.ux + (z - sl.oz) * sl.uz));
-  return top + (sl.rise * u) / sl.len;
+  return s.top + (sl.rise * u) / sl.len;
 }
 
 const contains = (s: Surface, x: number, z: number) => x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1 && inPoly(s.pts, x, z);
@@ -166,22 +165,6 @@ export class Climb {
   /** What the feet stand on (null: the pavement). */
   on: Surface | null = null;
   /** Other modules' surfaces near (x, z) (render/rooftops.ts). */
-  /** Points in the buildings a hand-built one stands in for (x, z, x, z ...): no stairs, huts or lobbies of the old ones. */
-  bare: number[] = [];
-
-  isBare(pts: Float32Array): boolean {
-    const p = this.bare;
-    for (let i = 0; i < p.length; i += 2) if (inPoly(pts, p[i], p[i + 1])) return true;
-    return false;
-  }
-
-  /** The points out of the campus file's flat list (crates/kta-core/src/campus.rs `parse_flat`). */
-  setBare(flat: readonly number[]) {
-    let i = 1;
-    for (let k = 0; k < (flat[0] ?? 0); k++) i += 2 + flat[i + 1] * 2;
-    this.bare = flat.slice(i + 1, i + 1 + (flat[i] ?? 0) * 2);
-  }
-
   readonly providers: ((x: number, z: number) => readonly Surface[])[] = [];
   private stat: Surface[] = [];
   private dyn: Surface[] = [];
@@ -578,7 +561,7 @@ export class Climb {
     for (const p of this.providers) for (const s of p(x, z)) this.all.push(s);
     this.game.place_player(x, z, 0, 0);
     this.last = [x, z];
-    const sup = this.support(x, z, 999, 0);
+    const sup = this.support(x, z, 99, 0);
     this.floor = sup.top;
     this.on = sup.s;
     this.moves.base = this.floor;
