@@ -503,7 +503,7 @@ pub fn plan_all(m: &MapData, only: &[String]) -> Vec<(&'static str, usize, Optio
         }
     }
     for f in u.features.chunks(7).filter(|f| f[0] == F_ESCALATOR) {
-        full.push(Space { c: [f[1], f[3]], yaw: f[4], hx: 1.15, hz: f[5] * 0.5, y0: f[2], y1: f[2] + f[6], clear: 3.0, kind: PLAT_STAIR, level: 1, open_start: false, outline: None });
+        full.push(Space { c: [f[1], f[3]], yaw: f[4], hx: 1.15, hz: f[5] * 0.5, y0: f[2], y1: f[2] + f[6], clear: 3.0, kind: PLAT_STAIR, level: 1, open_start: false });
     }
     let mut out = Vec::new();
     for row in STATION_LINKS.iter().filter(|s| names.contains(&s.name)) {

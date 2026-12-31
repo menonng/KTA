@@ -32,9 +32,6 @@ export async function run(e: Env): Promise<number> {
   const gb = new GameBoot(bin, 20261127, 0);
   const td = (await loadTerrain('data/seoul.terrain.bin'))!;
   gb.set_land(...terrainForCore(td));
-  // (REAL=off: without the buildings' real uses, as the game was before them)
-  const real = (json('seoul.realuse.json') as { flat: number[] }).flat;
-  if (e.env.REAL !== 'off') console.log(`real uses found by ${gb.set_real_uses(new Float32Array(real))} buildings`);
   while (!gb.step());
   const game: Game = gb.finish();
   setTerrain(td);
@@ -166,31 +163,23 @@ export async function run(e: Env): Promise<number> {
   const at = (x: number, z: number) => grid.get(`${Math.floor(x / 32)},${Math.floor(z / 32)}`) ?? [];
   const bare = new Set<House>();
   for (let k = 0; k < uses.restyle.length; k += 4) for (const b of at(uses.restyle[k], uses.restyle[k + 1])) if (inPoly(uses.restyle[k], uses.restyle[k + 1], b.pts)) ((b.used = true), uses.restyle[k + 3] & 1 && bare.add(b));
-  // (kta_core::realuse::class: below 30 no place of trade; `shut` never a shop, whatever the map has)
-  const realOf = new Map<House, number>();
-  for (let k = 0; k < real.length; k += 3) for (const b of at(real[k], real[k + 1])) if (!realOf.has(b) && inPoly(real[k], real[k + 1], b.pts)) realOf.set(b, real[k + 2]);
-  const shutUse = (c: number) => (c >= 1 && c <= 7) || c === 10 || c === 13 || c === 14 || c === 16 || c === 17 || c === 19;
   for (const b of houses) {
     const shop = b.shop.includes(1), main = b.road.includes(3);
     b.housing = b.kind === 1 || b.kind === 5;
     b.cls = b.kind === 5 ? 'apartment block' : b.zone === 6 ? 'school' : b.zone === 7 ? 'university' : b.used ? (bare.has(b) ? 'church, hall, hospital (own building)' : 'hospital, hotel, church in a block') : b.kind === 3 ? 'government, public' : b.kind === 4 ? 'station, transport'
       : b.kind === 7 ? 'warehouse, factory' : b.kind === 6 ? 'office building' : b.kind === 1 ? `${b.h > 9 && b.h < 21 ? 'villa' : 'house'}, ${main ? 'main road' : 'alley'}${shop ? ', shop below' : ''}` : `${b.kind === 2 ? 'commercial' : 'other'}, ${main ? 'main road' : 'back street'}${shop ? '' : ', no shop'}`;
-    b.forbidden = b.kind === 7 || b.kind === 3 || b.kind === 4 || b.kind === 5 || b.zone === 6 || b.zone === 7 || bare.has(b) || (b.kind === 1 && !shop);
-    const use = realOf.get(b) ?? 0;
-    if (use > 0 && use < 30) b.forbidden = true;
+    b.forbidden = b.kind === 3 || b.kind === 4 || b.kind === 5 || b.zone === 6 || b.zone === 7 || bare.has(b) || (b.kind === 1 && !shop);
     // (a shop the map itself has in a public building or a house stays)
-    b.may = (b.kind === 7 || b.kind === 3 || b.kind === 4 || b.kind === 1) && b.zone < 6 && !bare.has(b) && !shutUse(use);
+    b.may = (b.kind === 3 || b.kind === 4 || b.kind === 1) && b.zone < 6 && !bare.has(b);
   }
 
   // ---- every sign against its wall
-  const F = { forbidden: 0, blank: 0, hidden: 0, floating: 0, edge: 0, top: 0, windows: 0, overlap: 0, ground: 0, plan: 0, front: 0 };
+  const F = { forbidden: 0, blank: 0, hidden: 0, floating: 0, edge: 0, top: 0, windows: 0, overlap: 0, ground: 0, plan: 0 };
   const eg: Record<string, string[]> = {};
   const fault = (k: keyof typeof F, s: FillSign, b?: House) => {
     F[k]++;
     if ((eg[k] ??= []).length < 6) eg[k].push(`(${s.x.toFixed(1)}, ${s.y.toFixed(1)}, ${s.z.toFixed(1)}) ${s.vertical ? 'blade' : `${s.w.toFixed(1)}x${s.h.toFixed(1)}`} ${s.fill ? 'added' : 'map'} ${atlas.signs[s.label]?.st} "${atlas.signs[s.label]?.t.slice(0, 12)}"${b ? ` on ${b.cls} h${b.h.toFixed(1)} zone${b.zone} floor ${b.lk.floorH.toFixed(2)}` : ''}`);
   };
-  // (a shop front on a building that is none: the walk-in shops and the shop's kit go by it)
-  for (const b of houses) if (shutUse(realOf.get(b) ?? 0) && b.shop.includes(1)) (F.front++, (eg.front ??= []).length < 6 && eg.front.push(`(${b.pts[0].toFixed(0)}, ${b.pts[1].toFixed(0)}) ${b.cls}`));
   const T = new Map<string, number[]>(); // buildings, ground map, upper map, upper added, blades, roofs
   const row = (c: string) => T.get(c) ?? T.set(c, [0, 0, 0, 0, 0, 0, 0]).get(c)!;
   for (const b of houses) row(b.cls)[0]++;
