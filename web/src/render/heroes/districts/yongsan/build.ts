@@ -1,7 +1,30 @@
 // 용산·삼각지·남영: its hand-built buildings (docs/districts/yongsan.md).
 import type { Kit } from '../../kit';
+import { cube } from './cube';
 import glyphs from './glyphs.json';
+import { memorial, museum } from './halls';
+import { hotels } from './hotels';
+import { mall } from './mall';
 import names from './names.json';
+import { beige, blue, darkglass, hotel, music, wave } from './row';
+import { spa, trackside } from './spa';
+import { pair, stepped } from './towers';
 
 export { glyphs, names };
-export const BUILD: Record<string, (k: Kit) => void> = {};
+export const BUILD: Record<string, (k: Kit) => void> = {
+  yongsan_mall: mall,
+  yongsan_cube: cube,
+  yongsan_stepped: stepped,
+  yongsan_pair: pair,
+  yongsan_hotel: hotel,
+  yongsan_darkglass: darkglass,
+  yongsan_beige: beige,
+  yongsan_blue: blue,
+  yongsan_wave: wave,
+  yongsan_music: music,
+  yongsan_hotels: hotels,
+  yongsan_memorial: memorial,
+  yongsan_museum: museum,
+  yongsan_spa: spa,
+  yongsan_trackside: trackside,
+};
