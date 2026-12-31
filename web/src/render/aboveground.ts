@@ -60,14 +60,14 @@ interface Site {
 }
 
 /** How each station's platform walls are finished (from the photographs). */
-type Dado = 'mosaic' | 'chevron';
-const LOOKS: Record<string, { dado: Dado; steel: string }> = {
+export type Dado = 'mosaic' | 'chevron';
+export const LOOKS: Record<string, { dado: Dado; steel: string }> = {
   당산: { dado: 'mosaic', steel: '#b9c6bb' },
   대림: { dado: 'chevron', steel: '#c4c8c6' },
 };
 
 // ------------------------------------------------------------------ textures
-const tex = (w: number, h: number, draw: (g: CanvasRenderingContext2D, r: () => number) => void, seed: number) => {
+export const tex = (w: number, h: number, draw: (g: CanvasRenderingContext2D, r: () => number) => void, seed: number) => {
   const t = lazyCanvasTexture(w, h, (g) => draw(g, rng(seed)));
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
@@ -77,7 +77,7 @@ const tex = (w: number, h: number, draw: (g: CanvasRenderingContext2D, r: () => 
  * Platform wall, 3 m along by WALL_H up (v = 0 at the floor): the dado's tiles, a band of windows
  * in bronze aluminium frames (two lights to the 3 m bay, a transom), louvres under the eaves.
  */
-function wallTex(dado: Dado) {
+export function wallTex(dado: Dado) {
   return tex(512, 736, (g, r) => {
     const W = 512, H = 736, px = H / WALL_H; // pixels per metre up
     const y = (m: number) => H - m * px;
@@ -155,7 +155,7 @@ function wallTex(dado: Dado) {
  * The concourse storey outside, 3 m along by 6 m up (v = 0 at the slab's underside): grey
  * aluminium panels, a ribbon of windows at the concourse, the line's band under the platform.
  */
-function facadeTex(color: string) {
+export function facadeTex(color: string) {
   return tex(512, 1024, (g, r) => {
     const W = 512, H = 1024, px = H / 6;
     const y = (m: number) => H - m * px;
@@ -196,7 +196,7 @@ function facadeTex(color: string) {
 }
 
 /** Bridge sides, 3 m along by 3.8 m up from the slab's underside: panels, a glass band, the parapet. */
-function bridgeTex() {
+export function bridgeTex() {
   return tex(512, 640, (g, r) => {
     const W = 512, H = 640, px = H / 3.8;
     const y = (m: number) => H - m * px;
@@ -227,7 +227,7 @@ function bridgeTex() {
 }
 
 /** Standing-seam steel roof (2 m square): grey sheet, seams every 0.5 m, rust at the laps. */
-function roofTopTex() {
+export function roofTopTex() {
   return tex(256, 256, (g, r) => {
     g.fillStyle = '#8f9693';
     g.fillRect(0, 0, 256, 256);
@@ -245,7 +245,7 @@ function roofTopTex() {
 }
 
 /** The roof seen from below (2 m square): ribbed white-grey deck between purlins. */
-function roofUnderTex() {
+export function roofUnderTex() {
   return tex(256, 256, (g, r) => {
     g.fillStyle = '#d6d8d4';
     g.fillRect(0, 0, 256, 256);
@@ -264,7 +264,7 @@ function roofUnderTex() {
 }
 
 /** Ribbed polycarbonate (2 m square, translucent): pale with the ribs and a dirty film. */
-function skylightTex() {
+export function skylightTex() {
   return tex(256, 256, (g, r) => {
     g.fillStyle = '#e9efe9';
     g.fillRect(0, 0, 256, 256);
@@ -282,7 +282,7 @@ function skylightTex() {
 }
 
 /** Viaduct concrete (4 m square): board-marked, pale grey, rain-stained. */
-function concreteTex() {
+export function concreteTex() {
   return tex(256, 256, (g, r) => {
     g.fillStyle = '#a3a39d';
     g.fillRect(0, 0, 256, 256);
@@ -301,7 +301,7 @@ function concreteTex() {
 }
 
 /** Painted steel (1 m square): the colour with brush marks and chipped edges. */
-function steelTex(color: string) {
+export function steelTex(color: string) {
   return tex(128, 128, (g, r) => {
     g.fillStyle = color;
     g.fillRect(0, 0, 128, 128);
@@ -317,7 +317,7 @@ function steelTex(color: string) {
 }
 
 /** Light strip (2 m): a white diffuser in an aluminium channel. */
-function lampTex() {
+export function lampTex() {
   return tex(64, 128, (g) => {
     g.fillStyle = '#9aa09c';
     g.fillRect(0, 0, 64, 128);
@@ -329,7 +329,7 @@ function lampTex() {
 }
 
 /** The station's name on its long sides: the line's roundel, the name in Korean and English. */
-function nameTex(name: string, en: string, line: number, color: string) {
+export function nameTex(name: string, en: string, line: number, color: string) {
   const t = lazyCanvasTexture(1024, 160, (g) => {
     g.fillStyle = '#f3f4f1';
     g.fillRect(0, 0, 1024, 160);
@@ -358,7 +358,7 @@ function nameTex(name: string, en: string, line: number, color: string) {
 }
 
 // ------------------------------------------------------------------ the layer
-type MatKey = 'wall' | 'facade' | 'bridge' | 'roofTop' | 'roofUnder' | 'sky' | 'concrete' | 'steel' | 'lamp' | 'glass' | 'canopy' | 'wire';
+export type MatKey = 'wall' | 'facade' | 'bridge' | 'roofTop' | 'roofUnder' | 'sky' | 'concrete' | 'steel' | 'lamp' | 'glass' | 'canopy' | 'wire';
 
 export class AboveGround {
   readonly group = markSurface(new THREE.Group(), 'aboveground');
