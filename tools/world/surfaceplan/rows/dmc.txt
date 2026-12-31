@@ -1,0 +1,10 @@
+디지털미디어시티, 경의중앙 half joined to the plan of lines 6 and 31 (key dmc)
+FORM three platforms with FOUR tracks: [1] | | [2·3] | | [4]. Pair between 2·3 and 4 = the main service (3 용산·용문, 4 문산): platforms[] entry 2 (from 0). Pair between 1 and 2·3 = the 서울역 branch (1 신촌·서울역, 2 문산), entry 3. The middle platform stands in both entries. If the game may have one pair only, take 3|4 and keep K-1 as a floor.
+surface.json tracks[].platform = the entry's place in platforms[] (from 0): 2 = the main pair, 3 = the branch.
+OSM platforms 413943264 (1), 624089666 (2;3), 413943266 (4); tracks 634360965, 634360967 (3, 4), 847197053, 847197055 (1, 2); building 413943302; entrance 3401440799. Depot tracks from v -24 on, south-west of platform 4, stay.
+MAP KRIC KR_K4_0174: 2F concourse over the tracks as an L, gates where the arm leaves the hall, three lifts on the arm, a stair pair to each platform on its 가좌 side; three flights (stair between two escalators) at the platforms' 가좌 ends to the B1 passage to line 6; exit 6 with a lift, a small ground floor.
+JOINTS feet and heads as given: BR y -6.97. Flights rise 8.3 m.
+PHOTOGRAPHS 32 in the station's folders looked at, 12 of the 경의중앙 half (front 2, platforms 5, signs 4, transfer stair 1).
+SHOPS none: the KRIC map shows closed rooms without names and no photograph shows a shop inside the station; they are kind machine (closed).
+LOOK front: symmetrical stepped beige stone, tall glazed bay with a glass arch, blue letters round the arch, blue band sign over the door; platform roof: dark grey steel, flat pitch, light strip lamps; posts: one row, white/grey round, thick; floor: grey tiles, yellow tactile strips; edges: screen doors YES, silver frames with green stripe, half-height glass on the outer sides; back of platform 4: tall translucent panels; signs: blue KORAIL board, yellow arrow; concourse: no photograph found.
+ESTIMATED heights, canopy, flight widths, room use, columns' spacing.

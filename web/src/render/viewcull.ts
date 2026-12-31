@@ -21,7 +21,7 @@ import * as THREE from 'three';
 import { terrainRange, warpedFrustum } from './terrain';
 
 /** Top-level names of layers that are wholly at or above the street. */
-const SURFACE_NAMES = ['hanriver', 'heroes', 'hillside', 'railway', 'roadside', 'lane-marks', 'boats', 'facilities', 'landmarks', 'kta-skyline-filler', 'park', 'complex', 'rooftop', 'street store', 'kit', 'plinths', 'surface:'];
+const SURFACE_NAMES = ['hanriver', 'hillside', 'railway', 'roadside', 'lane-marks', 'boats', 'facilities', 'landmarks', 'kta-skyline-filler', 'park', 'complex', 'rooftop', 'street store', 'kit', 'plinths', 'surface:'];
 
 /** Mark an object (and everything under it) as part of the street, hidden while below it out of sight. */
 export function markSurface<T extends THREE.Object3D>(o: T, name?: string): T {
@@ -30,8 +30,7 @@ export function markSurface<T extends THREE.Object3D>(o: T, name?: string): T {
   return o;
 }
 
-/** `y`: the floor of a doorway on to a road off the ground (a deck, an underpass); none: it lies in the street. */
-interface Hole { cx: number; cz: number; yaw: number; hx: number; hz: number; y?: number }
+interface Hole { cx: number; cz: number; yaw: number; hx: number; hz: number }
 
 /** How far (m, xz) an opening may be and still matter: the longest straight sight underground. */
 const UNDER_REACH = 420;
@@ -68,7 +67,6 @@ export class PlaceCull {
     private renderer: THREE.WebGLRenderer,
     private holes: () => Hole[],
     private stationGroup: () => THREE.Object3D | null,
-    private halls: () => { concourse: { x: number; z: number; y: number } }[] = () => [],
   ) {}
 
   private surface(o: THREE.Object3D) {
@@ -88,8 +86,7 @@ export class PlaceCull {
       // underground crosses the street's plane inside one (the land's lift is added when tested).
       const c = Math.abs(Math.cos(h.yaw)), s = Math.abs(Math.sin(h.yaw));
       const ex = c * h.hx + s * h.hz + 1, ez = s * h.hx + c * h.hz + 1;
-      const [y0, y1] = h.y === undefined ? [-1, 1] : [h.y - 0.5, h.y + 4];
-      return new THREE.Box3(new THREE.Vector3(h.cx - ex, y0, h.cz - ez), new THREE.Vector3(h.cx + ex, y1, h.cz + ez));
+      return new THREE.Box3(new THREE.Vector3(h.cx - ex, -1, h.cz - ez), new THREE.Vector3(h.cx + ex, 1, h.cz + ez));
     });
   }
 
@@ -141,29 +138,6 @@ export class PlaceCull {
     return true;
   }
 
-  /** From the street: the eye, and the floor of the hall nearest to it (null: from below). */
-  private down: { x: number; y: number; z: number; floor: number } | null = null;
-
-  /**
-   * From the street, whether nothing of a sphere (local frame) can be seen down an opening: every
-   * line of sight crosses the street's plane inside one and goes on straight, so at depth d it lies
-   * inside the opening's rectangle drawn out from the eye by 1 + d / eye height. What lies wholly
-   * under the hall's floor is behind that floor, but for what stands next to the opening itself.
-   */
-  private sealed(c: THREE.Vector3, r: number) {
-    const e = this.down!;
-    const top = c.y + r, d1 = 1 + Math.max(0, r - c.y) / e.y, d0 = 1 + Math.max(0, -top) / e.y;
-    const deep = top < e.floor - 0.5;
-    for (const b of this.seen) {
-      if (deep && (c.x + r < b.min.x - 25 || c.x - r > b.max.x + 25 || c.z + r < b.min.z - 25 || c.z - r > b.max.z + 25)) continue;
-      const x0 = b.min.x - 1 - e.x, x1 = b.max.x + 1 - e.x, z0 = b.min.z - 1 - e.z, z1 = b.max.z + 1 - e.z;
-      if (c.x + r < e.x + Math.min(x0 * d0, x0 * d1) || c.x - r > e.x + Math.max(x1 * d0, x1 * d1)) continue;
-      if (c.z + r < e.z + Math.min(z0 * d0, z0 * d1) || c.z - r > e.z + Math.max(z1 * d0, z1 * d1)) continue;
-      return false;
-    }
-    return true;
-  }
-
   /** Whether a drawable is outside the portal frustum (its bounds lifted as the land lifts it). */
   private outside(o: THREE.Object3D) {
     const m = o as THREE.Mesh;
@@ -177,7 +151,6 @@ export class PlaceCull {
     }
     if (!s || s.radius < 0 || !Number.isFinite(s.radius)) return false;
     const t = this.tmpSphere.copy(s).applyMatrix4(o.matrixWorld);
-    if (this.down && this.sealed(t.center, t.radius)) return true;
     terrainRange(t.center.x, t.center.z, t.radius, this.rng);
     t.center.y += (this.rng[0] + this.rng[1]) / 2;
     t.radius += (this.rng[1] - this.rng[0]) / 2 + 1;
@@ -242,20 +215,9 @@ export class PlaceCull {
         this.hide(g);
         this.state = 2;
         this.counts.station++;
-      } else {
-        // Down a stair well: only the parts of the halls seen through the opening (right at it,
-        // where its rectangle cannot be projected, what is in view and not `sealed`).
-        if (!this.portalFrustum()) this.portal.copy(this.frustum);
-        const p = camera.position;
-        let floor = -Infinity, best = Infinity;
-        for (const h of this.halls()) {
-          const d = Math.hypot(h.concourse.x - p.x, h.concourse.z - p.z);
-          if (d < best) (best = d), (floor = h.concourse.y);
-        }
-        // (a doorway at the street's side is looked through sideways: the screen rectangle alone then)
-        this.down = this.seen.every((b) => b.min.y === -1) ? { x: p.x, y: p.y, z: p.z, floor } : null;
+      } else if (this.portalFrustum()) {
+        // Down a stair well: only the parts of the halls seen through the opening.
         this.cullTree(g, 4);
-        this.down = null;
         this.state = 4;
         this.counts.portal++;
       }
