@@ -7,6 +7,8 @@
 // eye and target in the box's own axes; { at: [x, floor y, z, yaw] } instead of s, l, w: any place (passages); { street: 1 } looks at the station's nearest exit instead.
 // { world: 1 }: eye and target as they are, in map metres. PLANS=hongik,…: these stations in their planned shape
 // (planpics.entry.ts with VIEWS=<folder> writes the views it takes itself as <folder>/<key>.json, to use here).
+// COST=1: first what building each planned station costs the page, sliced as in the game. BAKED=1: the
+// stations' geometry from their files (stationbake.mjs).
 // QUAL=ultra|high|..., AGAIN=1 (take pictures that are there already), PORT=5267.
 // Each line: draw calls, triangles, programs, textures, ms to build the halls in view.
 import http from 'node:http';
@@ -43,10 +45,11 @@ try {
   const page = await b.newPage({ viewport: { width: 1600, height: 900 } });
   page.on('pageerror', (e) => say('ERR', String(e).slice(0, 500)));
   page.on('console', (m) => { if (m.type() === 'error') say('CON', m.text().slice(0, 700)); });
-  await page.goto(`http://127.0.0.1:${port}/?quality=${process.env.QUAL ?? 'ultra'}&tc=${TC ?? ''}&plans=${process.env.PLANS ?? ''}`);
+  await page.goto(`http://127.0.0.1:${port}/?quality=${process.env.QUAL ?? 'ultra'}&tc=${TC ?? ''}&plans=${process.env.PLANS ?? ''}${process.env.BAKED ? '&baked=1' : ''}`);
   await page.waitForFunction(() => window.ready || window.err, null, { timeout: 250000, polling: 300 });
   const err = await page.evaluate(() => window.err); if (err) throw new Error(err);
   say('ready', JSON.stringify(await page.evaluate(() => window.T)));
+  if (process.env.COST) for (let i = 0; i < process.env.PLANS.split(',').length; i++) say('cost', JSON.stringify(await page.evaluate((i) => window.cost(i), i)));
   for (const v of views) {
     if (fs.existsSync(`${OUT}/${v.n}.jpg`) && !process.env.AGAIN) continue;
     const { n, ...q } = v;
