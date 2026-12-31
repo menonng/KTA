@@ -23,7 +23,6 @@ import type { ModelInst } from './models';
 import { canvasTexture } from './bmtex';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { paintStyle, ST } from './streetstyle';
-import { snowFloor } from './snowtracks';
 
 type Pt = [number, number];
 
@@ -31,7 +30,7 @@ type Pt = [number, number];
 const TREE = { ginkgo: 7, zelkova: 9, pine: 13, maple: 14 } as const;
 
 /** 서울광장: the footway loop round the lawn (world m). */
-export const SEOUL_RING: Pt[] = [
+const SEOUL_RING: Pt[] = [
   [4672, -886], [4663, -868], [4651, -859], [4637, -857], [4620, -860], [4605, -873], [4597, -893], [4591, -908], [4588, -925],
   [4590, -952], [4591, -964], [4629, -966], [4643, -961], [4658, -947], [4664, -940], [4670, -932], [4676, -903],
 ];
@@ -62,13 +61,6 @@ export const GWH_PLAZA: Pt[] = [
 ];
 /** 역사물길: 212 m from the 삼군부 site (north-west) south to the 한글분수 (ESTIMATE of its line). */
 const GWH_CHANNEL: [Pt, Pt] = [[4492.0, -1900], [4492.0, -1688]];
-
-/** Planted beds before 생명보험빌딩 (pines) and 종각타워 (a lawn with ginkgoes), as the street photographs show
- *  them; their exact lines are ESTIMATES. */
-const COURTS: { bed: Pt[]; tree: 'pine' | 'ginkgo' }[] = [
-  { bed: [[4596.5, -1500], [4601, -1500], [4601, -1472], [4596.5, -1472]], tree: 'pine' },
-  { bed: [[5106, -1466], [5117, -1456], [5113, -1451], [5101, -1461]], tree: 'ginkgo' },
-];
 
 const TURF: [number, number, number] = [0.8, 1.55, 1.5];
 
@@ -134,12 +126,12 @@ function bed(pts: Pt[], kerb: THREE.Material, turf: THREE.Material, h: number) {
   return g;
 }
 
-function stoneMat(tex: BmTexId, tile: number, rgb: [number, number, number], offset = -2, trod = 0.6) {
+function stoneMat(tex: BmTexId, tile: number, rgb: [number, number, number], offset = -2) {
   // (patch() already writes its UVs in tiles)
   void tile;
   const m = bmMaterial(tex, 1, 1, 0xffffff, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset });
   m.color.setRGB(...rgb);
-  return snowFloor(m, trod);
+  return m;
 }
 
 /**
@@ -213,7 +205,7 @@ export function buildPlazas(region: string, group: THREE.Group, free: (x: number
   const out: Plazas = { trees: [], obstacles: [] };
   if (region !== 'seoul') return out;
   paintStyle(GWH_PLAZA, ST.GWANGHWAMUN);
-  const turf = stoneMat('sparse_grass', 5, TURF, -3, 0.35);
+  const turf = stoneMat('sparse_grass', 5, TURF, -3);
   // Matte: full sky reflection paints the dark zenith into lawns seen from above.
   turf.envMapIntensity = 0.25;
   const tree = (m: number, x: number, z: number, y: number, k: number) => {
@@ -259,7 +251,7 @@ export function buildPlazas(region: string, group: THREE.Group, free: (x: number
       for (let i = 0; i < 12 && run.length; i++) {
         const p = run[Math.floor(((i + 0.5) / 12) * run.length)];
         if (free(p.x, p.z, 0.9)) {
-          tree(TREE.pine, p.x, p.z, 0, 1.65 + 0.3 * hash(p.x, p.z, 3)); // (13 to 16 m in the street photographs, taller than those along the roads)
+          tree(TREE.pine, p.x, p.z, 0, 1.25 + 0.2 * hash(p.x, p.z, 3));
           out.obstacles.push(p.x, p.z, 0, 0.2, 0.2, 3);
         }
       }
@@ -286,14 +278,9 @@ export function buildPlazas(region: string, group: THREE.Group, free: (x: number
         }
       }
     }
-    // the row of trees by the tunnel fountain (OSM's own points; its bed: render/placegwh.ts)
-    for (const z of [-1567.8, -1572.8, -1575.8, -1582, -1588, -1592.7, -1597.6, -1601.6, -1608]) tree(TREE.zelkova, 4524.4, z, 0.2, 0.85 + 0.2 * hash(z, 1, 8));
-    // (and the tall ones over the fountain's west side)
-    for (const z of [-1566.5, -1573.6, -1581, -1590.4, -1599, -1607.2]) tree(TREE.zelkova, 4512.7, z, 0.2, 1.12 + 0.24 * hash(z, 3, 8));
     group.add(patch(GWH_LAWN, turf, 0.09, 5));
     // The floor fountain: wet, darker granite with a film of water.
     const wet = new THREE.MeshStandardMaterial({ color: 0x4d5a61, roughness: 0.1, metalness: 0.15, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-    snowFloor(wet);
     group.add(patch(GWH_FOUNTAIN, wet, 0.08, 4));
     // 역사물길: a shallow channel 1.2 m wide between granite lips.
     const [[x0, z0], [x1, z1]] = GWH_CHANNEL;
@@ -314,15 +301,6 @@ export function buildPlazas(region: string, group: THREE.Group, free: (x: number
     water.rotation.y = yaw;
     group.add(water);
     pipeFence(group, out.obstacles, crossings);
-    for (const c of COURTS) {
-      group.add(bed(c.bed, kerb, turf, 0.4));
-      const p = flat([], c.bed), o = obb(p);
-      out.obstacles.push(o.cx, o.cz, Math.atan2(o.ux, o.uz), o.hw, o.hl, 0.4);
-      for (let u = -o.hl + 2; u <= o.hl - 2 + 1e-3; u += 4.8) {
-        const v = (hash(u, o.cx, 5) - 0.5) * (o.hw - 1.2), x = o.cx + o.ux * u - o.uz * v, z = o.cz + o.uz * u + o.ux * v;
-        if (inPoly(x, z, p)) tree(TREE[c.tree], x, z, 0.4, 0.95 + 0.3 * hash(x, z, 8));
-      }
-    }
   }
   return out;
 }
