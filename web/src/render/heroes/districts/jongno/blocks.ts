@@ -114,10 +114,12 @@ export function ribbonSlab(k: Kit) {
         f.rect('metal', 0, f.len, y + 1.75, e, 0, P);
         if (long) k.detail(() => f.box('metal', 0, f.len, y - 0.05, y + 0.03, 0, 0.05, L(rgb(156, 150, 138))));
       }
-      if (f.len > 1.2) f.rect('stone', 0, f.len, 0, g - 1.1, -1.2, L(rgb(72, 70, 68), 1.2, 1.2));
+      f.rect('stone', 0, f.len, long ? 3.4 : 0, g - 1.1, long ? -1.2 : 0, long ? L(rgb(72, 70, 68), 1.2, 1.2) : L(rgb(168, 160, 148), 1.2, 0.8));
+      if (long) for (const u of [0, f.len - 0.3]) f.box('stone', u, u + 0.3, 0, g - 1.1, -1.25, 0, L(rgb(168, 160, 148), 1.2, 0.8));
       if (long) {
         // an open walk behind round columns, dark shop glass at the back of it
         const n = Math.round(f.len / 5.6), w = f.len / n;
+        for (let i = 0; i <= n; i++) f.rect('stone', Math.max(0, i * w - 0.3), Math.min(f.len, i * w + 0.3), 0, 3.4, -1.2, L(rgb(72, 70, 68), 1.2, 1.2));
         for (let i = 0; i < n; i++) {
           if (i % 2) fitOut(k, f, i * w + 0.3, (i + 1) * w - 0.3, 0.1, 3.4, -1.18, [(['cafe', 'office', 'lobby'] as const)[i % 3]], 330 + i);
           else f.glass(i * w + 0.3, (i + 1) * w - 0.3, 0.1, 3.4, -1.15, { nu: 4, nv: 1, col: rgb(52, 56, 58), line: 0.05, dark: false, use: 2 });
