@@ -13,6 +13,11 @@ export const HEROES: HeroPlace[] = [
   { id: 'gongdeok_black', at: [[2137, 1708]], on: [2128, 1696] },
   { id: 'gongdeok_clinics', at: [[2074, 1764]], on: [2064, 1752] },
   { id: 'gongdeok_garden', at: [[2012, 1830]], on: [1995, 1812] },
+  { id: 'gongdeok_court', at: [[2648, 902], [2625.6, 893.6]], on: [2618, 890] },
+  { id: 'gongdeok_pros', at: [[2662, 843], [2688, 845]], on: [2638, 834] },
+  { id: 'gongdeok_yeoul', at: [[1660, 2220], [1641.5, 2243], [1660, 2187]], on: [1630, 2212] },
+  { id: 'gongdeok_bluebank', at: [[1865, 1974]], on: [1852, 1955] },
+  { id: 'gongdeok_arches', at: [[1907, 1914]], on: [1892, 1903] },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [

@@ -31,5 +31,17 @@
   "gongdeok_w3": {"t": "헤어", "f": "extra"},
   "gongdeok_w4": {"t": "도수치료", "f": "extra"},
   "gongdeok_w5": {"t": "건강검진", "f": "extra"},
-  "gongdeok_garden": {"t": "솔뜰 호텔", "f": "extra"}
+  "gongdeok_garden": {"t": "솔뜰 호텔", "f": "extra"},
+  "gongdeok_court": {"t": "한강서부지방법원", "f": "extra"},
+  "gongdeok_pros": {"t": "한강서부지방검찰청", "f": "extra"},
+  "gongdeok_yeoul": {"t": "HOTEL YEOUL", "f": "semi"},
+  "gongdeok_neohui": {"t": "너희은행", "f": "extra"},
+  "gongdeok_ilsaem": {"t": "한샘물빌딩", "f": "extra"},
+  "gongdeok_b1": {"t": "바른필라테스", "f": "extra"},
+  "gongdeok_b2": {"t": "고운성형외과", "f": "extra"},
+  "gongdeok_b3": {"t": "초록유외과의원", "f": "extra"},
+  "gongdeok_b4": {"t": "불짬뽕", "f": "black"},
+  "gongdeok_b5": {"t": "포근약국", "f": "extra"},
+  "gongdeok_b6": {"t": "오늘은빵", "f": "extra"},
+  "gongdeok_mokryeon": {"t": "목련빌딩", "f": "extra"}
 }
