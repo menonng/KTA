@@ -733,7 +733,6 @@ fn road_ext(r: &data::Road, ways: &[OsmWay], car: &SegIndex, foot: &SegIndex, wa
 /// has one vertex outside) stops in mid air and starts again further on. This puts the missing
 /// stretches back: OSM ways of car roads that no built road covers, joined into a graph, kept
 /// where they lead from one end the build left loose to another built road within `REACH` m.
-/// A trunk road's carriageway that does not come back goes on beside the opposite one.
 /// Run again it finds nothing left to add.
 pub fn patch_roadgaps(args: &[String]) {
     const REACH: f32 = 700.0;
@@ -953,68 +952,6 @@ pub fn patch_roadgaps(args: &[String]) {
                 let g = &gaps[gi];
                 n = if g.ends[0] == n { g.ends[1] } else { g.ends[0] };
             }
-        }
-    }
-
-    // A carriageway that never comes back to the map still goes on as far as the opposite one is
-    // built beside it (it was cut where its own way left the outline, on a bridge even).
-    let mut twins = 0;
-    for &(s, sp) in &starts {
-        if gaps.iter().enumerate().any(|(i, g)| keep.contains(&i) && g.ends.contains(&s)) {
-            continue;
-        }
-        let (mut n, mut seen, mut run) = (s, vec![s], 0.0);
-        while let Some(&gi) = adj.get(&n).into_iter().flatten().find(|&&gi| {
-            let (g, w) = (&gaps[gi], &ways[gaps[gi].way]);
-            let o = if g.ends[0] == n { g.ends[1] } else { g.ends[0] };
-            matches!(w.tag("highway"), "motorway" | "trunk") && w.tag("oneway") == "yes" && !seen.contains(&o)
-        }) {
-            let (g, w) = (&gaps[gi], &ways[gaps[gi].way]);
-            let (rk, fwd) = (road_kind(w.tag("highway")), g.ends[0] == n);
-            let mut pts = g.pts.clone();
-            if !fwd {
-                pts.reverse();
-            }
-            let mut beside = |p: P2, d: P2| {
-                built.near(p, 40.0, &mut hits);
-                hits.iter().any(|&(li, si)| {
-                    let (l, k, _, _) = &lines[li as usize];
-                    let (a, b) = (l[si as usize], l[si as usize + 1]);
-                    let (dd, ab) = (unit(a, b), dist2(a, b).max(1e-6));
-                    let t = ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / ab;
-                    let c = (dd[0] * d[0] + dd[1] * d[1]) * if fwd { 1.0 } else { -1.0 };
-                    k & ONEWAY != 0 && k & !ONEWAY == rk && c < -0.8 && (0.0..=1.0).contains(&t) && dist2(closest_on_segment(p, a, b).0, p) < 1600.0
-                })
-            };
-            let mut m = 1;
-            while m < pts.len() && beside(pts[m], unit(pts[m - 1], pts[m])) {
-                m += 1;
-            }
-            let (whole, way, last) = (m == pts.len(), g.way, if fwd { g.ends[1] } else { g.ends[0] });
-            if m > 1 {
-                pts.truncate(m);
-                run += pts.windows(2).map(|q| dist2(q[0], q[1]).sqrt()).sum::<f32>();
-                if whole {
-                    keep.insert(gi);
-                } else {
-                    let end = i64::MIN + gaps.len() as i64;
-                    let ends = if fwd { [n, end] } else { [end, n] };
-                    if !fwd {
-                        pts.reverse();
-                    }
-                    keep.insert(gaps.len());
-                    gaps.push(Gap { way, pts, ends, len: 0.0 });
-                }
-            }
-            if !whole {
-                break;
-            }
-            seen.push(last);
-            n = last;
-        }
-        if run > 0.0 {
-            twins += 1;
-            eprintln!("  the carriageway ending at ({:.0}, {:.0}) goes on {run:.0} m beside the opposite one", sp[0], sp[1]);
         }
     }
 
@@ -1259,54 +1196,6 @@ fn join_ends(tiles: &mut Tiles, say: bool) -> usize {
     n
 }
 
-/// A street's end that sits on a flyover passing straight over it goes to the end of a street of its class,
-/// up to 12 m off the way it heads (at 독립문 통일로 had come up against the flyover, which then came
-/// down to it in the middle of the junction). Returns how many moved.
-fn off_flyovers(tiles: &mut Tiles) -> usize {
-    let vk = data::vkey;
-    let main = |r: &data::Road| matches!(r.kind & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY) && r.pts.len() >= 2;
-    // per point: (kind, on a bridge, the ways out of it)
-    let mut at: HashMap<(i32, i32), Vec<(u8, bool, Vec<P2>)>> = HashMap::new();
-    for (_, _, m) in tiles.iter() {
-        for (ri, r) in m.roads.iter().enumerate().filter(|q| q.1.pts.len() >= 2) {
-            if matches!(r.kind & !ONEWAY, road::FOOTWAY | road::PEDESTRIAN | road::BUS) {
-                continue;
-            }
-            for (i, &p) in r.pts.iter().enumerate() {
-                let out = [i.checked_sub(1), (i + 1 < r.pts.len()).then_some(i + 1)].into_iter().flatten().map(|j| unit(p, r.pts[j])).collect();
-                at.entry(vk(p)).or_default().push((r.kind & !ONEWAY, m.ext(ri).flags & ext::BRIDGE != 0, out));
-            }
-        }
-    }
-    let streets: Vec<(P2, u8)> = at.iter().flat_map(|(k, l)| l.iter().filter(|q| !q.1 && q.2.len() == 1).map(move |q| ([k.0 as f32 * data::Q, k.1 as f32 * data::Q], q.0))).collect();
-    let mut n = 0;
-    for (_, _, m) in tiles.iter_mut() {
-        for ri in 0..m.roads.len() {
-            if !main(&m.roads[ri]) || m.ext(ri).flags & ext::BRIDGE != 0 || m.ext(ri).layer != 0 {
-                continue;
-            }
-            let (kind, l) = (m.roads[ri].kind & !ONEWAY, m.roads[ri].pts.len());
-            for (e, b) in [(0, 1), (l - 1, l - 2)] {
-                let (p, q) = (m.roads[ri].pts[e], m.roads[ri].pts[b]);
-                let others = &at[&vk(p)];
-                let up: Vec<P2> = others.iter().filter(|o| o.1).flat_map(|o| o.2.iter().copied()).collect();
-                let through = up.iter().enumerate().any(|(i, a)| up[i + 1..].iter().any(|c| a[0] * c[0] + a[1] * c[1] < -0.94));
-                if !through || others.iter().filter(|o| !o.1).count() != 1 {
-                    continue;
-                }
-                let d = unit(q, p);
-                let to = streets.iter().filter(|s| s.1 == kind && vk(s.0) != vk(p) && vk(s.0) != vk(q) && dist2(s.0, p) < 144.0 && { let u = unit(q, s.0); u[0] * d[0] + u[1] * d[1] > 0.8 }).min_by(|a, b| dist2(a.0, p).total_cmp(&dist2(b.0, p)));
-                if let Some(s) = to {
-                    println!("({:.1}, {:.1}) '{}' off the flyover to ({:.1}, {:.1})", p[0], p[1], m.name(m.roads[ri].name), s.0[0], s.0[1]);
-                    m.roads[ri].pts[e] = s.0;
-                    n += 1;
-                }
-            }
-        }
-    }
-    n
-}
-
 /// `kta-datatool --patch-roadjoins <tiles_dir> <region> [--dry]`: `join_ends` on built tiles. Run
 /// again it changes nothing. `--patch-roadgaps` does the same after what it adds.
 pub fn patch_roadjoins(args: &[String]) {
@@ -1314,7 +1203,6 @@ pub fn patch_roadjoins(args: &[String]) {
     let (man_path, man_txt, t, mut tiles) = read_tiles(dir, &args[3]);
     let n = join_ends(&mut tiles, true);
     eprintln!("{n} road ends on another road's line joined to it");
-    eprintln!("{} street ends off a flyover", off_flyovers(&mut tiles));
     if !args.iter().any(|a| a == "--dry") {
         write_tiles(dir, &man_path, &man_txt, &tiles, t);
     }

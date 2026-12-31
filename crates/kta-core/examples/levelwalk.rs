@@ -64,33 +64,6 @@ fn walk(w: &mut World, path: &[[f32; 2]], dt: f32, lift: f32, mut each: impl FnM
     false
 }
 
-/// Come to rest: a spawn leaves the player the velocity he had, and one still sprinting from the
-/// stair before slid half a metre aside, on to the wrong lane. (What a walk finds must not hang on
-/// which was walked before it: PART.)
-fn rest(w: &mut World) {
-    let at = (w.player.state[0], w.player.state[2], w.player.state[1]);
-    w.player.lift = 0.0;
-    w.player.air = false;
-    for _ in 0..90 {
-        w.step(1.0 / 60.0, 0, [0.0, 1.0]);
-        w.spawn_at(at.0, at.1, at.2);
-    }
-    w.player.boost = 0.0;
-    w.player.state[4] = 0.0;
-}
-
-/// At rest at `p` in the street, the station (`open`) there or yet to come.
-fn rest_at(w: &mut World, open: bool, p: [f32; 2]) {
-    w.under_enabled = false;
-    for _ in 0..90 {
-        w.spawn(p[0], p[1]);
-        w.step(1.0 / 60.0, 0, [0.0, 1.0]);
-    }
-    w.under_enabled = open;
-    w.spawn(p[0], p[1]);
-    w.player.state[4] = 0.0;
-}
-
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let mut names: Vec<_> = std::fs::read_dir(&a[1]).unwrap().map(|e| e.unwrap().path()).filter(|p| p.file_name().unwrap().to_string_lossy().starts_with(&format!("{}_", a[2]))).collect();
@@ -186,10 +159,8 @@ fn main() {
             } else {
                 w.spawn_at(down[0][0], down[0][1], lvl);
             }
-            rest(&mut w);
+            w.player.state[4] = 0.0;
             let (mut flips, mut was, mut off) = (0, false, 0.0f32);
-            // (where he was each frame: said of a fault; there are no people or cars in this world)
-            let mut track: Vec<([f32; 3], bool)> = Vec::new();
             let mut see = |w: &World| {
                 if w.underground != was {
                     flips += 1;
@@ -197,7 +168,6 @@ fn main() {
                 }
                 let s = &w.player.state;
                 let p = [s[0], s[2]];
-                track.push(([p[0], s[1], p[1]], w.underground));
                 let want = if w.underground { w.under.floor(p, s[1]).unwrap_or(f32::NAN) } else if lvl != 0.0 { w.level_y(p, s[1], 1.0).unwrap_or(f32::NAN) } else { w.ground_height(p) };
                 let e = (want - s[1]).abs();
                 off = off.max(if e.is_nan() { 9.0 } else { e });
@@ -210,10 +180,6 @@ fn main() {
                 w.step(dt, 0, d);
                 let p = [w.player.state[0], w.player.state[1], w.player.state[2]];
                 let way: Vec<[f32; 2]> = std::iter::once([p[0], p[2]]).chain(w.under.route_near(p, foot, 0.35).iter().map(|p| [p[0], p[2]])).collect();
-                // (on to an escalator that runs up alone: it takes him back to the street, no trap)
-                if way.len() < 2 && w.under.route_near(p, [path[0][0] + d[0] * 0.4, lvl, path[0][1] + d[1] * 0.4], w.map.exit_half_at(r)).len() > 1 {
-                    continue;
-                }
                 got = way.len() > 1 && walk(&mut w, &way, dt, 0.0, &mut see);
             }
             let y0 = w.player.state[1];
@@ -240,24 +206,15 @@ fn main() {
                 continue;
             }
             let ok = got && under && (y0 - r[4]).abs() < 0.1 && home && !w.underground && (y1 - lvl).abs() < 0.4 && flips == 2 && off < TOL;
-            if !ok && std::env::var_os("SAY").is_some() {
-                let side = |p: &[f32; 3]| (p[0] - down[0][0]) * d[1] - (p[2] - down[0][1]) * d[0];
-                let row: Vec<String> = track.iter().step_by(12).take(26).map(|(p, u)| format!("{:.2},{:.2} y{:.2} side {:.2}{}", p[0], p[2], p[1], side(p), if *u { " in" } else { "" })).collect();
-                println!("  track of ({:.0}, {:.0}), {} frames: {}", r[0], r[1], track.len(), row.join(" | "));
-                let p = track.last().map_or([0.0; 3], |t| t.0);
-                for g in w.under.grid(p[1]).segs.iter().filter(|g| { let q = kta_core::geom::closest_on_segment([p[0], p[2]], g[0], g[1]).0; (q[0] - p[0]).hypot(q[1] - p[2]) < 0.5 }) {
-                    println!("    wall {:.2?} to {:.2?}", g[0], g[1]);
-                }
-                println!("    carried {:?}, way {:.2?}", w.under.carry([p[0], p[2]], p[1]), &down[..down.len().min(6)]);
-            }
             t.add(ok, || format!("exit ({:.0}, {:.0}) to {:.1}: down {got} y {y0:.2} under {under}, back {home} y {y1:.2} under {}, level changes {flips}, furthest off the floor {off:.2}", r[0], r[1], r[4], w.underground));
         }
         if !up {
             for t in [1.4, 2.5, 4.0, 5.6f32] {
                 let p = at(t);
                 for (open, tally) in [(true, &mut drop), (false, &mut late)] {
+                    w.under_enabled = open;
                     w.spawn(p[0], p[1]);
-                    rest_at(&mut w, open, p);
+                    w.player.state[4] = 0.0;
                     for _ in 0..30 {
                         w.step(1.0 / 60.0, 0, d);
                     }

@@ -20,8 +20,6 @@ pub struct CellGrid {
     /// Per occupied block, BB + 1 offsets into `ids`.
     offs: Vec<u32>,
     ids: Vec<u32>,
-    /// How many of `ids` belong to no block any more (`append`).
-    dead: usize,
     w: usize,
     h: usize,
 }
@@ -32,7 +30,7 @@ impl CellGrid {
     pub fn build(w: usize, h: usize, each: &dyn Fn(&mut dyn FnMut([usize; 4], u32))) -> CellGrid {
         let bw = w.div_ceil(BLOCK).max(1);
         let bh = h.div_ceil(BLOCK).max(1);
-        let mut g = CellGrid { table: vec![NONE; bw * bh], bw, offs: Vec::new(), ids: Vec::new(), dead: 0, w, h };
+        let mut g = CellGrid { table: vec![NONE; bw * bh], bw, offs: Vec::new(), ids: Vec::new(), w, h };
         // Count ids per cell (offs[base + l + 1]).
         each(&mut |r, _| {
             for z in r[2]..=r[3].min(h - 1) {
@@ -77,67 +75,72 @@ impl CellGrid {
     pub fn build_parts(w: usize, h: usize) -> CellGridBuild {
         let bw = w.div_ceil(BLOCK).max(1);
         let bh = h.div_ceil(BLOCK).max(1);
-        CellGridBuild { g: CellGrid { table: vec![NONE; bw * bh], bw, offs: Vec::new(), ids: Vec::new(), dead: 0, w, h }, cur: Vec::new() }
+        CellGridBuild { g: CellGrid { table: vec![NONE; bw * bh], bw, offs: Vec::new(), ids: Vec::new(), w, h }, cur: Vec::new() }
     }
 
-    /// More ids into the grid, each after the ids its cells already hold: the same lists as from
-    /// one built from both in one go (ids must be greater than those already in). `each` as in
-    /// `build`: called twice. Only the blocks touched are laid out again, at the end of `ids` (a
-    /// block's offsets are its own); the holes they leave are closed when they are half of it.
+    /// More ids into the grid, each after the ids its cells already hold: the same grid as one
+    /// built from both lists in one go (ids must be greater than those already in). `each` as in
+    /// `build`: called twice. One pass over the id list instead of counting every id again (the
+    /// whole map's walls for a few added boxes).
     pub fn append(&mut self, each: &dyn Fn(&mut dyn FnMut([usize; 4], u32))) {
         let (w, h, bw) = (self.w, self.h, self.bw);
-        // Additions per cell of the blocks touched (`slot` of a block: its place in `add`).
-        let mut touched: std::collections::BTreeMap<usize, Vec<u32>> = Default::default();
+        let old_blocks = self.offs.len() / (BB + 1);
+        // Additions per cell, in the shape of `offs` (cell j of a block at base + j + 1).
+        let mut add: Vec<u32> = vec![0; self.offs.len()];
+        let table = &mut self.table;
         each(&mut |r, _| {
             for z in r[2]..=r[3].min(h - 1) {
                 for x in r[0]..=r[1].min(w - 1) {
-                    let add = touched.entry((z / BLOCK) * bw + x / BLOCK).or_insert_with(|| vec![0; BB]);
-                    add[(z % BLOCK) * BLOCK + x % BLOCK] += 1;
+                    let slot = (z / BLOCK) * bw + x / BLOCK;
+                    if table[slot] == NONE {
+                        table[slot] = (add.len() / (BB + 1)) as u32;
+                        add.resize(add.len() + BB + 1, 0);
+                    }
+                    let base = table[slot] as usize * (BB + 1);
+                    add[base + (z % BLOCK) * BLOCK + x % BLOCK + 1] += 1;
                 }
             }
         });
-        for (&slot, add) in touched.iter_mut() {
-            if self.table[slot] == NONE {
-                self.table[slot] = (self.offs.len() / (BB + 1)) as u32;
-                self.offs.resize(self.offs.len() + BB + 1, 0);
-            }
-            let base = self.table[slot] as usize * (BB + 1);
-            self.dead += (self.offs[base + BB] - self.offs[base]) as usize;
-            let mut start = self.offs[base] as usize;
-            self.offs[base] = self.ids.len() as u32;
+        let added: usize = add.iter().map(|&c| c as usize).sum();
+        if added == 0 {
+            return;
+        }
+        let old_offs = std::mem::take(&mut self.offs);
+        let old_ids = std::mem::take(&mut self.ids);
+        let mut offs = vec![0u32; add.len()];
+        let mut ids = vec![0u32; old_ids.len() + added];
+        // Where each cell's additions go (after its old ids).
+        let mut cur = vec![0u32; add.len()];
+        let mut run = 0u32;
+        for b in 0..add.len() / (BB + 1) {
+            let base = b * (BB + 1);
+            offs[base] = run;
             for j in 0..BB {
-                let end = self.offs[base + j + 1] as usize;
-                self.ids.extend_from_within(start..end);
-                start = end;
-                // (from here `add` holds where the cell's additions go)
-                let n = std::mem::replace(&mut add[j], self.ids.len() as u32);
-                self.ids.resize(self.ids.len() + n as usize, 0);
-                self.offs[base + j + 1] = self.ids.len() as u32;
+                if b < old_blocks {
+                    let (o0, o1) = (old_offs[base + j] as usize, old_offs[base + j + 1] as usize);
+                    if o1 > o0 {
+                        ids[run as usize..run as usize + (o1 - o0)].copy_from_slice(&old_ids[o0..o1]);
+                        run += (o1 - o0) as u32;
+                    }
+                }
+                cur[base + j] = run;
+                run += add[base + j + 1];
+                offs[base + j + 1] = run;
             }
         }
-        let ids = &mut self.ids;
+        let table = &self.table;
         each(&mut |r, id| {
             for z in r[2]..=r[3].min(h - 1) {
                 for x in r[0]..=r[1].min(w - 1) {
-                    let c = &mut touched.get_mut(&((z / BLOCK) * bw + x / BLOCK)).unwrap()[(z % BLOCK) * BLOCK + x % BLOCK];
+                    let base = table[(z / BLOCK) * bw + x / BLOCK] as usize * (BB + 1);
+                    let c = &mut cur[base + (z % BLOCK) * BLOCK + x % BLOCK];
                     ids[*c as usize] = id;
                     *c += 1;
                 }
             }
         });
-        if self.dead * 2 > self.ids.len() {
-            let old = std::mem::take(&mut self.ids);
-            self.ids.reserve_exact(old.len() - self.dead);
-            for b in self.offs.chunks_mut(BB + 1) {
-                let at = self.ids.len() as u32;
-                self.ids.extend_from_slice(&old[b[0] as usize..b[BB] as usize]);
-                let from = b[0];
-                for o in b.iter_mut() {
-                    *o = *o - from + at;
-                }
-            }
-            self.dead = 0;
-        }
+        self.offs = offs;
+        self.ids = ids;
     }
 
     /// Ids in cell (x, z), in the order they were added (empty outside the grid).
@@ -286,7 +289,7 @@ mod tests {
             }
         });
         // in two lots, and one empty
-        for (a, b) in [(300usize, 330usize), (330, 331), (331, 520), (520, 520), (520, 700)] {
+        for (a, b) in [(300usize, 520usize), (520, 520), (520, 700)] {
             g.append(&|f| {
                 for (i, r) in boxes[a..b].iter().enumerate() {
                     f(*r, (a + i) as u32);

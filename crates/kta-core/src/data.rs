@@ -48,8 +48,6 @@ pub struct Building {
     pub grounds: u8,
     /// Its real use where the map knows it (crate::realuse::class); not in the tiles.
     pub real: u8,
-    /// Its row in the table of surveyed make-ups plus one (crate::massing::rows); not in the tiles.
-    pub row: u16,
 }
 
 /// The storeys of a building over a street that runs through it at ground level (건물 통로): the
@@ -389,36 +387,6 @@ pub struct UpExit {
 }
 
 impl MapData {
-    /// Which of the points (x, z pairs) lie under a building.
-    pub fn roofed(&self, xz: &[f32]) -> Vec<u8> {
-        let cell = |v: f32| (v / 16.0).floor() as i32;
-        let mut at: crate::geom::FastMap<(i32, i32), Vec<u32>> = crate::geom::FastMap::default();
-        for (k, q) in xz.chunks_exact(2).enumerate() {
-            at.entry((cell(q[0]), cell(q[1]))).or_default().push(k as u32);
-        }
-        let mut out = vec![0; xz.len() / 2];
-        for b in &self.buildings {
-            let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
-            for p in &b.pts {
-                for j in 0..2 {
-                    lo[j] = lo[j].min(p[j]);
-                    hi[j] = hi[j].max(p[j]);
-                }
-            }
-            for i in cell(lo[0])..=cell(hi[0]) {
-                for j in cell(lo[1])..=cell(hi[1]) {
-                    for &k in at.get(&(i, j)).into_iter().flatten() {
-                        let k = k as usize;
-                        if out[k] == 0 && crate::geom::point_in_polygon([xz[k * 2], xz[k * 2 + 1]], &b.pts) {
-                            out[k] = 1;
-                        }
-                    }
-                }
-            }
-        }
-        out
-    }
-
     /// Height of road `i` over the ground near `p` (0 at grade or before the solve).
     pub fn road_lift(&self, i: usize, p: [f32; 2]) -> f32 {
         self.levels.as_ref().map_or(0.0, |l| l.height_on(i, p))
@@ -657,7 +625,7 @@ fn parse_one(bytes: &[u8]) -> Result<MapData, ParseError> {
         for _ in 0..n {
             pts.push(r.pt()?);
         }
-        let b = Building { pts, height, levels, kind: kraw & 0x07, seed, shop: kraw & 0x40 != 0, street, grounds: (kraw >> 3) & 0x07, real: 0, row: 0 };
+        let b = Building { pts, height, levels, kind: kraw & 0x07, seed, shop: kraw & 0x40 != 0, street, grounds: (kraw >> 3) & 0x07, real: 0 };
         match clear {
             Some(clear) => passages.push(Passage { b, clear }),
             None => buildings.push(b),
@@ -957,7 +925,6 @@ mod tests {
                 street: vec![true, false, true],
                 grounds: grounds::CAMPUS,
                 real: 0,
-                row: 0,
             }],
             roads: vec![Road { pts: vec![[0.0, 0.0], [5.0, 5.0]], kind: 1, width: 20.0, name: 1 }],
             entrances: vec![Entrance { x: 1.0, z: 2.0, yaw: 1.0, exit_no: 9 }],
