@@ -70,7 +70,7 @@ export function press(k: Kit) {
   k.cap('stone', [f.xz(10.9, -0.3), f.xz(11.6, P), f.xz(13.5, P), f.xz(14.2, -0.3)], T, trim);
   // doors under a flat stone hood
   f.box('stone', 15.3, 21, 3.0, 3.35, 0, 1.5, trim, true);
-  doors(k, f, 18.0 - 1.05, 1, 0.1, -0.1, rgb(70, 58, 44));
+  doors(k, f, 15.1, 1, 0.1, 0.15, rgb(70, 58, 44));
   k.detail(() => {
     f.box('metal', 5.1, 10.1, 2.6, 18.6, 0.6, 0.66, L(rgb(206, 203, 192)));
     f.pic('ban_art', 5.12, 10.08, 2.65, 18.55, 0.67, 0, 0, 'sign');
@@ -110,8 +110,9 @@ export function post(k: Kit) {
     f.box('stone', 0, f.len, T - 0.8, T, -0.3, 0.42, white, true);
     f.box('stone', 0, f.len, top - 0.3, top, 0, 0.2, white, true);
     // the public hall at the pavement
-    f.rect('stone', 0, f.len, 0, y0 + 0.02, 0.01, L(rgb(128, 128, 124), 1.2, 0.8));
-    if (f.n[1] < -0.9 || f.n[0] > 0.9) {
+    const open = f.n[1] < -0.9 || f.n[0] > 0.9;
+    f.rect('stone', 0, f.len, open ? 6.4 : 0, y0 + 0.02, 0.01, L(rgb(128, 128, 124), 1.2, 0.8));
+    if (open) {
       const h = 4.6;
       f.wall('stone', 0, f.len, 0, 6.4, [{ u0: 3, u1: f.len - 3, y0: 0.15, y1: h }], L(rgb(150, 150, 146), 1.2, 0.8), 0.3);
       fitOut(k, f, 3, f.len - 3, 0.15, h, 0.12, ['bank', 'office', 'bank'], 6);
@@ -372,7 +373,10 @@ export function cornerBlock(k: Kit) {
       f.box('stone', 0, 0.8, 0, 4.4, -0.3, 0.05, dark);
       f.box('stone', W - 0.8, W, 0, 4.4, -0.3, 0.05, dark);
       f.box('metal', 0.8, W - 0.8, 3.5, 4.4, -0.2, 0.05, L(BLACK));
-      fitOut(k, f, 0.8, W - 0.8, 0.1, 3.5, -0.1, ['cafe', 'bakery', 'cafe'], 159);
+      // (the block narrows to a point at its north end: rooms only where there is depth for them)
+      const e1 = f.n[0] > 0.9 ? 9.6 : 0.8;
+      if (e1 > 1) fitOut(k, f, 0.8, e1, 0.1, 3.5, -0.1, ['cafe'], 159);
+      f.glass(e1, W - 0.8, 0.1, 3.5, -0.05, { nu: Math.max(2, Math.round((W - e1) / 1.6)), nv: 1, col: rgb(92, 96, 92), line: 0.05, use: 2 });
       k.detail(() => f.box('metal', 0, W, 4.4, 4.5, 0.05, 0.3, L(rgb(90, 88, 84)), true));
     } else f.rect('stone', 0, W, 0, 4.4, 0.05, dark);
   }

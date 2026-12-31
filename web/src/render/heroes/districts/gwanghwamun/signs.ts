@@ -193,39 +193,4 @@ export function drawSigns(p: SignPage) {
     tri(Math.PI - a, [1, 0, 1]);
     g.restore();
   });
-  // indoors: a board of drinks, shelves of small goods (as the shops of trades.ts ask for)
-  p.put('menu', 300, 110, (g, w, h) => {
-    g.fillStyle = '#2a2622';
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = '#e8dcc4';
-    g.font = `700 13px ${FONT}`;
-    ['아메리카노 4.5', '라떼 5.0', '콩국 5.5', '유자차 5.5', '보리빵 3.8', '식혜 4.8', '매실에이드 6.0', '오늘의 커피 4.0'].forEach((t, i) => g.fillText(t, 14 + (i % 2) * 148, 26 + Math.floor(i / 2) * 23));
-  });
-  for (const [id, C] of [['g_beauty', ['#c9a6a0', '#e2d6c8', '#8fa79a', '#b9a3b8']], ['g_game', ['#8c5a44', '#5b7286', '#c2a25e', '#6f7f66']], ['g_bakery', ['#c08a4e', '#a86a38', '#d8b47c', '#8f5a34']]] as const)
-    p.put(id, 256, 160, (g, w, h) => {
-      const r = rng(id.length * 7);
-      for (let j = 0; j < 4; j++)
-        for (let x = 2; x < w - 8; ) {
-          const bw = 6 + r() * 10, bh = h * (0.1 + r() * 0.12);
-          g.fillStyle = C[Math.floor(r() * 4)];
-          g.beginPath();
-          g.roundRect(x, h * ((j + 1) / 4) - bh - 1, bw, bh, id === 'g_bakery' ? 5 : 1.5);
-          g.fill();
-          x += bw + 2;
-        }
-    });
-  // a shrub as seen from the side, cut out (Kit.shrub)
-  p.put('shrub', 256, 220, (g, w, h) => {
-    const r = rng(37);
-    const B = Array.from({ length: 17 }, (_, i) => (i < 6 ? [w * (0.17 + 0.132 * i), h * (0.83 + 0.03 * r()), w * 0.13] : [w * (0.24 + 0.52 * r()), h * (0.24 + 0.44 * r()), w * (0.09 + 0.09 * r())]));
-    for (let i = 0; i < 4200; i++) {
-      const [bx, by, br] = B[Math.floor(r() * B.length)], a = r() * 6.283, q = Math.pow(r(), 0.7);
-      const x = bx + Math.cos(a) * q * br, y = by + Math.sin(a) * q * br * 0.8, lit = 1 - y / h, z = 2 + r() * 3.4;
-      const c = r() < 0.08 ? [112, 104, 48] : [26 + 34 * lit + r() * 14, 44 + 42 * lit + r() * 16, 20 + 12 * lit];
-      g.fillStyle = `rgb(${c.map((v) => Math.round(v)).join(',')})`;
-      g.beginPath();
-      g.ellipse(x, y, z, z * 0.5, r() * 3.14, 0, 7);
-      g.fill();
-    }
-  });
 }
