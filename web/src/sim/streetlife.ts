@@ -10,10 +10,6 @@
 //   standing  at a window: looking in or at the phone; in an alley: smoking; at a corner: the
 //             phone or a call; behind the kerb, waiting to cross: many look at the phone, some just
 //             look across; in a group: talking; near a landmark: a photo, turned to it
-//   gathered  (sim/gather.ts) round a street singer: watching, filming, applause after the song;
-//             at a bus stop: the phone, hands in the pockets, a look down the road; before a shop's
-//             goods; at a railing over the water: forearms on it;
-//             in a queue or waiting for somebody: the phone, a call, a look round
 //   at night  near the bar streets, groups in their twenties to fifties walk home swaying
 //
 // Choices hold for a while (a phone stays out for half a minute or so) and change in time slices
@@ -21,12 +17,8 @@
 // elderly have their own, quieter mixes. Nobody's choice depends on anything but age, sex, build,
 // place, hour and weather.
 import { ACT, ACT_NAME } from '../render/acts';
-import { paintFor } from '../render/cars';
-import type { CarInst } from '../render/traffic';
 import { SEATED, SKIPS, type People } from '../render/humans';
 import type { Families } from './families';
-import { DOOR, RACK, RAIL, STOP } from './companies';
-import { LISTEN, QUEUE, type Gather } from './gather';
 
 const STAND_MASK = 7, STAND_WINDOW = 2, STAND_SMOKE = 3, STAND_WAIT = 4, STAND_CHAT = 5, STAND_SIGNAL = 6, STAND_SIT = 7;
 const IN_GROUP = 8, JOGGING = 16, GROUP_LEAD = 32, SKIPPING = 128;
@@ -43,8 +35,6 @@ export interface LifeDeps {
    * sim/weatherlife.ts `umbrellaShare`). Without it, most do whenever `raining`.
    */
   umbrella?(): number;
-  /** The temperature people feel (°C): hands go into the pockets below 10 or so. */
-  feels?(): number;
   /** Near bars and clubs (drunks walk home at night). */
   nightlife(x: number, z: number): boolean;
   /** Near a university or a school (students with backpacks). */
@@ -53,10 +43,6 @@ export interface LifeDeps {
   offices(x: number, z: number): boolean;
   /** Who is out with a child (sim/families.ts). */
   families?: Families;
-  /** Seated at a table before a bar or a cafe (sim/seats.ts). */
-  atTable?(x: number, z: number): boolean;
-  /** Who stands round a singer, in a queue, waiting at an exit (sim/gather.ts). */
-  gather?: Gather;
 }
 
 const hash = (a: number, b: number) => {
@@ -66,11 +52,6 @@ const hash = (a: number, b: number) => {
   h ^= h >>> 13;
   return (h >>> 0) / 4294967296;
 };
-
-/** The bicycle's middle from its walker: out to the left, and back (m). */
-const BIKE_SIDE = 0.43, BIKE_BACK = -0.04;
-/** Adults on their own who walk a bicycle along (an estimate). */
-const PUSHING = 0.012;
 
 export class StreetLife {
   private t = 0;
@@ -83,30 +64,6 @@ export class StreetLife {
     void d.people.more();
   }
 
-  private bikes = new Map<number, CarInst>();
-  /**
-   * The bicycles of those walking one along, as cars for the car layer (after people.update; drawn
-   * people only): at the left side, the bars at the hand (tools/asset-pipeline/humans/use.mjs
-   * `push`), the wheels turning with the way made.
-   */
-  pushed(): CarInst[] {
-    const out: CarInst[] = [];
-    for (const p of this.d.people.pushers) {
-      const s = Math.sin(p.yaw), c = Math.cos(p.yaw), x = p.x + c * BIKE_SIDE + s * BIKE_BACK, z = p.z - s * BIKE_SIDE + c * BIKE_BACK;
-      let b = this.bikes.get(p.i);
-      if (!b) {
-        const h = hash(p.i, 41);
-        b = { t: h < 0.35 ? 13 : 12, x, z, yaw: p.yaw, color: paintFor(h < 0.35 ? 'ttareungi' : 'bicycle', h * 13.7), seed: h, roll: 0 };
-        this.bikes.set(p.i, b);
-      }
-      const run = (x - b.x) * s + (z - b.z) * c;
-      if (Math.abs(run) < 1) b.roll = ((b.roll ?? 0) + run) % 1000;
-      Object.assign(b, { x, z, yaw: p.yaw, y: p.y });
-      out.push(b);
-    }
-    return out;
-  }
-
   /** Per frame, before people.update: acts for everyone out, photo takers turned to the sight. */
   update(dt: number, cv: Float32Array) {
     const P = this.d.people;
@@ -117,8 +74,6 @@ export class StreetLife {
     // Who has an umbrella up: a share of the street by the rain's strength, the same people each
     // time (a person-fixed draw, so umbrellas do not flick open and shut as the slots turn).
     const umb = this.d.umbrella ? this.d.umbrella() : this.d.raining() ? 0.85 : 0;
-    // Free hands: into the pockets when it is cold.
-    const cold = Math.min(1, Math.max(0, (14 - (this.d.feels?.() ?? 15)) / 14));
     const night = hour >= 22 || hour < 3;
     const morning = hour >= 7 && hour < 10;
     const office = hour >= 8 && hour < 19;
@@ -151,26 +106,11 @@ export class StreetLife {
       // A new choice every 25-60 s per person (staggered).
       const period = 25 + 35 * hash(i, 7);
       const slot = Math.floor((this.t + period * hash(i, 3)) / period);
-      /** What hands with nothing in them do while standing: `u` a draw of its own. */
-      const idleHands = (u: number) => (old && u < 0.4 ? ACT.behind : u < 0.18 + 0.5 * cold ? ACT.pockets : u < 0.42 + 0.4 * cold ? ACT.fold : ACT.none);
       const r = hash(i, slot), r2 = hash(i + 7919, slot);
       let act: number = ACT.none;
       P.poseOf[i] = st === STAND_SIT ? SEATED : inf & SKIPPING ? SKIPS : 0;
       let sway = 0;
       if (inf & JOGGING) act = r < 0.4 ? ACT.buds : ACT.none;
-      else if (this.d.gather?.kindOf[i] && !(umb > 0)) {
-        const g = this.d.gather, what = g.kindOf[i], sc = g.scene(i), grouped = inf & IN_GROUP;
-        if (what === LISTEN) {
-          act = sc === 'clap' ? (hash(i, 23) < 0.8 ? ACT.clap : ACT.none)
-            : sc === 'song' ? (!old && r < 0.24 ? ACT.photo : r < 0.32 ? ACT.shopping : r < 0.4 ? ACT.coffee : ACT.none)
-            : r < 0.35 ? ACT.text : grouped && r < 0.75 ? ACT.talk : ACT.none;
-        } else if (what === QUEUE) act = grouped ? (r < 0.55 ? ACT.talk : r < 0.75 ? ACT.text : ACT.none) : r < 0.5 ? ACT.text : r < 0.6 ? ACT.shopping : ACT.none;
-        else if (what === RAIL) act = old && r2 < 0.35 ? ACT.behind : r < 0.72 ? ACT.lean : r < 0.84 && !old ? ACT.photo : idleHands(r2);
-        else if (what === RACK) act = r < 0.14 && !old ? ACT.photo : r < 0.3 ? ACT.bag : r < 0.42 ? ACT.shopping : grouped && r < 0.65 ? ACT.talk : idleHands(r2);
-        else if (what === DOOR) act = r < 0.45 ? ACT.fold : r < 0.6 ? ACT.behind : r < 0.8 ? ACT.text : idleHands(r2);
-        else if (what === STOP) act = grouped && r < 0.35 ? ACT.talk : r < (old ? 0.12 : 0.52) ? ACT.text : r < (old ? 0.2 : 0.6) ? ACT.buds : r < 0.66 ? ACT.packs : idleHands(r2);
-        else act = grouped && r < 0.4 ? ACT.talk : r < 0.58 ? ACT.text : r < 0.7 ? ACT.call : r < 0.76 ? ACT.coffee : ACT.none;
-      } else if (!(umb > 0) && !kid && !(inf & IN_GROUP) && st !== STAND_SIT && st !== STAND_SMOKE && hash(i, 977) < PUSHING) act = ACT.push;
       else if (umb > 0 && !kid && hash(i, 991) < umb) act = st === STAND_SMOKE ? ACT.smoke : ACT.umbrella;
       else if (st) {
         // Standing.
@@ -180,8 +120,6 @@ export class StreetLife {
         // Waiting to cross: the phone comes out, companions talk, the rest look across (the old
         // and children mostly do).
         else if (st === STAND_SIGNAL) act = kid ? ACT.none : inf & IN_GROUP ? (r < 0.5 ? ACT.talk : r < 0.7 ? ACT.text : ACT.none) : r < (old ? 0.12 : 0.5) ? ACT.text : r < (old ? 0.16 : 0.62) ? ACT.call : ACT.none;
-        // At a table: mostly talk, a drink, a glance at the phone.
-        else if (st === STAND_SIT && !kid && this.d.atTable?.(cv[i * 4], cv[i * 4 + 1])) act = r < 0.55 ? ACT.talk : r < 0.7 ? ACT.coffee : r < 0.8 ? ACT.text : ACT.none;
         // On a bench: the phone, a talk, a call, or just sitting.
         else if (st === STAND_SIT) act = kid ? ACT.none : inf & IN_GROUP ? (r < 0.6 ? ACT.talk : r < 0.75 ? ACT.text : ACT.none) : r < (old ? 0.1 : 0.55) ? ACT.text : r < (old ? 0.15 : 0.65) ? ACT.call : ACT.none;
         else if (st === STAND_WAIT) act = r < 0.5 ? ACT.text : r < 0.65 ? ACT.call : ACT.none;
@@ -225,8 +163,6 @@ export class StreetLife {
           }
         }
       }
-      if (act === ACT.none && !kid && st && st !== STAND_SIT) act = idleHands(hash(i + 131, slot));
-      else if (act === ACT.none && !st && !kid && !(inf & JOGGING) && hash(i + 131, slot) < 0.55 * cold + (old ? 0.05 : 0)) act = old && r2 < 0.3 ? ACT.behind : ACT.pockets;
       P.actOf[i] = act;
       P.sway[i] = sway;
     }
