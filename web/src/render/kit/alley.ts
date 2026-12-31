@@ -36,9 +36,6 @@ export const K = {
   TANK: 78,
   ROOFROOM: 79,
   BOLLARD: 80,
-  // (not the core's: render/props.ts K_HEAP, K_SCOOTER)
-  HEAP: 100,
-  SCOOTER: 101,
 } as const;
 
 /** Height above ground the pole part is built for (the 16 m equipment pole, parts.ts). */
@@ -128,17 +125,6 @@ const bits = (from: number, n: number) => (n <= 0 ? 0 : ((1 << n) - 1) << (from 
 /** Stable hash 0..1 of a position and a salt. */
 const hash = (x: number, z: number, s: number) => frac(Math.sin(x * 12.9898 + z * 78.233 + s * 37.719) * 43758.5453);
 
-/** Which end of a shop's front its scooters or chairs keep (`shopFront` below): 1 or -1 along
- * (cos, -sin) of the street's direction, 0 none. render/frontage.ts leaves that end free. */
-export function frontEnd(x: number, z: number, cat: string, density: number): number {
-  const h = (k: number) => hash(x, z, 60 + k);
-  if (h(0) >= density) return 0;
-  if (h(1) < scooterShare(cat)) return h(3) < 0.5 ? 1 : -1;
-  return h(4) < chairShare(cat) ? (h(5) < 0.5 ? 1 : -1) : 0;
-}
-const scooterShare = (cat: string) => (DELIVERY_HIGH.has(cat) ? 0.5 : DELIVERY.has(cat) ? 0.18 : 0);
-const chairShare = (cat: string) => (cat === 'convenience' ? 0.4 : CHAIRS_OUT.has(cat) ? 0.25 : cat === 'retail' || cat === 'stationery' ? 0.08 : 0);
-
 /**
  * Share of the refuse piles out at game hour `h`: bags go out from 18:00 (the bags print
  * 18-24 h; some districts 20-04 h), the pile grows to about 22:00, and the dawn round collects
@@ -179,30 +165,6 @@ interface Pile {
   rank: number;
   tint: [number, number, number];
 }
-
-/** A prop handed to the models: `size` against the model's own, `lean` about its own z. */
-export interface KitProp {
-  kind: 'bin' | 'crate' | 'pot' | 'cone' | 'bike' | 'chair' | 'bag';
-  x: number;
-  y: number;
-  z: number;
-  yaw: number;
-  size: number;
-  lean: number;
-  tint: [number, number, number];
-}
-export type KitTake = KitProp[];
-/** The bags of a pile (kit/parts.ts bags): x y z, size, turn, lean. */
-const BAG_SLOT = [
-  [-0.3, 0, -0.12, 1.1, 0.3, 0],
-  [0.12, 0, -0.16, 0.92, -0.4, 0.05],
-  [-0.08, 0, 0.22, 0.88, 1.2, -0.06],
-  [0.44, 0, -0.02, 0.86, 0.8, 0.12],
-  [0.3, 0, 0.32, 0.7, -0.9, 0],
-  [-0.16, 0.42, -0.1, 0.8, 2.2, 0.2],
-  [-0.62, 0.16, 0.28, 0.72, 0.4, 1.35],
-  [0.22, 0.36, 0.04, 0.66, -1.7, -0.25],
-];
 
 export class AlleyKit {
   private cells = new Map<string, Out>();
@@ -265,53 +227,6 @@ export class AlleyKit {
   }
   private taken: ReadonlySet<string> = new Set();
 
-  /**
-   * Modelled props in place of the assembled ones (render/alleydress.ts, once its models are in):
-   * the crates, pots, cones, food-waste bins, bicycles, chairs and refuse bags go to `fn` as
-   * they are put together, the rest stays with the kit.
-   */
-  setModels(fn: ((take: KitTake) => void) | null) {
-    this.take = fn;
-    this.dirty = true;
-  }
-  private take: ((take: KitTake) => void) | null = null;
-
-  /** The parts of `a`'s records that have a model, handed over; what is left for the kit. */
-  private give(t: number, a: Float32Array | number[], out: KitProp[]): Float32Array {
-    const o = new Float32Array(a.length);
-    let k = 0;
-    for (let i = 0; i + STRIDE <= a.length; i += STRIDE) {
-      const x = a[i], y = a[i + 1], z = a[i + 2], yaw = a[i + 3], p = a[i + 9];
-      const tint: [number, number, number] = [a[i + 10], a[i + 11], a[i + 12]];
-      const add = (kind: KitProp['kind'], lx: number, ly: number, lz: number, turn = 0, size = 1, lean = 0) => {
-        const c = Math.cos(yaw), s = Math.sin(yaw);
-        out.push({ kind, x: x + c * lx + s * lz, y: y + ly, z: z - s * lx + c * lz, yaw: yaw + turn, size, lean, tint });
-      };
-      let rest = p;
-      if (t === T.CLUTTER) {
-        if (p & 2) add('bin', 0, 0, 0);
-        for (let q = 0; q < 6; q++) if (p & (1 << (2 + q))) add('crate', (Math.floor(q / 2) - 1) * 0.5, (q % 2) * 0.302, 0);
-        for (let q = 0; q < 6; q++) if (p & (1 << (8 + q))) add('pot', -1.05 + 0.42 * q, 0, 0, q, [0.75, 0.6, 0.85, 0.65, 0.8, 0.55][q]);
-        for (let q = 0; q < 2; q++) if (p & (1 << (21 + q))) add('cone', q * 0.42 - 0.21, 0, 0, q);
-        rest = p & ~(2 | bits(3, 12) | bits(22, 2));
-      } else if (t === T.BIKE) {
-        add('bike', 0, 0, 0);
-        rest = 0;
-      } else if (t === T.SEATS) {
-        for (let q = 0; q < 3; q++) if (p & (1 << q)) add('chair', (q - 1) * 0.6, 0, 0, [0.08, -0.05, 0.12][q]);
-        rest = p & ~7;
-      } else if (t === T.BAGS) {
-        for (let q = 0; q < 8; q++) if (p & (1 << q)) add('bag', BAG_SLOT[q][0], BAG_SLOT[q][1], BAG_SLOT[q][2], BAG_SLOT[q][4], BAG_SLOT[q][3], BAG_SLOT[q][5]);
-        rest = p & ~255;
-      }
-      if (!rest) continue;
-      o.set(a.slice(i, i + STRIDE), k);
-      o[k + 9] = rest;
-      k += STRIDE;
-    }
-    return o.subarray(0, k);
-  }
-
   /** Game hour: the refuse piles follow it. */
   setHour(h: number) {
     const a = Math.round(bagAmount(h) * 20) / 20;
@@ -351,13 +266,6 @@ export class AlleyKit {
     this.piles.delete(key);
     this.raw.delete(key);
     if (this.spans.delete(key)) this.ver++;
-  }
-
-  /** More cables hung off a pole by render/lanelife.ts (7 floats each, as SPAN), or none. */
-  hang(key: string, spans: Float32Array | null) {
-    if (spans?.length) this.spans.set(`+${key}`, spans);
-    else if (!this.spans.delete(`+${key}`)) return;
-    this.ver++;
   }
 
   private record(o: Out, m: number, x: number, y: number, z: number, yaw: number, s0: number, s1: number, s2: number) {
@@ -527,26 +435,6 @@ export class AlleyKit {
         const ax = Math.cos(yaw), az = -Math.sin(yaw);
         const px = x + ax * 0.65, pz = z + az * 0.65;
         if (this.free(px, pz, 0.42)) pile(px, pz, yaw, 30, true);
-      } else if (m === K.HEAP) {
-        // its back to whatever wall is nearest
-        let yw = 0;
-        for (let k = 0; k < 8; k++) {
-          const a = (k * Math.PI) / 4;
-          if (!this.free(x - Math.sin(a) * 0.5, z - Math.cos(a) * 0.5, 0.25)) {
-            yw = a;
-            if (this.free(x + Math.sin(a) * 0.5, z + Math.cos(a) * 0.5, 0.25)) break;
-          }
-        }
-        pile(x, z, yw, 60, false);
-      } else if (m === K.SCOOTER) {
-        const k = (q: number) => hash(x, z, 80 + q);
-        const t = SCOOTER_TINT[Math.floor(k(1) * SCOOTER_TINT.length) % SCOOTER_TINT.length];
-        let parts = k(2) < 0.45 ? 1 : k(2) < 0.6 ? 32 : 0;
-        if (k(3) < 0.4) parts |= 2;
-        if (this.winter && k(4) < 0.4) parts |= 4;
-        if (this.winter && k(5) < 0.25) parts |= 8;
-        if (k(6) < 0.6) parts |= 16;
-        put(ex, T.SCOOTER, x, w.ground_y(x, z), z, yaw + (k(0) < 0.5 ? Math.PI : 0), 0, 0, 0, parts, t[0], t[1], t[2], 0, 0, 0.09);
       } else if (m === K.CLOTHBIN) {
         if (recs[i + 7] >= dens || hash(x, z, 14) > 0.35) continue;
         const ax = Math.cos(yaw), az = -Math.sin(yaw);
@@ -600,14 +488,13 @@ export class AlleyKit {
     const cat = s.cat;
     // delivery scooters: 1-3, kept to one end of the front (the door is usually mid-front)
     // (tuned down in docs (76), the first time these were shown: 328 within 400 m at 0.65 / 0.3)
-    const pScoot = scooterShare(cat);
+    const pScoot = DELIVERY_HIGH.has(cat) ? 0.5 : DELIVERY.has(cat) ? 0.18 : 0;
     if (h(1) < pScoot) {
       const n = 1 + Math.floor(h(2) * 3);
       const end = h(3) < 0.5 ? 1 : -1;
       for (let i = 0; i < n; i++) {
-        // side by side with the nose to the wall, or in an alley one behind the other (1.9 m each)
-        const u = end * (raised ? half - i * 0.95 : half - 0.5 - i * 2.15);
-        if (i > 0 && (raised ? Math.abs(u) < 0.5 : u * end < -half + 0.5)) break;
+        const u = end * (half - i * 0.95);
+        if (Math.abs(u) < 0.5 && i > 0) break;
         const bx = s.x + tx * u, bz = s.z + tz * u;
         const k = (q: number) => hash(bx, bz, 80 + q);
         let cx: number, cz: number, yaw: number;
@@ -640,7 +527,7 @@ export class AlleyKit {
     }
     // chairs out in front: a row of moulded chairs (convenience stores, bars, snack bars), a
     // stool, an old office chair or a platform in front of a small shop
-    const pChairs = chairShare(cat);
+    const pChairs = cat === 'convenience' ? 0.4 : CHAIRS_OUT.has(cat) ? 0.25 : cat === 'retail' || cat === 'stationery' ? 0.08 : 0;
     if (h(4) >= pChairs) return;
     const end = h(5) < 0.5 ? 1 : -1;
     const u = end * Math.max(0.5, half - 0.6);
@@ -701,7 +588,6 @@ export class AlleyKit {
   }
 
   private assemble() {
-    const given: KitProp[] = [];
     const types = this.low ? [T.POLE, T.TANK, T.TOWER] : [T.POLE, T.TANK, T.TOWER, T.CORNER, T.CLUTTER, T.BIKE, T.SEATS, T.SCOOTER];
     for (const t of types) {
       let n = 0;
@@ -726,15 +612,12 @@ export class AlleyKit {
           k += a.length;
         }
       }
-      const kept = this.take && (t === T.CLUTTER || t === T.BIKE || t === T.SEATS) ? this.give(t, out.subarray(0, k), given) : out.subarray(0, k);
-      this.layer.set(t, kept, kept.length / STRIDE);
+      this.layer.set(t, out.subarray(0, k), k / STRIDE);
     }
     if (!this.low) {
       const b = this.bagList();
-      const kept = this.take ? this.give(T.BAGS, b, given) : new Float32Array(b);
-      this.layer.set(T.BAGS, kept, kept.length / STRIDE);
+      this.layer.set(T.BAGS, new Float32Array(b), b.length / STRIDE);
     }
-    this.take?.(given);
     this.dirty = false;
   }
 

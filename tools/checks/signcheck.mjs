@@ -9,7 +9,6 @@
 // Prints the signs by building class, the faults, and how many signs change between visits.
 // Exit code 1 when a sign stands on a forbidden wall, off its wall, over another sign, across the
 // windows, or when a cell's set is not the same every time it is built. REPORT=1: never fails.
-// LIST=office (part of a class name): also prints the entrances of those buildings.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -51,7 +50,7 @@ globalThis.fetch = async (u) => {
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kta-sign-'));
 const out = path.join(tmp, 'check.mjs');
 await build({
-  input: path.join(here, process.env.ENTRY ?? 'signcheck.entry.ts'),
+  input: path.join(here, 'signcheck.entry.ts'),
   platform: 'browser',
   logLevel: 'silent',
   plugins: [{
