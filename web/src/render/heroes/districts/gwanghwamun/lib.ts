@@ -137,8 +137,3 @@ export function cheek(f: Face, m: Mat, u: number, y0: number, y1: number, d0: nu
   if (s > 0) f.k.quad(m, P[0], P[1], P[2], P[3], l);
   else f.k.quad(m, P[1], P[0], P[3], P[2], l);
 }
-/** As ../../places.ts boxAt, which a list that file itself reads cannot call while it loads. */
-export function boxAt(a: V2, b: V2, u0: number, u1: number, d0: number, d1: number, h: number) {
-  const l = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], u = (u0 + u1) / 2, d = (d0 + d1) / 2;
-  return [a[0] + t[0] * u - t[1] * d, a[1] + t[1] * u + t[0] * d, Math.atan2(-t[1], t[0]), (u1 - u0) / 2, (d1 - d0) / 2, h];
-}

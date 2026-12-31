@@ -1,6 +1,5 @@
 // 광화문·세종대로·서촌·북촌: where its hand-built buildings stand (docs/districts/gwanghwamun.md: photographs and measures).
-import type { HeroPlace } from '../../places';
-import { boxAt } from './lib';
+import { boxAt, type HeroPlace } from '../../places';
 
 export const HEROES: HeroPlace[] = [
   { id: 'gwanghwamun_gov', at: [[4383, -1950]], on: [4404, -1950], show: 1600 },
