@@ -104,13 +104,13 @@ export function tree(k: Kit, x: number, y: number, z: number, h: number, seed: n
 const BOARDS = ['ortho', 'skin', 'ent', 'kids', 'dent', 'orient', 'pila', 'edu', 'land', 'coffee', 'taek', 'eng', 'hair', 'eye', 'nail', 'pc', 'study', 'golf', 'rice', 'phar'] as const;
 const INKS: RGB[] = [rgb(46, 49, 54), rgb(46, 49, 54), rgb(58, 60, 64), rgb(42, 60, 88), rgb(128, 52, 46), rgb(52, 82, 64), rgb(142, 92, 52), rgb(150, 122, 62)];
 /** A row of name boards along a band: letters straight on it, now and then a coloured board. */
-export function nameRow(k: Kit, f: Face, u0: number, u1: number, y: number, h: number, seed: number, o: { d?: number; every?: number; pale?: boolean } = {}) {
+export function nameRow(k: Kit, f: Face, u0: number, u1: number, y: number, h: number, seed: number, o: { d?: number; every?: number; pale?: boolean; flat?: boolean } = {}) {
   const R = rng(seed * 7 + 3), d = o.d ?? 0, step = o.every ?? 6.5, turn = Math.floor(R() * 20);
   k.detail(() => {
     for (let u = u0 + step * 0.5, i = 0; u < u1 - step * 0.35; u += step * (0.85 + R() * 0.35), i++) {
       const id = `eunpyeong_b_${BOARDS[(i * 7 + turn) % BOARDS.length]}` as never, ink = INKS[Math.floor(R() * INKS.length)], hh = h * (0.82 + R() * 0.3), boxed = R() < 0.3;
       if (boxed) f.box('metal', u - hh * 2.9, u + hh * 2.9, y - hh * 0.32, y + hh * 1.3, d, d + 0.12, L(ink));
-      f.letters(id, u, y, hh, { col: boxed || o.pale ? rgb(212, 210, 202) : ink, d: d + (boxed ? 0.135 : 0.03), t: y > 5 ? 0 : 0.05, day: 0.06, night: 0.95, ...(hh * 5.4 < step ? {} : { fit: step * 0.8 }) });
+      f.letters(id, u, y, hh, { col: boxed || o.pale ? rgb(212, 210, 202) : ink, d: d + (boxed ? 0.135 : 0.03), t: o.flat || y > 5 ? 0 : 0.05, day: 0.06, night: 0.95, ...(hh * 5.4 < step ? {} : { fit: step * 0.8 }) });
     }
   });
 }

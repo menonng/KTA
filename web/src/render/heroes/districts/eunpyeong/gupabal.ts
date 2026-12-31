@@ -119,7 +119,7 @@ export function arcTower(k: Kit) {
       k.quad('metal', f.at(0, 17.9, 0), f.at(f.len, 17.9, 0), f.at(f.len, 17.9, -0.6), f.at(0, 17.9, -0.6), pale);
       f.box('metal', -0.2, f.len - 0.6, 19.8, H, -0.6, 0.6, white);
       f.glass(0.1, f.len - 0.9, 20.2, H - 0.35, 0.62, { nu: 12, nv: 12, col: shade(gl, 1.35), line: 0.022, use: 0 });
-      k.detail(() => { for (const [u, y] of [[3.2, 24.4], [8.1, 26.1], [10.6, 21.8], [5, 33]]) k.quad('glass', f.at(u, y, 1.0), f.at(u + 1.15, y, 1.0), f.at(u + 1.15, y + 0.85, 0.64), f.at(u, y + 0.85, 0.64), { col: rgb(70, 92, 106), aux: [-0.04, 0.04, -1] }, [[0, 0], [1, 0], [1, 1], [0, 1]]); });
+      k.detail(() => { for (const [u, y] of [[3.2, 24.4], [8.1, 26.1], [10.6, 21.8], [5, 33]]) k.quad('metal', f.at(u, y, 1.0), f.at(u + 1.15, y, 1.0), f.at(u + 1.15, y + 0.85, 0.64), f.at(u, y + 0.85, 0.64), L(rgb(40, 52, 60))); });
       f.rect('face', -0.2, f.len - 0.6, 19.8, 19.98, 0.63, G(rgb(208, 208, 204), 0.05, 1.3));
       f.rect('face', -0.2, 0.02, 19.98, H, 0.63, G(rgb(208, 208, 204), 0.05, 1.3));
     } else if (slot) {
@@ -137,8 +137,8 @@ export function arcTower(k: Kit) {
       f.rect('face', 0, f.len, H - 0.4, H, 0.1, G(rgb(208, 208, 204), 0.05, 1.3));
     }
     if (f.len > 3) {
-      if (Math.round(s) % 2) nameRow(k, f, 0, f.len, 3.3, 0.5, 100 + Math.round(s), { d: 0.12, every: 5 });
-      nameRow(k, f, 0, f.len, 4.45, 0.55, 140 + Math.round(s), { d: 0.12, every: 7 });
+      if (Math.round(s) % 2) nameRow(k, f, 0, f.len, 3.3, 0.5, 100 + Math.round(s), { d: 0.12, every: 5, flat: true });
+      nameRow(k, f, 0, f.len, 4.45, 0.55, 140 + Math.round(s), { d: 0.12, every: 7, flat: true });
       nameRow(k, f, 0, f.len, 7.8, 0.5, 170 + Math.round(s), { d: 0.12, every: 9 });
       nameRow(k, f, 0, f.len, 8.95, 0.55, 210 + Math.round(s), { d: 0.12, every: 7 });
       nameRow(k, f, 0, f.len, 12.4, 0.55, 260 + Math.round(s), { d: 0.12, every: 7 });
@@ -205,7 +205,7 @@ export function finBlock(k: Kit) {
     windows(k, f, 'metal', 0, f.len, 3.6, H, hs, P, { r: 0.18, nu: 5, nv: 2, col: gl, line: 0.035, inner: IN, use: 0 });
     if (long) {
       f.box('metal', 0, f.len, 3.4, 4.5, 0, 0.14, L(rgb(108, 106, 104), 2.4, 0));
-      nameRow(k, f, 0.4, f.len - 0.4, 3.7, 0.55, Math.round(f.len), { d: 0.14, pale: true });
+      nameRow(k, f, 0.4, f.len - 0.4, 3.7, 0.55, Math.round(f.len), { d: 0.14, pale: true, flat: true });
       nameRow(k, f, 0.4, f.len - 0.4, 7.7, 0.5, Math.round(f.len) + 3, { pale: true, every: 9 });
       if (f.n[1] < -0.7 && f.a[0] + f.b[0] < -1088 || f.n[0] < -0.9) k.detail(() => fitOut(k, f, 0.4, f.len - 0.4, 0.08, 3.3, -0.3, ['cafe', 'market', 'bakery', 'books'], 91));
       else f.glass(0.3, f.len - 0.3, 0.05, 3.4, -0.25, { nu: n * 3, nv: 1, col: rgb(46, 54, 58), line: 0.05, use: 2 });
