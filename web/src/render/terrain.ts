@@ -32,8 +32,6 @@
 // Hand-written ShaderMaterials bend with `#include <kta_warp_vertex>` and `ktaMV(position)`.
 
 import * as THREE from 'three';
-import { packVertices } from './lean';
-import { fetchBinz, packed } from '../net';
 
 /** The magic second component of `ktaPad`: (pad, PAD_ON) lifts by `pad` instead of W. */
 export const PAD_ON = 4096;
@@ -88,7 +86,6 @@ vec4 ktaMV(vec3 p) { return viewMatrix * ktaBend(modelMatrix * vec4(p, 1.0)); }
 
 const ch = THREE.ShaderChunk as unknown as Record<string, string>;
 ch.kta_warp_vertex = GLSL_VERTEX;
-ch.kta_warp_common = GLSL_COMMON; // (for a pass that works places out from the depth)
 ch.common = ch.common + GLSL_COMMON;
 // The pad attribute: not with skinning, instancing or batching (attribute slots are precious there).
 ch.logdepthbuf_pars_vertex =
@@ -134,10 +131,6 @@ vec4 ktaWp = modelMatrix * mvPosition;
 mvPosition = viewMatrix * ktaWp;
 gl_Position = projectionMatrix * mvPosition;
 `;
-// three.js prefilters the sky (the light in every shade: scene.environment) by drawing a small box
-// from its middle to the six sides of a cube. It stands at the map's origin, and must not rise with
-// the land there: lifted, only the side looking up still saw the sky, and walls got none of its light.
-ch.cube_vert = '#define KTA_FLAT\n' + ch.cube_vert;
 ch.worldpos_vertex = ch.worldpos_vertex.replace(
   'worldPosition = modelMatrix * worldPosition;',
   `worldPosition = modelMatrix * worldPosition;
@@ -302,16 +295,15 @@ export interface TerrainData {
   t: Float32Array;
   /** One bit per point: over the Han or on its bank (the file's 'RIVR' block), if it has one. */
   river?: Uint8Array;
-  /** Points of the deep field moved after it is worked out, and by how much: pairs (the file's 'DEEP' block,
-   *  tools/world/road_level.py: level across the road tunnels under the hills). */
-  deeper?: Float32Array;
 }
 
 /** Fetch and decode data/<region>.terrain.bin (null without one: the world stays flat). */
 export async function loadTerrain(url: string): Promise<TerrainData | null> {
   if (new URLSearchParams(location.search).has('flat')) return null;
   try {
-    const buf = await fetchBinz(packed(url));
+    const r = await fetch(url);
+    if (!r.ok) return null;
+    const buf = await r.arrayBuffer();
     const dv = new DataView(buf);
     if (dv.getUint32(0, true) !== 0x5441544b) return null; // 'KTAT'
     const x0 = dv.getFloat32(8, true), z0 = dv.getFloat32(12, true), step = dv.getFloat32(16, true);
@@ -322,14 +314,7 @@ export async function loadTerrain(url: string): Promise<TerrainData | null> {
     for (let i = 0; i < t.length; i++) t[i] = q[i] * unit;
     const tail = 36 + t.length * 2, bits = (t.length + 7) >> 3;
     const river = buf.byteLength >= tail + 4 + bits && dv.getUint32(tail, true) === 0x52564952 ? new Uint8Array(buf, tail + 4, bits) : undefined; // 'RIVR'
-    const at = tail + (river ? 4 + bits : 0);
-    let deeper: Float32Array | undefined;
-    if (buf.byteLength >= at + 8 && dv.getUint32(at, true) === 0x50454544) { // 'DEEP'
-      const n = Math.min(dv.getUint32(at + 4, true), Math.floor((buf.byteLength - at - 8) / 6));
-      deeper = new Float32Array(n * 2);
-      for (let i = 0; i < n; i++) (deeper[i * 2] = dv.getUint32(at + 8 + i * 6, true)), (deeper[i * 2 + 1] = dv.getInt16(at + 12 + i * 6, true) * unit);
-    }
-    return { x0, z0, step, nx, nz, base, t, river, deeper };
+    return { x0, z0, step, nx, nz, base, t, river };
   } catch {
     return null;
   }
@@ -387,7 +372,6 @@ export function setTerrain(d: TerrainData) {
   // Over the Han the land under a bridge is lifted to carry its deck (tools/world/river_banks.py);
   // the water, RIVER_Y below, stays level: Tu is what makes W 0 there (exact while T <= 6.5 m).
   if (d.river) for (let k = 0; k < n; k++) if (d.river[k >> 3] & (1 << (k & 7))) tu[k] = -d.t[k] * (8 / (-2 - RIVER_Y) - 1);
-  if (d.deeper) for (let i = 0; i < d.deeper.length; i += 2) tu[d.deeper[i]] += d.deeper[i + 1];
   F = new Float32Array(n * 4);
   const t = d.t;
   for (let j = 0; j < NZ; j++)
@@ -433,14 +417,9 @@ export function setTerrain(d: TerrainData) {
   // The core gets the same field (building pads, roofs): see main.ts.
 }
 
-/** The field as the core takes it: [x0, z0, step, nx, nz] and T per point, then the moved deep points. */
+/** The field as the core takes it: [x0, z0, step, nx, nz] and T per point. */
 export function terrainForCore(d: TerrainData): [Float32Array, Float32Array] {
-  const head = new Float32Array([d.x0, d.z0, d.step, d.nx, d.nz]);
-  if (!d.deeper?.length) return [head, d.t];
-  const t = new Float32Array(d.t.length + d.deeper.length);
-  t.set(d.t);
-  t.set(d.deeper, d.t.length);
-  return [head, t];
+  return [new Float32Array([d.x0, d.z0, d.step, d.nx, d.nz]), d.t];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1097,11 +1076,8 @@ function maybeSplit(o: THREE.Object3D) {
   const m = o as THREE.Mesh;
   if (!m.isMesh || !m.geometry || seenGeo.has(m.geometry)) return;
   seenGeo.add(m.geometry);
-  if (!noSplitWhy(m)) splitLong(m.geometry, 8, 0.02, m.matrixWorld);
-  // (an instanced mesh's own few vertices are not worth it; round and polished things keep finer normals)
-  if ((m as THREE.InstancedMesh).isInstancedMesh && (m.geometry.attributes.position?.count ?? 0) < 1500) return;
-  const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial | undefined;
-  packVertices(m.geometry, (m as THREE.SkinnedMesh).isSkinnedMesh || !mat || (mat.roughness ?? 1) < 0.5 || (mat.metalness ?? 0) > 0.4);
+  if (noSplitWhy(m)) return;
+  splitLong(m.geometry, 8, 0.02, m.matrixWorld);
 }
 
 const SPLIT_MS = 6;

@@ -26,7 +26,7 @@ import { objTex, TEX } from './objtex';
 import { furnish, AREX, GJ } from './stationkit';
 import { nextStep, paint, paintOrQueue } from './paintlater';
 import { LINES, LINE_LOOP, MAP_SHOPS, seqOf, stationDef, stationShops, type LineDef, type StationDef, type StationLine } from '../sim/stations';
-import { CEILS, VAULTED, WALLS, lookOf, passLook, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look, type PassLook } from '../sim/stationlooks';
+import { CEILS, VAULTED, WALLS, canopyOf, lookOf, passLook, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look, type PassLook } from '../sim/stationlooks';
 import { ceilMaterial, finishMaterial, floorMaterial, inlayMaterial, lampMaterial, lineBanded, releaseMaps } from './stationfinish';
 import { adUv, beltFace, columnFace, exitFace, headerFace, pylonFace, transferFace, cornerFace, domeTex, floorFace, fittingsTex, FITTINGS, MURAL, muralStrip, muralTex, passBandFace, wallAds, wayFace, WALL_ADS, type BoardLine } from './stationsigns';
 import { contactStripMaterial, contactPadMaterial, withPool } from './stationlook';
@@ -432,12 +432,6 @@ export interface Station {
   train(b: number, i: number): { t: number; z: number | null; door: number };
   /** Set box b's clock so that track i is `tt` seconds into its cycle. */
   trainPhase(b: number, i: number, tt: number): void;
-  /** Trains run at this hour or not; `flow`: the clock came here by itself (a last train still comes). */
-  serve(run: boolean, flow: boolean): void;
-  /** A train is still to come on box b's track i. */
-  due(b: number, i: number): boolean;
-  /** The train on box b's track i (there or about to come) is the day's last. */
-  lastTrain(b: number, i: number): boolean;
   /** The name board of box b (the texture on its screen-door headers). */
   nameBoard(b: number): THREE.Texture;
   /** Leave car c of box b's train on track i out (the ride draws it); b = -1: none. */
@@ -563,7 +557,7 @@ interface LazyCtl {
 export function startStation(game: Game, scene: THREE.Scene, plans: PlanFile[] = []): { station: Station; step(ms: number): boolean; slowest: number } {
   const station: Station = {
     group: new THREE.Group(), stops: [], holes: [], doors: [], openAt: () => false, platform: null, concourse: null, update: () => {}, solids: [], events: [], setTrainTime: () => {}, shops: { points: [], clerks: [], list: [] },
-    boxes: [], train: () => ({ t: 0, z: null, door: 0 }), trainPhase: () => {}, serve: () => {}, due: () => true, lastTrain: () => false, nameBoard: () => new THREE.Texture(),
+    boxes: [], train: () => ({ t: 0, z: null, door: 0 }), trainPhase: () => {}, nameBoard: () => new THREE.Texture(),
     hideCar: () => {}, mouths: () => {}, fareGates: null, ensure: () => {}, addPlan: () => {}, shapes: [], planStats: () => [],
   };
   station.group.name = 'station';
@@ -2633,6 +2627,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     const tr = new Trains(p, p.axis ? boxToWorld : toWorld, p.y0, edgeOf(p) + inOf(p) * EDGE_TRACK, livery, runOf(hl), false);
     // every box runs on its own timetable
     tr.t += 37 * pi;
+    tr.rail = !!p.plan && !!canopyOf(hl.def.name, hl.ln.n)?.doors;
     hl.group.add(tr.group);
     return tr;
   });
@@ -2692,9 +2687,6 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
     const tr = trains[b], st = tr.state(i);
     return { t: tr.cycle(i), z: st.z, door: st.door };
   };
-  station.serve = (run, flow) => trains.forEach((tr) => tr.serve(run, flow));
-  station.due = (b, i) => trains[b].due(i);
-  station.lastTrain = (b, i) => trains[b].last[i];
   station.trainPhase = (b, i, tt) => {
     trains[b].phase(i, tt);
     trains[b].update(0, false);
@@ -2707,7 +2699,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   };
   station.setTrainTime = (t) => {
     trains.forEach((tr, i) => {
-      tr.setClock(t + i * 37);
+      tr.t = t + i * 37;
       tr.update(0);
     });
   };
@@ -3200,7 +3192,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       halls[n].group.visible = near;
       // Instance matrices only while the player is down in this box; the timetable always runs.
       tr.update(dt, (under || high[n]) && near);
-      built[n]?.kit?.update(dt, tr.arriving, [tr.due(0) || tr.on[0], tr.due(1) || tr.on[1]], tr.last);
+      built[n]?.kit?.update(dt, tr.arriving);
       for (const e of tr.events) station.events.push({ ...e, x: plats[n].cx, z: plats[n].cz });
       tr.events.length = 0;
     });

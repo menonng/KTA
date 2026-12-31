@@ -1,5 +1,4 @@
-// The streams' channels (render/streams.ts) and the open stretches of the underpasses
-// (render/overpass.ts) are open to the sky: ground layers laid over the street
+// The streams' channels (render/streams.ts) are open to the sky: ground layers laid over the street
 // (parks, plains) leave their openings, and so does what stands on them.
 import type { Game } from '../wasm/kta_wasm';
 
@@ -16,9 +15,9 @@ export function overStream(game: Game, xz: number[]): Uint8Array {
  * a few rows a step. Returns whether any were.
  */
 export function* clearOverStream(game: Game, cls: Uint8Array, n: number, cell: number, x0: number, z0: number): Generator<void, boolean> {
-  // is there one near at all? (the narrowest is about 7 m across)
+  // is a stream near at all?
   const far: number[] = [];
-  for (let z = 0; z <= n * cell; z += 5) for (let x = 0; x <= n * cell; x += 5) far.push(x0 + x, z0 + z);
+  for (let z = 0; z <= n * cell; z += 10) for (let x = 0; x <= n * cell; x += 10) far.push(x0 + x, z0 + z);
   if (!overStream(game, far).some((v) => v)) return false;
   yield;
   const row = new Float32Array(n * 2);

@@ -155,16 +155,6 @@ export class Game {
         return ret >>> 0;
     }
     /**
-     * Buildings the client builds by hand (x, z of a point in each): no signs or roof things of the
-     * map's (World::clear_buildings; once, after settle_signs).
-     * @param {Float32Array | number[]} pts
-     */
-    clear_buildings(pts) {
-        const ptr0 = passArrayF32ToWasm0(pts, wasm.__wbindgen_malloc);
-        const len0 = WASM_VECTOR_LEN;
-        wasm.game_clear_buildings(this.__wbg_ptr, ptr0, len0);
-    }
-    /**
      * Remove a parked car's collision footprint (it is being driven away). Returns edges dropped.
      * @param {number} x
      * @param {number} z
@@ -384,15 +374,6 @@ export class Game {
         wasm.game_crowd_set_doors(this.__wbg_ptr, ptr0, len0);
     }
     /**
-     * @returns {Float32Array}
-     */
-    direction_boards() {
-        const ret = wasm.game_direction_boards(this.__wbg_ptr);
-        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-        return v1;
-    }
-    /**
      * The steps up to entrance halls over falling ground (kta_core::World::door_steps): x, z, nx,
      * nz, half, pad, steps, foot each.
      * @returns {Float32Array}
@@ -447,14 +428,6 @@ export class Game {
         return v1;
     }
     /**
-     * Whether `facade_cell` and `wall_roads` give the cleared buildings too (World::whole): for the
-     * layers that draw the walls, until `hide_buildings`.
-     * @param {boolean} on
-     */
-    facade_whole(on) {
-        wasm.game_facade_whole(this.__wbg_ptr, on);
-    }
-    /**
      * The floor something at height y over (x, z) stands on or lands on.
      * @param {number} x
      * @param {number} z
@@ -464,16 +437,6 @@ export class Game {
     floor_under(x, z, y) {
         const ret = wasm.game_floor_under(this.__wbg_ptr, x, z, y);
         return ret;
-    }
-    /**
-     * Footways that go straight over an open cutting: from x, z, to x, z, half width.
-     * @returns {Float32Array}
-     */
-    foot_slabs() {
-        const ret = wasm.game_foot_slabs(this.__wbg_ptr);
-        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-        return v1;
     }
     free_meshes() {
         wasm.game_free_meshes(this.__wbg_ptr);
@@ -531,20 +494,6 @@ export class Game {
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.game_ground_ys(this.__wbg_ptr, ptr0, len0);
         var v2 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-        return v2;
-    }
-    /**
-     * The same, once they stand: the map's own are no longer drawn. Returns the building chunks to
-     * mesh again (World::hide_buildings).
-     * @param {Float32Array | number[]} pts
-     * @returns {Uint32Array}
-     */
-    hide_buildings(pts) {
-        const ptr0 = passArrayF32ToWasm0(pts, wasm.__wbindgen_malloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.game_hide_buildings(this.__wbg_ptr, ptr0, len0);
-        var v2 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v2;
     }
@@ -695,19 +644,6 @@ export class Game {
         return v1;
     }
     /**
-     * The buildings of the cell put together of more than one block or kind of wall
-     * (kta_core::World::masses).
-     * @param {number} cx
-     * @param {number} cz
-     * @returns {Float32Array}
-     */
-    masses(cx, cz) {
-        const ret = wasm.game_masses(this.__wbg_ptr, cx, cz);
-        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-        return v1;
-    }
-    /**
      * Footprints for the minimap: n, x0, z0, x1, z1, ... per building.
      * @returns {Float32Array}
      */
@@ -754,18 +690,6 @@ export class Game {
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
-    }
-    /**
-     * Office blocks (of `h` m and more) with a corner within `r` m of a point.
-     * @param {number} x
-     * @param {number} z
-     * @param {number} r
-     * @param {number} h
-     * @returns {number}
-     */
-    offices_near(x, z, r, h) {
-        const ret = wasm.game_offices_near(this.__wbg_ptr, x, z, r, h);
-        return ret >>> 0;
     }
     /**
      * The player walks a ramp, deck or cutting.
@@ -1120,19 +1044,6 @@ export class Game {
         return v1;
     }
     /**
-     * Which of the points (x, z pairs) lie under a building (1) and which do not.
-     * @param {Float32Array | number[]} xz
-     * @returns {Uint8Array}
-     */
-    roofed(xz) {
-        const ptr0 = passArrayF32ToWasm0(xz, wasm.__wbindgen_malloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.game_roofed(this.__wbg_ptr, ptr0, len0);
-        var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
-        return v2;
-    }
-    /**
      * @param {number} x
      * @param {number} z
      * @param {number} r
@@ -1190,13 +1101,6 @@ export class Game {
      */
     set_crowd_hour(h) {
         wasm.game_set_crowd_hour(this.__wbg_ptr, h);
-    }
-    /**
-     * How crowded this street gets against an ordinary one (Crowd::set_press).
-     * @param {number} k
-     */
-    set_crowd_press(k) {
-        wasm.game_set_crowd_press(this.__wbg_ptr, k);
     }
     /**
      * @param {number} k
@@ -1479,16 +1383,6 @@ export class Game {
         return v1;
     }
     /**
-     * Roads that are walks on a deck of their own (kta_core::skywalk).
-     * @returns {Uint32Array}
-     */
-    sky_ways() {
-        const ret = wasm.game_sky_ways(this.__wbg_ptr);
-        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-        return v1;
-    }
-    /**
      * @param {number} x
      * @param {number} z
      */
@@ -1628,8 +1522,7 @@ export class Game {
         return v7;
     }
     /**
-     * For points x, z ..: 1 over a stream's opening or an underpass's open cutting, or within `pad` m
-     * of its edge (bridges over it count).
+     * For points x, z ..: 1 over a stream's opening or within `pad` m of its edge (bridges over it count).
      * @param {Float32Array | number[]} xz
      * @param {number} pad
      * @returns {Uint8Array}
@@ -1706,17 +1599,6 @@ export class Game {
     stream_wade(x, z) {
         const ret = wasm.game_stream_wade(this.__wbg_ptr, x, z);
         return ret;
-    }
-    /**
-     * The street-name plates and speed limits on the signal masts (kta_core::streetsigns::PLATE
-     * floats each), and the direction boards (BOARD floats each).
-     * @returns {Float32Array}
-     */
-    street_plates() {
-        const ret = wasm.game_street_plates(this.__wbg_ptr);
-        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-        return v1;
     }
     /**
      * Avenue styles (kta_core::streets): x0, z0, cell, width, height of the raster.
@@ -1796,47 +1678,6 @@ export class Game {
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
-    }
-    /**
-     * The tunnels' names, a line each (empty: none).
-     * @returns {string}
-     */
-    tunnel_names() {
-        let deferred1_0;
-        let deferred1_1;
-        try {
-            const ret = wasm.game_tunnel_names(this.__wbg_ptr);
-            deferred1_0 = ret[0];
-            deferred1_1 = ret[1];
-            return getStringFromWasm0(ret[0], ret[1]);
-        } finally {
-            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
-        }
-    }
-    /**
-     * Where the tunnels are too shallow for a roof and lie open: way, from, to (m along) each.
-     * @returns {Float32Array}
-     */
-    tunnel_open() {
-        const ret = wasm.game_tunnel_open(this.__wbg_ptr);
-        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-        return v1;
-    }
-    /**
-     * For points x, z ..: 1 over an underpass's open cutting or within `pad` m of its edge.
-     * @param {Float32Array | number[]} xz
-     * @param {number} pad
-     * @returns {Uint8Array}
-     */
-    tunnel_over(xz, pad) {
-        const val2 = +pad;
-        const ptr0 = passArrayF32ToWasm0(xz, wasm.__wbindgen_malloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.game_tunnel_over(this.__wbg_ptr, ptr0, len0, val2);
-        var v3 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
-        return v3;
     }
     /**
      * Tunnels: per tunnel kind, width, layer, n, then n (x, z).
@@ -1968,19 +1809,6 @@ export class Game {
     under_rebuild_step(work) {
         const ret = wasm.game_under_rebuild_step(this.__wbg_ptr, work);
         return ret !== 0;
-    }
-    /**
-     * The station rooms at (x, z), 3 floats each: the space (as in under_spaces), its floor there
-     * and how high it is.
-     * @param {number} x
-     * @param {number} z
-     * @returns {Float32Array}
-     */
-    under_rooms_at(x, z) {
-        const ret = wasm.game_under_rooms_at(this.__wbg_ptr, x, z);
-        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-        return v1;
     }
     /**
      * The way on foot between two points of a planned station, x, y, z each: through the fare
