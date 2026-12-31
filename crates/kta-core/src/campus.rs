@@ -136,7 +136,7 @@ mod tests {
     use crate::data::grounds;
 
     fn bld(x: f32, z: f32, w: f32, seed: u16, k: u8) -> Building {
-        Building { pts: vec![[x, z], [x + w, z], [x + w, z + w], [x, z + w]], height: 14.0, levels: 4, kind: k, seed, shop: false, street: vec![false; 4], grounds: grounds::NONE, real: 0 }
+        Building { pts: vec![[x, z], [x + w, z], [x + w, z + w], [x, z + w]], height: 14.0, levels: 4, kind: k, seed, shop: false, street: vec![false; 4], grounds: grounds::NONE }
     }
 
     #[test]
