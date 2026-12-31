@@ -47,6 +47,9 @@ pub mod style {
     pub const BACK_OCHRE: u8 = 1;
     /// A lane laid in grey setts from wall to wall, carriageway and all (연남동 세모길).
     pub const BACK_SETT: u8 = 2;
+    /// 명동 (`CAR_FREE`): small blocks from wall to wall. The lowest bit of the courses' angle says
+    /// which: 0 the red-brown granite of 명동길 and 명동8길, 1 the near-black pavers of its lanes.
+    pub const BACK_MYEONG: u8 = 3;
 }
 
 /// Streets and their styles (exact OSM names).
@@ -65,6 +68,71 @@ const SETT_REACH: f32 = 3.0;
 /// How far from such a street's edge its paving reaches (the shops stand 3 to 6 m back,
 /// round the square at 걷고싶은거리 up to 11).
 const BACK_REACH: f32 = 11.0;
+/// Streets closed to cars by day (명동 차없는거리, 10:00-23:00: the gate at 명동길 says so), which the
+/// map has as lanes for cars: walked from wall to wall. Name; the box its lines must lie in (x0, z0,
+/// x1, z1); dark pavers (or red-brown); its width between the shop fronts' forecourts (0: the map's);
+/// how far east its middle lies of the map's line (the map runs 명동8길 along its western fronts).
+/// Paving: Mapillary street photographs of 2023-2025, looked at only.
+struct CarFree {
+    name: &'static str,
+    area: [f32; 4],
+    dark: bool,
+    width: f32,
+    east: f32,
+}
+const MYEONG: [f32; 4] = [4990.0, -840.0, 5510.0, -380.0];
+const CAR_FREE: &[CarFree] = &[
+    CarFree { name: "명동길", area: MYEONG, dark: false, width: 12.0, east: 0.0 },
+    CarFree { name: "명동8길", area: [5200.0, -720.0, 5262.0, -380.0], dark: false, width: 9.0, east: 4.4 },
+    CarFree { name: "명동8길", area: MYEONG, dark: true, width: 0.0, east: 0.0 },
+    CarFree { name: "명동2길", area: [5210.0, -670.0, 5285.0, -640.0], dark: true, width: 0.0, east: 0.0 },
+    CarFree { name: "명동4길", area: MYEONG, dark: true, width: 0.0, east: 0.0 },
+    CarFree { name: "명동6길", area: MYEONG, dark: true, width: 0.0, east: 0.0 },
+    CarFree { name: "명동10길", area: MYEONG, dark: true, width: 0.0, east: 0.0 },
+];
+const CAR_FREE_REACH: f32 = 8.0;
+
+fn car_free_row(m: &MapData, i: usize) -> Option<&'static CarFree> {
+    let r = &m.roads[i];
+    if r.name == 0 || !matches!(r.kind & !ONEWAY, road::RESIDENTIAL | road::PEDESTRIAN) {
+        return None;
+    }
+    let name = m.name(r.name);
+    if !name.starts_with("명동") {
+        return None;
+    }
+    // (the wide street of a name is the one that runs one way in the map; its spurs do not)
+    CAR_FREE.iter().find(|c| c.name == name && r.pts.iter().all(|p| p[0] >= c.area[0] && p[0] <= c.area[2] && p[1] >= c.area[1] && p[1] <= c.area[3]) && (c.width == 0.0 || r.width != 6.0))
+}
+
+/// Is road `i` a street of 명동 closed to cars?
+pub fn car_free(m: &MapData, i: usize) -> bool {
+    car_free_row(m, i).is_some()
+}
+
+/// Makes the car-free streets walks (`road::PEDESTRIAN`) of their real width, on their real middle.
+/// A point other roads share moves with them. Returns how many.
+fn close_to_cars(m: &mut MapData) -> usize {
+    let rows: Vec<(usize, &CarFree)> = (0..m.roads.len()).filter_map(|i| car_free_row(m, i).map(|c| (i, c))).collect();
+    for &(i, c) in &rows {
+        m.roads[i].kind = road::PEDESTRIAN;
+        if c.width > 0.0 {
+            m.roads[i].width = c.width;
+        }
+        if c.east != 0.0 {
+            let was = m.roads[i].pts.clone();
+            let key = |p: &P2| (p[0].to_bits(), p[1].to_bits());
+            let set: std::collections::HashSet<_> = was.iter().map(key).collect();
+            for r in m.roads.iter_mut() {
+                for p in r.pts.iter_mut().filter(|p| set.contains(&key(p))) {
+                    p[0] += c.east;
+                }
+            }
+        }
+    }
+    rows.len()
+}
+
 /// Its courses keep one angle until the street has turned this far from it (radians).
 const BACK_TURN: f32 = 0.12;
 
@@ -76,6 +144,9 @@ pub fn back_street(m: &MapData, i: usize) -> Option<u8> {
         road::RESIDENTIAL => false,
         _ => return None,
     };
+    if car_free(m, i) {
+        return Some(style::BACK_MYEONG);
+    }
     let name = m.name(r.name);
     BACK_STREETS.iter().find(|s| s.0 == name).map(|s| if ped { s.2 } else { s.1 })
 }
@@ -277,8 +348,9 @@ pub fn median_gap(m: &MapData, i: usize, near: Option<&[u32]>) -> MedianGap {
 /// `NO_MEDIAN_BUS` streets take the street's name (so they are drawn as its general lanes), and
 /// the median stops the tile builder put on them lose their shelters: the platform stays as a
 /// bare refuge island (`stop::ISLAND`), as the carriageway beside it was narrowed round it.
-/// Returns the number of lanes renamed.
+/// Returns the number of lanes renamed. The streets of `CAR_FREE` become walks first.
 pub fn settle(m: &mut MapData) -> usize {
+    close_to_cars(m);
     // Map z of a latitude (kta-datatool's projection: 110,574 m a degree).
     let z_of = |lat: f64| (-(lat - m.origin_lat) * 110_574.0) as f32;
     let spans: Vec<(&str, f32, f32)> = NO_MEDIAN_BUS.iter().map(|&(n, s, nn)| (n, z_of(nn), z_of(s))).collect();
@@ -449,8 +521,16 @@ impl StreetStyles {
                 let off = |h: f32| ((a - h + quarter * 0.5).rem_euclid(quarter) - quarter * 0.5).abs();
                 let a = held.filter(|&h| off(h) < BACK_TURN).unwrap_or(a);
                 held = Some(a);
-                let byte = style::BACK | st << 5 | ((a / quarter * 32.0).round() as u8 & 31);
-                let reach = if st == style::BACK_SETT { SETT_REACH } else { BACK_REACH };
+                let mut turn = (a / quarter * 32.0).round() as u8 & 31;
+                if st == style::BACK_MYEONG {
+                    turn = turn & 30 | car_free_row(m, i).is_some_and(|c| c.dark) as u8;
+                }
+                let byte = style::BACK | st << 5 | turn;
+                let reach = match st {
+                    style::BACK_SETT => SETT_REACH,
+                    style::BACK_MYEONG => CAR_FREE_REACH,
+                    _ => BACK_REACH,
+                };
                 back.cells(s[0], s[1], half + reach, &mut |i, j, d| {
                     let (d, k) = (d - half, (h + j) * w + i);
                     if d < reach && d < best[k] {

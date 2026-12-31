@@ -16,6 +16,9 @@
 //   홍대 축제거리 (its walking part)  ochre 200 mm blocks, wide dark joints, big coloured discs
 //   연남동 세모길 (동교로51길)      grey setts 200 x 100 mm, carriageway and all, laid in broad dark
 //                                  and light sweeps (경향신문 2021-03, photograph)
+//   명동 차없는거리                  small red-brown granite blocks in courses with a grey band across
+//                                  now and then (명동길, 명동8길); near-black pavers in its lanes
+//                                  (Mapillary street photographs 2023-2025)
 //   (0 elsewhere downtown: the plain light slabs of world.ts kSlab)
 //
 // One shader for all of them: the style is a byte per 2 m cell in a data texture (the core's
@@ -83,7 +86,8 @@ export function backAt(x: number, z: number): { style: number; ang: number } | n
   const i = Math.floor((x - b.x0) / b.cell), j = Math.floor((z - b.z0) / b.cell);
   if (i < 0 || j < 0 || i >= b.w || j >= b.h) return null;
   const c = r.s[(b.row + j) * r.w + i];
-  return c & 128 ? { style: (c >> 5) & 3, ang: ((c & 31) * Math.PI) / 64 } : null;
+  const style = (c >> 5) & 3;
+  return c & 128 ? { style, ang: ((c & (style === 3 ? 30 : 31)) * Math.PI) / 64 } : null;
 }
 
 /**
@@ -197,7 +201,7 @@ int kBackCell(ivec2 c) {
   if (c.x < 0 || c.y < 0 || c.x >= int(uBkWin.x) || c.y >= int(uBkWin.y)) return 0;
   return int(texelFetch(tStreet, ivec2(c.x, c.y + int(uBkWin.z)), 0).r * 255.0 + 0.5);
 }
-// The back street paving at p: 0 none, else 1 + kta_core::streets BACK_*; ang: its courses' angle.
+// The back street paving at p: 0 none, else 1 + kta_core::streets BACK_* (명동: 4 red-brown, 5 dark); ang: its courses' angle.
 // Its edge runs between the cells' centres (their coverage, blended), not round the 2 m cells.
 int kBack(vec2 p, out float ang) {
   ang = 0.0;
@@ -211,8 +215,9 @@ int kBack(vec2 p, out float ang) {
   if (on < 0.5) return 0;
   int near = f.y < 0.5 ? (f.x < 0.5 ? c00 : c10) : (f.x < 0.5 ? c01 : c11);
   int c = near > 127 ? near : max(max(c00, c10), max(c01, c11));
-  ang = float(c & 31) * 0.0490874;
-  return 1 + ((c >> 5) & 3);
+  int s = (c >> 5) & 3;
+  ang = float(s == 3 ? c & 30 : c & 31) * 0.0490874;
+  return s == 3 ? 4 + (c & 1) : 1 + s;
 }
 // Is p over a channel or a cutting (ground cut away)?
 bool kChannel(vec2 p) {
@@ -378,8 +383,8 @@ vec3 kStamp(vec2 p, float pw, out vec3 n, out float jt) {
 vec3 kBackPave(vec2 w, float pw, int bk, float ang, out vec3 n, out float jt) {
   float cA = cos(ang), sA = sin(ang);
   vec2 p = vec2(w.x * cA + w.y * sA, -w.x * sA + w.y * cA);
-  vec2 sz = bk == 2 ? vec2(0.2) : bk == 3 ? vec2(0.2, 0.1) : vec2(0.3, 0.15);
-  float gap = bk == 2 ? 0.009 : bk == 3 ? 0.011 : 0.005;
+  vec2 sz = bk == 2 ? vec2(0.2) : bk == 3 ? vec2(0.2, 0.1) : bk == 4 ? vec2(0.2, 0.1) : bk == 5 ? vec2(0.3, 0.1) : vec2(0.3, 0.15);
+  float gap = bk == 2 ? 0.009 : bk == 3 ? 0.011 : bk == 4 ? 0.007 : 0.005;
   vec2 q = p / sz;
   if (bk != 2) q.x += 0.5 * mod(floor(q.y), 2.0);
   vec2 bi = floor(q);
@@ -409,6 +414,20 @@ vec3 kBackPave(vec2 w, float pw, int bk, float ang, out vec3 n, out float jt) {
     float bd = smoothstep(0.42, 0.42 + 0.12 * bF + 0.02, abs(fract(wv / 4.6 + 0.12 * (h - 0.5) * bF) - 0.5) * 2.0);
     c = mix(vec3(0.33, 0.315, 0.29), vec3(0.105, 0.108, 0.115), bd) * (0.72 + 0.56 * h);
     c = mix(c, vec3(0.3, 0.255, 0.21), step(0.86, h2) * bF * 0.55 * (1.0 - bd));
+  } else if (bk == 4) {
+    // flamed granite, each block its own red-brown, pink-grey or liver; a band of grey setts
+    // across the street every 10 to 14 m, curving a little
+    c = mix(vec3(0.262, 0.19, 0.135), vec3(0.33, 0.265, 0.2), h2 * bF + 0.5 * (1.0 - bF)) * (0.76 + 0.48 * h);
+    c = mix(c, vec3(0.135, 0.094, 0.076), step(0.84, h) * bF * 0.8);
+    c = mix(c, vec3(0.3, 0.265, 0.24), step(h, 0.1) * bF * 0.7);
+    float bw = p.x + 0.9 * sin(p.y * 0.22 + 2.0) + 2.0 * kN(vec2(floor(p.x / 12.0), 3.0));
+    float gb = kBand(abs(fract(bw / 12.0) - 0.5) * 12.0, -1.0, 0.45, pw);
+    c = mix(c, vec3(0.215, 0.2, 0.178) * (0.72 + 0.5 * h), gb * 0.92);
+  } else if (bk == 5) {
+    // dark basalt-grey pavers, some worn lighter, patches relaid in a paler lot
+    c = vec3(0.072, 0.074, 0.079) * (0.72 + 0.6 * h);
+    c = mix(c, vec3(0.13, 0.13, 0.132), step(0.9, h2) * bF * 0.7);
+    c = mix(c, vec3(0.105, 0.102, 0.1) * (0.8 + 0.4 * h), smoothstep(0.62, 0.7, kN(floor(p / vec2(2.4, 1.6)) * 0.37 + 5.0)) * 0.7);
   } else {
     c = vec3(0.225, 0.13, 0.112) * (0.8 + 0.4 * h);
     c = mix(c, mix(vec3(0.235, 0.135, 0.117), vec3(0.285, 0.2, 0.175), bF), step(h2, 0.16) * bF);

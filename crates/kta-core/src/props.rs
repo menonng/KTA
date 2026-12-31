@@ -2418,7 +2418,7 @@ impl Props {
                         continue;
                     }
                     if ix.streets.back_at(q).is_some() {
-                        self.back_lamp(q, [-nrm[0], -nrm[1]]);
+                        self.back_lamp(q, [-nrm[0], -nrm[1]], ix.streets.back_at(q));
                         continue;
                     }
                     self.cyl([q[0], 0.0, q[1]], 0.07, 4.2, 6, tx(0x2f3438, tl::LAMPPOST));
@@ -2438,7 +2438,7 @@ impl Props {
                         let nrm = [dir[1] * sd, -dir[0] * sd];
                         let q = [p[0] + nrm[0] * (half + 0.75), p[1] + nrm[1] * (half + 0.75)];
                         if !ctx.in_building(q, 0.7) && ctx.out_of_carriageway(q, 0.4).is_none() {
-                            self.back_lamp(q, [-nrm[0], -nrm[1]]);
+                            self.back_lamp(q, [-nrm[0], -nrm[1]], ix.streets.back_at(q));
                             break;
                         }
                     }
@@ -2831,17 +2831,31 @@ impl Props {
 
     /// The lamp of a back street with a paving of its own (crate::streets): a pink steel post, two
     /// arms, the longer over the street (photographs of 레드로드 2024-2026; sizes estimated).
-    fn back_lamp(&mut self, q: P2, inward: P2) {
-        const PINK: u32 = 0xc9587c;
+    /// 명동's are dark grey with a pair of blue banners on the post (photographs of 2023-2025).
+    fn back_lamp(&mut self, q: P2, inward: P2, style: Option<u8>) {
+        let myeong = style == Some(crate::streets::style::BACK_MYEONG);
+        let paint: u32 = if myeong { 0x3a3c3e } else { 0xc9587c };
         let yaw = yaw_of(inward);
-        self.cyl([q[0], 0.0, q[1]], 0.1, 0.9, 8, tx(PINK, tl::LAMPPOST));
-        self.cyl([q[0], 0.9, q[1]], 0.065, 4.9, 8, tx(PINK, tl::LAMPPOST));
+        if myeong {
+            // the banners hang along the street, either side of the post
+            let along = [inward[1], -inward[0]];
+            for s in [-1.0f32, 1.0] {
+                let c = [q[0] + along[0] * s * 0.36, q[1] + along[1] * s * 0.36];
+                self.bx([c[0], 3.0, c[1]], yaw, [0.5, 1.35, 0.012], rgb(if s > 0.0 { 0x23649c } else { 0x2f86ad }));
+                self.bx([c[0], 4.36, c[1]], yaw, [0.62, 0.03, 0.03], tx(paint, tl::LAMPPOST));
+                self.bx([c[0], 2.96, c[1]], yaw, [0.62, 0.03, 0.03], tx(paint, tl::LAMPPOST));
+                self.bx([c[0], 3.95, c[1]], yaw, [0.3, 0.12, 0.018], rgb(0xe6e4dc));
+                self.bx([c[0], 3.28, c[1]], yaw, [0.36, 0.07, 0.018], rgb(0xe6e4dc));
+            }
+        }
+        self.cyl([q[0], 0.0, q[1]], 0.1, 0.9, 8, tx(paint, tl::LAMPPOST));
+        self.cyl([q[0], 0.9, q[1]], 0.065, 4.9, 8, tx(paint, tl::LAMPPOST));
         self.obstacle(q, yaw, 0.1, 0.1, 5.5);
         for (dir, len, y) in [(1.0f32, 1.3f32, 5.7f32), (-1.0, 0.6, 4.6)] {
             let at = |d: f32| [q[0] + inward[0] * d * dir, q[1] + inward[1] * d * dir];
             let (a, h) = (at(len * 0.5), at(len + 0.2));
-            self.bx([a[0], y, a[1]], yaw, [0.06, 0.07, len], tx(PINK, tl::LAMPPOST));
-            self.bx([h[0], y - 0.02, h[1]], yaw, [0.24, 0.07, 0.56], tx(PINK, tl::LAMPPOST));
+            self.bx([a[0], y, a[1]], yaw, [0.06, 0.07, len], tx(paint, tl::LAMPPOST));
+            self.bx([h[0], y - 0.02, h[1]], yaw, [0.24, 0.07, 0.56], tx(paint, tl::LAMPPOST));
             self.bx([h[0], y - 0.05, h[1]], yaw, [0.19, 0.04, 0.48], glow(0xfff0d2));
         }
         let h = [q[0] + inward[0] * 1.5, q[1] + inward[1] * 1.5];
@@ -2922,6 +2936,9 @@ impl Props {
                 // 가로수 보호판: square cast-iron grate flush with the pavement.
                 let yaw = ctx.road_dir(p).map_or(0.0, yaw_of);
                 self.tree_base(ctx.ix, p, yaw);
+            } else if ctx.ix.streets.back_at(p) == Some(crate::streets::style::BACK_MYEONG) {
+                let yaw = ctx.road_dir(p).map_or(0.0, yaw_of);
+                self.bx([p[0], 0.0, p[1]], yaw, [1.3, 0.02, 1.3], tx(0x2e2f30, tl::CASTIRON));
             } else if ctx.ix.streets.back_at(p).is_some() && !ctx.in_building(p, 0.95) {
                 let yaw = ctx.road_dir(p).map_or(0.0, yaw_of);
                 let seat = place_key(p) % 2 == 0 && !ctx.in_building(p, 2.2) && ctx.road_near(p, 1.0).is_none();

@@ -572,6 +572,11 @@ export class Facilities {
   }
 
   private front(p: RawPlace, name: string, site: THREE.Group) {
+    // (built from its photographs instead: render/placemd.ts; the patrol car stands before it)
+    if (p.n === '명동치안센터') {
+      this.bayOf.set(p, { x: 5175.6, z: -707.0, yaw: 1.713 });
+      return { x: 5169.0, z: -705.6, nx: -0.14, nz: -0.99 };
+    }
     const b = this.buildings;
     const kit = KIT[p.k as 'police' | 'fire' | 'hospital'];
     type Cand = { s: number; mx: number; mz: number; nx: number; nz: number; len: number };

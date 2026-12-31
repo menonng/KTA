@@ -330,6 +330,9 @@ interface Entry {
  * along the wall, half length out of it, top over the pavement, solid height (0: stood on). */
 export type Solid = [number, number, number, number, number, number, number];
 
+/** Fronts built from photographs over a shop building's wall (x, z, reach): the police box of 명동. */
+const NO_AWNING: [number, number, number][] = [[5169.5, -703, 3.6]];
+
 export class FacadeKit {
   private cells = new Map<string, Bld[]>();
   private grid = new Map<string, Bld[]>();
@@ -965,7 +968,7 @@ export class FacadeKit {
         if (kH1(f(si * 1.7 + mul(s, 0.37) + (walk ? w.i * 0.71 : 0))) > (walk ? 0.88 : 0.45)) continue;
         const uc = (si + 0.5) * uw + (walk ? w.u0 : 0);
         const [x, z] = at(w, uc);
-        if (this.awningSigns.some(([ax, az, hw]) => Math.hypot(ax - x, az - z) < hw + uw * 0.5)) continue;
+        if (NO_AWNING.some(([ax, az, r]) => Math.hypot(ax - x, az - z) < r) || this.awningSigns.some(([ax, az, hw]) => Math.hypot(ax - x, az - z) < hw + uw * 0.5)) continue;
         const v = Math.floor(kH1(f(si * 3.1 + mul(s, 0.53))) * 4);
         const reach = kH1(f(si * 2.3 + s));
         const proj = walk ? 1.6 + 0.8 * reach : 1.05 + 0.4 * reach;

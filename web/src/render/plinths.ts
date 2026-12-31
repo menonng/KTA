@@ -30,6 +30,7 @@ import { HILL_TEX_M, hillTextures } from './hilltex';
 import { OPENINGS, OPENINGS_HEAD } from './openings';
 import { PILOTI_MASK, PILOTI_OPEN_HEAD } from './pilotimask';
 import { PAD_ON, terrainT } from './terrain';
+import { backAt } from './streetstyle';
 
 function rng(seed: number) {
   let s = seed >>> 0 || 1;
@@ -430,8 +431,9 @@ export class Plinths {
         continue;
       }
       const h = Math.imul(Math.round(d[o] * 3) ^ Math.imul(Math.round(d[o + 1] * 3), 73856093), 19349663) >>> 0;
-      (tall > GRANITE_FROM || (tall > 1.2 && h % 5 === 0) ? parts.granite : parts.concrete).push(o);
-      if (tall > 1.2 && (h >>> 4) % 6 === 0 && !heroNear(d[o], d[o + 1], 60)) parts.ivy.push(o);
+      const shops = backAt(d[o], d[o + 1])?.style === 3; // (명동's shop fronts: dressed stone, nothing growing on it)
+      (tall > GRANITE_FROM || shops || (tall > 1.2 && h % 5 === 0) ? parts.granite : parts.concrete).push(o);
+      if (tall > 1.2 && !shops && (h >>> 4) % 6 === 0 && !heroNear(d[o], d[o + 1], 60)) parts.ivy.push(o);
     }
     const out: THREE.Mesh[] = [];
     const mk = (offs: number[], m: [number, number], mat: THREE.Material, name: string, out0 = 0) => {

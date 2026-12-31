@@ -2130,7 +2130,15 @@ if (rK > 8.5 && rK < 9.5) {
     rJoint = bj;
     rH = -0.004 * bj;
 #endif
-    if (rRed > 0.5) {
+    if (rBk == 5) {
+      // a slot drain down one side of 명동's lanes
+      float dr = kBand(abs(rX) - rHw * 0.55, 0.0, 0.12, rpW.y) * step(0.0, rX);
+      vec3 ds = vec3(0.12, 0.12, 0.118) * (0.8 + 0.3 * kN(rp * 7.0));
+      ds = mix(ds, vec3(0.015), kPulse(rA / 0.04, 0.0, 0.45, rpW.x / 0.04) * kBand(abs(rX) - rHw * 0.55, 0.025, 0.095, rpW.y));
+      rc = mix(rc, ds, dr);
+      gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), dr));
+    }
+    if (rRed > 0.5 && rBk < 4) {
       // the walk's edge (홍대 축제거리): a yellow line before the shops, a slot drain inside it
       float bE = rHw - abs(rX);
       rc = mix(rc, vec3(0.62, 0.42, 0.07) * (0.8 + 0.25 * kN(rp * 5.0)), kBand(bE, 0.02, 0.12, rpW.y) * (0.7 + 0.3 * kN(vec2(rA * 1.7, rX * 9.0))));
@@ -2790,7 +2798,7 @@ export function createGroundMaterial(tex: TextureSet) {
        rH = -0.004 * bj;
 #endif
      }
-     float gDt = kDowntown(vGP.xz);
+     float gDt = gBk > 3 ? 0.0 : kDowntown(vGP.xz); // (명동's blocks run to the walls)
      vec3 gAv = kAvenue(vGP.xz);
      if (gAv.x > gDt) {
        vec3 sl = kAvSlab(gAv, max(gpW.x, gpW.y));
