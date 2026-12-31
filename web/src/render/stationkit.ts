@@ -5,7 +5,6 @@
 // stainless benches, recycling bins, fire hose cabinets, LED strips under the stair handrails and
 // CCTV domes. Every surface has its own texture (canvas-drawn here, or the shared steel/plastic).
 import * as THREE from 'three';
-import { FIRST_TRAIN } from '../sim/metrotime';
 import { edgeOf, inOf, sidePlat } from '../sim/platform';
 import { LINES, directions, type LineDef, type StationDef, type StationLine } from '../sim/stations';
 import { paintOrQueue } from './paintlater';
@@ -530,7 +529,7 @@ const lit = (map: THREE.Texture, glow: number, extra: THREE.MeshStandardMaterial
  * Lay the furniture out. Returns meshes to add to the station group and a per-frame update
  * (the arrival boards change as trains come and go).
  */
-export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: number, arriving?: boolean[], running?: boolean[], last?: boolean[]): void } {
+export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: number, arriving?: boolean[]): void } {
   const bare = !!k.bare;
   if (!bare) initKitFaces();
   const P = new Planes(bare);
@@ -747,13 +746,11 @@ export function furnish(k: KitCtx): { meshes: THREE.Object3D[]; update(dt: numbe
   const meshes = P.meshes();
   // Arrival boards: cycle each side's message.
   let t = 0;
-  // (drawn the first time they are needed: most visits never see the end of the service day)
-  const NAMES = arex ? [['공항철도', '인천공항2터미널행'], ['경의중앙', '용산행']] : ln.n === 2 ? [['내선순환', '성수행'], ['외선순환', '신도림행']] : [[L.ko, L.dest[1]], [L.ko, L.dest[0]]];
-  const update = (dt: number, arriving: boolean[] = [false, false], running: boolean[] = [true, true], last: boolean[] = [false, false]) => {
+  const update = (dt: number, arriving: boolean[] = [false, false]) => {
     t += dt;
     for (let i = 0; i < 2; i++) {
       const phase = arriving[i] ? 1 : 0;
-      const want = !running[i] ? pidsTex('운행 종료', '오늘 열차가 모두 끝났습니다', `첫차 ${FIRST_TRAIN}`) : last[i] ? pidsTex(NAMES[i][0], `${NAMES[i][1]} 막차`, phase ? coming : '마지막 열차가 곧 들어옵니다') : pids[i][phase];
+      const want = pids[i][phase];
       if (pidsMats[i].map !== want) {
         pidsMats[i].map = want;
         pidsMats[i].emissiveMap = want;

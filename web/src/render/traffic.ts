@@ -8,15 +8,14 @@
 // with a tie-break so two cars blocking each other at a junction cannot both
 // wait forever.
 
-import { RIDER_LIT } from './acts';
 import { BUS_FLOOR, BUS_SEATS, BUS_STAND } from './businterior';
 import { Q } from '../settings';
 import * as THREE from 'three';
-import { bedOf, carParts, CAR_TYPES, CRANK, DOTORI_OLIVE, paintFor } from './cars';
+import { carParts, CAR_TYPES, paintFor } from './cars';
 import { BUS_ROUTES, pickRoute } from './busRoutes';
 import { GREEN, RED, type Signals } from './signals';
 import { damageAttributes, damageMaterial } from './damage';
-import { curveTo, EASE, laneAt, layCurve, linkCurve, type Curve, type Lane, type Link } from './lanenet';
+import { curveTo, EASE, laneAt, linkCurve, type Curve, type Lane, type Link } from './lanenet';
 
 export { buildLanes, laneAt, type Lane } from './lanenet';
 
@@ -43,7 +42,7 @@ const T = { sedan: 0, compact: 1, suv: 2, taxi: 3, truck: 4, bus: 5, large: 6, s
 /** Top speed in traffic for two-wheelers (m/s): delivery scooters keep up, bicycles do not. */
 const TWO_VMAX: Record<number, number> = { 10: 12, 11: 13, 12: 5.5, 13: 4.5 };
 const PARK_RANGE = 175 * Math.min(1.3, Math.max(0.6, Q.lod));
-const MAX_MOVING = 156;
+const MAX_MOVING = 72;
 const LIVE_RANGE = 300;
 /** Nearer the player than this (m) no car is ever taken away or put down. */
 const VIEW = 150;
@@ -151,36 +150,9 @@ interface Mover {
   path?: number[];
   /** Stopping for people on a crossing. */
   yielding?: boolean;
-  /** Seconds the player has been in its way, horns sounded for that, and when the next one is due. */
-  heldUp?: number;
-  horns?: number;
-  hornAt?: number;
   /** Pull up with the car's middle at distance `s` of lane `lane` (a taxi at the kerb). */
   pull?: { lane: number; s: number };
 }
-
-/** A horn sounded: where, by what vehicle, and how (0 a tap, 1 two taps, 2 long, 3 twice as long). */
-export interface Honk {
-  x: number;
-  z: number;
-  y: number;
-  t: number;
-  /** Whose (its horn has its own pitch). */
-  seed: number;
-  kind: number;
-}
-
-/** Patience of a driver whose way the player blocks. Estimates, not measured. */
-const HONK = {
-  /** Seconds held up before the first tap; people on a crossing have the right of way. */
-  first: 1.3,
-  crossing: 5,
-  /** Seconds from each horn to the next: two taps, long, longer, then now and again. */
-  then: [2.6, 3.2, 4.5, 6.5],
-  /** Times slower: a bus driver; and once he has sounded it `tired` times. */
-  bus: 1.3,
-  tired: 7,
-};
 
 /** A moving car of the traffic simulation (buses carry their stop state). */
 export type TrafficCar = Mover;
@@ -195,7 +167,7 @@ export interface CarInst {
   roll?: number;
   /** Stable random number per vehicle (who sits inside). */
   seed?: number;
-  /** Buses: index into BUS_ROUTES (number signs, livery); sedans: 1 = police livery; trucks: 1 = a drop-side bed, 2 / 3 = ambulance / fire engine. */
+  /** Buses: index into BUS_ROUTES (number signs, livery); sedans: 1 = police livery. */
   route?: number;
   /** Police: officers out of the car on foot (no one drawn inside). */
   crew?: number;
@@ -210,8 +182,6 @@ export interface CarInst {
   y?: number;
   /** Nose-up pitch (radians) on stairs. */
   pitch?: number;
-  /** Two-wheelers: the front wheel lifted (radians), about the rear hub. */
-  up?: number;
   /** In the subway station (player's vehicle, or one left there). */
   under?: boolean;
   /** Crush per face and dent centres (render/damage.ts). */
@@ -253,20 +223,10 @@ export const SEATS: { d: [number, number, number]; p: [number, number, number]; 
   { d: [0, 0.84, -0.22], p: [0, 0, 0] }, // scooter (riders sit astride: no passengers)
   { d: [0, 0.92, -0.26], p: [0, 0, 0] }, // motorbike
   { d: [0, 0.98, -0.3], p: [0, 0, 0] }, // bicycle
-  { d: [0, 0.98, -0.3], p: [0, 0, 0] }, // 또롱이 (the same places of saddle, bars and cranks: the 'cycle' clip)
+  { d: [0, 0.92, -0.28], p: [0, 0, 0] }, // 또롱이
 ];
 const RIDER_RANGE = 45;
-export const RIDER_DRIVE = 0, RIDER_SIT = 1, RIDER_STAND = 2, RIDER_RIDE = 3, RIDER_CYCLE = 4;
-/** A point (height, ahead) of a two-wheeler with its front wheel up by `u`: it turns about the rear hub. */
-export function lifted(t: number, u: number, y: number, z: number): [number, number] {
-  const r = WHEEL_R[t], c = Math.cos(u), s = Math.sin(u), dy = y - r, dz = z + 0.55;
-  return [r + dy * c + dz * s, -0.55 + dz * c - dy * s];
-}
-/** How far round a bicycle's cranks are (0..1): with the wheels as drawn (render/cars.ts CRANK). */
-export const crankOf = (c: CarInst) => {
-  const u = (((c as CarInst & { roll?: number }).roll ?? 0) / WHEEL_R[c.t]) * (CRANK / (Math.PI * 2));
-  return u - Math.floor(u);
-};
+export const RIDER_DRIVE = 0, RIDER_SIT = 1, RIDER_STAND = 2, RIDER_RIDE = 3;
 
 /**
  * Drivers and passengers of the moving cars near the camera, written as
@@ -307,18 +267,16 @@ export function riders(cars: CarInst[], cx: number, cz: number, out: Float32Arra
     const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
     // (on a ramp or a deck: with the car)
     ly += (c.y ?? 0) + lz * Math.tan(c.pitch ?? 0);
-    out.set([c.x + lx * cs + lz * sn, ly, c.z - lx * sn + lz * cs, c.yaw, seed, pose + (c.t === 5 ? RIDER_LIT : 0)], n * 6);
+    out.set([c.x + lx * cs + lz * sn, ly, c.z - lx * sn + lz * cs, c.yaw, seed, pose], n * 6);
     n++;
   };
   for (const c of cars) {
-    // (behind glass they are lost in 45 m; whoever sits on two wheels is most of what there is to see)
-    const reach = c.t >= T.scooter ? 3 * RIDER_RANGE : RIDER_RANGE;
-    if (Math.abs(c.x - cx) > reach || Math.abs(c.z - cz) > reach) continue;
-    if (Math.hypot(c.x - cx, c.z - cz) > reach) continue;
+    if (Math.abs(c.x - cx) > RIDER_RANGE || Math.abs(c.z - cz) > RIDER_RANGE) continue;
+    if (Math.hypot(c.x - cx, c.z - cz) > RIDER_RANGE) continue;
     if (c.player || c.crew || c.empty) continue;
     const seed = (c.seed ??= Math.random());
     const st = SEATS[c.t];
-    put(c, st.d[0], st.d[1], st.d[2], seed, c.t >= T.bicycle ? RIDER_CYCLE + 0.999 * crankOf(c) : c.t >= T.scooter ? RIDER_RIDE : RIDER_DRIVE);
+    put(c, st.d[0], st.d[1], st.d[2], seed, c.t >= T.scooter ? RIDER_RIDE : RIDER_DRIVE);
     if (c.t === 5) {
       // City bus: window seats (low floor up front, raised rear section) and a few standing.
       // On the seats of the bus interior (render/businterior.ts), window seats first.
@@ -404,8 +362,6 @@ export class Traffic {
   crossers: Float32Array | null = null;
   crosserCount = 0;
   private onBend = Array.from({ length: 12 }, () => ({ x: 0, z: 0, dx: 0, dz: 0 }));
-  /** Horns sounded since audio/street.ts last emptied this (it holds the last few). */
-  readonly honks: Honk[] = [];
   /** Debug: how often a car began to stop for people on a crossing. */
   yields = 0;
 
@@ -645,9 +601,7 @@ export class Traffic {
         // Busways carry only buses: a share of the traffic close to their real headways.
         // (few cars start on what leads off the map or under it: there are not many to spare)
         // (a busway that ends in a bay, no street in reach of it: no buses)
-        // (the avenues carry the traffic, a 30 km/h street a third as much a lane)
-        const big = Math.min(1, Math.max(0.25, (l.vmax - 6) / 7.5));
-        w.push(piece * big * (l.busOnly ? (l.dead ? 0 : 0.35) : l.tunnel ? 0.2 : l.dead ? 0.3 : 1));
+        w.push(piece * (l.busOnly ? (l.dead ? 0 : 0.35) : l.tunnel ? 0.2 : l.dead ? 0.3 : 1));
         const key = cellKey(Math.floor(at.x / SPAWN_CELL), Math.floor(at.z / SPAWN_CELL));
         const c = this.cellPieces.get(key);
         if (c) c.push(id);
@@ -763,11 +717,10 @@ export class Traffic {
       // Buses run a real route: trunk (간선) and express (광역) on the median busways,
       // feeder (지선) and village (마을) buses in the kerb lanes; the route sets the livery.
       const route = t === T.bus ? pickRoute(L.busOnly, this.rand()) : undefined;
-      const h = route === undefined ? this.rand() * 1000 : 0;
       Object.assign(c, {
         t,
-        route: t === T.truck ? bedOf(h) : route,
-        color: route !== undefined ? BUS_ROUTES[route].color : paintFor(CAR_TYPES[t], h),
+        route,
+        color: route !== undefined ? BUS_ROUTES[route].color : paintFor(CAR_TYPES[t], this.rand() * 1000),
         lane: li,
         s,
         v: L.vmax * 0.7,
@@ -809,11 +762,9 @@ export class Traffic {
     // Keep the population near the player. New cars appear in view only at start-up; later the
     // count follows the hour by adding cars 150 m+ away and letting surplus ones drive off.
     const want = Math.min(MAX_MOVING, Math.round(this.target));
-    // (a jump, out of a station or a hospital, is a start too: the street there has its cars already)
-    const jumped = Math.hypot(px - this.was.x, pz - this.was.z) > VIEW;
-    const first = this.cars.length === 0 || jumped;
+    const first = this.cars.length === 0;
     for (let tries = first ? want * 3 : 1; tries > 0 && this.cars.length < want; tries--) {
-      const c = this.spawn(null, px, pz, first ? (jumped ? 14 : 0) : VIEW, first ? LIVE_RANGE * 0.8 : 260);
+      const c = this.spawn(null, px, pz, first ? 0 : VIEW, first ? LIVE_RANGE * 0.8 : 260);
       if (c) this.cars.push(c);
       else if (!first) break;
     }
@@ -821,7 +772,7 @@ export class Traffic {
       const c = this.cars[i];
       if (Math.hypot(c.x - px, c.z - pz) <= LIVE_RANGE) continue;
       if (this.cars.length > want) (this.moved = true), this.cars.splice(i, 1);
-      else this.spawn(c, px, pz, jumped ? 14 : VIEW, 260);
+      else this.spawn(c, px, pz, VIEW, 260);
     }
     const cars = this.cars;
     const n = cars.length;
@@ -1091,70 +1042,10 @@ export class Traffic {
         c.stuck = 0;
       }
       c.ghost -= dt;
-      if (c.blockedBy === -2 || c.heldUp) this.horn(c, dt, i);
       (c as Mover & { roll?: number }).roll = (((c as Mover & { roll?: number }).roll ?? 0) + c.v * dt) % 1000;
       if (c.way) c.way.gone += c.v * dt;
       this.advance(c, c.v * dt, px, pz);
     }
-  }
-
-  /** A driver with the player in his way: brakes and waits (above), and sounds the horn, a tap first
-   * and longer each time. Not while something else holds him, nor at a player who only follows
-   * the traffic himself (a car driving on, or queueing behind another). */
-  private horn(c: Mover, dt: number, i: number) {
-    const was = this.was, calm = 0.75 + hh(i, 7) * 0.7;
-    const waits = c.held || (c.dwell ?? 0) > 0 || !!c.terminus || !!c.pull || c === this.rider || c.t === T.bicycle || c.t === T.ttareungi;
-    const slow = c.v < 2 && was.vx * was.vx + was.vz * was.vz < 9;
-    if (c.blockedBy !== -2 || waits || !slow || (this.playerBox[0] > 0.6 && this.queues())) {
-      // Stepped out right before it: a tap with the brakes.
-      if (c.blockedBy === -2 && !waits && !c.horns && this.playerBox[0] < 0.6 && c.v > 5 && (c as Mover & { gap: number }).gap < (c.v * c.v) / 12) this.sound(c, i, 1);
-      // Out of the way again: soon forgotten.
-      else if (c.blockedBy !== -2 || waits) c.heldUp = Math.max(0, (c.heldUp ?? 0) - dt * 2);
-      if (!c.heldUp) c.horns = c.hornAt = 0;
-      return;
-    }
-    c.heldUp = (c.heldUp ?? 0) + dt;
-    const n = c.horns ?? 0;
-    if (!n && !c.hornAt) c.hornAt = (c.yielding ? HONK.crossing : HONK.first) * calm * (c.t === T.bus ? HONK.bus : 1);
-    if (c.heldUp < c.hornAt!) return;
-    this.sound(c, i, Math.min(n, 3));
-  }
-
-  private sound(c: Mover, i: number, kind: number) {
-    const n = (c.horns = (c.horns ?? 0) + 1);
-    c.heldUp ??= 0;
-    c.heldUp = Math.max(c.heldUp, 0.01);
-    c.hornAt = c.heldUp + HONK.then[Math.min(n, 4) - 1] * (0.8 + hh(i, n) * 0.5) * (n > HONK.tired ? 2 : 1);
-    if (this.honks.length > 7) this.honks.shift();
-    this.honks.push({ x: c.x, z: c.z, y: c.y, t: c.t, seed: i, kind });
-  }
-
-  /** Is the player's car itself behind one that stands? */
-  private queues(): boolean {
-    const { x, z } = this.was, sn = Math.sin(this.playerYaw), cs = Math.cos(this.playerYaw);
-    return this.cars.some((o) => {
-      const dx = o.x - x, dz = o.z - z, on = dx * sn + dz * cs;
-      return on > 1 && on < 12 && Math.abs(dx * cs - dz * sn) < 1.8 && o.v < 1.5;
-    });
-  }
-
-  /** How far (m, at most `reach`) from a point to the middle of the nearest lane on the street; Infinity: none so near. */
-  laneNear(x: number, z: number, reach = 6): number {
-    const cx = Math.floor(x / SPAWN_CELL), cz = Math.floor(z / SPAWN_CELL);
-    let best = reach * reach;
-    const seen = new Set<number>();
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const id of this.cellPieces.get(cellKey(cx + i, cz + j)) ?? []) seen.add(this.pieceLane[id]);
-    for (const li of seen) {
-      const { pts: p, ys } = this.lanes[li];
-      for (let k = 0; k + 3 < p.length; k += 2) {
-        if (ys && Math.abs(ys[k >> 1]) > STREET) continue;
-        const dx = p[k + 2] - p[k], dz = p[k + 3] - p[k + 1], rx = x - p[k], rz = z - p[k + 1];
-        const t = Math.max(0, Math.min(1, (rx * dx + rz * dz) / (dx * dx + dz * dz || 1)));
-        const d = (rx - dx * t) ** 2 + (rz - dz * t) ** 2;
-        if (d < best) best = d;
-      }
-    }
-    return best < reach * reach ? Math.sqrt(best) : Infinity;
   }
 
   /** Behind `o`, which comes into the same lane from another: a car's length and more by the time the
@@ -1251,7 +1142,7 @@ export class Traffic {
         }
         // (still between two lanes: from where it is)
         let curve = linkCurve(this.lanes, L, t);
-        if (Math.abs(c.side) > 0.3) curve = layCurve(this.lanes, L, this.lanes[t.to], this.bent(curveTo(L, this.lanes[t.to], curve.into), c.side));
+        if (Math.abs(c.side) > 0.3) curve = this.bent(curveTo(L, this.lanes[t.to], curve.into), c.side);
         c.curve = curve;
         c.clen = curve.len;
         c.cu = 0;
@@ -1488,8 +1379,6 @@ interface TypeMeshes {
   spin?: THREE.InstancedBufferAttribute;
   /** Per-instance route index of the bus parts that show it. */
   route: THREE.InstancedBufferAttribute[];
-  /** Per-instance number, livery and load (render/cartrim.ts). */
-  tag: THREE.InstancedBufferAttribute[];
   /** Crush attributes of every deformable part (render/damage.ts). */
   dmg: ReturnType<typeof damageAttributes>[];
 }
@@ -1506,20 +1395,9 @@ function uploadFirst(a: THREE.BufferAttribute, n: number) {
   a.needsUpdate = true;
 }
 
-/** What aTag says of a car (render/cartrim.ts): its number (0..23) + 32 x its livery + 0.5 for a free taxi. */
-function tagOf(c: CarInst) {
-  const no = Math.floor(hh((c.seed ??= Math.random()), 17) * 24);
-  if (c.t === T.truck) return no + 32 * ((c.route ?? 0) >= 2 ? 7 : (c.color & 255) > (c.color >> 16) + 20 ? 1 : 0);
-  if (c.t !== T.taxi) return no;
-  const r = c.color >> 16, b = c.color & 255;
-  return no + 32 * (c.color === DOTORI_OLIVE ? 3 : r < 70 ? 2 : r - b < 60 ? 1 : 0) + (taxiVacant(c) ? 0.5 : 0);
-}
-
 export class CarLayer {
   readonly group = new THREE.Group();
   private types: TypeMeshes[] = [];
-  /** Where the drop-side trucks' two sets begin. */
-  private openAt = 0;
   private blob: THREE.InstancedMesh;
   private beam: THREE.InstancedMesh;
   private beamMat: THREE.MeshBasicMaterial;
@@ -1544,22 +1422,19 @@ export class CarLayer {
     for (let i = 0; i + 4 < parkedFlat.length; i += 5) {
       const t = parkedFlat[i + 3];
       const route = t === T.bus ? pickRoute(false, (parkedFlat[i + 4] * 0.618) % 1) : undefined;
-      this.parked.push({ x: parkedFlat[i], z: parkedFlat[i + 1], yaw: parkedFlat[i + 2], t, seed: (parkedFlat[i + 4] * 0.7236) % 1, route: t === T.truck ? bedOf(parkedFlat[i + 4]) : route, color: route !== undefined ? BUS_ROUTES[route].color : paintFor(CAR_TYPES[t], parkedFlat[i + 4]) });
+      this.parked.push({ x: parkedFlat[i], z: parkedFlat[i + 1], yaw: parkedFlat[i + 2], t, route, color: route !== undefined ? BUS_ROUTES[route].color : paintFor(CAR_TYPES[t], parkedFlat[i + 4]) });
     }
     const counts = CAR_TYPES.map((_, t) => this.parked.filter((p) => p.t === t).length);
     const parts = carParts(night);
     // Two meshes sets per type: index t * 2 (near detail) and t * 2 + 1 (far).
-    // and, after them, the drop-side trucks.
-    const open = parts.get('truck')!.open;
-    this.openAt = open ? CAR_TYPES.length * 2 : T.truck * 2;
-    [...CAR_TYPES.map((name, t) => [t, parts.get(name)!] as const), ...(open ? [[T.truck, open] as const] : [])].forEach(([t, set]) => [set.near, set.far].forEach((lodParts, lod) => {
-      // (room for the cars the piloti car parks and the lanes' walls add near the player too)
-      const cap = counts[t] + (t === T.bus ? 12 : MAX_MOVING) + 4 + (t < T.scooter && t !== T.bus && t !== T.taxi ? 60 : 0);
-      const tm: TypeMeshes = { meshes: [], tinted: [], cap, route: [], tag: [], dmg: [] };
+    CAR_TYPES.forEach((name, t) => [parts.get(name)!.near, parts.get(name)!.far].forEach((lodParts, lod) => {
+      // (cars: room for the piloti car parks' cars near the player too, render/piloti.ts)
+      const cap = counts[t] + (t === T.bus ? 12 : MAX_MOVING) + 4 + (t < T.scooter && t !== T.bus && t !== T.taxi && t !== T.truck ? 40 : 0);
+      const tm: TypeMeshes = { meshes: [], tinted: [], cap, route: [], dmg: [] };
       for (const p of lodParts) {
         // Per-instance attributes live on the geometry: types sharing one (sedan / taxi wheels)
         // each need their own copy.
-        const geo = p.spin || p.route || p.tag || p.geo.getAttribute('aDmg') ? p.geo.clone() : p.geo;
+        const geo = p.spin || p.route || p.geo.getAttribute('aDmg') ? p.geo.clone() : p.geo;
         const mesh = new THREE.InstancedMesh(geo, p.mat, cap);
         if (!p.spin) {
           damageMaterial(p.mat);
@@ -1582,12 +1457,6 @@ export class CarLayer {
           a.setUsage(THREE.DynamicDrawUsage);
           geo.setAttribute('aRoute', a);
           tm.route.push(a);
-        }
-        if (p.tag) {
-          const a = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
-          a.setUsage(THREE.DynamicDrawUsage);
-          geo.setAttribute('aTag', a);
-          tm.tag.push(a);
         }
         if (p.tint) {
           mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
@@ -1670,19 +1539,13 @@ export class CarLayer {
         if (!this.frustum.intersectsSphere(this.sphere)) return;
       }
       const far = Q.minLod >= 2 || Math.hypot(c.x - cx, c.z - cz) > NEAR_RANGE * Q.lod ? 1 : 0;
-      const ti = (c.t === T.truck && c.route === 1 ? this.openAt : c.t * 2) + far;
+      const ti = c.t * 2 + far;
       const tm = this.types[ti];
       const k = fill[ti];
       if (k >= tm.cap && !c.shell) return;
-      if (c.lean || c.pitch || c.up) this.q.setFromEuler(this.eul.set(-(c.pitch ?? 0) - (c.up ?? 0), c.yaw, -(c.lean ?? 0), 'YXZ'));
+      if (c.lean || c.pitch) this.q.setFromEuler(this.eul.set(-(c.pitch ?? 0), c.yaw, -(c.lean ?? 0), 'YXZ'));
       else this.q.setFromAxisAngle(this.up, c.yaw);
       this.v.set(c.x, c.y ?? 0, c.z);
-      if (c.up) {
-        const [oy, oz] = lifted(c.t, c.up, 0, 0);
-        this.v.x += Math.sin(c.yaw) * oz;
-        this.v.y += oy;
-        this.v.z += Math.cos(c.yaw) * oz;
-      }
       if (!c.shell) {
         this.s.setScalar(sc);
         this.m.compose(this.v, this.q, this.s);
@@ -1693,7 +1556,6 @@ export class CarLayer {
         // Service trucks flash their roof lamps while the player drives them.
         const liv = (c.route ?? 0) + (c.player && c.t === T.truck && (c.route ?? 0) >= 2 ? 0.25 : 0);
         for (const a of tm.route) a.setX(k, liv);
-        if (tm.tag.length) { const v = tagOf(c); for (const a of tm.tag) a.setX(k, v); }
         const d = c.dmg;
         for (const a of tm.dmg) {
           if (d) {
@@ -1726,7 +1588,6 @@ export class CarLayer {
       }
       if (tm.spin) uploadFirst(tm.spin, n);
       for (const a of tm.route) uploadFirst(a, n);
-      for (const a of tm.tag) uploadFirst(a, n);
       for (const a of tm.dmg) {
         uploadFirst(a.dmg, n);
         uploadFirst(a.pos, n);

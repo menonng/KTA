@@ -16,7 +16,7 @@
 import { terrainOn, terrainT, terrainW, toLocalY, viewLift } from '../render/terrain';
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm';
-import { CAR_HALF, SEATS, crankOf, lifted, type CarInst, type CarLayer, type Traffic } from '../render/traffic';
+import { CAR_HALF, SEATS, type CarInst, type CarLayer, type Traffic } from '../render/traffic';
 import type { People, Walker } from '../render/humans';
 import type { Hud } from '../hud/hud';
 import { BIT } from '../platform/input';
@@ -105,9 +105,6 @@ export class Play {
   car: Car | null = null;
   hp = 100;
   stars = 0;
-  /** The test mode (play/testmode.ts): no harm and no police; flying as the camera alone. */
-  god = false;
-  ghost = false;
   money = 52000;
   /** Slow motion during the death / arrest screens. */
   timeScale = 1;
@@ -199,7 +196,7 @@ export class Play {
   /** Riding a subway car (sheltered too, but a fist fight can still break out). */
   riding = false;
   /** Where the police last saw the player (they search there while the player is out of sight below ground). */
-  private lastSeen = { x: 0, y: 0, z: 0 };
+  private lastSeen = { x: 0, z: 0 };
   /** Where the helicopter's searchlight points. */
   heliAim = { x: 0, z: 0 };
   /** Tased: on the ground, unable to move, for this long (s). */
@@ -1251,7 +1248,6 @@ export class Play {
   }
 
   crime(stars: number, why: string) {
-    if (this.god || this.ghost) return;
     const before = this.stars;
     this.events.push({ k: 'crime', v: stars });
     this.stars = Math.min(5, Math.max(this.stars, Math.min(5, this.stars + stars)));
@@ -1264,7 +1260,6 @@ export class Play {
    * adding up with what the same blow already counted) and the police hurry.
    */
   report(stars: number, why: string) {
-    if (this.god || this.ghost) return;
     const before = this.stars;
     this.stars = Math.min(5, Math.max(this.stars, stars));
     this.unseen = 0;
@@ -1275,7 +1270,7 @@ export class Play {
 
   /** The police are told where the player is (or is heading) while out of their sight. */
   tipOff(x: number, z: number) {
-    this.lastSeen = { x, y: 0, z };
+    this.lastSeen = { x, z };
     this.unseen = 0;
   }
 
@@ -1535,7 +1530,7 @@ export class Play {
    */
   fenceQuote() {
     const c = this.car;
-    if (!c || c.burnt || c.t === TTAREUNGI || c.t === 5 || ((c.t === 0 && (c.route ?? 0) >= 1) || (c.t === 4 && (c.route ?? 0) >= 2))) return 0;
+    if (!c || c.burnt || c.t === TTAREUNGI || c.t === 5 || ((c.t === 0 || c.t === 4) && (c.route ?? 0) >= 1)) return 0;
     const wear = Math.min(0.8, damageTotal(c) * 0.35 + (c.eng ?? 0) / 160);
     return Math.round((FENCE[c.t] * (1 - wear)) / 10000) * 10000;
   }
@@ -1628,22 +1623,6 @@ export class Play {
     }
     level.update();
     this.d.traffic.playerBox = [0.4, 0.4];
-  }
-
-  /** Out of the vehicle at once, moving or not (play/testmode.ts). */
-  leaveNow() {
-    if (!this.car) return;
-    this.anim = null;
-    this.door.set(null, 0);
-    this.d.people.heroAct = null;
-    this.finishExit();
-  }
-
-  /** Whole again and not wanted. */
-  heal() {
-    this.hp = 100;
-    this.stars = 0;
-    this.d.hud.setWanted(0, false);
   }
 
   /** Debug: put the player in a new car of type `t` where they stand. */
@@ -1902,32 +1881,6 @@ export class Play {
     return null;
   }
 
-  /**
-   * The front wheel up (Shift on a two-wheeler, moving, on the straight): pulled up to the point of
-   * balance, held there for a moment longer the steadier the speed, then let down. The rider's
-   * hands and feet go with the bicycle (render/traffic.ts lifted). To the eye only: grip is as ever.
-   */
-  private wheelie(c: Car, dt: number, want: boolean) {
-    const v = c.v, top = c.t >= 12 ? 0.62 : 0.5;
-    const may = want && v > 1.4 && v < 13 && Math.abs(c.lean ?? 0) < 0.22 && this.wheelT < 2.2;
-    let u = c.up ?? 0;
-    if (may) {
-      this.wheelT += dt;
-      u += (top + 0.05 * Math.sin(this.wheelT * 5.3) - u) * Math.min(1, dt * 5);
-      this.wheelV = 0;
-    } else if (u > 0) {
-      this.wheelV += 4.5 * dt;
-      u -= this.wheelV * dt;
-      if (u <= 0) {
-        u = 0;
-        this.events.push({ k: 'scrape', v: 1 });
-      }
-    } else if (!want) this.wheelT = 0;
-    c.up = u > 0.001 ? u : 0;
-  }
-  private wheelT = 0;
-  private wheelV = 0;
-
   private drive(c: Car, dt: number, throttle: number, steerIn: number, handbrake: boolean) {
     // A crushed front loses power (radiator, engine mounts); a bent side pulls the steering.
     const dm = c.dmg;
@@ -2006,42 +1959,19 @@ export class Play {
   private spawnPolice(px: number, pz: number, near = false) {
     // A lane point in a ring round the player (out of sight, not too far to arrive); after a
     // fresh 112 call the nearest patrol is already close by.
-    // On his level: a chase along an elevated expressway starts on it, not in the street below
-    // (from the street when his has no lane near: a roof, a footbridge).
-    const spots: [number, number, number, number][] = [];
-    const onDeck: typeof spots = [];
+    const spots: [number, number, number][] = [];
     const r0 = near ? 30 : 55, r1 = near ? 75 : 120;
     for (const L of this.d.traffic.lanes) {
       if (L.busOnly || L.tunnel) continue;
       for (let i = 0; i + 3 < L.pts.length; i += 2) {
         const x = L.pts[i], z = L.pts[i + 1];
         const dd = Math.hypot(x - px, z - pz);
-        if (dd < r0 || dd > r1) continue;
-        const y = L.ys?.[i >> 1] ?? 0;
-        if (Math.abs(y) < 0.3) spots.push([x, z, Math.atan2(L.pts[i + 2] - x, L.pts[i + 3] - z), 0]);
-        else if (level.same(y, this.lastSeen.y)) onDeck.push([x, z, Math.atan2(L.pts[i + 2] - x, L.pts[i + 3] - z), y]);
+        if (dd > r0 && dd < r1) spots.push([x, z, Math.atan2(L.pts[i + 2] - x, L.pts[i + 3] - z)]);
       }
     }
-    const from = Math.abs(this.lastSeen.y) > 2.5 && onDeck.length ? onDeck : spots;
-    if (!from.length) return;
-    const [x, z, yaw, y] = from[Math.floor(Math.random() * from.length)];
-    this.police.push({ t: 0, x, y, z, yaw, color: POLICE_COLOR, route: 1, v: 6, steer: 0, stuck: 0, back: 0, seen: 0, seed: Math.random() });
-  }
-
-  /** What holds a police car: the walls of the street, or of the ramp or deck it is on. */
-  private holdPolice(p: Car) {
-    const last = this.lastAt.get(p) ?? [p.x, p.z];
-    const k = this.d.game.vehicle_deck(last[0], last[1], p.x, p.z, p.y ?? 0, CAR_HALF[p.t][0] * 0.95);
-    if (!(k[3] > 0)) {
-      if (p.y) Object.assign(p, { y: 0, pitch: 0 });
-      this.walls(p);
-      return;
-    }
-    const want = Math.hypot(p.x - last[0], p.z - last[1]), got = Math.hypot(k[0] - last[0], k[1] - last[1]);
-    if (got > 0.01) p.pitch = Math.max(-0.3, Math.min(0.3, Math.atan2((k[2] - (p.y ?? 0)) * Math.sign(p.v || 1), got)));
-    if (want - got > 0.02) p.v *= 1 - 0.85 * Math.min(1, (want - got) / want);
-    [p.x, p.z, p.y] = [k[0], k[1], k[2]];
-    this.lastAt.set(p, [p.x, p.z]);
+    if (!spots.length) return;
+    const [x, z, yaw] = spots[Math.floor(Math.random() * spots.length)];
+    this.police.push({ t: 0, x, z, yaw, color: POLICE_COLOR, route: 1, v: 6, steer: 0, stuck: 0, back: 0, seen: 0, seed: Math.random() });
   }
 
   private policeAI(p: Car, dt: number, tx: number, tz: number) {
@@ -2065,7 +1995,7 @@ export class Play {
       const th = p.v < vt - 0.5 ? 1 : p.v > vt + 0.5 ? -1 : 0;
       this.drive(p, dt, th, Math.max(-1, Math.min(1, err * 2)), vt === 0 && Math.abs(p.v) > 2);
     }
-    this.holdPolice(p);
+    this.walls(p);
     for (const o of [...this.d.traffic.cars]) this.bump(p, o);
     for (const o of this.wrecks) this.bump(p, o);
     for (const o of this.police) if (o !== p) this.bump(p, o);
@@ -2250,17 +2180,14 @@ export class Play {
       const st = SEATS[c.t].d;
       // The rider leans with the bike (about the ground contact line): hip and body origin.
       const a = -(c.lean ?? 0), ca = Math.cos(a), sa = Math.sin(a);
-      if (c.t >= TWO) this.wheelie(c, dt, !lock && (bits & BIT.RUN) !== 0 && throttle >= 0 && !this.brakeHeld && imp === 0);
-      const nose = c.t >= TWO ? (c.up ?? 0) : 0;
-      const [s1, s2] = nose ? lifted(c.t, nose, st[1], st[2]) : [st[1], st[2]];
-      const hx = st[0] * ca - s1 * sa, hy = st[0] * sa + s1 * ca;
-      const [sx, sz] = world(c, hx + 0.5 * sa, s2);
-      people.heroSeat = { x: sx, y: hy - 0.5 * ca + 0.5 + (c.y ?? 0), z: sz, yaw: c.yaw, ride: c.t >= TWO, lean: a, pitch: (c.pitch ?? 0) + nose, crank: c.t >= 12 ? crankOf(c) : undefined };
+      const hx = st[0] * ca - st[1] * sa, hy = st[0] * sa + st[1] * ca;
+      const [sx, sz] = world(c, hx + 0.5 * sa, st[2]);
+      people.heroSeat = { x: sx, y: hy - 0.5 * ca + 0.5 + (c.y ?? 0), z: sz, yaw: c.yaw, ride: c.t >= TWO, lean: a, pitch: c.pitch ?? 0 };
       if (this.anim) this.animStep(dt, c);
     } else {
       // ---- on foot: cars hitting the player (not while he stands inside a city bus: sim/busride.ts)
       for (const o of this.d.traffic.cars as unknown as Car[]) {
-        if (Math.abs(o.v) < 4 || this.onBus || this.ghost) continue;
+        if (Math.abs(o.v) < 4 || this.onBus) continue;
         const [hw, hl] = CAR_HALF[o.t];
         const [lx, lz] = local(o, pv[0], pv[2]);
         if (Math.abs(lx) < hw + 0.35 && Math.abs(lz) < hl + 0.35 && this.clock - (o.hitT ?? -9) > 1.5 && Math.abs(pv[1] - ((o as { y?: number }).y || this.d.game.ground_y(o.x, o.z))) < 2) {
@@ -2308,7 +2235,7 @@ export class Play {
     // Below ground (station, black market) the street police cannot see or reach the player:
     // they search where they last saw them, and the stars fade as usual.
     const hidden = this.d.game.underground() || this.sheltered || pv[1] < -2;
-    if (!hidden) this.lastSeen = { x: px, y: this.car ? (this.car.y ?? 0) : pv[1], z: pz };
+    if (!hidden) this.lastSeen = { x: px, z: pz };
     const qx = hidden ? this.lastSeen.x : px, qz = hidden ? this.lastSeen.z : pz;
     const wantN = this.stars;
     const rush = this.rushT > 0;
@@ -2321,7 +2248,7 @@ export class Play {
       if (p.crew) {
         // Officers out: the car waits where it stopped (it can still be pushed about).
         this.drive(p, dt, 0, 0, true);
-        this.holdPolice(p);
+        this.walls(p);
         p.crewT = (p.crewT ?? 0) + dt;
         if (far > 160) {
           // Left far behind: the crew is simply gone with the car.
@@ -2333,14 +2260,14 @@ export class Play {
       if (this.stars === 0 || i >= Math.max(wantN, 0) + 1) {
         // Off duty: drive away and vanish out of range.
         this.drive(p, dt, 0.6, 0, false);
-        this.holdPolice(p);
+        this.walls(p);
         if (far > 140) this.police.splice(i, 1);
         continue;
       }
       this.policeAI(p, dt, qx, qz);
-      if (!hidden && far < 70 && game.camera_clear(p.x, (p.y ?? 0) + 1.3, p.z, px, (c ? (c.y ?? 0) : pv[1]) + 1.3, pz) > 0.98) seen = true;
+      if (!hidden && far < 70 && game.camera_clear(p.x, 1.3, p.z, px, (c ? (c.y ?? 0) : pv[1]) + 1.3, pz) > 0.98) seen = true;
       // Stopped close to the player: the crew gets out (not again right after getting back in).
-      if (!hidden && Math.abs(p.v) < 1.5 && far < 16 && level.same(p.y, c ? (c.y ?? 0) : pv[1], 6) && (p.crewT ?? 99) > 6 && (!c || Math.abs(c.v) < 3)) this.crewOut(p);
+      if (!hidden && Math.abs(p.v) < 1.5 && far < 16 && (p.crewT ?? 99) > 6 && (!c || Math.abs(c.v) < 3)) this.crewOut(p);
     }
     if (this.officersStep(dt, px, pz, c, hidden)) seen = true;
     if (this.gearStep(dt, px, pz, !c, hidden)) seen = true;
@@ -2395,14 +2322,6 @@ export class Play {
   }
 
   // ------------------------------------------------------------------ officers on foot
-  /** Where a policeman at (x, z), feet at `y`, stands: [x, z, floor] on the deck or ramp he is on, else in the street. */
-  private footing(x: number, z: number, y: number): ArrayLike<number> {
-    const { game } = this.d;
-    if (Math.abs(game.level_y(x, z, y, 0.8)) > 0.2) return level.put(x, z, y);
-    const r = game.resolve_circle(x, z, 0.3);
-    return [r[0], r[1], game.ground_y(r[0], r[1])];
-  }
-
   private crewOut(p: Car) {
     const n = this.stars >= 2 ? 2 : 1;
     const [hw] = CAR_HALF[p.t];
@@ -2410,8 +2329,8 @@ export class Play {
       // Driver out of the left door, partner out of the right.
       const side = k === 0 ? 1 : -1;
       const [x, z] = world(p, side * (hw + 0.45), 0.25);
-      const r = this.footing(x, z, p.y ?? 0);
-      this.officers.push({ x: r[0], y: r[2], z: r[1], yaw: p.yaw + side * Math.PI / 2, v: 0, u: Math.random(), seed: (p.seed ?? 0.5) * 7 + k * 0.37, scale: 0.94 + 0.05 * k, car: p, side, home: false });
+      const r = this.d.game.resolve_circle(x, z, 0.3);
+      this.officers.push({ x: r[0], y: this.d.game.ground_y(r[0], r[1]), z: r[1], yaw: p.yaw + side * Math.PI / 2, v: 0, u: Math.random(), seed: (p.seed ?? 0.5) * 7 + k * 0.37, scale: 0.94 + 0.05 * k, car: p, side, home: false });
     }
     p.crew = n;
     p.v = 0;
@@ -2468,7 +2387,7 @@ export class Play {
       if (c) cars.push(c);
       for (const k of cars) {
         const [hw, hl] = CAR_HALF[k.t];
-        if (Math.abs(k.x - o.x) > hl + 1 || Math.abs(k.z - o.z) > hl + 1 || !level.same(k.y, o.y)) continue;
+        if (Math.abs(k.x - o.x) > hl + 1 || Math.abs(k.z - o.z) > hl + 1) continue;
         const [lx, lz] = local(k, o.x, o.z);
         const ex = hw + 0.3 - Math.abs(lx), ez = hl + 0.3 - Math.abs(lz);
         if (ex <= 0 || ez <= 0) continue;
@@ -2476,8 +2395,10 @@ export class Play {
         o.x = wx;
         o.z = wz;
       }
-      const r = this.footing(o.x, o.z, o.y);
-      [o.x, o.z, o.y] = [r[0], r[1], r[2]];
+      const r = game.resolve_circle(o.x, o.z, 0.3);
+      o.x = r[0];
+      o.z = r[1];
+      o.y = game.ground_y(o.x, o.z);
       if (!o.home && dist < 35) seen = true;
     }
     return seen;
@@ -2692,7 +2613,7 @@ export class Play {
   }
 
   private hurt(n: number) {
-    if (n <= 0 || this.god || this.ghost) return;
+    if (n <= 0) return;
     this.hp -= n;
     this.hurtT = 0;
   }
@@ -2700,14 +2621,14 @@ export class Play {
   // ------------------------------------------------------------------ death / arrest
   /** Arrested on the spot (the police followed the player into a black market): `note` on the screen. */
   bust(note: string) {
-    if (this.state !== 'play' || this.god || this.ghost) return;
+    if (this.state !== 'play') return;
     this.arrestNote = note;
     this.begin('busted');
   }
 
   /** Shot dead on the spot, armour or not (the black-market dealer's submachine gun). */
   execute() {
-    if (this.state !== 'play' || this.god || this.ghost) return;
+    if (this.state !== 'play') return;
     this.armor = 0;
     this.hp = 0;
     this.hurtT = 0;
