@@ -265,9 +265,11 @@ vec3 kBlocks(vec2 p, vec2 pw, vec3 base, vec2 sz, out vec2 bi) {
 vec3 kJongno(vec2 p, vec2 pw) {
   vec2 bi;
   vec3 j = kBond(p, pw, vec2(0.6, 0.3), 0.01, bi);
-  vec3 c = vec3(0.36, 0.36, 0.35) * (0.9 + 0.14 * mix(0.5, kH2(bi + 19.0), j.y));
-  c = kSpeck(c, p, pw) * (0.92 + 0.1 * kN(p * 0.08 + 3.0));
-  return mix(c, c * 0.5, j.x);
+  // (each slab its own grey, some bluish, some a shade of brown; walked-in dirt in patches, dark joints)
+  float h = mix(0.5, kH2(bi + 19.0), j.y), t = mix(0.4, kH2(bi * 1.3 + 71.0), j.y);
+  vec3 c = mix(vec3(0.255, 0.26, 0.26), vec3(0.262, 0.248, 0.23), smoothstep(0.35, 0.95, t)) * (0.88 + 0.22 * h);
+  c = kSpeck(c, p, pw) * (0.84 + 0.24 * kN(p * 0.08 + 3.0)) * (0.93 + 0.12 * kN(p * 1.1 + 7.0));
+  return mix(c, c * 0.34, j.x);
 }
 // The pavement of style st at p (metres; along the kerb in x where known). ac: distance from the
 // kerb line (< 0: not known, open ground), aw: the pavement's width.

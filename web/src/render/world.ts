@@ -1928,7 +1928,8 @@ if (rK > 8.5 && rK < 9.5) {
     int rSt = kStreet(vGP.xz);
     vec3 pv = rSt == 6 ? kPave(vGP.xz, rgW, 6, -1.0, 0.0) : rSt > 0 ? kPave(rp, rpW, rSt, rX, rHw) : kSlab(rp, rpW);
     vec3 dn = vec3(0.0, 0.0, 1.0);
-    if (rHw > 2.5) pv = kTactile(pv, rp, rpW, rX, rTa, dn);
+    // (종로 1가 has no guide strip along the kerb: street photographs of 2023-2024)
+    if (rHw > 2.5 && !(rSt == 1 && vGP.x < 5050.0)) pv = kTactile(pv, rp, rpW, rX, rTa, dn);
     rc = mix(rc, pv, rDt);
     gNt = normalize(mix(gNt, dn, rDt));
 #if KTA_RELIEF >= 1
@@ -2675,8 +2676,8 @@ vec3 kSlab(vec2 p, vec2 pw) {
   vec2 bw = pw / vec2(0.6, 0.3);
   float bF = 1.0 - smoothstep(0.25, 0.8, max(bw.x, bw.y));
   float h1 = mix(0.5, kH2(bi + 23.0), bF);
-  // Linear colour: light grey granite reads about 0.62 in sRGB (0.37 linear) in daylight photos.
-  vec3 c = vec3(0.37, 0.37, 0.36) * (0.86 + 0.2 * h1);
+  // (trodden: a good deal darker than the new stone, the slabs a little apart in hue)
+  vec3 c = mix(vec3(0.29, 0.295, 0.297), vec3(0.31, 0.29, 0.265), smoothstep(0.4, 0.95, mix(0.4, kH2(bi * 1.3 + 71.0), bF))) * (0.85 + 0.26 * h1);
   float sp = kH2(floor(p * 220.0) + 7.0);
   float spF = 1.0 - smoothstep(0.3, 1.0, max(pw.x, pw.y) * 220.0);
   c = mix(c, vec3(0.1), mix(0.07, step(0.88, sp) * 0.7, spF));
@@ -2867,7 +2868,7 @@ export function createGroundMaterial(tex: TextureSet) {
      diffuseColor.rgb = gc;`,
     '',
   );
-  m.customProgramCacheKey = () => 'kta-ground-tex-14-q' + Q.shader + reliefKey();
+  m.customProgramCacheKey = () => 'kta-ground-tex-15-q' + Q.shader + reliefKey();
   return m;
 }
 

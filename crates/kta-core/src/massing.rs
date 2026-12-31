@@ -71,6 +71,8 @@ pub mod rows {
 
 /// `Building::row` of those in `rows::OWN`.
 const OWN: u16 = u16::MAX;
+/// The same of those in `rows::WHOLE`.
+const WHOLE: u16 = u16::MAX - 1;
 
 /// Give the surveyed buildings their rows (once, as the map comes in).
 pub fn attach(m: &mut crate::data::MapData) {
@@ -80,11 +82,11 @@ pub fn attach(m: &mut crate::data::MapData) {
             b.row = k as u16 + 1;
         }
     }
-    for p in rows::OWN {
+    for (p, row) in rows::OWN.iter().map(|p| (p, OWN)).chain(rows::WHOLE.iter().map(|p| (p, WHOLE))) {
         // (the tower, where its outline lies over that of its shops)
         let b = m.buildings.iter_mut().filter(|b| b.row == 0 && (b.pts[0][0] - p[0]).abs() < 120.0 && crate::geom::point_in_polygon(*p, &b.pts)).max_by(|a, b| a.height.total_cmp(&b.height));
         if let Some(b) = b {
-            b.row = OWN;
+            b.row = row;
         }
     }
     for (p, was, h, levels) in rows::HEIGHTS {
@@ -146,7 +148,7 @@ fn eligible(b: &Building, z: u8) -> bool {
 /// The storeys set back at the top, from the building alone (its roof's things are placed before
 /// the walls are styled, crate::props).
 pub fn steps(b: &Building) -> Vec<Step> {
-    if b.row > 0 && b.row != OWN {
+    if b.row > 0 && b.row < WHOLE {
         return parse(b, rows::ROWS[b.row as usize - 1].2).0.steps;
     }
     if tall(b) {
@@ -324,6 +326,9 @@ pub fn plan(b: &Building, z: u8, seed: u16, st: Storeys) -> Mass {
     if !m.heads.is_empty() && has_pad(b) {
         m.heads.clear();
     }
+    if b.row == WHOLE {
+        m.zones.clear();
+    }
     if b.row == OWN {
         m.zones.retain(|q| !matches!(q.kind, part::GLASS | part::BLADES | part::FINS | part::FOLD | part::SHOW));
     }
@@ -331,7 +336,7 @@ pub fn plan(b: &Building, z: u8, seed: u16, st: Storeys) -> Mass {
 }
 
 fn plan_of(b: &Building, z: u8, seed: u16, st: Storeys) -> Mass {
-    if b.row > 0 && b.row != OWN {
+    if b.row > 0 && b.row < WHOLE {
         return parse(b, rows::ROWS[b.row as usize - 1].2).0;
     }
     if tall(b) {
