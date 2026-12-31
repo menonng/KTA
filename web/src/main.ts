@@ -3314,7 +3314,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       setPins();
     }
     // Places built after street photographs (render/photoplaces.ts; ?noplaces: off).
-    if (!params.has('noplaces')) places = await (await import('./render/photoplaces')).PhotoPlaces.load(here.id, { game, scene, compile: lms.onModel, cold: () => climate.air.temp < -3 });
+    if (!params.has('noplaces')) places = await (await import('./render/photoplaces')).PhotoPlaces.load(here.id, { game, scene, climb: free.climb, compile: lms.onModel, cold: () => climate.air.temp < -3 });
     Object.assign(api, { places });
     // 경복궁 behind its wall: halls, corridors, courts (render/palace.ts; ?nopalace: off).
     const { Palace } = await import('./render/palace');

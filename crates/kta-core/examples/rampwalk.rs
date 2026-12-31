@@ -28,12 +28,17 @@ fn main() {
     let mut cases = vec![];
     for wi in 0..w.map.roads.len() {
         let e = w.map.ext(wi);
-        if e.flags & ext::MOTORROAD != 0 || e.flags & (ext::WALK_L | ext::WALK_R) == 0 {
+        if e.flags & ext::MOTORROAD != 0 || (e.flags & (ext::WALK_L | ext::WALK_R) == 0 && !lv.sky[wi]) {
             continue;
         }
         let Some((pts, hs)) = lv.profile(wi) else { continue };
         let top = hs.iter().cloned().fold(0.0f32, f32::max);
-        if top < 3.0 || hs[0].abs() > 0.02 {
+        // (a walk on a deck of its own is walked from whichever end stands on the street)
+        if lv.sky[wi] && hs[0] > 0.3 && *hs.last().unwrap() < 0.3 {
+            cases.push((wi, pts.iter().rev().cloned().collect(), hs.iter().rev().cloned().collect(), top));
+            continue;
+        }
+        if top < 3.0 || hs[0].abs() > if lv.sky[wi] { 0.3 } else { 0.02 } {
             continue;
         }
         cases.push((wi, pts.to_vec(), hs.to_vec(), top));

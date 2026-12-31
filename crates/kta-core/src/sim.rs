@@ -745,7 +745,8 @@ impl Crowd {
             // render/frontage.ts)
             let half = (r.width * 0.5 - 0.6).max(0.0);
             let side = if main && !(l && rt) { if rt { -1i8 } else { 1 } } else { 0 };
-            let wide = if main { r.width * 0.5 + 1.5 } else if base == road::PEDESTRIAN { half.min((half - 1.6).clamp(3.0, 5.5)) } else { half };
+            // (서울로 7017: its planters stand along both edges, render/placeseoullo.ts)
+            let wide = if m.levels.as_ref().is_some_and(|l| l.sky.get(ri) == Some(&true)) { half.min(1.8) } else if main { r.width * 0.5 + 1.5 } else if base == road::PEDESTRIAN { half.min((half - 1.6).clamp(3.0, 5.5)) } else { half };
             for (p, w) in clear_of_pits(m, &pits, ri, main, side, wide) {
                 paths.push(p);
                 path_roads.push(ri as u32);

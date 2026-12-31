@@ -351,6 +351,7 @@ pub fn median_gap(m: &MapData, i: usize, near: Option<&[u32]>) -> MedianGap {
 /// Returns the number of lanes renamed. The streets of `CAR_FREE` become walks first.
 pub fn settle(m: &mut MapData) -> usize {
     close_to_cars(m);
+    crate::skywalk::widen(m);
     // Map z of a latitude (kta-datatool's projection: 110,574 m a degree).
     let z_of = |lat: f64| (-(lat - m.origin_lat) * 110_574.0) as f32;
     let spans: Vec<(&str, f32, f32)> = NO_MEDIAN_BUS.iter().map(|&(n, s, nn)| (n, z_of(nn), z_of(s))).collect();

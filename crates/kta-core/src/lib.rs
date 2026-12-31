@@ -22,6 +22,7 @@ pub mod realuse;
 pub mod roadclear;
 pub mod riverdeck;
 pub mod roadlevel;
+pub mod skywalk;
 pub mod lanes;
 pub mod level;
 pub mod raillevel;
@@ -1810,10 +1811,10 @@ impl World {
                 }
             };
             // (up or down a path that leaves the street, from where it does)
-            // (nobody walks up onto a bridge over the river from the middle: put there, up there)
+            // (nobody walks up onto a bridge over the river or 서울로 7017 from the middle: put there, up there)
             let gy = match self.level_y(p, *y, 0.5) {
                 Some(h) => h,
-                None => match self.crowd.road_of(i).filter(|&r| self.map.levels.as_ref().is_some_and(|l| l.deck[r])) {
+                None => match self.crowd.road_of(i).filter(|&r| self.map.levels.as_ref().is_some_and(|l| l.deck[r] || l.sky[r])) {
                     Some(r) => self.map.road_lift(r, p),
                     // (along a lane with no pavement that goes down into an underpass: down with it)
                     None => self

@@ -896,6 +896,11 @@ impl Game {
         self.w.levels.piers.iter().filter(|p| p.river).flat_map(|p| [p.p[0], p.p[1], p.dir[0], p.dir[1], p.half, p.h]).collect()
     }
 
+    /// Roads that are walks on a deck of their own (kta_core::skywalk).
+    pub fn sky_ways(&self) -> Vec<u32> {
+        self.w.map.levels.as_ref().map_or_else(Vec::new, |l| (0..l.nr as u32).filter(|&i| l.sky[i as usize]).collect())
+    }
+
     /// The roads that are bridges across the Han off the ground (kta_core::riverdeck), by index:
     /// render/hanriver.ts builds them.
     pub fn river_decks(&self) -> Vec<u32> {

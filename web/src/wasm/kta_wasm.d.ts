@@ -573,6 +573,10 @@ export class Game {
      * [pos_ptr, pos_len, alpha_ptr, alpha_len, idx_ptr, idx_len] for ground contact shadows.
      */
     skirt_desc(): Uint32Array;
+    /**
+     * Roads that are walks on a deck of their own (kta_core::skywalk).
+     */
+    sky_ways(): Uint32Array;
     spawn(x: number, z: number): void;
     /**
      * Put the player on the floor under height `y` at (x, z), on its level (kta_core::level): 0 the
@@ -1054,6 +1058,7 @@ export interface InitOutput {
     readonly game_signal_sites: (a: number) => [number, number];
     readonly game_signs: (a: number) => [number, number];
     readonly game_skirt_desc: (a: number) => [number, number];
+    readonly game_sky_ways: (a: number) => [number, number];
     readonly game_spawn: (a: number, b: number, c: number) => void;
     readonly game_spawn_at: (a: number, b: number, c: number, d: number) => number;
     readonly game_spill_desc: (a: number) => [number, number];

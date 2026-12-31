@@ -423,7 +423,7 @@ export const PICT: Record<string, [number, number, (g: G, w: number, h: number) 
 };
 
 const PALE = 0xffffff;
-interface MatOf { pict: string; color?: number; rough?: number; metal?: number; cut?: boolean; env?: number; lit?: number; snow?: boolean; bias?: number; both?: boolean }
+interface MatOf { pict: string; color?: number; rough?: number; metal?: number; cut?: boolean; env?: number; lit?: number; snow?: boolean; bias?: number; both?: boolean; /** Seen through: how solid it is. */ clear?: number; /** The colour of its own light. */ glow?: number; /** Only adds light. */ sum?: boolean }
 export const MATS: Record<string, MatOf> = {
   slab: { pict: 'slab', rough: 0.9, bias: -2, snow: true },
   dark: { pict: 'dark', rough: 0.85, bias: -3, snow: true },
@@ -490,9 +490,11 @@ export class PlaceMats {
     if (q.cut) m.alphaTest = 0.45;
     if (q.both) m.side = THREE.DoubleSide;
     if (q.bias) ((m.polygonOffset = true), (m.polygonOffsetFactor = m.polygonOffsetUnits = q.bias));
+    if (q.clear) ((m.transparent = true), (m.opacity = q.clear), (m.depthWrite = false));
+    if (q.sum) ((m.transparent = true), (m.blending = THREE.AdditiveBlending), (m.depthWrite = false));
     if (q.lit) {
       m.emissiveMap = map;
-      m.emissive.setHex(0xffdfb4);
+      m.emissive.setHex(q.glow ?? 0xffdfb4);
       m.emissiveIntensity = 0;
       this.lit.push({ m, k: q.lit, day: q.lit > 1.5 ? q.lit * 0.55 : 0 });
       this.night = -1;

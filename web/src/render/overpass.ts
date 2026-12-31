@@ -19,6 +19,7 @@
 import * as THREE from 'three';
 import { Geo, lineOf, sweep, along, JERSEY, type Line, barrierTexture, canvas, rng, tex, speckle } from './roadside';
 import { brows, CutField, Halls, curtains, hull, risers, soffit, steps, tunnelEnd } from './trench';
+import { setSky, type SkyEdge } from './skydecks';
 import { applyChannelMask, channelSource, setChannelHook, setCuttings } from './streetstyle';
 
 type Game = {
@@ -32,6 +33,7 @@ type Game = {
   foot_slabs(): Float32Array;
   level_piers(): Float32Array;
   river_decks(): Uint32Array;
+  sky_ways(): Uint32Array;
   roofed(xz: Float32Array): Uint8Array;
   minimap_roads(): Float32Array;
   level_y(x: number, z: number, y: number, tol: number): number;
@@ -376,6 +378,8 @@ export class Overpass {
     const profiled = new Set(profs.map((p) => p.wi));
     // (the bridges over the Han: drawn whole by render/hanriver.ts)
     const river = new Set(game.river_decks());
+    // (the walks on decks of their own: their edges and floor are render/placeseoullo.ts's)
+    const sky = new Set(game.sky_ways()), skyEdges: SkyEdge[] = [];
     // Every carriageway off the ground by cell, with its heights: what an edge runs beside.
     const RC = 24;
     const raised = new Map<number, number[]>();
@@ -566,6 +570,10 @@ export class Overpass {
       const n = pts.length / 3;
       i += 3 + walls[i + 2] * 3;
       if (n < 2 || river.has(way)) continue;
+      if (sky.has(way)) {
+        skyEdges.push({ side, pts });
+        continue;
+      }
       if (way < nr) {
         runs.push([way, side, pts]);
         continue;
@@ -580,6 +588,7 @@ export class Overpass {
         }
       }
     }
+    setSky(profs.filter((p) => sky.has(p.wi)).map((p) => ({ half: p.half, x: p.x, y: p.y, z: p.z })), skyEdges);
     for (const [way, side, pts] of runs) {
       const n = pts.length / 3;
       const L = lineOf(pts, side);

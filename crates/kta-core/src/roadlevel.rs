@@ -49,6 +49,8 @@ pub struct Levels {
     pub nr: usize,
     /// Per way: a bridge across the Han off the ground (crate::riverdeck); render/hanriver.ts draws it.
     pub deck: Vec<bool>,
+    /// Per way: a walk on a deck of its own (crate::skywalk).
+    pub sky: Vec<bool>,
     /// The land, for the river's bridges (`lean`).
     land: Option<std::sync::Arc<crate::terrain::Terrain>>,
     /// Raised road ends no other way carries on from: (way, 0 first point / 1 last point).
@@ -1809,7 +1811,7 @@ impl Levels {
             (ways[i].flags, ways[i].layer) = (e.flags, e.layer as i32);
         }
         let car = |w: &Way| !matches!(w.kind, road::FOOTWAY | road::PEDESTRIAN | road::BUS) && w.pts.len() >= 2;
-        let mut lv = Levels { prof: (0..ways.len()).map(|_| None).collect(), nr, deck: vec![false; ways.len()], land: m.land.clone(), half: ways.iter().map(|w| w.half).collect(), ..Default::default() };
+        let mut lv = Levels { prof: (0..ways.len()).map(|_| None).collect(), nr, deck: vec![false; ways.len()], sky: vec![false; ways.len()], land: m.land.clone(), half: ways.iter().map(|w| w.half).collect(), ..Default::default() };
         if m.tracks.is_empty() && !ways.iter().any(|w| w.tunnel || w.flags & ext::BRIDGE != 0) {
             return lv;
         }
@@ -2432,7 +2434,16 @@ impl Levels {
         let mut padj: Vec<Vec<(u32, f32)>> = Vec::new();
         let mut pat: Vec<P2> = Vec::new();
         let mut pknown: Vec<Option<f32>> = Vec::new();
-        let paths: Vec<usize> = (0..ways.len()).filter(|&i| path(&ways[i]) && !lv.deck[i]).collect();
+        if let Some(land) = &m.land {
+            for i in 0..nr {
+                if let Some((p, g)) = crate::skywalk::profile(m, i, land) {
+                    lv.sky[i] = true;
+                    lv.stats[0] += 1;
+                    smooth.push(Smooth { wi: i, p, g, nodes: Vec::new() });
+                }
+            }
+        }
+        let paths: Vec<usize> = (0..ways.len()).filter(|&i| path(&ways[i]) && !lv.deck[i] && !lv.sky[i]).collect();
         for &wi in &paths {
             let w = &ways[wi];
             let mut last: Option<(u32, P2)> = None;
@@ -2626,7 +2637,7 @@ impl Levels {
                 continue;
             }
             // (the bridges reach from bank to bank; the map's edge cuts some)
-            if wi < nr && car(&ways[wi]) {
+            if wi < nr && (car(&ways[wi]) || lv.sky[wi]) {
                 for (e, i) in [(0u8, 0usize), (1, pts.len() - 1)] {
                     if hs[i] > 0.02 && uses.get(&key(pts[i])) == Some(&1) {
                         lv.loose.insert((wi as u32, e));

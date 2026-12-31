@@ -147,6 +147,7 @@ export const game_signal_points: (a: number) => [number, number];
 export const game_signal_sites: (a: number) => [number, number];
 export const game_signs: (a: number) => [number, number];
 export const game_skirt_desc: (a: number) => [number, number];
+export const game_sky_ways: (a: number) => [number, number];
 export const game_spawn: (a: number, b: number, c: number) => void;
 export const game_spawn_at: (a: number, b: number, c: number, d: number) => number;
 export const game_spill_desc: (a: number) => [number, number];

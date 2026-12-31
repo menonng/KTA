@@ -8,6 +8,7 @@
 //   세종대로     the buildings over the road from no. 80 (render/placesejong.ts)
 //   소공로       the fountain before the old bank hall and the store's LED wall (render/placebok.ts)
 //   서울광장     the flower beds along 세종대로 (render/placeplaza.ts)
+//   서울로 7017   the planters, glass and lamps on the old flyover (render/placeseoullo.ts)
 //   명동         the police box, the food carts, the gate of the car-free lane (render/placemd.ts)
 //
 // Each is built when the player comes near, a slice at a time after the first frame, and let go
@@ -18,6 +19,8 @@ import type { Game } from '../wasm/kta_wasm';
 import { dropAfterUpload } from './lean';
 import { Kit, PlaceMats } from './placekit';
 import { markSurface } from './viewcull';
+import type { Climb, Surface } from '../play/climb';
+import { skyReady } from './skydecks';
 
 export interface Place {
   id: string;
@@ -44,7 +47,7 @@ export class PhotoPlaces {
   private got = new Map<Place, 1 | 2>();
   private time = 0;
 
-  constructor(readonly list: Place[], private d: { game: Game; compile?: (o: THREE.Object3D) => Promise<unknown>; cold?: () => boolean }) {
+  constructor(readonly list: Place[], private d: { game: Game; compile?: (o: THREE.Object3D) => Promise<unknown>; cold?: () => boolean; climb?: Climb }) {
     this.group.name = 'surface:places';
     markSurface(this.group);
     const o = list.flatMap((p) => p.boxes ?? []);
@@ -53,11 +56,16 @@ export class PhotoPlaces {
 
   static async load(region: string, d: ConstructorParameters<typeof PhotoPlaces>[1] & { scene: THREE.Object3D }) {
     if (region !== 'seoul') return null;
-    const mods: { PLACES: Place[]; pictures?: (M: PlaceMats) => void }[] = await Promise.all([import('./placegwh'), import('./placegwhlife'), import('./placefigures'), import('./placethrone'), import('./placestreets'), import('./placepalace'), import('./placescreen'), import('./placejongno'), import('./placeinsa'), import('./placesejong'), import('./placebok'), import('./placeplaza'), import('./placemd')]);
+    const mods: { PLACES: Place[]; pictures?: (M: PlaceMats) => void; solids?: () => Surface[] }[] = await Promise.all([import('./placegwh'), import('./placegwhlife'), import('./placefigures'), import('./placethrone'), import('./placestreets'), import('./placepalace'), import('./placescreen'), import('./placejongno'), import('./placeinsa'), import('./placesejong'), import('./placebok'), import('./placeplaza'), import('./placemd'), import('./placeseoullo')]);
     const p = new PhotoPlaces(mods.flatMap((m) => m.PLACES), d);
     // (all of them now: a place may use what another one draws, whichever is walked up to first)
     for (const m of mods) m.pictures?.(p.mats);
     d.scene.add(p.group);
+    // the planters on the decks are the client's to bump into (the street under them is not to be shut)
+    if (d.climb) void skyReady.then(() => {
+      const all = mods[mods.length - 1].solids?.() ?? [];
+      d.climb!.providers.push((x, z) => (x > 3700 && x < 4450 && z > -10 && z < 260 ? all.filter((s) => x > s.x0 - 12 && x < s.x1 + 12 && z > s.z0 - 12 && z < s.z1 + 12) : []));
+    });
     return p;
   }
 
