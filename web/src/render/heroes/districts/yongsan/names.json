@@ -1,1 +1,16 @@
-{}
+{
+  "yongsan_rail": {"t": "RAILPARK", "f": "semi"},
+  "yongsan_mall": {"t": "MALL", "f": "semi"},
+  "yongsan_rp": {"t": "RP", "f": "semi"},
+  "yongsan_rpdc": {"t": "RPM", "f": "serif"},
+  "yongsan_duty1": {"t": "KORYO RAILPARK", "f": "semi"},
+  "yongsan_duty2": {"t": "duty", "f": "semi"},
+  "yongsan_duty3": {"t": "free", "f": "semi"},
+  "yongsan_stn": {"t": "용산역", "f": "extra"},
+  "yongsan_stn_en": {"t": "Yongsan Station", "f": "semi"},
+  "yongsan_czv": {"t": "CZV", "f": "black"},
+  "yongsan_max": {"t": "MAX", "f": "black"},
+  "yongsan_m1": {"t": "온", "f": "black"},
+  "yongsan_m2": {"t": "마", "f": "black"},
+  "yongsan_m3": {"t": "트", "f": "black"}
+}
