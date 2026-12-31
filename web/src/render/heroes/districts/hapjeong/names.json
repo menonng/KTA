@@ -1,1 +1,22 @@
-{}
+{
+  "hapjeong_sori": {
+    "t": "SORIGEUL SOUND",
+    "f": "jost"
+  },
+  "hapjeong_num": {
+    "t": "S0123456789",
+    "f": "semi"
+  },
+  "hapjeong_gam": {
+    "t": "late persimmon",
+    "f": "jost"
+  },
+  "hapjeong_mari": {
+    "t": "MARI HAIR",
+    "f": "jost"
+  },
+  "hapjeong_mari_ko": {
+    "t": "마리",
+    "f": "extra"
+  }
+}
