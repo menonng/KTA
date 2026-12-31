@@ -26,6 +26,7 @@ import { won } from './goods';
 import { buildInteriorSteps, KIND_NAME, MIN_D, MIN_W, type Interior, type Kind, type Room, type Seat } from '../render/interiors';
 import { setInteriorGlow } from '../render/intex';
 import { levelFront, setOpening, type Opening } from '../render/openings';
+import { isHero } from '../render/heroes/places';
 import { padOf } from '../render/terrain';
 import { riderPose, ACT } from '../render/acts';
 
@@ -265,7 +266,7 @@ export class Walkin {
         if (dist < 2.2 && (!best || dist < best.dist)) best = { pts, k, dist };
       }
     }
-    if (!best) return null;
+    if (!best || isHero(best.pts)) return null; // (those built by hand have fronts and rooms of their own)
     const { pts, k } = best, n = pts.length / 2;
     const ax = pts[k * 2], az = pts[k * 2 + 1], bx = pts[((k + 1) % n) * 2], bz = pts[((k + 1) % n) * 2 + 1];
     const len = Math.hypot(bx - ax, bz - az);

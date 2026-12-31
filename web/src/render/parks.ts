@@ -84,6 +84,13 @@ const FS = 5;
  * jittered, where the ground 1.5 m round is all forest floor. x, z, pine 0/1, scale.
  */
 /** Clearings other layers keep in the woods (render/campus.ts: the spire's plaza, the name stones); set before the blocks are built. */
+/** Squares other layers furnish after photographs (render/placebok.ts: the fountain): no park furniture there. */
+const TAKEN = [{ x: 4900, z: -456.5, r: 17.5 }];
+const keepOff = (o: number[]) => {
+  const out: number[] = [];
+  for (let k = 0; k + 5 < o.length; k += 6) if (o[k] >= 10 || !TAKEN.some((t) => Math.hypot(o[k + 1] - t.x, o[k + 2] - t.z) < t.r)) for (let i = 0; i < 6; i++) out.push(o[k + i]);
+  return out;
+};
 export const forestClear: { x: number; z: number; r: number }[] = [];
 
 export function forestTrees(bi: number, bj: number, cls: (x: number, z: number) => number): Float32Array {
@@ -978,7 +985,7 @@ export class Parks {
     for (const b of doc.blocks) {
       const [bi, bj] = b.b;
       if (!ok(Math.floor((bi * BLOCK) / 1000), Math.floor((bj * BLOCK) / 1000))) continue;
-      p.blocks.push({ bi, bj, x0: bi * BLOCK, z0: bj * BLOCK, g: b.g, t: b.t, o: b.o, group: null, forest: null, solid: false, tris: 0 });
+      p.blocks.push({ bi, bj, x0: bi * BLOCK, z0: bj * BLOCK, g: b.g, t: b.t, o: keepOff(b.o), group: null, forest: null, solid: false, tris: 0 });
     }
     return p;
   }

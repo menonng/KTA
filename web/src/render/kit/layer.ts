@@ -11,8 +11,10 @@ import { snowTop } from '../topsnow';
 import { NIGHT_MIX } from '../nightlight';
 import { NIGHT_GLOW } from '../nightlook';
 import { levelInstance, terrainOn } from '../terrain';
+import { Q } from '../../settings';
 import { L } from './tex';
 import { OPENINGS, OPENINGS_BAY } from '../openings';
+import { FRONT_MASK, FRONT_HEAD } from '../frontmask';
 
 /** Floats per instance record: x, y, z, yaw, pitch, roll, sx, sy, sz, parts, r, g, b, layer offset. */
 export const STRIDE = 14;
@@ -55,7 +57,8 @@ if (aM.z > 0.5 && mod(floor(aKS.w / exp2(aM.z - 1.0) + 0.001), 2.0) < 0.5) trans
 const KIT_FRONT = /* glsl */ `
 if (mod(floor(aKS.w / ${FRONT_BIT}.0 + 0.00001), 2.0) > 0.5) {
   vec3 kBm = (instanceMatrix * vec4(aKS.x * 0.5, 0.0, 0.0, 1.0)).xyz;
-  if (kOpenBay(kBm.xz, aKS.x * 0.5)) transformed = vec3(0.0);
+  vec2 kBn = normalize((instanceMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xz);
+  if (kOpenBay(kBm.xz, aKS.x * 0.5) || kFrontTop(kBm.xz, kBn) > 0.5) transformed = vec3(0.0);
 }
 `;
 const KIT_UV = /* glsl */ `
@@ -109,6 +112,33 @@ diffuseColor.rgb *= 1.0 - 0.25 * uKitWet;
 const KIT_ROUGH = /* glsl */ `
 roughnessFactor *= mix(kTex.a, kTex.a * 0.45, uKitWet);
 `;
+// Relief out of the drawn picture (setting `relief`, within 26 m): louvre slats, shutter ribs, panel joints,
+// tread and crate lattice are dark where they lie deep, so the brightness serves as a height, up to a few
+// millimetres. Prints, glass and leaves are flat, whatever is on them. All the parts share the one
+// array of drawn sheets (tex.ts), so this gives every one of them a normal map without another texture.
+const FLAT = [L.FLYER, L.BAND, L.GLASS, L.METER, L.EMETER, L.LEAF, L.ENTRY, L.VNAME, L.BANNER, L.WINGLASS, L.FROST, L.LENS, L.DLOGO];
+const KIT_RELIEF = /* glsl */ `
+{
+  float kl = floor(vKUV.z + 0.5), kNear = 1.0 - smoothstep(14.0, 26.0, length(vViewPosition));
+  vec2 kdx = dFdx(vKUV.xy), kdy = dFdy(vKUV.xy);
+  vec3 kpx = dFdx(-vViewPosition), kpy = dFdy(-vViewPosition);
+  if (kNear > 0.0${FLAT.map((l) => ` && kl != ${l}.0`).join('')}) {
+    // slope of the picture, over a texel or a pixel, the wider
+    float ke = max(1.0 / float(textureSize(tKit, 0).x), 0.7 * max(length(kdx), length(kdy)));
+    const vec3 kY = vec3(0.3, 0.55, 0.15);
+    float h0 = sqrt(dot(kTex.rgb, kY));
+    vec2 kg = vec2(sqrt(dot(textureGrad(tKit, vKUV + vec3(ke, 0.0, 0.0), kdx, kdy).rgb, kY)), sqrt(dot(textureGrad(tKit, vKUV + vec3(0.0, ke, 0.0), kdx, kdy).rgb, kY))) - h0;
+    kg *= 0.007 * kNear / ke;
+    vec2 kH = vec2(dot(kg, kdx), dot(kg, kdy));
+    vec3 kr1 = cross(kpy, normal), kr2 = cross(normal, kpx);
+    float kd = dot(kpx, kr1) * faceDirection;
+    vec3 kn = abs(kd) * normal - sign(kd) * (kH.x * kr1 + kH.y * kr2);
+    // (no steeper than 45 degrees: a stain's hard edge is no cliff)
+    vec3 kt = kn / max(abs(kd), 1e-9) - normal;
+    normal = normalize(normal + kt / max(1.0, length(kt)));
+  }
+}
+`;
 // Window glass of bay windows and enclosed balconies: the room behind lit after dark, in the
 // share of homes lit at the hour (render/nightlight.ts uNightMix.y), warm or daylight white as the
 // facade shader's windows; the drapes glow, the gaps between them less.
@@ -120,9 +150,11 @@ if (abs(vKUV.z - ${L.WINGLASS}.0) < 0.5 && uKitNight > 0.0) {
 }
 // Door lamps' diffusers (uv mode 3): lit after dark, warm 3000 K-look or cool white
 if (vKGlow > 0.5 && uKitNight > 0.0) {
-  vec3 kGc = vKGlow < 1.5 ? vec3(1.0, 0.8, 0.56) : vec3(0.86, 0.92, 1.0);
+  vec3 kGc = vKGlow < 1.5 || (vKGlow > 1.6 && vKGlow < 1.9) ? vec3(1.0, 0.8, 0.56) : vec3(0.86, 0.92, 1.0);
   totalEmissiveRadiance += kTex.rgb * (vKGlow < 2.5 ? kGc * ${NIGHT_GLOW.lamp.toFixed(2)} : vec3(${NIGHT_GLOW.film.toFixed(2)})) * uKitNight;
 }
+// (1.75: a warm tube that burns by day too, under a deep awning)
+if (vKGlow > 1.6 && vKGlow < 1.9) totalEmissiveRadiance += kTex.rgb * vec3(1.0, 0.84, 0.6) * 0.95 * (1.0 - uKitNight);
 // (3: a printed film lit from behind, seen in the shade by day too; render/frontage.ts)
 if (vKGlow > 2.5) totalEmissiveRadiance += kTex.rgb * 0.22;
 `;
@@ -139,9 +171,9 @@ function kitMaterial(tex: THREE.Texture, fade: THREE.Vector4, night: { value: nu
     s.uniforms.uKitWet = SURFACE.uWet;
     s.uniforms.uKitNight = night;
     s.uniforms.uNightMix = NIGHT_MIX;
-    Object.assign(s.uniforms, OPENINGS);
+    Object.assign(s.uniforms, OPENINGS, FRONT_MASK);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\n${KIT_VERT_PARS}\n${OPENINGS_BAY}`)
+      .replace('#include <common>', `#include <common>\n${KIT_VERT_PARS}\n${OPENINGS_BAY}\n${FRONT_HEAD}`)
       .replace('#include <begin_vertex>', KIT_BEGIN + KIT_FRONT)
       .replace('#include <uv_vertex>', '#include <uv_vertex>')
       .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n${KIT_UV}`);
@@ -149,9 +181,10 @@ function kitMaterial(tex: THREE.Texture, fade: THREE.Vector4, night: { value: nu
       .replace('#include <common>', `#include <common>\n${KIT_FRAG_PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${KIT_COLOR}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${KIT_ROUGH}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${Q.relief > 0 ? KIT_RELIEF : ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${KIT_EMIT}`);
   };
-  m.customProgramCacheKey = () => 'kta-kit-4';
+  m.customProgramCacheKey = () => `kta-kit-5${Q.relief > 0 ? 'r' : ''}`;
   snowTop(m);
   // Splash grime near the ground, rain streaks, chips (world space, on top of the drawn wear).
   weather(m, 0.55, 'kit');

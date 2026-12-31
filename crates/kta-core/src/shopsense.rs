@@ -269,6 +269,11 @@ pub mod site {
     pub const GROUND: u8 = 2;
 }
 
+/// Every sign off these buildings, and nothing more to hang there.
+pub fn clear(m: &mut MapData, ids: &[u32]) {
+    drop_on(m, &ids.iter().map(|&bi| (bi, Leave::Nothing)).collect::<Vec<_>>());
+}
+
 /// The buildings the overlays change after loading (the flat lists of World::set_complexes,
 /// set_uses and set_campus), as `site` values, and their signs taken off the map.
 pub fn sites(m: &mut MapData, complexes: &[f32], uses: &[f32], campus: &[f32]) -> Vec<u8> {
