@@ -462,7 +462,7 @@ pub const CAR_HALF: [(f32, f32); 10] = [(0.93, 2.42), (0.81, 1.82), (0.95, 2.34)
 
 /// A number that hangs on a place alone (to half a metre): what is drawn by lot from it stays the
 /// same whatever changes elsewhere on the map, and in whatever order its tiles are read.
-pub(crate) fn place_key(p: P2) -> u32 {
+fn place_key(p: P2) -> u32 {
     ((p[0] * 2.0).round() as i32 as u32).wrapping_mul(0x9e37_79b1) ^ ((p[1] * 2.0).round() as i32 as u32).wrapping_mul(0x85eb_ca77).rotate_left(15)
 }
 
@@ -752,8 +752,6 @@ pub struct PropIndex {
     pub grounds: crate::realuse::Areas,
     /// The style of the named avenue nearest each spot (crate::streets).
     pub streets: crate::streets::StreetStyles,
-    /// The pavement people cross to get into and out of each street exit's stair.
-    mouths: Mouths,
 }
 
 impl PropIndex {
@@ -810,7 +808,7 @@ impl PropIndex {
                 }
             }
         }
-        PropIndex { road_grid, road_segs, bld_grid, bld_box, over, junctions: PtGrid::new(32.0, &pts), trees: PtGrid::new(32.0, &tree_pts), stops: PtGrid::new(32.0, &stop_pts), downtown: Downtown::new(m), grounds: crate::realuse::Areas::new(&m.grounds), streets: crate::streets::StreetStyles::new(m), mouths: Mouths::new(m) }
+        PropIndex { road_grid, road_segs, bld_grid, bld_box, over, junctions: PtGrid::new(32.0, &pts), trees: PtGrid::new(32.0, &tree_pts), stops: PtGrid::new(32.0, &stop_pts), downtown: Downtown::new(m), grounds: crate::realuse::Areas::new(&m.grounds), streets: crate::streets::StreetStyles::new(m) }
     }
 
     /// Approximate bytes held.
@@ -840,8 +838,6 @@ pub struct PropCell {
 
 pub struct Props {
     keep: Keep,
-    /// The building being dressed, when its top storeys are set back (see `lower`).
-    low: Option<(crate::data::Building, crate::massing::Mass, f32)>,
     cells: HashMap<Key, Vec<Prim>>,
     /// Model instances per cell: model, x, y, z, yaw, sx, sy, sz.
     insts: HashMap<Key, Vec<[f32; 8]>>,
@@ -1221,51 +1217,6 @@ impl EntCells {
     }
 }
 
-/// How far out of an exit's open end the pavement is kept clear of street trees (m).
-pub const MOUTH_CLEAR: f32 = 4.5;
-
-/// The clear pavement before the open end of each street exit (middle of it, yaw, half width).
-#[derive(Default)]
-struct Mouths(FastMap<(i32, i32), Vec<(P2, f32, f32)>>);
-
-impl Mouths {
-    fn new(m: &MapData) -> Mouths {
-        let mut v: FastMap<(i32, i32), Vec<(P2, f32, f32)>> = FastMap::default();
-        for (i, e) in m.entrances.iter().enumerate() {
-            // (an elevated station's stair climbs from the street its own way)
-            if m.up_exits.iter().any(|u| u.i == i) {
-                continue;
-            }
-            let (sn, cs) = e.yaw.sin_cos();
-            let d = (ENT_OPEN_LEN + MOUTH_CLEAR) * 0.5;
-            let c = [e.x - sn * d, e.z - cs * d];
-            let k = ((c[0] / 32.0).floor() as i32, (c[1] / 32.0).floor() as i32);
-            for dx in -1..=1 {
-                for dz in -1..=1 {
-                    v.entry((k.0 + dx, k.1 + dz)).or_default().push((c, e.yaw, m.exit_half(i)));
-                }
-            }
-        }
-        Mouths(v)
-    }
-    /// The mouth a trunk at q stands in: the two places beside it, the nearer first.
-    fn beside(&self, q: P2) -> Option<[P2; 2]> {
-        let v = self.0.get(&((q[0] / 32.0).floor() as i32, (q[1] / 32.0).floor() as i32))?;
-        v.iter().find_map(|&(c, yaw, hx)| {
-            let (sn, cs) = yaw.sin_cos();
-            let d = [q[0] - c[0], q[1] - c[1]];
-            let (lx, lz) = (d[0] * cs - d[1] * sn, d[0] * sn + d[1] * cs);
-            let w = hx + 0.45;
-            if lx.abs() >= w || lz.abs() >= MOUTH_CLEAR * 0.5 {
-                return None;
-            }
-            let at = |x: f32| [q[0] + cs * (x - lx), q[1] - sn * (x - lx)];
-            let s = if lx < 0.0 { -1.0 } else { 1.0 };
-            Some([at(s * (w + 0.5)), at(-s * (w + 0.5))])
-        })
-    }
-}
-
 /// From this drop on a building has lower storeys of its own (web/src/render/terrain.ts).
 const LOWER_STOREY: f32 = 2.8;
 
@@ -1291,7 +1242,6 @@ impl Props {
     fn empty(keep: Keep) -> Props {
         Props {
             keep,
-            low: None,
             cells: HashMap::new(),
             insts: HashMap::new(),
             fixed: HashMap::new(),
@@ -1511,18 +1461,7 @@ impl Props {
         &self.ix.streets
     }
 
-    /// How far a thing `r` wide at (x, z, y) comes down where the top storeys of the building being
-    /// dressed are set back (crate::massing): it stands on the terrace.
-    fn lower(&self, p: [f32; 3], r: f32) -> f32 {
-        let Some((b, mass, roof)) = &self.low else { return 0.0 };
-        if p[1] < roof - 0.01 {
-            return 0.0;
-        }
-        roof - [[0.0, 0.0], [r, r], [-r, r], [r, -r], [-r, -r]].iter().map(|o| mass.top_at(b, [p[0] + o[0], p[2] + o[1]], *roof)).fold(*roof, f32::min)
-    }
-
-    fn add(&mut self, mut pr: Prim) {
-        pr.pos[1] -= self.lower(pr.pos, 0.35 * pr.size[0].max(pr.size[2]));
+    fn add(&mut self, pr: Prim) {
         let key = key_of(pr.pos[0], pr.pos[2]);
         match self.keep {
             Keep::Global => {
@@ -1533,8 +1472,7 @@ impl Props {
         }
     }
 
-    fn inst(&mut self, model: u8, mut pos: [f32; 3], yaw: f32, scale: [f32; 3]) {
-        pos[1] -= self.lower(pos, if model == K_TOWER || model == K_ROOFROOM { 0.4 * scale[0].max(scale[2]) } else { 0.6 });
+    fn inst(&mut self, model: u8, pos: [f32; 3], yaw: f32, scale: [f32; 3]) {
         let key = key_of(pos[0], pos[2]);
         match self.keep {
             Keep::Global => {
@@ -1596,8 +1534,6 @@ impl Props {
             }
             let mut rng = Rng::new(b.seed as u32 * 7919 + bi as u32);
             let h = b.height.max(3.0);
-            let steps = crate::massing::steps(b);
-            self.low = (!steps.is_empty()).then(|| (b.clone(), crate::massing::Mass { zones: Vec::new(), steps, heads: Vec::new() }, h));
             let flat = crate::mesh::roof_style(b) != crate::mesh::roof::GABLE;
             let lv = b.levels.max(1) as usize;
             let area = signed_area(&b.pts).abs();
@@ -1737,7 +1673,7 @@ impl Props {
                 let n = 1 + (rng.f() * 3.0) as usize;
                 for k in 0..n {
                     let q = [c[0] + rng.range(-2.0, 2.0) + k as f32 * 0.95, c[1] + rng.range(-2.0, 2.0)];
-                    if crate::geom::point_in_polygon(q, &b.pts) && !crate::massing::ROOF_PADS.iter().any(|r| (q[0] - r[0]).hypot(q[1] - r[1]) < r[2]) {
+                    if crate::geom::point_in_polygon(q, &b.pts) {
                         self.inst(M_AIRCON, [q[0], h, q[1]], rng.range(0.0, 6.28), [1.0, 1.0, 1.0]);
                     }
                 }
@@ -1760,8 +1696,7 @@ impl Props {
             }
 
             // Rooftop: water tank, rooftop room (옥탑방), AC clusters.
-            let clear = |p: P2| !crate::massing::ROOF_PADS.iter().any(|q| (p[0] - q[0]).hypot(p[1] - q[1]) < q[2]);
-            let inside = |p: P2| point_in_polygon(p, &b.pts) && clear(p);
+            let inside = |p: P2| point_in_polygon(p, &b.pts);
             if flat && lv <= 8 && rng.f() < 0.55 && b.kind != kind::APARTMENT {
                 let p = [c[0] + rng.range(-2.0, 2.0), c[1] + rng.range(-2.0, 2.0)];
                 if inside(p) {
@@ -1905,7 +1840,6 @@ impl Props {
                 }
             }
         }
-        self.low = None;
     }
 
     /// Street props: junction signals and crossings (map-wide runs only; they put nothing in the
@@ -2231,97 +2165,6 @@ impl Props {
                 }
             }
         }
-        // The crossings the map marks that no corner above came to (over a street cut into two
-        // ways at a skewed junction, or between junctions): a band where the map has it.
-        let big = |k: u8| matches!(k & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY);
-        for n in m.nodes.iter().filter(|n| n.kind == crate::data::node::CROSSING_SIGNALS || n.kind == crate::data::node::CROSSING_MARKED) {
-            let p = [n.x, n.z];
-            let on = |id: &&u32| {
-                let g = &ctx.ix.road_segs[**id as usize];
-                big(g.kind) && crate::geom::dist2(closest_on_segment(p, g.a, g.b).0, p) < 1.0
-            };
-            let Some(g) = ctx.ix.road_grid.at(p).iter().find(on).map(|&id| &ctx.ix.road_segs[id as usize]) else { continue };
-            let (ri, l) = (g.road as usize, crate::geom::dist2(g.a, g.b).sqrt().max(1e-3));
-            let (dir, half) = ([(g.b[0] - g.a[0]) / l, (g.b[1] - g.a[1]) / l], m.roads[ri].width * 0.5);
-            if m.levels.is_some() && m.road_lift(ri, p).abs() > 0.3 {
-                continue;
-            }
-            let yaw = yaw_of(dir);
-            // (one already on this carriageway near it, or lying across it)
-            let taken = (0..self.crosswalks.len() / 5).any(|i| {
-                let c = &self.crosswalks[i * 5..i * 5 + 5];
-                let (dx, dz) = (p[0] - c[0], p[1] - c[1]);
-                if dx * dx + dz * dz > 32.0 * 32.0 {
-                    return false;
-                }
-                let (sn, cs) = c[2].sin_cos();
-                let (along, side) = ((dx * sn + dz * cs).abs(), (dx * cs - dz * sn).abs());
-                let turn = (yaw - c[2]).rem_euclid(std::f32::consts::PI);
-                let turn = turn.min(std::f32::consts::PI - turn);
-                let reach = (c[3] + m.roads[ri].width) * 0.5;
-                (turn < 0.5 && side < reach * 0.6 && along < 14.0) || (turn >= 0.5 && dx * dx + dz * dz < (reach + 2.0) * (reach + 2.0))
-            });
-            // (nor in the lanes of another street)
-            let crossed = (-4..=4).any(|k| {
-                let o = k as f32 * 0.25 * (half - 0.8);
-                [-1.8f32, 1.8].iter().any(|e| {
-                    let q = [p[0] - dir[1] * o + dir[0] * e, p[1] + dir[0] * o + dir[1] * e];
-                    ctx.ix.road_grid.at(q).iter().any(|&id| {
-                        let g = &ctx.ix.road_segs[id as usize];
-                        let gl = crate::geom::dist2(g.a, g.b).sqrt().max(1e-3);
-                        let c = ((g.b[0] - g.a[0]) * dir[0] + (g.b[1] - g.a[1]) * dir[1]) / gl;
-                        let h = g.half - 0.5;
-                        g.road as usize != ri && (big(g.kind) || g.kind & !ONEWAY == road::LINK) && c.abs() < 0.87 && h > 0.0 && crate::geom::dist2(closest_on_segment(q, g.a, g.b).0, q) < h * h
-                    })
-                })
-            });
-            if taken || crossed {
-                continue;
-            }
-            let site = if n.kind == crate::data::node::CROSSING_SIGNALS {
-                (0..sites.len()).map(|k| (crate::geom::dist2([self.signal_sites[k * 4], self.signal_sites[k * 4 + 1]], p), k)).filter(|s| s.0 < 45.0 * 45.0).min_by(|a, b| a.0.total_cmp(&b.0)).map_or(-1, |s| s.1 as i32)
-            } else {
-                -1
-            };
-            // stop lines before it, each way traffic comes, where the street has the room for one
-            let oneway = m.roads[ri].kind & ONEWAY != 0;
-            for sd in [1.0f32, -1.0].into_iter().take(if oneway { 1 } else { 2 }) {
-                let (d, lat) = ([dir[0] * sd, dir[1] * sd], if oneway { 0.0 } else { half * 0.5 });
-                let at = |back: f32, o: f32| [p[0] - d[0] * back - d[1] * o, p[1] - d[1] * back + d[0] * o];
-                let w = if oneway { half * 2.0 - 0.6 } else { half - 0.4 };
-                let q = at(3.3, lat);
-                let room = [3.3f32, 7.0].iter().all(|&b| {
-                    [-0.45f32, 0.0, 0.45].iter().all(|f| {
-                        let e = at(b, lat + f * w);
-                        !ctx.ix.road_grid.at(e).iter().any(|&id| {
-                            let g = &ctx.ix.road_segs[id as usize];
-                            let gl = crate::geom::dist2(g.a, g.b).sqrt().max(1e-3);
-                            let c = ((g.b[0] - g.a[0]) * dir[0] + (g.b[1] - g.a[1]) * dir[1]) / gl;
-                            let h = g.half - 0.5;
-                            g.road as usize != ri && (big(g.kind) || g.kind & !ONEWAY == road::LINK) && c.abs() < 0.87 && h > 0.0 && crate::geom::dist2(closest_on_segment(e, g.a, g.b).0, e) < h * h
-                        })
-                    })
-                });
-                let near = self.stop_lines.chunks(4).any(|s| crate::geom::dist2([s[0], s[1]], q) < 36.0);
-                if room && !near {
-                    self.stop_lines.extend_from_slice(&[q[0], q[1], yaw_of([-d[0], -d[1]]), w]);
-                }
-            }
-            let g = if site >= 0 { group_of(site as usize, dir) } else { 0.0 };
-            self.crosswalks.extend_from_slice(&[p[0], p[1], yaw, half * 2.0, 3.6]);
-            self.crosswalk_info.push([site, g as i32, (m.roads[ri].kind & !ONEWAY) as i32]);
-            if site >= 0 {
-                let right = [-dir[1], dir[0]];
-                for sd in [-1.0f32, 1.0] {
-                    let e = [p[0] + right[0] * sd * (half + 0.7) + dir[0] * 2.3, p[1] + right[1] * sd * (half + 0.7) + dir[1] * 2.3];
-                    // (none between the two halves of one carriageway)
-                    if ctx.out_of_carriageway(e, 0.3).is_some() {
-                        continue;
-                    }
-                    self.signal_heads.extend_from_slice(&[1.0, e[0], e[1], yaw_of([-right[0] * sd, -right[1] * sd]), g, site as f32, 0.0]);
-                }
-            }
-        }
     }
 
     /// One road's furniture: lamps, cabinets, manholes, poles and wires. All of it
@@ -2433,7 +2276,7 @@ impl Props {
                         for &sd in sides {
                             let nrm = [dir[1] * sd, -dir[0] * sd];
                             let q = [p[0] + nrm[0] * (half + 1.4), p[1] + nrm[1] * (half + 1.4)];
-                            if !ix.downtown.at(q) || ix.trees.any_within(q, 7.0) || ix.stops.any_within(q, 10.0) || near_junction(q, half + 8.0) || ix.mouths.beside(q).is_some() {
+                            if !ix.downtown.at(q) || ix.trees.any_within(q, 7.0) || ix.stops.any_within(q, 10.0) || near_junction(q, half + 8.0) {
                                 continue;
                             }
                             if ctx.in_building(q, 1.6) || ctx.out_of_carriageway(q, 0.8).is_some() {
@@ -2509,38 +2352,10 @@ impl Props {
                     if ctx.in_building(q, 0.5) || ctx.out_of_carriageway(q, 0.3).is_some() {
                         continue;
                     }
-                    if ix.streets.back_at(q).is_some() {
-                        self.back_lamp(q, [-nrm[0], -nrm[1]], ix.streets.back_at(q));
-                        continue;
-                    }
                     self.cyl([q[0], 0.0, q[1]], 0.07, 4.2, 6, tx(0x2f3438, tl::LAMPPOST));
                     self.obstacle(q, 0.0, 0.08, 0.08, 4.0);
                     self.ico([q[0], 4.4, q[1]], 0.0, [0.5, 0.5, 0.5], glow(0xffe2b0));
                     self.lamps.extend_from_slice(&[q[0], q[1], 4.4]);
-                }
-            } else if crate::streets::back_street(m, ri).is_some() {
-                // The lane of such a street: its lamp posts turn about on the walks either side,
-                // manhole covers off its middle. (No draw from the road's random stream: what
-                // stands along it stays where it was.)
-                let mut at = Vec::new();
-                walk(24.0, 12.0, &mut |p, dir| at.push((p, dir)));
-                for (k, &(p, dir)) in at.iter().enumerate() {
-                    let sd = if k % 2 == 0 { 1.0 } else { -1.0 };
-                    for sd in [sd, -sd] {
-                        let nrm = [dir[1] * sd, -dir[0] * sd];
-                        let q = [p[0] + nrm[0] * (half + 0.75), p[1] + nrm[1] * (half + 0.75)];
-                        if !ctx.in_building(q, 0.7) && ctx.out_of_carriageway(q, 0.4).is_none() {
-                            self.back_lamp(q, [-nrm[0], -nrm[1]], ix.streets.back_at(q));
-                            break;
-                        }
-                    }
-                    if k % 2 == 1 {
-                        let lat = half * if k % 4 == 1 { 0.22 } else { -0.3 };
-                        let q = [p[0] + dir[1] * lat + dir[0] * 7.0, p[1] - dir[0] * lat + dir[1] * 7.0];
-                        if ctx.road_near(q, 0.0).is_some() && !near_junction(q, half + 3.0) {
-                            self.inst(M_MANHOLE, [q[0], 0.1, q[1]], k as f32, [1.0, 0.15, 1.0]);
-                        }
-                    }
                 }
             }
 
@@ -2555,9 +2370,7 @@ impl Props {
                     let mut ok = None;
                     for sd in [side, -side] {
                         let nrm = [dir[1] * sd, -dir[0] * sd];
-                        // (beside a ramp or a cutting: behind its wall)
-                        let out = half + if m.road_lift(ri, p).abs() > 0.2 { 1.35 } else { 0.35 };
-                        let q = [p[0] + nrm[0] * out, p[1] + nrm[1] * out];
+                        let q = [p[0] + nrm[0] * (half + 0.35), p[1] + nrm[1] * (half + 0.35)];
                         // Beside its own street, and not out in the lanes of the one it meets.
                         if !ctx.in_building(q, 0.3) && ctx.out_of_carriageway(q, 0.15).is_none() {
                             ok = Some(q);
@@ -2689,7 +2502,7 @@ impl Props {
                         // drawn over the whole width that leaves none on today's map.
                         let nl = (r.width / 6.6).round().max(1.0);
                         let lane = (nl - 0.5) / nl * half;
-                        if m.road_lift(ri, q).abs() > 0.3 || off - hw < lane + 1.3 || near_junction(q, half + 10.0) || ctx.in_building(q, hw + 0.4) {
+                        if off - hw < lane + 1.3 || near_junction(q, half + 10.0) || ctx.in_building(q, hw + 0.4) {
                             continue;
                         }
                         let fwd = if sd > 0.0 { dir } else { [-dir[0], -dir[1]] };
@@ -2760,8 +2573,6 @@ impl Props {
             if !matches!(r.kind & !ONEWAY, road::RESIDENTIAL | road::SERVICE) || half <= 2.2 {
                 continue;
             }
-            // (a paved back street with walkers on it: only where the kerb is straight)
-            let bend = if crate::streets::back_street(m, ri).is_some() { 0.12 } else { 0.5 };
             // Both kerbs only on wide ones (one kerb is the rule in Seoul's back streets).
             let both = half > 3.7;
             let main_side = if road_key(r).wrapping_mul(0x9e37_79b1) >> 31 == 0 { 1.0 } else { -1.0 };
@@ -2783,14 +2594,13 @@ impl Props {
                         if (lot as f32 / u32::MAX as f32) < if sd == main_side { PARK_MAIN } else { PARK_OTHER } {
                             let (_, _, hl, off0, q0, look) = car_at(&mut Rng::new(lot), half, p, dir, sd);
                             // (nor in the lanes of a main road alongside: the traffic there does not see parked cars)
-                            // (nor on a ramp or in a cutting)
-                            if m.road_lift(ri, q0).abs() > 0.2 || ix.junctions.any_within(q0, half + 6.5) || ctx.in_lane(q0, hl + 0.2, true) || crate::geom::point_in_polygon(q0, &FORECOURT) {
+                            if ix.junctions.any_within(q0, half + 6.5) || ctx.in_lane(q0, hl + 0.2, true) || crate::geom::point_in_polygon(q0, &FORECOURT) {
                                 continue;
                             }
                             // Not at a bend of the street: there a car lined up with one leg stands across the
                             // other (its nose and tail must keep to the kerb).
                             let from_line = |t: P2| r.pts.windows(2).map(|s| crate::geom::dist2(t, closest_on_segment(t, s[0], s[1]).0)).fold(f32::MAX, f32::min).sqrt();
-                            if [-hl, hl].iter().any(|&a| (from_line([q0[0] + dir[0] * a, q0[1] + dir[1] * a]) - off0).abs() > bend) {
+                            if [-hl, hl].iter().any(|&a| (from_line([q0[0] + dir[0] * a, q0[1] + dir[1] * a]) - off0).abs() > 0.5) {
                                 continue;
                             }
                             let from = round.len() as u32;
@@ -2907,8 +2717,7 @@ impl Props {
                 }
                 lanes.iter().enumerate().for_each(|(i, u)| self.kept.push(at(i, u.unwrap())));
                 let yaw = yaw + if rng.f() < 0.5 { std::f32::consts::PI } else { 0.0 };
-                // (nobody leaves a car under a cover on a paved back street)
-                if rng.f() < 0.12 && crate::streets::back_street(m, ri as usize).is_none() {
+                if rng.f() < 0.12 {
                     self.fixed_inst(M_COVEREDCAR, [q[0], 0.0, q[1]], yaw, [1.0, 1.0, 1.0]);
                     self.obstacle(q, yaw, 0.86, 2.1, 1.4);
                 } else {
@@ -2918,56 +2727,6 @@ impl Props {
                 file(&mut cars, &car);
                 break;
             }
-        }
-    }
-
-    /// The lamp of a back street with a paving of its own (crate::streets): a pink steel post, two
-    /// arms, the longer over the street (photographs of 레드로드 2024-2026; sizes estimated).
-    /// 명동's are dark grey with a pair of blue banners on the post (photographs of 2023-2025).
-    fn back_lamp(&mut self, q: P2, inward: P2, style: Option<u8>) {
-        let myeong = style == Some(crate::streets::style::BACK_MYEONG);
-        let paint: u32 = if myeong { 0x3a3c3e } else { 0xc9587c };
-        let yaw = yaw_of(inward);
-        if myeong {
-            // the banners hang along the street, either side of the post
-            let along = [inward[1], -inward[0]];
-            for s in [-1.0f32, 1.0] {
-                let c = [q[0] + along[0] * s * 0.36, q[1] + along[1] * s * 0.36];
-                self.bx([c[0], 3.0, c[1]], yaw, [0.5, 1.35, 0.012], rgb(if s > 0.0 { 0x23649c } else { 0x2f86ad }));
-                self.bx([c[0], 4.36, c[1]], yaw, [0.62, 0.03, 0.03], tx(paint, tl::LAMPPOST));
-                self.bx([c[0], 2.96, c[1]], yaw, [0.62, 0.03, 0.03], tx(paint, tl::LAMPPOST));
-                self.bx([c[0], 3.95, c[1]], yaw, [0.3, 0.12, 0.018], rgb(0xe6e4dc));
-                self.bx([c[0], 3.28, c[1]], yaw, [0.36, 0.07, 0.018], rgb(0xe6e4dc));
-            }
-        }
-        self.cyl([q[0], 0.0, q[1]], 0.1, 0.9, 8, tx(paint, tl::LAMPPOST));
-        self.cyl([q[0], 0.9, q[1]], 0.065, 4.9, 8, tx(paint, tl::LAMPPOST));
-        self.obstacle(q, yaw, 0.1, 0.1, 5.5);
-        for (dir, len, y) in [(1.0f32, 1.3f32, 5.7f32), (-1.0, 0.6, 4.6)] {
-            let at = |d: f32| [q[0] + inward[0] * d * dir, q[1] + inward[1] * d * dir];
-            let (a, h) = (at(len * 0.5), at(len + 0.2));
-            self.bx([a[0], y, a[1]], yaw, [0.06, 0.07, len], tx(paint, tl::LAMPPOST));
-            self.bx([h[0], y - 0.02, h[1]], yaw, [0.24, 0.07, 0.56], tx(paint, tl::LAMPPOST));
-            self.bx([h[0], y - 0.05, h[1]], yaw, [0.19, 0.04, 0.48], glow(0xfff0d2));
-        }
-        let h = [q[0] + inward[0] * 1.5, q[1] + inward[1] * 1.5];
-        self.lamps.extend_from_slice(&[h[0], h[1], 5.6]);
-    }
-
-    /// The tree pit of such a street at p (yaw along the street): a low granite kerb round bare
-    /// soil and, where nobody drives near it, on every second one a slatted seat round that.
-    fn back_tree(&mut self, p: P2, yaw: f32, seat: bool) {
-        if seat {
-            self.bx([p[0], 0.0, p[1]], yaw, [1.5, 0.37, 1.5], tx(0xa5a19a, tl::GRANITE));
-            self.bx([p[0], 0.4, p[1]], yaw, [1.04, 0.035, 1.04], tx(0x3a2c20, tl::BAG));
-            let (sn, cs) = yaw.sin_cos();
-            for (ox, oz, w, l) in [(0.64f32, 0.0f32, 0.36f32, 1.64f32), (-0.64, 0.0, 0.36, 1.64), (0.0, 0.64, 0.92, 0.36), (0.0, -0.64, 0.92, 0.36)] {
-                self.bx([p[0] + cs * ox + sn * oz, 0.37, p[1] - sn * ox + cs * oz], yaw, [w, 0.05, l], tx(0x7a5436, tl::WOOD));
-            }
-            self.obstacle(p, yaw, 0.82, 0.82, 0.42);
-        } else {
-            self.bx([p[0], 0.0, p[1]], yaw, [1.24, 0.07, 1.24], tx(0xa5a19a, tl::GRANITE));
-            self.bx([p[0], 0.0, p[1]], yaw, [1.0, 0.08, 1.0], tx(0x3a2c20, tl::BAG));
         }
     }
 
@@ -3003,13 +2762,6 @@ impl Props {
             if ctx.in_building(p, 0.5) || ctx.out_of_carriageway(p, 0.3).is_some() {
                 continue;
             }
-            // In the way out of a subway exit: beside it, or nowhere.
-            if let Some(two) = ctx.ix.mouths.beside(p) {
-                match two.into_iter().find(|&q| ctx.ix.mouths.beside(q).is_none() && !ctx.in_building(q, 0.8) && ctx.out_of_carriageway(q, 0.6).is_none()) {
-                    Some(q) => p = q,
-                    None => continue,
-                }
-            }
             if let Some((d, k)) = ctx.road_near(p, 4.5) {
                 main |= d > -0.2 && matches!(k & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY);
             }
@@ -3028,13 +2780,6 @@ impl Props {
                 // 가로수 보호판: square cast-iron grate flush with the pavement.
                 let yaw = ctx.road_dir(p).map_or(0.0, yaw_of);
                 self.tree_base(ctx.ix, p, yaw);
-            } else if ctx.ix.streets.back_at(p) == Some(crate::streets::style::BACK_MYEONG) {
-                let yaw = ctx.road_dir(p).map_or(0.0, yaw_of);
-                self.bx([p[0], 0.0, p[1]], yaw, [1.3, 0.02, 1.3], tx(0x2e2f30, tl::CASTIRON));
-            } else if ctx.ix.streets.back_at(p).is_some() && !ctx.in_building(p, 0.95) {
-                let yaw = ctx.road_dir(p).map_or(0.0, yaw_of);
-                let seat = place_key(p) % 2 == 0 && !ctx.in_building(p, 2.2) && ctx.road_near(p, 1.0).is_none();
-                self.back_tree(p, yaw, seat);
             }
         }
     }
@@ -3785,7 +3530,7 @@ mod tests {
                     seed: (seed >> 4) as u16,
                     shop: seed % 5 < 2,
                     grounds: 0,
-                    real: 0, row: 0,
+                    real: 0,
                 });
             }
         }

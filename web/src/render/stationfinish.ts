@@ -9,8 +9,7 @@
 import * as THREE from 'three';
 import { bmMaterial, type BmTexId } from './bmtex';
 import { stationCeiling, stationSurface } from './stationlook';
-import type { PieceSpec } from './piecepaint';
-import { pieceTex, type PieceTex } from './stationtiles';
+import { pieceTex, type PieceSpec, type PieceTex } from './stationtiles';
 import { CEILS, FLOORS, WALLS, type CeilKind, type CeilSpec, type Finish, type FloorKind } from '../sim/stationlooks';
 
 /**
@@ -99,7 +98,11 @@ const SPECIAL: Partial<Record<Finish, (band: string) => PieceSpec>> = {
     },
     decor: {
       ink: '#3a2516',
-      draw: 'rosette',
+      draw: (u, v) => {
+        const x = u - 0.5, y = v - 0.5, r = Math.hypot(x, y), a = Math.atan2(y, x), line = (d: number, w: number) => Math.max(0, Math.min(1, (w - Math.abs(d)) * 90));
+        const petal = 0.17 + 0.05 * Math.abs(Math.cos(a * 4)), rim = 0.36 + 0.035 * Math.abs(Math.cos(a * 6));
+        return 0.85 * Math.max(line(r - petal, 0.013), line(r - rim, 0.013), line(r - 0.29, 0.009), line(r - 0.06, 0.02), r < 0.16 ? line(Math.sin(a * 8) * r, 0.007) : 0);
+      },
     },
   }),
   // long tiles in rust and cream chevrons over tan ones
@@ -133,7 +136,7 @@ const SPECIAL: Partial<Record<Finish, (band: string) => PieceSpec>> = {
   }),
   // white tiles with short runs of blue ones
   tileBlocks: () => ({ ...WALLS.tile20, h: 0.15, tone: '#e6e6df', joint: '#35393c', bond: 0.5, paint: (i, j) => (Math.abs(Math.sin(Math.floor(((i + j * 5) % 24) / 3) * 12.9898 + j * 78.233) * 43758.5453) % 1 < 0.24 ? '#6f9fc6' : null) }),
-  steel: () => ({ w: 1.2, h: 1.2, tone: '#a9aeb2', joint: '#3f4448', jw: 7, vary: 0.02, grain: 'ribs', rough: 0.26, metal: 0.85, bevel: 3, tilt: 0.002 }),
+  steel: () => ({ w: 1.2, h: 1.2, tone: '#a9aeb2', joint: '#3f4448', jw: 7, vary: 0.02, grain: 'ribs', rough: 0.5, metal: 0.25, bevel: 3, tilt: 0.002 }),
 };
 
 const pieces = new Map<string, { t: PieceTex; users: number }>();
@@ -159,7 +162,7 @@ function pieceMaterial(p: PieceSpec, spanU: number, spanV: number, vm: number, s
   }
   e.users++;
   const t = e.t;
-  const m = new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.relief, roughness: p.rough, metalness: p.metal ?? 0 });
+  const m = new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.relief, roughness: p.rough, metalness: Math.min(p.metal ?? 0, 0.3) });
   return { m, t };
 }
 const seedOf = (s: string) => {

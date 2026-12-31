@@ -88,7 +88,7 @@ impl Crowd {
             return false;
         }
         let w = self.widths[a.path];
-        if self.sided(a.path) || a.mode == cross::TRIP {
+        if w > 3.0 || a.mode == cross::TRIP {
             return true;
         }
         let pts = &self.paths[a.path];
