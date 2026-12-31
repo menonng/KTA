@@ -5,26 +5,21 @@
 // The models carry material names only; the surfaces are bound here to the shared CC0 photo
 // textures (stone, granite, brick, slate, roof tile, plaster, timber), with the baked vertex AO
 // on top. Name boards are drawn on canvases at the models' `sign:` anchors, collision boxes come
-// from each model's sidecar JSON, and at night lamps light the ones that have them, as the real ones
+// from each model's sidecar JSON, and at night the old buildings are floodlit, as the real ones
 // are.
-import { padTree, terrainT } from './terrain';
+import { padTree } from './terrain';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { loadGlb } from '../net';
 import { dropTreeAfterUpload } from './lean';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Game } from '../wasm/kta_wasm';
 import { bmMaterial, bmMaterialGrey, canvasTexture, type BmTexId } from './bmtex';
 import type { ModelInst } from './models';
 import { buildPlazas } from './plazas';
-import { loadDowntown } from './downtown';
+import { buildCheonggye, loadDowntown } from './cheonggye';
 import { buildDeoksu } from './deoksu';
-import { asmMaterial } from './assemblytex';
-import { floodlit, rowsFor } from './floodlight';
-import { buildGyeongbok, gwhMaterial, gwhPad, gwhSurfaces } from './gyeongbok';
-import { polySurface, type Surface } from '../play/climb';
 import { buildElevated } from './elevated';
-import { AQ, aqColliders, aqPad, aqTrees } from './aqsite';
+import { AQ, aqColliders, aqTrees } from './aqsite';
 import type { AqBuilt } from './aqtower';
 
 export interface Landmark {
@@ -40,27 +35,8 @@ const SHOW = 900;
 /** A landmark's model is fetched within this far (m), ahead of SHOW, and let go beyond DROP. */
 const LOAD = 1500, DROP = 2600;
 
-/** Landmarks whose walls are smooth dressed granite. */
-const DRESSED = new Set(['bok', 'cityhall_old', 'station_old']);
-
-/** Landmarks built after the same form share one model. */
-const MODEL_OF: Record<string, string> = { heungnyemun: 'geunjeongmun', yeongchumun: 'geonchunmun', sinmumun: 'geonchunmun' };
-const modelOf = (id: string) => MODEL_OF[id] ?? id;
-/** Name tablets: hanja, and what is drawn without a font for it. */
-const PLAQUES: Record<string, [string, string]> = {
-  sungnyemun: ['崇禮門', '숭례문'],
-  gwanghwamun: ['光化門', '광화문'],
-  daehanmun: ['大漢門', '대한문'],
-  geunjeongjeon: ['勤政殿', '근정전'],
-  geunjeongmun: ['勤政門', '근정문'],
-  heungnyemun: ['興禮門', '흥례문'],
-  geonchunmun: ['建春門', '건춘문'],
-  yeongchumun: ['迎秋門', '영추문'],
-  sinmumun: ['神武門', '신무문'],
-};
-
 /** True when the browser has a font with these characters (hanja on a name tablet). */
-export function canDraw(text: string) {
+function canDraw(text: string) {
   const c = document.createElement('canvas');
   c.width = c.height = 32;
   const g = c.getContext('2d', { willReadFrequently: true })!;
@@ -76,22 +52,6 @@ export function canDraw(text: string) {
   return [...text].every((ch) => ink(ch) !== missing);
 }
 
-const NONE: Surface[] = [];
-
-/** 숭례문's model has the city wall going straight on east of the gate; it turns south there (render/placesungnye.ts). */
-function cutEast(mesh: THREE.Mesh) {
-  const g = mesh.geometry, ix = g.index, p = g.attributes.position, v = new THREE.Vector3();
-  if (!ix) return;
-  mesh.updateWorldMatrix(true, false);
-  const past = (q: THREE.Vector3) => q.y < 6.7 && q.x > 16.08 - 0.088 * Math.max(0, q.y); // (the base leans in as it rises)
-  const out = Array.from({ length: p.count }, (_, i) => past(v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld))), keep: number[] = [];
-  for (let i = 0; i < ix.count; i += 3) {
-    const a = ix.getX(i), b = ix.getX(i + 1), c = ix.getX(i + 2);
-    if (!(out[a] || out[b] || out[c])) keep.push(a, b, c);
-  }
-  if (keep.length < ix.count) g.setIndex(keep);
-}
-
 export class Landmarks {
   readonly group = new THREE.Group();
   readonly list: Landmark[] = [];
@@ -99,6 +59,8 @@ export class Landmarks {
   private lamps: { m: THREE.MeshStandardMaterial; day: number; night: number }[] = [];
   /** How far into the night it is (0..1), for the lit windows. */
   private nightU = { value: 0 };
+  /** Floodlit surfaces: emissive follows the night. */
+  private flood: { m: THREE.MeshStandardMaterial; k: number }[] = [];
   /**
    * state 0: no model, 1: being fetched, 2: in the scene. `retry`: not before this time (ms) after
    * a failed fetch. `proc`: built in code (render/aqtower.ts) rather than fetched as a model,
@@ -110,11 +72,6 @@ export class Landmarks {
   /** 서울광장 and 광화문광장 (render/plazas.ts), and the trees planted in them (for Models). */
   private plazas = new THREE.Group();
   trees: ModelInst[] = [];
-  /** What one stands on at the landmarks (the terrace of 광화문), for play/climb.ts. */
-  private sets = new Map<bigint, Surface[]>();
-  private surf: { x: number; z: number; r: number; s: Surface[] }[] = [];
-  /** Landmarks standing at a height of their own rather than the lowest land under them. */
-  private pads = new Map<string, number>();
   /** Called with a model that has just been fetched, before it goes into the scene. */
   onModel?: (m: THREE.Object3D) => Promise<unknown>;
 
@@ -122,89 +79,65 @@ export class Landmarks {
     this.group.name = 'landmarks';
   }
 
-  /** A landmark's surface by its name in the model; its own copy where the landmark's floodlamps reach it (render/floodlight.ts). */
-  private material(name: string, site?: Landmarks['sites'][number]): THREE.Material {
+  private material(name: string): THREE.Material {
     name = name.replace(/\.\d+$/, '');
-    const rows = site && rowsFor(site.id, name);
-    // 화강석 다듬돌: the halls of 1900-1930 are laid in smooth blocks (the model has them), not in the thin courses of the photo stone.
-    if (name === 'granite_wall' && site && DRESSED.has(site.id)) name = site.id === 'cityhall_old' ? 'granite_dressed_grey' : 'granite_dressed';
-    if (name === 'stone_block_wall' && site?.id === 'bok') name = 'granite_rough';
-    if (name === 'granite_tile' && site && DRESSED.has(site.id)) name = 'granite_trim';
-    if (name === 'copper' && site?.id === 'bok') name = 'copper_dull';
-    const key = rows ? `${name}@${site.id}` : name;
-    let m = this.mats.get(key);
+    let m = this.mats.get(name);
     if (m) return m;
     const vc = { vertexColors: true };
-    /** A photo-textured surface. */
-    const photo = (id: BmTexId, tint: number, o: THREE.MeshStandardMaterialParameters = {}, grey = false) => {
+    /** A photo-textured surface; `lit` > 0 floodlights it at night in a warm white. */
+    const photo = (id: BmTexId, tint: number, lit = 0, o: THREE.MeshStandardMaterialParameters = {}, grey = false, soft = false) => {
       const p = (grey ? bmMaterialGrey : bmMaterial)(id, 1, 1, tint, { ...vc, ...o });
-      p.envMapIntensity = 0.75;
+      p.envMapIntensity = 0.3;
+      if (lit > 0) this.floodlit(p, lit, soft);
       return p;
     };
     const paint = (color: number, rough = 0.6, metal = 0.2) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, vertexColors: true });
     switch (name) {
       case 'stone_block_wall':
-        m = photo('stone_block_wall', 0xffffff);
+        m = photo('stone_block_wall', 0xffffff, 0.34);
         break;
       case 'granite_wall':
         // The photo is a buff stone: taken to greys, it reads as Korean granite (화강석).
-        m = photo('granite_wall', 0xe2dfd6, {}, true);
-        break;
-      case 'granite_dressed':
-      case 'granite_dressed_grey':
-        m = photo('brushed_concrete', 0xffffff, {}, true);
-        // (the photo is a mid grey and the model's shading is in its vertex colours: brought up to pale granite)
-        (m as THREE.MeshStandardMaterial).color.setRGB(...(site?.id === 'cityhall_old' ? [1.46, 1.47, 1.48] : [1.62, 1.55, 1.42]) as [number, number, number]);
-        break;
-      case 'granite_rough':
-        m = photo('brushed_concrete', 0xffffff, {}, true);
-        (m as THREE.MeshStandardMaterial).color.setRGB(1.3, 1.24, 1.12);
-        break;
-      case 'granite_trim':
-        m = photo('brushed_concrete', 0xffffff, {}, true);
-        (m as THREE.MeshStandardMaterial).color.setRGB(1.75, 1.68, 1.54);
-        break;
-      case 'copper_dull':
-        // (weathered nearly to the slate's grey, streaked green)
-        m = photo('plastered_wall_04', 0x66766f, { metalness: 0.15 });
+        m = photo('granite_wall', 0xe2dfd6, 0.3, {}, true);
         break;
       case 'granite_tile':
-        m = photo('granite_tile', 0xd4d1ca);
+        m = photo('granite_tile', 0xd4d1ca, 0.3);
         break;
       case 'brushed_concrete':
         m = photo('brushed_concrete', 0xcfccc5);
         break;
       case 'brick_wall_001':
-        m = photo('brick_wall_001', 0xffffff);
+        m = photo('brick_wall_001', 0xffffff, 0.36);
         break;
       case 'brick_dark':
         // Grey brick (전돌, and the cathedral's grey courses): the red brick photo, desaturated.
-        m = photo('brick_wall_001', 0xa9adb3, {}, true);
+        m = photo('brick_wall_001', 0xa9adb3, 0.3, {}, true);
         break;
       case 'slate':
         m = photo('roof_slates_02', 0xb9bec6);
         break;
       case 'giwa':
-        m = photo('grey_roof_tiles_02', 0x7d7871);
+        m = photo('grey_roof_tiles_02', 0x7b7f86, 0.2, {}, false, true);
         break;
       case 'plaster':
-        m = photo('plastered_wall_04', 0xece4d2);
+        m = photo('plastered_wall_04', 0xece4d2, 0.32);
         break;
       case 'copper':
         // Verdigris: plaster's mottling under a copper-green tint.
-        m = photo('plastered_wall_04', 0x6fb09c, { metalness: 0.15 });
+        m = photo('plastered_wall_04', 0x6fb09c, 0.12, { metalness: 0.15 });
         break;
       case 'wood_red':
-        m = photo('wood_planks_grey', 0xa83c2a);
+        m = photo('wood_planks_grey', 0xa83c2a, 0.85, {}, false, true);
         break;
       case 'wood_green':
-        m = photo('wood_planks_grey', 0x3c8a70);
+        m = photo('wood_planks_grey', 0x3c8a70, 0.85, {}, false, true);
         break;
       case 'wood_dark':
-        m = photo('wood_planks_grey', 0x3d2e24);
+        m = photo('wood_planks_grey', 0x3d2e24, 0.1);
         break;
       case 'dancheong': {
         const d = new THREE.MeshStandardMaterial({ map: dancheong(), roughness: 0.8, vertexColors: true, envMapIntensity: 0.3 });
+        this.floodlit(d, 0.95, true);
         m = d;
         break;
       }
@@ -251,34 +184,29 @@ export class Landmarks {
         m = e;
         break;
       }
-      default: {
-        const own: ReturnType<typeof asmMaterial> = gwhMaterial(name) ?? asmMaterial(name); // (광화문's paintings and stone: render/gyeongbok.ts; 국회's: render/assemblytex.ts)
-        if (own) {
-          if (own.tread) this.treads(own.m, own.tread);
-          m = own.m;
-          break;
-        }
+      default:
         m = new THREE.MeshStandardMaterial({ color: 0x888888, vertexColors: true });
-      }
     }
-    if (rows) floodlit(m as THREE.MeshStandardMaterial, rows, site.x, site.z, site.g.rotation.y, this.nightU);
-    this.mats.set(key, m);
+    this.mats.set(name, m);
     return m;
   }
 
   /**
-   * `tread`: the depth in metres of the stair treads this is. A sunny tread thinner than a pixel over
-   * a riser in shade shows as broken white dashes; there it takes the tone of the riser instead.
+   * Night floodlighting from lamps at the foot of the walls: the surface's own colour, strongest
+   * low down and fading with height, and kept out of the corners the baked AO marks as hidden.
    */
-  private treads(m: THREE.MeshStandardMaterial, tread: number) {
+  private floodlit(m: THREE.MeshStandardMaterial, k: number, soft = false) {
+    m.emissive = new THREE.Color(0xffd9a8);
+    m.emissiveMap = m.map;
+    m.emissiveIntensity = 0;
     m.onBeforeCompile = (sh) => {
-      sh.uniforms.uTread = { value: tread };
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLmP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLmP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vLmY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLmY = (modelMatrix * vec4(transformed, 1.0)).y;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vLmP;\nuniform float uTread;')
-        .replace('#include <opaque_fragment>', 'float lmFoot = max(length(dFdx(vLmP.xz)), length(dFdy(vLmP.xz)));\noutgoingLight *= mix(0.16, 1.0, smoothstep(0.5, 1.5, uTread / max(lmFoot, 1e-4)));\n#include <opaque_fragment>');
+        .replace('#include <common>', '#include <common>\nvarying float vLmY;')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance *= ${soft ? 'sqrt(vColor.rgb)' : 'vColor.rgb'} * mix(1.7, 0.7, smoothstep(0.0, 30.0, vLmY));`);
     };
-    m.customProgramCacheKey = () => 'kta-lm-tread';
+    m.customProgramCacheKey = () => `kta-flood2-${soft ? 1 : 0}`;
+    this.flood.push({ m, k });
   }
 
   /** The board at a sign anchor. */
@@ -305,11 +233,10 @@ export class Landmarks {
       });
     if (anchor === 'plaque') {
       // Name tablets: white characters on black inside a painted border. 숭례문's hangs
-      // upright (read top to bottom), the others lie flat (read right to left); 광화문's letters
-      // are gilt since 2023.
+      // upright (read top to bottom), 대한문's lies flat (read right to left).
       const upright = h > w;
-      const [hanja, hangul] = PLAQUES[id] ?? ['', ''];
-      const text = canDraw(hanja) ? hanja : hangul;
+      const hanja = id === 'sungnyemun' ? '崇禮門' : '大漢門';
+      const text = canDraw(hanja) ? hanja : id === 'sungnyemun' ? '숭례문' : '대한문';
       return new THREE.MeshStandardMaterial({
         map: canvasTexture(upright ? 256 : 640, upright ? 560 : 240, (g) => {
           const W = g.canvas.width, H = g.canvas.height;
@@ -320,7 +247,7 @@ export class Landmarks {
           g.strokeRect(9, 9, W - 18, H - 18);
           g.fillStyle = '#16130f';
           g.fillRect(24, 24, W - 48, H - 48);
-          g.fillStyle = id === 'gwanghwamun' || id === 'geunjeongjeon' ? '#e3b758' : '#f1ede2';
+          g.fillStyle = '#f1ede2';
           g.textAlign = 'center';
           g.textBaseline = 'middle';
           const chars = [...text];
@@ -356,10 +283,10 @@ export class Landmarks {
     if (piers.length) this.game.add_obstacles(new Float32Array(piers));
     const obstacles: number[] = [];
     // Each landmark's place, forecourt and collision boxes are set up now; its model (1.7 to
-    // 13 MB each, all of them 4 km and more from the start) is fetched when the
+    // 13 MB each, 40 MB together, all of them 4 km and more from the start) is fetched when the
     // player comes within LOAD m and let go beyond DROP m (`update`).
     const sides = await Promise.all(
-      raw.landmarks.map((l) => fetch(`models/lm_${modelOf(l.id)}.json`).then((r) => r.json() as Promise<{ colliders: number[][]; surfaces?: number[][] }>).catch(() => ({ colliders: [] as number[][], surfaces: undefined }))),
+      raw.landmarks.map((l) => fetch(`models/lm_${l.id}.json`).then((r) => r.json() as Promise<{ colliders: number[][] }>).catch(() => ({ colliders: [] as number[][] }))),
     );
     raw.landmarks.forEach((l, i) => {
       const g = new THREE.Group();
@@ -373,11 +300,9 @@ export class Landmarks {
       // Collision boxes: model metres (x right, y back, front at -y) to the world.
       const cs = Math.cos(l.yaw), sn = Math.sin(l.yaw);
       for (const [x, y, yaw, hx, hy, h] of sides[i].colliders) {
-        if (l.id === 'sungnyemun' && x > 16) continue;
         const lx = x, lz = -y;
         obstacles.push(l.x + lx * cs + lz * sn, l.z - lx * sn + lz * cs, l.yaw + yaw, hx, hy, h);
       }
-      this.decks(l, sides[i].surfaces);
     });
     const plazas = buildPlazas(region, this.plazas, (x, z, r) => this.free(x, z, r), this.game.crosswalks());
     this.group.add(this.plazas);
@@ -393,50 +318,14 @@ export class Landmarks {
       obstacles.push(...aqColliders(this.game.entrances()));
       this.trees.push(...aqTrees(this.game.entrances()));
     }
-    // 덕수궁's and 경복궁's walls (data/<region>.downtown.json)
+    // 청계천's channel and 덕수궁's wall (data/<region>.downtown.json)
     const extras = await downtown;
     if (extras) {
+      obstacles.push(...buildCheonggye(extras, this.plazas).obstacles);
       obstacles.push(...buildDeoksu(extras, this.plazas).obstacles);
-      obstacles.push(...buildGyeongbok(extras, raw.landmarks.find((l) => l.id === 'gwanghwamun'), this.plazas).obstacles);
     }
     if (obstacles.length) this.game.add_obstacles(new Float32Array(obstacles));
     return this.list;
-  }
-
-  /** What one stands on at a landmark: its terraces and steps, for the player (play/climb.ts) and the people of the core. */
-  private decks(l: Landmark, boxes: number[][] | undefined) {
-    let s: Surface[];
-    if (l.id === 'gwanghwamun') {
-      this.pads.set(l.id, gwhPad(l));
-      s = gwhSurfaces(l);
-    } else if (boxes?.length) {
-      const c = Math.cos(l.yaw), n = Math.sin(l.yaw), at = (x: number, y: number) => [l.x + x * c - y * n, l.z - x * n - y * c];
-      const ring = ([x0, x1, y0, y1]: number[]) => [...at(x0, y0), ...at(x1, y0), ...at(x1, y1), ...at(x0, y1)];
-      // level with the middle of the land under its lowest step
-      const f = ring(boxes[0]), pad = (terrainT(f[0], f[1]) + terrainT(f[2], f[3]) + terrainT(f[4], f[5]) + terrainT(f[6], f[7])) / 4;
-      this.pads.set(l.id, pad);
-      s = boxes.map((b) => polySurface('prop', new Float32Array(ring(b)), b[4], { pad, ...(b[4] > 0.6 && !b[5] ? { solid: b[4] + 0.6, stand: true } : {}) }));
-    } else return;
-    this.surf.push({ x: l.x, z: l.z, r: Math.max(...s.flatMap((q) => [Math.abs(q.x0 - l.x), Math.abs(q.x1 - l.x), Math.abs(q.z0 - l.z), Math.abs(q.z1 - l.z)])) + 25, s });
-    // (not a deck a street passes under: the core would lift the people below onto it)
-    this.game.add_decks(new Float32Array(s.flatMap((q, i) => (boxes?.[i]?.[5] ? [] : [...q.pts, q.pad! + q.top]))));
-  }
-
-  /** Surfaces to stand on near (x, z) (a provider of play/climb.ts). */
-  surfaces(x: number, z: number): readonly Surface[] {
-    // (neighbours reach over each other: all of those in reach, put together once for each set of them)
-    let key = 0n, n = 0, only: Surface[] = NONE;
-    for (let i = 0; i < this.surf.length; i++) {
-      const g = this.surf[i];
-      if (Math.abs(x - g.x) >= g.r || Math.abs(z - g.z) >= g.r) continue;
-      key |= 1n << BigInt(i);
-      n++;
-      only = g.s;
-    }
-    if (n < 2) return only;
-    let all = this.sets.get(key);
-    if (!all) this.sets.set(key, (all = this.surf.flatMap((g, i) => ((key >> BigInt(i)) & 1n ? g.s : []))));
-    return all;
   }
 
   /** Is a circle clear of carriageways (by 1 m) and of the map's walls and obstacles? */
@@ -457,7 +346,7 @@ export class Landmarks {
   }
 
   /**
-   * The ground a landmark stands in: the (숭례문's: render/placesungnye.ts) stone forecourts before 대한문
+   * The ground a landmark stands in: the lawn island round 숭례문, stone forecourts before 대한문
    * and the old station. Each patch spreads from its centre until it meets a carriageway or another building, so it fills the
    * space the map leaves there and no more.
    */
@@ -466,6 +355,7 @@ export class Landmarks {
     const plans: Record<string, { fwd: number; reach: number; lawn?: 'island' }> = {
       // (서울광장 before cityhall_old is laid from its real outline in render/plazas.ts, on the
       // city centre's light granite ground)
+      sungnyemun: { fwd: 8, reach: 78, lawn: 'island' },
       daehanmun: { fwd: 14, reach: 26 },
       station_old: { fwd: 30, reach: 56 },
     };
@@ -542,14 +432,13 @@ export class Landmarks {
     s.state = 1;
     if (s.proc) return this.buildProc(s);
     try {
-      const gltf = await loadGlb(new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), `models/lm_${modelOf(s.id)}.glb`);
+      const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`models/lm_${s.id}.glb`);
       const m = gltf.scene;
       const anchors: THREE.Object3D[] = [];
       m.traverse((o) => {
         const mesh = o as THREE.Mesh;
         if (mesh.isMesh) {
-          if (s.id === 'sungnyemun') cutEast(mesh);
-          mesh.material = this.material((mesh.material as THREE.Material).name, s);
+          mesh.material = this.material((mesh.material as THREE.Material).name);
           mesh.castShadow = true;
           mesh.receiveShadow = true;
         } else if (/^sign/.test(o.name)) anchors.push(o);
@@ -565,8 +454,7 @@ export class Landmarks {
           o.add(board);
         }
       }
-      // one lift for all of it on the land's heights (render/terrain.ts)
-      padTree(m, s.g, this.pads.get(s.id));
+      padTree(m, s.g); // one lift for all of it on the land's heights (render/terrain.ts)
       // Its shader programs first (main.ts: every light combination), so showing it compiles nothing.
       if (this.onModel) await this.onModel(m);
       s.g.add(m);
@@ -584,7 +472,7 @@ export class Landmarks {
     try {
       const { buildAqTower } = await import('./aqtower');
       const b = await buildAqTower(this.nightU, this.game.entrances());
-      padTree(b.group, s.g, aqPad());
+      padTree(b.group, s.g);
       if (this.onModel) await this.onModel(b.group);
       s.g.add(b.group);
       s.built = b;
@@ -645,6 +533,8 @@ export class Landmarks {
       s.built?.tick(night);
     }
     for (const l of this.lamps) l.m.emissiveIntensity = l.day + (l.night - l.day) * night;
+    // floodlights come on at dusk at full strength (a lit monument, not a dim one)
+    for (const f of this.flood) f.m.emissiveIntensity = f.k * 1.75 * night;
     this.nightU.value = night;
   }
 }
