@@ -4,11 +4,16 @@ import type { HeroPlace } from '../../places';
 export const HEROES: HeroPlace[] = [
   { id: 'itaewon_wave', at: [[7016.8, 2160.5]], on: [7009, 2164.5] },
   { id: 'itaewon_helix', at: [[6511.5, 2356.5]], on: [6516.5, 2362] },
+  { id: 'itaewon_fins', at: [[7460.7, 2887]], on: [7455.5, 2896.7] },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
   // the stair block: deeper than the building that stood there before it
   ...box([6494.7, 2356.2], [6505.9, 2344.7], 0, 16, -5.7, 0, 18.9),
+  // the brick-pier offices: the rooms at street level, the stair tower, the two pillars (the map has the old house)
+  ...box([7443.7, 2877.2], [7450.1, 2884.9], 9, 21.8, -9.9, -0.9, 16.7),
+  ...box([7443.7, 2877.2], [7450.1, 2884.9], 21.2, 28.1, -7, -4, 16.7),
+  ...box([7443.7, 2877.2], [7450.1, 2884.9], -0.4, 0.4, -3.6, 0.6, 3.5),
 ];
 
 /** As places.ts `boxAt` (which this file cannot use: it is read first). */
