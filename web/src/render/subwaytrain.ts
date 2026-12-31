@@ -305,8 +305,6 @@ export interface TrainEvent {
   k: 'trainIn' | 'trainOut' | 'doorOpen' | 'doorClose';
   /** Track: 0 inner circle (+1 side), 1 outer circle. */
   i: number;
-  /** The day's last train on this track (trainIn). */
-  last?: boolean;
   /** Platform centre (filled by station.ts, for distance fall-off). */
   x?: number;
   z?: number;
@@ -317,29 +315,19 @@ export class Trains {
   readonly events: TrainEvent[] = [];
   /** Per track: train running in (for the arrival boards). */
   readonly arriving = [false, false];
-  /** Per track: this cycle has a train; and whether it is the day's last. */
-  readonly on = [true, true];
-  readonly last = [false, false];
-  /** Trains run at this hour (null: not told yet). */
-  private serving: boolean | null = null;
   private bodies: THREE.InstancedMesh | null = null;
   private cabs: THREE.InstancedMesh | null = null;
   private bogies: THREE.InstancedMesh | null = null;
   private leaves: THREE.InstancedMesh | null = null;
   private psd: THREE.InstancedMesh | null = null;
-  /** Timeline clock (s); the tracks run off it half a cycle apart, until one is set by itself. */
+  /** Timeline clock (s); both tracks run off it half a cycle apart. */
   t = 5;
-  private readonly off = [0, T * 0.5];
   /**
    * A car whose body is left out (track, car index from the -z end; -1: none): the ride draws
    * that one itself, open at its windows and doors with its inside behind (sim/metro.ts).
    */
   /** The cars drawn by the ride instead (sim/metro.ts): track, car, and the next car through the gangway (-1: none). */
   hide: [number, number, number] = [-1, -1, -1];
-  /** Tracks whose clock stands still but for what is set (the player drives that train: sim/metro.ts). */
-  readonly held: [boolean, boolean] = [false, false];
-  /** The front of the car the ride draws is left off too (its cab stands open: render/drivecab.ts). */
-  static openCab = false;
   readonly ncar: number;
   readonly stopZ: number;
   /** Where the first car's screen doors begin (local z). */
@@ -402,49 +390,14 @@ export class Trains {
     this.bodies = this.cabs = this.bogies = this.leaves = this.psd = null;
   }
 
-  /** Set track `i` `tt` seconds into its cycle, a train on it (the other track keeps its own time). */
+  /** Set the clock so that track `i` is `tt` seconds into its cycle (both tracks move together). */
   phase(i: number, tt: number) {
-    this.off[i] = (((tt - this.t) % T) + T) % T;
-    this.on[i] = true;
+    this.t = (((tt - i * T * 0.5) % (T * 2)) + T * 2) % (T * 2);
   }
 
   /** Seconds into its cycle on track `i`. */
   cycle(i: number) {
-    return (this.t + this.off[i]) % T;
-  }
-
-  /** A clock for both tracks, half a cycle apart (debug). */
-  setClock(t: number) {
-    this.t = t;
-    this.off[0] = 0;
-    this.off[1] = T * 0.5;
-  }
-
-  /**
-   * The service day: `run` while trains run. When it ends one last train still comes on each
-   * track (`flow`: the clock got there by itself, not by a jump), then the tracks stay empty; when
-   * it begins the first train comes in at once, the other way's some way behind.
-   */
-  serve(run: boolean, flow = false) {
-    if (run === this.serving) return;
-    const first = this.serving === null;
-    this.serving = run;
-    for (let i = 0; i < 2; i++) {
-      const t = this.cycle(i), here = this.on[i] && t < LEAVE1;
-      if (first) this.on[i] = run;
-      else if (run) {
-        this.last[i] = false;
-        if (!here) (this.off[i] = (((T - 4 - 40 * i - this.t) % T) + T) % T), (this.on[i] = false);
-      } else if (flow) {
-        this.last[i] = true;
-        if (!here) this.phase(i, T - 12 - 25 * i), (this.on[i] = false);
-      } else if (!here) this.on[i] = false;
-    }
-  }
-
-  /** A train is to come on track `i` at the next turn of its cycle. */
-  due(i: number) {
-    return this.serving !== false || (this.last[i] && !this.on[i]);
+    return (this.t + i * T * 0.5) % T;
   }
 
   /** Train position along the platform (local z of its centre) and door opening for track i. */
@@ -452,8 +405,7 @@ export class Trains {
     // (a side without a platform has no train of this station)
     if (this.plat.one !== undefined && this.plat.one !== i) return { z: null, door: 0 };
     const dir = this.run[i];
-    if (!this.on[i]) return { z: null, door: 0 };
-    const t = this.cycle(i);
+    const t = (this.t + i * T * 0.5) % T;
     if (t < ARRIVE) {
       const u = t / ARRIVE;
       return { z: this.stopZ - dir * RUN * (1 - u) * (1 - u), door: 0 };
@@ -493,31 +445,22 @@ export class Trains {
     if (!this.bodies) draw = false;
     const prev = this.t;
     this.t = (this.t + dt) % (T * 2);
-    for (let i = 0; i < 2; i++) if (this.held[i]) this.off[i] = (((this.off[i] - dt) % T) + T) % T;
     const p = this.plat;
     let nb = 0, nc = 0, ng = 0, nl = 0, np = 0;
     for (let i = 0; i < 2; i++) {
       const side = i === 0 ? 1 : -1;
       // Events at the timeline marks (this frame crossed them).
-      const a = (prev + this.off[i]) % T, b = this.cycle(i);
-      // A new turn of the cycle: a train or none (after the last one the track stays empty).
-      if (b < a) {
-        const due = this.due(i);
-        if (!due) this.last[i] = false;
-        this.on[i] = due;
-      }
+      const a = (prev + i * T * 0.5) % T, b = (this.t + i * T * 0.5) % T;
       const crossed = (m: number) => (a <= b ? a < m && b >= m : a < m || b >= m);
       if (p.one !== undefined && p.one !== i) {
         this.arriving[i] = false;
         continue;
       }
-      if (this.on[i]) {
-        if (crossed(0.001)) this.events.push({ k: 'trainIn', i, last: this.last[i] });
-        if (crossed(OPEN0)) this.events.push({ k: 'doorOpen', i });
-        if (crossed(CLOSE0)) this.events.push({ k: 'doorClose', i });
-        if (crossed(LEAVE0)) this.events.push({ k: 'trainOut', i });
-      }
-      this.arriving[i] = this.on[i] && b < ARRIVE + 2;
+      if (crossed(0.001)) this.events.push({ k: 'trainIn', i });
+      if (crossed(OPEN0)) this.events.push({ k: 'doorOpen', i });
+      if (crossed(CLOSE0)) this.events.push({ k: 'doorClose', i });
+      if (crossed(LEAVE0)) this.events.push({ k: 'trainOut', i });
+      this.arriving[i] = b < ARRIVE + 2;
       if (!draw) continue;
       const st = this.state(i);
       const tx = side * this.track;
@@ -536,7 +479,6 @@ export class Trains {
           }
         }
         for (const e of [-1, 1]) {
-          if (Trains.openCab && i === this.hide[0] && this.hide[1] === (e > 0 ? this.ncar - 1 : 0) && e === this.run[i]) continue;
           this.put(this.cabs, nc++, i, tx, yBody, st.z + e * (this.ncar - 1) * CAR * 0.5, e * (CAR * 0.5 - 0.1), e > 0 ? 0 : Math.PI);
         }
       }

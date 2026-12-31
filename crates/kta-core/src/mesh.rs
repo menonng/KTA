@@ -22,12 +22,6 @@ pub struct MeshBuf {
     pub storey: Vec<u16>,
     /// What `push` writes there.
     pub st: [u16; 2],
-    /// Per vertex: the stretch of wall it belongs to (crate::massing): kind + 16 x tint, its ends
-    /// along the facade (cm; both 0: the whole wall), the height the wall ends at (cm; 0: the
-    /// building's).
-    pub part: Vec<u16>,
-    /// What `push` writes there.
-    pub pt: [u16; 4],
     pub idx: Vec<u16>,
     /// Bounding sphere: cx, cy, cz, r.
     pub bounds: [f32; 4],
@@ -49,7 +43,6 @@ impl MeshBuf {
         self.nrm.extend_from_slice(&n);
         self.attr.extend_from_slice(&a);
         self.storey.extend_from_slice(&self.st);
-        self.part.extend_from_slice(&self.pt);
         i
     }
     #[allow(dead_code)]
@@ -334,8 +327,7 @@ pub fn plan_chunks(m: &MapData, cell: f32) -> Vec<ChunkPlan> {
         }
         let c = crate::geom::centroid(&b.pts);
         let key = ((c[0] / cell).floor() as i32, (c[1] / cell).floor() as i32);
-        // (a building in several blocks and stretches of wall: crate::massing)
-        let need = if b.height >= 12.0 { n * 80 + 400 } else { n * 24 + 16 };
+        let need = n * 24 + 16;
         let list = map.entry(key).or_default();
         if list.last().map_or(true, |l| l.1 + need > 65000) {
             list.push((Vec::new(), 0, Vec::new()));
@@ -423,12 +415,6 @@ pub fn build_chunk(m: &MapData, zs: &[u8], st: &[u8], lows: &[u8], dressed: &[bo
         let gab = if b.kind == crate::data::kind::APARTMENT && !b.shop { crate::complex::gable_walls(b) } else { Vec::new() };
         if style == roof::GABLE {
             gable(mb, p, h, seed, kf_wall, kf_roof, b, &ground, storeys);
-            continue;
-        }
-
-        let mass = crate::massing::plan(b, zs[bi], seed, storeys);
-        if !mass.is_empty() {
-            blocks(mb, b, h, seed, [kf_wall, kf_shop, kf_roof], &ground, storeys, &mass, far);
             continue;
         }
 
@@ -522,185 +508,6 @@ pub fn build_chunk(m: &MapData, zs: &[u8], st: &[u8], lows: &[u8], dressed: &[bo
     }
     mb.bounds = plan.bounds;
     mb_own
-}
-
-/// The mesh of a building in several blocks and stretches of wall (crate::massing). The ground
-/// floor is as on any building; over it each stretch is a piece of its own, u running on along the
-/// whole outline as everywhere.
-#[allow(clippy::too_many_arguments)]
-fn blocks(mb: &mut MeshBuf, b: &crate::data::Building, h: f32, seed: u16, kf: [u16; 3], ground: &crate::groundfloor::Ground, storeys: crate::storey::Storeys, mass: &crate::massing::Mass, far: bool) {
-    use crate::massing::{part, HEAD_DEEP};
-    let [kf_wall, kf_shop, kf_roof] = kf;
-    let n = b.pts.len();
-    // where each wall starts along the outline
-    let mut at = vec![0.0f32; n + 1];
-    for i in 0..n {
-        at[i + 1] = at[i] + dist(b.pts[i], b.pts[(i + 1) % n]);
-    }
-    let foot = storeys[0] as f32 * 0.001;
-    let tiers = mass.tiers(b, h);
-    let mut tri = Vec::new();
-    let quad = |mb: &mut MeshBuf, a: P2, e: P2, y0: f32, y1: f32, nn: [i8; 3], u0: f32, u1: f32, k: u16| {
-        let i0 = mb.push([a[0], y0, a[1]], nn, [cm(u0), cm(y0), seed, k]);
-        let i1 = mb.push([a[0], y1, a[1]], nn, [cm(u0), cm(y1), seed, k]);
-        let i2 = mb.push([e[0], y1, e[1]], nn, [cm(u1), cm(y1), seed, k]);
-        let i3 = mb.push([e[0], y0, e[1]], nn, [cm(u1), cm(y0), seed, k]);
-        mb.idx.extend_from_slice(&[i0, i1, i2, i0, i2, i3]);
-    };
-    for (ti, t) in tiers.iter().enumerate() {
-        let c = &t.c;
-        let next = tiers.get(ti + 1);
-        let top = cm(t.to);
-        for i in 0..c.len() {
-            let (a, e) = (c[i], c[(i + 1) % c.len()]);
-            let len = dist(a.p, e.p);
-            if len < 1e-2 {
-                continue;
-            }
-            let dir = [(e.p[0] - a.p[0]) / len, (e.p[1] - a.p[1]) / len];
-            let nn = [(dir[1] * 127.0) as i8, 0, (-dir[0] * 127.0) as i8];
-            let w = a.wall as usize;
-            let own = w < n; // (else the wall along a cut)
-            let base = at[a.of as usize];
-            let (ua, ub) = (a.u, a.u + len);
-            let shop = own && b.shop && b.street.get(w).copied().unwrap_or(false);
-            let kf = if shop { kf_shop } else { kf_wall };
-            mb.st = ground.pack(storeys, if own { ground.class(w, shop) } else { crate::groundfloor::NONE });
-            // the wall's stretches here: [from, to, kind + 16 x tint, rise]
-            let mut z: Vec<(f32, f32, u16, f32)> = Vec::new();
-            {
-                z.extend(mass.zones.iter().filter(|z| z.wall == a.of && (z.tier == 0 || z.tier as usize == ti + 1)).filter_map(|z| {
-                    let (a, e) = (z.u0.max(ua), z.u1.min(ub));
-                    (e - a > 0.05).then_some((a, e, z.kind as u16 | (z.tint as u16) << 4, z.rise))
-                }));
-            }
-            z.sort_by(|a, c| a.0.total_cmp(&c.0));
-            let mut run: Vec<(f32, f32, u16, f32)> = Vec::new();
-            let mut u = ua;
-            for q in z {
-                if q.0 - u > 0.02 {
-                    run.push((u, q.0, 0, 0.0));
-                }
-                run.push(q);
-                u = q.1;
-            }
-            if ub - u > 0.02 || run.is_empty() {
-                run.push((u, ub, 0, 0.0));
-            }
-            let one = run.len() == 1 && run[0].2 == 0 && own && len > at[w + 1] - at[w] - 0.02;
-            let p = |u: f32| [a.p[0] + dir[0] * (u - ua), a.p[1] + dir[1] * (u - ua)];
-            for &(u0, u1, code, rise) in &run {
-                let (p0, p1) = (p(u0), p(u1));
-                let (g0, g1) = (base + u0, base + u1);
-                let ends = if one { [0, 0] } else { [cm(g0), cm(g1).max(1)] };
-                let y0 = t.from.max(0.0);
-                if y0 < foot {
-                    mb.pt = [0, 0, 0, top];
-                    quad(mb, p0, p1, y0, foot.min(t.to), nn, g0, g1, kf);
-                }
-                mb.pt = [code, ends[0], ends[1], top];
-                if t.to > foot {
-                    quad(mb, p0, p1, y0.max(foot), t.to, nn, g0, g1, kf);
-                }
-                // The edge of the roof or terrace: a stair head going on up, else the parapet
-                // where nothing stands on over the wall.
-                let mut bare: Vec<(f32, f32)> = vec![(u0, u1)];
-                if let Some(nx) = next {
-                    for k in 0..nx.c.len() {
-                        let q = nx.c[k];
-                        if q.wall != a.wall {
-                            continue;
-                        }
-                        let l = dist(q.p, nx.c[(k + 1) % nx.c.len()].p);
-                        bare = bare.iter().flat_map(|&(s, f)| [(s, f.min(q.u)), (s.max(q.u + l), f)]).filter(|x| x.1 - x.0 > 0.05).collect();
-                    }
-                }
-                for (s, f) in bare {
-                    let (q0, q1) = (p(s), p(f));
-                    let (g0, g1) = (base + s, base + f);
-                    let mut deep = HEAD_DEEP;
-                    while deep > 0.9 && ![s + 0.1, f - 0.1].iter().all(|&u| { let q = p(u); crate::geom::point_in_polygon([q[0] - dir[1] * deep, q[1] + dir[0] * deep], &b.pts) }) {
-                        deep -= 0.8;
-                    }
-                    if rise > 0.5 && deep > 0.9 {
-                        let y = t.to + rise;
-                        mb.pt = [code, ends[0], ends[1], cm(y)];
-                        quad(mb, q0, q1, t.to, y, nn, g0, g1, kf_wall);
-                        let back = |q: P2| [q[0] - dir[1] * deep, q[1] + dir[0] * deep];
-                        let (r0, r1) = (back(q0), back(q1));
-                        mb.pt = [part::CAP as u16, 1, 2, cm(y)];
-                        let side = [(dir[0] * 127.0) as i8, 0, (dir[1] * 127.0) as i8];
-                        quad(mb, q1, r1, t.to, y, side, 0.0, deep, kf_wall);
-                        quad(mb, r1, r0, t.to, y, [-nn[0], 0, -nn[2]], deep, deep + f - s, kf_wall);
-                        quad(mb, r0, q0, t.to, y, [-side[0], 0, -side[2]], 0.0, deep, kf_wall);
-                        mb.pt = [0, 0, 0, cm(y)];
-                        let i0 = mb.vcount() as u16;
-                        for q in [q0, r0, r1, q1] {
-                            mb.push([q[0], y, q[1]], [0, 127, 0], [wrap_cm(q[0]), wrap_cm(q[1]), seed, kf_roof]);
-                        }
-                        mb.idx.extend_from_slice(&[i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3]);
-                    } else if !far && h > 5.0 {
-                        let y = t.to + 0.9;
-                        mb.pt = [part::CAP as u16, 1, 2, top];
-                        quad(mb, q0, q1, t.to, y, nn, g0, g1, kf_wall);
-                        let i = mb.idx.len();
-                        quad(mb, q0, q1, t.to, y, [-nn[0], 0, -nn[2]], g0, g1, kf_wall);
-                        // (its inner face, the other way round)
-                        for t in mb.idx[i..].chunks_mut(3) {
-                            t.swap(1, 2);
-                        }
-                    }
-                }
-            }
-        }
-        // the roof or terrace over this block
-        mb.st = ground.pack(storeys, crate::groundfloor::NONE);
-        mb.pt = [0, 0, 0, top];
-        let o: Vec<P2> = c.iter().map(|k| k.p).collect();
-        let i0 = mb.vcount() as u16;
-        for v in &o {
-            mb.push([v[0], t.to, v[1]], [0, 127, 0], [wrap_cm(v[0]), wrap_cm(v[1]), seed, kf_roof]);
-        }
-        tri.clear();
-        triangulate(&o, &mut tri);
-        for t in tri.chunks(3) {
-            mb.idx.extend_from_slice(&[i0 + t[0] as u16, i0 + t[2] as u16, i0 + t[1] as u16]);
-        }
-    }
-    // The blocks on the roof.
-    for q in &mass.heads {
-        let w = q.wall as usize;
-        let (a, e) = (b.pts[w], b.pts[(w + 1) % n]);
-        let len = dist(a, e).max(1e-3);
-        let dir = [(e[0] - a[0]) / len, (e[1] - a[1]) / len];
-        let p = |u: f32, d: f32| [a[0] + dir[0] * u - dir[1] * d, a[1] + dir[1] * u + dir[0] * d];
-        // (its corners on the roof, else it stands further in)
-        let on = |d1: f32| [(q.u0 + 0.2, d1), (q.u1 - 0.2, d1), (q.u0 + 0.2, q.d0 + 0.2), (q.u1 - 0.2, q.d0 + 0.2)].iter().all(|&(u, d)| { let x = p(u, d); crate::geom::point_in_polygon(x, &b.pts) && mass.top_at(b, x, h) >= h - 0.01 });
-        let mut d1 = q.d1;
-        while d1 > q.d0 + 2.0 && !on(d1) {
-            d1 -= 1.0;
-        }
-        if !on(d1) {
-            continue;
-        }
-        let y = h + q.rise;
-        let c = [p(q.u0, q.d0), p(q.u1, q.d0), p(q.u1, d1), p(q.u0, d1)];
-        mb.st = ground.pack(storeys, crate::groundfloor::NONE);
-        for i in 0..4 {
-            let (s, t) = (c[i], c[(i + 1) % 4]);
-            let l = dist(s, t);
-            let d = [(t[0] - s[0]) / l, (t[1] - s[1]) / l];
-            mb.pt = [q.kind, 1, cm(l).max(2), cm(y)];
-            quad(mb, s, t, h, y, [(d[1] * 127.0) as i8, 0, (-d[0] * 127.0) as i8], 0.0, l, kf_wall);
-        }
-        mb.pt = [0, 0, 0, cm(y)];
-        let i0 = mb.vcount() as u16;
-        for v in c {
-            mb.push([v[0], y, v[1]], [0, 127, 0], [wrap_cm(v[0]), wrap_cm(v[1]), seed, kf_roof]);
-        }
-        mb.idx.extend_from_slice(&[i0, i0 + 2, i0 + 1, i0, i0 + 3, i0 + 2]);
-    }
-    mb.pt = [0; 4];
 }
 
 #[derive(Default)]
