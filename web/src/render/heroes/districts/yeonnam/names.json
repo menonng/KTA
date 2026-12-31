@@ -23,5 +23,15 @@
   "y_hair": {"t": "LILAC hair", "f": "jost"},
   "y_kids": {"t": "꼬마책방", "f": "black"},
   "y_interior": {"t": "새솔인테리어", "f": "extra"},
-  "y_nail": {"t": "NAIL ROOM", "f": "jost"}
+  "y_nail": {"t": "NAIL ROOM", "f": "jost"},
+  "y_seil": {"t": "너울타워", "f": "black"},
+  "y_coin": {"t": "동전 노래연습장", "f": "black"},
+  "y_coin2": {"t": "코인", "f": "black"},
+  "y_noraebang": {"t": "노래연습장", "f": "black"},
+  "y_hollos": {"t": "HOLLOS COFFEE", "f": "jost"},
+  "y_estate": {"t": "바른공인중개사", "f": "black"},
+  "y_estate_v": {"t": "부동산", "f": "black"},
+  "y_sale": {"t": "매매·전세·월세", "f": "extra"},
+  "y_gim": {"t": "골목분식", "f": "black"},
+  "y_yuna": {"t": "nook", "f": "jost"}
 }

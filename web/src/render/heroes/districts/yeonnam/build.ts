@@ -2,6 +2,7 @@
 import type { Kit } from '../../kit';
 import { blueCorner, darkArcade, slantBank } from './arcade';
 import { brickBlock } from './brick';
+import { graniteCafe, gridGrey, orangeBrick, zincFold } from './crossings';
 import glyphs from './glyphs.json';
 import names from './names.json';
 
@@ -11,4 +12,8 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   yeonnam_blue: blueCorner,
   yeonnam_bank: slantBank,
   yeonnam_brick: brickBlock,
+  yeonnam_zinc: zincFold,
+  yeonnam_granite: graniteCafe,
+  yeonnam_estate: orangeBrick,
+  yeonnam_grid: gridGrey,
 };
