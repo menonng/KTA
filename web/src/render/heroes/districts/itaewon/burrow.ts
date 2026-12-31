@@ -122,6 +122,7 @@ export function burrow(k: Kit) {
   });
   // the passage under the glass on the left: dark steel, the sky at its far end
   f.part(0, 2.6, -4.8).rect('stone', 0, 2.6, 0, 6, 0, L(rgb(70, 74, 80)));
+  new Face(k, f.xz(0.03, 0), f.xz(0.03, -4.8)).rect('metal', 0, 4.8, 1.2, 6, 0, L(rgb(58, 60, 64)));
   k.quad('metal', f.at(2.55, 0.1, -4.8), f.at(2.45, 0.1, -2.3), f.at(2.45, 3.2, -2.3), f.at(2.55, 3.2, -4.8), BLK);
 
   // the round window: a thick ring, the drum behind it with a balcony in it
