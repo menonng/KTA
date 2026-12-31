@@ -109,6 +109,13 @@ export function front(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: n
   }
 }
 
+/** The same towards yards and lanes: piers and lit rooms, no fittings. */
+export function backs(f: Face, u0: number, u1: number, y0: number, y1: number, n: number, pier: number, l: Look, m: Mat = 'stone') {
+  f.room(u0, u1, y0 + 0.6, y1, -0.3, 6, y1 - y0 - 0.6, 0);
+  f.box(m, u0, u1, y0, y0 + 0.6, -0.4, 0, l);
+  for (const u of every(u0, u1, n)) f.box(m, Math.max(u0, u - pier / 2), Math.min(u1, u + pier / 2), y0, y1, -0.4, 0.02, l);
+}
+
 /** Roof plant: a louvred house, fans, tanks. */
 export function roofPlant(k: Kit, x: number, z: number, y: number, w: number, d: number, h: number, yaw: number, seed: number, col: RGB = rgb(172, 172, 168)) {
   const r = rng(seed), c = Math.cos(yaw), s = Math.sin(yaw), at = (i: number, j: number): V2 => [x + i * c + j * s, z - i * s + j * c];

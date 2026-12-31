@@ -1,13 +1,126 @@
 {
-  "seoulstn_square": {"t": "역전스퀘어", "f": "extra"},
-  "seoulstn_sq_a": {"t": "너희은행", "f": "extra"},
-  "seoulstn_sq_b": {"t": "모두의책상", "f": "extra"},
-  "seoulstn_sq_c": {"t": "역전푸드홀", "f": "extra"},
-  "seoulstn_police": {"t": "서울남대문경찰서", "f": "extra"},
-  "seoulstn_police_text": {"t": "안전한 서울역", "f": "extra"},
-  "seoulstn_police_ban": {"t": "마약 신고", "f": "black"},
-  "seoulstn_police_ban2": {"t": "국번 없이 112", "f": "extra"},
-  "seoulstn_hosp": {"t": "무악대학교의료원", "f": "extra"},
-  "seoulstn_gate": {"t": "관문타워", "f": "black"},
-  "seoulstn_city": {"t": "티마니", "f": "black"}
+ "seoulstn_square": {
+  "t": "역전스퀘어",
+  "f": "extra"
+ },
+ "seoulstn_sq_a": {
+  "t": "너희은행",
+  "f": "extra"
+ },
+ "seoulstn_sq_b": {
+  "t": "모두의책상",
+  "f": "extra"
+ },
+ "seoulstn_sq_c": {
+  "t": "역전푸드홀",
+  "f": "extra"
+ },
+ "seoulstn_police": {
+  "t": "서울남대문경찰서",
+  "f": "extra"
+ },
+ "seoulstn_police_text": {
+  "t": "안전한 서울역",
+  "f": "extra"
+ },
+ "seoulstn_police_ban": {
+  "t": "마약 신고",
+  "f": "black"
+ },
+ "seoulstn_police_ban2": {
+  "t": "국번 없이 112",
+  "f": "extra"
+ },
+ "seoulstn_hosp": {
+  "t": "무악대학교의료원",
+  "f": "extra"
+ },
+ "seoulstn_gate": {
+  "t": "관문타워",
+  "f": "black"
+ },
+ "seoulstn_city": {
+  "t": "티마니",
+  "f": "black"
+ },
+ "seoulstn_shell": {
+  "t": "두나생명타워",
+  "f": "extra"
+ },
+ "seoulstn_shell_cafe": {
+  "t": "HOLLOS COFFEE",
+  "f": "jost"
+ },
+ "seoulstn_twin_gym": {
+  "t": "한결필라테스",
+  "f": "extra"
+ },
+ "seoulstn_twin_bank": {
+  "t": "너희은행",
+  "f": "extra"
+ },
+ "seoulstn_gold": {
+  "t": "참한라이프",
+  "f": "extra"
+ },
+ "seoulstn_frames": {
+  "t": "에너지더하기",
+  "f": "extra"
+ },
+ "seoulstn_chamber": {
+  "t": "상공회의소",
+  "f": "black"
+ },
+ "seoulstn_bank": {
+  "t": "참한은행",
+  "f": "black"
+ },
+ "seoulstn_piers": {
+  "t": "라떼손해보험",
+  "f": "extra"
+ },
+ "seoulstn_bow_bank": {
+  "t": "두나은행",
+  "f": "extra"
+ },
+ "seoulstn_bow_ins": {
+  "t": "한결화재",
+  "f": "extra"
+ },
+ "seoulstn_bow_ad": {
+  "t": "번개특송",
+  "f": "black"
+ },
+ "seoulstn_mk_0": {
+  "t": "초원카메라",
+  "f": "extra"
+ },
+ "seoulstn_mk_1": {
+  "t": "사거리수선",
+  "f": "extra"
+ },
+ "seoulstn_mk_2": {
+  "t": "복권 판매점",
+  "f": "extra"
+ },
+ "seoulstn_mk_3": {
+  "t": "모퉁이카페",
+  "f": "extra"
+ },
+ "seoulstn_mk_4": {
+  "t": "남문잡화",
+  "f": "extra"
+ },
+ "seoulstn_mk_5": {
+  "t": "대성안경",
+  "f": "extra"
+ },
+ "seoulstn_mk_meat": {
+  "t": "온담정 갈비",
+  "f": "extra"
+ },
+ "seoulstn_mk_job": {
+  "t": "직업소개소 4F",
+  "f": "black"
+ }
 }
