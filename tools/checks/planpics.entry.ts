@@ -10,7 +10,7 @@ interface View { n: string; top?: { c: P2; h: number; lo: number; hi: number; ou
 const W = 800, H = 450;
 const NAMED: Record<string, number[]> = { steel: [170, 175, 180], dark: [40, 42, 45], lamp: [255, 255, 235], tactile: [235, 190, 40], guide: [240, 200, 60], nosing: [90, 90, 90], tunnel: [70, 70, 75], bed: [60, 55, 50], void: [0, 0, 0] };
 
-function trisOf(g: THREE.Object3D): Tri[] {
+export function trisOf(g: THREE.Object3D): Tri[] {
   const T: Tri[] = [];
   g.traverse((m: any) => {
     if (!m.isMesh || m.isInstancedMesh) return;
@@ -25,7 +25,7 @@ function trisOf(g: THREE.Object3D): Tri[] {
 }
 
 /** One picture; the share of it where one sees the back of something or nothing at all. */
-function draw(T: Tri[], v: View, file: string): number {
+export function draw(T: Tri[], v: View, file: string): number {
   const cam = v.top ? new THREE.OrthographicCamera((-v.top.h * W) / H / 2, (v.top.h * W) / H / 2, v.top.h / 2, -v.top.h / 2, 0.1, 200) : new THREE.PerspectiveCamera(v.fov ?? 70, W / H, 0.1, 400);
   if (v.top) { cam.position.set(v.top.c[0], 100, v.top.c[1]); cam.up.set(0, 0, -1); cam.lookAt(v.top.c[0], 0, v.top.c[1]); } else { cam.position.set(v.e![0], v.e![1], v.e![2]); cam.lookAt(v.t![0], v.t![1], v.t![2]); }
   cam.updateMatrixWorld();
