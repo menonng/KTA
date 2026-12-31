@@ -35,8 +35,6 @@ export interface GatePiece {
   l: number;
   /** Paid side along the line's local z (+1 / -1). */
   paid: number;
-  /** Transfer gates: paid either side (a tap without a fare). */
-  transfer: boolean;
   /** Core lane index (lanes), -1 otherwise. */
   lane: number;
   /** Gate line index; for lanes, the ordinary lane's place in its line and how many it has. */
@@ -57,7 +55,7 @@ export function laneDirs(kind: number, k: number, n: number): number {
 
 export function readPieces(P: ArrayLike<number>): GatePiece[] {
   const out: GatePiece[] = [];
-  for (let i = 0; i + 9 < P.length; i += 10) out.push({ kind: P[i], x: P[i + 1], y: P[i + 2], z: P[i + 3], yaw: P[i + 4], w: P[i + 5], l: P[i + 6], paid: Math.sign(P[i + 7]) || 1, transfer: Math.abs(P[i + 7]) > 1.5, lane: P[i + 8], line: P[i + 9], k: -1, n: 0 });
+  for (let i = 0; i + 9 < P.length; i += 10) out.push({ kind: P[i], x: P[i + 1], y: P[i + 2], z: P[i + 3], yaw: P[i + 4], w: P[i + 5], l: P[i + 6], paid: P[i + 7], lane: P[i + 8], line: P[i + 9], k: -1, n: 0 });
   // ordinary lanes counted along each line
   const count = new Map<number, number>();
   for (const p of out) {
@@ -689,7 +687,7 @@ export function* buildFareGates(pieces: GatePiece[], machines: MachineBank[], ha
       };
       const off = ln.w / 2 + cabs[0].w / 2;
       const ind: LaneView['ind'] = [];
-      const dirs = ln.transfer ? 3 : laneDirs(ln.kind, ln.k, ln.n);
+      const dirs = laneDirs(ln.kind, ln.k, ln.n);
       for (const dir of [1, -1]) {
         const i = ci(-dir * off);
         // the end facing a walker coming along dir is the -dir end; going towards the paid side is in

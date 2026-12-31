@@ -1,6 +1,6 @@
 # 신촌 (line 2; map 0240 of the operator's site, 4498 px; the same drawing is dl/maps/m056.jpg)
 {
-"name": "신촌", "lines": [2], "map": "data.go.kr 15004974 240 신촌역_1.jpg", "img": "0240.jpg", "photos": 12,
+"name": "신촌", "lines": [2], "map": "0240", "img": "0240.jpg", "photos": 12,
 "frames": {
  # the axis bends: STATION_PLAN's wells lie 0.9 to 1.5 m off the doors' mean line, most in the middle; see guess
  "L2": {"px": [(1340,2080),(2210,2340)], "cross": (-1,.3), "s0": -130,
