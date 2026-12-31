@@ -58,7 +58,7 @@ export const L = {
   // pattern relative to the layer's mean colour. Keep the core's numbers in step.
   LAMPPOST: 47, // painted lamp-post steel: sticker and tape residue, chips to the zinc
   CASTIRON: 48, // cast-iron tree grate / cover: studs, rust bloom, polished high points
-  SHUTBOX: 49, // roller-shutter housing: ribbed sheet, dents, a peeled sticker
+  SHUTBOX: 49, // roller-shutter housing: ribbed sheet, dents, a repair sticker
   LOUVRE: 50, // condenser / air-handler casing: louvre slats, panel seams, screws
   TARP: 51, // woven PE tarpaulin: weave, creases, sun fade
   SOLAR: 52, // solar module: cells, busbars, white gaps
@@ -1178,7 +1178,7 @@ const castIron: Painter = (px) => {
 };
 
 /** Roller-shutter housing: ribbed galvanised sheet along the shopfront, dents, rust runs from the
- * seams, the rest of a peeled sticker. */
+ * seams, a repair sticker with a number. */
 const shutBox: Painter = (px) => {
   px.fill(hex(0x8c9095), 0.45);
   px.each((u, v, i) => {
@@ -1188,19 +1188,16 @@ const shutBox: Painter = (px) => {
     if (u < 0.012) px.mul(i, 0.6); // lap seam every metre
     px.mul(i, 1 - 0.18 * ss(0.78, 0.95, fbm(u, v, 6, 2, 493))); // dents
   });
-  // what is left of a peeled sticker (no lettering: the sheet repeats every metre and is seen
-  // from either side, so words on it came out upside down and mirrored)
   const img = canvasLayer(px.n, (g, n) => {
-    const x = n * 0.42, y = n * 0.35, w = n * 0.12, h = n * 0.07;
-    g.fillStyle = '#cfc9b8';
-    g.beginPath();
-    g.moveTo(x, y);
-    g.lineTo(x + w * 0.7, y + h * 0.1);
-    g.lineTo(x + w, y + h * 0.55);
-    g.lineTo(x + w * 0.62, y + h * 0.7);
-    g.lineTo(x + w * 0.4, y + h);
-    g.lineTo(x + w * 0.05, y + h * 0.8);
-    g.fill();
+    const x = n * 0.42, y = n * 0.35, w = n * 0.22, h = n * 0.1;
+    g.fillStyle = '#efe9d6';
+    g.fillRect(x, y, w, h);
+    g.fillStyle = '#b3141f';
+    g.font = `800 ${h * 0.45}px ${FONT}`;
+    g.fillText('셔터 수리', x + w * 0.06, y + h * 0.48, w * 0.9);
+    g.fillStyle = '#222';
+    g.font = `600 ${h * 0.3}px ${FONT}`;
+    g.fillText('010-382-5517', x + w * 0.06, y + h * 0.88, w * 0.9);
   });
   stamp(px, img, 0.6);
   px.runs(hex(0x6e4024), 0.22, 0.5, 497);
