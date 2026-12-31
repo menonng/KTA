@@ -24,7 +24,7 @@
 | 14 | `itaewon_wax` | 철골 유리 레코드 가게 WAX & SLEEVE | 이태원로 248 | wallpaper.com (2016-08-09), thevinylfactory.com (2016-08-11) | 정면 폭 22.9 m (지도) | 높이 7.8 m, 옆면과 뒷면. **두 사진이 같은 정면이라 다른 각도로 확인하지 못했습니다** |
 | 15 | `itaewon_punkt` | 유리막 뒤 점무늬 벽의 매장 PUNKT | 이태원로 261 | wallpaper.com (2010-09-01), ashadedviewonfashion.com (2010-10-22) | 폭 39 m (지도) | 높이 16.4 m, 점 배치. 자리는 번호 거리로 찾은 후보. **2010년 모습입니다**(2023년에 고쳤다는 기사가 있으나 사진을 보지 못함) |
 
-삼각형은 한 동이 모두 합쳐 3,997~19,349개이고 그 가운데 작은 부품이 2,066~17,554개입니다. 늘 그리는 것은 가장 많은 `itaewon_wave`가 10,079개입니다.
+삼각형은 한 동이 모두 합쳐 2,712~19,349개이고 그 가운데 작은 부품이 2,066~17,554개입니다. 늘 그리는 것은 가장 많은 `itaewon_wave`가 10,079개입니다.
 
 일부러 뺀 것: 12의 아랍어 글씨(글자꼴이 없고 틀리면 안 되는 글), 9의 띠에 붙은 네온 작품과 옥상 조각들, 10의 조각과 컨테이너, 13 천장의 인쇄 그림, 6의 지하 벽돌 마당.
 
@@ -79,7 +79,7 @@
   { "at": [5834, 3024], "mat": "metal", "win": "punch", "color": "#3a3a3b", "accent": "#26282a", "bay": 4.2, "winW": 0.4, "winH": 0.35, "podium": "glass", "podiumStoreys": 1, "crown": "none", "src": "685821770439494, 1625463071663998", "conf": "observed-approx" },
   { "at": [5886, 3162], "mat": "tile", "win": "punch", "color": "#857b6f", "accent": "#3d5258", "bay": 3.4, "winW": 0.5, "winH": 0.42, "podium": "glass", "podiumStoreys": 2, "crown": "coping", "src": "1201905981564228, 674349405030583", "conf": "observed-approx" },
   { "at": [6328, 1985], "win": "curtain", "tint": "dark_blue", "color": "#4a6377", "accent": "#7f8f99", "bay": 1.5, "crown": "none", "src": "web:tatlerasia.com/homes/architecture-design/chaebol-architecture-korea", "conf": "observed-weak" },
-  { "at": [6067, 2495], "mat": "metal", "win": "ribbon", "color": "#a0623f", "accent": "#5b4436", "bay": 3.0, "winH": 0.6, "podium": "glass", "podiumStoreys": 1, "crown": "band", "src": "web:info.koreacharts.com/tour/142767", "conf": "observed-approx" },
+  { "at": [6063, 2498], "mat": "metal", "win": "ribbon", "color": "#a0623f", "accent": "#5b4436", "bay": 3.0, "winH": 0.6, "podium": "glass", "podiumStoreys": 1, "crown": "band", "src": "web:info.koreacharts.com/tour/142767", "conf": "observed-approx" },
   { "at": [6107, 2698], "mat": "granite", "win": "punch", "color": "#a59d8f", "accent": "#2c2f30", "bay": 3.0, "winW": 0.55, "winH": 0.5, "podium": "stone", "podiumStoreys": 1, "crown": "cornice", "src": "811659133102529, 309102344064931", "conf": "observed-approx" },
   { "at": [6123, 2771], "mat": "red_brick", "win": "punch", "color": "#8a4a3c", "accent": "#c4c2ba", "bay": 3.0, "winW": 0.5, "winH": 0.45, "podium": "glass", "podiumStoreys": 1, "crown": "coping", "src": "460195741752185", "conf": "observed-approx" },
   { "at": [6105, 2836], "mat": "concrete", "win": "ribbon", "color": "#a3a29b", "accent": "#4c5f5c", "bay": 1.8, "winH": 0.42, "podium": "glass", "podiumStoreys": 1, "crown": "none", "src": "276979407442951", "conf": "observed-approx" }
