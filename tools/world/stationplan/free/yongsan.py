@@ -113,11 +113,11 @@ def part(poly, under, top, **k): return {"poly": poly, "under": under, "top": to
 P["surface"] = {
     "tracks": [{"line": 30, "platform": 0, "map": [A(C, 22.0), A(C, 14.9)], "drop": []}, {"line": 1, "platform": 1, "map": [A(C, -13.2), A(C, -17.8)], "drop": []}],
     "building": {"at": A(-150.0, -20.0), "parts": [
-        part(B(-118.2, H0, -33.2, 33.2), 12.5, 39.5, hall=7.8), part(B(-118.2, H0, -88.3, -33.2), 7.8, 39.5),
+        part(B(-118.2, H0, -33.2, 33.2), 12.5, 0, hall=7.8), part(B(-118.2, H0, -88.3, -33.2), 7.8, 0),
         part(B(H1, 98.0, -88.3, 33.0), 12.5, 15.0, hall=7.8), part(B(H1, 98.4, 33.0, 38.6), 12.3, 15.0, hall=7.8),
         part(B(-190.0, -118.2, -78.2, 33.4), 7.8, 9.2), part(B(98.0, 160.5, -88.3, 30.4), 7.8, 9.2)]},
     # the glass runs over the hall's length from the windows of one long wall to the row of columns (PHOTO); drum: OSM way 492705276
-    "great": {"floor": "H", "a": A((H0 + H1) / 2, -88.0), "b": A((H0 + H1) / 2, 38.0), "w": round(H1 - H0, 2), "vault": 44.0}, "portal": {"exit": "1", "height": 17.0}, "drum": True,
+    "great": {"floor": "H", "a": A((H0 + H1) / 2, -88.0), "b": A((H0 + H1) / 2, 38.0), "w": round(H1 - H0, 2), "vault": 44.0}, "portal": {"exit": "1", "height": 14.0}, "drum": True,
     "canopy": [], "walls": [[A(S0, 30.6), A(S1, 30.5)]], "clear": [], "station": A(M, 0)}
 
 P["guess"] = [
