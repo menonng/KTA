@@ -29,7 +29,7 @@ import * as THREE from 'three';
 import type { People } from '../render/humans';
 import type { Audio } from '../audio/audio';
 
-export type TapKind = 'gate-in' | 'gate-out' | 'gate-through' | 'bus-in' | 'bus-out';
+export type TapKind = 'gate-in' | 'gate-out' | 'bus-in' | 'bus-out';
 export interface TapAt {
   x: number;
   y: number;
@@ -85,7 +85,7 @@ export function addOn(km: number, base: number = FARE.baseKm): number {
 
 /** Base fare and the distance in it for a ride of this kind. */
 export function baseOf(kind: TapKind, info?: TapInfo): { base: number; km: number; bus: boolean } {
-  if (kind.startsWith('gate')) return { base: FARE.subway, km: FARE.baseKm, bus: false };
+  if (kind === 'gate-in' || kind === 'gate-out') return { base: FARE.subway, km: FARE.baseKm, bus: false };
   const l = (info?.line ?? '').trim();
   if (/^(M|광역|G|9\d{3}$)/.test(l)) return { base: FARE.wide, km: FARE.wideKm, bus: true };
   if (/^N/.test(l)) return { base: FARE.night, km: FARE.baseKm, bus: true };
@@ -231,7 +231,7 @@ export class TCard {
     this.reach(at);
     const transfer = r.ok && r.note.startsWith('환승');
     this.sound(!r.ok ? 'tcard_error' : transfer ? 'tcard_transfer' : 'tcard_ok', at, 1);
-    const head = kind === 'gate-through' ? '환승' : kind === 'gate-in' || kind === 'bus-in' ? (transfer ? '환승' : '승차') : '하차';
+    const head = kind === 'gate-in' || kind === 'bus-in' ? (transfer ? '환승' : '승차') : '하차';
     if (r.ok) this.show(`${head} ${won(r.fare)}`, `잔액 ${won(r.balance)}`, r.note && !r.note.startsWith(head) ? r.note : '', false);
     else this.show(r.note, `잔액 ${won(r.balance)}`, this.where(kind), true);
     return r;
@@ -253,11 +253,6 @@ export class TCard {
     const line = info?.line ?? '';
     const b = baseOf(kind, info);
     const mode: 'subway' | 'bus' = b.bus ? 'bus' : 'subway';
-    if (kind === 'gate-through') {
-      // transfer gates between two operators: the journey goes on, nothing to pay
-      if (this.leg?.mode !== 'subway') this.enterAt(station, line, at.x, at.z);
-      return res(true, 0, '환승입니다');
-    }
     if (kind === 'gate-in' || kind === 'bus-in') {
       const open = this.leg;
       let penalty = 0;
