@@ -25,6 +25,8 @@ node tools/checks/streetpage.mjs <폴더> <views.json> [ix,iz]     # 거리만 �
 
 node tools/checks/signcheck.mjs 0,0,1                       # 간판이 달 수 있는 벽에만, 창과 서로를 가리지 않고, 다시 와도 그대로인지 (브라우저 없이 10초, 모두 ok여야 함. EG=1 예시, LIST=office 그 종류의 출입구 자리)
 
+node tools/checks/alleydress.mjs -1,-1,1                     # 골목 소품·벽·바닥 배치 (브라우저 없이. 차 다니는 띠에 든 물건과 다시 지어 달라진 구역이 0이어야 함)
+node tools/checks/alleypage.mjs <폴더> views.json -1,-1      # 골목만 있는 가벼운 화면의 사진 (HOURS=13,20, X='&noalleydress'로 끈 모습)
 node tools/checks/slopecheck.mjs 2,-1,1                      # 비탈에서 벽에 붙은 간판·셔터·외벽 부품이 벽을 따르는지 (브라우저 없이 5초, 고친 뒤 모두 >0.3 m가 1.2 % 이하)
 node tools/checks/streamcut.mjs 5173 -3,7                     # 하천 위 거리가 구간마다 열려 있는지 화면 픽셀로 봄 (가까이 1 m 창·멀리 4 m 창, 이동 직후 몇 프레임 만에 열리는지. 끝줄 ok여야 함. -1,-2는 불광천·홍제천, -4,2는 안양천)
 node tools/checks/carheights.mjs                              # 차가 그려지는 높이와 그 자리에 그려진 노면을 전체 지도에서 비교 (브라우저 없이 약 40초, wasm을 먼저 다시 빌드). 차로·주차·뜀은 0, 교차로 안 연결 20점(16곳)과 바닥판 밑면 없음 2점은 알려진 것이니 이보다 늘지 않는지 봄
