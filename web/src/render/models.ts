@@ -23,10 +23,6 @@ const TREES = 7;
 const N_TREES = 9;
 const isTree = (m: number) => m >= TREES && m < TREES + N_TREES;
 export const MODEL = Object.fromEntries(MODEL_NAMES.map((n, i) => [n, i])) as Record<(typeof MODEL_NAMES)[number], number>;
-/** Paints of a shop's roller shutter: zinc, light grey, ivory, blue grey, dull green, dark grey. */
-const SHUTTER_PAINT = [0xc9cccd, 0xc9cccd, 0xdedfdd, 0xddd5c0, 0xa3b1bd, 0x9fb3a4, 0x8d9195];
-/** The paint of the shutter at a place (always the same one). */
-export const shutterPaint = (x: number, z: number): number => SHUTTER_PAINT[Math.abs(Math.floor(x * 5.3) * 31 + Math.floor(z * 5.3) * 17) % SHUTTER_PAINT.length];
 
 // Only the larger pieces cast shadows; small ones would double their cost.
 const CASTS = new Set<number>([MODEL.powerbox, MODEL.coveredcar, ...Array.from({ length: N_TREES }, (_, i) => TREES + i), MODEL.shelter, MODEL.smartshelter]);
@@ -111,13 +107,6 @@ export class ModelLayer {
           const mesh = o as THREE.Mesh;
           if (!mesh.isMesh) return;
           const mat = mesh.material as THREE.MeshStandardMaterial;
-          // The shutter's map says bare metal all over: with nothing but the street's dim sky to
-          // mirror it came out black by day. Real ones are painted or zinc-coated: they show their
-          // own colour (SHUTTER_PAINT) with a little sheen on the slats.
-          if (name === 'shutter') {
-            mat.metalness = 0.12;
-            mat.roughness = 0.85;
-          }
           for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap'] as const) {
             const t = mat[key] as THREE.Texture | null;
             if (!t || seen.has(t)) continue;
