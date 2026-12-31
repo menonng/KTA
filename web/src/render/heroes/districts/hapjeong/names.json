@@ -18,5 +18,17 @@
   "hapjeong_mari_ko": {
     "t": "마리",
     "f": "extra"
+  },
+  "hapjeong_mall": {
+    "t": "합정쇼핑몰",
+    "f": "extra"
+  },
+  "hapjeong_iron": {
+    "t": "HANSOE",
+    "f": "jost"
+  },
+  "hapjeong_square": {
+    "t": "빛뜰스퀘어",
+    "f": "extra"
   }
 }

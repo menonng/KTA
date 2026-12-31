@@ -1,7 +1,7 @@
 // The small architect-built houses of 합정동, 당인동 and 상수 (docs/districts/hapjeong.md).
 import { Face, inset, rgb, shade, type Hole, type Kit, type Look, type V2, type V3 } from '../../kit';
 import { fitOut } from '../../trades';
-import { DARK, G, L, mix, rail, sheet } from './parts';
+import { DARK, L, mix, rail, sheet } from './parts';
 
 /** A window: hole, reveal, glass, frame with a post and a bar. */
 function win(k: Kit, f: Face, h: Hole, o: { deep?: number; post?: number; bar?: number; col?: Look; m?: 'conc' | 'brick'; d?: number; glass?: [number, number, number]; use?: number } = {}) {
@@ -104,9 +104,7 @@ export function blackBrick(k: Kit) {
   S.rect('brick', con, S.len - 3.2, 0, 4.4, 0, B);
   const kh = rows.map(([y0, y1]) => ({ u0: 0, u1: K.len, y0, y1 }));
   K.wall('brick', 0, K.len, 4.4, H, kh, B);
-  const nh = [...rows.map(([y0, y1]) => ({ u0: 0, u1: 0.55, y0, y1 })), ...rows.map(([y0, y1]) => ({ u0: 1.7, u1: 3.9, y0, y1: y1 - 0.1 })), { u0: N.len - 1, u1: N.len - 0.35, y0: 17.4, y1: 19.6 }];
   sheet(k, N, 'brick', [[0, 4.4], [N.len, 4.4], [N.len, 21.8], [0, H]], [], 0, B);
-  void nh;
   for (const [y0, y1] of rows) {
     // (the corner window: three flats of glass with dark posts at the bends)
     for (const [f, u0, u1] of [[S, S.len - 1.5, S.len], [K, 0, K.len], [N, 0, 0.55]] as [Face, number, number][]) {
@@ -179,7 +177,6 @@ export function blackBrick(k: Kit) {
       k.bar('conc', [p[0], 0, p[1]], [p[0], 0.95, p[1] - 0.18], 0.55, 0.04, L(rgb(168, 96, 58)), [N.n[0], 0.2, N.n[1]]);
     }
   });
-  void G;
 }
 
 /**
