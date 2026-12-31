@@ -7,6 +7,7 @@ import { stairHelix } from './helix';
 import { spiralHouse } from './spiral';
 import { burrow } from './burrow';
 import { goldHotel } from './goldhotel';
+import { drum, fold, rust } from './leeum';
 import names from './names.json';
 
 export { glyphs, names };
@@ -17,4 +18,7 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   itaewon_spiral: spiralHouse,
   itaewon_burrow: burrow,
   itaewon_soyo: goldHotel,
+  itaewon_drum: drum,
+  itaewon_rust: rust,
+  itaewon_fold: fold,
 };

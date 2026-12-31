@@ -8,6 +8,9 @@ export const HEROES: HeroPlace[] = [
   { id: 'itaewon_spiral', at: [[5112, 1410]], on: [5106.8, 1406.5] },
   { id: 'itaewon_burrow', at: [[5194.6, 1499.9]], on: [5188.9, 1498.5] },
   { id: 'itaewon_soyo', at: [[5966.1, 3176.9]], on: [5944.6, 3186.1] },
+  { id: 'itaewon_drum', at: [[6473, 2076]], on: [6470, 2089] },
+  { id: 'itaewon_rust', at: [[6520, 2085]], on: [6508, 2103] },
+  { id: 'itaewon_fold', at: [[6451, 2110]], on: [6488, 2112] },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
