@@ -333,7 +333,7 @@ export class Face {
   /** A wall with rectangular holes, at d. */
   wall(m: Mat, u0: number, u1: number, y0: number, y1: number, holes: Hole[], l: Look, d = 0) {
     const cut = (v: number[]) => [...new Set(v.map((x) => Math.round(x * 1000) / 1000))].sort((a, b) => a - b);
-    const ys = cut([y0, y1, ...holes.flatMap((h) => [h.y0, h.y1])]).filter((y) => y >= y0 && y <= y1);
+    const ys = cut([y0, y1, ...holes.flatMap((h) => [h.y0, h.y1])]).filter((y) => y > y0 - 6e-4 && y < y1 + 6e-4);
     for (let i = 0; i + 1 < ys.length; i++) {
       const m0 = (ys[i] + ys[i + 1]) / 2, row = holes.filter((h) => h.y0 < m0 && h.y1 > m0).sort((a, b) => a.u0 - b.u0);
       let u = u0;
