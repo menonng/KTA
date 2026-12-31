@@ -12,15 +12,19 @@
 import * as THREE from 'three';
 import { Builder } from './station';
 import { TEX, objTex } from './objtex';
-import { CEILS, WALLS, lookOf, passLook, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look, type PassLook } from '../sim/stationlooks';
+import { CEILS, WALLS, canopyOf, lookOf, passLook, type CeilKind, type ColumnLook, type Finish, type FloorKind, type Look, type PassLook } from '../sim/stationlooks';
 import { LINES, stationDef, stationShops } from '../sim/stations';
 import { boxAxis, boxToLocal, boxToWorld, doorLz, planModules, type BoxAxis, type BoxDoors } from '../sim/boxline';
 import { ceilMaterial, finishMaterial, floorMaterial, inlayMaterial, lineBanded } from './stationfinish';
 import { withPool } from './stationlook';
 import { escalators, palletMaterial, postMaterial, treadMaterial, walkway, wallRail, type PassageMats } from './stationpassage';
-import { FITTINGS, adUv, beltFace, columnFace, exitFace, outFace, fittingsTex, floorFace, headerFace, passBandFace, transferFace, wallAds, wayFace, type BoardLine } from './stationsigns';
+import { Clutter } from './stationclutter';
+import { ALONG, DRESS, MOST, STANDS, dressTex, type Fitting } from './stationdress';
+import { FITTINGS, adUv, beltFace, columnFace, exitFace, outFace, fittingsTex, floorFace, headerFace, passBandFace, transferFace, pillarFace, wallAds, wayFace, type BoardLine } from './stationsigns';
 import { tactileLineTex } from './entrance';
+import { HEAD_FACE, HEAD_Y, doorSheet, openDoors, queueSheet, railHead, thingsSheet, type OpenDoors } from './opendoors';
 import { NAMES, type Shop } from './stationshops';
+import type { Baked } from './stationbaked';
 
 type P2 = [number, number];
 type P3 = [number, number, number];
@@ -49,6 +53,8 @@ export interface Shape {
 /** What the drawing reads from the station's own file besides (public/data/stations/<key>.json), by the same floor numbers. */
 export interface PlanFile {
   name: string;
+  /** (?baked) The file of its geometry made at build time (stationbaked.ts), or what was in it. */
+  baked?: string | Baked;
   /** Its fare gates' pieces (Game.under_gate_pieces, those of this station). */
   pieces?: ArrayLike<number>;
   floors: { id: string; line: number; role: string; y?: number; outline?: P2[]; /** In the open: no ceiling, no walls. */ open?: boolean; axis?: P2; spine?: P2[]; /** A floor that falls: [x, z, y] at two places, level across and beyond. */ grade?: [P3, P3]; wall?: string; floor?: string; ceil?: string; lines?: [number, number] }[];
@@ -158,7 +164,7 @@ export interface ShapeHost {
   zNext?(line: number): number;
 }
 /** What the caller builds with its own machinery. */
-export interface ShapeOut { shops: Shop[] }
+export interface ShapeOut { shops: Shop[]; /** What stands on the floors: foot, top and four corners x, z each. */ solids?: number[] }
 
 const T = 2.4, NOREF = [0, 0, 0, 0];
 /** Head of the walls' band in the line's colour on platforms (centre), and in passages. */
@@ -214,11 +220,14 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   const floorB = (k: FloorKind, ck: CeilKind) => { const { sheen, pool } = CEILS[ck]; return dyn(`floor|${k}|${sheen}|${pool}`, () => withPool(pool, () => floorMaterial(k, sheen)), true); };
   const ceilB = (k: CeilKind) => dyn(`ceil|${k}`, () => ceilMaterial(k));
   const paint = (key: string, color: THREE.ColorRepresentation, rough = 0.45, layer: number = TEX.SEAT, amount = 1) => dyn(`paint|${key}`, () => objTex(new THREE.MeshStandardMaterial({ color, roughness: rough }), { layer, scale: 2, amount }));
-  const plaster = () => paint('plaster', 0xc6c5c0, 0.72, TEX.RENDER, 0.45);
+  const plaster = () => paint('plaster', 0xc6c5c0, 0.72, TEX.RENDER, 0.12);
+  /** The underside of a flight or a landing over a floor: the ceiling of that floor goes on under it, its row of lights in the middle. */
+  const under = (k: CeilKind) => ceilB('lamp' in CEILS[k] ? k : 'panel');
   const skirt = () => paint('skirt', 0x3b3b3a, 0.4, TEX.GRANITE, 0.9);
   const stripe = (c: string) => paint(`stripe${c}`, c, 0.42, TEX.SEAT, 0.35);
   const bandB = (c: string) => dyn(`band|${c}`, () => objTex(new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 }), { layer: TEX.ENAMEL, scale: 0.8 }));
   const adsB = () => dyn('ads', () => { const t = wallAds(); return new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color(0.85, 0.85, 0.85), roughness: 0.35 }); });
+  const dressB = () => dyn('dress', () => { const T = dressTex(); return new THREE.MeshStandardMaterial({ map: T, emissiveMap: T, emissive: new THREE.Color(0.22, 0.22, 0.22), roughness: 0.38 }); });
   const guideB = () => dyn('guide', () => new THREE.MeshStandardMaterial({ map: tactileLineTex(), roughness: 0.7 }));
   const M: PassageMats = {
     steel: B.steel, glass: B.glass,
@@ -233,6 +242,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
     const cx = Math.cos(yaw) * (w / 2), cz = -Math.sin(yaw) * (w / 2), [u0, v0, u1, v1] = uv;
     BF.quad([x - cx, y - h / 2, z - cz], [x + cx, y - h / 2, z + cz], [x + cx, y + h / 2, z + cz], [x - cx, y + h / 2, z - cz], [u0, v0], [u1, v0], [u1, v1], [u0, v1]);
   };
+  const more = new Clutter({ dyn, plane, steel: B.steel, dark: B.dark, lamp: B.lamp, get red() { return paint('extinguisher', 0xb3221c, 0.35, TEX.ENAMEL); } });
   /** A convex polygon as pairs of triangles, seen from above (`up`) or from below. */
   const lay = (BF: Builder, P: P2[], up: boolean, y: (p: P2) => number, uv: (p: P2) => number[], ref: ((p: P2) => number[]) | null, nrm: ((p: P2) => number[]) | null = null) => {
     const Q = (area2(P) > 0) === up ? [P[0], ...P.slice(1).reverse()] : P;
@@ -552,7 +562,11 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   const mark = (line: number, other: number) => { const L = LINES[line]; return { color: L.color, badge: L.badge, to: line >= 30 ? L.ko : `${L.badge}호선`, en: `Line ${L.badge}`, ends: L.ends, other }; };
   /** The flights whose head is an exit's street end. */
   const toStreet = new Set(S.flights.filter((q) => S.exits.some((e) => Math.hypot(e.top[0] - q.b[0], e.top[1] - q.b[2]) < 1.5)).map((q) => q.stair));
+  // (broad outdoor steps under a front canopy, render/greathall.ts: dark stone, no walls beside them, no rail down the middle)
+  const outer = plan as unknown as { surface?: { portal?: { exit: string }; drum?: boolean }; exits?: { no: string; path: P3[] }[] }, broad = outer.surface?.drum ? outer.exits?.find((e) => e.no === outer.surface!.portal?.exit)?.path : undefined;
+  const steps = new Set(broad ? S.flights.filter((q) => broad.some((p) => Math.hypot(p[0] - q.a[0], p[1] - q.a[2]) < 0.3) && broad.some((p) => Math.hypot(p[0] - q.b[0], p[1] - q.b[2]) < 0.3)).map((q) => q.stair) : []);
   for (const w of S.walls) {
+    if (w.kind === 7 && steps.has(w.f)) continue;
     if (late()) yield;
     const P = w.pts, last = P[P.length - 1], closed = Math.hypot(P[0].x - last.x, P[0].z - last.z) < 0.01;
     if (w.kind === 7) {
@@ -570,6 +584,8 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
           const t = k / n, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, y0 = a.y0 + (b.y0 - a.y0) * t;
           let y1 = a.y1 + (b.y1 - a.y1) * t;
           for (const r of well) if (r.y < y1 && inRing(r.P, x + nx, z + nz) && floorBy(x - nx * 3, r.y, z - nz * 3)) y1 = Math.max(y0 - 0.21, r.y);
+          // (before its well begins the flight is still under that floor: the wall ends under it)
+          for (const v of levels.values()) { const o = v.at(x, z); if (o > y0 + 0.6 && o < y1 && inside(v, x + nx, z + nz) && inside(v, x - nx * 3, z - nz * 3)) y1 = o - 0.02; }
           if (street) y1 = Math.min(y1, Math.max(y0 - 0.21, 0));
           // (beside a stair that comes up out of a hall it begins at that hall's ceiling)
           let lid = -1e9;
@@ -664,7 +680,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
       const n: P2 = [(b[1] - a[1]) / len, -(b[0] - a[0]) / len], ya = P[i - 1].y0 + 0.009, yb = P[i].y0 + 0.009, k = 0.5;
       B.ao.quad([b[0], yb, b[1]], [a[0], ya, a[1]], [a[0] + n[0] * k, ya, a[1] + n[1] * k], [b[0] + n[0] * k, yb, b[1] + n[1] * k], [0, 0], [1, 0], [1, 1], [0, 1]);
       if (v.pass?.rail && len > 1 && Math.abs(ya - yb) < 0.02) wallRail(B.steel, a[0], a[1], b[0], b[1], v.y, n[0], n[1]);
-      if (len > 1.2 && w.kind === 0) stretches.push({ v, a, b, n, len, used: [] });
+      if ((len > 1.2 && w.kind === 0) || (len > 3.4 && w.kind === 5)) stretches.push({ v, a, b, n, len, used: [] });
     }
   }
 
@@ -695,13 +711,14 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
     // (u to the right going up; the box frames' own x is to the left)
     const at = (u: number, s: number): P2 => [a[0] - dz * u + dx * s, a[2] + dx * u + dz * s];
     const base = levelAt(a[0] - dx * 0.4, a[1], a[2] - dz * 0.4) ?? footOf(q.stair) ?? levelAt(b[0] + dx * 0.4, b[1], b[2] + dz * 0.4) ?? [...levels.values()][0];
-    const fk = base.floor === 'setts' ? 'granite' : base.floor, BF = floorB(fk, base.ceil), wall = fin(base.look.stair ?? base.look.wall, '');
+    const fk = steps.has(q.stair) ? 'stepsDark' : base.floor === 'setts' ? 'granite' : base.floor, BF = floorB(fk, base.ceil), wall = fin(base.look.stair ?? base.look.wall, '');
     const steel = !!base.pass?.steel;
     if (q.form & 32) {
       const c = [at(-q.w / 2, 0), at(q.w / 2, 0), at(q.w / 2, run), at(-q.w / 2, run)];
       lay(BF, c, true, () => a[1], (p) => [((p[0] - a[0]) * dz - (p[1] - a[2]) * dx) / T, ((p[0] - a[0]) * dx + (p[1] - a[2]) * dz) / T], () => NOREF);
       const [mx, mz] = at(0, run / 2);
       plaster().box(mx, a[1] - 0.17, mz, yaw, q.w, 0.3, run);
+      lay(under(base.ceil), c, false, () => a[1] - 0.325, (p) => [0.5 + ((p[0] - a[0]) * dz - (p[1] - a[2]) * dx) / T, ((p[0] - a[0]) * dx + (p[1] - a[2]) * dz) / T], null);
     }
     for (const [u0, u1, kind] of q.strips) {
       const um = (u0 + u1) / 2, w = u1 - u0;
@@ -714,7 +731,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
           B.nosing.box(nx, y + 0.003, nz, yaw, w - 0.1, 0.008, 0.05, 0.3);
         }
         // a rail down the middle of a broad stair
-        if (w > 3.4) {
+        if (w > 3.4 && !steps.has(q.stair)) {
           const p = at(um, 0.15), r = at(um, run - 0.15);
           rod(B.steel, [p[0], a[1] + 0.92, p[1]], [r[0], b[1] + 0.92, r[1]], 0.025);
           for (let k = 0, m = Math.max(1, Math.round(run / 1.6)); k <= m; k++) { const s = 0.15 + ((run - 0.3) * k) / m, [x, z] = at(um, s); B.steel.box(x, a[1] + (rise * s) / run + 0.45, z, yaw, 0.04, 0.95, 0.04); }
@@ -735,10 +752,12 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
       // (under escalators one clad soffit below their trusses)
       const p = at(0, 0), r = at(0, run), d = q.strips.some((t) => t[2] === 2 || t[2] === 4) ? 0.98 / Math.cos(Math.atan2(rise, run)) : 0.3;
       for (const k of d > 0.5 ? [0.3, d] : [d]) boxAlong(plaster(), [p[0], a[1] - k, p[1]], [r[0], b[1] - k, r[1]], q.w, 0.24);
+      const sl = Math.hypot(run, rise) / run, c = [at(-q.w / 2, 0), at(q.w / 2, 0), at(q.w / 2, run), at(-q.w / 2, run)], s = (p: P2) => (p[0] - a[0]) * dx + (p[1] - a[2]) * dz;
+      lay(under(base.ceil), c, false, (p) => a[1] + (rise * s(p)) / run - d - 0.125 * sl, (p) => [0.5 + ((p[0] - a[0]) * dz - (p[1] - a[2]) * dx) / T, (s(p) * sl) / T], null);
     }
     const deep = q.strips.some((t) => t[2] === 2 || t[2] === 4) ? 1.36 : 0.5;
     for (const e of [-1, 1]) {
-      const [mx, mz] = at(e * (q.w / 2 + 0.05), run / 2), own = walled(q.stair, mx, mz), i = e * (q.w / 2);
+      const [mx, mz] = at(e * (q.w / 2 + 0.05), run / 2), own = !steps.has(q.stair) && walled(q.stair, mx, mz), i = e * (q.w / 2);
       const kind = (e < 0 ? q.strips[0] : q.strips[q.strips.length - 1])?.[2];
       if (own) {
         // the rail on the wall beside the steps
@@ -747,7 +766,7 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
       }
       const s = (t: number, o = 0): P3 => { const [x, z] = at(i + e * o, run * t); return [x, a[1] + rise * t, z]; }, up = (p: P3, h: number): P3 => [p[0], p[1] + h, p[2]];
       boxAlong(plaster(), up(s(0, 0.03), 0.13 - deep / 2), up(s(1, 0.03), 0.13 - deep / 2), 0.1, deep);
-      if (kind === 1 || kind === 16) {
+      if ((kind === 1 || kind === 16) && !steps.has(q.stair)) {
         rod(B.steel, up(s(0, -0.05), 1.0), up(s(1, -0.05), 1.0), 0.028);
         for (let k = 0, m = Math.max(1, Math.round(run / 1.2)); k <= m; k++) { const p = s(k / m, -0.05); B.steel.box(p[0], p[1] + 0.5, p[2], yaw, 0.04, 1.0, 0.04); }
         boxAlong(B.glass, up(s(0, -0.05), 0.55), up(s(1, -0.05), 0.55), 0.02, 0.66);
@@ -760,10 +779,12 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
         const i = e * (q.w / 2);
         if (walled(q.stair, ...at(i + e * 0.05, lim * 0.5))) continue;
         const [px, pz] = at(i + e * 0.02, 0), [rx, rz] = at(i + e * 0.02, lim), tri = e < 0 ? [[px, pz], [rx, rz]] : [[rx, rz], [px, pz]], hi = e < 0 ? [0.01, v1 * 3.2] : [v1 * 3.2, 0.01];
+        boxAlong(skirt(), [px, a[1] + 0.06, pz], [rx, a[1] + 0.06, rz], 0.03, 0.12);
         wall.quad([tri[1][0], a[1], tri[1][1]], [tri[0][0], a[1], tri[0][1]], [tri[0][0], a[1] + hi[0], tri[0][1]], [tri[1][0], a[1] + hi[1], tri[1][1]], [-L, 0], [0, 0], [0, hi[0] / 3.2], [-L, hi[1] / 3.2]);
       }
       if (lim < run) {
         const c0 = at(-q.w / 2 - 0.02, lim), c1 = at(q.w / 2 + 0.02, lim);
+        boxAlong(skirt(), [c0[0], a[1] + 0.06, c0[1]], [c1[0], a[1] + 0.06, c1[1]], 0.03, 0.12);
         wall.quad([c1[0], a[1], c1[1]], [c0[0], a[1], c0[1]], [c0[0], y1, c0[1]], [c1[0], y1, c1[1]], [0, 0], [q.w / T, 0], [q.w / T, v1], [0, v1]);
       }
     }
@@ -786,10 +807,13 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
   for (const l of S.landings) {
     const base = footOf(l.stair) ?? [...levels.values()][0], area = area2(l.poly), P = area < 0 ? l.poly : [...l.poly].reverse();
     const tri = THREE.ShapeUtils.triangulateShape(P.map((p) => new THREE.Vector2(p[0], p[1])), []);
+    // (the trays under it lie as those under the flight that comes up to it)
+    const fl = S.flights.find((q) => q.stair === l.stair), fr = fl ? Math.hypot(fl.b[0] - fl.a[0], fl.b[2] - fl.a[2]) || 1 : 1, ux = fl ? (fl.b[0] - fl.a[0]) / fr : 0, uz = fl ? (fl.b[2] - fl.a[2]) / fr : 1, o0 = fl ? fl.a : [0, 0, 0];
+    const along2 = (p: P2): P2 => [(p[0] - o0[0]) * uz - (p[1] - o0[2]) * ux, (p[0] - o0[0]) * ux + (p[1] - o0[2]) * uz];
     for (const t of tri) {
       const Q = t.map((i) => P[i]);
       lay(floorB(base.floor, base.ceil), Q, true, () => l.y, (p) => [p[0] / T, p[1] / T], () => NOREF);
-      lay(plaster(), Q, false, () => l.y - 0.3, (p) => [p[0] / T, p[1] / T], null);
+      lay(under(base.ceil), Q, false, () => l.y - 0.3, (p) => [0.5 + along2(p)[0] / T, along2(p)[1] / T], null);
     }
   }
   const DOWNN = [0, -1, 0];
@@ -973,6 +997,8 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
       return i === 0 === !p.side ? { node: out.reverse(), ends: [hi, lo] } : { node: out, ends: [lo, hi] };
     });
   };
+  /** On each platform's floor, whether a board read with the back to the trains names the next stop on its left. */
+  const outward = new Map<number, boolean>();
   for (const p of S.platforms) {
     if (late()) yield;
     const v = levels.get(p.floors[0]);
@@ -992,28 +1018,48 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
       // (a reader on the platform has the way of the run on his left)
       const HF = face(`head${p.line}|${side}`, () => headerFace(b, lk.fascia, lum > 0.62 ? '#1b1d1f' : '#fff', { to, toEn, from, fromEn }, dir * fw < 0), 0.03);
       const PF = face(`belt${p.line}|${side}`, () => beltFace((K.zNext?.(p.line) ?? 1) * fw < 0 ? b : { ...b, prev: b.next, prevEn: b.nextEn, next: b.prev, nextEn: b.prevEn }, false), 0.05);
+      const sky = !!plan.floors[v.f]?.open;
+      // (the railway's own doors in the open air: render/opendoors.ts)
+      const rail: OpenDoors | null = sky && canopyOf(name, p.line)?.doors ? { frame: paint('raildoor', 0xbfc2c1, 0.35, TEX.ENAMEL, 0.6), sheet: dyn('raildoor|sheet', doorSheet), queue: dyn('raildoor|queue', queueSheet), things: dyn('raildoor|things', thingsSheet), head: bandB(lk.fascia), stripe: stripe(b.color), glass: B.glass, tactile: B.tactile } : null;
+      const RF = rail && face(`railhead${p.line}|${side}`, () => railHead(b, { to, toEn, from, fromEn }, dir * fw < 0), 0.03);
+      // (a platform in the open: slate frames, and glass one sees the dark of the tracks in)
+      const air = !!plan.floors[v.f]?.open, post = air ? dyn('psdSlate', () => objTex(new THREE.MeshStandardMaterial({ color: 0x4b525b, roughness: 0.42, metalness: 0.45 }), { layer: TEX.ENAMEL, scale: 1.2 })) : B.steel;
+      const pane = air ? dyn('psdOpen', () => new THREE.MeshStandardMaterial({ color: 0x2a3332, transparent: true, opacity: 0.4, roughness: 0.06, metalness: 0.35, depthWrite: false })) : lum < 0.4 ? dyn('psdDark', () => new THREE.MeshStandardMaterial({ color: 0x20282c, transparent: true, opacity: 0.68, roughness: 0.07, metalness: 0.3, depthWrite: false })) : B.glass;
+      outward.set(v.f, (K.zNext?.(p.line) ?? 1) * fw < 0);
       for (let k = 0; k < n; k++) {
         if (late()) yield;
         const a = at(0, k), c = at(0, k + 1), L = Math.hypot(c[0] - a[0], c[1] - a[1]), dx = (c[0] - a[0]) / L, dz = (c[1] - a[1]) / L, yaw = Math.atan2(dx, dz), inYaw = Math.atan2(dz, -dx);
         const m = (s: number, d = 0): P2 => [(a[0] + c[0]) / 2 + dx * s + dz * d, (a[1] + c[1]) / 2 + dz * s - dx * d];
-        for (const e of [-1, 1]) {
-          B.glass.box(...xyz(m(e * 1.67), y + 1.15), yaw, 0.03, 2.3, 1.54);
-          B.steel.box(...xyz(m(e * 0.9), y + 1.15), yaw, 0.08, 2.3, 0.05);
-          B.glass.box(...xyz(m(e * 0.44), y + 1.12), yaw, 0.035, 2.2, 0.84);
+        if (rail) {
+          openDoors(rail, k, y, m, at, yaw, inYaw);
+          if (k % 2 === 1) plane(RF!, 2.72, 0.34, ...xyz(m(0, HEAD_FACE), y + HEAD_Y), inYaw);
+          bar(B.slab, -0.15, k, y - 0.55, 0.3, 1.1);
+          continue;
         }
-        B.steel.box(...xyz(a, y + 1.3), yaw, 0.12, 2.6, 0.12);
+        for (const e of [-1, 1]) {
+          pane.box(...xyz(m(e * 1.67), y + 1.15), yaw, 0.03, 2.3, 1.54);
+          post.box(...xyz(m(e * 0.9), y + 1.15), yaw, 0.08, 2.3, 0.05);
+          // (the leaves' own stiles, and the rail along the foot of the fixed panes)
+          if (air) { for (const q of [0.03, 0.85]) post.box(...xyz(m(e * q), y + 1.12), yaw, 0.045, 2.2, 0.045); post.box(...xyz(m(e * 1.67), y + 0.09), yaw, 0.07, 0.18, 1.54); post.box(...xyz(m(e * 0.44), y + 0.07), yaw, 0.045, 0.14, 0.84); }
+          pane.box(...xyz(m(e * 0.44), y + 1.12), yaw, 0.035, 2.2, 0.84);
+        }
+        post.box(...xyz(a, y + 1.3), yaw, 0.12, 2.6, 0.12);
         // (one unbroken line: its pieces meet in the mitre)
         { const w = k * 5, Q = [at(0.4, k), at(0.7, k), at(0.7, k + 1), at(0.4, k + 1)]; B.tactile.quad(...([3, 2, 1, 0].map((i) => [Q[i][0], y + 0.008, Q[i][1]]) as [number[], number[], number[], number[]]), [0, (w + 5) / 0.6], [0.5, (w + 5) / 0.6], [0.5, w / 0.6], [0, w / 0.6], undefined, Array(4).fill([0, 1, 0])); }
         bar(bandB(lk.fascia), 0, k, y + 2.9, 0.2, 0.6);
-        bar(B.steel, 0, k, y + 2.45, 0.1, 0.3);
+        bar(post, 0, k, y + 2.45, 0.1, 0.3);
         if (lk.stripe) bar(stripe(b.color), 0, k, y + 2.64, 0.215, 0.05);
         if (k % 2 === 1) plane(HF, 4.8, 0.3, ...xyz(m(0, 0.104), y + 3.0), inYaw);
         if (lk.glow) { bar(B.lamp, 0.2, k, y + 3.3, 0.09, 0.05); bar(B.steel, 0.2, k, y + 3.255, 0.2, 0.03); }
         if (lk.upads && v.clear > 3.9 && k % 2) plane(adsB(), 1.5, 0.75, ...xyz(m(0, 0.1), y + 3.72), inYaw, adUv(k + 1));
         bar(B.slab, -0.15, k, y - 0.55, 0.3, 1.1);
+        more.doors(k, y, inYaw, yaw, lum < 0.4, !!plan.floors[v.f]?.open, m);
+        const chg = def.lines.map((q) => q.n).filter((q) => q !== p.line);
+        if (air && k % 4 === 2) { const [x, z] = m(-1.67, 0.17); more.stick('led', x, y + 2.62, z, inYaw, 0.62); for (const u of [-0.12, 0, 0.12]) B.steel.box(...xyz(m(-1.05 + u, 0.17), y + 2.62), yaw, 0.02, 0.07, 0.07); }
+        if (air && k % 5 === 3) { const [x, z] = m(1.67, 0.055); for (const e of [0, 1]) plane(adsB(), 1.42, 0.71, x, y + 0.86 + e * 0.73, z, inYaw, adUv(k + e * 3)); }
+        if (!air && chg.length && k % 4 === 1) { const [x, z] = m(-1.67, 0.055); plane(face(`plat${p.line}t`, () => transferFace(chg.slice(0, 2).map((q) => mark(q, p.line)))), 1.5, 0.21, x, y + 2.12, z, inYaw); }
       }
       // (a platform in the open, render/surfaceplan.ts: its tracks are the railway's, over it is the sky)
-      const sky = !!plan.floors[v.f]?.open;
       // the wall over the doors to the ceiling
       const over = Array.from({ length: n + 1 }, (_, k) => at(0.06, k)).map(([x, z]) => ({ x, z, y0: y + 3.2, y1: top }));
       if (top > y + 3.25 && !sky) {
@@ -1021,7 +1067,8 @@ export function* drawShape(S: Shape, plan: PlanFile, K: ShapeHost, out: ShapeOut
         for (let k = 0; k < n; k++) bar(B.slab, 0, k, (y + 3.2 + top) / 2, 0.1, top - y - 3.2);
       }
       // (the ceiling's edge goes on behind them, and the floor's: they end on the platform's curve, the doors are straight)
-for (let k = 0; k < n; k++) { const Q = [at(-0.05, k), at(0.9, k), at(0.9, k + 1), at(-0.05, k + 1)]; lay(ceilB(v.ceil), Q, false, () => top + 0.006, (p) => { const l = legAt(v, p[0], p[1]) ?? v.legs[0]; return [0.5 + across(l, p[0], p[1]) / T, along(l, p[0], p[1]) / T]; }, null); }
+if (!sky) for (let k = 0; k < n; k++) { const Q = [at(-0.05, k), at(0.9, k), at(0.9, k + 1), at(-0.05, k + 1)]; lay(ceilB(v.ceil), Q, false, () => top + 0.006, (p) => { const l = legAt(v, p[0], p[1]) ?? v.legs[0]; return [0.5 + across(l, p[0], p[1]) / T, along(l, p[0], p[1]) / T]; }, null); }
+      if (!sky) for (let k = 0; k < n; k++) { const Q = [at(-0.05, k), at(0.9, k), at(0.9, k + 1), at(-0.05, k + 1)]; lay(ceilB(v.ceil), Q, false, () => top + 0.006, (p) => { const l = legAt(v, p[0], p[1]) ?? v.legs[0]; return [0.5 + across(l, p[0], p[1]) / T, along(l, p[0], p[1]) / T]; }, null); }
       for (let k = 0; k < n; k++) { const l = legAt(v, ...at(0.3, k)) ?? v.legs[0]; lay(floorB(v.floor, v.ceil), [at(0, k), at(0.9, k), at(0.9, k + 1), at(0, k + 1)], true, () => y - 0.004, (p) => [across(l, p[0], p[1]) / T, along(l, p[0], p[1]) / T], (p) => refOf(v, l, p[0], p[1])); }
       // (the ends of the edge the modules do not fill: plain metal)
       if (Math.hypot(ends[0][0] - node[6][0], ends[0][1] - node[6][1]) > 0.05) for (const [q, r] of [[ends[0], at(0, 0)], [at(0, n), ends[1]]]) B.steel.box((q[0] + r[0]) / 2, y + 1.6, (q[1] + r[1]) / 2, Math.atan2(r[0] - q[0], r[1] - q[1]), 0.12, 3.2, Math.hypot(r[0] - q[0], r[1] - q[1]) + 0.05, 0.7);
@@ -1032,6 +1079,8 @@ for (let k = 0; k < n; k++) { const Q = [at(-0.05, k), at(0.9, k), at(0.9, k + 1
       // (beyond the ends it goes on for two cars, or to where another floor of the station lies across it)
       const meets = (k: number) => { const a = at(-bw / 2, k), c = at(-bw / 2, k + 1); return [0.1, 0.5, 0.9].some((t) => [-0.35, 0, 0.35].some((e) => { const x = a[0] + (c[0] - a[0]) * t + dirx(k) * e * bw, z = a[1] + (c[1] - a[1]) * t + dirz(k) * e * bw; for (const l of levels.values()) if (!p.floors.includes(l.f) && l.at(x, z) < top + 0.2 && l.at(x, z) + l.clear > y - 1.2 && inside(l, x, z)) return true; return false; })); };
       const dirx = (k: number) => { const a = at(-bw / 2, k), c = at(-bw / 2, k + 1); return (c[1] - a[1]) / Math.hypot(c[0] - a[0], c[1] - a[1]); }, dirz = (k: number) => { const a = at(-bw / 2, k), c = at(-bw / 2, k + 1); return -(c[0] - a[0]) / Math.hypot(c[0] - a[0], c[1] - a[1]); };
+      // (the tunnel's walls end at its ceiling: another floor may lie close over it)
+      const wy0 = y - 1.2, wh = Math.min(y + 4.4, top + 0.1) - wy0;
       let k0 = -6, k1 = n + 6;
       for (let k = -1; k >= -6; k--) if (meets(k)) { k0 = k + 1; break; }
       for (let k = n; k < n + 6; k++) if (meets(k)) { k1 = k; break; }
@@ -1042,15 +1091,15 @@ for (let k = 0; k < n; k++) { const Q = [at(-0.05, k), at(0.9, k), at(0.9, k + 1
         const a = at(-1.85, k), c = at(-1.85, k + 1), yaw = Math.atan2(c[0] - a[0], c[1] - a[1]);
         for (let q = 0; q < 8; q++) B.bed.box(a[0] + ((c[0] - a[0]) * (q + 0.5)) / 8, y - 1.07, a[1] + ((c[1] - a[1]) * (q + 0.5)) / 8, yaw, 2.4, 0.08, 0.24, 3);
         bar(B.tunnel, -bw / 2 - 0.02, k, top + 0.05, bw - 0.04, 0.1, 3);
-        if (!across2) bar(B.tunnel, -5.6, k, y + 1.6, 0.3, 5.6, 3);
-        if (k < 0 || k >= n) bar(B.tunnel, -0.15, k, y + 1.6, 0.3, 5.6, 3);
+        if (!across2) bar(B.tunnel, -5.6, k, wy0 + wh / 2, 0.3, wh, 3);
+        if (k < 0 || k >= n) bar(B.tunnel, -0.15, k, wy0 + wh / 2, 0.3, wh, 3);
         if (!across2 && k >= 0 && k < n) {
           if (lk.belt && lk.belt !== 'capsule') bar(stripe(b.color), -5.42, k, y + BELT_Y, 0.036, BELT_H);
           if (k % 4 === 2) { const e = at(-5.39, k), f = at(-5.39, k + 1); plane(PF, 2.1, 0.62, (e[0] + f[0]) / 2, y + BELT_Y, (e[1] + f[1]) / 2, Math.atan2(f[1] - e[1], -(f[0] - e[0])), [0, 0.25, 1, 1]); }
         }
       }
       if (!across2) clad(fin(lk.pwall ?? lk.wall, v.color), Array.from({ length: n + 1 }, (_, k) => at(-5.43, k)).map(([x, z]) => ({ x, z, y0: y - 1.1, y1: top })), false, y, null);
-      for (const k of [k0, k1]) { const q = at(-bw / 2, k), r = at(-bw / 2, k === k0 ? k + 1 : k - 1); B.void.box(q[0], y + 1.6, q[1], Math.atan2(r[0] - q[0], r[1] - q[1]), bw + 0.1, 5.6, 0.1); }
+      for (const k of [k0, k1]) { const q = at(-bw / 2, k), r = at(-bw / 2, k === k0 ? k + 1 : k - 1); B.void.box(q[0], wy0 + wh / 2, q[1], Math.atan2(r[0] - q[0], r[1] - q[1]), bw + 0.1, wh, 0.1); }
     }
     // name plates on the columns
     for (const q of S.columns) if (p.floors.includes(q.f)) for (const e of [-1, 1]) {
@@ -1154,7 +1203,11 @@ for (let k = 0; k < n; k++) { const Q = [at(-0.05, k), at(0.9, k), at(0.9, k + 1
     for (const e of [-1, 1]) B.steel.box(x + c * e * w * 0.36, (y + h / 2 + top) / 2, z - s * e * w * 0.36, yaw, 0.03, Math.max(0.02, top - y - h / 2), 0.03);
   };
   const lines = [...new Set([...levels.values()].filter((v) => v.role !== 2).map((v) => v.line))];
-  const exitNos = (v: Lvl) => S.exits.filter((e) => Math.abs(e.foot[1] - v.y) < 0.5 && levelAt(e.foot[0], e.foot[1], e.foot[2])).map((e) => e.no).filter((n, i, a) => a.indexOf(n) === i).sort((a, b) => a - b);
+  // (a floor without a way to the street of its own names every exit of the station)
+  const exitNos = (v: Lvl) => {
+    const all = S.exits.filter((e) => e.no > 0), own = all.filter((e) => Math.abs(e.foot[1] - v.y) < 0.5 && levelAt(e.foot[0], e.foot[1], e.foot[2]));
+    return [...new Set((own.length ? own : all).map((e) => e.no))].sort((a, b) => a - b);
+  };
   for (const m of mouths) {
     if (late()) yield;
     const v = levelAt(m.x + m.dx * 0.6, m.y, m.z + m.dz * 0.6);
@@ -1165,7 +1218,7 @@ for (let k = 0; k < n; k++) { const Q = [at(-0.05, k), at(0.9, k), at(0.9, k + 1
       if (e) hang(`exit${e.no}`, () => exitFace(e.no), 1.2, 0.6, m.x + m.dx * 0.5, m.z + m.dz * 0.5, yaw, v);
     } else if (m.stair < 1000 && v.role !== 1 && m.top) {
       const L = LINES[v.line];
-      hang(`way${v.line}`, () => wayFace([[L.color, L.badge]], L.ends.join(' · '), exitNos(v)), 3.2, 0.45, m.x + m.dx * 1.6, m.z + m.dz * 1.6, yaw, v, { key: `out${v.f}`, make: () => outFace(exitNos(v)) });
+      hang(`way${v.line}f${v.f}`, () => wayFace([[L.color, L.badge]], L.ends.join('\n'), exitNos(v)), 3.2, 0.45, m.x + m.dx * 1.6, m.z + m.dz * 1.6, yaw, v, { key: `out${v.f}`, make: () => outFace(exitNos(v)) });
     }
   }
   for (const g of S.gates) {
@@ -1175,7 +1228,7 @@ for (let k = 0; k < n; k++) { const Q = [at(-0.05, k), at(0.9, k), at(0.9, k + 1
     let yaw = Math.atan2(g.b[1] - g.a[1], -(g.b[0] - g.a[0]));
     if (Math.sin(yaw) * (g.into[0] - mx) + Math.cos(yaw) * (g.into[1] - mz) > 0) yaw += Math.PI; // faces those who come in
     const J = LINES[g.line] ?? LINES[v.line], w = Math.min(3.2, L - 0.4);
-    hang(`way${g.line}`, () => wayFace([[J.color, J.badge]], J.ends.join(' · '), exitNos(v)), w, (w * 0.45) / 3.2, mx, mz, yaw, v, { key: `out${v.f}`, make: () => outFace(exitNos(v)) });
+    hang(`way${g.line}f${v.f}`, () => wayFace([[J.color, J.badge]], J.ends.join('\n'), exitNos(v)), w, (w * 0.45) / 3.2, mx, mz, yaw, v, { key: `out${v.f}`, make: () => outFace(exitNos(v)) });
     // the glowing beam over the line of gates
     B.steel.box(mx, g.y + 2.5, mz, yaw, L - 0.1, 0.09, 0.12, 0.7);
     B.lamp.box(mx, g.y + 2.448, mz, yaw, L - 0.3, 0.015, 0.05);
@@ -1189,6 +1242,83 @@ for (let k = 0; k < n; k++) { const Q = [at(-0.05, k), at(0.9, k), at(0.9, k + 1
     if (!to.length || v.role === 2) continue;
     const ls = to.map((l) => mark(l, v.line));
     hang(`to${to.join('-')}`, () => transferFace(ls), 3.2, 0.45, x + n[0] * 0.7, z + n[1] * 0.7, Math.atan2(n[0], n[1]), v);
+  }
+
+  // along the walk: in a passage every 24 m which line lies ahead, in a long hall the exit one walks to
+  for (const v of levels.values()) if (v.pass && v.lines) for (const l of v.legs) for (let k = 1, c = Math.floor((2 * l.L) / 24); k <= c; k++) {
+    const w = -l.L + (2 * l.L * k) / (c + 1), x = l.ox + l.dx * w, z = l.oz + l.dz * w;
+    if (!inside(v, x, z)) continue;
+    // (who walks along the leg reads the side that faces back)
+    const to = (n: number) => transferFace([mark(v.lines![n], v.lines![1 - n])]);
+    hang(`on${v.lines[1]}`, () => to(1), 3.2, 0.45, x, z, Math.atan2(-l.dx, -l.dz), v, { key: `on${v.lines[0]}`, make: () => to(0) });
+  }
+  for (const m of mouths) if (m.stair >= 1000 && !m.top) {
+    const v = levelAt(m.x + m.dx * 0.6, m.y, m.z + m.dz * 0.6), e = S.exits.reduce((p, q) => (Math.hypot(q.foot[0] - m.x, q.foot[2] - m.z) < Math.hypot(p.foot[0] - m.x, p.foot[2] - m.z) ? q : p), S.exits[0]);
+    if (!v || v.role === 1 || !e) continue;
+    let far: P2 | null = null, D = 22;
+    for (const w of ways) if (w.f === v.f) for (const [p, q] of [[w.a, w.b], [w.b, w.a]]) if (Math.hypot(p[0] - m.x, p[1] - m.z) < 1.6) { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d > D && d < 90) { D = d; far = q; } }
+    if (!far) continue;
+    const dx = (far[0] - m.x) / D, dz = (far[1] - m.z) / D;
+    for (let t = 13; t < D - 8; t += 18) hang(`exit${e.no}`, () => exitFace(e.no), 1.2, 0.6, m.x + dx * t, m.z + dz * t, Math.atan2(dx, dz), v);
+  }
+
+  // down the platforms: the way out and the change overhead
+  for (const p of S.platforms) {
+    const v0 = levels.get(p.floors[0]), other = def.lines.map((l) => l.n).filter((n) => n !== p.line);
+    if (!v0) continue;
+    const c = Math.cos(p.yaw), s = Math.sin(p.yaw);
+    // (over an island's middle, or over each side platform)
+    for (const u of p.side ? [p.edge + 2.4, -p.edge - 2.4] : [0]) for (let w = -p.half + 14, i = 0; w < p.half - 10; w += 26, i++) {
+      if (late()) yield;
+      const x = p.cx + c * u + s * w, z = p.cz - s * u + c * w, v = levelAt(x, v0.at(x, z), z);
+      if (!v || v.role !== 1 || v.clear < 2.9 || S.columns.some((k) => k.f === v.f && Math.hypot(k.x - x, k.z - z) < k.size / 2 + 1.8)) continue;
+      const out1 = () => outFace(exitNos(v)), L = other.slice(0, 2), change = () => transferFace(L.map((l) => mark(l, v.line)));
+      if (i % 2 && L.length) hang(`plat${v.line}t`, change, 3.2, 0.45, x, z, p.yaw, v, { key: `plat${v.line}t`, make: change });
+      else hang(`out${v.f}`, out1, 2.6, 0.45, x, z, p.yaw, v, { key: `out${v.f}`, make: out1 });
+      if (!plan.floors[v.f]?.open) more.dome(x + s * 1.1, v.at(x, z) + v.clear + crownAt(v, x, z), z + c * 1.1, Math.max(0, Math.min(0.5, v.clear - 2.7)));
+    }
+  }
+  // the columns: way signs wrapped round them, escape lamps low, extinguishers, loudspeakers and cameras
+  K.mark?.('columns dressed');
+  { let i = 0;
+    for (const q of S.columns) {
+      const v = levels.get(q.f);
+      if (!v || v.pass || plan.floors[q.f]?.open || q.size < 0.4) continue;
+      if (late()) yield;
+      const n = i++, l = v.legs.length ? legAt(v, q.x, q.z) : null, yaw0 = l ? Math.atan2(l.dx, l.dz) : 0, y = v.at(q.x, q.z), r = q.size / 2, other = def.lines.map((k) => k.n).filter((k) => k !== v.line), big = q.size >= 0.8;
+      const at = (yaw: number, d: number): P2 => [q.x + Math.sin(yaw) * (r + d), q.z + Math.cos(yaw) * (r + d)];
+      for (const e of [0, 1]) {
+        const yaw = yaw0 + e * Math.PI, side = yaw + Math.PI / 2;
+        if (big && n % 2 === 0) {
+          const L = other.length ? mark(other[(n >> 1) % other.length], v.line) : null;
+          const k = L && n % 4 === 0 ? face(`pillar${L.badge}`, () => pillarFace(L, []), 0.18) : face(`pillarx${v.f}`, () => pillarFace(null, exitNos(v)), 0.18);
+          more.wrap(k, q.x, y + 1.55, q.z, r, 1.9, Math.min(2.2, 1.52 / r), yaw, q.round);
+        } else if (big && n % 4 === 1) { const [x, z] = at(yaw, q.round ? 0.05 : 0.02); more.stick(e ? 'notice' : 'evac', x, y + 1.5, z, yaw, e ? 1 : 0.8); }
+        if (n % 2) { const [x, z] = at(yaw, 0.05); B.steel.box(x - Math.sin(yaw) * 0.03, y + 0.42, z - Math.cos(yaw) * 0.03, yaw, 0.28, 0.28, 0.06); more.stick('escape', x + Math.sin(yaw) * 0.004, y + 0.42, z + Math.cos(yaw) * 0.004, yaw); }
+        const hi = y + Math.min(3.1, v.clear - 0.45);
+        if (v.clear > 2.8) (n + e) % 2 ? more.speaker(...xyz(at(side, 0), hi), side) : n % 3 === 0 && more.camera(...xyz(at(side, 0), hi), side);
+        if (n % 3 === 2 && e) { const [x, z] = at(side, 0.14); more.extinguisher(x, y, z, side); const [sx, sz] = at(side, 0.03); more.stick('extinguisher', sx, y + 1.05, sz, side); }
+      }
+    }
+  }
+  // set in the ceilings
+  K.mark?.('ceilings dressed');
+  for (const cl of S.ceils) {
+    const v = levels.get(cl.f);
+    if (!v || v.ceil === 'open' || (cl.form && cl.rise > 0) || plan.surface?.great) continue;
+    const t = cl.tris, under1 = (x: number, z: number) => { for (let i = 0; i + 5 < t.length; i += 6) if (inRing([[t[i], t[i + 1]], [t[i + 2], t[i + 3]], [t[i + 4], t[i + 5]]], x, z)) return true; return false; };
+    for (const l of v.legs) {
+      const yaw = Math.atan2(l.dx, l.dz);
+      let i = 0;
+      // (between the rows of lamps, which run every T metres)
+      for (let w = -l.L + 1.8; w < l.L - 0.5; w += 3.6) for (let u = -T * Math.floor((l.W + T / 2) / T) + T / 2; u < l.W - 0.5; u += T) {
+        if (late()) yield;
+        const m = i++, W = w + ((m * 7) % 5) * 0.3, x = l.ox + l.dz * u + l.dx * W, z = l.oz - l.dx * u + l.dz * W;
+        if (m % 2 && l.W > 4) continue;
+        if (legAt(v, x, z) !== l || !under1(x, z)) continue;
+        more.over(m >> (l.W > 4 ? 1 : 0), x, cl.y + v.at(x, z) - v.y, z, yaw);
+      }
+    }
   }
 
   // ---------------------------------------------------------------- rooms and shops
@@ -1261,25 +1391,114 @@ for (let k = 0; k < n; k++) { const Q = [at(-0.05, k), at(0.9, k), at(0.9, k + 1
     B.lamp.box(x + nx * d, y + h - 0.1, z + nz * d, q.yaw, w * 0.8, 0.12, 0.02);
   }
   let ad = 3;
+  const nth = new Map<number, number>(), count = new Map<string, number>();
+  // in the open the core has no wall (aloftplan.ts draws it round the platform): the stretches of it,
+  // off the doors' edge and the arms, not where another floor goes on nor at a way out
+  for (const p of S.platforms) for (const id of p.floors) {
+    const v = levels.get(id), f = plan.floors[id];
+    if (!v || !f?.open) continue;
+    const R = f.outline as P2[], over = (q: P2) => Math.abs((q[0] - p.cx) * Math.cos(p.yaw) - (q[1] - p.cz) * Math.sin(p.yaw));
+    // (an arm lies further out than the longest wall)
+    const wide = R.map((a, i) => { const b = R[(i + 1) % R.length], o = (over(a) + over(b)) / 2; return [o < p.edge + 0.6 ? 0 : Math.hypot(b[0] - a[0], b[1] - a[1]), o]; }).sort((a, b) => b[0] - a[0])[0][1] + 1.5;
+    for (let i = 0; i < R.length; i++) {
+      const a = R[i], b = R[(i + 1) % R.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (len < 2.2 || (over(a) + over(b)) / 2 < p.edge + 0.6 || Math.max(over(a), over(b)) > wide) continue;
+      const d: P2 = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], e: P2 = [d[1], -d[0]], m: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], n: P2 = inside(v, m[0] + e[0] * 0.3, m[1] + e[1] * 0.3) ? e : [-e[0], -e[1]];
+      const at = (t: number, o: number): P2 => [a[0] + d[0] * t + n[0] * o, a[1] + d[1] * t + n[1] * o];
+      let from = -1;
+      for (let t = 0.25; t < len + 0.5; t += 0.5) {
+        const q = at(t, 0), o = at(t, -0.3);
+        const free = t < len && ![...levels.values()].some((l) => l !== v && Math.abs(l.y - v.y) < 0.3 && inside(l, ...o)) && !mouths.some((k) => Math.abs(k.y - v.y) < 0.4 && Math.hypot(k.x - q[0], k.z - q[1]) < k.w / 2 + 0.6);
+        if (free && from < 0) from = t - 0.25;
+        if (!free && from >= 0) { const to = Math.min(len, t - 0.25); if (to - from > 2.2) stretches.push({ v, a: at(from, 0), b: at(to, 0), n, len: to - from, used: [] }); from = -1; }
+      }
+    }
+  }
+  /** Whether something `w` long and `d` deep can stand against a stretch of wall at `t`, out of everyone's way. */
+  const against = (s: (typeof stretches)[number], t: number, w: number, d: number) => {
+    const { v, a, b, n, len } = s;
+    if (t - w / 2 < 0.25 || t + w / 2 > len - 0.25) return false;
+    for (const e of [-0.5, -0.25, 0, 0.25, 0.5]) {
+      const q = t + e * w, p = (o: number): P2 => [a[0] + ((b[0] - a[0]) * q) / len + n[0] * o, a[1] + ((b[1] - a[1]) * q) / len + n[1] * o], f = p(d), g = p(d + 1.4);
+      if (!inside(v, ...p(0.1)) || !inside(v, ...f) || !inside(v, ...g)) return false;
+      if (taken.some((k) => k[0] === v.f && Math.hypot(k[1] - f[0], k[2] - f[1]) < k[3] + 0.9)) return false;
+      if (mouths.some((m) => Math.abs(m.y - v.at(m.x + m.dx * 0.6, m.z + m.dz * 0.6)) < 0.3 && Math.hypot(m.x + m.dx - f[0], m.z + m.dz - f[1]) < m.w / 2 + 1.6)) return false;
+      if (ways.some((k) => k.f === v.f && segDist(f[0], f[1], k.a, k.b) < 1.1) || strips.some((k) => k.f === v.f && segDist(f[0], f[1], k.a, k.b) < 0.8)) return false;
+      if (S.gates.some((k) => Math.abs(k.y - v.y) < 0.3 && segDist(f[0], f[1], k.a, k.b) < 2.2) || S.rooms.some((k) => k.f === v.f && Math.hypot(k.door[0] - f[0], k.door[1] - f[1]) < 1.8)) return false;
+      if (v.role === 1 && S.platforms.some((k) => k.floors.includes(v.f) && Math.abs(Math.abs((f[0] - k.cx) * Math.cos(k.yaw) - (f[1] - k.cz) * Math.sin(k.yaw)) - k.edge) < 1.9)) return false;
+    }
+    return true;
+  };
   for (const s of stretches) {
     if (late()) yield;
     const { v, a, b, n, len } = s, yaw = Math.atan2(n[0], n[1]), on = (t: number, d: number): P2 => [a[0] + ((b[0] - a[0]) * t) / len + n[0] * d, a[1] + ((b[1] - a[1]) * t) / len + n[1] * d];
     if (len < 2.2) continue;
-    const pitch = v.pass ? Math.max(v.pass.ads || 9, 7) : v.role === 1 ? 10 : 6.5, m = Math.max(1, Math.floor(len / pitch));
+    const open = plan.floors[v.f]?.open, where = v.pass ? 'passage' : v.role === 1 ? 'platform' : 'hall', pitch = v.pass ? 7 : 5.2, m = Math.max(1, Math.floor(len / pitch));
+    const L = ALONG[where], n0 = nth.get(v.f) ?? 0, bandOver = v.pass?.belt ? -0.35 : 0;
     for (let k = 0; k < m; k++) {
-      const t = ((k + 0.5) * len) / m, kind = v.pass ? (v.pass.ads ? k % 2 : 1) : (k + ad) % 3, [x, z] = on(t, 0);
-      const mouth = mouths.some((q) => Math.abs(q.y - v.at(q.x + q.dx * 0.6, q.z + q.dz * 0.6)) < 0.4 && Math.hypot(q.x - x, q.z - z) < 1.6);
-      if (mouth) continue;
-      if (kind === 0 && len / m > 3) {
-        const w = 2.4, h = 1.2, y = v.at(x, z) + 1.6, bandOver = v.pass?.belt ? -0.35 : 0;
+      const t = ((k + 0.5) * len) / m, [x, z] = on(t, 0);
+      if (mouths.some((q) => Math.abs(q.y - v.at(q.x + q.dx * 0.6, q.z + q.dz * 0.6)) < 0.4 && Math.hypot(q.x - x, q.z - z) < 1.6)) continue;
+      // (a passage photographed with adverts has them by turns with the rest)
+      let kind: Fitting = v.pass?.ads && k % 2 === 0 ? 'ad' : L[(n0 + k) % L.length];
+      // (lockers: so many a station)
+      const key = `${kind === 'locker' ? '' : v.f}${kind}`, had = count.get(key) ?? 0, st = STANDS[kind];
+      if (open && kind !== 'bench' && kind !== 'vending' && kind !== 'fit') continue;
+      // no room on the floor, or enough of them there: something flat instead
+      if (had >= (MOST[kind] ?? 99) || (st && !against(s, t, st[0], st[1])) || (kind === 'route' && len / m < 2.4)) kind = v.pass && !v.pass.ads ? 'torch' : k % 2 ? 'ad' : 'fit';
+      else count.set(key, had + 1);
+      const fy = v.at(x, z), st2 = STANDS[kind];
+      if (st2) {
+        const [w, d, h] = st2, q = [on(t - w / 2, 0.02), on(t + w / 2, 0.02), on(t + w / 2, d), on(t - w / 2, d)];
+        for (const e of [-w / 3, 0, w / 3]) { const c = on(t + e, d / 2); taken.push([v.f, c[0], c[1], Math.max(d / 2, w / 6)]); }
+        (out.solids ??= []).push(fy, fy + h, ...q.flat());
+      }
+      if (kind === 'ad') {
+        if (len / m <= 3) continue;
+        const w = 2.4, h = 1.2, y = fy + 1.6;
         B.steel.box(x + n[0] * 0.04, y + bandOver, z + n[1] * 0.04, yaw, w + 0.1, h + 0.1, 0.08);
         plane(adsB(), w, h, x + n[0] * 0.083, y + bandOver, z + n[1] * 0.083, yaw, adUv(ad++));
-      } else if (kind === 1) {
+      } else if (kind === 'fit') {
         for (const [q, u] of [['hose', -0.5], ['plate', -0.5], ['poster', 0.6]] as const) {
           const [u0, v0, u1, v1, w, h, foot] = FITTINGS[q], [px, pz] = on(t + u, 0.02);
-          B.dark.box(px, v.at(x, z) + foot + h / 2, pz, yaw, w, h, 0.04);
-          plane(dyn('fittings', () => new THREE.MeshStandardMaterial({ map: fittingsTex(), roughness: 0.36, metalness: 0.25 })), w, h, px + n[0] * 0.022, v.at(x, z) + foot + h / 2, pz + n[1] * 0.022, yaw, [u0, v0, u1, v1]);
+          B.dark.box(px, fy + foot + h / 2, pz, yaw, w, h, 0.04);
+          plane(dyn('fittings', () => new THREE.MeshStandardMaterial({ map: fittingsTex(), roughness: 0.36, metalness: 0.25 })), w, h, px + n[0] * 0.022, fy + foot + h / 2, pz + n[1] * 0.022, yaw, [u0, v0, u1, v1]);
         }
+        // the extinguisher the plate speaks of
+        if (!v.pass && inside(v, ...on(t - 1.15, 0.35))) {
+          const [px, pz] = on(t - 1.15, 0.16), red = paint('extinguisher', 0xb3221c, 0.35, TEX.ENAMEL);
+          red.extra.push(new THREE.CylinderGeometry(0.075, 0.075, 0.42, 14).toNonIndexed().translate(px, fy + 0.27, pz), new THREE.SphereGeometry(0.075, 14, 5, 0, Math.PI * 2, 0, Math.PI / 2).toNonIndexed().translate(px, fy + 0.48, pz));
+          B.dark.box(px, fy + 0.03, pz, yaw, 0.24, 0.06, 0.24);
+          B.dark.box(px, fy + 0.6, pz, yaw, 0.05, 0.1, 0.12);
+        }
+      } else if (kind === 'vending' || kind === 'locker') {
+        out.shops.push({ hall: 0, trade: kind, name: kind === 'locker' ? '물품보관함' : '', sub: '', x: x + n[0] * 0.02, z: z + n[1] * 0.02, y: fy, nx: -n[0], nz: -n[1], yaw: Math.atan2(-n[0], -n[1]), w: kind === 'locker' ? 3.4 : 2.3, d: 0, clear: v.clear });
+      } else if (kind === 'bench') {
+        const slats = v.look.bench === 'wood' ? paint('benchWood', 0x9a6b3f, 0.6, TEX.WOOD) : B.steel;
+        for (let i = 0; i < 4; i++) { const [px, pz] = on(t, 0.09 + i * 0.1); slats.box(px, fy + 0.43, pz, yaw, 1.8, 0.035, 0.085); }
+        for (const e of [-0.7, 0.7]) { const [px, pz] = on(t + e, 0.24); B.dark.box(px, fy + 0.205, pz, yaw, 0.06, 0.41, 0.4); }
+      } else {
+        const [u0, v0, u1, v1, w, h] = DRESS[kind], y = fy + (kind === 'torch' ? 1.35 : kind === 'route' || kind === 'quarter' ? 1.55 : h / 2 + 0.08), d = STANDS[kind]?.[1] ?? (kind === 'torch' ? 0.14 : 0.06);
+        const body = kind === 'hoods' ? paint('hoods', 0x23538f, 0.45, TEX.ENAMEL) : kind === 'cooler' ? paint('cooler', 0xd8dad7, 0.5, TEX.ENAMEL) : kind === 'torch' ? paint('extinguisher', 0xb3221c, 0.35, TEX.ENAMEL) : B.steel;
+        const [px, pz] = on(t, d / 2), dy = kind === 'torch' ? 0 : bandOver;
+        body.box(px, y + dy, pz, yaw, w + 0.05, h + 0.05, d);
+        if (STANDS[kind]) B.dark.box(px, fy + 0.03, pz, yaw, w, 0.06, d - 0.05);
+        const [fx, fz] = on(t, d + 0.004);
+        plane(dressB(), w, h, fx, y + dy, fz, yaw, [u0, v0, u1, v1]);
+      }
+    }
+    nth.set(v.f, n0 + m);
+    // in the open the band in the line's colour runs along the windows on posts, the station's name on it
+    if (open && v.role === 1 && len > 9) {
+      const b0 = board(v.line), other = outward.get(v.f) ? { ...b0, prev: b0.next, prevEn: b0.nextEn, next: b0.prev, nextEn: b0.prevEn } : b0, BF = face(`belto${v.f}`, () => beltFace(other, true), 0.05), nP = Math.max(2, Math.round(len / 4));
+      const [cx, cz] = on(len / 2, 0.24);
+      stripe(b0.color).box(cx, v.at(cx, cz) + 1.95, cz, yaw, len - 0.5, 0.22, 0.035);
+      for (let k = 0; k <= nP; k++) { const [x, z] = on(0.3 + ((len - 0.6) * k) / nP, 0.21); B.steel.box(x, v.at(x, z) + 1.05, z, yaw, 0.06, 2.1, 0.05); }
+      for (let q = 6; q < len - 3; q += 14) { const [x, z] = on(q, 0.262); plane(BF, 4.4, 0.62, x, v.at(x, z) + 1.95, z, yaw); }
+      for (let q = 3.2, k = 0; q < len - 1; q += 4.7, k++) {
+        const [x, z] = on(q, 0.05), fy = v.at(x, z);
+        if (k % 3 === 0) { B.dark.box(x, fy + 0.72, z, yaw, 0.62, 1.0, 0.03); more.stick('poem', x + n[0] * 0.018, fy + 0.72, z + n[1] * 0.018, yaw, 0.8); }
+        else if (k % 3 === 1) { B.steel.box(x + n[0] * 0.08, fy + 0.62, z + n[1] * 0.08, yaw, 0.42, 0.56, 0.16); more.stick('extinguisher', x + n[0] * 0.02 + n[1] * 0.5, fy + 0.95, z + n[1] * 0.02 - n[0] * 0.5, yaw); const [ex, ez] = on(q + 0.5, 0.18); if (inside(v, ex, ez)) more.extinguisher(ex, fy, ez, yaw); }
+        else { more.speaker(x, fy + 3.1, z, yaw); more.camera(...xyz(on(q + 0.7, 0.05), fy + 3.0), yaw); }
       }
     }
     // words on the bands of a transfer passage, for who walks on this side
@@ -1289,18 +1508,48 @@ for (let k = 0; k < n; k++) { const Q = [at(-0.05, k), at(0.9, k), at(0.9, k + 1
     }
   }
   // benches and bins down the platforms, between the columns
+  let benches = 0;
   for (const p of S.platforms) {
     const v = levels.get(p.floors[0]);
     if (!v || p.side) continue;
+    if (v.look.bench === 'box') {
+      // three by three, timber laid on closed steel boxes
+      const wood = paint('benchWood', 0x9a6b3f, 0.6, TEX.WOOD), box = paint('benchBox', 0x6f6a66, 0.5, TEX.ENAMEL), s = Math.sin(p.yaw), c = Math.cos(p.yaw);
+      for (let w = -p.half + 6; w < p.half - 5; w += 2.3) {
+        if (late()) yield;
+        if (Math.floor((w + p.half) / 2.3) % 6 > 2) continue;
+        for (const u of [-0.75, 0.75]) {
+          const at = (a: number, b: number): P2 => [p.cx + c * (u + a) + s * (w + b), p.cz - s * (u + a) + c * (w + b)], [x, z] = at(0, 0);
+          if (![-0.8, 0, 0.8].every((b) => free(v, ...at(0, b), 0.42, 0.5) || taken.some((k) => k[3] === 0.37 && Math.hypot(k[1] - x, k[2] - z) < 0.1))) continue;
+          box.box(x, v.y + 0.2, z, p.yaw, 0.5, 0.4, 1.9, 0.6);
+          for (let k = 0; k < 5; k++) wood.box(...xyz(at(-0.22 + k * 0.11, 0), v.y + 0.425), p.yaw, 0.1, 0.05, 1.94);
+          (out.solids ??= []).push(v.y, v.y + 0.45, ...[at(-0.27, -0.97), at(0.27, -0.97), at(0.27, 0.97), at(-0.27, 0.97)].flat());
+          for (const b of [-0.7, 0, 0.7]) taken.push([v.f, ...at(0, b), 0.12]);
+        }
+      }
+      continue;
+    }
     for (let w = -p.half + 7.5; w < p.half - 4; w += 15) {
       if (late()) yield;
       const x = p.cx + Math.sin(p.yaw) * w, z = p.cz + Math.cos(p.yaw) * w, slats = v.look.bench === 'wood' ? paint('benchWood', 0x9a6b3f, 0.6, TEX.WOOD) : B.steel;
       if (!free(v, x, z, 0.9, 0.2)) continue;
+      const nb = benches++;
+      if (nb % 3 === 2 && !plan.floors[v.f]?.open) {
+        const kind = nb % 6 === 2 ? 'hoods' : 'cooler', [u0, v0, u1, v1, bw, bh] = DRESS[kind], dz = Math.cos(p.yaw), dx = Math.sin(p.yaw), wide = 0.62;
+        (kind === 'hoods' ? paint('hoods', 0x23538f, 0.45, TEX.ENAMEL) : paint('cooler', 0xd8dad7, 0.5, TEX.ENAMEL)).box(x, v.y + bh / 2 + 0.08, z, p.yaw, bw + 0.05, bh + 0.05, wide);
+        B.dark.box(x, v.y + 0.03, z, p.yaw, bw, 0.06, wide - 0.06);
+        for (const e of [-1, 1]) plane(dressB(), bw, bh, x + dx * e * (wide / 2 + 0.004), v.y + bh / 2 + 0.08, z + dz * e * (wide / 2 + 0.004), p.yaw + (e < 0 ? Math.PI : 0), [u0, v0, u1, v1]);
+        const q = (u: number, w: number): P2 => [x + dz * u + dx * w, z - dx * u + dz * w];
+        (out.solids ??= []).push(v.y, v.y + bh + 0.1, ...[q(-bw / 2, -wide / 2), q(bw / 2, -wide / 2), q(bw / 2, wide / 2), q(-bw / 2, wide / 2)].flat());
+        taken.push([v.f, x, z, 0.8]);
+        continue;
+      }
       const c = Math.cos(p.yaw), s = Math.sin(p.yaw), at = (u: number, q: number): P2 => [x + c * u + s * q, z - s * u + c * q];
       for (const e of [-1, 1]) for (let k = 0; k < 4; k++) slats.box(...xyz(at(e * (0.14 + k * 0.1), 0), v.y + 0.44), p.yaw, 0.085, 0.035, 1.8);
       for (const e of [-0.7, 0.7]) B.dark.box(...xyz(at(0, e), v.y + 0.21), p.yaw, 0.8, 0.42, 0.06);
       for (const e of [-1, 1]) { const [bx, bz] = at(e * 0.24, 1.55); B.steel.extra.push(new THREE.CylinderGeometry(0.19, 0.19, 0.8, 18).toNonIndexed().translate(bx, v.y + 0.4, bz)); B.dark.extra.push(new THREE.CylinderGeometry(0.195, 0.195, 0.05, 18).toNonIndexed().translate(bx, v.y + 0.82, bz)); }
       taken.push([v.f, x, z, 1]);
+      (out.solids ??= []).push(v.y, v.y + 0.46, ...[at(-0.45, -0.9), at(0.45, -0.9), at(0.45, 0.9), at(-0.45, 0.9)].flat());
     }
     if (v.look.border) { /* dark stone along the doors, as in the photographs */
       const BI = dyn('inlay', inlayMaterial, true), l = v.legs[0];
