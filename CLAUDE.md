@@ -95,6 +95,7 @@ cargo run --release -q -p kta-core --example rampwalk -- web/public/data/tiles s
 cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 ```
 
+- **게임 주소 kta-245.pages.dev는 `claude/korea-gta-implementation-plan-cu0rom` 브랜치입니다.** 2026-12-31에 사용자 지시로 비주얼 작업(`claude/visual-quality-perf`)을 여기에 올렸습니다
 - **배포는 Cloudflare Pages**가 `claude/korea-gta-implementation-plan-cu0rom` 푸시마다 `npm run build`로 합니다. 파일 하나가 25 MiB를 넘으면 배포 전체가 실패합니다(2026-12-07 옛 서울역 모델 31 MB로 하루 넘게 실패했습니다). `npm run build`가 먼저 `scripts/check-sizes.mjs`로 검사하니 푸시 전에 돌립니다. 배포 결과는 `gh api repos/menonng/kta/commits/<sha>/check-runs`의 "Cloudflare Pages"로 확인합니다.
 - Blender로 랜드마크를 다시 내보내면 `cd tools/asset-pipeline && npm ci && node compress_landmarks.mjs ../../web/public/models`로 양자화·meshopt 압축합니다(로더가 MeshoptDecoder를 씁니다).
 

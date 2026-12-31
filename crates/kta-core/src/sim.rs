@@ -715,6 +715,69 @@ fn clear_of_pits(m: &MapData, pits: &FastMap<(i32, i32), ()>, ri: usize, main: b
     out.into_iter().filter(|p| p.1 < 2 && p.0.windows(2).map(|s| dist(s[0], s[1])).sum::<f32>() > 8.0).map(|(p, c)| (p, if c == 1 { wide.min(0.3) } else { wide })).collect()
 }
 
+/// The carriageways with several lanes and the median bus lanes, by cell.
+struct Lanes(FastMap<(i32, i32), Vec<(u32, P2, P2)>>);
+
+impl Lanes {
+    const CELL: f32 = 24.0;
+    const STRIP: f32 = 5.0;
+    fn new(m: &MapData) -> Lanes {
+        let mut g: FastMap<(i32, i32), Vec<(u32, P2, P2)>> = FastMap::default();
+        for (ri, r) in m.roads.iter().enumerate() {
+            if !matches!(r.kind & !crate::data::ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY | road::BUS) {
+                continue;
+            }
+            let c = |v: f32| (v / Self::CELL).floor() as i32;
+            for s in r.pts.windows(2) {
+                let h = r.width * 0.5 + Self::STRIP;
+                for x in c(s[0][0].min(s[1][0]) - h)..=c(s[0][0].max(s[1][0]) + h) {
+                    for z in c(s[0][1].min(s[1][1]) - h)..=c(s[0][1].max(s[1][1]) + h) {
+                        g.entry((x, z)).or_default().push((ri as u32, s[0], s[1]));
+                    }
+                }
+            }
+        }
+        Lanes(g)
+    }
+    /// Would people on side `sd` (1 left, -1 right) of road `ri` walk in the lanes of a street running beside it, for
+    /// a third of its length or more?
+    fn beside(&self, m: &MapData, ri: usize, sd: f32) -> bool {
+        let r = &m.roads[ri];
+        let off = (r.width * 0.5 + 1.5) * sd;
+        let (mut n, mut hit) = (0, 0);
+        for s in r.pts.windows(2) {
+            let d = [s[1][0] - s[0][0], s[1][1] - s[0][1]];
+            let l = (d[0] * d[0] + d[1] * d[1]).sqrt();
+            if l < 0.05 {
+                continue;
+            }
+            let t = [d[0] / l, d[1] / l];
+            let k = (l / 3.0).ceil() as usize;
+            for q in 0..k {
+                let u = (q as f32 + 0.5) / k as f32;
+                let c = [s[0][0] + d[0] * u, s[0][1] + d[1] * u];
+                let p = [c[0] + t[1] * off, c[1] - t[0] * off];
+                n += 1;
+                let y = m.road_lift(ri, c);
+                hit += self.0.get(&((p[0] / Self::CELL).floor() as i32, (p[1] / Self::CELL).floor() as i32)).is_some_and(|v| {
+                    v.iter().any(|&(o, a, b)| {
+                        let e = [b[0] - a[0], b[1] - a[1]];
+                        let el = (e[0] * e[0] + e[1] * e[1]).sqrt().max(1e-4);
+                        // (over the strip of asphalt to a median bus lane or to the street's other half too:
+                        // streets::median_gap, mesh.rs fills it)
+                        let q = &m.roads[o as usize];
+                        let strip = q.kind & !crate::data::ONEWAY == road::BUS || (q.name == r.name && q.kind == r.kind && !m.name(r.name).is_empty());
+                        let h = q.width * 0.5 + if strip { Self::STRIP } else { -0.2 };
+                        let at = crate::geom::closest_on_segment(p, a, b).0;
+                        o as usize != ri && ((e[0] * t[0] + e[1] * t[1]) / el).abs() > 0.85 && crate::geom::dist2(at, p) < h * h && (m.road_lift(o as usize, at) - y).abs() < 2.0
+                    })
+                }) as i32;
+            }
+        }
+        n > 0 && hit * 3 >= n
+    }
+}
+
 impl Crowd {
     pub fn new(m: &MapData, count: usize, seed: u32) -> Crowd {
         let mut paths = Vec::new();
@@ -725,6 +788,7 @@ impl Crowd {
         let mut right_only = Vec::new();
         let mut kinds: Vec<u8> = Vec::new();
         let pits = pit_cells(m);
+        let lanes = Lanes::new(m);
         for (ri, r) in m.roads.iter().enumerate() {
             let base = r.kind & !crate::data::ONEWAY;
             let ok = matches!(
@@ -735,7 +799,9 @@ impl Crowd {
                 continue;
             }
             let main = matches!(base, road::PRIMARY | road::SECONDARY | road::TERTIARY);
-            let (l, rt) = (crate::roadside::pavement(m, ri, 1.0) > 0.0, crate::roadside::pavement(m, ri, -1.0) > 0.0);
+            // (nor on the median side, a one-way carriageway's left, where the bus lanes or the other half begin)
+            let free = |sd: f32| crate::roadside::pavement(m, ri, sd) > 0.0 && !(main && sd > 0.0 && r.kind & crate::data::ONEWAY != 0 && lanes.beside(m, ri, sd));
+            let (l, rt) = (free(1.0), free(-1.0));
             if main && !l && !rt {
                 // no pavement either side (a raised road, walls at the kerb): nobody walks it
                 continue;
