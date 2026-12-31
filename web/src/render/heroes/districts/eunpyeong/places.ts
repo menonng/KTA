@@ -10,6 +10,9 @@ export const HEROES: HeroPlace[] = [
   { id: 'eunpyeong_fins', at: [[-514, -8576]], on: [-520, -8593] },
   { id: 'eunpyeong_mall', at: [[-672, -8850], [-678.2, -8955.6]], on: [-612, -8965] },
   { id: 'eunpyeong_hospital', at: [[-813, -8440], [-913.6, -8456]], on: [-762, -8508] },
+  { id: 'eunpyeong_gu', at: [[330, -5030], [295.6, -4994]], on: [325, -5000] },
+  { id: 'eunpyeong_guhall', at: [[390, -5014]], on: [385, -4992] },
+  { id: 'eunpyeong_museum', at: [[1108, -9182]], on: [1096, -9212] },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [];

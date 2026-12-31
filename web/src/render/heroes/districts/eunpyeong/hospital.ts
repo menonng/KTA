@@ -110,7 +110,7 @@ export function hospital(k: Kit) {
   }
   k.roof('stone', wing, 21, 1, 0.4, S);
   // ---- names, and the plate with the cross
-  const text = 'eunpyeong_hosp' as never, col = rgb(188, 192, 194);
+  const text = 'eunpyeong_hosp', col = rgb(188, 192, 194);
   nf.letters(text, 21, 81.7, 2.3, { col, d: 0.06, t: 0.2, day: 0.12, night: 1.3 });
   const cross = (f: Face, u: number, v: number, r: number) => {
     const navy = L(rgb(46, 66, 108));

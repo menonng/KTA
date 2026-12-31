@@ -182,5 +182,25 @@
  "eunpyeong_hosp": {
   "t": "푸른결병원",
   "f": "extra"
+ },
+ "eunpyeong_gu": {
+  "t": "은평구청",
+  "f": "extra"
+ },
+ "eunpyeong_museum": {
+  "t": "은평 한옥박물관",
+  "f": "extra"
+ },
+ "eunpyeong_museum_en": {
+  "t": "Eunpyeong Hanok Museum",
+  "f": "semi"
+ },
+ "eunpyeong_ticket": {
+  "t": "매표소",
+  "f": "semi"
+ },
+ "eunpyeong_gate": {
+  "t": "전시실 출입구",
+  "f": "semi"
  }
 }
