@@ -2,8 +2,7 @@
 // (tools/sfx/build.py → public/audio/sfx, sources in public/audio/CREDITS.md): footsteps, landings,
 // punches, the revolver, car crashes and doors, engines per vehicle kind (one recorded loop each,
 // pitched with the revs), tyre squeal, the police siren, the horn, the city's traffic, the station's
-// ventilation and Line 2 trains and platform doors. Nothing is synthesised as a tone; the echo of the
-// place and the noise of wind and tyres at speed are made in the browser (space.ts). The in-car radio
+// ventilation and Line 2 trains and platform doors. Nothing is synthesised as a tone. The in-car radio
 // (radio.ts) and the voices (voice.ts) sit on top. The context starts on the first key press or
 // click (browser autoplay rules); the clips load right after.
 import { settings } from '../settings';
@@ -147,11 +146,6 @@ export class Audio {
     } catch {
       /* no voice bank: grunts and screams only */
     }
-  }
-
-  /** Two seconds of white noise, once the sound runs. */
-  get noise() {
-    return this.noiseBuf;
   }
 
   /** A loaded clip of the effects bank. */
@@ -389,8 +383,6 @@ export class Audio {
     horn: boolean;
     /** Distance to the police helicopter, or null. */
     heli: number | null;
-    /** How fast that rotor turns (1: at flying speed). */
-    heliSpin?: number;
   }) {
     const ctx = this.ctx;
     if (!ctx) return;
@@ -446,11 +438,7 @@ export class Audio {
       L.freewheel.g.gain.setTargetAtTime(bike > 0.5 ? Math.min(0.35, bike / 20) : 0, now, 0.1);
       L.freewheel.src.playbackRate.setTargetAtTime(0.6 + Math.min(1.2, bike / 8), now, 0.1);
     }
-    if (L.heli) {
-      const spin = s.heliSpin ?? 1;
-      L.heli.g.gain.setTargetAtTime(s.heli !== null ? Math.min(0.7, 25 / Math.max(25, s.heli)) * Math.min(1, spin * 1.1) : 0, now, 0.3);
-      L.heli.src.playbackRate.setTargetAtTime(0.35 + 0.65 * spin, now, 0.2);
-    }
+    if (L.heli) L.heli.g.gain.setTargetAtTime(s.heli !== null ? Math.min(0.7, 25 / Math.max(25, s.heli)) : 0, now, 0.3);
     if (L.horn) L.horn.g.gain.setTargetAtTime(s.horn && c && c.t < 12 ? 0.45 : 0, now, 0.02);
     // The nearest police car's siren, panned to where it is and dulled with distance.
     if (L.siren) {

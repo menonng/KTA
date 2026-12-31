@@ -8,7 +8,7 @@
 // and gilt posts with coloured ropes across the gate.
 import * as THREE from 'three';
 import { bmMaterial, canvasTexture } from './bmtex';
-import type { DowntownData } from './downtown';
+import type { DowntownData } from './cheonggye';
 import { distToOutline, paintStyle, ST } from './streetstyle';
 
 const H = 2.7; // stone body

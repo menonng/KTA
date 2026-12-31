@@ -252,166 +252,7 @@ function crates() {
   return k.build();
 }
 
-/** Garments hung high at the shop's edge, a bar 1.2 m long under the awning: tee-shirts and dresses
- * facing the street and the shop, over the rails that stand below. Origin on the ground. */
-function hang() {
-  const k = new KB();
-  k.s({ layer: FL.METAL, mode: 0, part: 0, ao: 1 });
-  k.tube([[-0.62, 2.46, 0], [0.62, 2.46, 0]], 0.012, 6);
-  for (const s of [-0.55, 0.55]) k.box([s - 0.006, 2.46, -0.006], [s + 0.006, 2.72, 0.006], { skip: 'yY' });
-  k.s({ layer: FL.CLOTH, mode: 1 });
-  for (const [z, u, lo] of [[0.05, 0.13, 1.62], [-0.05, 0.55, 1.7]] as const) {
-    k.at([0, 0, z], z > 0 ? 0 : Math.PI, 0.03);
-    k.plane([[-0.58, lo, 0], [0.58, lo, 0], [0.58, 2.46, 0], [-0.58, 2.46, 0]], [0, 0, 1], [[u, 0.2], [u + 1, 0.2], [u + 1, 1], [u, 1]]);
-    k.pop();
-  }
-  return k.build();
-}
-
-/** An oil-drum table with a fire in its lid and three or four round plastic stools (골목 포차). */
-function drum() {
-  const k = new KB();
-  k.s({ layer: FL.METAL, mode: 0, part: 0, ao: 1 });
-  k.lathe([0, 0, 0], [[0.27, 0], [0.285, 0.02], [0.28, 0.23], [0.292, 0.245], [0.28, 0.26], [0.28, 0.46], [0.292, 0.475], [0.28, 0.49], [0.285, 0.7]], 20);
-  k.lathe([0, 0, 0], [[0.4, 0.7], [0.405, 0.73], [0.15, 0.735]], 24);
-  k.lathe([0, 0, 0], [[0.15, 0.735], [0.14, 0.69], [0.001, 0.68]], 16);
-  for (let i = -3; i <= 3; i++) k.box([i * 0.04 - 0.004, 0.735, -Math.sqrt(0.0225 - (i * 0.04) ** 2)], [i * 0.04 + 0.004, 0.743, Math.sqrt(0.0225 - (i * 0.04) ** 2)]);
-  // on it: a kettle's worth of side dishes, a bottle and glasses
-  for (const [x, z, r] of [[0.27, 0.1, 0.055], [-0.24, 0.16, 0.05], [0.05, -0.29, 0.055]] as const) k.lathe([x, 0.735, z], [[r * 0.6, 0], [r, 0.03], [r * 0.9, 0.028], [r * 0.5, 0.01], [0.001, 0.01]], 10);
-  k.s({ layer: FL.POT });
-  k.lathe([-0.22, 0.735, -0.12], [[0.03, 0], [0.031, 0.13], [0.012, 0.18], [0.012, 0.215], [0.001, 0.216]], 9);
-  // the stools, 0.42 m: parts 1 all round, 2 the fourth
-  for (const [i, a] of [0.5, 2.5, 4.4, 5.6].entries()) {
-    k.s({ layer: FL.POT, part: i < 3 ? 0 : 1 });
-    k.lathe([Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62], [[0.165, 0], [0.16, 0.02], [0.125, 0.36], [0.15, 0.4], [0.145, 0.425], [0.001, 0.425]], 14);
-  }
-  return k.build();
-}
-
-/** A long folding table before a beer house, 1.2 x 0.6 m, laid with mugs and dried fish (part 1),
- * and four round plastic stools about it (part 2, tinted), as in 노가리골목. */
-function table() {
-  const k = new KB();
-  k.s({ layer: FL.SHELF, mode: 0, part: 1, ao: 1 });
-  k.box([-0.6, 0.7, -0.3], [0.6, 0.725, 0.3], { aoBottom: 0.7 });
-  k.s({ layer: FL.METAL });
-  for (const x of [-0.48, 0.48]) {
-    for (const s of [1, -1]) k.at([x, 0.35, 0], 0, s * 0.62, 0).box([-0.011, -0.43, -0.011], [0.011, 0.43, 0.011], { aoBottom: 0.7 }).pop();
-    k.box([x - 0.012, 0.67, -0.27], [x + 0.012, 0.7, 0.27]);
-  }
-  k.s({ layer: FL.POT });
-  for (const [x, z] of [[-0.36, 0.12], [-0.3, -0.14], [0.2, 0.15], [0.42, -0.1]] as const) k.lathe([x, 0.725, z], [[0.034, 0], [0.04, 0.12], [0.036, 0.122], [0.034, 0.1], [0.001, 0.1]], 10);
-  k.lathe([0.02, 0.725, -0.03], [[0.07, 0], [0.12, 0.018], [0.11, 0.02], [0.001, 0.012]], 14);
-  k.s({ layer: FL.WOOD });
-  for (let i = 0; i < 4; i++) k.at([0.02, 0.744, -0.03 + (i - 1.5) * 0.035], 0.3 * (i - 1.5)).box([-0.08, 0, -0.012], [0.08, 0.012, 0.012]).pop();
-  k.s({ layer: FL.POT, part: 2 });
-  for (const [x, z] of STOOLS.TABLE) k.lathe([x, 0, z], [[0.165, 0], [0.16, 0.02], [0.125, 0.36], [0.15, 0.4], [0.145, 0.425], [0.001, 0.425]], 14);
-  return k.build();
-}
-
-/** A round white steel table and two folding chairs before a cafe (연남동). */
-function bistro() {
-  const k = new KB();
-  k.s({ layer: FL.SHELF, mode: 0, part: 0, ao: 1 });
-  k.lathe([0, 0, 0], [[0.29, 0.69], [0.3, 0.705], [0.295, 0.715], [0.001, 0.716]], 22);
-  k.lathe([0, 0, 0], [[0.18, 0], [0.17, 0.02], [0.024, 0.04], [0.02, 0.69]], 14);
-  k.s({ layer: FL.POT });
-  k.lathe([0.1, 0.716, 0.05], [[0.028, 0], [0.036, 0.085], [0.031, 0.087], [0.001, 0.07]], 10);
-  k.lathe([-0.13, 0.716, -0.06], [[0.05, 0], [0.075, 0.012], [0.001, 0.008]], 12);
-  for (const [x, z] of STOOLS.BISTRO) {
-    k.s({ layer: FL.SHELF });
-    k.at([x, 0, z], x > 0 ? -Math.PI / 2 : Math.PI / 2);
-    for (let i = 0; i < 5; i++) k.box([-0.19, 0.44, -0.17 + i * 0.076], [0.19, 0.456, -0.115 + i * 0.076]);
-    for (const s of [-0.19, 0.19]) {
-      k.at([s, 0.43, 0], 0, 0.42, 0).box([-0.01, -0.47, -0.01], [0.01, 0.02, 0.01], { aoBottom: 0.7 }).pop();
-      k.at([s, 0.43, 0], 0, -0.36, 0).box([-0.01, -0.46, -0.01], [0.01, 0.42, 0.01], { aoBottom: 0.7 }).pop();
-    }
-    for (const y of [0.66, 0.74]) k.box([-0.19, y, -0.155 - (y - 0.62) * 0.3], [0.19, y + 0.05, -0.14 - (y - 0.62) * 0.3]);
-    k.pop();
-  }
-  return k.build();
-}
-
-/** Cartons before a workshop: part 1 a pile of five, part 2 a hand truck with three more on it. */
-function boxes() {
-  const k = new KB();
-  const carton = (x: number, y: number, z: number, w: number, h: number, d: number, yaw: number, q: number) => {
-    k.at([x, y, z], yaw);
-    for (let f = 0; f < 4; f++) {
-      const a = f % 2 ? d / 2 : w / 2, b = f % 2 ? w / 2 : d / 2, u = ((q + f) & 1) * 0.5;
-      k.at([0, 0, 0], (f * Math.PI) / 2);
-      k.plane([[-a, 0, b], [a, 0, b], [a, h, b], [-a, h, b]], [0, 0, 1], [[u + 0.004, 0.504], [u + 0.496, 0.504], [u + 0.496, 0.996], [u + 0.004, 0.996]]);
-      k.pop();
-    }
-    const u = (q & 1) * 0.5;
-    k.plane([[-w / 2, h, d / 2], [w / 2, h, d / 2], [w / 2, h, -d / 2], [-w / 2, h, -d / 2]], [0, 1, 0], [[u + 0.004, 0.004], [u + 0.496, 0.004], [u + 0.496, 0.496], [u + 0.004, 0.496]]);
-    k.pop();
-  };
-  k.s({ layer: FL.CARTON, mode: 1, part: 1, ao: 1 });
-  carton(-0.26, 0, 0, 0.46, 0.34, 0.34, 0.05, 0);
-  carton(-0.24, 0.34, 0.01, 0.42, 0.3, 0.32, -0.12, 1);
-  carton(0.26, 0, -0.02, 0.4, 0.42, 0.36, -0.07, 1);
-  carton(0.24, 0.42, 0, 0.36, 0.24, 0.3, 0.2, 0);
-  carton(-0.22, 0.64, 0, 0.34, 0.2, 0.26, 0.3, 0);
-  k.s({ part: 2 });
-  for (let i = 0; i < 3; i++) carton(0.01 * i, 0.07 + i * 0.31, 0.06, 0.42, 0.305, 0.32, 0.04 * (i - 1), i);
-  k.s({ layer: FL.CRATE, mode: 0 });
-  for (const s of [-0.17, 0.17]) {
-    k.tube([[s, 0.05, -0.14], [s, 1.02, -0.2], [s, 1.12, -0.3]], 0.014, 7);
-    k.at([s * 1.25, 0.1, -0.17], Math.PI / 2).tube([[0, 0, -0.025], [0, 0, 0.025]], 0.1, 14).pop();
-  }
-  for (const y of [0.35, 0.7, 1.0]) k.box([-0.17, y, -0.19], [0.17, y + 0.02, -0.17]);
-  k.box([-0.2, 0.04, -0.14], [0.2, 0.055, 0.2], { aoBottom: 0.6 });
-  return k.build();
-}
-
-/** A pallet of printing paper, 1.0 x 0.7 m: part 1 the pallet and a low stack, part 2 a high one. */
-function reams() {
-  const k = new KB();
-  k.s({ layer: FL.WOOD, mode: 0, part: 0, ao: 1 });
-  for (const z of [-0.3, 0, 0.3]) k.box([-0.5, 0, z - 0.04], [0.5, 0.09, z + 0.04], { aoBottom: 0.6 });
-  for (let i = 0; i < 6; i++) k.box([-0.5 + i * 0.176, 0.09, -0.35], [-0.38 + i * 0.176, 0.11, 0.35]);
-  for (const [part, x0, x1, h] of [[1, -0.46, 0.0, 0.5], [2, -0.46, 0.0, 0.88], [1, 0.02, 0.47, 0.38], [2, 0.02, 0.47, 0.63]] as const) {
-    k.s({ layer: FL.REAM, mode: 1, part });
-    const w = (x1 - x0) / 2, d = 0.32;
-    for (let f = 0; f < 4; f++) {
-      const a = f % 2 ? d : w, b = f % 2 ? w : d;
-      k.at([(x0 + x1) / 2, 0.11, 0], (f * Math.PI) / 2);
-      k.plane([[-a, 0, b], [a, 0, b], [a, h, b], [-a, h, b]], [0, 0, 1], [[f * 0.13, 0], [f * 0.13 + a * 2, 0], [f * 0.13 + a * 2, h], [f * 0.13, h]]);
-      k.pop();
-    }
-    k.plane([[x0, 0.11 + h, d], [x1, 0.11 + h, d], [x1, 0.11 + h, -d], [x0, 0.11 + h, -d]], [0, 1, 0], [[0.02, 0.02], [0.24, 0.02], [0.24, 0.11], [0.02, 0.11]]);
-  }
-  return k.build();
-}
-
-/** A long planter of shrubs, 0.95 x 0.3 m: part 1 the trough (tinted), part 2 the green. */
-function planter() {
-  const k = new KB();
-  k.s({ layer: FL.POT, mode: 0, part: 1, ao: 1 });
-  k.box([-0.47, 0, -0.15], [0.47, 0.36, 0.15], { skip: 'Y', aoBottom: 0.65 });
-  k.box([-0.49, 0.33, 0.14], [0.49, 0.38, 0.17]).box([-0.49, 0.33, -0.17], [0.49, 0.38, -0.14]);
-  k.s({ layer: FL.SOIL }).plane([[-0.46, 0.33, 0.14], [0.46, 0.33, 0.14], [0.46, 0.33, -0.14], [-0.46, 0.33, -0.14]], [0, 1, 0], [[0, 0], [0.9, 0], [0.9, 0.3], [0, 0.3]]);
-  k.s({ layer: FL.LEAF, mode: 1, part: 2 });
-  for (let i = 0; i < 6; i++) {
-    const x = -0.38 + i * 0.152, h = 0.42 + 0.16 * ((i * 5) % 3), a = i * 1.9;
-    for (const b of [0, Math.PI / 2]) {
-      const c = Math.cos(a + b) * 0.19, s = Math.sin(a + b) * 0.19;
-      k.plane([[x - c, 0.3, s], [x + c, 0.3, -s], [x + c, 0.3 + h, -s], [x - c, 0.3 + h, s]], [0, 1, 0], [[0, 0.3], [1, 0.3], [1, 1], [0, 1]]);
-      k.plane([[x + c, 0.3, -s], [x - c, 0.3, s], [x - c, 0.3 + h, s], [x + c, 0.3 + h, -s]], [0, 1, 0], [[1, 0.3], [0, 0.3], [0, 1], [1, 1]]);
-    }
-  }
-  return k.build();
-}
-
-/** Where one sits at each: x, z in the part's frame, facing its middle. */
-const STOOLS = {
-  DRUM: [0.5, 2.5, 4.4].map((a) => [Math.cos(a) * 0.62, Math.sin(a) * 0.62] as const),
-  TABLE: [[-0.3, 0.48], [0.3, 0.48], [-0.3, -0.48], [0.3, -0.48]] as readonly (readonly [number, number])[],
-  BISTRO: [[-0.52, 0], [0.52, 0]] as readonly (readonly [number, number])[],
-};
-
-const P = { BOARD: 0, LED: 1, BANNER: 2, RACK: 3, STAND: 4, PRODUCE: 5, POT: 6, AIR: 7, CRATES: 8, HANG: 9, DRUM: 10, TABLE: 11, BISTRO: 12, BOXES: 13, REAMS: 14, PLANTER: 15 } as const;
+const P = { BOARD: 0, LED: 1, BANNER: 2, RACK: 3, STAND: 4, PRODUCE: 5, POT: 6, AIR: 7, CRATES: 8 } as const;
 type Part = keyof typeof P;
 /** Half width, half depth, height (0: nothing one can stand on or bump into), and how far out its
  * middle likes to be from the wall. `lit`: shines by itself after dark. */
@@ -425,13 +266,6 @@ const SIZE: Record<Part, { hw: number; hd: number; h: number; out: number; lit?:
   POT: { hw: 0.23, hd: 0.23, h: 0.44, out: 0.38, stays: 1 },
   AIR: { hw: 0.3, hd: 0.3, h: 2.1, out: 1.15, lit: 1 },
   CRATES: { hw: 0.4, hd: 0.17, h: 0.6, out: 0.32, stays: 1 },
-  HANG: { hw: 0.62, hd: 0.1, h: 0, out: 0.3 },
-  DRUM: { hw: 0.78, hd: 0.74, h: 0.7, out: 0.98 },
-  TABLE: { hw: 0.62, hd: 0.66, h: 0.72, out: 0.9 },
-  BISTRO: { hw: 0.74, hd: 0.32, h: 0.7, out: 0.6 },
-  BOXES: { hw: 0.5, hd: 0.24, h: 0.6, out: 0.42 },
-  REAMS: { hw: 0.52, hd: 0.37, h: 0.6, out: 0.5 },
-  PLANTER: { hw: 0.5, hd: 0.18, h: 0.38, out: 0.32, stays: 1 },
 };
 
 function partTypes(ring: number): PartType[] {
@@ -447,13 +281,6 @@ function partTypes(ring: number): PartType[] {
     { name: 'pot', lods: [{ geom: pot(0), far: near }, { geom: pot(1), far: ring }], shadow: 0 },
     { name: 'air', lods: [{ geom: air(0), far: near }, { geom: air(1), far: ring * 1.3 }], shadow: 0 },
     one('crates', crates(), ring * 0.7),
-    one('hang', hang(), ring * 0.8),
-    one('drum', drum(), ring * 0.8),
-    one('table', table(), ring * 0.8),
-    one('bistro', bistro(), ring * 0.8),
-    one('boxes', boxes(), ring * 0.8),
-    one('reams', reams(), ring * 0.8),
-    one('planter', planter(), ring * 0.8),
   ];
 }
 
@@ -461,35 +288,19 @@ function partTypes(ring: number): PartType[] {
 // The trades' stands. Each entry: part, share of the shops that put it out, its faces (0-based).
 
 type Put = readonly [Part, number, readonly number[]];
-const CAFE: readonly Put[] = [['BISTRO', 0.3, []], ['BOARD', 0.6, [0, 1]], ['PLANTER', 0.22, []], ['POT', 0.55, []], ['LED', 0.18, [0]], ['BANNER', 0.12, [4]]];
+const CAFE: readonly Put[] = [['BOARD', 0.6, [0, 1]], ['POT', 0.55, []], ['LED', 0.18, [0]], ['BANNER', 0.12, [4]]];
 const RICE: readonly Put[] = [['LED', 0.42, [4]], ['BOARD', 0.4, [2, 3]], ['BANNER', 0.22, [1]], ['CRATES', 0.12, []]];
 const SNACK: readonly Put[] = [['LED', 0.3, [4]], ['BOARD', 0.45, [7]], ['BANNER', 0.2, [0, 1]]];
-const GRILL: readonly Put[] = [['DRUM', 0.4, []], ['DRUM', 0.3, []], ['LED', 0.45, [1]], ['AIR', 0.24, [0, 2]], ['CRATES', 0.3, []], ['BANNER', 0.22, [2]]];
-const PUB: readonly Put[] = [['TABLE', 0.34, []], ['DRUM', 0.12, []], ['TABLE', 0.2, []], ['LED', 0.4, [2]], ['BOARD', 0.35, [4]], ['AIR', 0.24, [1, 2]], ['CRATES', 0.3, []]];
+const GRILL: readonly Put[] = [['LED', 0.45, [1]], ['AIR', 0.24, [0, 2]], ['CRATES', 0.3, []], ['BANNER', 0.22, [2]]];
+const PUB: readonly Put[] = [['LED', 0.4, [2]], ['BOARD', 0.35, [4]], ['AIR', 0.24, [1, 2]], ['CRATES', 0.3, []]];
 const TABLE: readonly Put[] = [['BOARD', 0.35, [3]], ['LED', 0.35, [3]], ['POT', 0.35, []]];
 const WINE: readonly Put[] = [['LED', 0.35, [5]], ['BOARD', 0.3, [1]], ['POT', 0.5, []]];
 const CARE: readonly Put[] = [['BOARD', 0.3, [5]], ['BANNER', 0.25, [3]], ['POT', 0.3, []]];
-const WEAR: readonly Put[] = [['RACK', 0.75, []], ['RACK', 0.55, []], ['STAND', 0.4, [1]], ['RACK', 0.35, []], ['STAND', 0.3, [0, 1]], ['BOARD', 0.25, [6]]];
-const GIFT: readonly Put[] = [['STAND', 0.65, [0, 1]], ['STAND', 0.45, [1]], ['STAND', 0.25, [0, 1]], ['BOARD', 0.15, [6]], ['POT', 0.15, []]];
+const WEAR: readonly Put[] = [['RACK', 0.72, []], ['RACK', 0.4, []], ['STAND', 0.3, [1]], ['BOARD', 0.25, [6]]];
+const GIFT: readonly Put[] = [['STAND', 0.55, [0, 1]], ['STAND', 0.2, [1]], ['BOARD', 0.15, [6]], ['POT', 0.15, []]];
 const FOOD: readonly Put[] = [['PRODUCE', 0.75, []], ['PRODUCE', 0.45, []], ['CRATES', 0.35, []]];
 const PLAY: readonly Put[] = [['BANNER', 0.4, [5]], ['AIR', 0.12, [3]], ['POT', 0.1, []]];
-/** Printers, tool shops, workshops (을지로): what came in this morning and goes out today. */
-const PRINT: readonly Put[] = [['REAMS', 0.6, []], ['BOXES', 0.45, []], ['REAMS', 0.3, []], ['BOARD', 0.08, [6]]];
-const WORK: readonly Put[] = [['BOXES', 0.65, []], ['STAND', 0.35, [0]], ['BOXES', 0.4, []], ['CRATES', 0.2, []]];
 const QUIET: readonly Put[] = [['POT', 0.2, []]];
-
-/** The second row before a shop on a pedestrian street, by trade (see front). */
-const WEAR2: readonly Put[] = [['RACK', 0.6, []], ['STAND', 0.45, [0, 1]], ['RACK', 0.45, []], ['BANNER', 0.2, [4]]];
-const GIFT2: readonly Put[] = [['STAND', 0.6, [0, 1]], ['STAND', 0.45, [0, 1]], ['BOARD', 0.2, [6]]];
-const EAT2: readonly Put[] = [['BOARD', 0.4, [2, 3]], ['BANNER', 0.35, [1]], ['LED', 0.2, [4]]];
-const CAFE2: readonly Put[] = [['BOARD', 0.35, [0, 1]], ['BANNER', 0.3, [4]], ['POT', 0.3, []]];
-const OUT: Record<string, readonly Put[] | undefined> = {
-  clothes: WEAR2, vintage: WEAR2, shoes: WEAR2, bag: WEAR2,
-  cosmetics: GIFT2, gift: GIFT2, stationery: GIFT2, books: GIFT2, optician: GIFT2, manga: GIFT2, retail: GIFT2, phone: GIFT2,
-  mart: [['PRODUCE', 0.6, []], ['CRATES', 0.3, []]],
-  cafe: CAFE2, bakery: CAFE2, dessert: CAFE2, icecream: CAFE2, tea: CAFE2, brunch: CAFE2,
-  restaurant: EAT2, korean: EAT2, snack: EAT2, tteokbokki: EAT2, burger: EAT2, chicken: EAT2, bbq: EAT2, food: EAT2, hof: EAT2, pocha: EAT2,
-};
 
 const SETS: Record<string, readonly Put[]> = {
   cafe: CAFE, bakery: CAFE, dessert: CAFE, icecream: CAFE, tea: CAFE, brunch: CAFE,
@@ -503,7 +314,6 @@ const SETS: Record<string, readonly Put[]> = {
   clothes: WEAR, vintage: WEAR, shoes: WEAR, bag: WEAR,
   cosmetics: GIFT, gift: GIFT, stationery: GIFT, books: GIFT, optician: GIFT, manga: GIFT, retail: GIFT, phone: GIFT,
   mart: FOOD, flower: [['POT', 0.95, []], ['POT', 0.9, []], ['POT', 0.8, []], ['POT', 0.6, []]],
-  print: PRINT, tools: WORK, lighting: WORK, fabric: WORK, kitchen: WORK, artshop: WORK, service: WORK,
   photobooth: PLAY, photo: PLAY, karaoke: [['AIR', 0.45, [3]], ['CRATES', 0.1, []]], pc: PLAY, arcade: PLAY,
   realestate: QUIET, pharmacy: QUIET, guesthouse: QUIET, clinic: QUIET, academy: QUIET, music_academy: QUIET, laundry: QUIET,
 };
@@ -517,8 +327,6 @@ const seedOf = (n: number) => {
   return (h ^ (h >>> 16)) >>> 0;
 };
 const POT_TINT: V3[] = [[0.95, 0.94, 0.92], [0.42, 0.42, 0.43], [0.86, 0.6, 0.45], [0.72, 0.7, 0.64]];
-const PLANT_TINT: V3[] = [[0.93, 0.92, 0.9], [0.86, 0.5, 0.26], [0.36, 0.37, 0.38], [0.62, 0.42, 0.32]];
-const STOOL_TINT: V3[] = [[0.75, 0.2, 0.14], [0.2, 0.38, 0.62], [0.95, 0.95, 0.93], [0.25, 0.45, 0.33]];
 const CRATE_TINT: V3[] = [[0.42, 0.62, 0.46], [0.62, 0.45, 0.32], [0.85, 0.72, 0.36], [0.5, 0.56, 0.66]];
 
 export interface FrontShop {
@@ -549,8 +357,6 @@ export class Frontage {
   private dirty = false;
   private closed: ReadonlySet<object> = new Set();
   private near: Surface[] = [];
-  /** Seats at the tables that are out now: x, z, yaw each. */
-  stools: number[] = [];
   private ring: number;
   stats = { shops: 0, items: 0, buildMs: 0, maxSliceMs: 0, over4ms: 0, byPart: {} as Record<string, number> };
 
@@ -731,32 +537,21 @@ export class Frontage {
         for (const q of this.cells.get(`${cx + i},${cz + j}`) ?? []) {
           if (q.i === idx) continue;
           const dx = q.s.g.x - c.x, dz = q.s.g.z - c.z, u = dx * tx + dz * tz, v = dx * nx + dz * nz;
-          if ((Math.abs(v) > 2 || Math.abs(Math.sin(q.s.g.yaw) * nx + Math.cos(q.s.g.yaw) * nz) < 0.7) && q.i < idx && Math.hypot(u, v) < half + 7) round.push(q.s.g);
+          if ((Math.abs(v) > 2 || Math.abs(Math.sin(q.s.g.yaw) * nx + Math.cos(q.s.g.yaw) * nz) < 0.7) && q.i < idx && Math.hypot(u, v) < half + 6) round.push(q.s.g);
           if (Math.abs(u) > half * 2 + 6 || Math.abs(v) > 2) continue;
           if (Math.abs(u) < 1.2 && q.i < idx) return;
           if (Math.abs(u) >= 1.2) ends[Math.sign(u)] = Math.min(ends[Math.sign(u)], Math.abs(u) / 2 - 0.05);
         }
     for (const L of lanes) L.u = Math.min(L.u, ends[L.e]);
-    // clothes hung over the shop's edge, clear of the door
-    if (SETS[s.cat] === WEAR)
-      for (const L of lanes)
-        for (let u = L.u - 0.66, q = 0; q < 3 && u - 0.62 > L.end; u -= 1.34, q++) {
-          if (h(60 + q + (L.e > 0 ? 4 : 0)) > 0.75) continue;
-          const d = wall + SIZE.HANG.out, x = c.x + tx * L.e * u + nx * d, zz = c.z + tz * L.e * u + nz * d;
-          if (this.free(x, zz, 0.08)) out.push({ part: 'HANG', shop: s, rec: [x, this.game.ground_y(x, zz), zz, yaw + (h(70 + q) - 0.5) * 0.06, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0], surf: null });
-        }
     let put = 0;
-    const own: [number, number, number, number][] = []; // (what this front has out: along, out, half sizes)
-    const row = (list: readonly Put[], k0: number, more: number, most: number) => list.forEach(([part, p, faces], i) => {
-      const k = k0 + i;
-      // (the photographs have more out than the first table gave: each stand gets a second chance)
-      if (put >= most || h(k * 5) >= (1 - (1 - p) * (1 - p)) * (0.6 + 0.4 * this.density)) return;
+    SETS[s.cat].forEach(([part, p, faces], k) => {
+      if (put >= 4 || h(k * 5) >= p * (0.35 + 0.65 * this.density)) return;
       const z = SIZE[part];
       // things to look at stand well out, goods against the wall; an alley pulls everything in
       for (const L of lanes) {
         const u = L.u - z.hw;
         if (u - z.hw < L.end) continue;
-        for (const o of more > 0 ? [Math.max(z.out, z.hd + 0.1) + more, Math.max(z.out, z.hd + 0.1) + more * 0.82] : z.out > 0.6 ? [z.out + h(k * 5 + 1) * 0.35, z.hd + 0.12] : [Math.max(z.out, z.hd + 0.1)]) {
+        for (const o of z.out > 0.6 ? [z.out + h(k * 5 + 1) * 0.35, z.hd + 0.12] : [Math.max(z.out, z.hd + 0.1)]) {
           const d = wall + o;
           const x = c.x + tx * L.e * u + nx * d, zz = c.z + tz * L.e * u + nz * d;
           const y = this.game.ground_y(x, zz);
@@ -766,8 +561,7 @@ export class Frontage {
           const r = Math.min(z.hw, z.hd) * 0.8;
           let ok = this.free(x, zz, r);
           for (let a = -z.hw + r; a <= z.hw - r + 0.01; a += Math.max(0.2, z.hw - r)) if (!this.free(x + tx * a, zz + tz * a, r)) ok = false;
-          if (own.some((q) => Math.abs(q[0] - L.e * u) < q[2] + z.hw + 0.08 && Math.abs(q[1] - d) < q[3] + z.hd + 0.08)) ok = false;
-          if (!ok || round.some((q) => Math.hypot(q.x - x, q.z - zz) < q.w / 2 + (z.hd > 0.5 ? 2.1 : 1.3))) continue;
+          if (!ok || round.some((q) => Math.hypot(q.x - x, q.z - zz) < q.w / 2 + 1.3)) continue;
           const turn = part === 'BOARD' || part === 'BANNER' || part === 'LED' ? (h(k * 5 + 2) - 0.5) * 0.5 : (h(k * 5 + 2) - 0.5) * 0.08;
           let mask = 0, t: V3 = [1, 1, 1];
           if (faces.length) mask = 1 << faces[Math.floor(h(k * 5 + 3) * faces.length) % faces.length];
@@ -778,11 +572,6 @@ export class Frontage {
             const n = 2 + Math.floor(h(k * 5 + 3) * 5);
             mask = (1 << Math.min(6, n)) - 1;
             t = CRATE_TINT[Math.floor(h(12) * CRATE_TINT.length) % CRATE_TINT.length];
-          } else if (part === 'TABLE') mask = 1;
-          else if (part === 'BOXES' || part === 'REAMS') mask = h(k * 5 + 3) < 0.5 ? 1 : 2;
-          else if (part === 'PLANTER') {
-            mask = 1;
-            t = PLANT_TINT[Math.floor(h(13) * PLANT_TINT.length) % PLANT_TINT.length];
           }
           const rec = [x, y, zz, yaw + turn, 0, 0, 0, 0, z.lit ? 3 : 0, mask, t[0], t[1], t[2], 0];
           let surf: Surface | null = null;
@@ -796,33 +585,14 @@ export class Frontage {
             surf = polySurface('prop', pts, z.h, { solid: z.h, tag: -2, stand: z.h < 0.8 });
           }
           out.push({ part, shop: s, rec, surf });
-          own.push([L.e * u, d, z.hw, z.hd]);
           // (the plant untinted, a size of its own)
           if (part === 'POT') out.push({ part, shop: s, rec: [x, y, zz, yaw + h(k * 5 + 4) * 6, 0, 0, 0, 0, 0, 4, 1, 1, 1, 0], surf: null });
-          if (part === 'PLANTER') out.push({ part, shop: s, rec: [x, y, zz, yaw + turn, 0, 0, 0, 0, 0, 2, 1, 1, 1, 0], surf: null });
-          if (part === 'TABLE') out.push({ part, shop: s, rec: [x, y, zz, yaw + turn, 0, 0, 0, 0, 0, 2, ...STOOL_TINT[Math.floor(h(14) * STOOL_TINT.length) % STOOL_TINT.length], 0], surf: null });
           // the next one beside it, a hand between; past a tall sign one can still see in
-          L.u = u - z.hw - 0.2 - h(k * 5 + 4) * 0.2;
+          L.u = u - z.hw - 0.14 - h(k * 5 + 4) * 0.2;
           put++;
           return;
         }
       }
-    });
-    row(SETS[s.cat], 0, 0, 6);
-    // On a pedestrian street the goods come out under the awning in a second row, an aisle left
-    // before the first (어울마당로, photographs of 2022-2023: rails and tables to the awning's edge).
-    if (OUT[s.cat] && this.walked(c.x + nx * 3, c.z + nz * 3)) {
-      for (const L of lanes) L.u = Math.min(half, ends[L.e]) - 0.15;
-      row(OUT[s.cat]!, 12, 1.12, put + 5);
-    }
-  }
-  /** Is this on a pedestrian street wide enough for a second row? */
-  private walked(x: number, z: number) {
-    return this.segs.some(([kind, half, ax, az, bx, bz]) => {
-      if (kind !== 6 || half < 2.9) return false;
-      const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
-      const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0;
-      return Math.hypot(ax + dx * t - x, az + dz * t - z) < half + 1;
     });
   }
 
@@ -843,16 +613,6 @@ export class Frontage {
       }
     }
     this.near = near;
-    // the places to sit at what is out: x, z, yaw (for sim/seats.ts)
-    const seats: number[] = [];
-    for (const key of this.shown)
-      for (const it of this.done.get(key) ?? []) {
-        const at = STOOLS[it.part as keyof typeof STOOLS];
-        if (!at || !it.surf || this.closed.has(it.shop)) continue;
-        const [x, , z, yaw] = it.rec, c = Math.cos(yaw), s2 = Math.sin(yaw);
-        for (const [u, v] of at) seats.push(x + c * u + s2 * v, z - s2 * u + c * v, yaw + Math.atan2(-u, -v));
-      }
-    this.stools = seats;
     this.stats.items = n;
     recs.forEach((r, t) => this.layer.set(t, new Float32Array(r), r.length / STRIDE));
   }
