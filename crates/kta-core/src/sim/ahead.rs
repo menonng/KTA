@@ -32,7 +32,7 @@ impl Crowd {
         if self.fill_t > 0.0 || self.doors.is_empty() || self.active == 0 {
             return;
         }
-        self.fill_t = EVERY * (0.5 + rng(&mut self.seed));
+        self.fill_t = EVERY / self.press * (0.5 + rng(&mut self.seed));
         // Who: walking, unseen, with everybody they are out with.
         let Some(i) = (0..12).find_map(|_| {
             let i = ((rng(&mut self.seed) * self.active as f32) as usize).min(self.active - 1);
@@ -56,7 +56,7 @@ impl Crowd {
                 continue;
             }
             let near = (0..self.agents.len()).filter(|&j| dist([self.out[j * 4], self.out[j * 4 + 1]], d.p) < ROUND).count();
-            if near as f32 >= self.pull(d.p) * self.active as f32 * SHARE {
+            if near as f32 >= self.pull(d.p) * self.active as f32 * SHARE * self.press {
                 continue;
             }
             let Some((p, g, t)) = self.walkway_at(d.p, 7.0) else { continue };
