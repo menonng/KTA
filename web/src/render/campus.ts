@@ -23,7 +23,6 @@ import type { ModelInst, ModelLayer } from './models';
 import { polySurface, type Climb, type Surface } from '../play/climb';
 import * as CT from './campustex';
 import { forestClear } from './parks';
-import { packed } from '../net';
 
 const BUILD = 420, DROP = 620;
 type V3 = [number, number, number];
@@ -826,7 +825,7 @@ export class Campuses {
   constructor(private d: CampusDeps) {}
 
   static async load(region: string, d: CampusDeps): Promise<Campuses | null> {
-    const r = await fetch(packed(`data/${region}.campus.json`)).catch(() => null);
+    const r = await fetch(`data/${region}.campus.json`).catch(() => null);
     if (!r || !r.ok) return null;
     const doc = (await r.json()) as { v: number; flat: number[]; sites: SiteDoc[] };
     const c = new Campuses(d);
