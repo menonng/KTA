@@ -27,7 +27,7 @@ edge = lambda t: -14.8 - .6 * (t + 22.6) / 45          # the passage's north-wes
 MID = {"30-1": 15.9, "30-23": 0.0, "30-4": -15.5}
 for i, q in (("30-1", B(0, 195.1, 12.0, 19.8)), ("30-23", B(0, 195.1, -3.6, 3.6)), ("30-4", B(0, 195.6, -19.0, -11.9))):
     P["floors"].append({"id": i, "line": 30, "role": "platform", "y": HI, "clear": 4.6, "open": True, "axis": ALONG, "outline": q, "holes": [], "steps": [], "paid": [q], **({"idle": True} if i == "30-1" else {})})
-P["platforms"].append({"line": 30, "form": "side", "floors": ["30-23", "30-4"], "axis": [A(20, -7.75), A(180, -7.75)], "edge": 4.15})
+P["platforms"].append({"line": 30, "form": "side", "floors": ["30-23", "30-4"], "axis": [A(20, -7.65), A(180, -7.65)], "edge": 4.1})
 
 # --- 2F: hall over the arm of the building (inside the gates) and in its main block (outside)
 arm = [(122.2, 21.8), (122.2, -18.9), (132.6, -18.9), (132.6, 21.8)]

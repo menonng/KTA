@@ -2,8 +2,7 @@
 // (tools/sfx/build.py → public/audio/sfx, sources in public/audio/CREDITS.md): footsteps, landings,
 // punches, the revolver, car crashes and doors, engines per vehicle kind (one recorded loop each,
 // pitched with the revs), tyre squeal, the police siren, the horn, the city's traffic, the station's
-// ventilation and Line 2 trains and platform doors. Nothing is synthesised as a tone; the echo of the
-// place and the noise of wind and tyres at speed are made in the browser (space.ts). The in-car radio
+// ventilation and Line 2 trains and platform doors. Nothing is synthesised as a tone. The in-car radio
 // (radio.ts) and the voices (voice.ts) sit on top. The context starts on the first key press or
 // click (browser autoplay rules); the clips load right after.
 import { settings } from '../settings';
@@ -22,7 +21,7 @@ interface EngineSpec {
   vol: number;
 }
 const CAR: EngineSpec = { clip: 'eng_car', idle: 0.85, top: 2.1, gears: 5, span: 9, vol: 0.55 };
-export const ENGINES: Record<number, EngineSpec> = {
+const ENGINES: Record<number, EngineSpec> = {
   0: CAR,
   1: { ...CAR, clip: 'eng_small', idle: 0.95, top: 2.3 }, // compact: thrashier small engine
   2: { ...CAR, idle: 0.8, top: 1.9 },
@@ -73,10 +72,6 @@ export class Audio {
   private stepN = 0;
   private gear = 1;
   muted = false;
-  /** The street's recordings (audio/street.ts): the clip of a footfall by what is underfoot (null: the plain step). */
-  footing: ((speed: number, under: boolean) => { buf: AudioBuffer; vol: number; rate: number } | null) | null = null;
-  /** The one city loop plays (until the street's own beds do). */
-  cityBed = true;
   /** Called on each of the protagonist's footfalls (audio/weather.ts: snow crunch, puddle splash). */
   onStep: ((speed: number, under: boolean) => void) | null = null;
 
@@ -149,19 +144,10 @@ export class Audio {
     }
   }
 
-  /** Two seconds of white noise, once the sound runs. */
-  get noise() {
-    return this.noiseBuf;
-  }
-
-  /** A loaded clip of the effects bank. */
-  clip(name: string) {
-    return this.clips.get(name);
-  }
-
   /** One-shot clip. */
-  play(name: string, o: PlayOpts = {}, buf = this.clips.get(name)) {
+  play(name: string, o: PlayOpts = {}) {
     const ctx = this.ctx;
+    const buf = this.clips.get(name);
     if (!ctx || !buf) return 0;
     const t = ctx.currentTime + (o.delay ?? 0);
     const s = ctx.createBufferSource();
@@ -210,9 +196,7 @@ export class Audio {
     const run = speed > 4.2;
     this.stepN = (this.stepN + 1 + Math.floor(Math.random() * 6)) % 8;
     const k = Math.min(1, speed / 6);
-    const on = this.footing?.(speed, under);
-    if (on) this.play('', { vol: (0.28 + 0.4 * k) * on.vol, rate: on.rate }, on.buf);
-    else this.play(`${run ? 'run' : 'step'}${this.stepN}`, { vol: 0.28 + 0.4 * k, rate: 0.93 + Math.random() * 0.12, lp: under ? 5000 : undefined });
+    this.play(`${run ? 'run' : 'step'}${this.stepN}`, { vol: 0.28 + 0.4 * k, rate: 0.93 + Math.random() * 0.12, lp: under ? 5000 : undefined });
     this.onStep?.(speed, under);
   }
 
@@ -456,7 +440,7 @@ export class Audio {
     }
     // City traffic with the street's busyness; underground the station's ventilation instead.
     if (L.city) {
-      L.city.g.gain.setTargetAtTime(s.under || !this.cityBed ? 0 : 0.12 + 0.2 * Math.min(1, s.traffic), now, 0.5);
+      L.city.g.gain.setTargetAtTime(s.under ? 0 : 0.12 + 0.2 * Math.min(1, s.traffic), now, 0.5);
       L.city.f.frequency.setTargetAtTime(c && c.t < 10 ? 2500 : 12000, now, 0.5);
     }
     if (L.vent) L.vent.g.gain.setTargetAtTime(s.under ? 0.3 : 0, now, 0.5);
