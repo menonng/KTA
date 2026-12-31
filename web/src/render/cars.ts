@@ -12,6 +12,7 @@
 //   lights (lamps; vertex-coloured emission scaled at night)
 // Cars face +Z, sit on y = 0 and are centred on x.
 
+import { streetMirror } from './streetmirror';
 import * as THREE from 'three';
 import { detail } from './detail';
 import { snowTop } from './topsnow';
@@ -38,6 +39,9 @@ export interface CarPart {
 
 /** Wheel pieces of the vehicle being built (each carries its hub as aHub = (y, z)). */
 let WHEELS: THREE.BufferGeometry[] = [];
+/** Turns of a bicycle's cranks for one of the wheels; their hubs carry CRANK_HUB on the height to say so. */
+export const CRANK = 0.4;
+const CRANK_HUB = 10;
 const hub = (g: THREE.BufferGeometry, y: number, z: number) => {
   const n = g.getAttribute('position').count;
   const a = new Float32Array(n * 2);
@@ -722,6 +726,13 @@ function bikeWheel(z: number, r: number, tw: number, spoked: boolean, trim: THRE
   hub(colored(new THREE.CylinderGeometry(0.03, 0.03, tw * 1.6, 8).rotateZ(Math.PI / 2).translate(0, r, z), 0x7c8086), r, z);
 }
 
+/** A two-wheeler's shape at rest, for the checks (tools/checks/clothview.mjs BIKE). */
+export function bikeShape(t: CarType) {
+  WHEELS = [];
+  const m = twoWheeler(t);
+  return [...m.paint, ...m.trim, ...WHEELS];
+}
+
 function twoWheeler(t: CarType) {
   const paint: THREE.BufferGeometry[] = [];
   const glass: THREE.BufferGeometry[] = [];
@@ -829,7 +840,7 @@ function twoWheeler(t: CarType) {
     const r = pub ? 0.31 : 0.34, zf = 0.55, zr = -0.52;
     bikeWheel(zf, r, 0.04, true, trim);
     bikeWheel(zr, r, 0.04, true, trim);
-    const bb: V = [0, 0.3, -0.02], seat: V = [0, pub ? 0.82 : 0.88, -0.2], headT: V = [0, pub ? 0.9 : 0.92, 0.42], headB: V = [0, 0.74, 0.46];
+    const bb: V = [0, 0.3, -0.02], seat: V = [0, 0.88, -0.2], headT: V = [0, 0.92, 0.42], headB: V = [0, 0.74, 0.46];
     const fr = (a: V, b: V, rr = 0.02) => paint.push(tube(a, b, rr));
     if (pub) {
       fr([0, 0.36, 0.0], headB, 0.026);
@@ -848,9 +859,14 @@ function twoWheeler(t: CarType) {
     trim.push(colored(tube([0, headT[1], headT[2]], [0, headT[1] + 0.12, headT[2] - 0.05], 0.014), metal));
     trim.push(colored(tube([-0.28, headT[1] + 0.12, headT[2] - 0.08], [0.28, headT[1] + 0.12, headT[2] - 0.08], 0.012), metal));
     for (const sx of [-1, 1]) trim.push(colored(tube([sx * 0.22, headT[1] + 0.12, headT[2] - 0.08], [sx * 0.3, headT[1] + 0.12, headT[2] - 0.08], 0.017), dark));
-    trim.push(colored(new THREE.CylinderGeometry(0.09, 0.09, 0.01, 14).rotateZ(Math.PI / 2).translate(0.03, 0.3, -0.02), 0x3a3c40));
-    trim.push(colored(tube([0.06, 0.3, -0.02], [0.06, 0.16, -0.08], 0.01), dark));
-    trim.push(colored(tube([-0.06, 0.3, -0.02], [-0.06, 0.44, 0.04], 0.01), dark));
+    // Chainring, cranks and pedals: they turn with the wheels, geared (CRANK), under the rider's
+    // feet (the 'cycle' clip; the left pedal at the top when the wheels stand at 0).
+    const turn = (g: THREE.BufferGeometry, c: number) => hub(colored(g, c), 0.3 + CRANK_HUB, -0.02);
+    turn(new THREE.CylinderGeometry(0.09, 0.09, 0.01, 14).rotateZ(Math.PI / 2).translate(-0.03, 0.3, -0.02), 0x3a3c40);
+    for (const sx of [1, -1]) {
+      turn(tube([sx * 0.055, 0.3, -0.02], [sx * 0.065, 0.3 + 0.16 * sx, -0.02], 0.011), dark);
+      turn(tube([sx * 0.06, 0.3 + 0.16 * sx, -0.02], [sx * 0.15, 0.3 + 0.16 * sx, -0.02], 0.022, 5), dark);
+    }
     if (pub) {
       const green = 0x5dbb4a;
       // Fenders: arcs over both wheels.
@@ -882,18 +898,18 @@ function materials(night: { value: number }) {
   const paint = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.34, metalness: 0.45, clearcoat: 1, clearcoatRoughness: 0.04 });
   // Light factory tint: reflective, but the cabin shows through up close.
   const glass = new THREE.MeshStandardMaterial({ color: 0x2a323a, roughness: 0.05, metalness: 0.3, envMapIntensity: 1.6, transparent: true, opacity: 0.62, depthWrite: false });
-  // Lit cabins by night: glass whose geometry carries aLit = 1 (the buses) shows the lit saloon
-  // behind it; other glass has no such attribute (reads 0), so it is one program for all glass.
+  // Glass whose geometry carries aLit = 1 (the buses) is nearly clear: the saloon and its people show
+  // through it; other glass has no such attribute (reads 0), so it is one program for all glass.
   glass.onBeforeCompile = (s) => {
     s.uniforms.uNight = night;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aLit;\nvarying float vLit;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit = aLit;');
-    s.fragmentShader = s.fragmentShader
+    s.fragmentShader = streetMirror(s.fragmentShader, 'uNight')
       .replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying float vLit;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.95, 0.97, 1.0) * vLit * uNight * 1.4;');
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= 1.0 - vLit * mix(0.6, 0.8, uNight);');
   };
-  glass.customProgramCacheKey = () => 'kta-carglass-1';
+  glass.customProgramCacheKey = () => 'kta-carglass-3';
   snowTop(paint);
   snowTop(glass);
 
@@ -910,10 +926,10 @@ function materials(night: { value: number }) {
   wheels.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 aHub;\nattribute float aSpin;')
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n{ float c = cos(aSpin), s = sin(aSpin); objectNormal.yz = vec2(objectNormal.y * c - objectNormal.z * s, objectNormal.y * s + objectNormal.z * c); }')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float c = cos(aSpin), s = sin(aSpin); vec2 d = transformed.yz - aHub; transformed.yz = aHub + vec2(d.x * c - d.y * s, d.x * s + d.y * c); }');
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n{ float k = aSpin * (aHub.x > 5.0 ? ${CRANK.toFixed(2)} : 1.0), c = cos(k), s = sin(k); objectNormal.yz = vec2(objectNormal.y * c - objectNormal.z * s, objectNormal.y * s + objectNormal.z * c); }`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n{ float k = aSpin * (aHub.x > 5.0 ? ${CRANK.toFixed(2)} : 1.0), c = cos(k), s = sin(k); vec2 h = vec2(aHub.x > 5.0 ? aHub.x - ${CRANK_HUB.toFixed(1)} : aHub.x, aHub.y), d = transformed.yz - h; transformed.yz = h + vec2(d.x * c - d.y * s, d.x * s + d.y * c); }`);
   };
-  wheels.customProgramCacheKey = () => 'kta-wheels-1';
+  wheels.customProgramCacheKey = () => 'kta-wheels-2';
   detail(wheels, { kind: 'plastic', scale: 4 });
   // Two-wheelers: the same shaders, sampling the atlas; body paint gets its own flake texture.
   const bpt = bikePaintTex();

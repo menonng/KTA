@@ -25,7 +25,7 @@ import { Gates } from './play/gates';
 import { setStationRegion } from './render/stationkit';
 import { buildSigns, loadSignTexture, SignView, type SignAtlas, type SignInst } from './render/signs';
 import { surveyedLooks } from './render/signfill';
-import { loadHumans, loadMoreKinds, People } from './render/humans';
+import { loadHumans, loadMoreKinds, People, SALOON } from './render/humans';
 import { Hud, placeName, setHudRegion, stationNear } from './hud/hud';
 import { Play, DRIVE_BY } from './play/play';
 import { level } from './play/level';
@@ -128,6 +128,7 @@ import { BusRide } from './sim/busride';
 import { createRenderer, watchContext, showNoWebGL, NoWebGL } from './platform/glcontext';
 import { BUS_ROUTES } from './render/busRoutes';
 import { freedom } from './play/freedom';
+import { StreetKinds, streetCrowd, MOST as CROWD_MOST } from './sim/streetkinds';
 import { records, restoreRecords } from './play/jobrecords';
 import type { Tumble } from './play/tumble';
 
@@ -139,7 +140,7 @@ const SCALE = Number(params.get('scale') ?? 1);
 const CROWD = Number(params.get('crowd') ?? Q.crowd);
 // On top of the street's own numbers: people down in a subway station (the station's walkers are
 // street pedestrians gone down the stairs; the street stays as busy meanwhile).
-const CROWD_POOL = CROWD + 128;
+const CROWD_POOL = Math.round(CROWD * CROWD_MOST) + 128;
 /** Where the player was when the quality tier was changed (the page reloads): picked up once. */
 const RESUME_KEY = 'kta.resume';
 /** The game saved in this browser (?fresh starts over without it; benchmarks never use it). */
@@ -270,7 +271,8 @@ async function boot() {
         // (only those someone has looked at: tools/world/stationplan/index.py --ready; ?allplans: every one)
         .then((l) => (l.forEach((s) => s.shops !== undefined && MAP_SHOPS.set(stationDef(s.name).name, s.shops)), l))
         .then((l) => l.filter((s) => s.ready || params.has('allplans')))
-        .then((l) => Promise.all(l.map((s) => fetch(`data/stations/${s.key}.json`).then((r) => (r.ok ? r.text() : null)).catch(() => null))))
+        // (?baked: with the geometry made at build time, where there is a file: render/stationbaked.ts)
+        .then((l) => Promise.all(l.map((s) => fetch(`data/stations/${s.key}.json`).then((r) => (r.ok ? r.text() : null)).then((t) => t && (params.has('baked') ? t.replace('{', `{"baked":"data/stations/baked/${s.key}.bin",`) : t)).catch(() => null))))
         .then((t) => { const have = t.filter((x) => x); return have.length ? `[${have.join(',')}]` : ''; })
         .catch(() => '');
   // the streams' channels (kta_core::channel, render/streams.ts; ?nostreams: as before them)
@@ -463,6 +465,12 @@ async function boot() {
   let closedKey = '';
   // Shops open now: the street crowd goes in at their doors (sent to the core when it changes).
   let openNow = shops;
+  const frontOf = new Map(shops.map((s) => [s, { x: s.g.x, z: s.g.z, yaw: s.g.yaw, w: s.g.w, cat: s.cat as string }]));
+  let fronts: { of: typeof shops; list: { x: number; z: number; yaw: number; w: number; cat: string }[] } = { of: [], list: [] };
+  const openFronts = () => {
+    if (fronts.of !== openNow) fronts = { of: openNow, list: openNow.map((s) => frontOf.get(s)!) };
+    return fronts.list;
+  };
   // What stands before them (render/frontage.ts, loaded after the first frames).
   let frontage: import('./render/frontage').Frontage | null = null;
   let shutNow: ReadonlySet<object> = new Set();
@@ -933,7 +941,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const weatherLife = new WeatherLife({ climate, play, traffic, people, audio, sky: (s) => hud.setSky(s) });
   const families = new Families(game, people);
   // People round a street singer, in a queue at a food cart, waiting at an exit (sim/gather.ts).
-  const gather = new Gather({ game, people, air: () => climate.air, hour: () => hours });
+  const gather = new Gather({ game, people, air: () => climate.air, hour: () => hours, shops: () => openFronts() });
+  // People strolling in palace courts and on the plaza (sim/visitors.ts).
+  let visitors: import('./sim/visitors').Visitors | null = null;
   let stages: import('./render/streetstage').StreetStages | null = null;
   const life = new StreetLife({
     people,
@@ -943,6 +953,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     hour: () => hours,
     raining: () => climate.air.rate > 0.25,
     umbrella: () => weatherLife.umbrella,
+    feels: () => feelsLike(climate.air),
     nightlife: memo((x, z) => {
       const s = stationNear(x, z);
       return s.d < 650 && NIGHTLIFE.includes(s.name);
@@ -955,6 +966,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   });
   const carried = new Carried(people);
   scene.add(carried.group);
+  // Hair, glasses, masks and bags of those near the camera (render/extras.ts), after the first frames.
+  let extras: import('./render/extras').Extras | null = null;
   play.train = ride;
   // People cross by the lamps, cars stop for people on the crossings (sim/crossings.ts).
   const crossings = new Crossings(game, memory, signals, traffic, play);
@@ -1083,6 +1096,16 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const [n, a, b, , , walk, real] = ulinks.subarray(i, i + 8);
     for (const k of [`${a}|${b}`, `${b}|${a}`]) walks.set(`${stationKey(game.map_name(n))}|${k}`, walk || real);
   }
+  // (and those of the stations laid from a plan: walked by examples/linkwalk CHANGES=…)
+  void Promise.all([stationPlansP, fetch(`data/${here.id}.changes.json`).then((r) => (r.ok ? (r.json() as Promise<Record<string, [number, number]>>) : {}))])
+    .then(([plans, C]) => {
+      const laid = new Set(plans ? (JSON.parse(plans) as { name: string }[]).map((p) => stationKey(p.name)) : []);
+      for (const [k, [m]] of Object.entries(C as Record<string, [number, number]>)) {
+        const [n, a, b] = k.split('|');
+        if (laid.has(stationKey(n))) for (const q of [`${a}|${b}`, `${b}|${a}`]) walks.set(`${stationKey(n)}|${q}`, m);
+      }
+    })
+    .catch(() => undefined);
   navHook = setupNav({
     transferWalk: (name, a, b) => walks.get(`${stationKey(name)}|${a}|${b}`) ?? 0,
     roads: mmData.roads,
@@ -1457,6 +1480,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // (while riding, the core has the player in the car's room off the map: the train's place counts)
   const regionAtPlayer = () => (here.areas?.length ? areaAt(...(mapAt().slice(0, 2) as [number, number])).id : here.id);
   let densityAt = -1;
+  /** How crowded the street he is in gets (sim/streetkinds.ts): looked up twice a second. */
+  const streetKinds = new StreetKinds((x, z) => game.offices_near(x, z, 45, 25));
+  let streetT = 0;
+  let busyK = streetCrowd('plain', 12, 'weekday');
   let debugOn = params.has('debug') || BENCH;
   hud.debug.classList.toggle('on', debugOn);
   // GTA-style controls (see the hint in hud.ts). Camera distance steps on foot (V).
@@ -2145,6 +2172,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       camera.position.set(ex, ey, ez);
       camera.lookAt(tx, ty + terrainW(tx, ty, tz) - terrainW(ex, ey, ez), tz);
       camera.updateMatrixWorld();
+      // (the crowd is culled to the camera it was posed for)
+      people.update(0, pv[0], pv[1], pv[2], pv[3], pv[4], cv, yv, camera);
       setFocus(ex, ey, ez);
       env.follow(tx, tz);
       world.stream.update(ex, ez, Infinity);
@@ -2725,6 +2754,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     kids: families.pairs.length,
     families: () => families.state(new Float32Array(memory.buffer, game.crowd_ptr(), game.crowd_count() * 4), life.info(), people.active),
     seats: () => seats.state(),
+    /** What kind of street a place is, and how crowded it is now (sim/streetkinds.ts). */
+    streetKind: (x: number, z: number) => ({ kind: streetKinds.at(x, z), now: busyK, active: people.active, pool: CROWD_POOL }),
     /** Street singers, food carts, people waiting (sim/gather.ts). */
     gather: () => gather.state(),
     /** The crowd's renderer (bodies, layers), for tools. */
@@ -2826,7 +2857,23 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // ---- The crowd's clothes (render/garment/crowd.ts, play/clothes.ts): built after the start.
   // More faces and bodies first (not on the tier for weak machines), so their clothes are made too.
   const moreKinds = Q.minLod >= 2 || params.has('nomorekinds') ? Promise.resolve() : api.signsReady.then(() => loadMoreKinds(renderer, (k) => people.addKind(k))).catch((e) => console.warn('people_b', e));
-  void Promise.all([api.signsReady, moreKinds]).then(() => import('./render/garment/crowd')).then((m) => Object.assign(api, { crowdWear: m.dressCrowd(people, renderer, scene, camera, { hour: () => hours, dress: () => weatherLife.dress }) }));
+  // People behind the glass of the shops one cannot walk into (render/insiders.ts).
+  let insiders: import('./render/insiders').Insiders | null = null;
+  if (Q.minLod < 2 && !params.has('noinsiders'))
+    void moreKinds.then(() => import('./render/insiders')).then((m) => m.Insiders.make({ people, shops: () => openFronts(), hour: () => hours, paneAt: (x, y, z) => glass.paneAt(x, y, z), groundY: (x, z) => game.ground_y(x, z), night: env.night })).then((i) => {
+      if (!i) return;
+      scene.add((insiders = i).mesh);
+      Object.assign(api, { insiders });
+    });
+  if (Q.minLod < 2 && !params.has('noextras'))
+    void moreKinds.then(() => import('./render/extras')).then((m) => {
+      extras = new m.Extras(people, { temp: () => weatherLife.dress.temp, dust: () => Math.max(climate.air.yellow, (climate.air.pm10 - 80) / 100), hour: () => hours });
+      extras.group.traverse((o) => (o.castShadow = false));
+      scene.add(extras.group);
+      people.nearMax = Q.minLod >= 1 ? 24 : 72;
+      Object.assign(api, { extras });
+    });
+  void Promise.all([api.signsReady, moreKinds]).then(() => import('./render/garment/crowd')).then((m) => Object.assign(api, { crowdWear: m.dressCrowd(people, renderer, scene, camera, { hour: () => hours, dress: () => weatherLife.dress, palace: () => streetKinds.hanbok(mapAt()[0], mapAt()[1], 12) > 0 }) }));
 
   // ---- Breakable glass (play/glass.ts, render/glassfx.ts, audio/glass.ts): rounds, blows and the
   // car meet building panes, station glass and the subway car's windows; bystanders hear it.
@@ -2906,6 +2953,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const { Uses } = await import('./render/uses');
     if (!params.has('nouses')) uses = await Uses.load(here.id, { game, scene, compile: lms.onModel, refresh: (ids) => world.stream.refresh(ids), reload: () => (kit?.facade?.reload(), glass.reloadFacades()) });
     Object.assign(api, { uses });
+    for (const a of uses?.arcades ?? []) streetKinds.addMarket(a.pts);
     const gas = new Set<string>();
     const gasName = (x: number, z: number) => {
       const at = `SQ에너지 ${dongAt(x, z).replace(/동$/, '')}`;
@@ -2931,8 +2979,21 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const { Palace } = await import('./render/palace');
     if (!params.has('nopalace')) palace = await Palace.load(here.id, { game, scene, climb: free.climb, compile: lms.onModel });
     Object.assign(api, { palace });
+    if (!params.has('novisitors')) {
+      const v = await import('./sim/visitors'), { GWH_PLAZA, SEOUL_RING } = await import('./render/plazas');
+      visitors = new v.Visitors({
+        game, people, hour: () => hours, rate: () => climate.air.rate, feels: () => feelsLike(climate.air),
+        raised: (x, z) => free.climb.support(x, z, 0, 40).top > 0.06,
+      });
+      if (palace) visitors.places.push({ id: 'palace', ring: palace.doc.park as [number, number][], hours: v.PALACE_HOURS, sights: palace.doc.names.map(([x, z]) => [x, z] as const), hanbok: 0.24 });
+      visitors.places.push({ id: 'plaza', ring: GWH_PLAZA as [number, number][], hours: v.PLAZA_HOURS, sights: [[4540, -1540], [4528, -1700], [4530, -2060]], hanbok: 0.04 });
+      // 서울광장: over the lawn too, the old city hall and the towers round it to look at.
+      visitors.places.push({ id: 'cityhall', ring: SEOUL_RING as [number, number][], hours: v.PLAZA_HOURS, sights: [[4628, -1010], [4700, -900], [4560, -960]], hanbok: 0.01 });
+      Object.assign(api, { visitors });
+    }
     if (palace) {
       mapLayers.addYards([palace.doc.park.flat()], 'palace');
+      streetKinds.addPalace(palace.doc.park.flat());
       mapLayers.addYards(palace.outlines(), 'roofs');
       mapLayers.labels.push(...palace.doc.names.map(([x, z, name]) => ({ name, x, z, r: 8 })));
     }
@@ -2969,6 +3030,15 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   });
   // Planned stations at ground level: what stands in the open round their platforms (render/surfaceplan.ts).
   let surfacePl: import('./render/surfaceplan').SurfacePlans | null = null;
+  // Planned stations over the street: their roofs, walls and cladding (render/aloftplan.ts).
+  let aloftPl: import('./render/aloftplan').AloftPlans | null = null;
+  void framesDrawn.then(async () => {
+    const plans = JSON.parse((await stationPlansP) || '[]') as { surface?: unknown; floors: { role: string; y: number }[] }[];
+    if (!plans.some((p) => !p.surface && p.floors.some((f) => f.role === 'platform' && f.y > 3))) return;
+    const { AloftPlans } = await import('./render/aloftplan');
+    aloftPl = new AloftPlans(plans, scene, lms.onModel);
+    Object.assign(api, { aloftPlans: aloftPl });
+  });
   void framesDrawn.then(async () => {
     const text = await stationPlansP;
     if (!text.includes('"surface"')) return;
@@ -3170,6 +3240,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       for (const { g } of openNow) d.push(g.x + Math.sin(g.yaw) * 0.6, g.z + Math.cos(g.yaw) * 0.6, 0);
       for (const [x, z] of stairTops) d.push(x, z, 1);
       game.crowd_set_doors(new Float32Array(d));
+      streetKinds.setDoors(d);
     }
     {
       // Pedestrians who went down a subway stair: the station's walkers carry on as them.
@@ -3349,10 +3420,21 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     weatherLife.update(dt, hours, { cover: game.underground() || ride.inside || bm.inside ? 1 : roofed ? 0.5 : 0, car: !!play.car || !!busRide.bus, walk: play.car ? 0 : pv[4], night: env.night.value > 0.5 });
     // Street crowd and traffic follow the hour (living population and traffic survey data).
     // A benchmark keeps them full so frame times stay comparable.
+    if ((streetT -= dt) <= 0) {
+      streetT = 0.5;
+      const [mx, mz] = mapAt();
+      people.costumeAt = (x, z) => streetKinds.hanbok(x, z, hours);
+      const k = streetCrowd(streetKinds.at(mx, mz), hours, dayType(dayIndex));
+      if (k.crowd !== busyK.crowd || k.press !== busyK.press) {
+        if (Math.abs(k.crowd - busyK.crowd) > 0.05) densityAt = -1;
+        busyK = k;
+        game.set_crowd_press(k.press);
+      }
+    }
     if (Math.abs(hours - densityAt) > 0.05 || densityAt < 0) {
       densityAt = hours;
       const dtp = dayType(dayIndex);
-      const active = BENCH ? CROWD : Math.round(CROWD * streetActivity(regionAtPlayer(), hours, dtp) * weatherLife.crowdK);
+      const active = BENCH ? CROWD : Math.round(CROWD * busyK.crowd * streetActivity(regionAtPlayer(), hours, dtp) * weatherLife.crowdK);
       game.set_crowd_active(active);
       people.active = active;
       traffic.target = BENCH ? Infinity : 72 * Q.traffic * trafficLevel(regionAtPlayer(), hours, dtp);
@@ -3524,6 +3606,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     sub('sites.complexes');
     aboveG?.update(rp ? rp.x : px, rp ? rp.z : pz);
     surfacePl?.update(rp ? rp.x : px, rp ? rp.z : pz);
+    aloftPl?.update(rp ? rp.x : px, rp ? rp.z : pz);
     sub('sites.aboveground');
     fuel?.update(dt, px, pz);
     uses?.update(dt, px, pz, env.night.value);
@@ -3578,11 +3661,15 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const drawn = busRide.view([...(noTraffic ? showCars : showCars.length ? [...traffic.cars, ...showCars] : traffic.cars), ...play.movers()], dt);
     jolt.apply(drawn, dt); // blast heave, for drawing only (undone after the cars are drawn)
     // Drivers and passengers follow the cars' new positions.
-    people.addWalkers(dt, [...ride.view(play.walkers()), ...market.walkers(), ...bm.walkers(), ...ride.walkers(), ...commuters.walkers(wpx, wpy, wpz), ...(wpy < -0.3 || aloft ? shopping.clerks.walkers(wpx, wpy, wpz) : free.walkers()), ...gather.walkers(wpx, wpy, wpz), ...(acts?.walkers() ?? [])], camera);
+    visitors?.update(dt, wpx, wpy, wpz, [-camera.matrixWorld.elements[8], -camera.matrixWorld.elements[10]]);
+    people.addWalkers(dt, [...ride.view(play.walkers()), ...market.walkers(), ...bm.walkers(), ...ride.walkers(), ...commuters.walkers(wpx, wpy, wpz), ...(wpy < -0.3 || aloft ? shopping.clerks.walkers(wpx, wpy, wpz) : free.walkers()), ...gather.walkers(wpx, wpy, wpz), ...(visitors?.walkers() ?? []), ...(acts?.walkers() ?? [])], camera);
+    SALOON.value = env.night.value;
     people.addRiders(dt, riderBuf, free.riders(riderBuf, ride.riders(riderBuf, riders(drawn, camera.position.x, camera.position.z, riderBuf))), camera);
     carried.update();
+    extras?.update();
+    if (!game.underground()) insiders?.update(pv[0], pv[2]);
     mark('traffic');
-    carLayer.update(px, pz, drawn, env.night.value, camera);
+    carLayer.update(px, pz, people.pushers.length ? [...drawn, ...life.pushed()] : drawn, env.night.value, camera);
     jolt.restore();
     // Headlamp beams and tail glow on the road by night (made after the first frames: no new first-frame program).
     // 높음·최상: the nearest cars' low beams are real lights; their painted pools give way.
