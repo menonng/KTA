@@ -13,9 +13,10 @@ import { concreteTex, edgeTex, lampTex, lit, soffitTex, speck, steelTex, tex } f
 import { canopyOf, type CanopyLook } from '../sim/stationlooks';
 import { markSurface } from './viewcull';
 import { stationDef } from '../sim/stations';
-import { buildDrum, drumBoxes, drumFrame } from './surfacedrum';
+import { buildDrum, drumBoxes, drumFrame, drumPlan } from './surfacedrum';
 import { drawSkyway, pierBoxes, skyways } from './skyway';
 import { buildGreat, portalBoxes, type GreatBlock, type PortalBlock } from './greathall';
+import { COLLAR, cableTex, ledTex, postRoof, trayTex } from './postroof';
 import type { Game } from '../wasm/kta_wasm.js';
 
 type P2 = [number, number];
@@ -96,8 +97,8 @@ const postTex = (c: CanopyLook['post']) => tex(128, 512, 1205, (g, r) => {
   g.fillRect(0, 0, 128, 512);
   for (const [h, w, k] of c.rings ?? []) { g.fillStyle = k; g.fillRect(0, y(h + w), 128, y(h) - y(h + w)); }
   g.fillStyle = '#2b2d2c';
-  g.fillRect(0, y(0.16), 128, 512);
-  speck(g, r, 128, 512, 700, 'rgba(20,26,24,0.16)', 'rgba(240,250,246,0.14)');
+  if (!c.bare) g.fillRect(0, y(0.16), 128, 512);
+  speck(g, r, 128, 512, 700, `rgba(20,26,24,${c.bare ? 0.05 : 0.16})`, 'rgba(240,250,246,0.14)');
 });
 /** Clear corrugated sheet let into the roof, 4 x 1 m. */
 const clearTex = () => tex(256, 64, 1207, (g, r) => {
@@ -144,7 +145,7 @@ const outerTex = (c: string) => tex(512, 512, 1213, (g, r) => {
   }
 });
 
-const KEYS = ['concrete', 'edge', 'roof', 'frame', 'clear', 'lamp', 'steel', 'soffit', 'outer', 'brick', 'board', 'post'] as const;
+const KEYS = ['concrete', 'edge', 'roof', 'frame', 'clear', 'lamp', 'steel', 'soffit', 'outer', 'brick', 'board', 'post', 'tray', 'led', 'cable'] as const;
 type Key = (typeof KEYS)[number];
 
 const inPoly = (P: P2[], x: number, z: number) => {
@@ -174,7 +175,7 @@ export class SurfacePlans {
       const f = p.floors.find((q) => q.open) ?? p.floors[0], n = f.outline.length;
       this.sites.push({ plan: p, x: f.outline.reduce((a, q) => a + q[0], 0) / n, z: f.outline.reduce((a, q) => a + q[1], 0) / n, group: null });
       const e = p.surface.portal && p.exits.find((q) => q.no === p.surface.portal!.exit), dr = p.surface.drum ? drumFrame(p.name) : undefined;
-      const solid = [...(e ? portalBoxes(e, p.surface.portal!.height ?? 6) : []), ...(dr ? drumBoxes(dr) : [])];
+      const solid = [...(e ? portalBoxes(e, p.surface.portal!.height ?? 6, !!dr) : []), ...(dr ? drumBoxes(dr) : [])];
       for (const w of skyways(p)) {
         const c = w.outline[0], b = pierBoxes(p, w, game.roads_near(c[0], c[1], 400));
         this.piers.set(`${p.name}|${w.id}`, b);
@@ -248,6 +249,9 @@ export class SurfacePlans {
       board: () => lit(frameTex(look.c.edge), 0.1, { roughness: 0.5 }),
       post: () => lit(postTex(look.c.post), 0.14, { roughness: 0.45 }),
       brick: () => lit(brickTex(), 0.05, { roughness: 0.9 }),
+      tray: () => lit(trayTex(), 0.16, { roughness: 0.5, metalness: 0.2 }),
+      cable: () => lit(cableTex(), 0.05, { roughness: 0.7 }),
+      led: () => lit(ledTex(), 0.9, { roughness: 0.4 }),
     };
     const own = k === 'roof' || k === 'frame' || k === 'outer' || k === 'board' || k === 'post', key = own ? `${k}|${name}` : k;
     let m = this.mats.get(key);
@@ -330,7 +334,7 @@ export class SurfacePlans {
     for (const c of p.columns) {
       const f = p.floors.find((q) => q.id === c.floor);
       if (!f?.open || c.size >= POST) continue;
-      const roof = p.surface.canopy?.find((q) => inPoly(q.poly, c.at[0], c.at[1]) && q.floor === f.id), h = roof ? Math.min(POST_TOP, roof.y + (look.roof === 'gable' ? 0.6 : -0.1) - f.y) : 3.2;
+      const roof = p.surface.canopy?.find((q) => inPoly(q.poly, c.at[0], c.at[1]) && q.floor === f.id), h = roof ? Math.min(POST_TOP, roof.y + (look.c.arms ? -COLLAR : look.roof === 'gable' ? 0.6 : -0.1) - f.y) : 3.2;
       const o = look.c.post, q = (o.round ? new THREE.CylinderGeometry(o.d / 2, o.d / 2, h, 14, 1, true) : new THREE.CylinderGeometry(o.d * 0.707, o.d * 0.707, h, 4, 1, true).rotateY(Math.PI / 4 + Math.atan2(f.axis?.[0] ?? 1, f.axis?.[1] ?? 0))).toNonIndexed();
       const t = q.getAttribute('uv') as THREE.BufferAttribute;
       for (let i = 0; i < t.count; i++) t.setY(i, (t.getY(i) * h) / POST_TOP);
@@ -352,6 +356,10 @@ export class SurfacePlans {
         }
         return v.length < 2 ? null : [Math.min(...v), Math.max(...v)];
       };
+      if (look.c.arms) {
+        yield* postRoof(p, c, W, (q) => (q[0] - o[0]) * d[0] + (q[1] - o[1]) * d[1], span, u0, u1, { bar, quad, disc: (k, x, y, z, r, h) => B[k].extra.push(new THREE.CylinderGeometry(r, r, h, 18).toNonIndexed().translate(x, y, z)) });
+        continue;
+      }
       const n = Math.max(1, Math.round((u1 - u0) / 5)), up = look.roof === 'gable' ? 0.75 : -0.45, ye = c.y + Math.max(0, -up), ym = c.y + Math.max(0, up);
       let last: { u: number; s: [number, number] } | null = null;
       for (let k = 0; k <= n; k++) {
@@ -524,8 +532,8 @@ export class SurfacePlans {
       yield;
     }
 
-    if (gf || p.surface.portal) yield* buildGreat({ name: p.name, en: stationDef(p.name).en || p.name, great: gb, portal: p.surface.portal, hall: gf, open: openE, over: overE, ways: wayE, exit: p.exits.find((q) => q.no === p.surface.portal?.exit) }, g, (k, make) => this.own(k, make));
     const dr = p.surface.drum ? drumFrame(p.name) : undefined;
+    if (gf || p.surface.portal) yield* buildGreat({ name: p.name, en: stationDef(p.name).en || p.name, great: gb, portal: p.surface.portal, hall: gf, open: openE, over: overE, ways: wayE, exit: p.exits.find((q) => q.no === p.surface.portal?.exit), drum: dr && drumPlan(dr) }, g, (k, make) => this.own(k, make));
     if (dr) yield* buildDrum(dr, stationDef(p.name).en || p.name, g, (k, make) => this.own(k, make));
 
     // --- the walls behind the platforms
@@ -547,7 +555,7 @@ export class SurfacePlans {
       if (!geo) continue;
       const m = new THREE.Mesh(geo, this.mat(k, look, p.name));
       m.name = k;
-      m.castShadow = k !== 'lamp' && k !== 'edge';
+      m.castShadow = k !== 'lamp' && k !== 'edge' && k !== 'led';
       m.receiveShadow = true;
       g.add(m);
       yield;
