@@ -280,6 +280,9 @@ pub const HEIGHTS: &[([f32; 2], f32, f32, u8)] = &[
     ([-40.0, 520.0], 64.8, 38.0, 9),
     ([-88.0, 557.0], 64.8, 38.0, 9),
     ([-2124.0, 4550.0], 3.9, 22.0, 6),
+    ([5735.0, 2739.0], 41.4, 31.5, 10), // the 용산 ward office, over the land it stands on (6 m over its street)
+    ([5799.0, 2881.0], 33.6, 16.3, 5), // slips along the block beside the pulled-down hotel, given the hotel's height
+    ([5808.0, 2893.6], 33.6, 16.3, 5),
 ];
 
 /// Outlines of the map where nothing stands (pavement, a yard, a flight of steps in the photographs, or old
@@ -294,6 +297,13 @@ pub const GONE: &[[f32; 2]] = &[
     [-1536.9, -3792.1], // a slip of seven storeys inside the library at 비단산
     [-1922.8, 4377.0], [-1913.0, 4378.5], [-1917.3, 4377.9], [-1909.0, 4378.9], [-1911.3, 4368.2], [-1882.0, 4371.0],
     [-2025.6, 4367.3], [-2025.9, 4370.8], [-2024.5, 4362.3], [-2025.3, 4357.5], // stalls before 영등포's mall
+    // the hotel south of the 용산 ward office, pulled down: a hoarding and a digger in 2025
+    [5764.0, 2863.0],
+    [5749.0, 2858.4],
+    [5725.85, 2844.1],
+    [5733.0, 2824.0],
+    [5764.3, 2880.7],
+    [5780.0, 2881.5],
 ];
 
 /// Outlines put right after photographs: a point inside, the height the map gives, the corners.

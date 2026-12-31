@@ -12,6 +12,7 @@ import { playhouse } from './playhouse';
 import { junction } from './junction';
 import { mosque } from './mosque';
 import { dots, library, vinyl } from './records';
+import { wardOffice } from './wardoffice';
 import names from './names.json';
 
 export { glyphs, names };
@@ -28,6 +29,7 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   itaewon_hall: playhouse,
   itaewon_yun: junction,
   itaewon_mosque: mosque,
+  itaewon_ward: wardOffice,
   itaewon_music: library,
   itaewon_wax: vinyl,
   itaewon_punkt: dots,

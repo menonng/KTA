@@ -17,6 +17,7 @@ export const HEROES: HeroPlace[] = [
   { id: 'itaewon_music', at: [[6637.4, 2283]], on: [6627, 2275.5] },
   { id: 'itaewon_wax', at: [[6649, 2264]], on: [6643.2, 2256.2] },
   { id: 'itaewon_punkt', at: [[6684.5, 2118]], on: [6692.7, 2119.2] },
+  { id: 'itaewon_ward', at: [[5735, 2739]], on: [5669.6, 2747.7], show: 900 },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
@@ -36,6 +37,12 @@ export const OUTSIDE: number[] = [
   // the steel museum's planters
   ...box([6495.6, 2094.5], [6524.7, 2107.8], 0.2, 4.7, 0, 1.3, 0.6),
   ...box([6495.6, 2094.5], [6524.7, 2107.8], 22.3, 30.8, 0, 1.3, 0.6),
+  // the ward office: the hall and the council's wedge on the slope, the porch posts, the hoarding of the emptied hotel plot
+  ...box([5698.05, 2700.85], [5740.6, 2789.4], 60, 87, 6, 41, 8),
+  ...box([5698.05, 2700.85], [5740.6, 2789.4], 80, 88, 41, 45, 8),
+  ...box([5750, 2810.5], [5708, 2818], 0, 42.7, -0.2, 0.2, 4.2),
+  ...box([5708, 2818], [5743, 2888], 0, 78.3, -0.2, 0.2, 4.2),
+  ...box([5743, 2888], [5756, 2885], 0, 13.3, -0.2, 0.2, 4.2),
 ];
 
 /** As places.ts `boxAt` (which this file cannot use: it is read first). */

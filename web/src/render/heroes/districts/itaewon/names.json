@@ -70,5 +70,13 @@
  "itaewon_punkt": {
   "t": "PUNKT",
   "f": "jost"
+ },
+ "itaewon_gu": {
+  "t": "용산구청",
+  "f": "extra"
+ },
+ "itaewon_council": {
+  "t": "용산구의회",
+  "f": "extra"
  }
 }
