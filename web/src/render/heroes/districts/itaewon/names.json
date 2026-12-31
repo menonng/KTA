@@ -54,5 +54,21 @@
  "itaewon_dew": {
   "t": "ISEUL",
   "f": "jost"
+ },
+ "itaewon_music": {
+  "t": "ODD MUSIC",
+  "f": "jost"
+ },
+ "itaewon_music2": {
+  "t": "ROOM",
+  "f": "jost"
+ },
+ "itaewon_wax": {
+  "t": "WAX & SLEEVE",
+  "f": "black"
+ },
+ "itaewon_punkt": {
+  "t": "PUNKT",
+  "f": "jost"
  }
 }

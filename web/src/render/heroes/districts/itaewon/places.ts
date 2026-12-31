@@ -14,6 +14,9 @@ export const HEROES: HeroPlace[] = [
   { id: 'itaewon_hall', at: [[6796, 1815]], on: [6775, 1846] },
   { id: 'itaewon_yun', at: [[6010, 2509.5], [6010, 2474]], on: [6015.4, 2513.7] },
   { id: 'itaewon_mosque', at: [[6242, 2735], [6228, 2735], [6250, 2765]], on: [6246.5, 2761.5] },
+  { id: 'itaewon_music', at: [[6637.4, 2283]], on: [6627, 2275.5] },
+  { id: 'itaewon_wax', at: [[6649, 2264]], on: [6643.2, 2256.2] },
+  { id: 'itaewon_punkt', at: [[6684.5, 2118]], on: [6692.7, 2119.2] },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
@@ -26,6 +29,13 @@ export const OUTSIDE: number[] = [
   // the red house: its wall on the lane, the block and steps under the spiral stair
   ...box([5108.35, 1405.6], [5113.33, 1406.07], -0.5, 0.7, -0.2, 5.2, 1),
   ...box([5108.35, 1405.6], [5113.33, 1406.07], 1.3, 3.2, 5.7, 8.6, 4),
+  // the brick hotel: the posts of its canopy, the planted wall beside it
+  ...box([6031.38, 2490.8], [6061.88, 2488.27], 0.6, 1, 4.3, 4.7, 3.3),
+  ...box([6031.38, 2490.8], [6061.88, 2488.27], 8.7, 9.1, 4.3, 4.7, 3.3),
+  ...box([6031.38, 2490.8], [6061.88, 2488.27], 10, 30.4, 0.4, 2.4, 0.9),
+  // the steel museum's planters
+  ...box([6495.6, 2094.5], [6524.7, 2107.8], 0.2, 4.7, 0, 1.3, 0.6),
+  ...box([6495.6, 2094.5], [6524.7, 2107.8], 22.3, 30.8, 0, 1.3, 0.6),
 ];
 
 /** As places.ts `boxAt` (which this file cannot use: it is read first). */
