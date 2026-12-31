@@ -121,8 +121,3 @@
 ## 교통카드·개찰구 소리 (`tcard/`)
 
 - 카드 태그 "삑"(`tcard_ok`), 환승 두 번 "삑삑"(`tcard_transfer`), 잔액 부족·오류음(`tcard_error`), 부정승차 경보(`tcard_alarm`), 개찰구 날개 모터(`gate_flap`), 충전 완료음(`tcard_topup`). 녹음이 아니라 `tools/sfx/tcard.py`가 numpy로 합성했습니다(샘플 없음, 프로젝트 자체). 실제 단말기 소리는 옮기지 않았습니다. 사람이 직접 들어 확인하지는 못했고 길이·주파수·크기로만 확인했습니다.
-
-## 거리 소리 (`street/`)
-
-- 먼 차 소리(낮·밤), 사람들 웅성거림, 매미·귀뚜라미·참새, 포장 위 발소리, 버스의 공기 제동과 문, 경적, 바퀴 소리, 차양의 비, 가게 문 방울. 모두 archive.org의 실제 녹음이고 라이선스는 Public Domain Mark 1.0이나 CC0 1.0입니다. 녹음한 이: pyha.bamseom, Wu Tsan-Cheng, Piotrek Zyla, Giovanni Raciti, meaganmurdoch21, maciej janasik, Nicholas A. Judy. 파일마다의 주소는 `docs/licenses.md`에 있습니다.
-- `tools/sfx/street.py`가 자르고, 크기를 맞추고, 이음매 없이 되풀이되게 만들었습니다. 사람이 직접 들어 확인하지는 못했고 크기(LUFS)·주파수·이음매·길이로만 확인했습니다.
