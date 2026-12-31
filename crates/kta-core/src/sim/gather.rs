@@ -364,7 +364,7 @@ impl Crowd {
                     let pts = &self.paths[p as usize];
                     let (q, t) = closest_on_segment(s.enter, pts[g as usize], pts[g as usize + 1]);
                     let d = dist(q, s.enter);
-                    if self.widths[p as usize] <= 3.0 && best.map_or(d < 12.0, |b| d < b.0) {
+                    if !self.sided[p as usize] && best.map_or(d < 12.0, |b| d < b.0) {
                         best = Some((d, p as usize, g as usize, t));
                     }
                 }
