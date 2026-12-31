@@ -97,7 +97,7 @@ export function vinyl(k: Kit) {
   k.quad('pane', f.at(0, H - 0.1, 0), f.at(W, H - 0.1, 0), f.at(W, H - 0.1, -2.1), f.at(0, H - 0.1, -2.1), { col: [1, 1, 1], aux: [0.14, 1, 0] });
   k.detail(() => {
     for (let u = 1; u < W; u += 1.9) k.bar('metal', f.at(u, H - 0.25, -0.1), f.at(u + 0.4, H - 0.25, -2), 0.08, 0.14, L(rgb(120, 112, 90)));
-    f.wash(1.6, W - 1.2, 7.4, 2.6, -1.9, rgb(66, 56, 44)), f.wash(1.6, W - 1.2, 2.6, 7.4, -1.88, rgb(60, 50, 38));
+    for (let i = 0; i + 1 < steps.length; i += 2) { const [q, y] = steps[i], r = steps[i + 1][0]; if (i) f.wash(q, r, 2.6, y + 2, -1.9, rgb(96, 14, 24)); f.wash(q, r, 7.4, y - 0.6, -1.88, rgb(66, 56, 44)); }
     f.letters('itaewon_wax', 19.4, 2.72, 0.52, { col: rgb(206, 208, 208), d: 0.5, t: 0.1, day: 0.15, night: 1.3 });
   });
   // at the pavement: the shop behind clear glass, then ribbed dark metal
