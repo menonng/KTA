@@ -1,7 +1,7 @@
 # 영등포구청 (2, 5; map m052 = 0236 and m132 = 2524 of the operator's site, seen from the east).
 # Line 2: s runs north to 당산, t to its right (east). Line 5: s runs east to 영등포시장, t to its right (south).
 {
-"name": "영등포구청", "lines": [2,5], "map": "OA-11984 2호선/236 영등포구청.jpg", "img": "m052.jpg", "photos": 14,
+"name": "영등포구청", "lines": [2,5], "map": "m052", "img": "m052.jpg", "photos": 14,
 "frames": {
  "P": {"px": [(1571,2095),(3005,1726)], "cross": (1,.77), "s0": -100, "world": [(-2561.26,3581.07),(-2521.14,3385.13)],
        "S": [(1571,-101.4),(1867,-66.5),(1886,-64),(2125,-38.65),(2415,39.5),(2438,41),(2635,67.35),(3006,101.4)],
