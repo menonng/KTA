@@ -1,22 +1,22 @@
 // Rebuild only the animation clips (people_anim.binz + the clips section of
 // people.json) from the rest skeletons stored in people.json.
 //
-//   CMU=<cmu-mocap/data> node people/build_motion.mjs <models dir>
-//   ONLY=phoneup,phone node people/build_motion.mjs <models dir>
-//
-// With ONLY, just those (designed) clips are rebuilt and every other clip is kept as it is in the
-// existing people_anim.binz, so no motion capture files are needed.
+//   node people/build_motion.mjs <models dir>                      every clip
+//   ONLY=walk0,run node people/build_motion.mjs <models dir>       these; the others stay as they are
+//   SET=b ...                                                      the second set (people_b.*)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { BONES } from '../humans/skeleton.mjs';
 import { buildClips, soleOf, hipsOf } from './clips.mjs';
+import { footProfile } from './gait.mjs';
 
 const [OUT] = process.argv.slice(2);
 const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
-if (!OUT || (!process.env.CMU && !ONLY)) throw new Error('usage: CMU=<cmu-mocap/data> | ONLY=<clips> node people/build_motion.mjs <models dir>');
-const header = JSON.parse(readFileSync(join(OUT, 'people.json'), 'utf8'));
-const bin = gunzipSync(readFileSync(join(OUT, 'people.binz')));
+const SET = process.env.SET ? `_${process.env.SET}` : '';
+if (!OUT) throw new Error('usage: [ONLY=<clips>] [SET=b] node people/build_motion.mjs <models dir>');
+const header = JSON.parse(readFileSync(join(OUT, `people${SET}.json`), 'utf8'));
+const bin = gunzipSync(readFileSync(join(OUT, `people${SET}.binz`)));
 const variants = {};
 for (const [name, v] of Object.entries(header.variants)) {
   const pivot = BONES.map((_, i) => v.pivots.slice(i * 3, i * 3 + 3));
@@ -30,9 +30,9 @@ for (const [name, v] of Object.entries(header.variants)) {
     for (let k = 0; k < 4; k++) if (sw[i * 4 + k]) skin.push([sk[i * 4 + k], sw[i * 4 + k] / 255]);
     verts.push({ p: [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], skin });
   }
-  variants[name] = { pivot, defs, sex: v.sex, style: v.style ?? 'adult', ...soleOf(verts), ...hipsOf(verts, pivot) };
+  variants[name] = { pivot, defs, sex: v.sex, style: v.style ?? 'adult', profile: footProfile(verts, pivot), ...soleOf(verts), ...hipsOf(verts, pivot) };
 }
-let { clips, buffer } = buildClips(process.env.CMU, variants, header.fps, ONLY);
+let { clips, buffer } = buildClips(variants, header.fps, ONLY);
 if (ONLY) {
   // Keep the other clips' data where it is; the new ones go after it.
   const old = gunzipSync(readFileSync(join(OUT, header.anim)));
@@ -54,8 +54,8 @@ if (ONLY) {
   buffer = Buffer.concat([...parts, buffer]);
 }
 header.clips = clips;
-header.anim = 'people_anim.binz';
+header.anim = `people${SET}_anim.binz`;
 header.animFormat = 'i16';
-writeFileSync(join(OUT, 'people_anim.binz'), gzipSync(buffer, { level: 9 }));
-writeFileSync(join(OUT, 'people.json'), JSON.stringify(header));
-console.log(`wrote people_anim.binz ${(buffer.length / 1024).toFixed(0)} KB`);
+writeFileSync(join(OUT, header.anim), gzipSync(buffer, { level: 9 }));
+writeFileSync(join(OUT, `people${SET}.json`), JSON.stringify(header));
+console.log(`wrote ${header.anim} ${(buffer.length / 1024).toFixed(0)} KB`);

@@ -5,7 +5,7 @@ import { CrowdWardrobe } from '../../web/src/render/garment/crowd';
 import { Extras } from '../../web/src/render/extras';
 import { HumanLayer, People, loadHumans, loadMoreKinds, type HumanKind } from '../../web/src/render/humans';
 
-const w = window as unknown as { ready?: boolean; err?: string; names: string[]; row: (names: string[], yaw: number, act?: string) => string; street: (names: string[], from: number, temp: number, back: boolean) => Promise<string> };
+const w = window as unknown as { ready?: boolean; err?: string; names: string[]; gait: (name: string, how: string) => string; row: (names: string[], yaw: number, act?: string) => string; street: (names: string[], from: number, temp: number, back: boolean) => Promise<string> };
 const W = 1600, H = 1100, FACE = 460;
 (async () => {
   const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -115,6 +115,46 @@ const W = 1600, H = 1100, FACE = 460;
     };
     shot((5.9 * 500) / W, 1.45, H - 500, 500);
     shot((5.9 * 600) / W, 0.88, 0, 600);
+    return canvas.toDataURL('image/jpeg', 0.92);
+  };
+  // Eight moments of one stride side by side, seen from the side and three-quarters behind: `how` a
+  // clip, or a speed (m/s) blended as the protagonist's gait is.
+  const strip = new Map<string, HumanLayer>();
+  w.gait = (name, how) => {
+    for (const l of layers.values()) for (const m of l.meshes) m.visible = false;
+    for (const l of strip.values()) for (const m of l.meshes) m.visible = false;
+    const kind = name === 'hero' ? first.hero : layers.get(name)!.kind;
+    let l = strip.get(name);
+    if (!l) {
+      strip.set(name, (l = new HumanLayer(kind, 8, 0, true, false)));
+      for (const m of l.meshes) scene.add(m);
+    }
+    for (const m of l.meshes) m.visible = true;
+    const v = Number(how), N = 8;
+    const shot = (yaw: number, top: number, px: number) => {
+      l!.begin();
+      for (let i = 0; i < N; i++) {
+        const u = i / N;
+        let r: number[] = [];
+        if (v > 0) {
+          const g = kind.gaits('walk2'), k = Math.max(0, Math.min(g.length - 2, g.findIndex(([, s]) => s > v) - 1)), mix = (v - g[k][1]) / (g[k + 1][1] - g[k][1]);
+          const row = kind.ragAlloc();
+          kind.mixRow(row, [[...l!.rows(g[k][0], u), 1 - mix], [...l!.rows(g[k + 1][0], u), mix]], new Float32Array(240));
+          r = [row, row, 0];
+        } else r = l!.rows(how, u);
+        l!.add(0, (i - (N - 1) / 2) * 1.02, 0, 0, yaw, r[0], r[1], r[2]);
+      }
+      l!.end();
+      const cam = new THREE.PerspectiveCamera((2 * Math.atan(((8.3 * px) / W / 2) / 12) * 180) / Math.PI, W / px, 0.1, 40);
+      cam.position.set(0, 0.92, 12);
+      cam.lookAt(0, 0.92, 0);
+      renderer.setScissorTest(true);
+      renderer.setViewport(0, top, W, px);
+      renderer.setScissor(0, top, W, px);
+      renderer.render(scene, cam);
+    };
+    shot(Math.PI / 2, H / 2, H / 2);
+    shot(Math.PI - 0.5, 0, H / 2);
     return canvas.toDataURL('image/jpeg', 0.92);
   };
   w.ready = true;

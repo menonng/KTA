@@ -689,7 +689,7 @@ async function boot() {
     return `${d.month}월 ${d.day}일 · ${climate.label} ${Math.round(climate.air.temp)}°`;
   };
 
-  // People: the protagonist and the crowd (MakeHuman bodies + CMU motion capture).
+  // People: the protagonist and the crowd (render/humans.ts).
   const kinds = await humansP;
   await pause('사람');
   const people = new People(kinds, game.crowd_count());

@@ -5,6 +5,8 @@
 //
 // STREET=2 [TEMP=4] [BACK=1]: the named bodies dressed for the weather, with hair, glasses and bags.
 // Rows of five: <out>/people_<n>.jpg, faces above, whole bodies below. YAW=0.6 turns them,
+// GAIT=walk2,run,2.9: eight moments of a stride per body, by clip or by speed (m/s, blended as the
+// protagonist's; body `hero` is him).
 // ACT=sing gives an upper-body clip, PORT=5268. WEB=<folder>: another copy's web/ (its src and public).
 import http from 'node:http';
 import fs from 'node:fs';
@@ -48,6 +50,14 @@ try {
     for (let k = 0; k < Number(process.env.STREET); k++) {
       const f = `${OUT}/street_${process.env.TAG ?? ''}${k}.jpg`;
       fs.writeFileSync(f, Buffer.from((await page.evaluate(([n, k, t, b]) => window.street(n, k, t, b), [who, k, Number(process.env.TEMP ?? 4), !!process.env.BACK])).split(',')[1], 'base64'));
+      console.log(f);
+    }
+    who.length = 0;
+  }
+  if (process.env.GAIT) {
+    for (const n of who) for (const g of process.env.GAIT.split(',')) {
+      const f = `${OUT}/gait_${n}_${g}.jpg`;
+      fs.writeFileSync(f, Buffer.from((await page.evaluate(([n, g]) => window.gait(n, g), [n, g])).split(',')[1], 'base64'));
       console.log(f);
     }
     who.length = 0;

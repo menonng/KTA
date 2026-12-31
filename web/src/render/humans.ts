@@ -1,7 +1,7 @@
 // People: Microsoft Rocketbox avatars (MIT) rendered with GPU skinning from
 // baked animation textures.
 //
-// Bodies, texture atlases and CMU motion clips come from
+// Bodies, texture atlases and motion clips (walks and runs: people/gait.mjs) come from
 // tools/asset-pipeline/people/build_people.mjs. At load time each clip frame
 // is turned into 20 bone matrices (forward kinematics from the variant's rest
 // joints) and stored in a float texture: one row per frame, three texels
@@ -218,6 +218,48 @@ export class HumanKind {
     data.set(bones.length > n ? bones.subarray(0, n) : bones, at);
     if (this.animUp === this.anim) this.anim.addUpdateRange(at, n);
     this.anim.needsUpdate = true;
+  }
+
+  private mixA = new Float32Array(12);
+  /**
+   * Several clip poses blended into one row of their own (`row` from ragAlloc): `parts` holds
+   * [row A, row B, blend, weight] each, weights adding up to 1. The shader mixes two rows only, so
+   * between two gaits it could not also blend between their frames (they moved in 1/30 s steps)
+   * and a limb bent far differently in the two came out short; here bones stay rigid and joints joined.
+   */
+  mixRow(row: number, parts: readonly (readonly number[])[], out: Float32Array) {
+    const nb = this.nb, data = this.anim.image.data as Float32Array, m = this.mixA, piv = this.piv;
+    for (let b = 0; b < nb; b++) {
+      m.fill(0);
+      for (const [ra, rb, f, w] of parts) {
+        const ia = (ra * nb + b) * 12, ib = (rb * nb + b) * 12, wa = w * (1 - f), wb = w * f;
+        for (let i = 0; i < 12; i++) m[i] += data[ia + i] * wa + data[ib + i] * wb;
+      }
+      const rx = piv[b * 3], ry = piv[b * 3 + 1], rz = piv[b * 3 + 2], p = this.parents[b], o = b * 12;
+      // Where the joint is: on the parent bone (the root's own blend for the root).
+      const s = p < 0 ? m : out, so = p < 0 ? 0 : p * 12;
+      const jx = s[so] * rx + s[so + 1] * ry + s[so + 2] * rz + s[so + 3];
+      const jy = s[so + 4] * rx + s[so + 5] * ry + s[so + 6] * rz + s[so + 7];
+      const jz = s[so + 8] * rx + s[so + 9] * ry + s[so + 10] * rz + s[so + 11];
+      // The columns made square again (y, the length of most limbs, first).
+      let [xx, yx, zx] = [m[0], m[4], m[8]], [xy, yy, zy] = [m[1], m[5], m[9]];
+      let l = Math.hypot(xy, yy, zy) || 1;
+      (xy /= l), (yy /= l), (zy /= l);
+      const d = xx * xy + yx * yy + zx * zy;
+      (xx -= d * xy), (yx -= d * yy), (zx -= d * zy);
+      l = Math.hypot(xx, yx, zx) || 1;
+      (xx /= l), (yx /= l), (zx /= l);
+      const xz = yx * zy - zx * yy, yz = zx * xy - xx * zy, zz = xx * yy - yx * xy;
+      out[o] = xx; out[o + 1] = xy; out[o + 2] = xz; out[o + 3] = jx - (xx * rx + xy * ry + xz * rz);
+      out[o + 4] = yx; out[o + 5] = yy; out[o + 6] = yz; out[o + 7] = jy - (yx * rx + yy * ry + yz * rz);
+      out[o + 8] = zx; out[o + 9] = zy; out[o + 10] = zz; out[o + 11] = jz - (zx * rx + zy * ry + zz * rz);
+    }
+    this.ragWrite(row, out);
+  }
+
+  /** The gaits a body has, slowest first after `walk`: [clip, its own speed]. */
+  gaits(walk: Clip): [Clip, number][] {
+    return [walk, 'jog', 'run', 'sprint'].filter((c) => this.clipFrames[c]).map((c) => [c, this.speed[c]]);
   }
 
   /** Bake clips (frames of root offset + bone quaternions) into bone matrices from texture row `row0`. */
@@ -1131,12 +1173,17 @@ export class People {
   private lookY: Float32Array;
   private lookP: Float32Array;
   private heroU = 0;
+  /** How long he has stood still (s), his speed last frame, his lean into a start or a stop, and his own row of blended gaits. */
+  private heroStill = 1;
+  private lastSpeed = 0;
+  private surge = 0;
+  private heroRow = -1;
+  private heroMix = new Float32Array(20 * 12);
   private idleU = 0;
   private heroLookY = 0;
   private heroLookP = 0;
   private lastYaw = 0;
   private lean = 0;
-  private heroPitch = 0;
   /** On-foot moves (play/moves.ts): lift, tuck, frozen phase, pitch. */
   heroPose: { lift: number; tuck: number; freeze: number | null; pitch: number } | null = null;
   /** Gait cycle position of the protagonist (camera bob follows the footfalls). */
@@ -1325,27 +1372,38 @@ export class People {
     const k = this.hero.kind;
     // The walk whose own pace is closest to the player's walking speed (1.55 m/s).
     const walk = k.walks.reduce((a, b) => (Math.abs(k.stride[b] / k.clipSecs[b] - 1.55) < Math.abs(k.stride[a] / k.clipSecs[a] - 1.55) ? b : a));
-    const wMove = smooth(0.08, 0.6, speed);
-    const wRun = smooth(2.0, 3.4, speed);
-    // Sprinting (above the 3.4 m/s run): longer strides and a quicker cadence, as a real sprint.
-    const sprint = smooth(3.6, 6.4, speed);
-    const stride = (k.stride[walk] + (k.stride.run - k.stride[walk]) * wRun) * (1 + 0.32 * sprint);
+    const wMove = smooth(0.05, 0.7, speed);
+    const wRun = smooth(1.75, 2.4, speed);
     const pose = this.heroPose;
+    // Between the two gaits on either side of the speed (walk, jog, run, sprint), all in step.
+    const gaits = k.gaits(walk);
+    let gi = 0;
+    while (gi < gaits.length - 2 && speed > gaits[gi + 1][1]) gi++;
+    const [g0, v0] = gaits[gi], [g1, v1] = gaits[gi + 1] ?? gaits[gi];
+    // (a walk is walked faster up to 1.75 m/s, then broken into a jog)
+    const mix = gi === 0 ? wRun : THREE.MathUtils.clamp((speed - v0) / Math.max(0.1, v1 - v0), 0, 1);
+    const stride = k.stride[g0] + (k.stride[g1] - k.stride[g0]) * mix;
+    // Setting off: from the standing leg, the other foot already on its way through (left and right in turn).
+    if (speed > 0.05 && this.heroStill > 0.15) this.heroU = this.heroU < 0.5 ? 0.78 : 0.28;
+    this.heroStill = speed > 0.05 ? 0 : this.heroStill + dt;
     // In the air the stride hangs (legs held where they left the ground), never snapping to a phase.
     const rate = !pose || pose.freeze === null ? (speed * dt) / stride : dt * 0.3;
     this.heroU = (this.heroU + rate) % 1;
     this.idleU = (this.idleU + dt / k.clipSecs.idle) % 1;
     let a: number, b: number, bl: number;
-    if (wRun > 0.999) [a, b, bl] = this.hero.rows('run', this.heroU);
-    else if (wRun > 0.001) {
-      [a] = this.hero.rows(walk, this.heroU);
-      [b] = this.hero.rows('run', this.heroU);
-      bl = wRun;
-    } else if (wMove < 0.999) {
-      [a] = this.hero.rows('idle', this.idleU);
-      [b] = this.hero.rows(walk, this.heroU);
-      bl = wMove;
-    } else [a, b, bl] = this.hero.rows(walk, this.heroU);
+    {
+      const parts = [
+        [...this.hero.rows('idle', this.idleU), 1 - wMove],
+        [...this.hero.rows(g0, this.heroU), wMove * (1 - mix)],
+        [...this.hero.rows(g1, this.heroU), wMove * mix],
+      ].filter((q) => q[3] > 1e-3);
+      if (parts.length === 1) [a, b, bl] = parts[0];
+      else {
+        if (this.heroRow < 0) this.heroRow = k.ragAlloc();
+        k.mixRow(this.heroRow, parts, this.heroMix);
+        [a, b, bl] = [this.heroRow, this.heroRow, 0];
+      }
+    }
     // Aiming / punching: the action pose over the gait (whole body; the hero stands to aim).
     const act = this.heroAction;
     if (act && act.w > 0.005 && k.clipFrames[act.clip]) {
@@ -1366,8 +1424,12 @@ export class People {
     // Lean into turns (centripetal), stronger when running.
     const yawRate = dt > 0 ? wrap(yaw - this.lastYaw) / dt : 0;
     this.lastYaw = yaw;
-    // People do not bank into turns at walking pace; a slight lean only when running hard.
-    this.lean = Q.lean ? ease(this.lean, THREE.MathUtils.clamp(-yawRate * speed * 0.006 * wRun, -0.05, 0.05), 6, dt) : 0;
+    // Running, the body banks into the turn as the turn asks (tan = v w / g); walking hardly at all.
+    this.lean = Q.lean ? ease(this.lean, THREE.MathUtils.clamp(-yawRate * speed * 0.05 * wRun, -0.2, 0.2), 6, dt) : 0;
+    // Into it when setting off, back when pulling up.
+    const gain = dt > 1e-4 ? THREE.MathUtils.clamp((speed - this.lastSpeed) / dt, -14, 8) : 0;
+    this.lastSpeed = speed;
+    this.surge = Q.lean && !(pose && pose.freeze !== null) ? ease(this.surge, gain > 0 ? gain * 0.016 : gain * 0.011, 7, dt) : 0;
     // Gaze follows the camera's view direction (looking where the player looks), within neck limits.
     camera.getWorldDirection(this.camDir);
     const camYaw = Math.atan2(this.camDir.x, this.camDir.z);
@@ -1401,9 +1463,8 @@ export class People {
       const [ra] = this.hero.rows('idle', 0);
       this.hero.add(0, px, py + 0.14, pz, yaw, ra, ra, 0, 1, 1, 0, 0, Math.PI / 2);
     } else {
-      // A sprint drives the chest forward; moves add their own pitch (a roll turns right over).
-      this.heroPitch = Q.lean ? ease(this.heroPitch, 0.1 * sprint, 4, dt) : 0;
-      const pitch = this.heroPitch + (pose?.pitch ?? 0);
+      // Moves add their own pitch (a roll turns right over).
+      const pitch = this.surge + (pose?.pitch ?? 0);
       const use = this.heroUse;
       const uw = use && k.clipFrames[use.clip] ? Math.min(1, use.w) : 0;
       this.hero.add(0, px, py + (pose?.lift ?? 0), pz, yaw, a, b, bl, 1, 1, this.heroLookY * (1 - uw), this.heroLookP * (1 - uw), this.lean, pitch, pose && Math.abs(pose.pitch) > 0.5 ? 0.72 : 0.9);
@@ -1524,15 +1585,19 @@ export class People {
       // A skip: off the ground at every step.
       if (pose === SKIPS) y += 0.07 * Math.abs(Math.sin(u * 2 * Math.PI));
       // Running for their lives: the run cycle at their pace, chest forward.
-      const wRun = smooth(2.1, 3.1, this.paceOf[i]);
+      const wRun = smooth(1.75, 2.3, this.paceOf[i]);
       let pitch = 0;
       if (wRun > 0.001) {
-        this.runU[i] = (this.runU[i] + (this.paceOf[i] * dt) / layer.kind.stride.run) % 1;
-        const [r0] = layer.rows('run', this.runU[i]);
-        if (wRun > 0.999) [ra, rb, f] = layer.rows('run', this.runU[i]);
-        else [rb, f] = [r0, wRun];
-        pitch = 0.16 * wRun;
-      }
+        const kd = layer.kind, pace = this.paceOf[i], fast = kd.clipFrames.jog ? (pace < (kd.speed.jog + kd.speed.run) / 2 ? 'jog' : pace < (kd.speed.run + kd.speed.sprint) / 2 ? 'run' : 'sprint') : 'run';
+        // (in step with the walk it grows out of)
+        if (this.runU[i] < 0) this.runU[i] = ((u % 1) + 1) % 1;
+        this.runU[i] = (this.runU[i] + (pace * dt) / kd.stride[fast]) % 1;
+        const r = layer.rows(fast, this.runU[i]);
+        if (wRun > 0.999) [ra, rb, f] = r;
+        else [rb, f] = [r[0], wRun];
+        // Frightened, not out for a run: a little lower over the legs.
+        pitch = 0.05 * wRun * (pace > 2.6 ? 1 : 0);
+      } else this.runU[i] = -1;
       // What they do with their hands: an upper-body clip eased in and out (one act at a time; a
       // new one waits for the old to be put away). Not while running, not far off.
       const want = wRun > 0.05 ? 0 : this.actOf[i];
@@ -1834,14 +1899,15 @@ export class People {
       const k = layer.kind;
       const walk = k.walks[0];
       const wMove = smooth(0.08, 0.6, w.v);
-      const wRun = smooth(1.9, 3.0, w.v);
-      const stride = k.stride[walk] + (k.stride.run - k.stride[walk]) * wRun;
+      const wRun = smooth(1.75, 2.3, w.v);
+      const fast = !k.clipFrames.jog ? 'run' : w.v < (k.speed.jog + k.speed.run) / 2 ? 'jog' : w.v < (k.speed.run + k.speed.sprint) / 2 ? 'run' : 'sprint';
+      const stride = k.stride[walk] + (k.stride[fast] - k.stride[walk]) * wRun;
       w.u = (w.u + (w.v * dt) / stride) % 1;
       let a: number, b: number, bl: number;
-      if (wRun > 0.999) [a, b, bl] = layer.rows('run', w.u);
+      if (wRun > 0.999) [a, b, bl] = layer.rows(fast, w.u);
       else if (wRun > 0.001) {
         [a] = layer.rows(walk, w.u);
-        [b] = layer.rows('run', w.u);
+        [b] = layer.rows(fast, w.u);
         bl = wRun;
       } else if (wMove < 0.999) {
         [a] = layer.rows('idle', (this.seatT / k.clipSecs.idle + w.seed) % 1);

@@ -1,6 +1,6 @@
 // People from the Microsoft Rocketbox avatar library (MIT): photo-textured,
 // dressed game characters on a shared 3ds Max Biped skeleton (one skeleton
-// for all men, one for all women), driven by CMU motion capture.
+// for all men, one for all women), moved by the clips of people/clips.mjs.
 //
 //   node people/build_people.mjs <extract.json> <Rocketbox root> <models out> <textures out>
 //
@@ -28,6 +28,7 @@ import { BONES, BI, PARENT } from '../humans/skeleton.mjs';
 import { rodrigues } from '../humans/motion.mjs';
 import { v3, m3 } from '../humans/math.mjs';
 import { buildClips, soleOf, hipsOf } from './clips.mjs';
+import { footProfile } from './gait.mjs';
 import { rasterUV, dilate } from '../humans/bake.mjs';
 import { addPadding, paintCoat } from './padding.mjs';
 import { shortHair } from './hair.mjs';
@@ -37,7 +38,6 @@ const [EXTRACT, RB, OUT, TEX] = process.argv.slice(2);
 if (!TEX) throw new Error('usage: node people/build_people.mjs <extract.json> <Rocketbox root> <models out> <textures out>');
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WORK = join(dirname(EXTRACT), 'people-work');
-const CMU = process.env.CMU || join(dirname(EXTRACT), 'cmu/repo/data');
 mkdirSync(WORK, { recursive: true });
 mkdirSync(OUT, { recursive: true });
 mkdirSync(TEX, { recursive: true });
@@ -1658,7 +1658,7 @@ const built = {};
 for (const [name, spec] of Object.entries(SET === 'b' ? SECOND : VARIANTS)) {
   if (ONLY && !ONLY.includes(name)) continue;
   const b = buildVariant(name, spec);
-  Object.assign(b, soleOf(b.verts), hipsOf(b.verts, b.pivot));
+  Object.assign(b, soleOf(b.verts), hipsOf(b.verts, b.pivot), { profile: footProfile(b.verts, b.pivot) });
   built[name] = b;
   const nv = b.verts.length;
   if (nv > 65535) throw new Error(name + ': too many vertices');
@@ -1707,7 +1707,7 @@ for (const [name, spec] of Object.entries(SET === 'b' ? SECOND : VARIANTS)) {
   console.log(`${name}: ${nv} verts, LOD tris ${lods.map((l) => l.length / 3).join('/')}, height ${h.toFixed(2)} m${b.W ? `, atlas ${b.W}x${b.H}` : ''}`);
 }
 if (process.env.DUMP) process.exit(0);
-const { clips, buffer: animBuf } = buildClips(CMU, built, header.fps);
+const { clips, buffer: animBuf } = buildClips(built, header.fps);
 header.clips = clips;
 header.anim = `people${SUFFIX}_anim.binz`;
 header.animFormat = 'i16';
