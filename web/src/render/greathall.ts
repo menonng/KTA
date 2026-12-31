@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { Builder } from './station';
 import { MATS, nameTex, lit } from './surfacetex';
+import { mirrorSoffit } from './mirrorsoffit';
 
 type P2 = [number, number];
 /** The roof: over `floor`, the glass `vault` wide along the line a - b, the hall `w` wide about it. */
@@ -27,6 +28,8 @@ export interface GreatIn {
    *  opening (from which height over the floor the wall goes on), and those over a way out (glass). */
   open: Set<number>; over: Map<number, number>; ways: Set<number>;
   exit?: { path: [number, number, number][]; w: number };
+  /** The drum its canopy goes round (surfacedrum.ts). */
+  drum?: { at: P2; r: number; legs: [number, number, number][]; tower: [number, number, number] };
 }
 
 /** Columns of the portal: along the climb from the foot, to each side of the flight. */
@@ -35,9 +38,25 @@ const portalFrame = (e: { path: [number, number, number][]; w: number }) => {
   const f = e.path[e.path.length - 1], t = e.path[0], len = Math.hypot(t[0] - f[0], t[1] - f[1]), d: P2 = [(t[0] - f[0]) / len, (t[1] - f[1]) / len], hw = e.w / 2;
   return { d, len, hw, w: hw + 1.6, at: (l: number, o: number): P2 => [f[0] + d[0] * l - d[1] * o, f[1] + d[1] * l + d[0] * o] };
 };
+/**
+ * The canopy beside a drum (Yongsan, two photographs): out over the square to 12.5 m before the
+ * steps, one row of slender columns along its right edge, cut out round the drum's belly. What stands under and
+ * round it (stepped wall and bamboo, benches, panels, the ceiling's fittings): dressing/yongsan.ts. Metres from the foot of the steps, and to the left of the climb.
+ */
+export const WIDE = { front: -12.5, right: -9.8, row: -9.2, posts: [-8.8, -0.8, 11.4, 27.5], d: 0.42, left: 25 };
+/** What the rippled sheet mirrors besides (l, o, radius, foot, top, colour): the sculpture, people about the steps (dressing/yongsan.ts). */
+const THINGS = ([[5.5, 5.45, 1.55, 2, 5.1, 0.24, 0.06, 0.08], [28.55, 0.75, 0.3, 7.6, 9.7], [27.6, 3.75, 0.28, 7.5, 9], [24.3, 1.35, 0.27, 7, 8.3], [11.8, -1.7, 0.27, 3.5, 4.8], [11.8, -2.6, 0.27, 3.5, 4.8], [17, -5.3, 0.27, 5, 6.7], [17.5, -4.7, 0.27, 5, 6.7],
+  [-7.4, -10.6, 0.25, 0, 1.7], [-6.8, -11.6, 0.25, 0, 1.7], [-9.9, -2.2, 0.25, 0, 1.7], [-17.6, -0.9, 0.25, 0, 1.7], [-21, 0.8, 0.25, 0, 1.7], [-4, 0.1, 0.25, 0, 1.7], [8, 2.8, 0.26, 2, 4], [20, -0.8, 0.26, 5.5, 7.4]] as number[][]).map((p) => [...p.slice(0, 5), ...(p.length > 5 ? p.slice(5) : [0.035, 0.036, 0.042])]) as [number, number, number, number, number, number, number, number][];
+/** How far up from the foot the steps reach (the path may go on level from their head). */
+const run = (path: [number, number, number][], foot: number[], d: P2) => { const h = path.filter((p) => p[2] > path[0][2] - 0.01).pop()!; return (h[0] - foot[0]) * d[0] + (h[1] - foot[1]) * d[1]; };
 /** Solid boxes of the portal's columns (x, z, yaw, half sizes, height each). */
-export function portalBoxes(e: { path: [number, number, number][]; w: number }, height: number): number[] {
+export function portalBoxes(e: { path: [number, number, number][]; w: number }, height: number, wide = false): number[] {
   const F = portalFrame(e), out: number[] = [];
+  if (wide) {
+    const yaw = Math.atan2(F.d[0], F.d[1]);
+    for (const l of WIDE.posts) out.push(...F.at(l, WIDE.row), yaw, WIDE.d, WIDE.d, height);
+    return out;
+  }
   for (const o of [-F.w + 0.7, F.w - 0.7]) for (const l of COLS) if (l < F.len) out.push(...F.at(l, o), Math.atan2(F.d[0], F.d[1]), 0.55, 0.55, height);
   return out;
 }
@@ -133,21 +152,53 @@ export function* buildGreat(q: GreatIn, g: THREE.Group, mat: (key: string, make:
       const s = (p: number[]) => (p[0] - foot[0]) * d[0] + (p[1] - foot[1]) * d[1], [m, n] = [s(path[i]), s(path[i + 1])], [p, r] = [at(m, o), at(n, o)];
       quad('granite', [[p[0], 0, p[1]], [r[0], 0, r[1]], [r[0], path[i + 1][2] + 0.2, r[1]], [p[0], path[i][2] + 0.2, p[1]]], [[m / 1.2, 0], [n / 1.2, 0], [n / 1.2, (path[i + 1][2] + 0.2) / 1.2], [m / 1.2, (path[i][2] + 0.2) / 1.2]]);
     }
-    obox('ripple', at((l0 + len) / 2, 0), d, yt, yt + 0.12, len - l0, 2 * w, 4);
-    obox('sheet', at((l0 + len) / 2, 0), d, yt + 0.12, yt + 1.5, len - l0, 2 * w + 0.4, 4);
-    for (const o of [-w + 0.7, w - 0.7]) for (const l of COLS) {
-      if (l > len) continue;
-      const [x, z] = at(l, o), c = new THREE.CylinderGeometry(0.62, 0.62, yt, 24, 1).toNonIndexed(), t = c.getAttribute('uv') as THREE.BufferAttribute;
-      for (let i = 0; i < t.count; i++) t.setXY(i, t.getX(i) * 3, (t.getY(i) * yt) / 1.2);
-      B.granite.extra.push(c.translate(x, yt / 2, z));
+    if (q.drum) {
+      const lo = (p: number[]): P2 => { const x = p[0] - foot[0], z = p[1] - foot[1]; return [x * d[0] + z * d[1], -x * d[1] + z * d[0]]; };
+      const [cl, co] = lo(q.drum.at), R = q.drum.r, G = WIDE, N = 46, th = 1.5, end = len + 0.2;
+      // the sheet: strips across, their left ends on the drum's circle
+      const far = (l: number) => { const h = R * R - (l - cl) ** 2; return h > 0 ? Math.min(G.left, co - Math.sqrt(h)) : G.left; };
+      const V: number[] = [], up3 = (l: number, o: number, y: number) => { const p = at(l, o); return [p[0], y, p[1]]; };
+      for (let i = 0; i < N; i++) {
+        const [m, n] = [G.front + ((end - G.front) * i) / N, G.front + ((end - G.front) * (i + 1)) / N], [e, f] = [far(m), far(n)];
+        const Q = [up3(m, G.right, yt), up3(n, G.right, yt), up3(n, f, yt), up3(m, e, yt)];
+        V.push(...Q[0], ...Q[1], ...Q[2], ...Q[0], ...Q[2], ...Q[3]);
+        quad('sheet', [up3(m, G.right, yt + th), up3(n, G.right, yt + th), up3(n, f, yt + th), up3(m, e, yt + th)], [[m / 4, G.right / 4], [n / 4, G.right / 4], [n / 4, f / 4], [m / 4, e / 4]]);
+        face('sheet', at(m, e), at(n, f), yt, yt + th, 4);
+      }
+      face('sheet', at(G.front, G.right), at(end, G.right), yt, yt + th, 4);
+      face('sheet', at(G.front, G.right), at(G.front, far(G.front)), yt, yt + th, 4);
+      obox('steel', at((G.front + end) / 2, G.right), d, yt - 0.05, yt + 0.05, end - G.front, 0.12);
+      { const o = far(G.front); obox('steel', at(G.front, (G.right + o) / 2), d, yt - 0.05, yt + 0.05, 0.12, o - G.right); }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(V, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(V.map((_, i) => (i % 3 === 1 ? -1 : 0)), 3));
+      const posts = [...q.drum.legs, q.drum.tower].map((p): [number, number, number] => [...lo(p), p[2]]).concat(G.posts.map((l) => [l, G.row, G.d]));
+      const sheet = new THREE.Mesh(geo, mat(`mirror|${q.name}`, () => { const m = mirrorSoffit({ foot: [foot[0], foot[1]], up: d, len: run(path, foot, d), rise: path[0][2], y: yt, posts, front: G.front, side: G.right, things: THINGS }); m.side = THREE.DoubleSide; return m; }));
+      sheet.name = 'mirror soffit';
+      g.add(sheet);
+      yield;
+      for (const l of G.posts) {
+        const [x, z] = at(l, G.row), h = yt - 0, c = new THREE.CylinderGeometry(G.d, G.d, h, 20, 1).toNonIndexed(), t = c.getAttribute('uv') as THREE.BufferAttribute;
+        for (let i = 0; i < t.count; i++) t.setXY(i, t.getX(i) * 2, (t.getY(i) * h) / 2.4);
+        B.tube.extra.push(c.translate(x, h / 2, z));
+      }
+    } else {
+      obox('ripple', at((l0 + len) / 2, 0), d, yt, yt + 0.12, len - l0, 2 * w, 4);
+      obox('sheet', at((l0 + len) / 2, 0), d, yt + 0.12, yt + 1.5, len - l0, 2 * w + 0.4, 4);
+      for (const o of [-w + 0.7, w - 0.7]) for (const l of COLS) {
+        if (l > len) continue;
+        const [x, z] = at(l, o), c = new THREE.CylinderGeometry(0.62, 0.62, yt, 24, 1).toNonIndexed(), t = c.getAttribute('uv') as THREE.BufferAttribute;
+        for (let i = 0; i < t.count; i++) t.setXY(i, t.getX(i) * 3, (t.getY(i) * yt) / 1.2);
+        B.granite.extra.push(c.translate(x, yt / 2, z));
+      }
+      for (let l = l0 + 2; l < len; l += 4) for (const o of [-4, 0, 4]) if (Math.abs(o) < F.hw) obox('lamp', at(l, o), d, yt - 0.05, yt + 0.01, 0.35, 0.35, 0.4);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(12, 2.25), mat(`name|${q.name}`, () => lit(nameTex(q.name, q.en), 0.5, { roughness: 0.5 }))), [x, z] = at(l0 - 0.25, 0);
+      m.name = 'name';
+      m.position.set(x, yt + 0.9, z);
+      m.rotation.y = Math.atan2(-d[0], -d[1]);
+      g.add(m);
+      obox('steel', at(l0 - 0.12, 0), d, yt - 0.3, yt + 2.1, 0.2, 12.4);
     }
-    for (let l = l0 + 2; l < len; l += 4) for (const o of [-4, 0, 4]) if (Math.abs(o) < F.hw) obox('lamp', at(l, o), d, yt - 0.05, yt + 0.01, 0.35, 0.35, 0.4);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(12, 2.25), mat(`name|${q.name}`, () => lit(nameTex(q.name, q.en), 0.5, { roughness: 0.5 }))), [x, z] = at(l0 - 0.25, 0);
-    m.name = 'name';
-    m.position.set(x, yt + 0.9, z);
-    m.rotation.y = Math.atan2(-d[0], -d[1]);
-    g.add(m);
-    obox('steel', at(l0 - 0.12, 0), d, yt - 0.3, yt + 2.1, 0.2, 12.4);
     yield;
   }
 

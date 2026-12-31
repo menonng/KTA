@@ -1197,6 +1197,7 @@ impl World {
             let b = q.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]);
             self.decks.push((q, b, d[8]));
         }
+        self.prop_cell = None;
     }
 
     /// Height of the hillside's platforms and treads, and of the landmarks' terraces, over the
