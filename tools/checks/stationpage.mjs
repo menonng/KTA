@@ -7,6 +7,9 @@
 // eye and target in the box's own axes; { at: [x, floor y, z, yaw] } instead of s, l, w: any place (passages); { street: 1 } looks at the station's nearest exit instead.
 // { world: 1 }: eye and target as they are, in map metres. PLANS=hongik,…: these stations in their planned shape
 // (planpics.entry.ts with VIEWS=<folder> writes the views it takes itself as <folder>/<key>.json, to use here).
+// COST=1: first what building each planned station costs the page, sliced as in the game. BAKED=1: the
+// stations' geometry from their files (stationbake.mjs).
+// ENTRY=landmarkpage.entry.ts: the palace, the squares and the landmark models instead (see there); X=&a=b: more for the address.
 // QUAL=ultra|high|..., AGAIN=1 (take pictures that are there already), PORT=5267.
 // Each line: draw calls, triangles, programs, textures, ms to build the halls in view.
 import http from 'node:http';
@@ -22,10 +25,10 @@ const web = path.resolve(here, '../../web');
 const { build } = await import(pathToFileURL(path.join(path.dirname(createRequire(path.join(web, 'package.json')).resolve('vite/package.json')), 'dist/node/index.js')));
 const [OUT = 'stationpage', VIEWS, TC] = process.argv.slice(2);
 const P = (s, l) => ({ n: `${s}${l}-p`, s, l, e: [0.4, 1.65, -22], t: [-0.6, 1.5, 12] });
-const views = VIEWS ? JSON.parse(fs.readFileSync(VIEWS)) : [P('홍대입구', 2), P('합정', 6), P('공덕', 5), P('시청', 2), P('종로3가', 1), P('서울역', 4)];
+const views = VIEWS ? JSON.parse(fs.readFileSync(VIEWS)).filter((v) => !process.env.ONLY || process.env.ONLY.split(",").includes(v.n)) : [P('홍대입구', 2), P('합정', 6), P('공덕', 5), P('시청', 2), P('종로3가', 1), P('서울역', 4)];
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'stationpage-')), dist = path.join(tmp, 'dist'), pub = path.join(web, 'public');
 fs.writeFileSync(path.join(tmp, 'index.html'), `<!doctype html><html><head><style>body{margin:0}canvas{display:block}</style></head><body><canvas id="view"></canvas><div id="hud"></div><script type="module" src="./page.ts"></script></body></html>`);
-fs.writeFileSync(path.join(tmp, 'page.ts'), `import ${JSON.stringify(path.join(here, 'stationpage.entry.ts'))};`);
+fs.writeFileSync(path.join(tmp, 'page.ts'), `import ${JSON.stringify(path.join(here, process.env.ENTRY ?? 'stationpage.entry.ts'))};`);
 await build({ root: tmp, configFile: false, base: './', publicDir: false, logLevel: 'error', resolve: { alias: { three: path.join(web, 'node_modules/three'), pretendard: path.join(web, 'node_modules/pretendard') } }, build: { target: 'es2022', outDir: dist, assetsInlineLimit: 0, chunkSizeWarningLimit: 9999 } });
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.woff2': 'font/woff2' };
 const port = Number(process.env.PORT ?? 5267);
@@ -43,10 +46,11 @@ try {
   const page = await b.newPage({ viewport: { width: 1600, height: 900 } });
   page.on('pageerror', (e) => say('ERR', String(e).slice(0, 500)));
   page.on('console', (m) => { if (m.type() === 'error') say('CON', m.text().slice(0, 700)); });
-  await page.goto(`http://127.0.0.1:${port}/?quality=${process.env.QUAL ?? 'ultra'}&tc=${TC ?? ''}&plans=${process.env.PLANS ?? ''}`);
+  await page.goto(`http://127.0.0.1:${port}/?quality=${process.env.QUAL ?? 'ultra'}&tc=${TC ?? ''}&plans=${process.env.PLANS ?? ''}${process.env.BAKED ? '&baked=1' : ''}${process.env.X ?? ''}`);
   await page.waitForFunction(() => window.ready || window.err, null, { timeout: 250000, polling: 300 });
   const err = await page.evaluate(() => window.err); if (err) throw new Error(err);
   say('ready', JSON.stringify(await page.evaluate(() => window.T)));
+  if (process.env.COST) for (let i = 0; i < process.env.PLANS.split(',').length; i++) say('cost', JSON.stringify(await page.evaluate((i) => window.cost(i), i)));
   for (const v of views) {
     if (fs.existsSync(`${OUT}/${v.n}.jpg`) && !process.env.AGAIN) continue;
     const { n, ...q } = v;
