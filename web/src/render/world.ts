@@ -1278,7 +1278,7 @@ if (fRoof > 0.5) {
       span *= 1.0 - blade;
     }
     float glassC = (1.0 - frm) * (1.0 - span) * (1.0 - blade);
-    vec3 tintG = fMat < 0.5 ? vec3(0.3, 0.42, 0.48) : fMat < 1.5 ? vec3(0.36, 0.38, 0.4) : fMat < 2.5 ? vec3(0.55, 0.58, 0.6)
+    vec3 tintG = fMat < 0.5 ? vec3(0.27, 0.37, 0.47) : fMat < 1.5 ? vec3(0.36, 0.38, 0.4) : fMat < 2.5 ? vec3(0.55, 0.58, 0.6)
                : fMat < 3.5 ? vec3(0.44, 0.34, 0.25) : fMat < 4.5 ? vec3(0.3, 0.46, 0.36) : fMat < 5.5 ? vec3(0.17, 0.23, 0.34)
                : fMat < 6.5 ? vec3(0.52, 0.58, 0.58) : vec3(0.58, 0.48, 0.3);
     if (fTab > 0.5 && fP1.a > 0.5) tintG = pow(fP1.rgb, vec3(2.2)) * 1.4;
@@ -1323,7 +1323,10 @@ if (fRoof > 0.5) {
       fr3 *= 0.75;
     }
     fNt = capSide > 0.0 ? normalize(vec3(0.6 * capSide, 0.0, 1.0)) : vec3(0.0, 0.0, 1.0);
-    fEmis = (inside * level * mix(tintG, vec3(0.5) + tintG * 0.9, uNight) * (1.0 - fr3) + skyRefl * kPaneTone(fSeed, pane, pw2.y, 1.0 - farR) * tintG * fr3 * 1.6) * glassC + skyRefl * tintG * fr3 * 1.2 * span;
+    // (by day coated glass gives back half the sky at most, and all of it only along the wall: the
+    // towers of the street photographs stand darker than the sky they mirror)
+    float fGl = mix(mix(mix(0.5, 0.85, mirrorG), 1.0, smoothstep(0.35, 0.95, fres)), 1.0, uNight);
+    fEmis = (inside * level * mix(tintG, vec3(0.5) + tintG * 0.9, uNight) * (1.0 - fr3) + skyRefl * kPaneTone(fSeed, pane, pw2.y, 1.0 - farR) * tintG * fr3 * 1.6 * fGl) * glassC + skyRefl * tintG * fr3 * 1.2 * fGl * span;
     if (blade > 0.0) {
       fCol = mix(fCol, fPtT > 7.5 ? vec3(0.05, 0.055, 0.06) : vec3(0.5, 0.51, 0.51), blade);
       fRough = mix(fRough, 0.45, blade);
@@ -2566,7 +2569,7 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmis;');
     s.fragmentShader = NIGHT_DECL + s.fragmentShader; // night window lighting (render/nightlight.ts)
   };
-  m.customProgramCacheKey = () => 'kta-facade-tex-26-q' + Q.shader + reliefKey() + roomHQKey();
+  m.customProgramCacheKey = () => 'kta-facade-tex-27-q' + Q.shader + reliefKey() + roomHQKey();
   return m;
 }
 

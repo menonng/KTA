@@ -69,12 +69,22 @@ pub mod rows {
     include!("massing_rows.rs");
 }
 
+/// `Building::row` of those in `rows::OWN`.
+const OWN: u16 = u16::MAX;
+
 /// Give the surveyed buildings their rows (once, as the map comes in).
 pub fn attach(m: &mut crate::data::MapData) {
     for (k, r) in rows::ROWS.iter().enumerate() {
         let b = m.buildings.iter_mut().find(|b| (b.height - r.1).abs() < 1.5 && (b.pts[0][0] - r.0[0]).abs() < 120.0 && crate::geom::point_in_polygon(r.0, &b.pts));
         if let Some(b) = b {
             b.row = k as u16 + 1;
+        }
+    }
+    for p in rows::OWN {
+        // (the tower, where its outline lies over that of its shops)
+        let b = m.buildings.iter_mut().filter(|b| b.row == 0 && (b.pts[0][0] - p[0]).abs() < 120.0 && crate::geom::point_in_polygon(*p, &b.pts)).max_by(|a, b| a.height.total_cmp(&b.height));
+        if let Some(b) = b {
+            b.row = OWN;
         }
     }
     for (p, was, h, levels) in rows::HEIGHTS {
@@ -136,7 +146,7 @@ fn eligible(b: &Building, z: u8) -> bool {
 /// The storeys set back at the top, from the building alone (its roof's things are placed before
 /// the walls are styled, crate::props).
 pub fn steps(b: &Building) -> Vec<Step> {
-    if b.row > 0 {
+    if b.row > 0 && b.row != OWN {
         return parse(b, rows::ROWS[b.row as usize - 1].2).0.steps;
     }
     if tall(b) {
@@ -301,7 +311,15 @@ fn tower(b: &Building) -> Mass {
 
 /// The make-up of a building: its row's, else one worked out.
 pub fn plan(b: &Building, z: u8, seed: u16, st: Storeys) -> Mass {
-    if b.row > 0 {
+    let mut m = plan_of(b, z, seed, st);
+    if b.row == OWN {
+        m.zones.retain(|q| !matches!(q.kind, part::GLASS | part::BLADES | part::FINS | part::FOLD));
+    }
+    m
+}
+
+fn plan_of(b: &Building, z: u8, seed: u16, st: Storeys) -> Mass {
+    if b.row > 0 && b.row != OWN {
         return parse(b, rows::ROWS[b.row as usize - 1].2).0;
     }
     if tall(b) {

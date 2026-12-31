@@ -245,3 +245,13 @@ pub const SHAPES: &[([f32; 2], f32, &[[f32; 2]])] = &[
     // the braced tower on 와우산로: its front is 2.5 m nearer the corner than the map's
     ([517.0, 62.0], 35.8, &[[519.9, 70.0], [523.05, 64.85], [520.45, 59.9], [519.5, 58.35], [516.45, 56.55], [510.8, 64.8]]),
 ];
+
+/// Buildings of web/public/data/seoul.facades.json whose walls are all of the one make the table gives
+/// (seen in photographs): the rules hang no curtain wall, fins or folded panels of their own on them.
+#[rustfmt::skip]
+pub const OWN: &[[f32; 2]] = &[
+    [4640.0, -815.0], [4755.0, -925.0], [4740.0, -888.0], [4718.0, -835.0], [4680.0, -765.0],
+    [4598.0, -770.0], [4840.0, -905.0], [4980.0, -870.0], [4980.0, -1014.0], [4898.0, -1016.0],
+    [4805.0, -1000.0], [4745.0, -715.0], [4789.0, -578.0], [4889.0, -342.0], [4857.0, -409.0],
+    [4791.0, -351.0], [5071.0, -325.0], [5037.0, -411.0], [4814.0, -795.0], [4914.0, -407.0],
+];
