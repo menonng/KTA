@@ -102,7 +102,7 @@ export function mallPodium(k: Kit) {
     } else f.glass(0, f.len, y0, top, 0, { nu: 2, nv: 4, col: rgb(120, 140, 138), line: 0.05, dark: false, use: 3 });
     f.box('metal', -0.05, 0.08, y0, top, -0.1, 0.12, white);
     f.box('metal', 0, f.len, top - 0.35, top + 0.25, -0.4, 0.3, white);
-    if (out) k.detail(() => { for (let y = 1.6; y < top; y += 1.7) f.box('metal', 0, f.len, y, y + 0.1, 0.16, 0.34, white); });
+    if (out) k.detail(() => { for (let y = 1.6; y < top; y += 2.4) f.box('metal', 0, f.len, y, y + 0.1, 0.16, 0.34, white); });
     // its roof: a shallow cone of glass on white ribs
     const c: V3 = [DRUM[0], top + 3, DRUM[1]], p: V3 = [b[0], top, b[1]], q: V3 = [a[0], top, a[1]];
     k.tri('glass', q, p, c, { col: rgb(130, 152, 158), aux: [0.02, 0.02, 3] }, [[i * 2, 0], [i * 2 + 2, 0], [i * 2 + 1, 6]]);
@@ -203,7 +203,7 @@ export function mallPodium(k: Kit) {
       k.tube('conc', p[0], p[1], 0.1, 24.6, 24.6 + h, L(rgb(96, 70, 54)), 6);
       k.shrub(p[0], 24.4 + h * 0.75, p[1], 1.5, 500 + i);
     }
-    for (let i = 0; i < 26; i++) { k.shrub(-1838 - i * 3.1, 18, 4432 + i * 1.18 + (i % 3) * 3, 1.2, 640 + i); }
+    for (let i = 0; i < 18; i++) { k.shrub(-1838 - i * 4.4, 18, 4432 + i * 1.7 + (i % 3) * 3, 1.2, 640 + i); }
   });
 }
 
