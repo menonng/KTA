@@ -1,6 +1,24 @@
 // 종로·인사동·익선동: where its hand-built buildings stand (docs/districts/jongno.md: photographs and measures).
 import type { HeroPlace } from '../../places';
 
-export const HEROES: HeroPlace[] = [];
+export const HEROES: HeroPlace[] = [
+  { id: 'jongno_samil', at: [[5441, -1253]], on: [5441, -1237], show: 1800 },
+  { id: 'jongno_louvre', at: [[5514, -1238], [5534, -1244], [5536, -1229], [5525, -1225.5]], on: [5505, -1225], show: 1400 },
+  { id: 'jongno_bosingak', at: [[5135, -1381]], on: [5121, -1392], show: 700 },
+  { id: 'jongno_pagoda', at: [[5534.6, -1576.8]], on: [5542, -1569], show: 600 },
+  { id: 'jongno_palgak', at: [[5541.5, -1550]], on: [5545, -1540], show: 600 },
+  { id: 'jongno_samilmun', at: [[5570, -1463.8]], on: [5570, -1456], show: 600 },
+];
+/** A box on the wall a to b (seen from outside, a on the left), as ../../places.ts `boxAt`, which this file is read before. */
+function boxAt(a: [number, number], b: [number, number], u0: number, u1: number, d0: number, d1: number, h: number) {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], u = (u0 + u1) / 2, d = (d0 + d1) / 2;
+  return [a[0] + t[0] * u - t[1] * d, a[1] + t[1] * u + t[0] * d, Math.atan2(-t[1], t[0]), (u1 - u0) / 2, (d1 - d0) / 2, h];
+}
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
-export const OUTSIDE: number[] = [];
+export const OUTSIDE: number[] = [
+  // samil: the wall and the bed of grass before its hall, the cheek of its steps
+  ...boxAt([5421.6, -1242.3], [5461.3, -1241.6], 1.2, 33.8, 0, 2.95, 1),
+  ...boxAt([5421.6, -1242.3], [5461.3, -1241.6], 33.8, 39.3, 0, 2.4, 1.3),
+  // bosingak: the steps of its terrace
+  ...boxAt([5119.5, -1377.7], [5135.3, -1397.75], 10.2, 15.3, 0, 1.9, 0.8),
+];

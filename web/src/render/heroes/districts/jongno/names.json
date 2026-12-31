@@ -1,1 +1,18 @@
-{}
+{
+ "jongno_lang_en": {
+  "t": "NURIMAL",
+  "f": "black"
+ },
+ "jongno_lang": {
+  "t": "누리말어학원",
+  "f": "extra"
+ },
+ "jongno_bosin": {
+  "t": "閣信普",
+  "f": "serif"
+ },
+ "jongno_samilmun": {
+  "t": "삼일문",
+  "f": "extra"
+ }
+}
