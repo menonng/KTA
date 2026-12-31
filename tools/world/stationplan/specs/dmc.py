@@ -1,12 +1,9 @@
-# 디지털미디어시티, line 6 (map m213 of 서울교통공사). The airport railroad with exits 7, 8 and 9 from the current sheet 618 of the same maker, which draws it too, at the platforms of OpenStreetMap
+# 디지털미디어시티, line 6 (map m213 of 서울교통공사). The floors of the airport railroad, with exits 7, 8 and 9, are not in this plan
 {
-"name": "디지털미디어시티", "lines": [6, 31], "map": "OA-11984 6호선/9.-디지털미디어시티.jpg", "img": "m213.jpg", "photos": 24,
-"also": "current map 618 of 서울교통공사 of 2026-08 (data.go.kr 15004974, free): line 6's escalators to the bridge, exit 1 a plain stair, the western lift's upper stop, and the airport railroad; OpenStreetMap (platforms, tracks, exits 7 and 8); Seoul open data OA-21213 (walkway to exits 8 and 9); data.go.kr 15041169, 15041204, 15176838 (platforms and storey, toilets, number of lifts and escalators); namu.moe text; photographs",
+"name": "디지털미디어시티", "lines": [6], "map": "OA-11984 6호선/9.-디지털미디어시티.jpg", "img": "m213.jpg", "photos": 17, "also": "data.go.kr 15004974 9.-6호선-디지털미디어시티역.jpg of 2026-08: the escalators to the bridge, exit 1 a plain stair, the western lift's upper stop",
 "frames": {
  # line 6, heading north-east, t > 0 = south-east: OSM's track; s 0 = OSM's station point. Along it: the bridge to 경의중앙 at the ends of OSM's platforms (s 31..62)
  "L6": {"px": [(1592,2112),(2735,1714)], "cross": (4.17,3.0), "world": [(-2225.2,-1968.1),(-1984.0,-2248.6)], "s0": -160, "S": [(1592,-64),(2735,101)], "T": [(-41.7,-10),(41.7,10)]},
- # airport railroad, heading north-west (towards 마곡나루), t > 0 = north-east: middle between OSM's two platforms, s 0 = OSM's stops
- "A": {"px": [(300,500),(700,500)], "cross": (1,.6), "world": [(-2344.1,-2161.8),(-2421,-2225.7),(-2497.9,-2289.6)], "s0": -100, "S": [(300,-200),(700,200)], "T": [(-100,-100),(100,100)]},
 },
 "floors": [
  {"id":"6-W","frame":"L6","line":6,"role":"platform","y":-11.57,"clear":4.2,
@@ -22,7 +19,7 @@
  {"id":"6-SB1","frame":"L6","dv":-186,"line":6,"role":"hall","y":-6.97,"clear":3.0,
   "outline":[("m",-139,-12),("m",-129,-12),("m",-129,-20.5),("m",-119,-20.5),("m",-119,-12),(1400,1968,-79.5,-12),("m",-79.5,-5),(1448,1970,-75,-5),(1496,2006,-75,5),("m",-79.5,5),("m",-79.5,13),(1312,2112,-120.5,13),(1240,2080,-120.5,3),("m",-139,3)],
   "paid":[[(1276,2032,-109.5,-12),("m",-79.5,-12),("m",-79.5,-5),("m",-75,-5),("m",-75,5),("m",-79.5,5),("m",-79.5,13),(1424,2068,-99,13),(1372,2026,-99,6),(1302,2056,-109.5,6)]]},
- # the way to the airport railroad and its unpaid branch to exits 2 and 3 with gates
+ # the way to the airport railroad, closed at its end, and its unpaid branch to exits 2 and 3 with gates
  {"id":"TR2","frame":"L6","dv":-186,"line":6,"role":"passage","lines":[6],"y":-6.97,"clear":2.8,"spine":[("L6",-81,-54),("L6",-84,-42),("L6",-95,-12)],
   "outline":[("m",-84.4,-62),("m",-77,-62),(1216,1900,-77,-39),(1328,1996,-91,-11.98),(1288,1980,-99,-11.98),(1218,1920,-88,-39),("m",-129.01,-39),("m",-129.01,-46),("m",-84.4,-46)],
   "paid":[[("m",-84.4,-62),("m",-77,-62),("m",-77,-39),("m",-91,-11.98),("m",-99,-11.98),("m",-88,-39),("m",-108,-39),("m",-108,-46),("m",-84.4,-46)]]},
@@ -30,18 +27,8 @@
  {"id":"6-NB1","frame":"L6","dv":-196,"line":6,"role":"hall","y":-6.97,"clear":3.0,
   "outline":[("m",82,-12),(2671,1437,104,-12),("m",121,-12),("m",121,-24),("m",131,-24),("m",131,-45),("m",139.8,-45),("m",139.8,-24),(2919,1361,147,-24),(2957,1399,147,4),("m",162,4),("m",162,-50),("m",192,-82),("m",201,-82),("m",172,-48),(3100,1392,172,13),("m",82,13)],
   "paid":[[("m",82,-12),("m",104,-12),(2781,1397,121,-12),(2838,1442,121,13),("m",82,13)]]},
- {"id":"A-T","frame":"A","line":31,"role":"passage","lines":[6,31],"y":-9.5,"clear":2.8,"clip":False,"spine":[("L6",-80.7,-66.5),("A",-100,7)],
-  "outline":[("L6",-77,-66.4),("L6",-84.4,-66.4),("A",-100,3.2),("A",-100,10.8)],"paid":[[("L6",-77,-66.4),("L6",-84.4,-66.4),("A",-100,3.2),("A",-100,10.8)]]},
- {"id":"A-B1","frame":"A","line":31,"role":"hall","lines":[6,31],"y":-9.5,"clear":3.2,
-  "outline":[("m",-100,17),("m",-100,-12),("m",-81,-12),("m",-81,-17),("m",29,-17),("m",29,-28),("m",1.5,-28),("m",1.5,-33.2),("m",46.5,-33.2),("m",46.5,-28),("m",37,-28),("m",37,-17),("m",48,-17),("m",48,17)],
-  "paid":[[("m",-100,1.5),("m",-32,1.5),("m",-32,12.4),("m",-100,12.4)],[("m",-32,-12.8),("m",24,-12.8),("m",24,17),("m",-32,17)]]},
- {"id":"A-B3S","frame":"A","line":31,"role":"platform","y":-21.5,"clear":3.6,"outline":[("m",-90,-12.7),("m",90,-12.7),("m",90,-3.7),("m",-90,-3.7)],"paid":[[("m",-90,-12.7),("m",90,-12.7),("m",90,-3.7),("m",-90,-3.7)]]},
- {"id":"A-B3N","frame":"A","line":31,"role":"platform","y":-21.5,"clear":3.6,"outline":[("m",-90,3.7),("m",90,3.7),("m",90,12.7),("m",-90,12.7)],"paid":[[("m",-90,3.7),("m",90,3.7),("m",90,12.7),("m",-90,12.7)]]},
 ],
-"moving": [{"floor":"A-T","a":("A",-230,8.6),"b":("A",-125,8.6),"w":1.4,"way":1},{"floor":"A-T","a":("A",-125,5.4),"b":("A",-230,5.4),"w":1.4,"way":1}],
 "platforms": [
- {"line":31,"form":"island","floors":["A-B3S"],"axis":[("A",-62,-8.2),("A",0,-8.2),("A",62,-8.2)],"edge":4.5},
- {"line":31,"form":"island","floors":["A-B3N"],"axis":[("A",-62,8.2),("A",0,8.2),("A",62,8.2)],"edge":4.5},
  {"line":6,"form":"side","floors":["6-W","6-E"],"axis":[("m",-64,0),("m",96,0)],"edge":3.9},
 ],
 "stairs": [
@@ -54,12 +41,6 @@
  # north hall
  {"from":"6-W","to":"6-NB1","a":(2631,1660,97,-8.4),"b":(2710,1418,106.3,-8.4),"w":3.4,"form":"stair+up","land":1},
  {"from":"6-E","to":"6-NB1","a":(2719,1745,97,8.4),"b":(2776,1490,106.3,8.4),"w":3.4,"form":"stair+up","land":1},
- # to the airport railroad: two escalators down to the long passage; from each island two flights straight up to the hall, through the staff storey
- {"from":"A-T","to":"TR2","a":("L6",-80.7,-66.5),"b":("L6",-80.7,-61.9),"w":4,"form":"up+stair+down","land":0},
- {"from":"A-B3S","to":"A-B1","a":("A",-44,-8.2),"b":("A",-20.6,-8.2),"w":4,"form":"up+stair","land":2},
- {"from":"A-B3S","to":"A-B1","a":("A",35.4,-8.2),"b":("A",12,-8.2),"w":4,"form":"up+down","land":0},
- {"from":"A-B3N","to":"A-B1","a":("A",-44,8.2),"b":("A",-20.6,8.2),"w":4,"form":"up+stair","land":2},
- {"from":"A-B3N","to":"A-B1","a":("A",35.4,8.2),"b":("A",12,8.2),"w":4,"form":"up+down","land":0},
 ],
 "exits": [
  {"no":"1","osm":3401440797,"floor":"6-NB1","foot":("L6",171.8,-45.6),"top":(-2034.4,-2259.9),"w":3.4,"form":"stair","land":1},
@@ -67,14 +48,8 @@
  {"no":"3","osm":3401440794,"floor":"6-SB1","foot":("L6",-123.8,-20.3),"top":(-2227.7,-2018.0),"w":4,"form":"stair","land":1},
  {"no":"4","osm":3401440796,"floor":"6-NB1","foot":("L6",139.6,-41.3),"top":(-2052.1,-2232.7),"w":3,"form":"stair+up","land":1},
  {"no":"5","osm":3401440798,"floor":"6-NB1","foot":("L6",196.8,-81.8),"top":(-2065.0,-2301.2),"w":3.4,"form":"stair","land":1},
- {"no":"7","osm":3401440800,"floor":"A-B1","foot":("A",-81,-14.6),"top":(-2354.2,-2151.2),"w":3.8,"form":"up+stair","land":1},
- {"no":"8","osm":3401440801,"floor":"A-B1","foot":("A",1.5,-30.6),"top":(-2427.7,-2191.5),"w":3.4,"form":"up+down","land":0},
- {"no":"9","osm":0,"floor":"A-B1","foot":("A",46.5,-30.6),"top":(-2490.2, -2243.4),"w":3.4,"form":"up+down","land":0},
 ],
 "gates": [
- {"floor":"A-B1","line":31,"transfer":True,"a":("A",-32,3),"b":("A",-32,11),"lanes":7,"into":("A",-29,7)},
- {"floor":"A-B1","line":31,"a":("A",-32,-12),"b":("A",-32,0),"lanes":8,"into":("A",-29,-3)},
- {"floor":"A-B1","line":31,"a":("A",24,-6),"b":("A",24,6),"lanes":9,"into":("A",21,0)},
  {"floor":"6-SB1","line":6,"a":(1288,2042,-109.5,0),"b":(1302,2056,-109.5,5),"lanes":4,"into":("m",-107,2)},
  {"floor":"6-SB1","line":6,"a":(1388,2038,-99,7),"b":(1406,2052,-99,11.5),"lanes":4,"into":("m",-97,9)},
  {"floor":"TR2","line":6,"a":(1196,1978,-108,-45),"b":(1213,1974,-108,-40),"lanes":4,"into":("m",-106,-42)},
@@ -86,16 +61,8 @@
  {"at":(2533,1668,87,-9),"on":"6-W","floors":["6-W","6-NB1"]},
  {"at":(2664,1778,85,9),"on":"6-E","floors":["6-E","6-NB1"]},
  {"at":(2743,1363,124,-21),"on":"6-NB1","floors":["6-NB1","street"]},
- {"at":("A",-5,-8.2),"on":"A-B1","floors":["A-B3S","A-B1"]},
- {"at":("A",-5,8.2),"on":"A-B1","floors":["A-B3N","A-B1"]},
- {"at":("A",-72,-14.6),"on":"A-B1","floors":["A-B1","street"]},
- {"at":("A",43,-22),"on":"A-B1","floors":["A-B1","street"]},
 ],
 "rooms": [
- {"floor":"A-B1","kind":"machine","poly":[("A",-99.8,12.6),("A",-60,12.6),("A",-60,16.9),("A",-99.8,16.9)],"door":("A",-60,14)},
- {"floor":"A-B1","kind":"machine","poly":[("A",48.2,-17),("A",90,-17),("A",90,17),("A",48.2,17)],"door":("A",48.1,10)},
- {"floor":"A-B1","kind":"office","poly":[("A",26,8),("A",42,8),("A",42,16.9),("A",26,16.9)],"door":("A",34,8)},
- {"floor":"A-B1","kind":"toilet","poly":[("A",-4,17.2),("A",12,17.2),("A",12,23),("A",-4,23)],"door":("A",0,17.1)},
  {"floor":"6-SB1","kind":"machine","poly":[("m",-139,3.2),("m",-120.7,3.2),("m",-120.7,20),("m",-139,20)],"door":("m",-130,3.1)},
  {"floor":"6-SB1","kind":"toilet","poly":[(1224,2004,-117,-19),("m",-110,-19),("m",-110,-12.2),("m",-117,-12.2)],"door":("m",-113,-12.1)},
  {"floor":"6-SB1","kind":"machine","poly":[("m",-74.8,-6),("m",-60,-6),("m",-60,6),("m",-74.8,6)],"door":("m",-74.9,2)},
@@ -104,17 +71,12 @@
  {"floor":"6-NB1","kind":"toilet","poly":[("m",147.2,-24),("m",155,-24),("m",155,-5),("m",147.2,-5)],"door":("m",147.1,-10)},
 ],
 "columns": [
- {"floor":"A-B1","t":[-3,3.4],"s":[-20,20],"step":10,"form":"round","size":1.2},
  {"floor":"6-SB1","t":[-2],"s":[-106,-84],"step":8,"form":"square","size":0.9},
  {"floor":"6-NB1","t":[0],"s":[88,144],"step":8,"form":"square","size":0.9},
  {"floor":"BR","t":[-48],"s":[40,64],"step":8,"form":"square","size":0.8},
 ],
 "guess": [
- "airport railroad: gates, flights, lifts, rooms and moving walks after the current sheet 618, set along OSM's platforms (the sheet is not to scale); its storey B2 (offices and machines, passed by the flights) is left out",
- "airport railroad: exit 7 at OSM's point, east of the hall, though the sheet and the city's walkways have it on the other side, 27 m off; exit 9 is not in OSM, its place is the end of the city's walkway; the toilet lies inside the gates as the operator's table says, on the wall opposite the sheet's",
- "airport railroad: no depth is published; the hall 9.5 m, the platforms 21.5 m down and the drop of 2.5 m into the long passage are by rule; two islands 9 m wide (OSM 4.5 m)",
- "airport railroad: the way of the change through the hall is fenced off from the way to exit 7, by rule",
- "change from line 6 to the airport railroad: OSM's places make it as long as it is here (published by travellers: 310 m)",
+ "the change to the airport railroad is closed: the passage ends at a wall where the flight down to the long passage begins",
  "경의중앙 (line 30) stands in the open: not in this plan. Three flights (each a stair and two escalators) climb from the bridge BR to the south-east ends of its platforms, exit 6 is its own",
  "line 6's platform along its track: laid so that the bridge meets the ends of 경의중앙's platforms in OSM; OSM's station point is 15 m off its middle",
  "exits 1, 2, 3 and 5: passages before them stretched to reach OSM's points; the road underpass between them is not checked",

@@ -1,11 +1,10 @@
-// Parked two-wheelers: 또롱이 stations (Seoul's public bikes, in docks by the subway exits: four at 홍대입구, elsewhere by a draw)
+// Parked two-wheelers: 또롱이 stations (Seoul's public bikes, in docks by the subway exits)
 // and delivery scooters left on the pavement. They join the car layer's parked list, so the
 // player can take them like any parked vehicle. A 또롱이 taken from a station is rented (see
 // play.ts) and goes back into a free dock when returned at any station.
 import * as THREE from 'three';
 import { TILE, TILE_OF, useAtlas } from './bikeTex';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { splitByCell } from './lean';
 import type { Game } from '../wasm/kta_wasm';
 import type { CarInst, Lane } from './traffic';
 import { paintFor } from './cars';
@@ -29,34 +28,19 @@ export interface Station {
 /** Filled by twoWheelSpots(). */
 export const STATIONS_PLACED: Station[] = [];
 
-/** Other exits get a station by their place: this share of them, no two nearer than this (m). */
-const SHARE = 0.3, APART = 170;
-
-/** A test for lanes within r (<= 8 m) of a place, over a 16 m grid of their pieces. */
-function laneNear(lanes: Lane[]) {
-  const G = 16, grid = new Map<number, number[]>(), key = (i: number, j: number) => i * 65536 + j;
+function nearLane(lanes: Lane[], x: number, z: number, r: number) {
   for (const L of lanes) {
     if (L.tunnel) continue;
     for (let i = 0; i + 3 < L.pts.length; i += 2) {
-      const [ax, az, bx, bz] = [L.pts[i], L.pts[i + 1], L.pts[i + 2], L.pts[i + 3]];
-      for (let gx = Math.floor((Math.min(ax, bx) - 8) / G); gx <= Math.floor((Math.max(ax, bx) + 8) / G); gx++)
-        for (let gz = Math.floor((Math.min(az, bz) - 8) / G); gz <= Math.floor((Math.max(az, bz) + 8) / G); gz++) {
-          const k = key(gx, gz), l = grid.get(k);
-          if (l) l.push(ax, az, bx, bz);
-          else grid.set(k, [ax, az, bx, bz]);
-        }
+      const ax = L.pts[i], az = L.pts[i + 1];
+      if (Math.abs(ax - x) > 40 && Math.abs(az - z) > 40) continue;
+      const dx = L.pts[i + 2] - ax, dz = L.pts[i + 3] - az;
+      const l2 = dx * dx + dz * dz || 1;
+      const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+      if (Math.hypot(ax + dx * u - x, az + dz * u - z) < r) return true;
     }
   }
-  return (x: number, z: number, r: number) => {
-    const l = grid.get(key(Math.floor(x / G), Math.floor(z / G)));
-    if (!l) return false;
-    for (let i = 0; i < l.length; i += 4) {
-      const dx = l[i + 2] - l[i], dz = l[i + 3] - l[i + 1];
-      const u = Math.max(0, Math.min(1, ((x - l[i]) * dx + (z - l[i + 1]) * dz) / (dx * dx + dz * dz || 1)));
-      if (Math.hypot(l[i] + dx * u - x, l[i + 1] + dz * u - z) < r) return true;
-    }
-    return false;
-  };
+  return false;
 }
 
 /** Dock geometry: keeps its UVs and picks its texture tile from the old flat colour (bikeTex.ts). */
@@ -72,22 +56,16 @@ function colored(g: THREE.BufferGeometry, hex: number) {
 
 export function twoWheelSpots(game: Game, entrances: Entrance[], lanes: Lane[], scene: THREE.Scene): CarInst[] {
   const out: CarInst[] = [];
-  const nearLane = laneNear(lanes);
   const docks: THREE.BufferGeometry[] = [];
   const free = (x: number, z: number, r: number) => {
     const p = game.resolve_circle(x, z, r);
-    return Math.abs(p[0] - Math.fround(x)) + Math.abs(p[1] - Math.fround(z)) < 1e-3 && !nearLane(x, z, 3.2);
+    return Math.abs(p[0] - Math.fround(x)) + Math.abs(p[1] - Math.fround(z)) < 1e-3 && !nearLane(lanes, x, z, 3.2);
   };
   // Out from the exit (fx, fz) and along the pavement (sx, sz).
   const frame = (e: Entrance) => ({ fx: Math.cos(e.yaw), fz: -Math.sin(e.yaw), sx: Math.sin(e.yaw), sz: Math.cos(e.yaw) });
-  const at: [Entrance, number, number][] = [];
   for (const [no, n] of STATIONS) {
     const e = entrances.find((q) => q.no === no);
-    if (e) at.push([e, no, n]);
-  }
-  const h = (e: Entrance, k: number) => { const v = Math.sin(Math.round(e.x) * 12.9898 + Math.round(e.z) * 78.233 + k * 37.7) * 43758.5453; return v - Math.floor(v); };
-  for (const e of entrances) if (h(e, 1) < SHARE && at.every(([q]) => Math.hypot(q.x - e.x, q.z - e.z) > APART)) at.push([e, at.length + 11, 5 + Math.floor(h(e, 2) * 6)]);
-  for (const [e, no, n] of at) {
+    if (!e) continue;
     const { fx, fz, sx, sz } = frame(e);
     // Find a clear strip for the row: try a few distances out and to either side.
     let placed = false;
@@ -102,8 +80,7 @@ export function twoWheelSpots(game: Game, entrances: Entrance[], lanes: Lane[], 
         pts.forEach(([x, z], k) => {
           // About a third of the docks stand empty (room to return a bike).
           if ((no * 7 + k) % 3 !== 0) out.push({ t: T_TTAREUNGI, x, z, yaw, color: paintFor('ttareungi', k), seed: (no * 13 + k) * 0.071 });
-          // a cast foot, a round post with a sloped head, and the hoop that holds the wheel
-          const g = mergeGeometries([new THREE.CylinderGeometry(0.045, 0.055, 0.66, 9).translate(0, 0.33, 0), new THREE.BoxGeometry(0.2, 0.03, 0.34).translate(0, 0.015, 0.05), new THREE.TorusGeometry(0.17, 0.014, 5, 10, Math.PI).rotateY(Math.PI / 2).translate(0, 0.24, 0.2)])!;
+          const g = new THREE.BoxGeometry(0.08, 0.7, 0.12).translate(0, 0.35, 0);
           g.rotateY(yaw).translate(x - fx * 1.05, 0, z - fz * 1.05);
           docks.push(colored(g, 0x3d4a40));
           const lock = new THREE.BoxGeometry(0.12, 0.12, 0.16).translate(0, 0.62, 0.08).rotateY(yaw).translate(x - fx * 1.05, 0, z - fz * 1.05);
@@ -115,13 +92,9 @@ export function twoWheelSpots(game: Game, entrances: Entrance[], lanes: Lane[], 
         const ry = Math.atan2(sx, sz);
         docks.push(colored(new THREE.BoxGeometry(0.06, 0.06, len).rotateY(ry).translate((x0 + x1) / 2 - fx * 1.05, 0.12, (z0 + z1) / 2 - fz * 1.05), 0x3d4a40));
         const kx = x1 + sx * 0.9 - fx * 1.05, kz = z1 + sz * 0.9 - fz * 1.05;
-        // the pillar: plinth, white panel with the map and the reader, a green cap
-        const P = (g: THREE.BufferGeometry, hex: number) => docks.push(colored(g.rotateY(yaw).translate(kx, 0, kz), hex));
-        P(new THREE.BoxGeometry(0.62, 0.08, 0.34).translate(0, 0.04, 0), 0x3d4a40);
-        P(new THREE.BoxGeometry(0.52, 1.72, 0.18).translate(0, 0.94, 0), 0xeef1ee);
-        P(new THREE.BoxGeometry(0.56, 0.22, 0.22).translate(0, 1.91, 0), 0x5dbb4a);
-        P(new THREE.BoxGeometry(0.36, 0.46, 0.02).translate(0, 1.42, -0.1), 0x22262a);
-        P(new THREE.BoxGeometry(0.2, 0.14, 0.03).translate(0, 1.02, -0.1), 0x22262a);
+        docks.push(colored(new THREE.BoxGeometry(0.42, 1.45, 0.3).translate(0, 0.725, 0).rotateY(yaw).translate(kx, 0, kz), 0xeef1ee));
+        docks.push(colored(new THREE.BoxGeometry(0.44, 0.32, 0.32).translate(0, 1.52, 0).rotateY(yaw).translate(kx, 0, kz), 0x5dbb4a));
+        docks.push(colored(new THREE.BoxGeometry(0.3, 0.22, 0.02).translate(0, 1.05, -0.16).rotateY(yaw).translate(kx, 0, kz), 0x22262a));
         placed = true;
         break;
       }
@@ -144,14 +117,9 @@ export function twoWheelSpots(game: Game, entrances: Entrance[], lanes: Lane[], 
     }
   }
   if (docks.length) {
-    const mat = useAtlas(new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.3 }), 'docks');
-    for (const g of splitByCell(mergeGeometries(docks)!)) {
-      const mesh = new THREE.Mesh(g, mat);
-      mesh.castShadow = mesh.receiveShadow = true;
-      mesh.matrixAutoUpdate = false;
-      mesh.name = 'surface:docks';
-      scene.add(mesh);
-    }
+    const mesh = new THREE.Mesh(mergeGeometries(docks)!, useAtlas(new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.3 }), 'docks'));
+    mesh.castShadow = mesh.receiveShadow = true;
+    scene.add(mesh);
   }
   return out;
 }
