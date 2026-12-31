@@ -28,27 +28,18 @@ import * as THREE from 'three';
 import { CLOTH_U, type People, type HumanLayer, COOL, WARM_BODY } from '../humans';
 import { Q } from '../../settings';
 import { CLOTHES, CROWD_SETS, type Cloth, type CrowdShape, type WearSet } from '../../play/clothes';
-import { Body } from './body';
-import { fields, shellPiece, partPieces, metrics, crowdBare, type Fields, type Piece } from './shell';
-import { coverAt, lofted, loftPieces } from './loft';
-import { paintCloth, details } from './clothTex';
+import { details } from './clothTex';
 import { clothMaterial, clothDepth } from './material';
-import { pieceGeometry, bodyCover, attachWorn, at } from './assemble';
+import { attachWorn } from './assemble';
+import { geometryOf, looksOf, ROWS, slotOf, srcOf, type Attr, type BodySrc } from './cut';
+import { Tailor } from './tailor';
 
 /** Atlas columns: the cold wardrobe's looks in 0-7, the warm one's in 8-15. */
 const COLS = 16;
-const ROWS = 8;
 const SETS: readonly WearSet[] = ['cold', 'warm'];
 /** (the hanbok visitors' looks have an atlas of their own, painted when somebody comes to the palace) */
 const COL0: Record<WearSet, number> = { cold: 0, warm: 8, hanbok: 0 };
 const HAN_COLS = 8, HAN_T = 160;
-/** The looks of each shape in each wardrobe (atlas columns), in table order; the first is the cut. */
-const LOOKS: Record<WearSet, Partial<Record<CrowdShape, Cloth[]>>> = { cold: {}, warm: {}, hanbok: {} };
-for (const set of [...SETS, 'hanbok'] as WearSet[])
-  for (const s of CROWD_SETS[set]) LOOKS[set][s] = Object.values(CLOTHES).filter((c) => c.crowd === s && (!c.wear || c.wear.includes(set))).slice(0, 8);
-const looksOf = (set: WearSet, s: CrowdShape) => LOOKS[set][s] ?? [];
-/** Slot of a shape in a wardrobe. */
-const slotOf = (set: WearSet, s: CrowdShape) => CROWD_SETS[set].indexOf(s);
 
 /** Wear mask bits past the eight slots: bare legs (shorts) and bare arms (a tee alone). */
 const BARE_LEGS = 1 << 8, BARE_ARMS = 1 << 9;
@@ -111,12 +102,14 @@ export class CrowdWardrobe {
   private day: Atlas = { cv: null, hv: null, atlas: null, bump: null };
   private han: Atlas = { cv: null, hv: null, atlas: null, bump: null };
   private painted = new Set<WearSet>();
+  /** The cutting and weaving, on a thread of its own (cut.ts). */
+  private tailor = new Tailor();
   /** An adult body the textures are drawn to. */
-  private ref?: Body;
+  private ref?: BodySrc;
   private ready = new Map<number, Dressed>();
+  private skirtOf = new Map<number, boolean>();
   private memo = new Map<string, readonly [number, number, number] | null>();
   private stopped = false;
-  private skirtOf = new Map<number, boolean>();
   private tBucket = NaN;
   /** Wardrobe rebuilds done after the first dressing (the season turned). */
   private rebuilt = 0;
@@ -159,6 +152,7 @@ export class CrowdWardrobe {
       if (!this.people.wearFn) this.people.wearFn = (kind, seed, role) => this.pick(kind, seed, role);
     }
     this.ms.total = Math.round(performance.now() - t0);
+    this.tailor.rest();
     void this.follow();
   }
 
@@ -259,14 +253,13 @@ export class CrowdWardrobe {
     }
     const g = at.cv.getContext('2d')!, gh = at.hv!.getContext('2d')!;
     // Measures from an adult body (the hero's proportions are close to the crowd's adults).
-    const ref = (this.ref ??= new Body(this.people.heroLayer.kind, 2));
+    this.ref ??= srcOf(this.people.heroLayer.kind, [2]);
     for (let r = 0; r < ROWS; r++) {
       const looks = looksOf(set, CROWD_SETS[set][r]);
       for (let i = 0; i < looks.length; i++) {
+        const c = looks[i], { m, col, hgt } = await this.tailor.paint({ ref: this.ref, set, row: r, i, T });
+        const ci = new ImageData(col, T, T), hi = new ImageData(hgt, T, T);
         await idle();
-        const c = looks[i], m = metrics(ref, c);
-        const ci = g.createImageData(T, T), hi = gh.createImageData(T, T);
-        paintCloth(c, m, ci.data, hi.data, T, 0, 0, T, T);
         const ox = (COL0[set] + i) * T, oy = H - (r + 1) * T;
         g.putImageData(ci, ox, oy);
         gh.putImageData(hi, ox, oy);
@@ -290,102 +283,28 @@ export class CrowdWardrobe {
     }
   }
 
-  /** Which pieces this body can take in a wardrobe (no trousers over a skirt, no coat over a padded coat). */
-  private slotsFor(k: number, layer: HumanLayer, body: Body, set: WearSet): (CrowdShape | null)[] {
-    const v = layer.kind.variant, child = layer.kind.style === 'child';
-    const bulky = /padding|coat/.test(v);
-    // A skirt: cloth between the legs well below the crotch (mid-thigh to above the knee).
-    let skirt = this.skirtOf.get(k);
-    if (skirt === undefined) {
-      let between = 0;
-      for (let i = 0; i < body.nw; i++) {
-        const x = body.pos[i * 3], y = body.pos[i * 3 + 1];
-        if (Math.abs(x) < 0.018 && y < body.hipY - 0.22 && y > body.kneeY + 0.06) between++;
-      }
-      this.skirtOf.set(k, (skirt = between > 4));
-    }
-    const f = layer.kind.sex === 'f';
-    return CROWD_SETS[set].map((s) => {
-      if (set === 'hanbok') return (f ? s === 'chima' || s === 'jeogori' || s === 'bolero' : s !== 'chima' && s !== 'bolero') ? s : null;
-      if ((s === 'pants' || s === 'shorts') && skirt) return null;
-      if (bulky && s !== 'pants' && s !== 'apron' && s !== 'cap' && s !== 'beanie' && s !== 'scarf') return null;
-      if ((s === 'coat' || s === 'apron' || s === 'trench') && child) return null;
-      return looksOf(set, s).length ? s : null;
-    });
-  }
-
   private async dressKind(layer: HumanLayer, set: WearSet): Promise<Dressed | null> {
     const kind = layer.kind;
-    const k = this.people.crowdLayers.indexOf(layer);
     const lodS = Math.min(1, kind.lods.length - 1);
-    const body = new Body(kind, lodS);
-    const slots = this.slotsFor(k, layer, body, set);
     const paint = set === 'hanbok' ? this.han : this.day;
-    if (!slots.some(Boolean) || !paint.atlas) return null;
-    const cut = (s: CrowdShape) => looksOf(set, s)[0];
-    const fl: (Fields | null)[] = new Array(ROWS).fill(null);
-    const pieces: Piece[][] = new Array(ROWS).fill(null).map(() => []);
-    for (let i = 0; i < ROWS; i++) {
-      const s = slots[i];
-      if (!s) continue;
-      await idle();
-      const c = cut(s);
-      const f = fields(body, c);
-      fl[i] = f;
-      const rings = lofted(c);
-      if (rings) pieces[i].push(...loftPieces(body, c, metrics((this.ref ??= new Body(this.people.heroLayer.kind, 2)), c)));
-      else {
-        const sp = shellPiece(body, c, f, 0.02);
-        if (sp) pieces[i].push(sp);
-      }
-      pieces[i].push(...partPieces(body, c, rings));
-    }
+    if (!paint.atlas) return null;
+    this.ref ??= srcOf(this.people.heroLayer.kind, [2]);
+    const got = await this.tailor.cut({ body: srcOf(kind, layer.meshes.map((_, l) => l)), ref: this.ref, set, lod: lodS });
+    if (!got) return null;
+    this.skirtOf.set(this.people.crowdLayers.indexOf(layer), got.skirt);
     await idle();
-    // A geometry a slot (its number in the bone attribute too); covered by the slots over it.
-    const geos: [number, THREE.BufferGeometry][] = [];
-    for (let i = 0; i < ROWS; i++) {
-      if (!pieces[i].length) continue;
-      const over = fl.map((f, j) => (j > i ? f : null));
-      geos.push([
-        i,
-        pieceGeometry(
-          pieces[i],
-          i,
-          (a, b, t, out, spot) => {
-            for (let j = 0; j < 8; j++) out[j] = over[j] ? ((spot && coverAt(body, cut(slots[j]!), spot)) ?? at(over[j]!.hide, a, b, t)) : -1;
-          },
-          (u, v) => [Math.min(0.999, Math.max(0, u)), (i + v) / ROWS],
-        ),
-      ]);
-    }
-    if (!geos.length) return null;
+    const slots = got.slots;
+    const geos = got.geos.map(([i, g]) => [i, geometryOf(g)] as const);
     const mat = clothMaterial(kind, paint.atlas, paint.bump!, set === 'hanbok' ? 0.6 : 0.92, set === 'hanbok' ? HAN_COLS : COLS, 1.2, ROWS);
     const depth = clothDepth(kind, true);
-    // The skin left bare by the warm wardrobe's shorts and tees (gated per person in the shader).
-    const bareOf = (b: Body) => {
-      let out: Float32Array | null = set === 'cold' && this.skirtOf.get(k) ? crowdBare(b, { ...looksOf('warm', 'shorts')[0], shape: { leg: 0.05, thick: 0, loose: 0 } }, 0.97) : null;
-      for (let i = 0; i < ROWS; i++) {
-        const s = slots[i];
-        if (s !== 'shorts' && s !== 'tee') continue;
-        const f = crowdBare(b, cut(s));
-        if (!f) continue;
-        if (!out) out = f;
-        else for (let v = 0; v < f.length; v++) out[v] = Math.max(out[v], f[v]);
-      }
-      return out;
-    };
     // The body's cover on every LOD (each LOD has its own vertices).
-    for (let l = 0; l < layer.meshes.length; l++) {
-      await idle();
-      const b = l === lodS ? body : new Body(kind, l);
-      const f8: (Float32Array | null)[] = new Array(8).fill(null);
-      for (let i = 0; i < ROWS; i++) if (slots[i]) f8[i] = l === lodS ? fl[i]!.hide : fields(b, cut(slots[i]!)).hide;
-      const cov = bodyCover(b, f8, bareOf(b));
+    const attr = (a: Attr) => new THREE.BufferAttribute(a.array, a.size, a.norm);
+    got.covers.forEach((c, l) => {
       const g = layer.meshes[l].geometry;
-      g.setAttribute('aCov', cov.c1);
-      g.setAttribute('aCov2', cov.c2);
-      g.setAttribute('aBare', cov.bare);
-    }
+      g.setAttribute('aCov', attr(c[0]));
+      g.setAttribute('aCov2', attr(c[1]));
+      g.setAttribute('aBare', attr(c[2]));
+    });
     // Cloth meshes with the near LODs (not on the low tier: colour only there); a rebuilt body's
     // old wardrobe is taken off first.
     const near = Q.minLod >= 2 ? [] : [0, 1].filter((l) => l < layer.meshes.length && l >= Q.minLod);
