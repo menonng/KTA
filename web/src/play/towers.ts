@@ -16,7 +16,6 @@
 //
 // Everything is built only for a building near the player (two at a time) and thrown away when he
 // has gone. The roofs over 32 m, which play/climb.ts does not fetch, are given here.
-import { isHero } from '../render/heroes/places';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm.js';
@@ -40,7 +39,6 @@ export interface TowerDeps {
   /** Somewhere else's room already there (play/walkin.ts). */
   taken: (x: number, z: number, r: number) => boolean;
   gaps: (g: number[]) => void;
-  hour: () => number;
   toast: (text: string, ms?: number) => void;
   sound: (name: string, vol?: number) => void;
 }
@@ -109,8 +107,6 @@ interface Built {
   lobbyShut: Surface;
   roofShut: Surface;
   guard: Walker | null;
-  /** People waiting for the lift or for somebody: there while the clock is between `from` and `to`. */
-  others: { w: Walker; x: number; z: number; from: number; to: number }[];
 }
 
 interface Tower {
@@ -176,7 +172,7 @@ export class Towers {
       const kd = a[o], top = a[o + 2], n = a[o + 3];
       const pts = a.slice(o + 4, o + 4 + n * 2);
       o += 4 + n * 2;
-      if (kd !== 0 || top < MIN_TOP || top > 260 || isHero(pts)) continue; // (those built by hand have fronts of their own)
+      if (kd !== 0 || top < MIN_TOP || top > 260) continue;
       let cx = 0, cz = 0;
       for (let k = 0; k < n; k++) (cx += pts[k * 2]), (cz += pts[k * 2 + 1]);
       cx /= n;
@@ -185,7 +181,7 @@ export class Towers {
       if (this.seen.has(key)) continue;
       this.seen.add(key);
       this.stats.looked++;
-      if ((key % 1000) / 1000 >= SHARE || this.d.climb.isBare(pts)) continue;
+      if ((key % 1000) / 1000 >= SHARE) continue;
       const T = this.plan(key, pts, top);
       if (T) {
         this.towers.push(T);
@@ -377,17 +373,6 @@ export class Towers {
     const solids = B.solids;
     // the guard
     const sp = B.staff[0];
-    // Before the lift, by the directory: there for a part of the working day each.
-    const others: Built['others'] = [];
-    const stand: [u: number, v: number, a: number, clip: string | null, prop: Walker['prop']][] = [
-      [cu - 0.45, d - 1.15, 0.1, 'text', 'phone'], [cu + 0.5, d - 1.35, -0.15, 'pockets', null], [cu - 0.1, d - 2.05, 0.05, 'text1', 'phone1'], [-ds * (hw - 1.1), d * 0.5, -ds * (Math.PI / 2), 'behind', null],
-    ];
-    for (const [u, v, a, clip, prop] of stand) {
-      if (Math.abs(u) > hw - 0.35 || v < 1.2 || (Math.abs(u - R.du) < 0.8 && v < 1.8)) continue;
-      const at: { x: number; z: number; yaw: number }[] = [], from = 8 + r() * 7;
-      B.spot(at, u, v, a);
-      others.push({ x: at[0].x, z: at[0].z, from, to: from + 3 + r() * 4, w: { x: at[0].x, y: R.y, z: at[0].z, yaw: at[0].yaw, v: 0, u: r(), seed: r(), scale: 0.95 + 0.07 * r(), civ: true, role: 'passenger', upper: clip ? { clip, u: r(), w: 1 } : undefined, prop } });
-    }
     const guard: Walker | null = sp ? { x: sp.x, y: R.y, z: sp.z, yaw: sp.yaw, v: 0, u: 0.3, seed: r(), scale: 1.0, civ: true, role: 'clerk' } : null;
 
     // -- the shaft: its walls at every height, the shut landings
@@ -468,7 +453,7 @@ export class Towers {
 
     for (const o of [lobby, car, roof]) this.d.scene.add(o);
     setOpening(T, { x: R.x, z: R.z, y: R.y, tx: R.tx, tz: R.tz, hw, h: H });
-    T.built = { lobby, roof, car, carDoors, lobbyDoors, roofDoors, ind, indMat, solids, carFloor, lobbyFloor, carFront, lobbyShut, roofShut, guard, others };
+    T.built = { lobby, roof, car, carDoors, lobbyDoors, roofDoors, ind, indMat, solids, carFloor, lobbyFloor, carFront, lobbyShut, roofShut, guard };
     this.doors(T);
     this.stats.built++;
   }
@@ -890,17 +875,6 @@ export class Towers {
   walkers(px: number, pz: number): Walker[] {
     const out: Walker[] = [];
     for (const T of this.towers) if (T.built?.guard && Math.abs(T.room.x - px) < 50 && Math.abs(T.room.z - pz) < 50) out.push(T.built.guard);
-    const h = this.d.hour(), t = performance.now() / 4000;
-    for (const T of this.towers)
-      for (const o of T.built?.others ?? []) {
-        const r = Math.hypot(o.x - px, o.z - pz);
-        if (h < o.from || h > o.to || r > 40) continue;
-        // (they step aside for the player)
-        const k = r < 0.65 && r > 1e-3 ? 0.65 / r : 1;
-        o.w.x = px + (o.x - px) * k, o.w.z = pz + (o.z - pz) * k;
-        if (o.w.upper) o.w.upper.u = (t * 0.6 + o.w.seed) % 1;
-        out.push(o.w);
-      }
     return out;
   }
 
