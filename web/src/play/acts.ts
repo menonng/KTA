@@ -291,6 +291,12 @@ export function acts(d: ActsDeps) {
     seatPose(): { x: number; y: number; z: number; yaw: number } | null {
       return sit?.pose() ?? taxi?.seatPose() ?? null;
     },
+    /** Off a bench, out of a taxi, hands off whoever is held (play/testmode.ts moves him next). */
+    letGo() {
+      sit?.stand();
+      grab?.release();
+      if (taxi?.riding) taxi.out(true);
+    },
     /** Seated or riding in a taxi: the climbing and the street stores keep out. */
     get busy() {
       return !!sit?.seat || !!taxi?.riding;

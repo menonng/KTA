@@ -1,3 +1,5 @@
+import { snowOver } from './snowtracks';
+import { CUTTINGS, CUTTINGS_LIB, cuttingDiscard } from './streetstyle';
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm';
 import { STREET } from './streetstyle';
@@ -153,8 +155,9 @@ export class LaneMarks {
     const mat = new THREE.MeshStandardMaterial({ map: atlas(), roughness: 0.72, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     mat.onBeforeCompile = (s) => {
       s.uniforms.uPx = this.px;
+      Object.assign(s.uniforms, CUTTINGS);
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec4 iA;\nattribute vec4 iB;\nuniform float uPx;\nvarying float vFade;')
+        .replace('#include <common>', '#include <common>\nattribute vec4 iA;\nattribute vec4 iB;\nuniform float uPx;\nvarying float vFade;\nvarying vec3 vLm;')
         .replace(
           '#include <begin_vertex>',
           `// decal: centre iA.xyz, yaw iA.w (local +z along), width iB.x, length iB.y, slot iB.z
@@ -164,20 +167,40 @@ vFade = iB.x / lmW;
 vec3 transformed = vec3(position.x * lmW, 0.0, position.z * max(iB.y, lmMin));
 float lmC = cos(iA.w), lmS = sin(iA.w);
 transformed = vec3(transformed.x * lmC + transformed.z * lmS, 0.0, -transformed.x * lmS + transformed.z * lmC) + iA.xyz;
+vLm = transformed;
 vMapUv = vec2((iB.z + 0.02 + uv.x * 0.96) / ${SLOTS}.0, uv.y);`,
         );
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vFade;')
-        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= vFade;');
+        .replace('#include <common>', `#include <common>\nvarying float vFade;\nvarying vec3 vLm;\n${CUTTINGS_LIB}`)
+        .replace('#include <map_fragment>', `// (a street's lines stop where an underpass cuts it away; those down on its road stay)\nif (abs(vLm.y) < 0.15) ${cuttingDiscard('vLm.xz')}\n#include <map_fragment>\ndiffuseColor.a *= vFade;`);
     };
-    this.mat = mat;
+    this.mat = snowOver(mat, true);
   }
+
+  /** The pieces of median rail of a cell (kta_core::lanes::tile::RAIL), for render/streetsigns.ts. */
+  rails(cx: number, cz: number): Float32Array {
+    this.cellData(cx, cz);
+    return this.posts.get(`${cx},${cz}`) ?? new Float32Array(0);
+  }
+  private posts = new Map<string, Float32Array>();
 
   private cellData(cx: number, cz: number) {
     const k = `${cx},${cz}`;
     let v = this.cache.get(k);
     if (!v) {
-      v = new Float32Array(this.game.lane_marks_cell(cx, cz));
+      // (the rail comes in the same list: set apart, it is not paint)
+      const all = this.game.lane_marks_cell(cx, cz);
+      const rail: number[] = [];
+      let n = 0;
+      for (let i = 0; i < all.length; i += 8) {
+        if (all[i + 6] < 0) rail.push(...all.subarray(i, i + 8));
+        else {
+          if (n < i) all.copyWithin(n, i, i + 8);
+          n += 8;
+        }
+      }
+      v = all.slice(0, n);
+      if (rail.length) this.posts.set(k, new Float32Array(rail));
       this.cache.set(k, v);
       if (this.cache.size > 16) this.cache.delete(this.cache.keys().next().value as string);
     }

@@ -3,13 +3,15 @@
 // a street gets such company by a line in it. Laid out as places for one each and handed to the
 // core's crowd (crates/kta-core/src/sim/gather.rs), whose pedestrians walk up, stay and go on;
 // what they do meanwhile is picked in sim/streetlife.ts. The singer and the vendor are game-driven
-// walkers, their things render/streetstage.ts.
+// walkers, their things render/streetstage.ts. Bus stops, shop fronts and railings have theirs by
+// rule all over the map: sim/companies.ts.
 //
 // New places: `cargo run --release -p kta-core --example walkways -- <tiles> seoul <x> <z> <half>`
 // draws the free ground round a point (a company belongs off the walkways' bands).
 import type { Game } from '../wasm/kta_wasm';
 import type { People, Walker } from '../render/humans';
 import { feelsLike, type Air } from './climate';
+import { Companies, DOOR, RACK, RAIL, RULES, STOP, freeAt, hash, share, type Front, type Spot } from './companies';
 
 export const LISTEN = 1, QUEUE = 2, WAIT = 3;
 
@@ -46,22 +48,6 @@ const HEAD = 1.35, STEP = 0.78;
 /** The singer stands back from the middle of their ground, the ring before them. */
 const BACK = 1.5;
 const REACH = 240;
-
-const share = (h: [number, number][], hour: number) => {
-  let k = 0;
-  for (let i = 0; i + 1 < h.length; i++) {
-    const [a, u] = h[i], [b, v] = h[i + 1];
-    if (hour >= a && hour <= b) k = u + ((v - u) * (hour - a)) / Math.max(1e-3, b - a);
-  }
-  return k;
-};
-const hash = (a: number, b: number) => {
-  let h = Math.imul(a + 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35);
-  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
-  return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
-};
-
-type Spot = [x: number, z: number, yaw: number, ex: number, ez: number];
 
 /** Everybody's place, the ones taken first at the front. */
 function layout(p: Place, seed: number): Spot[] {
@@ -123,6 +109,8 @@ export interface GatherDeps {
   people: People;
   air(): Air;
   hour(): number;
+  /** The shops open now (people look at what stands before them). */
+  shops(): readonly Front[];
 }
 
 /** A song and the pause after it (s); the applause is in the pause's first CLAP seconds. */
@@ -132,15 +120,20 @@ export class Gather {
   private t = 0;
   private clock = 40;
   private last = '';
+  private at = [1e9, 1e9];
+  private slot = -1;
+  private wanted: ReturnType<Gather['want']> | null = null;
   private spots = new Map<string, Spot[]>();
   private cast = new Map<string, Walker>();
   readonly stages: Stage[];
   /** What pedestrian i stands there for (LISTEN, QUEUE, WAIT; 0: nothing) and its stage. */
   readonly kindOf: Uint8Array;
   private stageOf: Int8Array;
+  private rules: Companies;
   private setIds: string[] = [];
 
   constructor(private d: GatherDeps) {
+    this.rules = new Companies(d.game, () => d.shops());
     this.kindOf = new Uint8Array(d.people.count);
     this.stageOf = new Int8Array(d.people.count).fill(-1);
     this.stages = PLACES.filter((p) => p.kind !== 'wait').map((p) => {
@@ -152,9 +145,21 @@ export class Gather {
   /** The places that are on now and how many people each wants. */
   private want(px: number, pz: number) {
     const a = this.d.air(), feel = feelsLike(a), hour = this.d.hour();
+    const wet = a.rate > 0.1;
+    // By rule, everywhere: each place's own draw against the hour's share.
+    const byRule = this.rules.near(px, pz).map((c) => {
+      const q = RULES[c.kind];
+      return { c, n: this.taken(c.spots.length, share(q.hours, hour) * (wet ? q.wet : feel < -6 ? q.frost : 1), hash(Math.round(c.x * 10), Math.round(c.z * 10))) };
+    }).filter((c) => c.n > 0);
     // Rain and snow end it; the cold thins it out.
     const wx = a.rate > 0.1 ? 0 : feel < -6 ? 0.25 : feel < 0 ? 0.6 : 1;
-    return PLACES.filter((p) => Math.hypot(p.x - px, p.z - pz) < REACH).map((p) => ({ p, k: share(p.hours, hour) * (p.kind === 'wait' && a.rate > 0.1 ? 0.3 : wx) }));
+    const set = PLACES.filter((p) => Math.hypot(p.x - px, p.z - pz) < REACH).map((p) => ({ p, k: share(p.hours, hour) * (p.kind === 'wait' && wet ? 0.3 : wx) }));
+    return { set, byRule };
+  }
+
+  /** How many of `n` places are taken at a share `k`: a small company is there or not. */
+  private taken(n: number, k: number, r: number) {
+    return Math.floor(n * k + r * 0.98);
   }
 
   /** Every frame, after the core's step. */
@@ -169,14 +174,19 @@ export class Gather {
     this.t -= dt;
     if (this.t > 0) return;
     this.t = 0.4;
+    const moved = Math.hypot(px - this.at[0], pz - this.at[1]);
     const g = game.crowd_gathered();
     this.kindOf.fill(0);
     for (let i = 0; i + 3 < g.length; i += 4) {
       this.kindOf[g[i]] = g[i + 1];
       this.stageOf[g[i]] = this.stages.findIndex((s) => s.id === this.setIds[g[i + 3]]);
     }
-    const now = this.want(px, pz);
-    const key = now.map((w) => `${w.p.id}:${Math.round(w.k * w.p.n)}`).join();
+    // (the rules are asked again every few steps, or a quarter of an hour of the game later)
+    const slot = Math.floor(this.d.hour() * 4) * 2 + (this.d.air().rate > 0.1 ? 1 : 0);
+    if (moved < 12 && slot === this.slot && this.wanted) return;
+    [this.at, this.slot] = [[px, pz], slot];
+    const { set: now, byRule } = (this.wanted = this.want(px, pz));
+    const key = now.map((w) => `${w.p.id}:${Math.round(w.k * w.p.n)}`).join() + byRule.map((w) => `${w.c.id}:${w.n}`).join();
     if (key === this.last) return;
     this.last = key;
     const out: number[] = [], circles: number[] = [];
@@ -191,10 +201,7 @@ export class Gather {
       let l = this.spots.get(p.id);
       if (!l) {
         // (not where something solid stands)
-        const free = (x: number, z: number) => {
-          const q = game.resolve_circle(x, z, 0.3);
-          return Math.hypot(q[0] - Math.fround(x), q[1] - Math.fround(z)) < 0.01;
-        };
+        const free = (x: number, z: number) => freeAt(game, x, z, 0.3);
         l = layout(p, PLACES.indexOf(p) + 1);
         const bad = l.findIndex((o) => !free(o[0], o[1]));
         l = p.kind === 'queue' && bad >= 0 ? l.slice(0, bad) : l.filter((o) => free(o[0], o[1]) && free(o[3], o[4]));
@@ -205,6 +212,12 @@ export class Gather {
       for (const o of l.slice(0, Math.round(k * p.n))) out.push(...o, set, kind, stay);
       if (p.kind === 'busk') circles.push(p.x, p.z, p.r);
       else if (p.kind === 'queue') for (let i = -1; i < l.length; i += 2) circles.push(p.x + Math.sin(p.line!) * (HEAD + i * STEP), p.z + Math.cos(p.line!) * (HEAD + i * STEP), 0.75);
+    }
+    for (const { c, n } of byRule) {
+      // (a different few of its places by the hour)
+      const from = Math.floor(hash(Math.round(c.x), slot) * c.spots.length), q = RULES[c.kind];
+      for (let i = 0; i < n; i++) out.push(...c.spots[(from + i) % c.spots.length], this.setIds.length, q.code, q.stay);
+      this.setIds.push(c.id);
     }
     game.set_gather(new Float32Array(out), new Float32Array(circles));
   }
@@ -250,8 +263,8 @@ export class Gather {
 
   /** Debug: who stands where and what is on. */
   state() {
-    const n = [0, 0, 0, 0];
+    const n = new Array(8).fill(0);
     for (const k of this.kindOf) n[k]++;
-    return { listening: n[LISTEN], queueing: n[QUEUE], waiting: n[WAIT], places: Object.fromEntries([...this.spots].map(([k, v]) => [k, v.length])), stages: this.stages, last: this.last };
+    return { listening: n[LISTEN], queueing: n[QUEUE], waiting: n[WAIT], stops: n[STOP], racks: n[RACK], doors: n[DOOR], rails: n[RAIL], rules: this.wanted?.byRule.map((w) => [w.c.id, w.n, w.c.spots.length, Math.round(w.c.x), Math.round(w.c.z)]), places: Object.fromEntries([...this.spots].map(([k, v]) => [k, v.length])), stages: this.stages, last: this.last };
   }
 }

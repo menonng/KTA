@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { COV_SCALE, type Piece } from './shell';
 import type { Body } from './body';
+import type { Spot } from './loft';
 
 const toI8 = (f: number) => Math.round(Math.max(-1, Math.min(1, f * COV_SCALE)) * 127);
 
@@ -10,7 +11,7 @@ const toI8 = (f: number) => Math.round(Math.max(-1, Math.min(1, f * COV_SCALE)) 
  * One geometry from pieces of one slot. `cov(a, b, t, out)` fills the cover by the slots over it
  * at a body point (8 values, m; -1 none). `uvMap` moves texture coordinates (an atlas row).
  */
-export function pieceGeometry(pieces: Piece[], slot: number, cov: (a: number, b: number, t: number, out: Float32Array) => void, uvMap?: (u: number, v: number) => [number, number]): THREE.BufferGeometry {
+export function pieceGeometry(pieces: Piece[], slot: number, cov: (a: number, b: number, t: number, out: Float32Array, spot?: Spot) => void, uvMap?: (u: number, v: number) => [number, number]): THREE.BufferGeometry {
   let nv = 0, ni = 0;
   for (const p of pieces) {
     nv += p.pos.length / 3;
@@ -39,7 +40,7 @@ export function pieceGeometry(pieces: Piece[], slot: number, cov: (a: number, b:
       }
       bones[k * 4 + 3] = slot;
       wts[k * 4 + 3] = 0;
-      cov(p.ia[i], p.ib[i], p.t[i], tmp);
+      cov(p.ia[i], p.ib[i], p.t[i], tmp, p.spots?.[i]);
       for (let j = 0; j < 4; j++) {
         c1[k * 4 + j] = toI8(tmp[j]);
         c2[k * 4 + j] = toI8(tmp[4 + j]);
@@ -97,4 +98,34 @@ export function attach(parent: THREE.InstancedMesh, geo: THREE.BufferGeometry, m
   m.matrixAutoUpdate = false;
   parent.add(m);
   return m;
+}
+
+const EACH = ['aAnimI', 'aLook', 'aUpI', 'aWear'];
+
+/**
+ * One slot of a crowd's wardrobe as a child of a people mesh, drawn only for those who wear it: with
+ * the whole wardrobe in one mesh everybody carried all eight pieces through the vertex shader (13,500
+ * triangles a person), most of them folded away. `gather` copies the wearers' instances out each frame.
+ */
+export function attachWorn(parent: THREE.InstancedMesh, geo: THREE.BufferGeometry, mat: THREE.Material, depth: THREE.Material, slot: number): THREE.InstancedMesh {
+  const m = attach(parent, geo, mat, depth), n = parent.instanceMatrix.count;
+  const own = (k: number) => new THREE.InstancedBufferAttribute(new Float32Array(n * k), k).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+  const from: THREE.BufferAttribute[] = [parent.instanceMatrix], to: THREE.InstancedBufferAttribute[] = [own(16)];
+  for (const k of EACH) {
+    const a = parent.geometry.getAttribute(k) as THREE.BufferAttribute | undefined;
+    if (!a) continue;
+    from.push(a);
+    to.push(own(a.itemSize));
+    geo.setAttribute(k, to[to.length - 1]);
+  }
+  m.instanceMatrix = to[0];
+  m.count = 0;
+  m.userData.worn = { slot, from, to } satisfies Worn;
+  return m;
+}
+
+export interface Worn {
+  slot: number;
+  from: THREE.BufferAttribute[];
+  to: THREE.InstancedBufferAttribute[];
 }

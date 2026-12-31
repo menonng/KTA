@@ -131,8 +131,12 @@ function glyphAtlas(): THREE.CanvasTexture {
   return t;
 }
 
+let poleMat: THREE.MeshStandardMaterial | null = null;
+/** The vertex-coloured steel of the masts, shared with the signs on them (render/streetsigns.ts). */
+export const signalMaterial = () => (poleMat ??= objTex(detail(weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.4 }), 0.8, 'signal'))));
+
 /** Coloured boxes / cylinders merged into one vertex-coloured mesh. */
-class Kit {
+export class Kit {
   parts: THREE.BufferGeometry[] = [];
   private q = new THREE.Quaternion();
   box(w: number, h: number, d: number, p: THREE.Vector3, yaw: number, col: number) {
@@ -259,15 +263,18 @@ export class Signals {
         kit.box(reach * 0.45, 0.07, 0.07, v(x + ax * reach * 0.22, y0 + 5.55, z + az * reach * 0.22), Math.atan2(ax, az) + Math.PI / 2, POLE);
         // Horizontal 4-aspect head hanging under the arm end: red, yellow, left arrow, green
         // from the driver's left to right.
-        const hc = v(ex - ax * 0.75, y0 + 5.45, ez - az * 0.75);
-        kit.box(1.36, 0.4, 0.28, hc, yaw, HOUSING);
-        kit.box(0.06, 0.16, 0.06, v(hc.x, y0 + 5.78, hc.z), yaw, POLE);
-        for (let k = 0; k < 4; k++) {
-          const off = -0.48 + k * 0.32;
-          const p = v(hc.x + rx * off + fx * 0.145, hc.y, hc.z + rz * off + fz * 0.145);
-          // Visor over each lamp.
-          kit.box(0.28, 0.025, 0.16, v(p.x + fx * 0.07, hc.y + 0.16, p.z + fz * 0.07), yaw, HOUSING);
-          lampAt.push({ p, yaw, size: 0.24, cell: k === 2 ? CELL_ARROW : CELL_BALL, lamp: { site, group, role: k } });
+        // A long arm over an avenue carries a second one (photographs of 을지로).
+        for (const back of reach >= 5 ? [0.75, reach * 0.5] : [0.75]) {
+          const hc = v(ex - ax * back, y0 + 5.45, ez - az * back);
+          kit.box(1.36, 0.4, 0.28, hc, yaw, HOUSING);
+          kit.box(0.06, 0.16, 0.06, v(hc.x, y0 + 5.78, hc.z), yaw, POLE);
+          for (let k = 0; k < 4; k++) {
+            const off = -0.48 + k * 0.32;
+            const p = v(hc.x + rx * off + fx * 0.145, hc.y, hc.z + rz * off + fz * 0.145);
+            // Visor over each lamp.
+            kit.box(0.28, 0.025, 0.16, v(p.x + fx * 0.07, hc.y + 0.16, p.z + fz * 0.07), yaw, HOUSING);
+            lampAt.push({ p, yaw, size: 0.24, cell: k === 2 ? CELL_ARROW : CELL_BALL, lamp: { site, group, role: k } });
+          }
         }
       } else {
         // Pedestrian head with countdown on the viewer's left.
@@ -285,7 +292,7 @@ export class Signals {
     }
     if (kit.parts.length) {
       const g = mergeGeometries(kit.parts)!;
-      const mat = objTex(detail(weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.4 }), 0.8, 'signal')));
+      const mat = signalMaterial();
       // In pieces by map cell (render/lean.ts): every pole on the map as one mesh was drawn whole
       // in every frame and shadow pass.
       for (const piece of splitByCell(g)) {

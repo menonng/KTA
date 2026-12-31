@@ -90,7 +90,7 @@ impl<'a> Roads<'a> {
                         return MAIN;
                     }
                     if out != WALK {
-                        out = if r.kind & !ONEWAY == road::PEDESTRIAN && r.width >= WALK_W { WALK } else { MINOR };
+                        out = if r.kind & !ONEWAY == road::PEDESTRIAN && (r.width >= WALK_W || crate::streets::car_free(self.map, ri as usize)) { WALK } else { MINOR };
                     }
                     carriage |= !is_walk(r.kind);
                 }

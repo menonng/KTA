@@ -19,6 +19,8 @@
 import * as THREE from 'three';
 import { N_KINDS, phenology, type RGB, type VegState } from '../sim/phenology';
 import { SURFACE } from './surface';
+import { TRACKS } from './snowtracks';
+import { leafLight } from './subsurface';
 
 const vec4s = () => Array.from({ length: N_KINDS }, () => new THREE.Vector4());
 
@@ -68,6 +70,17 @@ export function updateVeg(doy: number) {
   VEG.uVegGrass.value.set(s.grass, s.grassFresh, 0, 0);
   for (const t of tints) t.mat.color.setRGB(...t.of(s), THREE.SRGBColorSpace);
 }
+
+/** How far the oaks of the woods have turned today 0..1. */
+export const woodsTurn = () => (state ? state.trees[8].turn : 0);
+
+/** How far the oak woods are in leaf (0 bare .. 1), for the hills seen from afar (render/farview.ts). */
+export function woodsLeaf() {
+  return state ? state.trees[8].leaf : 0;
+}
+
+/** The day of the year the plants stand at. */
+export const vegDoy = () => lastDoy;
 
 /** The state now (debug). */
 export function vegState() {
@@ -125,12 +138,16 @@ vec3 kVegGrass(vec3 c, vec2 k) {
 }
 `;
 
+/** Blades and leaves have no common surface: seen low against the sun, three's rough mirror would turn a whole far lawn white. */
+const MATT = '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 0.12;';
+
 const CARD_HEAD = /* glsl */ `
 uniform vec2 uVegCells;
 uniform vec2 uVegGrid;
 uniform float uVegLod;
 uniform vec4 uVegMap[2];
 uniform float uVegSnowK;
+float kVegLeaf = 0.0; // how much of the texel is leaf (render/subsurface.ts)
 // The season over a tree card: o the baked texel, uv its atlas coordinate. (Put just before
 // main(): it reads the map and vNormal, declared after <common>.)
 vec4 kVegCard(vec4 o, vec2 uv) {
@@ -146,6 +163,7 @@ vec4 kVegCard(vec4 o, vec2 uv) {
   float keep = step(kVegH(cg * 18.0 + 7.0).x, D.y);
   float a = o.a * mix(1.0, keep, isLeaf);
   vec3 col = o.rgb;
+  kVegLeaf = isLeaf;
   if (A.w > 0.003 || C.w > 0.003) {
     // where the twigs are: the card's cover seen through a coarse mip
     float dens = textureLod(map, uv, uVegLod).a * 0.6 + textureLod(map, uv, uVegLod + 1.0).a * 0.4;
@@ -178,6 +196,14 @@ vec4 kVegCard(vec4 o, vec2 uv) {
       // a crisp edge: soft ones turn see-through under alpha-to-coverage (pale, speckled crowns)
       float e = min(0.3, fw / min(rad.x, rad.y));
       float cov = on * (1.0 - smoothstep(1.0 - e, 1.0 + e, d));
+      // a pine's: tufts of needles about the shoot's end, dark in the middle, lighter at the tips
+      if (k == 5) {
+        vec2 t = f + (h.yz - 0.5) * 0.12;
+        float tr = length(t), sp = abs(fract(atan(t.y, t.x) * 1.9099 + h2.x) - 0.5) * 2.0;
+        float reach = 0.34 + 0.14 * h2.w + 0.06 * sin(sp * 9.0 + h.w * 40.0), wd = clamp(0.055 / max(tr, 0.02), 0.12, 1.0);
+        cov = on * step(tr, reach) * step(1.0 - wd, sp);
+        d = 1.0 - tr / 0.45;
+      }
       // this leaf's colour: turned in its own order, a few dried, each a little apart
       vec3 lc = mix(A.rgb, B.rgb, step(h2.y, B.w));
       lc = mix(lc, B.rgb * 0.55, step(h2.y, B.w) * step(0.86, h2.z) * 0.6);
@@ -199,6 +225,7 @@ vec4 kVegCard(vec4 o, vec2 uv) {
     }
     col = a > 0.01 ? mix(col, lC / max(lA, 1e-3), lA) : lC / max(lA, 1e-3);
     a = max(a, lA);
+    kVegLeaf = max(isLeaf * (1.0 - lA), lA);
   }
 #ifndef VEG_DEPTH
   // lying snow on what faces up
@@ -250,9 +277,11 @@ function cardUniforms(l: CardLayout) {
 function cardCompile(this: { veg: ReturnType<typeof cardUniforms> }, s: THREE.WebGLProgramParametersWithUniforms) {
   Object.assign(s.uniforms, this.veg);
   s.fragmentShader = s.fragmentShader
+    .replace('#include <lights_fragment_end>', MATT)
     .replace('#include <common>', `#include <common>\n${VEG_HEAD}`)
     .replace('void main() {', `${CARD_HEAD}\nvoid main() {`)
     .replace('#include <map_fragment>', MAP_FRAGMENT);
+  leafLight(s, 'kLeafK = kVegLeaf;');
 }
 function cardDepthCompile(this: { veg: ReturnType<typeof cardUniforms> }, s: THREE.WebGLProgramParametersWithUniforms) {
   Object.assign(s.uniforms, this.veg);
@@ -282,6 +311,23 @@ export function vegCards(mat: THREE.MeshStandardMaterial, layout: CardLayout) {
     }
     return depth;
   };
+}
+
+const falls = new Map<number, { rate: number; col: THREE.Color; petal: boolean }>();
+let fallsAt = NaN;
+/** What a street tree of this card cell sheds today (render/drift.ts): leaves from late October to early December, blossom in April. */
+export function vegFall(cell: number) {
+  if (!state) return null;
+  if (fallsAt !== lastDoy) {
+    fallsAt = lastDoy;
+    falls.clear();
+    state.trees.forEach((t, k) => {
+      // (petals while they are out, leaves once they have turned; the bare and the green shed next to nothing)
+      const petal = t.flower > 0.05, rate = petal ? 0.9 * t.flower : t.turn * (0.15 + 0.85 * Math.min(1, (1 - t.leaf) * 2 + t.nov * 0.5)) * Math.min(1, t.leaf * 3 + t.nov * 0.6);
+      if (rate > 0.02) falls.set(k, { rate, col: lin(petal ? t.flowerCol : t.autumnCol).clone(), petal });
+    });
+  }
+  return falls.get(cell) ?? null;
 }
 
 /** Shadow material getter for a mesh of a patched card material (no-op for others). */
@@ -331,9 +377,23 @@ function groundCompile(this: { k: { value: THREE.Vector2 } }, s: THREE.WebGLProg
   s.vertexShader = s.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vVegW;')
     .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n${WORLD_VARYING}`);
+  Object.assign(s.uniforms, TRACKS);
   s.fragmentShader = s.fragmentShader
-    .replace('#include <common>', `#include <common>\nvarying vec3 vVegW;\nuniform vec2 uVegK;\n${VEG_HEAD}`)
-    .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = kVegSnow(kVegGrass(diffuseColor.rgb, uVegK), vVegW.xz);');
+    .replace('#include <lights_fragment_end>', MATT)
+    .replace('#include <common>', `#include <common>\nvarying vec3 vVegW;\nuniform vec2 uVegK;\nuniform sampler2D tTrackN, tTrackF;\nuniform vec4 uTrack, uTrod;\n${VEG_HEAD}`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+diffuseColor.rgb = kVegGrass(diffuseColor.rgb, uVegK);
+if (uSnow > 0.0) {
+  // (prints and wheels in the snow of a lawn, render/snowtracks.ts: packed grey at their edge, the grass in the middle)
+  vec3 kLawn = diffuseColor.rgb;
+  diffuseColor.rgb = kVegSnow(kLawn, vVegW.xz);
+  vec2 kTd = abs(vVegW.xz - uTrack.xy);
+  float kTr = max(kTd.x, kTd.y);
+  float kTp = mix(texture(tTrackN, vVegW.xz * uTrack.z).r * (1.0 - smoothstep(0.42, 0.49, kTr * uTrack.z)), texture(tTrackF, vVegW.xz * uTrack.w).r * (1.0 - smoothstep(0.42, 0.49, kTr * uTrack.w)), smoothstep(0.38, 0.47, kTr * uTrack.z));
+  kTp *= uTrod.z * step(abs(vVegW.y - uTrod.y), 2.5);
+  diffuseColor.rgb *= 1.0 - 0.45 * smoothstep(0.1, 0.5, kTp) * min(uSnow * 2.0, 1.0);
+  diffuseColor.rgb = mix(diffuseColor.rgb, kLawn * 0.6, smoothstep(0.3, 0.8, kTp * (0.65 + 0.6 * kVegN(vVegW.xz * 9.0))) * (1.0 - 0.75 * smoothstep(0.9, 1.45, uSnow)));
+}`);
 }
 
 /**
@@ -352,6 +412,7 @@ function pitCompile(s: THREE.WebGLProgramParametersWithUniforms) {
     .replace('#include <common>', '#include <common>\nattribute float aLit;\nvarying float vLit;\nvarying vec3 vVegW;')
     .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\nvLit = aLit;\n${WORLD_VARYING}`);
   s.fragmentShader = s.fragmentShader
+    .replace('#include <lights_fragment_end>', MATT)
     .replace('#include <common>', `#include <common>\nvarying float vLit;\nvarying vec3 vVegW;\n${VEG_HEAD}`)
     .replace(
       '#include <color_fragment>',

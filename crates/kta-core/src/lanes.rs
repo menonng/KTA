@@ -24,6 +24,8 @@ use crate::stream::{CellIndex, Key, CELL};
 pub const STRIDE: usize = 8;
 
 pub mod tile {
+    /// Not paint: a piece of the median rail (중앙분리대 휀스) standing on the centre line.
+    pub const RAIL: f32 = -1.0;
     pub const WHITE: f32 = 0.0;
     pub const YELLOW: f32 = 1.0;
     pub const AHEAD: f32 = 2.0;
@@ -695,6 +697,11 @@ fn road_marks(m: &MapData, j: &Joints, net: &Net, i: usize, kind: u8, o: &mut Ou
     gore(m, j, i, &w, o);
 }
 
+/// Streets with a rail of posts and two bars between their two carriageways, seen on street
+/// photographs (을지로 from 시청 to 을지로2가, June 2025; on to 3가 there are only the lines); the
+/// others are not looked at yet.
+pub(crate) const RAIL_STREETS: [&str; 1] = ["을지로"];
+
 /// The lines of one unbroken stretch `span` of a road; `stops`: whether the traffic stops at its
 /// start (coming backwards) and its end, where the lane lines are solid over the last 30 m.
 #[allow(clippy::too_many_arguments)]
@@ -716,7 +723,8 @@ fn lines(m: &MapData, width: f32, pl: Plan, kind: u8, o: &mut Out, w: &Walk, mg:
             line(o, w, edge, s0, s1, 0.15, 0.0, 0.0, left, 0.0);
         } else {
             let flat = |k: usize| m.road_lift(w.i, mg.pts[k]).abs() < 0.3;
-            let state = |k: usize| if !flat(k) || !flat(k + 1) { 0 } else { match (mg.gap[k], mg.gap[k + 1]) {
+            // (towards the oncoming carriageway its yellow line stays, whatever lies between)
+            let state = |k: usize| if !flat(k) || !flat(k + 1) || mg.facing[k].is_some() || mg.facing[k + 1].is_some() { 0 } else { match (mg.gap[k], mg.gap[k + 1]) {
                 (Some(a), Some(b)) if a.max(b) >= 0.8 => 2u8,
                 (Some(_), Some(_)) => 1,
                 _ => 0,
@@ -741,6 +749,17 @@ fn lines(m: &MapData, width: f32, pl: Plan, kind: u8, o: &mut Out, w: &Walk, mg:
             }
         }
         o.median = false;
+        if let Some(mg) = Some(mg).filter(|_| RAIL_STREETS.contains(&m.name(m.roads[w.i].name))) {
+            for k in 0..mg.pts.len().saturating_sub(1) {
+                let (a, b) = (mg.cum[k].max(s0 + 1.0), mg.cum[k + 1].min(s1 - 1.0));
+                if let (true, Some(g), Some(h), Some(j)) = (b > a + 0.5, mg.gap[k], mg.gap[k + 1], mg.facing[k]) {
+                    // (once for the two of them)
+                    if (w.i as u32) < j {
+                        line(o, w, half + (g + h) * 0.5, a, b, 0.1, 0.0, 0.0, tile::RAIL, 0.0);
+                    }
+                }
+            }
+        }
         line(o, w, -edge, s0, s1, 0.15, 0.0, 0.0, tile::WHITE, 0.0);
         o.edge = false;
         for k in 1..pl.fwd {
