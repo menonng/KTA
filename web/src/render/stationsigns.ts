@@ -205,40 +205,7 @@ const runMan = (g: G, x: number, y: number, s: number, ink: string) => {
   g.lineCap = 'butt';
 };
 
-/** Exit numbers as the boards give them: 1 2 3 4 7 as 1 … 4, 7. */
-const exitRuns = (exits: number[]) => {
-  const out: string[] = [];
-  for (let i = 0; i < exits.length; ) {
-    let k = i;
-    while (k + 1 < exits.length && exits[k + 1] === exits[k] + 1) k++;
-    out.push(String(exits[i]));
-    if (k > i + 1) out.push('…');
-    if (k > i) out.push(String(exits[k]));
-    i = k + 1;
-  }
-  return out;
-};
-/** Exit numbers in black squares side by side up to `x1`, as large as `room` allows. */
-const exitSquares = (g: G, exits: number[], x1: number, y: number, room: number, size: number) => {
-  const T = exitRuns(exits), units = T.reduce((a, t) => a + (t === '…' ? 0.5 : 1.12), 0);
-  if (!T.length) return;
-  const q = Math.min(size, room / units);
-  let x = x1 - units * q;
-  for (const t of T) {
-    if (t === '…') {
-      g.fillStyle = '#1b1d1f';
-      for (const k of [0.13, 0.27, 0.41]) { g.beginPath(); g.arc(x + (k - 0.06) * q, y, q * 0.05, 0, 7); g.fill(); }
-      x += q * 0.5;
-    } else {
-      g.fillStyle = '#1b1d1f';
-      g.fillRect(x, y - q / 2, q, q);
-      put(g, t, x + q / 2, y + q * 0.04, q * 0.78, EXIT_YELLOW, 'center', 'bold', q * 0.86);
-      x += q * 1.12;
-    }
-  }
-};
-
-/** Hall board, 3.2 m x 0.45 m: the way to the trains (`to`: where they go, a line each way), and the yellow field with the way out and its numbers. */
+/** Hall board, 3.2 m x 0.45 m: the way to the trains, and the yellow field with the way out and its numbers. */
 export const wayFace = (lines: [string, string][], to: string, exits: number[]) =>
   face(1536, 216, (g, w, h) => {
     g.fillStyle = CHARCOAL;
@@ -246,31 +213,25 @@ export const wayFace = (lines: [string, string][], to: string, exits: number[]) 
     arrow(g, 70, h / 2, 92, -Math.PI / 2, '#fff');
     lines.forEach(([c, t], i) => disc(g, 190 + i * 118, h / 2, 50, c, t));
     const x = 190 + lines.length * 118 - 34;
-    const y0 = w * 0.55, tw = put(g, '타는 곳', x, h * 0.36, 76, '#fff', 'left', 'bold', 300);
-    put(g, 'Platform', x + 2, h * 0.76, 42, '#e6e8e8', 'left', 'bold', 240);
-    // where the trains go, as large as the words beside it
-    const ends = to.split('\n').filter(Boolean), ex = x + tw + 34;
-    ends.forEach((t, i) => put(g, t, ex, h * (ends.length > 1 ? (i ? 0.73 : 0.29) : 0.5), 54, '#fff', 'left', 'bold', y0 - ex - 20));
-    // the way out: black on yellow, the numbers in squares
+    put(g, '타는 곳', x, h * 0.38, 68, '#fff', 'left', 'bold', 300);
+    put(g, 'Platform', x + 2, h * 0.75, 32, '#d8dadb', 'left', 'normal');
+    if (to) put(g, to, x + 270, h * 0.75, 28, '#d8dadb', 'left', 'normal', 240);
+    // the way out: black on yellow, the numbers in two rows
+    const y0 = w * 0.55;
     g.fillStyle = EXIT_YELLOW;
     g.fillRect(y0, 14, w - y0 - 14, h - 28);
     runMan(g, y0 + 66, h / 2, 118, '#1b1d1f');
-    const ow = put(g, '나가는 곳', y0 + 128, h * 0.36, 68, '#1b1d1f', 'left', 'bold', 290);
-    put(g, 'Exit', y0 + 130, h * 0.76, 44, '#1b1d1f', 'left', 'bold');
-    exitSquares(g, exits, w - 34, h / 2, w - 34 - (y0 + 128 + ow + 18), 104);
-  });
-
-/** The other side of a hall board, for those who leave: the way out with every number. */
-export const outFace = (exits: number[]) =>
-  face(1536, 216, (g, w, h) => {
-    g.fillStyle = CHARCOAL;
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = EXIT_YELLOW;
-    g.fillRect(14, 14, w - 28, h - 28);
-    runMan(g, 100, h / 2, 128, '#1b1d1f');
-    const ow = put(g, '나가는 곳', 190, h * 0.36, 82, '#1b1d1f', 'left', 'bold', 380);
-    put(g, 'Exit', 192, h * 0.77, 48, '#1b1d1f', 'left', 'bold');
-    exitSquares(g, exits, w - 44, h / 2, w - 44 - (190 + ow + 40), 136);
+    put(g, '나가는 곳', y0 + 128, h * 0.38, 62, '#1b1d1f', 'left', 'bold', 280);
+    put(g, 'Exit', y0 + 130, h * 0.75, 32, '#1b1d1f', 'left', 'normal');
+    const e = exits.slice(0, 10);
+    e.forEach((n, i) => {
+      const two = e.length > 5;
+      const cx = y0 + 452 + (i % 5) * 44, cy = two ? h * (i < 5 ? 0.32 : 0.68) : h / 2;
+      g.strokeStyle = '#1b1d1f';
+      g.lineWidth = 3;
+      g.strokeRect(cx - 19, cy - 26, 38, 52);
+      put(g, String(n), cx, cy + 2, 36, '#1b1d1f', 'center', 'bold', 34);
+    });
   });
 
 /** Way-out board over an exit passage, 1.2 m x 0.6 m. */
@@ -303,28 +264,6 @@ export const transferFace = (lines: { color: string; badge: string; to: string; 
       put(g, l.to, x + 34, h * 0.38, 52, '#fff', 'left', 'bold', cw - 200);
       put(g, l.en, x + 36, h * 0.7, 28, '#fff', 'left', 'normal', cw - 200);
     });
-  });
-
-/** The way sign wrapped round a column, 1.5 m x 1.9 m: the transfer on black, the exits on yellow. */
-export const pillarFace = (l: { color: string; badge: string } | null, exits: number[]) =>
-  face(512, 640, (g, w, h) => {
-    if (l) {
-      g.fillStyle = '#26272b';
-      g.fillRect(0, 0, w, h);
-      arrow(g, w / 2, 130, 150, 0, '#fff');
-      put(g, '갈아타는 곳', w / 2, 290, 84, '#fff', 'center', 'bold', w - 50);
-      put(g, 'Transfer  換乘', w / 2, 362, 36, '#d3d5d6', 'center', 'normal', w - 60);
-      disc(g, w / 2, 490, 84, l.color, l.badge);
-      return;
-    }
-    g.fillStyle = '#26272b';
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = EXIT_YELLOW;
-    g.fillRect(0, h * 0.42, w, h * 0.3);
-    arrow(g, w / 2, h * 0.21, 150, 0, '#fff');
-    exitSquares(g, exits, w - 30, h * 0.53, w - 60, 92);
-    put(g, '나가는 곳  Exit', w / 2, h * 0.67, 40, '#1b1d1f', 'center', 'bold', w - 40);
-    put(g, '출구', w / 2, h * 0.86, 70, '#fff', 'center');
   });
 
 /** Tall wall strip of a transfer passage, 0.6 m x 2.6 m: arrows and discs one over another. */
@@ -395,137 +334,6 @@ export const floorFace = (l: { color: string; badge: string; to: string; en: str
       g.fillRect(x, y, 3 + (s % 19), 1 + (s % 3));
     }
   });
-
-// ------------------------------------------------------------------ passage murals and wall fittings
-/** Mural of an airline along a passage, 20 m x 1.9 m, comes round (docs/brand-bible.md 짐에어): fields of colour with towns, clouds and words. */
-export const MURAL = [20, 1.9] as const;
-export function muralTex() {
-  const W = 4096, H = 384, c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
-  const t = new THREE.CanvasTexture(c), F = W / 8;
-  const sky = [['#1f3f86', '#5f8fd0'], ['#dfeaf2', '#a9cbe0'], ['#f2d9c4', '#e39a86'], ['#2a6f7c', '#8fc7c0'], ['#24386f', '#8a78b8'], ['#e9e3d2', '#c9b98c'], ['#3b6ea8', '#bcd9ea'], ['#7a3550', '#dc9a7c']];
-  const to = [['짐에어', '짐은 가볍게, 여행은 길게'], ['부산', '바다까지 한 시간'], ['제주', '귤빛 저녁으로'], ['다낭', '다섯 시간 뒤 해변'], ['오사카', '밤에도 환한 골목'], ['타이베이', '산 위의 찻집'], ['삿포로', '눈이 먼저 마중'], ['방콕', '강을 건너는 배']];
-  paintPartsOrQueue(t, to.map(([a, b], k) => (g: G) => {
-    g.save();
-    g.translate(k * F, 0);
-    g.beginPath();
-    g.rect(0, 0, F, H);
-    g.clip();
-    const q = g.createLinearGradient(0, 0, 0, H);
-    q.addColorStop(0, sky[k][0]);
-    q.addColorStop(1, sky[k][1]);
-    g.fillStyle = q;
-    g.fillRect(0, 0, F, H);
-    let s = 1201 + k * 77;
-    const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < 5; i++) {
-      const x = r() * F, y = 40 + r() * 110;
-      g.fillStyle = 'rgba(255,255,255,0.22)';
-      for (let j = 0; j < 5; j++) { g.beginPath(); g.ellipse(x + j * 22 - 44, y + Math.abs(j - 2) * 5, 30, 15, 0, 0, 7); g.fill(); }
-    }
-    if (k === 0) {
-      // the aircraft, nose up
-      g.save();
-      g.translate(F * 0.62, 150);
-      g.rotate(-0.22);
-      g.fillStyle = '#f4f6f8';
-      g.beginPath(); g.ellipse(0, 0, 170, 21, 0, 0, 7); g.fill();
-      g.beginPath(); g.moveTo(-20, 4); g.lineTo(-92, 92); g.lineTo(-58, 92); g.lineTo(46, 6); g.fill();
-      g.beginPath(); g.moveTo(-4, -8); g.lineTo(-44, -58); g.lineTo(-24, -58); g.lineTo(40, -10); g.fill();
-      g.fillStyle = '#d9663a';
-      g.beginPath(); g.moveTo(-166, -4); g.lineTo(-196, -74); g.lineTo(-160, -74); g.lineTo(-112, -14); g.fill();
-      g.fillStyle = '#33485f';
-      for (let i = 0; i < 17; i++) g.fillRect(-96 + i * 13, -7, 6, 6);
-      g.restore();
-    } else for (let row = 0; row < 3; row++) {
-      // hills, then roofs and towers, nearer rows darker
-      g.fillStyle = `hsla(${(k * 47 + 190) % 360}, ${24 + row * 6}%, ${58 - row * 15}%, 0.92)`;
-      const base = 214 + row * 44;
-      g.beginPath();
-      g.moveTo(0, H);
-      if (!row) for (let x = 0; x <= F; x += 16) g.lineTo(x, base - 46 * Math.sin((x / F) * Math.PI * (1 + (k % 3))) ** 2);
-      else for (let x = 0; x < F;) { const w = 18 + r() * 44, h = r() * (k % 2 ? 70 : 40); g.lineTo(x, base - h); if (r() < 0.4) g.lineTo(x + w / 2, base - h - 18); g.lineTo(x + w, base - h); x += w; }
-      g.lineTo(F, H);
-      g.fill();
-      if (row) for (let i = 0; i < 46; i++) { g.fillStyle = 'rgba(255,226,160,0.55)'; g.fillRect(r() * F, base + r() * 60, 4, 5); }
-    }
-    const ink = k === 1 || k === 5 ? '#23405c' : '#fff';
-    put(g, a, 34, 66, k ? 62 : 92, ink);
-    put(g, b, 36, k ? 118 : 138, 27, ink, 'left', 'normal', F - 60);
-    if (k) put(g, '짐에어', F - 24, 356, 24, '#fff', 'right');
-    g.restore();
-  }));
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  t.wrapS = THREE.RepeatWrapping;
-  return t;
-}
-/** The strip along a walkway's side, 10 m x 0.62 m, comes round. */
-export const muralStrip = () => {
-  const t = face(2048, 128, (g, w, h) => {
-    g.fillStyle = '#263f86';
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = '#d9663a';
-    g.fillRect(0, h - 10, w, 10);
-    put(g, '짐에어', 60, 62, 76, '#fff');
-    ['부산', '제주', '다낭', '오사카', '타이베이', '삿포로', '방콕'].forEach((s, i) => { put(g, '+', 380 + i * 230, 60, 44, '#e9a27e', 'center'); put(g, s, 495 + i * 230, 60, 44, '#dfe6f6', 'center', 'normal', 170); });
-  });
-  t.wrapS = THREE.RepeatWrapping;
-  return t;
-};
-
-/** 녹사평's glass dome from below: a lattice of steel triangles against a pale sky (a disc). */
-export const domeTex = () => face(1024, 1024, (g, w) => {
-  const q = g.createRadialGradient(w * 0.42, w * 0.4, 20, w / 2, w / 2, w / 2);
-  q.addColorStop(0, '#eef4f6');
-  q.addColorStop(0.7, '#c4d6de');
-  q.addColorStop(1, '#93a9b3');
-  g.fillStyle = q;
-  g.fillRect(0, 0, w, w);
-  let s = 9;
-  const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(255,255,255,${0.04 + r() * 0.08})`; g.beginPath(); g.ellipse(r() * w, r() * w, 60 + r() * 120, 20 + r() * 40, r() * 3, 0, 7); g.fill(); }
-  g.strokeStyle = '#4d585d';
-  for (const a of [0, Math.PI / 3, (2 * Math.PI) / 3]) for (let k = -14; k <= 14; k++) {
-    const d = k * 43, c = Math.cos(a), n = Math.sin(a);
-    g.lineWidth = 7;
-    g.beginPath();
-    g.moveTo(w / 2 - n * d - c * w, w / 2 + c * d - n * w);
-    g.lineTo(w / 2 - n * d + c * w, w / 2 + c * d + n * w);
-    g.stroke();
-  }
-  g.lineWidth = 26;
-  g.beginPath(); g.arc(w / 2, w / 2, w / 2 - 14, 0, 7); g.stroke();
-});
-/** Steel fittings let into passage walls, on one sheet: [u0, v0, u1, v1, width m, height m, foot above the floor m]. */
-export const FITTINGS = {
-  door: [0, 0, 0.25, 1, 0.95, 2.05, 0.02], hose: [0.25, 0, 0.5, 0.7, 0.85, 1.3, 0.3], cabinet: [0.5, 0, 0.75, 1, 0.85, 1.75, 0.45],
-  poster: [0.75, 0.4, 1, 1, 0.6, 0.85, 1.15], plate: [0.25, 0.7, 0.5, 1, 0.5, 0.34, 1.75], power: [0.75, 0, 1, 0.4, 0.45, 0.4, 0.35],
-} as const;
-export const fittingsTex = () => face(1024, 512, (g, w, h) => {
-  // brushed stainless all over, then the pieces' seams, locks and labels
-  g.fillStyle = '#a4a7a8';
-  g.fillRect(0, 0, w, h);
-  let s = 5;
-  const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '70,74,78' : '240,242,244'},0.06)`; g.fillRect(r() * w, r() * h, 1.5, 30 + r() * 150); }
-  const seam = (x: number, y: number, a: number, b: number) => { g.strokeStyle = 'rgba(34,37,40,0.9)'; g.lineWidth = 3; g.strokeRect(x, y, a, b); g.strokeStyle = 'rgba(240,243,245,0.5)'; g.lineWidth = 1; g.strokeRect(x + 3, y + 3, a - 6, b - 6); };
-  const lock = (x: number, y: number) => { g.fillStyle = '#3a3e42'; g.fillRect(x - 4, y - 14, 8, 28); g.fillStyle = '#d5d8da'; g.fillRect(x - 2, y - 11, 4, 16); };
-  const note = (x: number, y: number, a: number, b: number, c: string, t: string) => { g.fillStyle = c; g.fillRect(x, y, a, b); put(g, t, x + a / 2, y + b * 0.3, Math.min(20, b * 0.4), '#fff', 'center', 'bold', a - 8); g.fillStyle = 'rgba(255,255,255,0.75)'; for (let k = 0; k < 3; k++) g.fillRect(x + 8, y + b * (0.55 + k * 0.13), (a - 16) * (1 - k * 0.2), 2.5); };
-  seam(5, 5, 246, 502); lock(30, 270); note(74, 70, 50, 50, '#2c6aa0', '주의'); note(130, 70, 50, 50, '#b03a34', '금지'); note(92, 130, 74, 56, '#c99a2e', '고압');
-  // hose box: a red lamp and its bell over the door
-  seam(261, 160, 246, 346); seam(270, 236, 228, 262);
-  g.fillStyle = '#c0302a'; g.beginPath(); g.arc(384, 198, 21, 0, 7); g.fill(); g.fillStyle = 'rgba(255,220,210,0.7)'; g.beginPath(); g.arc(378, 191, 7, 0, 7); g.fill();
-  put(g, '소화전', 384, 330, 52, '#b32b26', 'center'); put(g, 'FIRE HYDRANT', 384, 374, 20, '#b32b26', 'center'); lock(292, 370);
-  // plate over it
-  g.fillStyle = '#b9302a'; g.fillRect(258, 6, 252, 142); put(g, '소화기', 384, 56, 48, '#fff', 'center'); put(g, 'EXTINGUISHER', 384, 108, 22, '#fff', 'center');
-  seam(517, 5, 246, 350); seam(517, 361, 246, 146); lock(540, 190); lock(540, 434); note(610, 44, 62, 70, '#e7e4d8', ''); note(610, 392, 66, 22, '#e7e4d8', '');
-  // notice, and a pair of sockets
-  g.fillStyle = '#e9ecec'; g.fillRect(772, 6, 248, 292); g.fillStyle = '#2b5f8c'; g.fillRect(772, 6, 248, 62); put(g, '이용 안내', 896, 38, 32, '#fff', 'center');
-  ['뛰지 마시고 걸어 주십시오', '손잡이를 꼭 잡아 주십시오', '내리는 분이 먼저 내립니다', '어린이의 손을 잡아 주십시오', '금연 구역입니다', '유실물은 역무실에 맡깁니다'].forEach((t, k) => put(g, `${k + 1}. ${t}`, 784, 92 + k * 36, 22, '#2b3238', 'left', 'bold', 226));
-  seam(773, 312, 246, 194); for (const x of [846, 946]) { g.fillStyle = '#dfe1e0'; g.fillRect(x - 32, 376, 64, 64); g.fillStyle = '#25282a'; g.beginPath(); g.arc(x - 10, 408, 5, 0, 7); g.arc(x + 10, 408, 5, 0, 7); g.fill(); }
-});
 
 // ------------------------------------------------------------------ wall adverts
 /** Landscape adverts, 2 across and 4 up on one sheet (each 3:1.5); posters of the doors and halls are cut from it too. */
