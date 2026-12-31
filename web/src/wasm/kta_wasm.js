@@ -862,6 +862,15 @@ export class Game {
         wasm.game_push_under_boxes(this.__wbg_ptr, ptr0, len0);
     }
     /**
+     * The same with each box's foot in place of its level (see Underground::push_boxes_on).
+     * @param {Float32Array | number[]} b
+     */
+    push_under_boxes_on(b) {
+        const ptr0 = passArrayF32ToWasm0(b, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_push_under_boxes_on(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * Level crossings: x, z, kind, track direction x, z, road direction x, z, road half width,
      * reach of its tracks from the centre (9 each; kta_core::data::xing).
      * @returns {Float32Array}
