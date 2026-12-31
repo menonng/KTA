@@ -296,10 +296,17 @@ export function heroMaterials(): Omit<HeroMats, 'sign' | 'pic'> {
         {
           float h = hkH(floor(hkCell / vec2(2.0, 1.0)) + 41.0), h2 = fract(h * 57.31);
           float share = vAux.z < -0.5 ? 0.0 : vAux.z < 0.5 ? uNightMix.x : vAux.z < 1.5 ? uNightMix.y : vAux.z < 2.5 ? uNightMix.z : 0.96;
-          float on = step(h, share * 0.8) * uHeroNight;
+          // offices go dark and stay lit by the tenancy, a stretch of a storey at a time, with a room or two
+          // left on elsewhere; homes one by one; shops as they are
+          bool work = vAux.z > -0.5 && vAux.z < 0.5;
+          float zone = hkH(vec2(floor((hkCell.x + 5.0 * hkH(vec2(hkCell.y, 8.0))) / 9.0), hkCell.y) + 71.0);
+          share = work ? (zone < share * 0.5 ? 0.88 : 0.05) : vAux.z < 1.5 ? share * 0.42 : share * 0.8;
+          if (work) h2 = mix(h2, 0.35 + fract(zone * 91.7) * 0.65, 0.75);
+          else if (vAux.z < 1.5) h2 *= h2 * 0.8; // (warm, most of them dim behind their curtains)
+          float on = step(h, share) * uHeroNight;
           vec2 f = fract(vHkT);
           float sh = 0.55 + 0.45 * smoothstep(0.0, 0.9, f.y) * (0.8 + 0.2 * sin(f.x * 6.283 + h2 * 6.0));
-          totalEmissiveRadiance += mix(vec3(1.0, 0.72, 0.42), vec3(0.94, 0.95, 0.9), h2) * (0.14 + 0.24 * h2) * sh * on * (1.0 - hkLine);
+          totalEmissiveRadiance += mix(vec3(1.0, 0.72, 0.42), vec3(0.94, 0.95, 0.9), h2) * (vAux.z < 1.5 ? 0.05 + 0.16 * h2 : 0.14 + 0.24 * h2) * sh * on * (1.0 - hkLine);
         }`,
       )
       .replace('#include <opaque_fragment>', `{
