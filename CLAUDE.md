@@ -95,7 +95,6 @@ cargo run --release -q -p kta-core --example rampwalk -- web/public/data/tiles s
 cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 ```
 
-- **게임 주소 kta-245.pages.dev는 `claude/korea-gta-implementation-plan-cu0rom` 브랜치입니다.** 2026-12-31에 사용자 지시로 비주얼 작업(`claude/visual-quality-perf`)을 여기에 올렸습니다
 - **배포는 Cloudflare Pages**가 `claude/korea-gta-implementation-plan-cu0rom` 푸시마다 `npm run build`로 합니다. 파일 하나가 25 MiB를 넘으면 배포 전체가 실패합니다(2026-12-07 옛 서울역 모델 31 MB로 하루 넘게 실패했습니다). `npm run build`가 먼저 `scripts/check-sizes.mjs`로 검사하니 푸시 전에 돌립니다. 배포 결과는 `gh api repos/menonng/kta/commits/<sha>/check-runs`의 "Cloudflare Pages"로 확인합니다.
 - Blender로 랜드마크를 다시 내보내면 `cd tools/asset-pipeline && npm ci && node compress_landmarks.mjs ../../web/public/models`로 양자화·meshopt 압축합니다(로더가 MeshoptDecoder를 씁니다).
 
@@ -160,8 +159,6 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 의류수거함(보라 철제 함·아치 지붕), 종량제 봉투 더미·흰 마대, 가게 앞 의자, 배달 오토바이(중국집 노란 상자, 가상 앱 스티커)는 2026-12-19에 넣었습니다(문서 (76)). 봉투·의자·배달 오토바이 코드는 2026-12-09부터 있었지만 `AlleyKit`에 코어 질의·가게 목록·시각이 연결되지 않아 한 번도 나오지 않았습니다. 플레이어 90 m 안 식당 앞 스쿠터는 F로 탑니다(`BikeSource`). 봉투 더미·의자는 충돌체가 없습니다
 - **키트 텍스처 층은 그림 윗줄부터 저장됩니다.** 명시 UV 부품은 v를 뒤집어 넣습니다(아치 수거함 글자가 뒤집혀 있었습니다)
 - 골목 바닥·소품·현관 벽등(2026-12-18, 문서 (73)): 이면도로 노면 셰이더에 콘크리트 배수 띠·격자·맨홀·제수변(`world.ts` 이면도로 분기, 프로그램 그대로), `render/alleyprops.ts`가 플레이어 근처 48 m 구역마다 모서리 노랑·검정 보호대, 전주 케이블 다발·단자함, 덮개 씌운 오토바이, 재활용 더미, 팔레트, 스티로폼 텃밭·고무대야, 입간판, 차고 앞 고깔·주차금지 스탠드와 밤의 공동현관 벽등 빛(가산 카드)을 둡니다. 키트 셰이더를 그대로 쓰고(자기 배열 텍스처 `render/alleytex.ts`), 전주·현관·셔터 위치는 키트 레이어 기록(`KitLayer.records`)에서 읽습니다. 소품은 한 번 계산해 `add_obstacles`로 단단해지고, 차 다니는 띠(골목 중심에서 최대 1.8 m + 0.2)는 비웁니다. 높음·최상만, 끄기 `?noalley`, 디버그 `__kta.alley.stats/flush/boxes/buildAround`
-- 골목의 벽·바닥·소품은 `render/alleydress.ts`가 벽마다 놓습니다(2026-12-25, 문서 (121)). **골목에 놓는 것은 자리 좌표로 제비를 뽑고**, 고치면 `node tools/checks/alleydress.mjs -1,-1,1`의 띠·달라진 구역이 0인지 봅니다. CC BY 모델을 더하면 `web/public/data/credits.json`에도 적습니다. 끄기 `?noalleydress`
-- **거리 시설(벤치·화분·쓰레기통·우체통·제설함·게시판·바리케이드 등)은 `render/streetset.ts` 표 `CITY`가 도로 등급별로 놓습니다**(2026-12-25, 문서 (121)). 아는 자리에 놓을 것은 `render/streetsites.ts`의 `PLACED`·`THINGS`에 한 줄 더합니다. 끄기 `?nostreetset`
 - 도로 노면 표시(간선)와 맨홀·배수 그레이팅
 - 실제 GPU에서 프레임 시간 측정
 
@@ -199,15 +196,11 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 예산 측정(2026-12-18, 문서 (66)): `__kta.budget()`이 화소당 셰이딩 횟수, 패스별 최소 메모리 이동량과 노트북(76.8 GB/s)·RX 9070 XT(640 GB/s)에서의 메모리 하한 시간, GL 그리기·셰이더 전환, 층별 삼각형을 냅니다(`render/budget.ts`, `Post.traffic`). 스트리밍 끊김은 `?prof`의 `profLast`를 프레임마다 모아 p99로 봅니다(`scratchpad/opt68/stream.mjs` 방식). 최상 기준값(`tc=0,0`, 2000×1125): 셰이딩 2.32회/화소, 427 MB/프레임(해 그림자 192), 삼각형 메인 190만·그림자 26만
 - 최상은 느린 기기에서 기능을 끄지 않고 단계로 내립니다(`main.ts` `LADDER`: 내부 해상도는 고른 값에서 '동적 해상도 하한'까지(최상 75 %), 그림자 지도 4096→2048, 그림자 격 프레임). 낮춘 해상도는 TAA가 출력 해상도 이력으로 되살립니다(TAAU, `post-ultra.ts` `uUp`). TAA 재투영은 이번 프레임의 흔들림을 뺍니다(`uJitVel`, 빼지 않으면 이력이 흐려짐). 소프트웨어 렌더러에서는 단계가 고정입니다(`?dynres`로 켬). 디버그 `__kta.rung(i)`, `renderScale(s)`
 - 무거운 짓기는 조각내어 프레임당 1.5 ms씩 합니다(공원 `parks.ts` `steps`, 가게 실내 `interiors.ts` `buildInteriorSteps`). 새로 짓는 층도 생성기로 나눕니다. 가게 실내는 나눴지만 p99 12 ms로 거의 그대로입니다(한 단계가 큼). 아직 한 번에 짓는 것: 고층 로비(p99 4~4.8 ms), 옥상(3.2~3.4), 쓰임새(2.3~2.8), 래그돌(7.5)
-- 플레이어 근처를 짓는 새 층은 `main.ts`에서 `turns.run(이름, dt, …)`으로 부릅니다(`render/turns.ts`, 2026-12-31, 문서 (152)). 새 재질은 셰이더가 준비될 때까지 그 물체만 빠져 보입니다(`render/drawskip.ts`, 끄기 `?nogate`). 메인 스레드 시간은 `tools/softgl/perf.mjs`로 재고, 견줄 때는 두 빌드를 연달아 잽니다
-- 헬기는 `sim/helipads.ts`의 자리에 서고 `play/helifly.ts`가 몹니다(문서 (154)). 옥상 자리를 더하면 코어 `massing.rs` `ROOF_PADS`도 고칩니다. 그림 높이로 놓는 물체(받침 0)는 `ktaDrawn`을 켜야 화면 밖 판정에 걸려 사라지지 않습니다
-- 전철은 맨 앞 칸 운전실에서 F로 빼앗아 몹니다(`sim/drivecab.ts`, `sim/metro.ts` `take`·`pre`, 문서 (153)). 열차의 시각표(`station.trainPhase`)를 건드리는 새 코드는 `ride.taken`이면 비켜 갑니다. 연기 시험은 `tools/softgl/run.sh act`(`view`·`key`)
 - 옛 지도 로딩이 8초 느려진 문제
 - 새 구역 랜드마크 모델
 
 ### 외벽·거리 (2026-12-09 반영분의 나머지, `crates/kta-core/src/facade.rs`, `web/public/data/seoul.facades.json`)
-- 사진을 보고 짓는 자리(분수·전광판 등)는 `render/photoplaces.ts` 목록의 파일(`place….ts`)로 만듭니다. 공원 자료의 시설과 겹치면 `parks.ts` `TAKEN`에 자리를 더합니다(2026-12-31, 문서 (144)). 외벽 표(`seoul.facades.json`)에 고층 건물을 더하면 코어 `massing_rows.rs` `OWN`에도 같은 자리를 넣습니다(문서 (144)·(145))
-- 건물별 외벽 표는 111동입니다(최대 255). 사진을 못 찾은 큰길가 건물 13곳과 홍대·신촌 쪽 건물별 지정
+- 건물별 외벽 표는 30동뿐입니다. 사진을 못 찾은 큰길가 건물 13곳과 홍대·신촌 쪽 건물별 지정
 - 다세대·빌라(2026-12-18, 문서 (63)): 필로티 1층은 셰이더가 들여다보는 주차 공간(밝은 천장·LED 판·바닥 블록과 주차선·바퀴 멈춤·코를 내민 차·안쪽 벽의 공동현관 유리문과 우편함)으로 그리고, 근경 키트(`render/kit/facade.ts`)가 기둥 덮개(화강석·타일)·보·이름판·주소판, 필로티 아닌 빌라에 공동현관(유리문·비밀번호 단말·센서등·차양·우편함), 이름판(가상 이름 `docs/brand-bible.md` 3.12), 차고 셔터, 발코니 현수막, 층마다 가스 분기관을 답니다. 모두 벽에 붙고 충돌체가 없습니다. 남은 것: 담장·대문(길과의 여유를 알 자료가 클라이언트에 없음), 반지하 창, 빨래 건조대, 복도식 아파트
 - 필로티 주차장(2026-12-19, 문서 (83), `render/piloti.ts`·`pilotitex.ts`·`pilotimask.ts`): 플레이어 근처(최상 125 m·높음 100 m·그 밖 80 m) 필로티 1층을 실제 공간(바닥·주차선·천장 LED·보·기둥·계단실·게임 차 모델 주차)으로 짓고, 외벽 셰이더는 마스크로 그 건물 열린 칸을 그리지 않습니다. 셰이더와 같은 해시(소금 209·211·212·219). 열린 면은 `gaps` 'piloti'(걷기·차 모두 통과), 기둥·계단실·차는 `add_obstacles`, 차는 `CarLayer` 주차 목록(F로 탐). 끄기 `?nopiloti`, 디버그 `__kta.piloti.stats/list/buildNow/probe/inside`. 코어 벽 틈(`set_wall_gaps`)은 `resolve_circle`을 쓰는 차도 통과합니다. 새 '방' 층(가게·로비·필로티)은 `freedom.ts`의 `taken`/`blocks`로 서로 비켜 갑니다. 남은 것: 먼 필로티(셰이더)의 모서리 갈라짐, 필로티 안 차가 어두움, 비탈 필지·계단실 안
 - 근경 외벽 입체 부품(2026-12-18, 문서 (70), `render/kit/facade.ts`·`parts.ts` `bay`·`edgeProfile`, 텍스처 층 `WINGLASS`·`BPANEL`·`FROST`·`BASE`·`ACM`·`ACM2`): 저층 주택·상가주택에 돌출창(각진·모따기·둥근 모서리, 1층부터 2~3개 층 또는 전부, 셰이더 창 칸·층선에 맞춤), 열린 발코니 난간 채움(쇠살·타공 강판·반투명 유리), 공동현관 포털(짙은 금속·화강석)과 반지하 현관 두 단 계단(걸어 오르는 표면, `FacadeKit.attach`), 1층 화강석 띠, 상가 간판대(1층 위, 큰 상가는 2층 창 위에 하나 더), 평지붕 난간벽 두겁석, 셰이더가 코니스 띠를 칠하는 건물(크라운 1)의 3단 코니스, 창 차양과 깊은 창틀 몰딩을 붙입니다. 돌출창·닫힌 발코니 유리는 밤에 집 켜짐 비율(`uNightMix.y`)대로 커튼이 빛납니다(`layer.ts` `KIT_EMIT`). 판정은 모두 정수 해시 `kHs`(소금 711~763)라 셰이더 창 칸과 맞고, 덮은 칸(`covered`)에는 창틀·방범창·실외기를 달지 않습니다. 두겁석·화강석 띠는 안쪽 고리 안에서만 답니다(인스턴스 수). 건물 계획(`planRaw`)은 구역·벽마다 멈추는 생성기라 프레임 예산(1.5 ms)을 넘으면 다음 프레임에 이어 가고, 인스턴스 목록은 형식별로 프레임당 0.6 ms씩 넘깁니다. 끄기 `?norelief`(비교용), 디버그 `__kta.kitNear(x, z, r)`의 `bay`·`entry`·`balcony`·`fascia`, `__kta.kit()`의 `planMaxMs`·`assembleMaxMs`·`frameMaxMs`·`updateMs`. 셰이더(`world.ts`)와 프로그램 수는 바꾸지 않았습니다
@@ -224,10 +217,6 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 상점 없는 길가 벽과 간선(2026-12-19, 문서 (75), 코어 `streetwall.rs`): `facade_cell` 벽 값 3(상점 없는 길가 벽, 간선)·4(이면도로), `wall_roads`(벽마다 보는 길, 상점 벽 포함), `looks_rev`(쓰임새·단지·캠퍼스가 건물을 바꾸면 늘어남, 간판 층이 다시 읽음). 간판 채우기는 상점 없는 벽에 구역·건물 종류 계수로(주거 골목·공공·아파트 0), 간선 벽은 따로 된 층 확률표·두 줄 간판판·유리 글자 겹치기로 답니다. 끄기 `?nosignwide`, 디버그 `__kta.signLayer.cover(x, z, r, 'all')`, 검사 `signcover WALLS=main|minor|shopmain`, `COUNT=1`. 간선 상가 벽 2~4층 덮임 17~30 %(사진 40 %에 못 미침)
 - 버스 정류장 이름도 가상 이름을 씁니다(`docs/brand-bible.md` 3.15). 타일·단지·시설·쓰임새 자료를 다시 만들면 `node tools/world/stop_names.mjs`를 돌리고 `CHECK=1`로 확인합니다. 화면에서는 `game.stop_name` 대신 `sim/stopnames.ts`의 `stopName`을 씁니다
 - 간판 자리(2026-12-23, 문서 (101)): 위 두 줄의 '로딩 뒤 연결'과 `looks_rev`로 다시 읽기, `?nosignwide`는 이제 없습니다. 코어 `shopsense.rs`가 부팅 때 지어낸 상점을 줄이고, `World::settle_signs`가 쓰임새·단지·캠퍼스 몫을 첫 프레임 전에 정하며, `render/signfill.ts`가 건물마다 간판을 통째로 계획합니다. **건물을 바꾸는 층을 새로 더하면 `settle_signs`에도 넣습니다**(그러지 않으면 간판이 눈앞에서 바뀌거나 잘못 남습니다). 고치면 `node tools/checks/signcheck.mjs 0,0,1`이 모두 ok인지 봅니다
-- 가게 골목의 배기관·전선 다발·전구 줄·벽화는 `render/lanelife.ts`가 규칙으로 만들고(2026-12-27, 문서 (127)), 벽화가 이어지는 길은 그 파일의 `MURALS`, 바닥을 돌로 깐 골목은 `streets.rs`의 `SETT_LANES`, 고층 건물의 글자 간판·광고판·옥상과 보도의 매대는 `render/cityface.ts`(문서 (128)), 한 업종이 모인 길은 `streettrade.ts`의 `STREETS`에 줄을 더합니다. 끄기 `?nolanelife`
-- 땅에서 떠 있는 보행로는 코어 `skywalk.rs` `DECKS` 표(폭, 점마다 높이)에 줄을 더합니다(2026-12-31, 문서 (147), 지금은 서울로 7017). 위의 바닥·난간·화분은 `render/placeseoullo.ts`가 그리고, 그 위의 충돌은 `boxes`가 아니라 `climb.ts` 표면으로 넣습니다. 고치면 `examples/rampwalk`(끝까지 걷는지)와 `levelwalk`를 돌립니다
-- 공원 안을 사진대로 따로 짓는 곳은 `parkground.ts` `laidElsewhere`에 윤곽을 더해 공원 층이 비우게 합니다(2026-12-31, 문서 (148), 지금은 숭례문 `render/placesungnye.ts`). 지도에 표시된 횡단보도가 그려졌는지는 `examples/crossings`로 봅니다
-- 차 없는 거리는 코어 `streets.rs` `CAR_FREE` 표에 줄을 더하면 보행자 길이 되고, 그 길을 보는 상업 건물의 1층은 `shopsense.rs` `line_walks`가 가게로 채웁니다(2026-12-31, 문서 (146), 지금은 명동). 가게가 없어야 할 벽은 `WALK_NOT`에 넣습니다. 명동의 치안센터·노점은 `render/placemd.ts`입니다
 - 이면도로에 자기 포장·거리 시설을 주려면 코어 `streets.rs` `BACK_STREETS`와 `render/streetset.ts`의 `SETS`·`SITES`에 줄을 더합니다(2026-12-24, 문서 (118), 지금은 어울마당로). 가로수가 역 출구를 막지 않는지는 `examples/exittrees`(0이어야 함), 화면은 `tools/checks/streetpage.mjs`로 봅니다
 - 연남동 숲길의 남은 레일, 망원시장 아치 지붕
 - 참고 사진은 Mapillary 공식 API와 웹에서 찾은 사진만 봅니다. 구글 스트리트뷰·카카오 로드뷰·네이버 거리뷰는 약관 때문에 쓰지 않습니다
@@ -262,11 +251,9 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 역 출구가 벽에 막혔는지는 `examples/exitwalk`(막힌 곳 0이어야 함)로 봅니다. 타일의 건물을 고치면 `--patch-buildings` → `--patch-roadclear` → `--patch-passages` 뒤에 `kta-datatool --patch-mouths <타일 폴더> seoul`을 돌립니다(두 번째 실행은 0개)
 - **코어 좌표는 32비트 실수입니다.** `resolve_circle` 같은 코어 호출의 결과를 입력과 비교할 때는 `Math.fround(x)`와 비교합니다. 그냥 비교하면 원점에서 2 km 넘게 떨어진 곳에서 왕복 오차(0.1~1 mm)가 '벽에 밀림'으로 읽혀, 빈 공간에서 차가 계속 부딪혔습니다(2026-12-19 고침, 문서 (78))
 - `geom::closest_on_segment`의 두 번째 값은 거리가 아니라 선분 위 위치(0~1)입니다. 거리는 돌려받은 점으로 따로 잽니다
-- **고층 건물이 가는 탑 다발로 서 있으면** 헐린 옛 필지가 남은 것입니다: `tools/world/mapcheck/stalelots.py`로 찾아 고칩니다(2026-12-30, 문서 (143)). 간선의 이름판·방향 표지는 `streetsigns.rs`, 중앙 난간은 사진으로 확인한 길만 `lanes.rs` `RAIL_STREETS`에 넣습니다
 - 건물 윤곽을 다시 받으면 이 순서로 한 번 돌립니다: `kta-datatool --patch-buildings <타일 폴더> seoul tools/world/mapcheck/seoul.buildings.json`(철거된 건물 빼기, 빠진 건물·높이·부푼 주거 고치기) → `--patch-setback <타일 폴더> seoul`(더 움직이는 것이 없을 때까지) → `--patch-roadclear` → `--patch-passages`. 그 뒤 `examples/complex_geo`(`KEEP=<옛 단지 파일>`), `tools/world/mapcheck/complexes.py uses`, `tools/world/bodyshop_sites.mjs`도 다시 돌립니다
   - **`--patch-setback`은 `--patch-roadclear`를 거친 타일(커밋된 타일)에 다시 돌리지 않습니다.** 잘라 낸 모서리를 또 밀고, 다시 자르기를 되풀이하며 건물이 매번 조금씩 깎입니다. 나머지 셋은 두 번째 실행이 0개여야 합니다
 - 차 다루기와 충돌은 `web/src/play/handling.ts`의 `SPEC`(차종별: 질량·축간거리·출력·타이어·조향·자세 제어)·`KNOCK`(충돌) 표 하나에서 조절합니다(2026-12-19, 문서 (82)). 앞뒤 축 타이어 힘·마찰원·하중 이동, 1/240초 조각 계산, 접점 충격량 충돌입니다. 주차 차량은 충돌로 속도가 3.5 m/s 넘게 바뀌면 밀려나 잔해가 됩니다(`knockLoose`). 확인 `__kta.handling.report()`. 실제 GPU에서 몰아 보는 느낌은 아직 사용자 확인이 필요합니다
-- **차를 빼앗으면 주인공이 운전자를 끌어내 던집니다**(2026-12-31, `play/oust.ts`, 문서 (151)): 운전자가 있는 새 탈것은 `Oust`에 좌석·서는 자리·던질 방향을 주어 같은 방식으로 합니다. 손의 길은 `oust.ts` `PATH`와 `tools/asset-pipeline/humans/use.mjs` `yank` 두 곳을 함께 고칩니다. 걷기·달리기 동작은 `tools/asset-pipeline/people/gait.mjs`에서 만듭니다. 움직이는 장면은 `tools/softgl/run.sh act`로 연속 그림을 찍어 봅니다
 - 사람이 날아가는 세기(2026-12-19 줄임): 차에 치인 주인공은 32 km/h부터 래그돌(`durable.ts` `ragKmh`), 두 바퀴는 9 m/s 넘는 충돌에서 튕겨 나감, 행인은 22 km/h부터 들림(`play.ts` 보행자 충돌)
 - 점프가 안 된다는 보고는 휴대폰을 켠 상태에서 스페이스가 막혀 있던 것이 원인이었고 고쳤습니다(2026-12-10, `main.ts` `afoot`). 휴대폰과 지도 창을 모두 닫고도 안 되는 곳이 있으면 위치를 들어야 합니다. 소프트웨어 렌더러는 전체 지도에서 초당 1프레임쯤이라 점프 높이는 가벼운 지도에서만 쟀습니다(0.52 m)
 
@@ -301,7 +288,7 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 밤에는 창(시각별 켜짐 비율 `uNightMix`)·간판·점포 앞·가로등·차 전조등이 빛을 냅니다. 하늘과 주변광은 더 올리지 않았습니다. 창 켜짐 비율은 실측이 아닌 추정입니다
 - 높음·최상의 낮 노출과 그늘 톤은 `render/tonecurve.ts`의 `TONE` 표 하나에서 나옵니다(2026-12-24, 문서 (105)). 끄기 `?qo=tone:false`
 - 고사양 카드(RX 9070 XT 등)는 자동으로 최상을 고릅니다. 화면이 이상하면 설정 화면의 '항목별 설정'이나 `?qo=taa:false,gtao:false`로 하나씩 꺼서 범인을 찾습니다(`?quality`가 주소에 있으면 사용자 지정은 적용되지 않습니다)
-- 그래픽 설정(2026-12-19, 문서 (79)): 네 단계는 프리셋이고, 설정 화면 '항목별 설정'에서 `QualitySpec` 필드 51개를 하나씩 정합니다(`settings.ts` `CUSTOM` 표: 묶음·이름·고를 값, 저장은 `settings.custom`, 옛 `techOff`는 읽을 때 옮김). 적용하면 다시 불러오고 `Q`에 덮어씁니다(`customized`). 컨텍스트를 잃어 한 단계 내린 시작에서는 쓰지 않습니다. **새 품질 필드를 만들면 `CUSTOM`에 한 줄 더합니다.** 디버그 `__kta.Q`
+- 그래픽 설정(2026-12-19, 문서 (79)): 네 단계는 프리셋이고, 설정 화면 '항목별 설정'에서 `QualitySpec` 필드 43개를 하나씩 정합니다(`settings.ts` `CUSTOM` 표: 묶음·이름·고를 값, 저장은 `settings.custom`, 옛 `techOff`는 읽을 때 옮김). 적용하면 다시 불러오고 `Q`에 덮어씁니다(`customized`). 컨텍스트를 잃어 한 단계 내린 시작에서는 쓰지 않습니다. **새 품질 필드를 만들면 `CUSTOM`에 한 줄 더합니다.** 디버그 `__kta.Q`
 - 최상 창 너머 실내(2026-12-19, 문서 (80)): `render/interiors-ultra.ts`가 외벽 `kRoom`을 구운 방 24종(`tools/interiors`, `web/public/textures/interiors`, 8.6 MiB, GPU 16 MB, 첫 프레임 뒤 받음)의 깊이 따라가기로 바꿉니다. 품질 필드 `interiors`(최상만 1, `#define KTA_INTERIOR`, 0이면 예전 그대로), 끄기 `?qo=interiors:0`, 디버그 `__kta.roomHQ()`. 방을 더하면 `rooms.js` 순서와 `ROOM_IDS`를 함께 고치고 `node tools/interiors/bake.mjs <작업 폴더> --samples 64`로 다시 굽습니다(포트 5196 정적 서버). 간판 지도 바이트는 아래 세 비트가 계획 번호, 위 비트가 세부 업종입니다(`planOf`). 남은 것: 가게 유리를 가까이 비스듬히 보면 가구가 끌림, 사람 없음
 - 실제 GPU에서 무엇이 잘못 보였는지는 듣지 못했습니다. 의심되는 것(NaN 번짐, TAA 잔상, 화면 가장자리 GTAO)을 미리 막았을 뿐이고, 소프트웨어 렌더러로만 확인했습니다
 - 못 한 것: 유리·젖은 노면 반사 개선, AgX 톤매핑과 자동 노출, 하늘, 피사계 심도·모션 블러, 물체별 움직임 벡터
@@ -408,7 +395,6 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 ### 홍대입구 복합 타워와 주변 (2026-12-11, `web/src/render/aqtower.ts`·`aqtex.ts`·`aqsite.ts`, 문서 (44)·(44 이어서))
 - 4·5번 출구 위 타워(가상 이름 애겸타워·AQ플라자)는 모델 파일 없이 코드로 짓고 가까이 갈 때 불러옵니다. 사용자가 보낸 현장 사진 11장(보기만 함)에 맞춰 정면(회백색 석재 벽, 전광판 액자, 처마 밑 입점 상표 두 줄, 띠창 탑), 이웃 건물 셋(`seoul.facades.json`에 `at` 좌표로 4줄), 건너편 경의선숲길 들머리(소나무·난간·볼라드)를 고쳤습니다. 같은 자리 8방향 촬영: `scratchpad/aq360/run.sh <dist> <tag> high`
 - **데이터 도구(`crates/kta-datatool/src/main.rs` `ground_kind`)는 공원·잔디를 학교·대학 부지 안에서만 타일에 넣습니다.** 타일은 그대로 두고 공원을 따로 만든 자료로 그립니다(아래 '공원·녹지'). 숲길 들머리는 여기서 손으로 지은 것을 씁니다
-- **타워 1~5층 쇼핑몰과 7층 호텔 로비에 걸어 들어갑니다**(2026-12-25, 문서 (119)): 배치는 `render/aqsite.ts`(`GROUND`·`FLOORS`)와 `aqmall.ts`(`UNITS`·`LIFTS`), 움직임은 `play/mall.ts`입니다. 1층과 포장은 땅을 따르고(`fitY`, `onLand`) 위층은 `aqPad` 받침에 평평합니다. 고치면 `node tools/checks/mallcheck.mjs`가 ok인지 봅니다
 - 타워 석재는 밝은 회색입니다(`aqtex.ts` `STONE`). 흰색에 가까운 바탕색(sRGB 220 이상)은 높음 이상의 낮 노출에서 하얗게 날아가니 쓰지 않습니다. 화면 확인은 후처리를 거친 `scratchpad/aq360/runar.sh <dist> <tag> [quality] [extra] [views]`로 합니다(타워가 지어질 때까지 기다린 뒤 찍음)
 - 남은 것: 남서쪽 이웃은 실제로 저층부+탑 두 덩어리인데 지도 윤곽이 하나입니다. 건물별 층수 덮어쓰기는 없습니다(코어 타일 읽기 단계에 표가 필요). 공원 퍼걸러·자전거 거치대, 3번 출구 캐노피, 북쪽 골목 2층 가게, 공원 60 m 너머
 
@@ -456,24 +442,6 @@ cd web && npx vite --host 127.0.0.1 --port 5173                # 개발 서버
 - 코어는 캠퍼스 윤곽 안 건물 외벽을 캠퍼스별로 칠하고 랜드마크 자리의 타일 건물 7동을 메시·키트·소품에서 뺍니다(벽 충돌은 남김). 랜드마크(무악관·솔숲관·느릅관·잔디 마당·은행나무길 / 하늘골 복합관·정림관 / 돛탑·노고관·강마루관 / 이름 돌)는 클라이언트가 조각마다 420 m 안에서 짓고 620 m 밖에서 내려놓습니다. 돛탑·이름 돌 둘레는 공원 숲 나무를 비우므로(`parks.ts` `forestClear`) 캠퍼스는 공원보다 먼저 불러옵니다. 끄기 `?nocampus`, 디버그 `__kta.campus.stats/list/buildNear`
 - 하늘골은 물리가 평평해 날개가 땅 위 9 m로 섭니다. 옥상 정원·경사로·대계단·참은 `climb.ts` 표면입니다. 자료를 다시 만들면(`python3 -I tools/world/campus_osm.py <OSM 폴더들> <site_dump 폴더> web/public/data --obs <상자 파일>`) `lanecheck`·`drivecheck`를 `PARKOBS=<상자 파일>`로 다시 돌립니다(2026-12-17 넣기 전과 같음, 0.080회/km)
 - 남은 것: 조양캠(사진 없음)과 다른 대학 7곳은 외벽·이름 돌뿐입니다. 건물 안에 못 들어갑니다. 하늘골이 땅에 묻히지 않습니다. 지도 밖 대학 12곳은 이름만 있습니다. 실제 GPU 프레임 시간은 재지 못했습니다
-
-### 화질 기법과 최적화 (2026-12-30, `render/{motionblur,subsurface,skypano,mirror,drift}.ts`, `audio/space.ts`, `platform/fastmath.ts`, 문서 (137))
-- 품질 필드 다섯: `motionBlur`(차 속도 8 m/s부터, 26 m/s에서 최대. 걸을 때는 0), `sss`(사람 피부·잎), `skyHdr`(0 셰이더 하늘, 1·2 그린 하늘의 해상도), `planar`(거울 그림의 해상도 비율, 최상만), `drift`(날리는 잎·물보라·연기).
-- 하늘(`skypano.ts`): 입체 구름까지 그린 반구 그림 세 장(반정밀도)을 한 프레임에 한 조각씩 다시 그려 둘 사이를 섞습니다. `climate.snap()`은 전체를 한 번에 다시 그리므로 검사에서 연달아 부르지 않습니다(소프트웨어 렌더러에서 멈춘 듯 느림). 사진 HDRI를 쓰지 않는 까닭: 해와 날씨가 한 가지로 굳습니다.
-- 거울(`mirror.ts`): 한 프레임에 평면 하나. 한강(보이는 물, 오클루전 쿼리로 확인)이 먼저고, 없으면 젖은 길. `LAYERS`에 이름이 있는 층만 비칩니다. **땅 위의 새 층이 물에 비쳐야 하면 거기에 넣습니다.** 물의 반사율은 잔물결을 평균한 프레넬(Bruneton)이라 `kF`를 1에 가깝게 올리지 않습니다.
-- 젖은 길의 화면 공간 반사는 땅에서 잰 높이로 가립니다(`ktaLocal`). 예전에는 화면의 높이로 재서 지대가 0.3 m보다 높은 거리에는 반사가 전혀 없었습니다. 후처리에서 높이를 볼 때는 언제나 `kta_warp_common`의 `ktaLocal`을 씁니다.
-- 정점(`lean.ts` `packVertices`): 장면에 넣은 모든 메시의 법선·색·uv를 처음 그리기 전에 줄입니다(`terrain.ts` `maybeSplit`). 넣은 **뒤에** `getAttribute('normal').array`를 Float32로 읽거나 다른 지오메트리와 합치지 않습니다. 값은 `getX`로 읽습니다. 매 프레임 고치는 속성은 `DynamicDrawUsage`로 두면 건드리지 않습니다. `?nopack`: 끔.
-- 하늘이 보이는 몫(`skyopen.ts`)은 지붕 지도가 바뀔 때 288×288×16 볼륨에 구워 두고 화소는 두 번만 읽습니다. `?nobake`: 화소마다 재기.
-- `Math.hypot`은 `platform/fastmath.ts`가 바꿔 놓았습니다(인자 네 개까지). 매 프레임 도는 코드에서 배열을 `length = 0`으로 비우고 다시 채우지 않습니다(쓰레기가 됨).
-- 부착물 키트의 요철은 그린 텍스처의 밝기에서 냅니다(`kit/layer.ts` `KIT_RELIEF`). 글자·유리처럼 평평해야 하는 층은 `FLAT`에 넣습니다.
-
-### 맑은 하늘, 흰 건물의 등, 눈 위의 자국 (2026-12-30, `render/{skycolor,cloudshade,floodlight,snowtracks}.ts`, 문서 (138)~(140))
-- 모든 구현은 실제 사진을 먼저 확인합니다(사용자 규칙 2026-12-30). 사진이 없는 것은 추측으로 고치지 않고 목록에 남깁니다.
-- 맑은 날 하늘은 `clouds.ts` `moodAt`이 날짜와 시각으로 고르는 일곱 가지(`MOODS`)이고 색은 `skycolor.ts` 표입니다. 표는 화면에 나올 색이라 `environment.ts` `GRADE.noon`을 바꾸면 `GAIN`·`SAT`를 다시 맞춥니다. 고정: `__kta.sky('banks')`.
-- 구름 그림자(`cloudshade.ts`)는 해의 빛이 들어가는 모든 재질의 공통 청크에 있습니다. 새 재질에 따로 넣지 않습니다.
-- 벽을 자체 발광(emissive)으로 밝히지 않습니다. 밤 조명은 `floodlight.ts` `FLOOD`에 사진에서 읽은 등의 자리로 적습니다.
-- 눈 위의 자국은 `snowtracks.ts`의 지도 두 장입니다. 땅에 놓는 새 표시(차선, 블록)는 `snowOver`를, 땅이 아닌 물체는 `snowTop`을 부릅니다. 새로 움직이는 탈것은 `SnowTracks.update`의 `cars`에 넣습니다.
-- GLSL에서 `packed`, `half`, `sample`은 예약어입니다(변수 이름으로 쓰면 컴파일이 깨짐).
 
 ### 공식 도면으로 역 맞추기 (2026-12-17, 코어 `station_plan.rs`·`subway.rs` `plan_for`·`BoxPlan`·`PLAN_LIMIT`, `tools/world/flrpln_layout.py`, 문서 (62))
 - 서울교통공사 역사 도면(1~5·7·8호선 2D SHP·3D GLB, 사용자가 받아 준 참고 자료라 커밋 금지)에서 잰 승강장 중심·축·길이·섬식/상대식·승강장 계단 자리·대합실 범위를 생성 표 `STATION_PLAN`(34역)으로 넣었습니다. 표에 있는 역은 승강장이 지도 역 노드 대신 도면 자리에 서고, 한 번에 내려가는 역은 계단을 도면 자리에 놓고 개찰구·대합실 길이를 계단에 맞춥니다. 표에 없는 역은 예전 생성기 그대로입니다(표를 비우면 `station_dump`가 바이트 단위로 같음)
