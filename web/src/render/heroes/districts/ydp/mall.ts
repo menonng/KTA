@@ -22,7 +22,7 @@ export function mallPodium(k: Kit) {
   const back: V2[] = [[-1972.8, 4444.3], [-1969.9, 4474.2], [-1927.9, 4478.6], [-1927.55, 4484.8], [-1822.95, 4442.9], [-1823.4, 4441.65], [-1821.85, 4440.75], [-1825.9, 4429.9], [-1828.15, 4430.7], [-1830.2, 4424.95], [-1816.15, 4419.6], [-1816.7, 4417.9], [-1803.35, 4412.45]];
   const slim = { nu: 1, nv: 3, col: rgb(56, 70, 70), line: 0.04, dark: true, use: 0 };
   /** A block of stone from the foot up: strips of windows [u0, u1], slits [u, y], louvred fields. */
-  const block = (f: Face, u0: number, u1: number, y1: number, strips: V2[], slits: V2[], o: { y0?: number; shops?: boolean } = {}) => {
+  const block = (f: Face, u0: number, u1: number, y1: number, strips: V2[], slits: V2[], o: { y0?: number; shops?: boolean; plain?: boolean } = {}) => {
     const y0 = o.y0 ?? foot, H1: Hole[] = strips.map(([a, b]) => ({ u0: a, u1: b, y0: 5.4, y1: y1 - 0.6 })), H2: Hole[] = slits.map(([u, y]) => ({ u0: u, u1: u + 0.85, y0: y, y1: y + 3.9 }));
     f.wall('stone', u0, u1, y0, y1, [...H1, ...H2], S);
     for (const h of H2) f.reveal('stone', h, 0.3, IN), f.glass(h.u0, h.u1, h.y0, h.y1, -0.3, slim);
@@ -36,7 +36,9 @@ export function mallPodium(k: Kit) {
     }
     if (o.shops !== false) {
       const g = f.part(u0, u1, -1.6);
-      fitOut(k, g, 0, g.len, 0.1, 4, 0, ['clothes', 'beauty', 'shoes', 'cafe', 'clothes'], Math.round(u0 + y1));
+      // (round the corners: glazing only, no rooms built behind)
+      if (o.plain) g.glass(0, g.len, 0.5, 4, 0, { nu: Math.round(g.len / 1.5), nv: 1, col: rgb(74, 86, 86), line: 0.04, dark: true, use: 2 }), g.rect('stone', 0, g.len, 0, 0.5, 0.02, L(shade(STONE, 0.6), 1.2, 0));
+      else fitOut(k, g, 0, g.len, 0.1, 4, 0, ['cafe', 'beauty', 'clothes', 'cafe', 'lobby', 'bakery'], Math.round(u0 + y1));
       k.quad('metal', f.at(u0, foot, -1.7), f.at(u1, foot, -1.7), f.at(u1, foot, 0), f.at(u0, foot, 0), L(rgb(182, 178, 170)));
       g.rect('metal', 0, g.len, 4, foot, 0.02, L(DARK));
       for (let u = 0.3; u < g.len; u += 7.4) f.box('stone', u0 + u, u0 + u + 0.8, 0, foot, -1.6, -0.1, L(shade(STONE, 0.85), 1.2, 0.8));
@@ -57,7 +59,7 @@ export function mallPodium(k: Kit) {
   for (const [a, b] of [[P[1], P[2]], [P[3], P[4]]]) { const f = new Face(k, a, b); f.rect('stone', 0, f.len, 0, H, 0, S); }
   {
     const f = run(k, [P[2], P[3]])[0], floors = 5;
-    f.room(0, f.len, 0.1, 5, -3.4, 5, 4.8, 2);
+    f.glass(0, f.len, 0.1, 4.4, -3.4, { nu: 10, nv: 1, col: rgb(84, 96, 94), line: 0.04, dark: false, use: 3 });
     for (let j = 0; j < floors; j++) {
       const y = 5 + j * 3.55;
       f.box('inn', 0, f.len, y - 0.5, y, -7, -3.4, { col: rgb(226, 220, 204), aux: [0.3, 3.5, 0.6] });
@@ -82,7 +84,7 @@ export function mallPodium(k: Kit) {
   const [A, B, C] = run(k, [P[4], P[5], P[6], P[7]]);
   block(A, 0, A.len, H, [[5.2, 9.3], [14.1, 16.2]], [[1.6, 15.6], [3.2, 9.4], [11, 6.2], [12.2, 13], [19, 9], [39.8, 15], [40.8, 7.4]]);
   block(B, 0, B.len, H, [[8, 12.2], [15.2, 17.2], [24, 27]], [[2, 15], [4.4, 7], [13.4, 9.4], [20.4, 14.6], [22, 6.6]]);
-  block(C, 0, C.len, H, [[2.4, 4.6]], [[8, 15], [15.6, 8]]);
+  block(C, 0, C.len, H, [[2.4, 4.6]], [[8, 15], [15.6, 8]], { plain: true });
   banner(C, 'ydp_d2', 10, 14, 7.4, 17, 0.2);
   // the round hall
   const n = 40, ang = (i: number) => (i / n) * Math.PI * 2, R = (r: number, i: number): V2 => [DRUM[0] + Math.cos(ang(i)) * r, DRUM[1] + Math.sin(ang(i)) * r], top = 28.2, white = L(rgb(206, 208, 208));
@@ -90,7 +92,7 @@ export function mallPodium(k: Kit) {
     const a = R(RD, i + 1), b = R(RD, i), f = new Face(k, a, b), out = b[1] < 4405 && b[0] > -1970, y0 = out ? 0.1 : H - 2;
     if (out) {
       const g = new Face(k, R(RD - 3.6, i + 1), R(RD - 3.6, i));
-      g.room(0, g.len, 0.1, 5, 0, 4, 4.8, 2);
+      g.glass(0, g.len, 0.1, 4.3, 0, { nu: 2, nv: 1, col: rgb(84, 96, 94), line: 0.04, dark: false, use: 3 });
       for (let j = 0; j < 5; j++) {
         const y = 5.2 + j * 4.3;
         g.rect('inn', 0, g.len, y - 0.9, y + 0.1, 0.1, { col: rgb(232, 230, 222), aux: [0.4, 3.5, 0.6] });
@@ -100,7 +102,7 @@ export function mallPodium(k: Kit) {
     } else f.glass(0, f.len, y0, top, 0, { nu: 2, nv: 4, col: rgb(120, 140, 138), line: 0.05, dark: false, use: 3 });
     f.box('metal', -0.05, 0.08, y0, top, -0.1, 0.12, white);
     f.box('metal', 0, f.len, top - 0.35, top + 0.25, -0.4, 0.3, white);
-    if (out) k.detail(() => { for (let y = 1.6; y < top; y += 1.25) f.box('metal', 0, f.len, y, y + 0.09, 0.16, 0.34, white); });
+    if (out) k.detail(() => { for (let y = 1.6; y < top; y += 1.7) f.box('metal', 0, f.len, y, y + 0.1, 0.16, 0.34, white); });
     // its roof: a shallow cone of glass on white ribs
     const c: V3 = [DRUM[0], top + 3, DRUM[1]], p: V3 = [b[0], top, b[1]], q: V3 = [a[0], top, a[1]];
     k.tri('glass', q, p, c, { col: rgb(130, 152, 158), aux: [0.02, 0.02, 3] }, [[i * 2, 0], [i * 2 + 2, 0], [i * 2 + 1, 6]]);
@@ -115,7 +117,7 @@ export function mallPodium(k: Kit) {
   }
   // the third block: windows in a field, posters, and the roof that folds upward
   const W = run(k, Q), hw = 20.8;
-  block(W[0], 0, W[0].len, hw, [], [[3, 13], [8.6, 7]]);
+  block(W[0], 0, W[0].len, hw, [], [[3, 13], [8.6, 7]], { plain: true });
   const w1 = W[1], field: Hole[] = [];
   for (let i = 0; i < 9; i++) for (let j = 0; j < 4; j++) if ((i * 3 + j * 5) % 7) field.push({ u0: 5.4 + i * 1.75, u1: 6.7 + i * 1.75, y0: 5.8 + j * 3.2, y1: 8 + j * 3.2 });
   w1.wall('stone', 0, w1.len, foot, hw, field, S);
@@ -125,13 +127,13 @@ export function mallPodium(k: Kit) {
   banner(w1, 'ydp_d1', 42, 49.4, 6.4, 17.2, 0.25);
   {
     const g = w1.part(0.5, w1.len - 0.5, -2);
-    fitOut(k, g, 0, g.len, 0.1, 4.1, 0, ['cafe', 'clothes', 'books', 'cafe', 'bakery'], 17);
+    fitOut(k, g, 0, g.len, 0.1, 4.1, 0, ['cafe', 'lobby', 'bakery', 'cafe', 'clothes'], 17);
     g.rect('metal', 0, g.len, 4.1, foot, 0.02, L(DARK));
     k.quad('metal', w1.at(0, foot, -2.1), w1.at(w1.len, foot, -2.1), w1.at(w1.len, foot, 0), w1.at(0, foot, 0), L(rgb(182, 178, 170)));
     for (let u = 0.4; u < w1.len; u += 8.2) w1.box('stone', u, u + 0.8, 0, foot, -2, -0.1, L(shade(STONE, 0.85), 1.2, 0.8));
     for (const u of [4, 12.5, 21, 29.5]) lightbox(g, u, u + 4.4, 4.12, 4.55, 0.05, 0.2, [rgb(196, 188, 170), rgb(92, 60, 48), rgb(70, 92, 84), rgb(168, 150, 120)][Math.round(u / 8.5) % 4]);
   }
-  block(W[2], 0, W[2].len, hw, [[10, 13]], [[4, 14], [18, 7]]);
+  block(W[2], 0, W[2].len, hw, [[10, 13]], [[4, 14], [18, 7]], { plain: true });
   block(W[4], 0, W[4].len, hw, [[8, 12], [30, 34]], [[4, 14], [18, 7], [24, 13]], { shops: false });
   W[4].rect('stone', 0, W[4].len, 0, foot, 0, S), W[3].rect('stone', 0, W[3].len, 0, hw, 0, S);
   k.cap('conc', [Q[0], Q[1], Q[2], Q[3], Q[5], back[0], [-1972, 4420]], hw, ROOF);
