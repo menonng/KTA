@@ -1,1 +1,11 @@
-{}
+{
+  "yp_dept": {"t": "신세기백화점", "f": "extra"},
+  "yp_dept_en": {"t": "SINSEGI", "f": "jost"},
+  "yp_mall": {"t": "영등포쇼핑몰", "f": "extra"},
+  "yp_hotel": {"t": "HOTEL YUNSEUL", "f": "semi"},
+  "yp_mart": {"t": "신세기마트", "f": "black"},
+  "yp_cinema": {"t": "LATTE CINEMA", "f": "black"},
+  "yp_hall": {"t": "영등포웨딩홀", "f": "semi"},
+  "yp_bankold": {"t": "너희은행", "f": "black"},
+  "yp_fash": {"t": "신세기백화점 패션관", "f": "semi"}
+}
