@@ -1,6 +1,6 @@
 # 연신내 lines 3 and 6 (map m062, seen from the south-west: left is north-west, 구파발; line 6's bend is that of m209 and of OpenStreetMap)
 {
-"name": "연신내", "lines": [3, 6], "map": "OA-11984 3호선/321 연신내.jpg", "img": "m062.jpg", "photos": 17, "also": "m209 (line 6's own map: the bent platform)",
+"name": "연신내", "lines": [3, 6], "map": "0321", "img": "m062.jpg", "photos": 17, "also": "m209 (line 6's own map: the bent platform)",
 "frames": {
  # STATION_PLAN's centre and axis: s grows to the south-east (불광), t to the south-west
  "P": {"px": [(898,1602),(2265,1130.4)], "cross": (1,.515), "world": [(-377.6,-6832.4),(-325.7,-6746.9)],
