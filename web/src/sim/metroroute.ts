@@ -13,12 +13,10 @@ import type { StopBox } from '../render/station';
 import { RailLevels } from '../render/raillevel';
 import { BOGIE, boxToWorld, boxYaw, doorLz } from './boxline';
 import { doorX } from './platform';
-import { RAIL_CLEAR, RAIL_STRAIGHT } from './railclear';
 
 export const STEP = 2;
 /** Platform track straight beyond each box end before the path leaves for the real track. */
 const LEAD = 15;
-const leadOf = (b: StopBox, end: number) => RAIL_STRAIGHT.find((r) => r[0] === b.line && r[1] === b.name && r[2] === end)?.[3] ?? LEAD;
 /** Straight run kept behind and beyond the stops at either end of a path (tunnel drawn there). */
 const TAIL = 200;
 /** Track centres of a double-track tunnel (m). */
@@ -36,8 +34,6 @@ export interface Path {
   ut: Float32Array;
   /** Side a platform stands on here (car frame: +1 left, -1 right, 0 none). */
   cut: Int8Array;
-  /** 1 where the height is given: beside the platforms, and on the line's track in the open. */
-  held: Uint8Array;
   /** Length (m). */
   len: number;
   /** The real track was not found between the boxes (a smooth curve stands in). */
@@ -119,9 +115,6 @@ export class RailNet {
 
   /** Rail levels where the line is in the open. */
   readonly levels: RailLevels | null;
-
-  /** Where the tunnels give way (sim/railclear.ts). */
-  clear = RAIL_CLEAR;
 
   /** `flat`: Game.rails(); `tracks`: Game.rail_tracks(). */
   constructor(flat: Float32Array, tracks?: Float32Array | null) {
@@ -406,11 +399,11 @@ function openFloor(p: Path, levels: RailLevels): Float64Array {
 }
 
 /** The path from its plan view and its box stretches: heights and tunnel shape eased between them. */
-function finish(pts: P2[], step: number, st: Stretch[], fallback: boolean, levels: RailLevels | null = null, clear: number[][] = []): Path {
+function finish(pts: P2[], step: number, st: Stretch[], fallback: boolean, levels: RailLevels | null = null): Path {
   const n = pts.length;
   const p: Path = {
     n, step, x: new Float64Array(n), y: new Float64Array(n), z: new Float64Array(n), yaw: new Float64Array(n),
-    ut: new Float32Array(n), cut: new Int8Array(n), held: new Uint8Array(n), len: (n - 1) * step, fallback,
+    ut: new Float32Array(n), cut: new Int8Array(n), len: (n - 1) * step, fallback,
   };
   for (let k = 0; k < n; k++) {
     p.x[k] = pts[k][0];
@@ -465,52 +458,9 @@ function finish(pts: P2[], step: number, st: Stretch[], fallback: boolean, level
     }
     p.y[k] = y;
     p.ut[k] = ut;
-    p.held[k] = ms.some((m) => s >= m.sIn && s <= m.sOut) || (open && open[k] === y) ? 1 : 0;
     for (const q of ms) if (q.cut && s >= q.cutA && s <= q.cutB) p.cut[k] = q.cut;
   }
-  if (clear.length) giveWay(p, clear);
   return p;
-}
-
-/** The steepest a tunnel goes to keep clear of something: the lines' own limit where that is enough (rise per metre run). */
-const GRADES = [0.035, 0.045, 0.06, 0.08, 0.1];
-
-/** Takes the path under (or over) what crosses its way: `rows` as in sim/railclear.ts, its line's. */
-function giveWay(p: Path, rows: number[][]) {
-  for (const sense of [-1, 1]) {
-    // (as if everything were to pass under: heights are turned over for what is passed over)
-    const cap = new Float64Array(p.n).fill(Infinity);
-    let any = false;
-    for (const [, x, z, r, way, y] of rows) {
-      if (way !== sense) continue;
-      for (let k = 0; k < p.n; k++) if (Math.hypot(p.x[k] - x, p.z[k] - z) <= r) (cap[k] = Math.min(cap[k], -y * sense)), (any = true);
-    }
-    if (!any) continue;
-    let lim = cap;
-    for (const g of GRADES) {
-      lim = cap.slice();
-      for (let k = 1; k < p.n; k++) lim[k] = Math.min(lim[k], lim[k - 1] + g * p.step);
-      for (let k = p.n - 2; k >= 0; k--) lim[k] = Math.min(lim[k], lim[k + 1] + g * p.step);
-      if (!p.held.some((h, k) => h && lim[k] < -p.y[k] * sense - 0.02)) break;
-    }
-    // (no steeper than that out of a platform, whatever is left in the way)
-    const top = GRADES[GRADES.length - 1], reach = p.y.map((v, k) => (p.held[k] ? -v * sense : -Infinity));
-    for (let k = 1; k < p.n; k++) reach[k] = Math.max(reach[k], reach[k - 1] - top * p.step);
-    for (let k = p.n - 2; k >= 0; k--) reach[k] = Math.max(reach[k], reach[k + 1] - top * p.step);
-    const y = p.y.map((v, k) => (p.held[k] ? -v * sense : Math.min(-v * sense, Math.max(lim[k], reach[k]))));
-    // the corners rounded off, over 24 m
-    const R = Math.max(1, Math.round(12 / p.step));
-    for (let k = 0; k < p.n; k++) {
-      if (p.held[k]) continue;
-      let s = 0, w = 0;
-      for (let j = Math.max(0, k - R); j <= Math.min(p.n - 1, k + R); j++) {
-        const q = R + 1 - Math.abs(j - k);
-        s += y[j] * q;
-        w += q;
-      }
-      p.y[k] = -(s / w) * sense;
-    }
-  }
 }
 
 export interface HopPath {
@@ -529,9 +479,8 @@ export function hopPath(net: RailNet | null, A: StopBox, i: number, B: StopBox, 
   const dA = A.run[i], dB = B.run[j];
   const xA = trackX(A, i), xB = trackX(B, j);
   const z0A = A.stopZ - dA * (A.hz + TAIL);
-  const lA = leadOf(A, dA), lB = leadOf(B, -dB);
-  const zXA = dA * (A.hz + lA);
-  const zXB = -dB * (B.hz + lB);
+  const zXA = dA * (A.hz + LEAD);
+  const zXB = -dB * (B.hz + LEAD);
   const z1B = B.stopZ + dB * (B.hz + TAIL);
   const hA = trackYaw(A, i, zXA), hB = trackYaw(B, j, zXB);
   const pts: P2[] = boxRun(A, xA, z0A, zXA), inB = boxRun(B, xB, zXB, z1B);
@@ -548,7 +497,7 @@ export function hopPath(net: RailNet | null, A: StopBox, i: number, B: StopBox, 
     // Off the platform track onto the real one some way past the box end, and back the same
     // way at B (the part of the found track beside the platforms is the platform track itself).
     const L = arc(r);
-    let cutA = A.hz * (1 - IN) + lA + 110, cutB = B.hz * (1 - IN) + lB + 110;
+    let cutA = A.hz * (1 - IN) + LEAD + 110, cutB = B.hz * (1 - IN) + LEAD + 110;
     const k = Math.min(1, (L * 0.9) / (cutA + cutB));
     cutA *= k;
     cutB *= k;
@@ -568,7 +517,7 @@ export function hopPath(net: RailNet | null, A: StopBox, i: number, B: StopBox, 
   // The straight parts stay exact; only the curve between them is smoothed.
   const iA = Math.round(sXA / step), iB = rs.length - 1 - Math.round(tailB / step);
   if (iB - iA > 6) relax(rs, iA + 1, iB - 1, 24);
-  const path = finish(rs, step, [stretch(A, i, dA, 0, z0A, 0, sXA, true), stretch(B, j, dB, len - tailB, zXB, len - tailB, len, true)], fallback, net?.levels, net?.clear.filter((r) => r[0] === A.line));
+  const path = finish(rs, step, [stretch(A, i, dA, 0, z0A, 0, sXA, true), stretch(B, j, dB, len - tailB, zXB, len - tailB, len, true)], fallback, net?.levels);
   // (the stops along the curve of their platforms)
   return { path, sA: stopS(A, i, z0A), sB: len - stopS(B, j, z1B) };
 }
