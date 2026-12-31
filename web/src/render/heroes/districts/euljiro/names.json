@@ -26,5 +26,14 @@
   "euljiro_floor": {"t": "화장품 2F", "f": "extra"},
   "euljiro_sq": {"t": "SQ", "f": "black"},
   "euljiro_sqt": {"t": "SQ텔레콤 T타워", "f": "extra"},
-  "euljiro_hh": {"t": "환하", "f": "black"}
+  "euljiro_hh": {"t": "환하", "f": "black"},
+  "euljiro_noeul": {"t": "NOEUL HOTEL SEOUL", "f": "semi"},
+  "euljiro_noeulEn": {"t": "NOEUL", "f": "extra"},
+  "euljiro_table": {"t": "사계밥상", "f": "black"},
+  "euljiro_t1": {"t": "달빛의원", "f": "extra"},
+  "euljiro_t2": {"t": "바둑교실", "f": "extra"},
+  "euljiro_t3": {"t": "보청기", "f": "extra"},
+  "euljiro_t4": {"t": "한의원", "f": "extra"},
+  "euljiro_t5": {"t": "여행사", "f": "extra"},
+  "euljiro_t6": {"t": "법무사", "f": "extra"}
 }
