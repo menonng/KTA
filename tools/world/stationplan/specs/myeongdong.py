@@ -1,6 +1,6 @@
 # 명동 (map 0424 of the operator's site, 10121 px, made 4500 px wide: resize before tracing). Seen from the north: right in the picture is west (회현)
 {
-"name": "명동", "lines": [4], "map": "data.go.kr 15004974 424 명동.jpg", "img": "0424-4500.jpg", "photos": 20,
+"name": "명동", "lines": [4], "map": "0424", "img": "0424-4500.jpg", "photos": 20,
 "frames": {
  # STATION_PLAN's centre and axis, turned round: s grows to the west, t to the north
  "P": {"px": [(1032,3187),(3405,2765)], "cross": (1,.685), "world": [(5348.9,-404.7),(5249.52,-393.57)],

@@ -1,6 +1,6 @@
 # 종각 (map 131 of the operator's site = dl/maps/m008.jpg)
 {
-"name": "종각", "lines": [1], "map": "OA-11984 1호선/131 종각.jpg", "img": "m008.jpg", "photos": 41,
+"name": "종각", "lines": [1], "map": "0131", "img": "m008.jpg", "photos": 41,
 "frames": {
  # STATION_PLAN's centre and axis; anchors are the feet and heads of the eight platform stairs and the ends of the hall
  "A": {"px": [(464,2099),(2464,1337)], "cross": (1,.28), "world": [(4997.5,-1424.5),(5197.5,-1423.1)], "s0": -100,
