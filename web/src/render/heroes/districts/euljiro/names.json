@@ -23,5 +23,8 @@
   "euljiro_pals": {"t": "보들친구들 광장", "f": "black"},
   "euljiro_wbank": {"t": "너희은행", "f": "black"},
   "euljiro_glow": {"t": "볼빛", "f": "black"},
-  "euljiro_floor": {"t": "화장품 2F", "f": "extra"}
+  "euljiro_floor": {"t": "화장품 2F", "f": "extra"},
+  "euljiro_sq": {"t": "SQ", "f": "black"},
+  "euljiro_sqt": {"t": "SQ텔레콤 T타워", "f": "extra"},
+  "euljiro_hh": {"t": "환하", "f": "black"}
 }

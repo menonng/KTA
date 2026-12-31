@@ -13,6 +13,8 @@ export const HEROES: HeroPlace[] = [
   { id: 'euljiro_theatre', at: [[5184, -745]], on: [5190, -722] },
   { id: 'euljiro_drum', at: [[5228, -740]], on: [5222, -722] },
   { id: 'euljiro_curtain', at: [[5229, -703]], on: [5213, -707] },
+  { id: 'euljiro_tilt', at: [[5261, -1014]], on: [5240, -1000], show: 1500 },
+  { id: 'euljiro_nethouse', at: [[5387, -1133]], on: [5384, -1110], show: 1500 },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
