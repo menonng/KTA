@@ -12,6 +12,10 @@ import { pageOf } from '../../web/src/render/heroes/common';
 import { geometryOf, HERO_U, heroMaterials, signMaterials, type SignPage } from '../../web/src/render/heroes/mats';
 import { HEROES } from '../../web/src/render/heroes/places';
 import { doyOf } from '../../web/src/sim/climate';
+import { loadTextures, upgradeTextures } from '../../web/src/render/textures';
+import { loadReliefHeights, RELIEF } from '../../web/src/render/relief';
+import { loadRoomHQ, roomHQ } from '../../web/src/render/interiors-ultra';
+import { installTopSnow } from '../../web/src/render/topsnow';
 import { installSpecularAA } from '../../web/src/render/specaa';
 
 const w = window as any;
@@ -27,6 +31,7 @@ async function boot() {
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   installSpecularAA();
+  installTopSnow();
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, 0.3, 1600), env = new Environment(scene, renderer);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x77736b, roughness: 0.95 }));
   ground.receiveShadow = true;
@@ -40,8 +45,13 @@ async function boot() {
   hour(Number(p.get('time') ?? 13));
   const post = new Post(renderer);
   (post as any).light = env.sun;
+  // the city's wall photos, their relief and the baked rooms, as the game has them at this quality
+  RELIEF.uSunL.value = env.sunDirection;
+  const tex = await loadTextures(renderer);
+  await Promise.all([upgradeTextures(renderer, tex), loadReliefHeights(renderer), loadRoomHQ(renderer)]);
+  console.log('textures', tex.state, roomHQ.state);
   // the buildings asked for (&ids=a,b or &of=district): their triangles, or what went wrong
-  const ids = p.get('ids')?.split(','), of = p.get('of'), T: Record<string, unknown> = {}, shared = heroMaterials(), pages = new Map<string, { page: SignPage; m: any }>();
+  const ids = p.get('ids')?.split(','), of = p.get('of'), T: Record<string, unknown> = {}, shared = heroMaterials(tex.u), pages = new Map<string, { page: SignPage; m: any }>();
   for (const h of HEROES.filter((h) => (ids ? ids.includes(h.id) : h.of === of))) {
     let d = pages.get(h.of!);
     if (!d) {

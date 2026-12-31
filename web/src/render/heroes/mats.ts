@@ -1,8 +1,12 @@
 // What the hand-built buildings are drawn with: the page of their signs, painted once, and their
 // materials (kit.ts says what each vertex carries for them).
 import * as THREE from 'three';
-import { bmMaterialGrey } from '../bmtex';
 import { NIGHT_MIX } from '../nightlight';
+import { RELIEF, reliefHead, reliefKey } from '../relief';
+import { ROOM_HQ, roomHQHead, roomHQKey } from '../interiors-ultra';
+import { SURFACE } from '../surface';
+import type { TextureSet } from '../textures';
+import { snowTop } from '../topsnow';
 import type { Arrays, Mat, SignRect } from './kit';
 
 export function geometryOf(a: Arrays) {
@@ -117,63 +121,253 @@ float hkN(vec2 x) {
 /** Shared uniforms: x the night (0..1). */
 export const HERO_U = { uHeroNight: { value: 0 } };
 
-const VERT_DECL = '#include <common>\nattribute vec3 aux;\nvarying vec3 vAux;\nvarying vec3 vHkP;\nvarying vec3 vHkN;\nvarying vec2 vHkT;';
+const VERT_DECL = '#include <common>\nattribute vec3 aux;\nvarying vec3 vAux;\nflat varying vec3 vAuxF;\nvarying vec3 vHkP;\nvarying vec3 vHkN;\nvarying vec2 vHkT;';
 const VERT_BODY = `#include <worldpos_vertex>
 vAux = aux;
+vAuxF = aux;
 vHkT = uv;
 vHkP = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vHkN = normalize(mat3(modelMatrix) * objectNormal);`;
-const FRAG_DECL = `#include <common>\nvarying vec3 vAux;\nvarying vec3 vHkP;\nvarying vec3 vHkN;\nvarying vec2 vHkT;\nuniform float uHeroNight;\nuniform vec4 uNightMix;\n${NOISE}`;
+const FRAG_DECL = `#include <common>\nvarying vec3 vAux;\nflat varying vec3 vAuxF;\nvarying vec3 vHkP;\nvarying vec3 vHkN;\nvarying vec2 vHkT;\nuniform float uHeroNight;\nuniform vec4 uNightMix;\n${NOISE}`;
 
-function patch(m: THREE.MeshStandardMaterial, key: string, edit: (f: string) => string) {
+function patch(m: THREE.MeshStandardMaterial, key: string, edit: (f: string) => string, more: Record<string, THREE.IUniform> = {}) {
   m.onBeforeCompile = (s) => {
     s.uniforms.uHeroNight = HERO_U.uHeroNight;
     s.uniforms.uNightMix = NIGHT_MIX;
+    Object.assign(s.uniforms, more);
     s.vertexShader = s.vertexShader.replace('#include <common>', VERT_DECL).replace('#include <worldpos_vertex>', VERT_BODY);
     s.fragmentShader = edit(s.fragmentShader.replace('#include <common>', FRAG_DECL));
   };
-  m.customProgramCacheKey = () => `kta-hero-${key}`;
+  m.customProgramCacheKey = () => `kta-hero-${key}${reliefKey()}${roomHQKey()}`;
   return m;
 }
 
-/** Joints between slabs or panels, runs under ledges, a splash of dirt at the foot, open mesh. */
-const OPAQUE = `#include <color_fragment>
+/** The city's own wall photos (render/textures.ts: 2K at 높음 and up), their relief, and the hashes both libraries ask for. */
+const HASHES = `
+float kH1(float n) { return fract(sin(n) * 43758.5453); }
+float kH2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`;
+const wallHead = () => /* glsl */ `
+precision highp sampler2DArray;
+uniform sampler2DArray tWallA;
+uniform sampler2DArray tWallN;
+uniform float uWet;
+${HASHES}
+${reliefHead(false)}
+float hkRough = 0.0, hkSun = 1.0, hkDamp = 0.0;
+vec3 hkNt = vec3(0.0, 0.0, 1.0);
+// The middle of one stone in a photo of several, folded back at its edges (speckled stone hides the fold).
+float hkFold(float x, float a, float b) { float l = b - a; return a + l * (1.0 - abs(fract(x / (2.0 * l)) * 2.0 - 1.0)); }
+// 0 the face of a piece, 1 the bottom of the joint round it: at p (m), pieces of sz laid in bond, joints hw to each side.
+float hkJ(vec2 p, vec2 sz, float bond, float hw) {
+  vec2 q = p / sz;
+  q.x += bond * mod(floor(q.y), 2.0);
+  vec2 e = (0.5 - abs(fract(q) - 0.5)) * sz;
+  return 1.0 - smoothstep(hw * 0.75, hw * 1.5, min(e.x, e.y));
+}
+vec3 hkT() { return abs(vHkN.y) > 0.94 ? vec3(1.0, 0.0, 0.0) : normalize(vec3(vHkN.z, 0.0, -vHkN.x)); }
+vec3 hkB() { return abs(vHkN.y) > 0.94 ? vec3(0.0, 0.0, 1.0) : cross(normalize(vHkN), hkT()); }
+`;
+
+/** What a wall is made of: which photo (layer), metres it covers, how much of it shows, depth and half width of its joints. */
+interface Stuff {
+  layer: number;
+  scale: number;
+  vary: number;
+  deep: number;
+  half: number;
+  /** Laid pieces show this photo instead (layer, metres). */
+  laid?: [number, number];
+}
+
+/**
+ * The surface of an opaque part: pieces (slabs, bricks, panels) with real joints, traced in depth near
+ * by and in the sun's shade, each from its own patch of the photo and hung a hair off its neighbours;
+ * runs of rain and the splash of the street over them, dark and glossy when it has rained.
+ */
+const surface = (q: Stuff, key: string) => /* glsl */ `
 {
-  if (vAux.x > 0.0) {
-    vec2 q = vHkT / max(vAux.xy, vec2(0.01));
-    vec2 w = fwidth(q) + 1e-5;
-    if (vAux.z > 1.5) q.x += 0.5 * mod(floor(q.y), 2.0);
-    vec2 hw = max(0.007 / max(vAux.xy, vec2(0.01)), w * 0.5);
-    vec2 e = abs(fract(q + 0.5) - 0.5);
-    vec2 jn = (1.0 - smoothstep(hw, hw + w, e)) * clamp((0.007 / max(vAux.xy, vec2(0.01))) / (w * 0.5), 0.0, 1.0);
-    if (vAux.z > 0.5 && vAux.z < 1.5) {
-      vec2 f = fract(q);
-      float keep = max(step(f.x, 0.16), step(f.y, 0.2));
-      if (keep < 0.5 && max(w.x, w.y) < 0.6) discard;
+  vec3 N = normalize(vHkN), T = hkT(), B = hkB();
+  bool mesh = vAux.z > 0.5 && vAux.z < 1.5, laid = max(vAux.x, vAux.y) > 0.0;
+  vec2 sz = vec2(vAux.x > 0.0 ? vAux.x : 1e4, vAux.y > 0.0 ? vAux.y : 1e4);
+  float bond = vAux.z > 1.5 ? 0.5 : vAux.z > 0.2 && !mesh ? vAux.z : 0.0;
+  float small = 1.0 - smoothstep(0.15, 0.35, min(sz.x, sz.y));
+  float hw = min(${q.half.toFixed(4)}, 0.14 * min(sz.x, sz.y)), deep = mix(${q.deep.toFixed(4)}, 0.008, small);
+  vec2 p = vHkT, dx = dFdx(vHkT), dy = dFdy(vHkT);
+  float px = max(max(length(dx), length(dy)), 1e-6);
+  vec3 rd = normalize(vHkP - ktaCam);
+  vec3 r = vec3(dot(rd, T), dot(rd, B), max(-dot(rd, N), 0.2));
+  float dep = 0.0;
+  float layer = ${q.layer.toFixed(1)}, sc = ${q.scale.toFixed(2)};
+  ${q.laid ? `if (laid) { layer = ${q.laid[0].toFixed(1)}; sc = ${q.laid[1].toFixed(2)}; }` : ''}
+#if KTA_RELIEF >= 2
+  if (laid && !mesh) {
+    vec2 dv = r.xy / r.z * deep;
+    int n = kReliefSteps(length(dv) / px);
+    if (n > 0) {
+      float at = 0.0;
+      for (int i = 1; i <= 16; i++) {
+        if (i > n) break;
+        float d = float(i) / float(n);
+        if (hkJ(vHkT + dv * d, sz, bond, hw) <= d) break;
+        at = d;
+      }
+      p = vHkT + dv * at;
+      dep = min(hkJ(p, sz, bond, hw), at + 1.0 / float(n));
+#if KTA_RELIEF >= 3
+      float ln = dot(uSunL, N);
+      if (dep > 0.2 && ln > 0.05) {
+        vec2 ds = vec2(dot(uSunL, T), dot(uSunL, B)) / ln * deep;
+        for (int i = 1; i <= 3; i++) {
+          float t = dep * float(i) / 3.0;
+          hkSun = min(hkSun, 1.0 - clamp((dep - t - hkJ(p + ds * t, sz, bond, hw)) * 6.0, 0.0, 1.0));
+        }
+      }
+#endif
     }
-    float jt = max(jn.x, vAux.y > 0.0 ? jn.y : 0.0);
-    diffuseColor.rgb *= 1.0 - 0.42 * jt;
-    // slab by slab a shade lighter or darker
-    diffuseColor.rgb *= 0.965 + 0.07 * hkH(floor(q));
   }
-  float vert = 1.0 - abs(vHkN.y);
-  float run = smoothstep(0.55, 0.95, hkN(vec2(dot(vHkP.xz, vec2(0.71, 0.70)) * 3.1, vHkP.y * 0.09))) * vert;
-  diffuseColor.rgb *= 1.0 - 0.13 * run;
-  diffuseColor.rgb *= 0.93 + 0.12 * hkN(vHkP.xz * 0.35 + vHkP.y * 0.22);
+#endif
+  vec2 q = p / sz;
+  q.x += bond * mod(floor(q.y), 2.0);
+  vec2 id = floor(q), w = vec2(length(vec2(dx.x, dy.x)), length(vec2(dx.y, dy.y))) / sz + 1e-6, h2 = laid ? vec2(kH2(id + 3.1), kH2(id * 1.7 + 9.4)) : vec2(0.0);
+  float calm = 1.0 - smoothstep(0.12, 0.5, max(w.x, w.y));
+  if (mesh) {
+    vec2 f = fract(q);
+    if (max(step(f.x, 0.16), step(f.y, 0.2)) < 0.5 && max(w.x, w.y) < 0.6) discard;
+  }
+  // the photo, round its own mean (the colour is the building's)
+  vec2 wuv = p / sc + h2 * 7.0, gx = dx / sc, gy = dy / sc;
+  ${
+    key === 'brick'
+      ? `#if KTA_RELIEF >= 2
+  if (!laid) {
+    vec2 du = r.xy / r.z * (0.014 / sc);
+    int n = kReliefSteps(length(du) * sc / px);
+    if (n > 0) {
+      vec3 ph = kPomArr(tWallH, layer, wuv, du, gx, gy, n);
+      wuv = ph.xy;
+      dep = ph.z * 0.8;
+#if KTA_RELIEF >= 3
+      float ln = dot(uSunL, N);
+      if (dep > 0.04 && ln > 0.05) hkSun = kPomShadow(tWallH, layer, wuv, ph.z, vec2(dot(uSunL, T), dot(uSunL, B)) / ln * (0.014 / sc), gx, gy);
+#endif
+    }
+  }
+#endif`
+      : ''
+  }
+  ${q.laid && key === 'stone' ? 'if (laid) wuv = vec2(hkFold(wuv.x, 0.02, 0.31), hkFold(wuv.y, 0.02, 0.48));' : ''}
+  vec3 ph = textureGrad(tWallA, vec3(wuv, layer), gx, gy).rgb / max(textureLod(tWallA, vec3(0.5, 0.5, layer), 12.0).rgb, vec3(0.02));
+  ${key === 'brick' ? '' : 'ph = mix(vec3(dot(ph, vec3(0.3, 0.59, 0.11))), ph, 0.5);'}
+  diffuseColor.rgb *= mix(vec3(1.0), ph, ${key === 'brick' ? `laid ? 0.7 : ${q.vary.toFixed(2)}` : q.vary.toFixed(2)});
+  hkNt = textureGrad(tWallN, vec3(wuv, layer), gx, gy).xyz * 2.0 - 1.0;
+  hkNt.xy *= ${key === 'metal' ? '0.25' : '0.9'};
+  hkRough = (dot(ph, vec3(0.333)) - 1.0) * ${key === 'metal' ? '0.1' : '0.2'};
+  if (laid) {
+    // joints: where the trace went down, and beyond its reach a line as wide as it covers of the pixel
+    vec2 e = abs(fract(q + 0.5) - 0.5), hq = vec2(hw) / sz, hv = max(hq, w * 0.5);
+    vec2 jn = (1.0 - smoothstep(hv, hv + w, e)) * clamp(hq / (w * 0.5), 0.0, 1.0);
+    float jt = max(jn.x, jn.y);
+    diffuseColor.rgb *= 1.0 - ${key === 'brick' ? '0.3' : '0.55'} * max(jt, dep);
+    ${key === 'brick' ? 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.19, 0.175), 0.55 * max(jt, dep));' : ''}
+    // piece by piece a shade lighter or darker, warmer or cooler
+    float tone = mix(${key === 'metal' ? '0.07' : key === 'stone' ? '0.13' : '0.1'}, 0.42, small * ${key === 'metal' ? '0.0' : '1.0'}) * calm;
+    diffuseColor.rgb *= 1.0 + tone * (h2.x - 0.5);
+    diffuseColor.rgb *= 1.0 + tone * 0.35 * (h2.y - 0.5) * vec3(1.0, 0.0, -1.0);
+    // the arrises turn into the joints, no piece hangs quite flat, and sheet metal swells between its edges
+    vec2 m = (fract(q + 0.5) - 0.5) * sz, wm = w * sz;
+    vec2 ar = sign(m) * (1.0 - smoothstep(hw, hw * 2.2, abs(m))) * clamp(hw * 2.0 / wm, 0.0, 1.0);
+    hkNt.xy += ar * 0.7 + (h2 - 0.5) * ${key === 'metal' ? '0.05' : '0.03'} * calm;
+    ${key === 'metal' ? 'vec2 c = fract(q) - 0.5; hkNt.xy += c * 0.05 * calm * step(max(sz.x, sz.y), 9.0);' : ''}
+  }
+  ${
+    key === 'conc'
+      ? `if (laid && !mesh && min(sz.x, sz.y) > 0.8 && max(sz.x, sz.y) < 4.5 && abs(N.y) < 0.5) {
+    // the holes the forms were tied through
+    vec2 h = (abs(fract(q) - 0.5) - 0.25) * sz;
+    float d = length(h), k = (1.0 - smoothstep(0.012, 0.017, d)) * (1.0 - smoothstep(0.006, 0.016, px));
+    diffuseColor.rgb *= 1.0 - 0.65 * k;
+  }`
+      : ''
+  }
+  diffuseColor.rgb *= 1.0 - 0.35 * dep;
+  // weather: runs below ledges in two widths, soot in broad patches, the street's splash at the foot
+  float vert = 1.0 - abs(N.y), al = dot(vHkP.xz, T.xz);
+  float run = smoothstep(0.5, 0.95, hkN(vec2(al * 3.1, vHkP.y * 0.09))) * 0.6 + smoothstep(0.62, 0.95, hkN(vec2(al * 11.0 + 7.0, vHkP.y * 0.22))) * 0.4;
+  diffuseColor.rgb *= 1.0 - ${key === 'metal' ? '0.09' : '0.17'} * run * vert;
+  diffuseColor.rgb *= 0.92 + 0.14 * hkN(vHkP.xz * 0.35 + vHkP.y * 0.22);
+  float foot = vert * (1.0 - smoothstep(0.05, 0.75, vHkP.y + 0.35 * hkN(vec2(al * 2.3, 3.0)))) * step(-0.5, vHkP.y);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.66, 0.62, 0.57), 0.6 * foot);
+  hkRough += 0.12 * run * vert + 0.15 * foot;
+  // rain: level tops hold a film of it, walls take it in from the top down in streaks
+  hkDamp = uWet * mix(0.35 * run + 0.4 * foot, 1.0, smoothstep(0.4, 0.8, N.y));
+  diffuseColor.rgb *= 1.0 - 0.42 * hkDamp;
 }`;
 
-/** The edges of slabs and tiles turn away into their joints. */
-const JOINTS = `
-if (vAux.x > 0.0 && (vAux.z < 0.5 || vAux.z > 1.5)) {
-  vec2 sz = max(vAux.xy, vec2(0.01)), q = vHkT / sz;
-  vec2 w = fwidth(q) * sz + 1e-5;
-  if (vAux.z > 1.5) q.x += 0.5 * mod(floor(q.y), 2.0);
-  vec2 e = (fract(q + 0.5) - 0.5) * sz;
-  vec2 hw = vec2(min(0.012, sz.x * 0.06), vAux.y > 0.0 ? min(0.012, sz.y * 0.1) : 0.0);
-  vec2 tilt = sign(e) * (1.0 - smoothstep(hw * 0.5, hw + 1e-5, abs(e))) * clamp(hw / w, 0.0, 1.0);
-  vec3 jT = normalize(vec3(vHkN.z, 0.0, -vHkN.x) + vec3(1e-5, 0.0, 0.0)), jB = cross(vHkN, jT);
-  normal = normalize(normal - mat3(viewMatrix) * (jT * tilt.x + jB * tilt.y) * 0.7);
+const SURFACE_NORMAL = `
+{
+  vec3 T = hkT(), B = hkB(), N = normalize(vHkN);
+  vec3 n = normalize(hkNt * vec3(1.0, 1.0, 1.0));
+  vec3 d = mat3(viewMatrix) * (T * n.x + B * n.y) * (1.0 - 0.6 * hkDamp);
+  normal = normalize(normal + d);
 }`;
+
+/** Behind a pane: whose room it is, how wide and high, and the baked picture of it (최상) or a plain one. */
+const ROOMS = /* glsl */ `
+struct HkRoom { vec2 id; vec2 cell; vec2 size; float mpp; };
+float hkUse() { return vAuxF.z > 12.0 ? mod(vAuxF.z, 16.0) - 1.0 : vAuxF.z; }
+// The panes' size in metres is packed over the use (kit.ts glass: 4 cm steps); older faces give none.
+vec2 hkPane() {
+  if (vAuxF.z < 12.0) return vec2(1.4, 3.6);
+  float k = floor(vAuxF.z / 16.0);
+  return vec2(mod(k, 256.0), floor(k / 256.0)) * 0.04;
+}
+HkRoom hkRoomAt(float use) {
+  HkRoom o;
+  vec2 pn = max(hkPane(), vec2(0.2));
+  float wide = use < 0.5 ? 6.4 : use < 1.5 ? 3.6 : 5.5;
+  vec2 n = vec2(max(1.0, floor(wide / pn.x + 0.5)), pn.y > 2.4 ? 1.0 : max(1.0, floor(3.7 / pn.y + 0.5)));
+  float sub = pn.y > 6.0 ? floor(pn.y / 3.9 + 0.5) : 1.0; // (one pane over several storeys)
+  vec2 q = vHkT / n;
+  q.y *= sub;
+  o.id = floor(q);
+  o.cell = fract(q);
+  o.size = pn * n / vec2(1.0, sub);
+  vec2 fw = fwidth(vHkT) * pn;
+  o.mpp = max(fw.x, fw.y);
+  return o;
+}
+vec3 hkInside(HkRoom o, float use, float seed) {
+  vec3 N = normalize(vHkN), T = normalize(vec3(N.z, 1e-5, -N.x)), rd = normalize(vHkP - ktaCam);
+  vec3 r = vec3(dot(rd, T), rd.y, max(-dot(rd, N), 0.03));
+  // (seen along the wall a baked picture smears: held to 45 degrees, where the glass mostly mirrors anyway)
+  float up = max(abs(r.x), r.y) / r.z;
+  vec3 r0 = r;
+  r.xy *= min(1.0, r.z / max(length(r.xy), 1e-4));
+  float deep = use < 0.5 ? 7.0 : use < 1.5 ? 4.2 : 6.5;
+#if KTA_INTERIOR >= 1
+  if (uRoomHQ > 0.5 && up < 1.0) {
+    kIZone = use < 0.5 ? 3.0 : 1.0;
+    kIMpp = o.mpp;
+    float back;
+    return kRoomHQ(o.cell, r, vec3(o.size, deep), seed, use < 0.5 ? 1.0 : use < 1.5 ? 0.0 : use < 2.5 ? 2.0 : vHkP.y < 5.0 && kH1(seed * 3.3) < 0.4 ? 1.25 : 1.0, -1.0, back);
+  }
+#endif
+  // (steeply: looked up at, one sees the ceiling and the tops of the walls: these stay sharp drawn plain)
+  r = r0;
+  vec3 p = vec3(o.cell * o.size, 0.0), sz = vec3(o.size, deep);
+  float tx = r.x > 0.0 ? (sz.x - p.x) / r.x : -p.x / min(r.x, -1e-4), ty = r.y > 0.0 ? (sz.y - p.y) / r.y : -p.y / min(r.y, -1e-4), tz = deep / r.z;
+  float t = min(min(tx, ty), tz);
+  vec3 h = p + r * t;
+  float a = kH1(seed * 1.3);
+  vec3 wall = a < 0.4 ? vec3(0.62, 0.6, 0.55) : a < 0.7 ? vec3(0.5, 0.53, 0.55) : vec3(0.6, 0.52, 0.42), c;
+  if (t == tz) {
+    float u = h.x / sz.x * 3.0, k = kH1(floor(u) + seed);
+    c = h.y < 1.4 && k > 0.35 ? vec3(0.22, 0.17, 0.12) * (0.6 + k) : wall * 0.8;
+  } else if (t == ty) c = r.y > 0.0 ? mix(vec3(0.4), vec3(2.6, 2.5, 2.3), step(abs(fract(h.z / 1.8) - 0.5), 0.07) * step(abs(fract(h.x / 1.6) - 0.5), 0.38)) : vec3(0.26, 0.23, 0.2);
+  else c = wall * 0.5;
+  return c * mix(1.0, 0.55, h.z / deep);
+}
+`;
 
 /** The street in a mirror: dark below the horizon, a jagged row of roofs, the sky over them. */
 const MASK = `
@@ -218,7 +412,34 @@ const indoors = (key: string, map: THREE.Texture | null) =>
         float lit = n.y > 0.4 ? 1.0 : n.y < -0.4 ? 0.5 : 0.7 + 0.1 * n.x;
         float shop = max(uNightMix.z, 0.35);
         if (vAux.z < 0.0 && !gl_FrontFacing) discard; // (a wall of the next room, from behind)
-        float own = mix(0.3, 0.4 * shop, uHeroNight) * abs(vAux.z);
+        float own = mix(0.3, 0.33 * shop, uHeroNight) * abs(vAux.z);
+        // floors and table tops shine a little, everything has a grain, corners of the room fall off
+        float graze = pow(1.0 - clamp(abs(dot(normalize(ktaCam - vHkP), n)), 0.0, 1.0), 4.0);
+        diffuseColor.rgb *= 0.93 + 0.09 * hkN(vHkP.xz * 2.3 + vHkP.y * 1.9) + 0.05 * hkN(vHkP.xz * 37.0 + vHkP.y * 41.0);
+        // what the room is made of (indoors.ts room): boards or tiles underfoot, a skirting, a laid ceiling
+        float part = floor(vHkT.x / 1000.0 + 0.5), shine = 0.35;
+        vec2 iq = vHkT - vec2(part * 1000.0, 0.0), iw = fwidth(iq) + 1e-5;
+        if (part == 1.0) {
+          bool wood = diffuseColor.b < diffuseColor.r * 0.7;
+          vec2 sz = wood ? vec2(1.3, 0.14) : vec2(0.6), g = iq / sz;
+          if (wood) g.x += hkH(vec2(floor(g.y), 3.0));
+          vec2 id = floor(g), e = (0.5 - abs(fract(g) - 0.5)) * sz, hw = max(vec2(wood ? 0.0012 : 0.002), iw * 0.5);
+          float jn = max((1.0 - smoothstep(hw.x, hw.x + iw.x, e.x)) * min(1.0, (wood ? 0.0024 : 0.004) / iw.x), (1.0 - smoothstep(hw.y, hw.y + iw.y, e.y)) * min(1.0, (wood ? 0.0024 : 0.004) / iw.y));
+          float far = clamp(max(iw.x, iw.y) * 8.0, 0.0, 1.0);
+          diffuseColor.rgb *= mix(1.0, (wood ? 0.74 + 0.5 * hkH(id) : 0.95 + 0.1 * hkH(id)), 1.0 - 0.5 * far) * (wood ? 0.86 + 0.28 * mix(hkN(vec2(iq.x * 3.0, iq.y * 90.0) + id * 7.0), 0.5, far) : 0.94 + 0.12 * hkN(iq * 4.0 + id * 5.0));
+          diffuseColor.rgb *= 1.0 - (wood ? 0.6 : 0.4) * jn;
+          shine = wood ? 0.22 : 0.42;
+        } else if (part == 2.0) {
+          float sk = 1.0 - smoothstep(0.09, 0.09 + iw.y, iq.y), pv = 0.5 - abs(fract(iq.x / 1.2) - 0.5), pw = iw.x / 1.2;
+          diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.18 * (1.0 - smoothstep(0.002, 0.002 + pw, pv)) * min(1.0, 0.004 / pw)), diffuseColor.rgb * 0.38, sk);
+          // darker towards the floor, a wash of the lamps under the ceiling
+          lit *= (0.78 + 0.22 * smoothstep(0.0, 1.1, iq.y)) * (1.0 + 0.22 * smoothstep(1.4, 2.6, iq.y) * (0.6 + 0.4 * cos(iq.x * 4.19)));
+        } else if (part == 3.0) {
+          vec2 e = (0.5 - abs(fract(iq / 0.6) - 0.5)) * 0.6, l = (1.0 - smoothstep(vec2(0.008), 0.008 + iw, e)) * clamp(0.016 / iw, 0.0, 1.0);
+          diffuseColor.rgb *= 1.0 - 0.2 * max(l.x, l.y);
+        }
+        lit *= n.y > 0.4 ? 0.8 + 0.2 * hkN(vHkP.xz * 0.9) : 1.0;
+        diffuseColor.rgb += step(0.4, n.y) * graze * shine;
         float day = 0.5 * exp(-max(vAux.y, 0.0) / 1.8) * (1.0 - uHeroNight) * clamp(0.55 + 0.45 * n.y, 0.2, 1.0);
         outgoingLight = diffuseColor.rgb * (own * lit + day + vAux.x * mix(0.62, 0.5 * shop + 0.1, uHeroNight));
       }
@@ -226,23 +447,25 @@ const indoors = (key: string, map: THREE.Texture | null) =>
     ),
   );
 
-export function heroMaterials(): Omit<HeroMats, 'sign' | 'pic'> {
-  // The colour is the vertex's: the photo, divided by its own mean, only varies it (by `vary`).
-  const photo = (id: 'plastered_wall_04' | 'brushed_concrete' | 'brick_wall_001', tile: number, key: string, mean: number, vary: number) => {
-    const m = bmMaterialGrey(id, 1, 1, 0xffffff, { vertexColors: true, envMapIntensity: 0.5 });
-    return patch(m, key, (f) =>
-      f
-        .replace('#include <map_fragment>', `vec4 hkTx = texture2D(map, vHkT / ${tile.toFixed(1)});\ndiffuseColor.rgb *= mix(vec3(1.0), hkTx.rgb / ${mean.toFixed(3)}, ${vary.toFixed(2)});`)
-        .replace('#include <normal_fragment_maps>', `vec3 mapN = texture2D(normalMap, vHkT / ${tile.toFixed(1)}).xyz * 2.0 - 1.0;\nmapN.xy *= normalScale;\nnormal = normalize(tbn * mapN);\n${JOINTS}`)
-        .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * texture2D(roughnessMap, vHkT / ${tile.toFixed(1)}).g;`)
-        .replace('#include <color_fragment>', OPAQUE),
+export function heroMaterials(tex: TextureSet['u']): Omit<HeroMats, 'sign' | 'pic'> {
+  const walls = { tWallA: tex.tWallA, tWallN: tex.tWallN, tWallH: RELIEF.tWallH, uRelief: RELIEF.uRelief, uSunL: RELIEF.uSunL, uWet: SURFACE.uWet };
+  const solid = (key: 'stone' | 'conc' | 'brick' | 'metal', q: Stuff, o: THREE.MeshStandardMaterialParameters) =>
+    snowTop(
+      patch(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, envMapIntensity: 0.5, ...o }), key, (f) =>
+        f
+          .replace('void main() {', `${wallHead()}\nvoid main() {`)
+          .replace('#include <color_fragment>', `#include <color_fragment>${surface(q, key)}`)
+          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(clamp(roughnessFactor + hkRough, 0.12, 1.0), 0.16, 0.85 * hkDamp);')
+          .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${SURFACE_NORMAL}`)
+          // (the sun only: the sky still reaches into a joint)
+          .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= hkSun;\nreflectedLight.directSpecular *= hkSun;'),
+        walls),
     );
-  };
-  const metal = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.46, metalness: 0.12, envMapIntensity: 0.8 }), 'metal', (f) => f.replace('#include <color_fragment>', OPAQUE).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${JOINTS}`));
+  const metal = solid('metal', { layer: 8, scale: 2.4, vary: 0.16, deep: 0.018, half: 0.006 }, { roughness: 0.42, metalness: 0.18, envMapIntensity: 0.85 });
   metal.side = THREE.DoubleSide;
   const glass = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.07, metalness: 0.62, envMapIntensity: 1.35 }), 'glass', (f) =>
     f
-      .replace('void main() {', `${MASK}\nvoid main() {\nfloat hkLine = 0.0, hkFrit = 0.0; vec2 hkCell = vec2(0.0); vec3 hkBehind = vec3(0.0);`)
+      .replace('void main() {', `${MASK}\n${HASHES}\n${roomHQHead()}\n${ROOMS}\nvoid main() {\nfloat hkU = hkUse(), hkLine = 0.0, hkOn = 0.0, hkWarm = 0.0, hkFrit = 0.0; vec2 hkCell = vec2(0.0); vec3 hkBehind = vec3(0.0);`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -253,11 +476,40 @@ export function heroMaterials(): Omit<HeroMats, 'sign' | 'pic'> {
           vec2 ln = (1.0 - smoothstep(hv, hv + w, e)) * clamp(hw / (w * 0.5), 0.0, 1.0);
           hkLine = max(ln.x, ln.y);
           hkCell = floor(vHkT);
-          hkFrit = step(3.5, vAux.z);
-          float j = hkH(hkCell + 3.7);
-          // a blind part way down, a room a shade lighter
-          float bl = step(0.72, j) * step(1.0 - fract(j * 37.0) * 0.8, fract(vHkT.y));
-          diffuseColor.rgb = mix(diffuseColor.rgb * (0.86 + 0.28 * fract(j * 13.0)), diffuseColor.rgb * 0.5 + vec3(0.2, 0.2, 0.19), bl * 0.45 * (1.0 - hkFrit));
+          hkFrit = step(3.5, hkU);
+          float j = hkH(hkCell + 3.7), bl = 0.0;
+          vec3 own = diffuseColor.rgb;
+          diffuseColor.rgb *= 0.86 + 0.28 * fract(j * 13.0);
+          if (hkU > -0.5 && hkFrit < 0.5 && vAuxF.z < 12.0) {
+            // (a pane of no known size: a round window, a skylight; no room is put behind it)
+            hkWarm = hkH(hkCell + 41.0);
+            hkBehind = diffuseColor.rgb * mix(0.1, 0.0, uHeroNight) + mix(vec3(1.0, 0.72, 0.42), vec3(0.94, 0.95, 0.9), hkWarm) * 0.2 * uHeroNight * step(hkWarm, hkU < 0.5 ? uNightMix.x : hkU < 1.5 ? uNightMix.y * 0.5 : uNightMix.z);
+          } else if (hkU > -0.5 && hkFrit < 0.5) {
+            HkRoom rm = hkRoomAt(hkU);
+            float seed = floor(hkH(rm.id + 17.0) * 997.0) + 3.0, h = hkH(rm.id + 41.0);
+            // offices go dark and stay lit by the tenancy, a stretch of a storey at a time, with a room or two
+            // left on elsewhere; homes one by one; shops as they are
+            float share = hkU < 0.5 ? uNightMix.x : hkU < 1.5 ? uNightMix.y : hkU < 2.5 ? uNightMix.z : 0.96;
+            float zone = hkH(vec2(floor((rm.id.x + 3.0 * hkH(vec2(rm.id.y, 8.0))) / 3.0), rm.id.y) + 71.0);
+            share = hkU < 0.5 ? (zone < share * 0.5 ? 0.88 : 0.05) : hkU < 1.5 ? share * 0.5 : share * 0.85;
+            hkOn = step(h, share);
+            hkWarm = hkU < 0.5 ? 0.35 + fract(zone * 91.7) * 0.65 : fract(h * 57.31) * (hkU < 1.5 ? 0.5 : 1.0);
+            vec3 c = hkInside(rm, hkU, seed);
+            // blinds let part way down (slats), curtains drawn to the side at home
+            vec2 f = fract(vHkT), pn = hkPane();
+            float drop = step(0.62, j) * step(1.0 - fract(j * 37.0) * 0.85, f.y);
+            if (hkU > 0.5 && hkU < 1.5) drop = step(0.4, j) * step(abs(f.x - step(0.7, j)), 0.18 + 0.5 * fract(j * 23.0));
+            bl = drop * step(hkU, 1.5);
+            float y = f.y * pn.y / 0.05, sl = mix(0.72 + 0.28 * smoothstep(0.1, 0.9, fract(y)), 0.86, clamp(fwidth(y) * 1.6, 0.0, 1.0));
+            if (hkU > 0.5) sl = 0.8 + 0.2 * sin(f.x * pn.x * 38.0 + 3.0 * hkN(vec2(f.x * pn.x * 6.0, seed)));
+            vec3 cloth = mix(vec3(0.5, 0.49, 0.46), vec3(0.42, 0.37, 0.31), fract(j * 71.0)) * sl;
+            vec3 tint = mix(vec3(1.0), own / max(max(own.r, own.g), max(own.b, 0.02)), 0.7);
+            vec3 warm = mix(vec3(1.0, 0.76, 0.5), vec3(0.98, 1.0, 0.98), hkWarm);
+            float away = smoothstep(0.015, 0.08, rm.mpp), day = mix(0.13, 0.32, step(0.5, h)) * mix(1.0, 0.5, away), dusk = hkOn * (hkU < 1.5 && hkU > 0.5 ? 0.2 + 0.3 * hkWarm : 0.3 + 0.3 * hkWarm) + 0.012;
+            vec3 seen = mix(c * mix(vec3(day), warm * dusk, uHeroNight), cloth * mix(vec3(mix(0.34, 0.17, away)), warm * dusk * 0.75, uHeroNight), bl);
+            hkBehind = seen * tint;
+            diffuseColor.rgb *= mix(0.5, 0.95, away);
+          }
           if (hkFrit > 0.5) {
             // white dots printed on the glass, closer together towards the edges of a pane
             vec2 q = fract(vHkT), d = fract(vHkT * vec2(34.0, 46.0)) - 0.5;
@@ -294,26 +546,16 @@ export function heroMaterials(): Omit<HeroMats, 'sign' | 'pic'> {
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
         {
-          float h = hkH(floor(hkCell / vec2(2.0, 1.0)) + 41.0), h2 = fract(h * 57.31);
-          float share = vAux.z < -0.5 ? 0.0 : vAux.z < 0.5 ? uNightMix.x : vAux.z < 1.5 ? uNightMix.y : vAux.z < 2.5 ? uNightMix.z : 0.96;
-          // offices go dark and stay lit by the tenancy, a stretch of a storey at a time, with a room or two
-          // left on elsewhere; homes one by one; shops as they are
-          bool work = vAux.z > -0.5 && vAux.z < 0.5;
-          float zone = hkH(vec2(floor((hkCell.x + 5.0 * hkH(vec2(hkCell.y, 8.0))) / 9.0), hkCell.y) + 71.0);
-          share = work ? (zone < share * 0.5 ? 0.88 : 0.05) : vAux.z < 1.5 ? share * 0.42 : share * 0.8;
-          if (work) h2 = mix(h2, 0.35 + fract(zone * 91.7) * 0.65, 0.75);
-          else if (vAux.z < 1.5) h2 *= h2 * 0.8; // (warm, most of them dim behind their curtains)
-          float on = step(h, share) * uHeroNight;
-          vec2 f = fract(vHkT);
-          float sh = 0.55 + 0.45 * smoothstep(0.0, 0.9, f.y) * (0.8 + 0.2 * sin(f.x * 6.283 + h2 * 6.0));
-          totalEmissiveRadiance += mix(vec3(1.0, 0.72, 0.42), vec3(0.94, 0.95, 0.9), h2) * (vAux.z < 1.5 ? 0.05 + 0.16 * h2 : 0.14 + 0.24 * h2) * sh * on * (1.0 - hkLine);
+          // (what the lamps inside leave on the glass itself)
+          totalEmissiveRadiance += mix(vec3(1.0, 0.72, 0.42), vec3(0.94, 0.95, 0.9), hkWarm) * 0.02 * hkOn * uHeroNight * (1.0 - hkLine);
         }`,
       )
       .replace('#include <opaque_fragment>', `{
           float k = hkMask(normalize(vHkN), roughnessFactor);
-          outgoingLight = totalDiffuse + (reflectedLight.directSpecular + reflectedLight.indirectSpecular * k * (1.0 + 1.7 * hkFrit)) + totalEmissiveRadiance + hkBehind * (1.0 - hkLine) * mix(1.0, 0.35, uHeroNight);
+          outgoingLight = totalDiffuse + (reflectedLight.directSpecular + reflectedLight.indirectSpecular * k * (1.0 + 1.7 * hkFrit)) + totalEmissiveRadiance + hkBehind * (1.0 - hkLine) * (hkFrit > 0.5 ? mix(1.0, 0.35, uHeroNight) : mix(0.35, 1.0, smoothstep(0.15, 0.75, abs(dot(normalize(vHkP - ktaCam), normalize(vHkN))))));
         }
         #include <opaque_fragment>`),
+    ROOM_HQ as unknown as Record<string, THREE.IUniform>,
   );
   // Rooms behind clear glass: the ray from the eye goes on into a box a room wide, a storey high and
   // seven metres deep, and meets its back wall, a side, the floor or the lamps in the ceiling.
@@ -457,7 +699,7 @@ export function heroMaterials(): Omit<HeroMats, 'sign' | 'pic'> {
       #include <opaque_fragment>`,
     ),
   );
-  const out = { pit, face, inn: indoors('inn', null), pane, wash, stone: photo('plastered_wall_04', 3.4, 'stone', 0.62, 0.9), conc: photo('brushed_concrete', 3.0, 'conc', 0.33, 0.55), brick: photo('brick_wall_001', 1.7, 'brick', 0.23, 0.5), metal, glass, room, lamp };
+  const out = { pit, face, inn: indoors('inn', null), pane, wash, stone: solid('stone', { layer: 2, scale: 2.5, vary: 0.85, deep: 0.01, half: 0.004, laid: [5, 2.2] }, { roughness: 0.72 }), conc: solid('conc', { layer: 8, scale: 2.6, vary: 0.42, deep: 0.005, half: 0.005 }, { roughness: 0.86 }), brick: solid('brick', { layer: 0, scale: 1.8, vary: 0.8, deep: 0.009, half: 0.005, laid: [6, 1.1] }, { roughness: 0.88 }), metal, glass, room, lamp };
   for (const m of Object.values(out)) m.userData.hero = true;
   return out;
 }

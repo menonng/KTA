@@ -57,7 +57,7 @@ def('fetch', async (u, o) => {
 class W2 extends EvT {
   constructor(u) {
     super();
-    const made = blobs.has(u), pre = `const {parentPort}=${made ? "require('worker_threads')" : "await import('node:worker_threads')"};globalThis.self=globalThis;globalThis.WorkerGlobalScope=function(){};globalThis.location={href:'http://kta/'};globalThis.importScripts=()=>{};
+    const made = blobs.has(u), pre = `const {parentPort}=${made ? "require('worker_threads')" : "await import('node:worker_threads')"};globalThis.self=globalThis;globalThis.WorkerGlobalScope=function(){};globalThis.location={href:'http://kta/'};globalThis.importScripts=()=>{};{const nf=globalThis.fetch;globalThis.fetch=async(u,o)=>String(u?.url??u).startsWith('file:')?new Response((await import('node:fs')).readFileSync(new URL(String(u?.url??u)))):nf(u,o);}
 globalThis.postMessage=(d,t)=>parentPort.postMessage(d,Array.isArray(t)?t:t?.transfer);const L=[];globalThis.addEventListener=(t,f)=>{if(t==='message')L.push(f)};
 const hear=()=>parentPort.on('message',(d)=>{const e={data:d,type:'message'};globalThis.onmessage?.(e);for(const f of L)f(e)});\n`;
     // (a module of the build is imported from its file, so what it fetches of itself is found; text made on the spot runs as a script)

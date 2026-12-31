@@ -8,7 +8,7 @@
 //            2 = laid in bond, every other course half a piece on
 //   glass    half width of the painted frame lines in panes (along, up; below 0 dark ones), and who
 //            is behind it after dark: 0 offices, 1 homes and hotel rooms, 2 shops, 3 always lit,
-//            4 fritted glass, -1 never (rails, painted panes)
+//            4 fritted glass, -1 never (rails, painted panes). `Kit.tri` packs the size of a pane over it (`sized`)
 //   room     width of a room and height of a storey (m), kind of shop
 //   face     what it gives off by day and by night, in shares of its colour (letters, light boxes)
 //   inn      a thing indoors: its own glow, how far in from the glass it stands (m), its share of light
@@ -16,7 +16,7 @@
 //   pane     clear glass before a real room: how dark (0..1), how strong its mirror (1 plain, 2 coated)
 //   pit      a stair well going down behind a flat lid: its width and length (m); normals are the wall's
 //   wash     light thrown on a wall, added to it
-// UVs are metres for the opaque ones and the rooms, panes for the glass.
+// UVs are metres for the opaque ones and the rooms, panes for the glass (`inn`: 1000 / 2000 / 3000 added for a room's floor / wall / ceiling).
 import * as THREE from 'three';
 import { cut, setText, type NameId } from './letters';
 import NAMES from './names.json';
@@ -131,7 +131,7 @@ export class Kit {
   tri(m: Mat, a: V3, b: V3, c: V3, l: Look, uv?: [V2, V2, V2], nrm?: [V3, V3, V3]) {
     const n = unit(cross(sub(b, a), sub(c, a)));
     const t = uv ?? ([a, b, c].map((p) => planar(p, n)) as [V2, V2, V2]);
-    const x = l.aux ?? [0, 0, 0], q = this.buf(m);
+    const x = m === 'glass' && Math.abs(n[1]) < 0.7 ? sized(a, b, c, t, l.aux ?? [0, 0, 0]) : (l.aux ?? [0, 0, 0]), q = this.buf(m);
     q.vert([a[0] - this.cx, a[1], a[2] - this.cz], nrm?.[0] ?? n, t[0], l.col, x);
     q.vert([b[0] - this.cx, b[1], b[2] - this.cz], nrm?.[1] ?? n, t[1], l.col, x);
     q.vert([c[0] - this.cx, c[1], c[2] - this.cz], nrm?.[2] ?? n, t[2], l.col, x);
@@ -229,6 +229,18 @@ export class Kit {
   }
 }
 
+/** The glass's `aux` with the size of a pane (what one step of its UVs is in metres) packed over its use,
+ * in steps of 4 cm: the rooms behind it are as wide and high as it says (mats.ts hkPane). */
+function sized(a: V3, b: V3, c: V3, t: [V2, V2, V2], x: V3): V3 {
+  const e = sub(b, a), f = sub(c, a), e0 = t[1][0] - t[0][0], e1 = t[1][1] - t[0][1], f0 = t[2][0] - t[0][0], f1 = t[2][1] - t[0][1], D = e0 * f1 - f0 * e1;
+  if (x[2] < 0 || Math.abs(D) < 1e-6) return x;
+  const len = (p: number, q: number) => Math.hypot(e[0] * p - f[0] * q, e[1] * p - f[1] * q, e[2] * p - f[2] * q) / Math.abs(D);
+  const w = len(f1, e1), h = len(f0, e0);
+  if (w < 0.25 || h < 0.25) return x;
+  const q = (v: number) => Math.min(255, Math.round(v / 0.04));
+  return [x[0], x[1], x[2] + 1 + 16 * (q(w) + 256 * q(h))];
+}
+
 /** UVs in metres on a triangle's own plane: along the level and up it. */
 function planar(p: V3, n: V3): V2 {
   if (Math.abs(n[1]) > 0.94) return [p[0], p[2]];
@@ -311,10 +323,26 @@ export class Face {
   /** Glass in nu x nv panes. */
   glass(u0: number, u1: number, y0: number, y1: number, d: number, p: Pane) {
     const w = (u1 - u0) / p.nu, h = (y1 - y0) / p.nv, s = p.dark === false ? 1 : -1;
-    const lw = p.line ?? 0.03;
-    // (whole numbers a building has to itself, so no two walls share their lit rooms)
-    const o = Math.floor(Math.abs(this.a[0] * 7.3 + this.a[1] * 3.1 + u0 * 1.7)) % 997, v = Math.round(y0 / Math.max(h, 2.4));
-    this.k.quad('glass', this.at(u0, y0, d), this.at(u1, y0, d), this.at(u1, y1, d), this.at(u0, y1, d), { col: p.col, aux: [(s * lw) / w, lw / h, p.use ?? 0] }, [[o, v], [o + p.nu, v], [o + p.nu, v + p.nv], [o, v + p.nv]]);
+    const lw = p.line ?? 0.03, use = p.use ?? 0;
+    // (whole numbers a building has to itself, so no two walls share their lit rooms; a room's worth of
+    // panes at a time, so that rooms end where the wall does: mats.ts hkRoomAt)
+    const N = Math.max(1, Math.floor((use < 0.5 ? 6.4 : use < 1.5 ? 3.6 : 5.5) / w + 0.5)), M = h > 2.4 ? 1 : Math.max(1, Math.floor(3.7 / h + 0.5));
+    const o = (Math.floor(Math.abs(this.a[0] * 7.3 + this.a[1] * 3.1 + u0 * 1.7)) % 997) * N, v = Math.round(y0 / Math.max(h * M, 2.4)) * M;
+    this.k.quad('glass', this.at(u0, y0, d), this.at(u1, y0, d), this.at(u1, y1, d), this.at(u0, y1, d), { col: p.col, aux: [(s * lw) / w, lw / h, use] }, [[o, v], [o + p.nu, v], [o + p.nu, v + p.nv], [o, v + p.nv]]);
+    // what holds the panes stands out of the glass (near by; far off its lines are painted on)
+    const area = (u1 - u0) * (y1 - y0);
+    if (lw < 0.012 || lw > 0.16 || use < -0.5 || area < 3) return;
+    const L: Look = { col: s < 0 ? rgb(38, 40, 43) : rgb(184, 187, 189), aux: [0, 0, 0] }, out = Math.min(0.06, 0.02 + lw * 0.8);
+    this.k.detail(() => {
+      const bar = (a: number, b: number, c: number, e: number, t: number) => {
+        const P = (u: number, y: number, z: number) => this.at(u, y, z);
+        this.rect('metal', a, b, c, e, d + t, L);
+        if (b - a < e - c) this.k.quad('metal', P(a, c, d), P(a, c, d + t), P(a, e, d + t), P(a, e, d), L), this.k.quad('metal', P(b, c, d + t), P(b, c, d), P(b, e, d), P(b, e, d + t), L);
+        else this.k.quad('metal', P(a, e, d + t), P(b, e, d + t), P(b, e, d), P(a, e, d), L), this.k.quad('metal', P(a, c, d), P(b, c, d), P(b, c, d + t), P(a, c, d + t), L);
+      };
+      for (let i = 0; i <= p.nu; i++) bar(Math.max(u0, u0 + i * w - lw), Math.min(u1, u0 + i * w + lw), y0, y1, out);
+      for (let i = 0; i <= p.nv; i++) bar(u0, u1, Math.max(y0, y0 + i * h - lw), Math.min(y1, y0 + i * h + lw), out * 0.7);
+    });
   }
   /** Clear glass with the rooms behind it. */
   room(u0: number, u1: number, y0: number, y1: number, d: number, w = 6, h = y1 - y0, kind = 0, col: RGB = rgb(236, 228, 214)) {

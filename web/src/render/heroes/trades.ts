@@ -34,8 +34,8 @@ function shop(k: Kit, f: Face, a: number, b: number, y0: number, y1: number, d: 
   const [floor, wall, ceil, lamps] = look[trade];
   room(k, f, a, b, y0, y1, z(0), deep, { floor, wall: tint ?? wall, ceil, lamps });
   const box = (m0: number, m1: number, h0: number, h1: number, v0: number, v1: number, c: RGB, g = 0) => f.box('inn', m0, m1, y0 + h0, y0 + h1, z(v1), z(v0), I(c, v0, g));
-  const who = (u: number, v: number, sits: boolean, turn: number) => {
-    const p = f.at(u, y0 + (sits ? 0.44 : 0), z(v));
+  const who = (u: number, v: number, sits: boolean, turn: number, seat = 0.44) => {
+    const p = f.at(u, y0 + (sits ? seat : 0), z(v));
     guest(k, p[0], p[1], p[2], Math.atan2(f.n[0], f.n[1]) + turn, sits, COATS[Math.floor(R() * COATS.length)], HAIR[Math.floor(R() * HAIR.length)], v);
   };
   const back = z(deep) + 0.02, top = Math.min(2.5, H - 0.3);
@@ -117,7 +117,7 @@ function shop(k: Kit, f: Face, a: number, b: number, y0: number, y1: number, d: 
         box(u - 0.03, u + 0.03, 1.05, 1.6, deep - 2.2, deep - 1.6, rgb(210, 220, 222));
         box(u + 0.3, u + 0.8, 1.15, 1.45, deep - 1.75, deep - 1.72, rgb(30, 34, 40));
         f.box('inn', u + 0.35, u + 0.85, y0 + 2.2, y0 + 2.42, z(deep - 1.5), z(deep - 1.55), I(rgb(60, 120, 200), deep - 1.5, 1.2));
-        if (R() < 0.8) who(u + 0.55, deep - 1.1, true, 0);
+        if (R() < 0.8) who(u + 0.55, deep - 1.1, true, 0, 0.72);
       }
       for (let i = 0; i * 0.62 < w * 0.6; i++) {
         box(a + 0.6 + i * 0.62, a + 1.12 + i * 0.62, 0.38, 0.46, 1.7, 2.15, rgb(56, 84, 120));

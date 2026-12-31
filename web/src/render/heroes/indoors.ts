@@ -1,5 +1,6 @@
 // The rooms one looks into from the street: a real floor, ceiling, back wall and things standing about,
 // lit by their own lamps (mats.ts `inn`). What each shop holds is what its photographs show.
+import guestsUrl from './guests.bin?url';
 import { Face, inset, outward, rgb, rng, shade, type Kit, type Look, type RGB, type V2, type V3 } from './kit';
 
 /** Something indoors: colour, its own glow, how far in from the glass, share of the light. */
@@ -19,14 +20,16 @@ export interface Room {
 export function room(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: number, d0: number, deep: number, r: Room) {
   const lit = r.lit ?? 1, P = (u: number, y: number, d: number) => f.at(u, y, d0 - d);
   // (floor and ceiling in strips: the daylight is only at the front)
+  // What a face is of goes with its UVs in metres (mats.ts `indoors`): 1000 a floor, 2000 a wall, 3000 a ceiling.
+  const T = (o: number, ...p: V2[]) => p.map(([a, b]) => [a + o, b]) as [V2, V2, V2, V2], H = y1 - y0;
   const cuts = [0, 1.1, 2.6, deep];
   for (let i = 0; i < 3; i++) {
     const a = cuts[i], b = cuts[i + 1], m = (a + b) / 2;
-    k.quad('inn', P(u0, y0, a), P(u1, y0, a), P(u1, y0, b), P(u0, y0, b), I(r.floor, m, 0, lit));
-    k.quad('inn', P(u0, y1, b), P(u1, y1, b), P(u1, y1, a), P(u0, y1, a), I(r.ceil, m + 1, 0, lit));
-    for (const u of [u0, u1]) k.quad('inn', P(u, y0, a), P(u, y0, b), P(u, y1, b), P(u, y1, a), I(shade(r.wall, 0.9), m, 0, -lit));
+    k.quad('inn', P(u0, y0, a), P(u1, y0, a), P(u1, y0, b), P(u0, y0, b), I(r.floor, m, 0, lit), T(1000, [u0, a], [u1, a], [u1, b], [u0, b]));
+    k.quad('inn', P(u0, y1, b), P(u1, y1, b), P(u1, y1, a), P(u0, y1, a), I(r.ceil, m + 1, 0, lit), T(3000, [u0, b], [u1, b], [u1, a], [u0, a]));
+    for (const u of [u0, u1]) k.quad('inn', P(u, y0, a), P(u, y0, b), P(u, y1, b), P(u, y1, a), I(shade(r.wall, 0.9), m, 0, -lit), T(2000, [a, 0], [b, 0], [b, H], [a, H]));
   }
-  k.quad('inn', P(u0, y0, deep), P(u1, y0, deep), P(u1, y1, deep), P(u0, y1, deep), I(r.wall, deep, 0, -lit));
+  k.quad('inn', P(u0, y0, deep), P(u1, y0, deep), P(u1, y1, deep), P(u0, y1, deep), I(r.wall, deep, 0, -lit), T(2000, [u0, 0], [u1, 0], [u1, H], [u0, H]));
   const L = r.lamp ?? rgb(255, 246, 230), w = u1 - u0;
   if (r.lamps === 'lines') for (let d = 0.9; d < deep; d += 1.5) k.quad('inn', P(u0 + 0.4, y1 - 0.02, d + 0.05), P(u1 - 0.4, y1 - 0.02, d + 0.05), P(u1 - 0.4, y1 - 0.02, d), P(u0 + 0.4, y1 - 0.02, d), I(L, 9, 3));
   if (r.lamps === 'spots' || r.lamps === 'discs') {
@@ -62,8 +65,43 @@ export function ball(k: Kit, m: 'inn' | 'metal' | 'glass' | 'lamp' | 'face' | 'c
     }
 }
 
-/** Somebody in there, sitting (on a seat at y) or standing on y, turned by yaw. */
+/** Bodies of the crowd in poses of theirs, a colour a corner (tools/heroes/guests.entry.ts): corners, triangles;
+ * the first `STAND` stand, the others sit with their seat at 0. What a corner is of: 1 skin, 2 hair, 0 clothes. */
+interface Body {
+  p: Int16Array;
+  n: Int8Array;
+  c: Uint8Array;
+  of: Uint8Array;
+  t: Uint16Array;
+}
+const STAND = 12;
+let bodies: Body[] | null = null;
+let asked: Promise<void> | null = null;
+/** Before the first building is put together (without them the plain figures below stand in). */
+export const loadGuests = () =>
+  (asked ??= fetch(guestsUrl)
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`guests ${r.status}`))))
+    .then((b) => {
+      const d = new DataView(b), out: Body[] = [];
+      for (let i = 0, o = 4; i < d.getUint32(0, true); i++) {
+        const n = d.getUint32(o, true), m = d.getUint32(o + 4, true), at = (q: number, l: number) => b.slice(o + 8 + q, o + 8 + q + l), e = n * 13 + (n % 2);
+        out.push({ p: new Int16Array(at(0, n * 6)), n: new Int8Array(at(n * 6, n * 3)), c: new Uint8Array(at(n * 9, n * 3)), of: new Uint8Array(at(n * 12, n)), t: new Uint16Array(at(e, m * 2)) });
+        o += 8 + e + m * 2;
+      }
+      bodies = out;
+    })
+    .catch((e) => console.warn('heroes', e)));
+
+/** Somebody in there, sitting (on a seat at y) or standing on y, turned by yaw. A pale head of hair makes it a figure in a shop window. */
 export function guest(k: Kit, x: number, y: number, z: number, yaw: number, sits: boolean, coat: RGB, hair: RGB, deep: number) {
+  if (bodies) {
+    const h = Math.abs(Math.floor(x * 37.1 + z * 91.7 + y * 13.3)), doll = hair[0] > 0.5, B = bodies[sits ? STAND + (h % (bodies.length - STAND)) : doll ? 11 : h % STAND], C = Math.cos(yaw), S = Math.sin(yaw), g = 0.95 + 0.08 * ((h >> 3) % 9) / 9;
+    const V = (i: number): V3 => [x + (B.p[i * 3] * C + B.p[i * 3 + 2] * S) * 1e-4 * g, y + B.p[i * 3 + 1] * 1e-4 * g, z + (B.p[i * 3 + 2] * C - B.p[i * 3] * S) * 1e-4 * g];
+    const N = (i: number): V3 => [(B.n[i * 3] * C + B.n[i * 3 + 2] * S) / 127, B.n[i * 3 + 1] / 127, (B.n[i * 3 + 2] * C - B.n[i * 3] * S) / 127];
+    const col = (i: number): RGB => (doll && B.of[i] ? hair : rgb(B.c[i * 3], B.c[i * 3 + 1], B.c[i * 3 + 2])), b = k.buf('inn');
+    for (const i of B.t) b.vert([V(i)[0] - k.cx, V(i)[1], V(i)[2] - k.cz], N(i), [0, 0], col(i), [0, deep, 1]);
+    return;
+  }
   const c = Math.cos(yaw), s = Math.sin(yaw), at = (a: number, h: number, b: number): V3 => [x + a * c + b * s, y + h, z - a * s + b * c];
   const S = I(coat, deep), H = I(hair, deep), K = I(rgb(214, 170, 146), deep), T = I(rgb(38, 40, 48), deep), up = sits ? 0 : 0.86;
   const slab = (a: number, b: number, h0: number, h1: number, w0: number, w1: number, t: number, l: Look, lean = 0) => {

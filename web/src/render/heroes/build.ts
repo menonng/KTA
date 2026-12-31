@@ -2,6 +2,7 @@
 // milliseconds each. The answer is only packed numbers.
 import { BUILDERS } from './districts';
 import { Kit, type Arrays, type Mat, type SignRect } from './kit';
+import { loadGuests } from './indoors';
 import { addLetters } from './letters';
 
 export interface Ask {
@@ -28,7 +29,7 @@ const known = new Set<string>();
 export async function build(q: Ask): Promise<Built> {
   if (q.signs) pages.set(q.of, q.signs);
   try {
-    const d = await BUILDERS[q.of]();
+    const [d] = await Promise.all([BUILDERS[q.of](), loadGuests()]);
     if (!known.has(q.of)) known.add(q.of), d.names && addLetters(d.names, d.glyphs);
     const t0 = performance.now(), signs = pages.get(q.of);
     const k = new Kit(q.x, q.z, {

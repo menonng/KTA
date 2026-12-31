@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import type { Game } from '../../wasm/kta_wasm';
 import { dropAfterUpload } from '../lean';
 import { Pool } from '../pool';
+import type { TextureSet } from '../textures';
 import { PAD_ON, padTree, terrainOn, terrainT } from '../terrain';
 import type { Ask, Built } from './build';
 import { PAINTERS } from './districts';
@@ -30,6 +31,8 @@ const KEEP = 1.4;
 export interface HeroDeps {
   game: Game;
   scene: THREE.Object3D;
+  /** The city's wall photos, shared (they turn to the 2K set by themselves). */
+  tex: TextureSet['u'];
   /** Buildings the core meshes again, and the layers that read its facades. */
   refresh: (ids: ArrayLike<number>) => void;
   reload: () => void;
@@ -83,7 +86,7 @@ export class Heroes {
   stats: Record<string, { tris: number; fine: number; ms: number }> = {};
   /** Those that could not be built, and why. */
   failed: Record<string, string> = {};
-  private readonly mats = heroMaterials();
+  private readonly mats: Omit<HeroMats, 'sign' | 'pic'>;
   private readonly pools = new Map<Mat, Pool>();
   private readonly up = new Map<string, Site>();
   private readonly districts = new Map<string, District>();
@@ -94,6 +97,7 @@ export class Heroes {
 
   private constructor(private readonly d: HeroDeps, x: number, z: number) {
     this.at = [x, z];
+    this.mats = heroMaterials(d.tex);
     this.group.name = 'heroes';
     this.group.matrixAutoUpdate = false;
     d.scene.add(this.group);

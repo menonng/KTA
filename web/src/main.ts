@@ -3346,7 +3346,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     void framesDrawn
       .then(() => import('./render/heroes'))
       .then((m) => {
-        heroes = m.Heroes.load({ game, scene, compile: lms.onModel, refresh: (ids) => world.stream.refresh(ids), reload: () => (kit?.facade?.reload(), glass.reloadFacades()) }, camera.position.x, camera.position.z);
+        heroes = m.Heroes.load({ game, scene, tex: tex.u, compile: lms.onModel, refresh: (ids) => world.stream.refresh(ids), reload: () => (kit?.facade?.reload(), glass.reloadFacades()) }, camera.position.x, camera.position.z);
         Object.assign(api, { heroes });
       })
       .catch((e) => console.warn('heroes', e));
