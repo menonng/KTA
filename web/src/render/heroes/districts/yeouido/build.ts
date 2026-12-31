@@ -2,6 +2,7 @@
 import type { Kit } from '../../kit';
 import glyphs from './glyphs.json';
 import names from './names.json';
+import { bellTower, church } from './church';
 import { egg, facets } from './facets';
 import { blackHotel, gateNorth, gateSouth, ifc1, ifc2, ifc3 } from './finance';
 import { twinEast, twinHall, twinWest } from './twins';
@@ -27,4 +28,6 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   yeouido_twin_w: twinWest,
   yeouido_twin_e: twinEast,
   yeouido_twin_hall: twinHall,
+  yeouido_church: church,
+  yeouido_belltower: bellTower,
 };
