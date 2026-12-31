@@ -161,6 +161,15 @@
 {"ll": [37.57526, 126.979542], "win": "curtain", "tint": "bronze", "accent": "#8d8a82", "bay": 1.5, "storey": 3.8, "caps": true, "podium": "glass", "podiumStoreys": 1, "src": "878284543734396, 279376823916013", "conf": "observed"},
 {"ll": [37.575403, 126.979881], "win": "curtain", "tint": "bronze", "accent": "#8d8a82", "bay": 1.5, "storey": 3.8, "caps": true, "podium": "glass", "podiumStoreys": 1, "src": "818815039065470, 279376823916013", "conf": "observed"},
 {"ll": [37.569394, 126.978839], "mat": "granite", "win": "punch", "color": "#a99c8c", "accent": "#3b3f42", "bay": 1.6, "storey": 3.6, "winW": 0.62, "winH": 0.62, "podium": "stone", "podiumStoreys": 2, "base": "#8d8275", "crown": "band", "src": "1226927371782501, 3714645848786123", "conf": "observed"},
-{"ll": [37.569385, 126.978567], "mat": "granite", "win": "punch", "color": "#a99c8c", "accent": "#4a4640", "bay": 3.0, "storey": 3.6, "winW": 0.3, "winH": 0.4, "podium": "stone", "podiumStoreys": 1, "crown": "band", "src": "1226927371782501", "conf": "observed-approx"}
+{"ll": [37.569385, 126.978567], "mat": "granite", "win": "punch", "color": "#a99c8c", "accent": "#4a4640", "bay": 3.0, "storey": 3.6, "winW": 0.3, "winH": 0.4, "podium": "stone", "podiumStoreys": 1, "crown": "band", "src": "1226927371782501", "conf": "observed-approx"},
+{"at": [179, 3611], "mat": "tile", "win": "punch", "color": "#dbd9d4", "accent": "#3a3f46", "bay": 3.0, "storey": 3.8, "winW": 0.5, "crown": "none", "src": "web: gooood Parc.1 aerial (c. 2021)", "conf": "observed"},
+{"at": [161, 3583], "mat": "metal", "win": "ribbon", "color": "#4f5566", "accent": "#232937", "bay": 3.0, "storey": 3.4, "winH": 0.5, "crown": "none", "src": "web: gooood Parc.1 aerial (c. 2021)", "conf": "observed"},
+{"at": [198, 3644], "mat": "tile", "win": "punch", "color": "#c9bfb2", "accent": "#4b4a4c", "bay": 2.6, "storey": 3.6, "winW": 0.5, "crown": "coping", "src": "web: gooood Parc.1 aerial (c. 2021)", "conf": "observed"},
+{"at": [84, 3662], "mat": "granite", "win": "fins", "color": "#8c8d8f", "accent": "#3c4457", "bay": 2.4, "storey": 3.7, "winW": 0.55, "crown": "band", "src": "web: gooood Parc.1 aerial (c. 2021)", "conf": "observed-weak"},
+{"at": [-114, 3588], "mat": "granite", "win": "punch", "color": "#cfc3b0", "accent": "#333234", "bay": 3.0, "storey": 4.0, "winW": 0.5, "crown": "band", "src": "web: gooood Parc.1 aerial (c. 2021)", "conf": "observed"},
+{"at": [-230, 3672], "mat": "metal", "win": "curtain", "color": "#505c61", "accent": "#9baaa8", "bay": 1.5, "storey": 4.0, "crown": "band", "src": "web: gooood Parc.1 aerial (c. 2021)", "conf": "observed-weak"},
+{"at": [-81, 3679], "mat": "metal", "win": "ribbon", "color": "#c4cbd1", "accent": "#303d4c", "bay": 3.0, "storey": 4.2, "winH": 0.5, "crown": "band", "src": "web: gooood Parc.1 aerial (c. 2021)", "conf": "observed"},
+{"at": [-57, 3646], "mat": "metal", "win": "curtain", "color": "#444f62", "accent": "#283144", "bay": 1.5, "storey": 4.2, "crown": "none", "src": "web: gooood Parc.1 aerial (c. 2021)", "conf": "observed"},
+{"at": [24, 3916], "mat": "metal", "win": "fins", "color": "#8f8573", "accent": "#2e302e", "bay": 1.8, "storey": 3.6, "winW": 0.6, "crown": "none", "src": "web: weekly.khan.co.kr aerial (2021)", "conf": "observed-approx"}
 ]
 }
