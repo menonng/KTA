@@ -1,5 +1,91 @@
 // 공덕·마포·애오개: the page of printed signs, posters and screens (letters alone are cut solid: names.json, Face.letters).
+import { rng } from '../../kit';
 import type { SignPage } from '../../mats';
 
 export const PAGE: [number, number] = [1024, 1024];
-export function drawSigns(_p: SignPage) {}
+
+export function drawSigns(p: SignPage) {
+  // the oil company's board of the season: a lane under tall trees, its line in white brush letters
+  p.put('g_board', 1024, 280, (g, w, h) => {
+    const r = rng(5), sky = g.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, '#5f8f63');
+    sky.addColorStop(0.55, '#c7d79a');
+    sky.addColorStop(1, '#6d7f45');
+    g.fillStyle = sky;
+    g.fillRect(0, 0, w, h);
+    const vx = w * 0.62, vy = h * 0.58;
+    for (let i = 0; i < 900; i++) {
+      g.fillStyle = `rgba(${40 + r() * 70},${90 + r() * 80},${50 + r() * 40},0.35)`;
+      g.beginPath();
+      g.arc(r() * w, r() * h * 0.6, 4 + r() * 16, 0, 7);
+      g.fill();
+    }
+    g.fillStyle = '#b98a63';
+    g.beginPath();
+    g.moveTo(vx - 6, vy);
+    g.lineTo(vx + 6, vy);
+    g.lineTo(vx + 210, h);
+    g.lineTo(vx - 330, h);
+    g.fill();
+    for (const s of [-1, 1])
+      for (let i = 0; i < 9; i++) {
+        const q = (i / 8) ** 2, x = vx + s * (26 + q * (s < 0 ? 560 : 340)), t = 3 + q * 26;
+        g.fillStyle = i % 2 ? '#5d3d2b' : '#4b3225';
+        g.fillRect(x - t / 2, -4, t, vy + 8 + q * 74);
+      }
+    g.fillStyle = '#f4f1e6';
+    g.textBaseline = 'middle';
+    g.font = '800 34px "Nanum Pen Script", Pretendard, sans-serif';
+    ['먼 길도', '나란히 걸으면', '어느새 집 앞입니다'].forEach((t, i) => g.fillText(t, 34, 62 + i * 50));
+    g.font = '600 15px Pretendard, sans-serif';
+    g.fillText('공덕 네거리 가을 글판', w - 190, h - 20);
+  });
+  // the garden hotel's banners: a set table seen from above, and an evening of candles
+  p.put('g_banner', 512, 190, (g, w, h) => {
+    const r = rng(19);
+    g.fillStyle = '#d8d5cc';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#6f5a48';
+    g.fillRect(w * 0.42, 0, w * 0.58, h);
+    for (let i = 0; i < 15; i++) {
+      const x = w * 0.46 + (i % 5) * 58 + r() * 14, y = 34 + Math.floor(i / 5) * 62 + r() * 10, q = 20 + r() * 9;
+      g.fillStyle = '#ece8de';
+      g.beginPath();
+      g.arc(x, y, q, 0, 7);
+      g.fill();
+      for (let j = 0; j < 9; j++) {
+        g.fillStyle = ['#a8513a', '#6d8648', '#d3a04c', '#8a3f34', '#c9b27a'][Math.floor(r() * 5)];
+        g.beginPath();
+        g.arc(x + (r() - 0.5) * q, y + (r() - 0.5) * q, 3 + r() * 5, 0, 7);
+        g.fill();
+      }
+    }
+    g.fillStyle = '#4a4038';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = '700 38px Pretendard, sans-serif';
+    g.fillText('솔뜰 밥상', w * 0.21, h * 0.46);
+    g.font = '500 17px Pretendard, sans-serif';
+    g.fillText('2층 뷔페 · 점심과 저녁', w * 0.21, h * 0.7);
+  });
+  p.put('g_banner2', 480, 190, (g, w, h) => {
+    const r = rng(23), q = g.createLinearGradient(0, 0, w, h);
+    q.addColorStop(0, '#3c4a44');
+    q.addColorStop(1, '#8d7a5c');
+    g.fillStyle = q;
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 70; i++) {
+      g.fillStyle = `rgba(240,206,140,${0.12 + r() * 0.3})`;
+      g.beginPath();
+      g.arc(r() * w, r() * h, 3 + r() * 13, 0, 7);
+      g.fill();
+    }
+    g.fillStyle = '#f1e8d4';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = '700 34px Pretendard, sans-serif';
+    g.fillText('연회 · 작은 결혼식', w / 2, h * 0.45);
+    g.font = '500 17px Pretendard, sans-serif';
+    g.fillText('솔뜰 호텔 3층 소나무홀', w / 2, h * 0.7);
+  });
+}
