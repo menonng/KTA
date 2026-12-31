@@ -39,7 +39,7 @@ const X0 = -21000, Z0 = -27000, STEP = 100, N = 520;
 /** The land's grid under the map (web/public/data/seoul.terrain.bin). */
 const LAND = [-5000, -12000, 9020, 9020];
 const FAR = 45000;
-const CHUNK = 2600;
+const CHUNK = 5200;
 const CELL = 1000;
 /** Blocks are made up out to here from the eye; farther the land's own lights and roofs do. */
 const REACH = 13000;
@@ -412,12 +412,12 @@ export class FarView {
 
   private *build(game: FarSrc, roads: Float32Array, river: { water: number[][]; islands: number[][][] } | null): Generator<void> {
     yield* this.paintMap(roads, river);
-    // The land: tiles of 2.6 km, 50 m squares under and round the map, 130 m farther out.
+    // The land: tiles of 5.2 km, 50 m squares under and round the map, 130 m farther out.
     const c = [0, 0, 0, 0];
-    for (let cz = 0; cz < 20; cz++) for (let cx = 0; cx < 20; cx++) {
+    for (let cz = 0; cz < 10; cz++) for (let cx = 0; cx < 10; cx++) {
       const x0 = X0 + cx * CHUNK, z0 = Z0 + cz * CHUNK;
       const near = x0 + CHUNK > LAND[0] - 3000 && x0 < LAND[2] + 3000 && z0 + CHUNK > LAND[1] && z0 < LAND[3] + 5200;
-      const n = near ? 52 : 20, st = CHUNK / n, w = n + 3;
+      const n = near ? 104 : 40, st = CHUNK / n, w = n + 3;
       // (one vertex round the edge hangs down as a skirt: tiles of two grids leave no crack)
       const pos = new Float32Array(w * w * 3), nor = new Int8Array(w * w * 4), cov = new Uint8Array(w * w * 4), H = new Float32Array((n + 3) * (n + 3));
       let lo = Infinity, hi = -Infinity;

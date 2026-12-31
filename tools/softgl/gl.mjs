@@ -58,7 +58,10 @@ const u32 = (a) => (a instanceof Uint32Array ? a : new Uint32Array(a));
 const id = (o) => (o ? o.id : 0);
 const gen = (f) => () => { const a = new Uint32Array(1); f(1, a); return { id: a[0] }; };
 const del = (f) => (o) => { if (o?.id) f(1, new Uint32Array([o.id])); };
+// (env LAG: programs that say they are done only so many ms after they were asked for, as a driver's do)
+const LAG = +(process.env.LAG ?? 0);
 const EXT = {
+  ...(LAG ? { KHR_parallel_shader_compile: { COMPLETION_STATUS_KHR: 0x91b1 } } : {}),
   EXT_color_buffer_float: {}, EXT_color_buffer_half_float: {}, OES_texture_float_linear: {}, EXT_float_blend: {},
   EXT_texture_filter_anisotropic: { TEXTURE_MAX_ANISOTROPY_EXT: 0x84fe, MAX_TEXTURE_MAX_ANISOTROPY_EXT: 0x84ff },
   WEBGL_compressed_texture_s3tc: { COMPRESSED_RGB_S3TC_DXT1_EXT: 0x83f0, COMPRESSED_RGBA_S3TC_DXT1_EXT: 0x83f1, COMPRESSED_RGBA_S3TC_DXT3_EXT: 0x83f2, COMPRESSED_RGBA_S3TC_DXT5_EXT: 0x83f3 },
@@ -110,11 +113,11 @@ export function context(canvas) {
     deleteBuffer: del(F.DeleteBuffers), deleteFramebuffer: del(F.DeleteFramebuffers), deleteRenderbuffer: del(F.DeleteRenderbuffers), deleteTexture: del(F.DeleteTextures), deleteVertexArray: del(F.DeleteVertexArrays),
     bindBuffer: (t, o) => F.BindBuffer(t, id(o)), bindFramebuffer: (t, o) => F.BindFramebuffer(t, id(o)), bindRenderbuffer: (t, o) => F.BindRenderbuffer(t, id(o)), bindTexture: (t, o) => F.BindTexture(t, id(o)), bindVertexArray: (o) => F.BindVertexArray(id(o)), bindBufferBase: (t, i, o) => F.BindBufferBase(t, i, id(o)), bindSampler: (u, o) => F.BindSampler(u, id(o)),
     createProgram: () => ({ id: F.CreateProgram() }), createShader: (t) => ({ id: F.CreateShader(t), t }), deleteProgram: (o) => o && F.DeleteProgram(o.id), deleteShader: (o) => o && F.DeleteShader(o.id),
-    attachShader: (p, s) => { F.AttachShader(p.id, s.id); (p.sh ??= []).push(s); }, detachShader: (p, s) => F.DetachShader(p.id, s.id), linkProgram: (p) => F.LinkProgram(p.id), useProgram: (p) => F.UseProgram(id(p)), bindAttribLocation: (p, i, n) => F.BindAttribLocation(p.id, i, n),
+    attachShader: (p, s) => { F.AttachShader(p.id, s.id); (p.sh ??= []).push(s); }, detachShader: (p, s) => F.DetachShader(p.id, s.id), linkProgram: (p) => { p.due = performance.now() + LAG; F.LinkProgram(p.id); }, useProgram: (p) => F.UseProgram(id(p)), bindAttribLocation: (p, i, n) => F.BindAttribLocation(p.id, i, n),
     shaderSource: (s, src) => { s.src = src; const b = Buffer.from(src + '\0'); const pp = koffi.alloc('void *', 1); koffi.encode(pp, 'void *', b); s.keep = b; F.ShaderSource(s.id, 1, pp, null); }, compileShader: (s) => F.CompileShader(s.id),
     getShaderSource: (s) => s.src,
     getShaderParameter: (s, p) => { const a = new Int32Array(1); F.GetShaderiv(s.id, p, a); return p === K.COMPILE_STATUS ? !!a[0] : a[0]; },
-    getProgramParameter: (s, p) => { const a = new Int32Array(1); F.GetProgramiv(s.id, p, a); return p === K.LINK_STATUS || p === K.VALIDATE_STATUS ? !!a[0] : a[0]; },
+    getProgramParameter: (s, p) => { if (p === 0x91b1) return performance.now() > s.due; const a = new Int32Array(1); F.GetProgramiv(s.id, p, a); return p === K.LINK_STATUS || p === K.VALIDATE_STATUS ? !!a[0] : a[0]; },
     getShaderInfoLog: (s) => str(F.GetShaderInfoLog, s, 20000), getProgramInfoLog: (s) => str(F.GetProgramInfoLog, s, 20000),
     getActiveUniform: (p, i) => active(F.GetActiveUniform, p, i), getActiveAttrib: (p, i) => active(F.GetActiveAttrib, p, i),
     getUniformLocation: (p, n) => { const l = F.GetUniformLocation(p.id, n); return l < 0 ? null : { l }; }, getAttribLocation: (p, n) => F.GetAttribLocation(p.id, n),
@@ -173,6 +176,7 @@ export function context(canvas) {
   function data(d, w, h) { if (!flipY || d.byteLength % (w * h)) return d; return flip(new Uint8Array(d.buffer, d.byteOffset, d.byteLength), w, h, d.byteLength / (w * h)); }
   function active(f, p, i) { const b = Buffer.alloc(256), l = new Int32Array(1), s = new Int32Array(1), t = new Uint32Array(1); f(p.id, i, 256, l, s, t, b); return { name: b.toString('utf8', 0, l[0]), size: s[0], type: t[0] }; }
   if (process.env.GLDEBUG) for (const k of Object.keys(g)) if (typeof g[k] === 'function' && k !== 'getError') { const o = g[k]; g[k] = (...a) => { const r = o(...a); const e = F.GetError(); if (e) console.log('GLERR', k, e.toString(16), a.map((x) => (typeof x === 'object' ? x?.constructor?.name + (x?.id ?? '') : x)).join(',').slice(0, 200)); return r; }; }
+  globalThis.__gl ??= g;
   return new Proxy(g, { get(o, k) { if (k in o) return o[k]; if (typeof k === 'string' && /^[a-z]/.test(k) && k !== 'then') console.log('GL missing', k); return undefined; } });
 }
 export const size = [W, H];

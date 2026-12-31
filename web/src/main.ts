@@ -1,7 +1,7 @@
 import './platform/fastmath'; // before anything calls it
 import './render/singlepass'; // first: patches Material before any module makes one
 import { fallDamage } from './play/durable';
-import { checkCulls, cullStats, viewTest, liftDuring, liftWith, loadTerrain, setCorePad, setCoreWallPad, setFocus, setTerrain, terrainDebug, terrainForCore, terrainOn, terrainT, terrainW, wallBase, warpCamera } from './render/terrain'; // also first: patches the shader chunks
+import { splitFreely, checkCulls, cullStats, viewTest, liftDuring, liftWith, loadTerrain, setCorePad, setCoreWallPad, setFocus, setTerrain, terrainDebug, terrainForCore, terrainOn, terrainT, terrainW, wallBase, warpCamera } from './render/terrain'; // also first: patches the shader chunks
 import './style.css';
 import * as THREE from 'three';
 import init, { Game, GameBoot } from './wasm/kta_wasm.js';
@@ -13,7 +13,8 @@ import { SpaceAudio } from './audio/space';
 import { Environment } from './render/environment';
 import { buildWorld, focusGroundHoles, isDowntown, setGroundHoles, setShopPlans } from './render/world';
 import { buildEntrances, updateEntrances } from './render/entrance';
-import { drawSkip, skipEmptyDraws } from './render/drawskip';
+import { Turns } from './render/turns';
+import { drawSkip, newFrame, skipEmptyDraws } from './render/drawskip';
 import { checkSceneWalk, installSceneWalk, sceneWalk } from './render/scenewalk';
 import { CellCull } from './render/cellcull';
 import { SAVING } from './render/savings';
@@ -259,6 +260,8 @@ async function boot() {
   renderer.shadowMap.autoUpdate = false;
   installTextureDetail(renderer);
   skipEmptyDraws(renderer);
+  // (asking the driver for each program's log makes the page wait for it: only when looking for a fault)
+  renderer.debug.checkShaderErrors = import.meta.env.DEV || params.has('debug');
   if (params.has('noskip')) drawSkip.paused = true;
   installSpecularAA();
   installShadowLookups();
@@ -475,7 +478,7 @@ async function boot() {
     }
     return false;
   };
-  const placeCull = new PlaceCull(scene, renderer, () => (station.doors.length ? [...station.holes, ...station.doors] : station.holes), () => (stationReady ? station.group : null));
+  const placeCull = new PlaceCull(scene, renderer, () => (station.doors.length ? [...station.holes, ...station.doors] : station.holes), () => (stationReady ? station.group : null), () => station.stops);
   if (params.has('nocull')) placeCull.enabled = false;
   markSurface(env.sky);
   let underK = 0; // 0 street light .. 1 station light (eased)
@@ -1276,6 +1279,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // no one in view), so dusk, dawn and new arrivals never hitch on shader
   // compilation. Run again once the streamed assets (signs, models) are in.
   let frameCount = 0;
+  let shadowWait = 0;
+  /** The layers that build what the player nears take turns (render/turns.ts). */
+  const turns = new Turns();
   let onFrames: () => void = () => {};
   const framesDrawn = new Promise<void>((r) => (onFrames = r));
   void framesDrawn.then(() => import('./render/streetstage')).then((m) => scene.add((stages = new m.StreetStages(game, gather)).group));
@@ -1627,20 +1633,55 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   };
 
   // A model that arrives later (a landmark fetched on approach, render/landmarks.ts): its programs
-  // for the same four light combinations, before it is shown.
-  lms.onModel = (m) => {
-    const fillWas = fill.visible, heliWas = play.gear.heli.visible;
-    const jobs: Promise<unknown>[] = [];
-    for (const heli of [true, false]) {
-      play.gear.heli.visible = heli;
-      for (const on of [true, false]) {
-        fill.visible = on;
-        jobs.push(post.compileAsync(m, camera, scene));
-      }
+  // before it is shown, for the lights as they are first, for the other three combinations after.
+  // Asking for one takes the page a millisecond or more, so a few are asked for a frame, each kind
+  // of material once however many models share it.
+  const askedFor = new WeakMap<THREE.Material, Set<string>>();
+  const asks: { part: THREE.Object3D[]; heli: boolean; fill: boolean; done?: (p: Promise<unknown>) => void }[] = [];
+  const askBundle = new THREE.Object3D();
+  let askPart: THREE.Object3D[] = [];
+  askBundle.traverse = (f) => askPart.forEach(f);
+  askBundle.traverseVisible = () => {}; // (its lights: the scene's are counted already)
+  /** Each frame: programs asked for, for about `ms`. */
+  const askPrograms = (ms: number) => {
+    const t0 = performance.now();
+    while (asks.length && performance.now() - t0 < ms) {
+      const q = asks.shift()!, fillWas = fill.visible, heliWas = play.gear.heli.visible;
+      fill.visible = q.fill;
+      play.gear.heli.visible = q.heli;
+      askPart = q.part;
+      const p = post.compileAsync(askBundle, camera, scene).catch(() => undefined);
+      fill.visible = fillWas;
+      play.gear.heli.visible = heliWas;
+      q.done?.(p);
     }
-    play.gear.heli.visible = heliWas;
-    fill.visible = fillWas;
-    return Promise.all(jobs).catch(() => undefined);
+  };
+  lms.onModel = (m) => {
+    const list: THREE.Object3D[] = [];
+    m.traverse((o) => {
+      const q = o as THREE.InstancedMesh & THREE.SkinnedMesh;
+      if (!q.material || !(q.isMesh || (o as THREE.Line).isLine || (o as THREE.Points).isPoints)) return;
+      const g = q.geometry as THREE.BufferGeometry | undefined;
+      const form = `${o.type}|${q.isInstancedMesh ? (q.instanceColor ? 2 : 1) : 0}|${q.isSkinnedMesh ? 1 : 0}|${o.receiveShadow}|${g ? Object.keys(g.attributes).join() + Object.keys(g.morphAttributes).join() : ''}`;
+      let fresh = false;
+      for (const w of Array.isArray(q.material) ? q.material : [q.material]) {
+        const k = `${form}|${w.version}`;
+        let f = askedFor.get(w);
+        if (!f) askedFor.set(w, (f = new Set()));
+        if (!f.has(k)) f.add(k), (fresh = true);
+      }
+      if (fresh) list.push(o);
+    });
+    const jobs: Promise<unknown>[] = [];
+    const now = { heli: play.gear.heli.visible, fill: fill.visible };
+    const later: typeof asks = [];
+    for (let i = 0; i < list.length; i += 3) {
+      const part = list.slice(i, i + 3);
+      jobs.push(new Promise((r) => asks.unshift({ part, ...now, done: (p) => void p.then(r) })));
+      for (const heli of [true, false]) for (const f of [true, false]) if (heli !== now.heli || f !== now.fill) later.push({ part, heli, fill: f });
+    }
+    asks.push(...later);
+    return Promise.all(jobs);
   };
   // A station hall built as the player comes near (render/station.ts): the same, before it is shown.
   station.compile = lms.onModel;
@@ -2308,7 +2349,16 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const loadPrograms = renderer.info.programs?.length ?? 0;
   bootTimes.push(['끝', Math.round(performance.now() - stepT)]);
   const loadMs = performance.now() - t0;
-  document.getElementById('loading')?.classList.add('hidden');
+  // (the cover stays over the first frames, until the programs and textures of what is in view are in)
+  drawSkip.scene = scene;
+  drawSkip.budget = 40;
+  let shown = 0;
+  const uncover = () => {
+    drawSkip.budget = 5;
+    splitFreely(false);
+    document.getElementById('loading')?.classList.add('hidden');
+    loadEnd = performance.now();
+  };
   loadEnd = performance.now();
   loaded();
   // The kit's texture, then the stations, a slice at a time between frames from now on: about half
@@ -2745,6 +2795,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     spikes,
     profLast,
     drawSkip,
+    turns,
     /** The per-frame walks: objects visited, spheres kept; check() compares both with three.js's own. */
     walk: { stats: () => ({ ...sceneWalk, ...cullStats, cells: cellCull.stats, farShadow: farShadow?.stats }), check: () => ({ matrices: checkSceneWalk(scene), culls: checkCulls(scene, camera), cells: cellCull.check(viewTest(camera)) }) },
     placeCull,
@@ -4018,28 +4069,30 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     guard.pp = { x: px, y: py, z: pz };
     guard.update(dt, aiming, camera, window.innerWidth, window.innerHeight);
     fac.update(px, pz, env.night.value, now / 1000);
+    turns.begin();
+    askPrograms(3);
     sub('sites.fac');
-    plinths?.update(px, pz);
-    complexes?.update(dt, px, pz);
+    if (plinths) turns.run('plinths', dt, () => plinths!.update(px, pz));
+    if (complexes) turns.run('complexes', dt, (d) => complexes!.update(d, px, pz));
     sub('sites.complexes');
-    aboveG?.update(rp ? rp.x : px, rp ? rp.z : pz);
-    surfacePl?.update(rp ? rp.x : px, rp ? rp.z : pz);
-    aloftPl?.update(rp ? rp.x : px, rp ? rp.z : pz);
+    if (aboveG) turns.run('aboveG', dt, () => aboveG!.update(rp ? rp.x : px, rp ? rp.z : pz));
+    if (surfacePl) turns.run('surfacePl', dt, () => surfacePl!.update(rp ? rp.x : px, rp ? rp.z : pz));
+    if (aloftPl) turns.run('aloftPl', dt, () => aloftPl!.update(rp ? rp.x : px, rp ? rp.z : pz));
     sub('sites.aboveground');
-    fuel?.update(dt, px, pz);
-    uses?.update(dt, px, pz, env.night.value);
+    if (fuel) turns.run('fuel', dt, (d) => fuel!.update(d, px, pz));
+    if (uses) turns.run('uses', dt, (d) => uses!.update(d, px, pz, env.night.value));
     sub('sites.uses');
-    parks?.update(dt, px, pz);
-    plains?.update(dt, px, pz);
+    if (parks) turns.run('parks', dt, (d) => parks!.update(d, px, pz));
+    if (plains) turns.run('plains', dt, (d) => plains!.update(d, px, pz));
     sub('sites.parks');
-    hillside?.update(dt, px, pz);
-    campus?.update(dt, px, pz, env.night.value);
-    palace?.update(px, pz, env.night.value);
-    places?.update(px, pz, env.night.value, dt);
-    assembly?.update(px, pz, env.night.value);
+    if (hillside) turns.run('hillside', dt, (d) => hillside!.update(d, px, pz));
+    if (campus) turns.run('campus', dt, (d) => campus!.update(d, px, pz, env.night.value));
+    if (palace) turns.run('palace', dt, () => palace!.update(px, pz, env.night.value));
+    if (places) turns.run('places', dt, (d) => places!.update(px, pz, env.night.value, d));
+    if (assembly) turns.run('assembly', dt, () => assembly!.update(px, pz, env.night.value));
     sub('sites.campus');
-    lms.update(px, pz, env.night.value);
-    heroes?.update(px, pz, env.night.value);
+    turns.run('lms', dt, () => lms.update(px, pz, env.night.value));
+    if (heroes) turns.run('heroes', dt, () => heroes!.update(px, pz, env.night.value));
     mark('sites');
     // Breakable glass: blasts break panes, debris falls, the marks follow the camera; the clips load
     // some time after the start (never with the first screen).
@@ -4195,14 +4248,14 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     signHd?.update(now, (r) => signLayer.near(camera.position.x, camera.position.y, camera.position.z, r));
     mark('signs');
     kit?.alley.setHour(hours);
-    kit?.update(camera.position, dt);
-    alley?.update(camera.position);
-    frontage?.update(camera.position);
-    laneLife?.update(camera.position);
-    cityFace?.update(camera.position);
-    surveyed?.update(camera.position, env.night.value, hours);
-    cityFronts?.update(camera.position);
-    streetSet?.update(camera.position);
+    if (kit) turns.run('kit', dt, (d) => kit!.update(camera.position, d));
+    if (alley) turns.run('alley', dt, () => alley!.update(camera.position));
+    if (frontage) turns.run('frontage', dt, () => frontage!.update(camera.position));
+    if (laneLife) turns.run('laneLife', dt, () => laneLife!.update(camera.position));
+    if (cityFace) turns.run('cityFace', dt, () => cityFace!.update(camera.position));
+    if (surveyed) turns.run('surveyed', dt, () => surveyed!.update(camera.position, env.night.value, hours));
+    if (cityFronts) turns.run('cityFronts', dt, () => cityFronts!.update(camera.position));
+    if (streetSet) turns.run('streetSet', dt, () => streetSet!.update(camera.position));
     mark('kit');
     updateLampGrid(camera.position.x, camera.position.z, under ? 0 : env.night.value);
     if (under && !riding && !ownEye) {
@@ -4340,8 +4393,16 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // at all while the map is being dragged, zoomed or painted.
     if (!wmap.open || aloftMap || (!wmap.busy() && mapFrames++ % 8 === 0)) {
       // Street and stations hide each other when no stair opening is in view (render/viewcull.ts).
+      newFrame();
+      if (drawSkip.shadow && shadowWait++ % 20 === 0) {
+        // (a shadow left out for want of its program: the shadow maps again, now and then until it is in)
+        drawSkip.shadow = false;
+        renderer.shadowMap.needsUpdate = true;
+        farShadow?.stale();
+      }
       placeCull.begin(camera, under || !!track?.active, inside, !!station.showAll);
       post.render(scene, camera, env.grade);
+      drawSkip.live = params.has('gateshot'); // (tests: pictures as the game's own frame has them)
       placeCull.end();
       if (aloftMap) skyMap!.draw();
     }
@@ -4350,7 +4411,13 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // The phone camera rolls on the punch: a still of this very frame for the clip.
     if (provoke.wantSnap) provoke.takeSnap(renderer.domElement);
     mark('render');
-    if (++frameCount === 3) onFrames();
+    frameCount++;
+    if (shown) {
+      if (++shown === 4) onFrames();
+    } else if (frameCount >= 2 && (drawSkip.waiting === 0 || performance.now() - loadEnd > 6000)) {
+      shown = 1;
+      uncover();
+    }
 
     if (navHook) {
       const c = play.car;

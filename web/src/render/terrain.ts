@@ -774,98 +774,137 @@ export function splitLong(g: THREE.BufferGeometry, len = 8, tol = 0.02, matrix?:
   const names = Object.keys(g.attributes).filter((n) => !(g.attributes[n] as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute && g.attributes[n].array);
   const attrs = names.map((n) => g.attributes[n] as THREE.BufferAttribute);
   const n0 = pos.count;
-  const idx: ArrayLike<number> = g.index ? g.index.array : Array.from({ length: n0 }, (_, i) => i);
-  // World xz per vertex.
-  const wx = new Float64Array(n0), wz = new Float64Array(n0);
+  const idx: ArrayLike<number> = g.index ? g.index.array : Uint32Array.from({ length: n0 }, (_, i) => i);
+  const ni0 = Math.floor(idx.length / 3) * 3;
+  // World xz per vertex, and T there (NaN until asked for).
+  let cap = n0 + (n0 >> 1) + 64;
+  let X = new Float64Array(cap), Z = new Float64Array(cap), Tv = new Float64Array(cap).fill(NaN);
   const v = new THREE.Vector3();
-  for (let i = 0; i < n0; i++) {
-    v.fromBufferAttribute(pos, i);
-    if (matrix) v.applyMatrix4(matrix);
-    wx[i] = v.x;
-    wz[i] = v.z;
-  }
-  // Growable vertex store: per attribute a number[] of item values.
-  const data = attrs.map((a) => Array.from(a.array as ArrayLike<number>).slice(0, a.count * a.itemSize));
-  const sizes = attrs.map((a) => a.itemSize);
-  const X: number[] = Array.from(wx), Z: number[] = Array.from(wz);
-  const mids = new Map<number, number>();
-  const len2 = len * len, far2 = 36 * len2;
-  const mid = (a: number, b: number): number => {
-    const lo = a < b ? a : b, hi = a < b ? b : a;
-    const key = lo * 4194304 + hi; // < 2^53 for counts under 2^31 / 2^22
-    const m = mids.get(key);
-    if (m !== undefined) return m;
-    const k = X.length;
-    X.push((X[lo] + X[hi]) / 2);
-    Z.push((Z[lo] + Z[hi]) / 2);
-    for (let q = 0; q < attrs.length; q++) {
-      const s = sizes[q], d = data[q];
-      for (let c = 0; c < s; c++) d.push((d[lo * s + c] + d[hi * s + c]) / 2);
+  if (!matrix && !pos.normalized && pos.itemSize === 3) for (let i = 0, p = pos.array; i < n0; i++) (X[i] = p[i * 3]), (Z[i] = p[i * 3 + 2]);
+  else
+    for (let i = 0; i < n0; i++) {
+      v.fromBufferAttribute(pos, i);
+      if (matrix) v.applyMatrix4(matrix);
+      X[i] = v.x;
+      Z[i] = v.z;
     }
-    mids.set(key, k);
-    return k;
+  const len2 = len * len, far2 = 36 * len2;
+  const tOf = (i: number) => {
+    const t = Tv[i];
+    return t === t ? t : (Tv[i] = terrainT(X[i], Z[i]));
   };
-  const needs = (a: number, b: number) => {
-    const lo = a < b ? a : b, hi = a < b ? b : a;
+  const needs = (lo: number, hi: number) => {
     const dx = X[hi] - X[lo], dz = Z[hi] - Z[lo];
     const l2 = dx * dx + dz * dz;
     if (l2 <= len2) return false;
     if (l2 > far2) return true;
-    const tm = terrainT((X[lo] + X[hi]) / 2, (Z[lo] + Z[hi]) / 2);
-    return Math.abs(tm - (terrainT(X[lo], Z[lo]) + terrainT(X[hi], Z[hi])) / 2) > tol;
+    return Math.abs(terrainT((X[lo] + X[hi]) / 2, (Z[lo] + Z[hi]) / 2) - (tOf(lo) + tOf(hi)) / 2) > tol;
   };
-  const out: number[] = [];
-  const stack: number[] = [];
-  let split = false;
-  const triStart = new Int32Array(Math.floor(idx.length / 3) + 1);
-  for (let t = 0; t + 2 < idx.length; t += 3) {
-    triStart[t / 3] = out.length;
-    stack.push(idx[t], idx[t + 1], idx[t + 2], 0);
-    while (stack.length) {
-      const depth = stack.pop()!, c = stack.pop()!, b = stack.pop()!, a = stack.pop()!;
-      if (depth > 12) {
-        out.push(a, b, c);
-        continue;
-      }
-      const sab = needs(a, b), sbc = needs(b, c), sca = needs(c, a);
+  // (most of what comes has nothing to split: found out before anything is copied)
+  let first = 0;
+  while (first < ni0 && !needs(idx[first], idx[first + 1]) && !needs(idx[first + 1], idx[first + 2]) && !needs(idx[first + 2], idx[first])) first += 3;
+  if (first >= ni0) return g;
+  // Growable stores: the attributes' values, the triangles, and the halves of edges by their ends.
+  const sizes = attrs.map((a) => a.itemSize);
+  const grown = <T extends THREE.TypedArray>(a: T, n: number): T => {
+    const b = new (a.constructor as new (n: number) => T)(n);
+    b.set(a.length > n ? (a.subarray(0, n) as T) : a);
+    return b;
+  };
+  const data = attrs.map((a, q) => grown((a.array as THREE.TypedArray).subarray(0, n0 * sizes[q]), cap * sizes[q]));
+  let nv = n0;
+  let ends = new Uint32Array((cap - n0) * 2);
+  let slots = 256;
+  while (slots < (cap - n0) * 2) slots *= 2;
+  let table = new Int32Array(slots).fill(-1);
+  const slotOf = (lo: number, hi: number) => {
+    let h = (Math.imul(lo, 0x9e3779b1) ^ Math.imul(hi, 0x85ebca6b)) >>> 0;
+    h = (h ^ (h >>> 15)) & (slots - 1);
+    for (let k = table[h]; k >= 0 && (ends[(k - n0) * 2] !== lo || ends[(k - n0) * 2 + 1] !== hi); k = table[h]) h = (h + 1) & (slots - 1);
+    return h;
+  };
+  const mid = (a: number, b: number): number => {
+    const lo = a < b ? a : b, hi = a < b ? b : a;
+    let h = slotOf(lo, hi);
+    if (table[h] >= 0) return table[h];
+    if (nv === cap) {
+      cap = cap * 2 - (n0 >> 1);
+      X = grown(X, cap);
+      Z = grown(Z, cap);
+      Tv = grown(Tv, cap).fill(NaN, nv);
+      for (let q = 0; q < data.length; q++) data[q] = grown(data[q], cap * sizes[q]);
+      ends = grown(ends, (cap - n0) * 2);
+      while (slots < (cap - n0) * 2) slots *= 2;
+      table = new Int32Array(slots).fill(-1);
+      for (let k = n0; k < nv; k++) table[slotOf(ends[(k - n0) * 2], ends[(k - n0) * 2 + 1])] = k;
+      h = slotOf(lo, hi);
+    }
+    const k = nv++;
+    X[k] = (X[lo] + X[hi]) / 2;
+    Z[k] = (Z[lo] + Z[hi]) / 2;
+    for (let q = 0; q < data.length; q++) {
+      const s = sizes[q], d = data[q];
+      for (let c = 0; c < s; c++) d[k * s + c] = (d[lo * s + c] + d[hi * s + c]) / 2;
+    }
+    ends[(k - n0) * 2] = lo;
+    ends[(k - n0) * 2 + 1] = hi;
+    table[h] = k;
+    return k;
+  };
+  let out = new Uint32Array(ni0 * 2 + 96), no = 0;
+  const triStart = new Uint32Array(ni0 / 3 + 1);
+  for (let t = 0; t < first; t += 3) triStart[t / 3] = t;
+  for (; no < first; no++) out[no] = idx[no];
+  const stack = new Float64Array(4 * 64);
+  for (let t = first; t < ni0; t += 3) {
+    triStart[t / 3] = no;
+    stack[0] = idx[t], stack[1] = idx[t + 1], stack[2] = idx[t + 2], stack[3] = 0;
+    let sp = 4;
+    const push = (a: number, b: number, c: number, d: number) => {
+      stack[sp] = a, stack[sp + 1] = b, stack[sp + 2] = c, stack[sp + 3] = d;
+      sp += 4;
+    };
+    while (sp) {
+      sp -= 4;
+      const a = stack[sp], b = stack[sp + 1], c = stack[sp + 2], depth = stack[sp + 3];
+      // (each edge from its lower end, so that both its triangles judge it alike)
+      const deep = depth > 12;
+      const sab = !deep && (a < b ? needs(a, b) : needs(b, a)), sbc = !deep && (b < c ? needs(b, c) : needs(c, b)), sca = !deep && (c < a ? needs(c, a) : needs(a, c));
       if (!sab && !sbc && !sca) {
-        out.push(a, b, c);
+        if (no + 3 > out.length) out = grown(out, out.length * 2);
+        out[no] = a, out[no + 1] = b, out[no + 2] = c;
+        no += 3;
         continue;
       }
-      split = true;
       const d = depth + 1;
       if (sab && sbc && sca) {
         const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a);
-        stack.push(a, ab, ca, d, ab, b, bc, d, ca, bc, c, d, ab, bc, ca, d);
+        push(a, ab, ca, d), push(ab, b, bc, d), push(ca, bc, c, d), push(ab, bc, ca, d);
       } else if (sab && sbc) {
         const ab = mid(a, b), bc = mid(b, c);
-        stack.push(a, ab, c, d, ab, bc, c, d, ab, b, bc, d);
+        push(a, ab, c, d), push(ab, bc, c, d), push(ab, b, bc, d);
       } else if (sbc && sca) {
         const bc = mid(b, c), ca = mid(c, a);
-        stack.push(a, b, bc, d, a, bc, ca, d, ca, bc, c, d);
+        push(a, b, bc, d), push(a, bc, ca, d), push(ca, bc, c, d);
       } else if (sca && sab) {
         const ca = mid(c, a), ab = mid(a, b);
-        stack.push(a, ab, ca, d, ab, b, c, d, ab, c, ca, d);
+        push(a, ab, ca, d), push(ab, b, c, d), push(ab, c, ca, d);
       } else if (sab) {
         const ab = mid(a, b);
-        stack.push(a, ab, c, d, ab, b, c, d);
+        push(a, ab, c, d), push(ab, b, c, d);
       } else if (sbc) {
         const bc = mid(b, c);
-        stack.push(a, b, bc, d, a, bc, c, d);
+        push(a, b, bc, d), push(a, bc, c, d);
       } else {
         const ca = mid(c, a);
-        stack.push(a, b, ca, d, ca, b, c, d);
+        push(a, b, ca, d), push(ca, b, c, d);
       }
     }
   }
-  if (!split) return g;
-  triStart[Math.floor(idx.length / 3)] = out.length;
-  const n1 = X.length;
+  triStart[ni0 / 3] = no;
+  const n1 = nv;
   attrs.forEach((a, q) => {
-    const Arr = (a.array as unknown as { constructor: new (n: number) => THREE.TypedArray }).constructor;
-    const arr = new Arr(n1 * a.itemSize);
-    const d = data[q];
-    for (let i = 0; i < d.length; i++) arr[i] = d[i];
+    const arr = data[q].slice(0, n1 * sizes[q]) as THREE.TypedArray;
     const na = new THREE.BufferAttribute(arr, a.itemSize, a.normalized);
     na.usage = a.usage;
     const cb = (a as unknown as { onUploadCallback: () => void }).onUploadCallback;
@@ -878,7 +917,7 @@ export function splitLong(g: THREE.BufferGeometry, len = 8, tol = 0.02, matrix?:
     }
     g.setAttribute(names[q], na);
   });
-  const ni = n1 < 65536 ? new Uint16Array(out) : new Uint32Array(out);
+  const ni = n1 < 65536 ? new Uint16Array(out.subarray(0, no)) : out.slice(0, no);
   const ia = new THREE.BufferAttribute(ni, 1);
   const icb = g.index ? (g.index as unknown as { onUploadCallback: () => void }).onUploadCallback : undefined;
   if (icb) ia.onUpload(icb);
@@ -888,7 +927,7 @@ export function splitLong(g: THREE.BufferGeometry, len = 8, tol = 0.02, matrix?:
   g.clearGroups();
   const nt = Math.floor(idx.length / 3);
   for (const gr of groups) {
-    const a = Math.min(nt, Math.floor(gr.start / 3)), b = Math.min(nt, Math.floor(Math.min(gr.start + gr.count, idx.length) / 3));
+    const a = Math.min(nt, Math.floor(gr.start / 3)), b = Math.min(nt, Math.floor(Math.min(gr.start + gr.count, ni0) / 3));
     g.addGroup(triStart[a], triStart[b] - triStart[a], gr.materialIndex);
   }
   splitStats.geos++;
@@ -1106,7 +1145,11 @@ function maybeSplit(o: THREE.Object3D) {
 
 const SPLIT_MS = 6;
 let queue: THREE.Mesh[] = [];
-let splitCalls = 0;
+let free = true;
+/** While the loading cover is up everything is split at once. */
+export function splitFreely(on: boolean) {
+  free = on;
+}
 /** Split what was added since the last frames (called before each lifted draw). */
 function splitPending(all = false) {
   if (pending.length) {
@@ -1118,7 +1161,7 @@ function splitPending(all = false) {
       });
   }
   if (!queue.length) return;
-  const t0 = performance.now(), unlimited = all || splitCalls++ < 40;
+  const t0 = performance.now(), unlimited = all || free;
   let i = 0;
   for (; i < queue.length; i++) {
     if (!unlimited && performance.now() - t0 > SPLIT_MS) break;
