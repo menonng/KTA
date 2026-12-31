@@ -18,7 +18,7 @@
 // Underground the sun's shadow map is not redrawn while the street is hidden (it would lose the
 // city's shadows); it is redrawn on the first frame the street shows again.
 import * as THREE from 'three';
-import { terrainRange, warpedFrustum } from './terrain';
+import { terrainRange, terrainT, warpedFrustum } from './terrain';
 
 /** Top-level names of layers that are wholly at or above the street. */
 const SURFACE_NAMES = ['hanriver', 'heroes', 'hillside', 'railway', 'roadside', 'lane-marks', 'boats', 'facilities', 'landmarks', 'kta-skyline-filler', 'park', 'complex', 'rooftop', 'street store', 'kit', 'plinths', 'surface:'];
@@ -145,23 +145,63 @@ export class PlaceCull {
   private down: { x: number; y: number; z: number; floor: number } | null = null;
 
   /**
-   * From the street, whether nothing of a sphere (local frame) can be seen down an opening: every
+   * From the street, whether nothing of a box (local frame) can be seen down an opening: every
    * line of sight crosses the street's plane inside one and goes on straight, so at depth d it lies
    * inside the opening's rectangle drawn out from the eye by 1 + d / eye height. What lies wholly
    * under the hall's floor is behind that floor, but for what stands next to the opening itself.
    */
-  private sealed(c: THREE.Vector3, r: number) {
-    const e = this.down!;
-    const top = c.y + r, d1 = 1 + Math.max(0, r - c.y) / e.y, d0 = 1 + Math.max(0, -top) / e.y;
-    const deep = top < e.floor - 0.5;
-    for (const b of this.seen) {
-      if (deep && (c.x + r < b.min.x - 25 || c.x - r > b.max.x + 25 || c.z + r < b.min.z - 25 || c.z - r > b.max.z + 25)) continue;
+  private sealed(q: THREE.Box3) {
+    const e = this.down!, a = q.min, z = q.max;
+    const d1 = 1 + Math.max(0, -a.y) / e.y, d0 = 1 + Math.max(0, -z.y) / e.y;
+    const deep = z.y < e.floor - 0.5;
+    for (let i = 0; i < this.seen.length; i++) {
+      const b = this.seen[i];
+      if (deep && (z.x < b.min.x - 25 || a.x > b.max.x + 25 || z.z < b.min.z - 25 || a.z > b.max.z + 25)) continue;
+      const low = this.graze[i];
+      if (low < 0 && (z.y < low || z.x < b.min.x - 8 || a.x > b.max.x + 8 || z.z < b.min.z - 8 || a.z > b.max.z + 8)) continue;
       const x0 = b.min.x - 1 - e.x, x1 = b.max.x + 1 - e.x, z0 = b.min.z - 1 - e.z, z1 = b.max.z + 1 - e.z;
-      if (c.x + r < e.x + Math.min(x0 * d0, x0 * d1) || c.x - r > e.x + Math.max(x1 * d0, x1 * d1)) continue;
-      if (c.z + r < e.z + Math.min(z0 * d0, z0 * d1) || c.z - r > e.z + Math.max(z1 * d0, z1 * d1)) continue;
+      if (z.x < e.x + Math.min(x0 * d0, x0 * d1) || a.x > e.x + Math.max(x1 * d0, x1 * d1)) continue;
+      if (z.z < e.z + Math.min(z0 * d0, z0 * d1) || a.z > e.z + Math.max(z1 * d0, z1 * d1)) continue;
       return false;
     }
     return true;
+  }
+
+  /**
+   * For each opening in `seen`, how deep one sees down it from far off (local y; 0: no limit). A sight
+   * flatter than 0.15 falls less than the stair under it (0.5) and its ceiling: it meets that
+   * ceiling or the well's end wall within 8 m of the opening, at most this far down.
+   */
+  private readonly graze: number[] = [];
+  private grazing(p: THREE.Vector3) {
+    this.graze.length = 0;
+    const up = terrainT(p.x, p.z);
+    for (const b of this.seen) {
+      const dx = Math.max(b.min.x - p.x, 0, p.x - b.max.x), dz = Math.max(b.min.z - p.z, 0, p.z - b.max.z), far = Math.hypot(dx, dz);
+      const slope = (p.y + Math.max(0, up - terrainT((b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2))) / Math.max(far, 1);
+      // (a doorway off the street is looked through sideways: no limit)
+      this.graze.push(b.min.y === -1 && slope < 0.15 ? -(slope * (Math.hypot(b.max.x - b.min.x, b.max.z - b.min.z) + 8) + 0.6) : 0);
+    }
+  }
+
+  /** A mesh's own box where it can be had (kept: the arrays go after the upload), else its sphere's. */
+  private readonly own = new WeakMap<THREE.BufferGeometry, THREE.Box3 | null>();
+  private readonly tmpBox = new THREE.Box3();
+  private boxOf(o: THREE.Mesh, s: THREE.Sphere, world: THREE.Sphere) {
+    if (!(o as unknown as THREE.InstancedMesh).isInstancedMesh && !(o as unknown as THREE.SkinnedMesh).isSkinnedMesh) {
+      const g = o.geometry;
+      let b = this.own.get(g);
+      if (b === undefined) {
+        b = g.boundingBox;
+        const p = g.getAttribute('position') as THREE.BufferAttribute | undefined;
+        if (!b && p?.array?.length) b = new THREE.Box3().setFromBufferAttribute(p);
+        // (not a box that leaves out what the sphere was made for: moving parts, folded vertices)
+        if (b && (b.isEmpty() || !Number.isFinite(b.min.y + b.max.y) || b.max.distanceTo(b.min) < s.radius * 0.9)) b = null;
+        this.own.set(g, b);
+      }
+      if (b) return this.tmpBox.copy(b).applyMatrix4(o.matrixWorld);
+    }
+    return world.getBoundingBox(this.tmpBox);
   }
 
   /** Whether a drawable is outside the portal frustum (its bounds lifted as the land lifts it). */
@@ -177,7 +217,7 @@ export class PlaceCull {
     }
     if (!s || s.radius < 0 || !Number.isFinite(s.radius)) return false;
     const t = this.tmpSphere.copy(s).applyMatrix4(o.matrixWorld);
-    if (this.down && this.sealed(t.center, t.radius)) return true;
+    if (this.down && this.sealed(this.boxOf(m, s, t))) return true;
     terrainRange(t.center.x, t.center.z, t.radius, this.rng);
     t.center.y += (this.rng[0] + this.rng[1]) / 2;
     t.radius += (this.rng[1] - this.rng[0]) / 2 + 1;
@@ -254,6 +294,7 @@ export class PlaceCull {
         }
         // (a doorway at the street's side is looked through sideways: the screen rectangle alone then)
         this.down = this.seen.every((b) => b.min.y === -1) ? { x: p.x, y: p.y, z: p.z, floor } : null;
+        if (this.down) this.grazing(p);
         this.cullTree(g, 4);
         this.down = null;
         this.state = 4;
