@@ -318,16 +318,27 @@ export class Plinths {
     const n = Math.floor(d.length / W);
     this.walls = n;
     // (the buildings built by hand stand on their pavement: what is under them ends at their own floor)
-    if (heroes.on)
+    if (heroes.on) {
+      // (every wall asks only the few within reach of it)
+      const R = 60, near = new Map<string, { x: number; z: number; own: number; pad: number }[]>();
       for (const h of HEROES) {
-        const own = heroFloor(h, terrainT), pad = game.pad_at(h.at[0][0], h.at[0][1]);
-        if (Number.isFinite(own))
-          for (let i = 0, o = 0; i < n; i++, o += W)
-            if (Math.abs(d[o + 4] - pad) < 1e-3 && Math.hypot(d[o] - h.at[0][0], d[o + 1] - h.at[0][1]) < 60) {
-              d[o + 5] = Math.min(-0.05, d[o + 5] + pad - own);
-              d[o + 4] = own;
-            }
+        const [x, z] = h.at[0], own = heroFloor(h, terrainT), e = { x, z, own, pad: game.pad_at(x, z) };
+        if (!Number.isFinite(own)) continue;
+        for (let i = -1; i < 2; i++)
+          for (let j = -1; j < 2; j++) {
+            const k = `${Math.floor(x / R) + i},${Math.floor(z / R) + j}`, l = near.get(k);
+            if (l) l.push(e);
+            else near.set(k, [e]);
+          }
       }
+      for (let i = 0, o = 0; i < n; i++, o += W)
+        for (const h of near.get(`${Math.floor(d[o] / R)},${Math.floor(d[o + 1] / R)}`) ?? [])
+          if (Math.abs(d[o + 4] - h.pad) < 1e-3 && Math.hypot(d[o] - h.x, d[o + 1] - h.z) < R) {
+            d[o + 5] = Math.min(-0.05, d[o + 5] + h.pad - h.own);
+            d[o + 4] = h.own;
+            break;
+          }
+    }
     const by = new Map<number, number[]>();
     for (let i = 0; i < n; i++) {
       const o = i * W;
