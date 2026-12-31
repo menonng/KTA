@@ -1,7 +1,7 @@
 // People: Microsoft Rocketbox avatars (MIT) rendered with GPU skinning from
 // baked animation textures.
 //
-// Bodies, texture atlases and motion clips (walks and runs: people/gait.mjs) come from
+// Bodies, texture atlases and CMU motion clips come from
 // tools/asset-pipeline/people/build_people.mjs. At load time each clip frame
 // is turned into 20 bone matrices (forward kinematics from the variant's rest
 // joints) and stored in a float texture: one row per frame, three texels
@@ -11,14 +11,11 @@
 
 import * as THREE from 'three';
 import { Q } from '../settings';
-import { skinLight, SSS_ON } from './subsurface';
 import { blobTexture } from './traffic';
 import { ktx2Loader } from './ktx2';
-import { fetchBinz, packed } from '../net';
+import { fetchBinz } from '../net';
 import { crowdWeights, pickDecade, DECADES, type Decade } from '../sim/regions';
-import { styleFits, visitorShare } from '../sim/regions';
-import { buildOf, reshape } from './bodyshape';
-import { ACT, ACT_CLIP, ACT_PROP, RIDER_LIT, RIDER_LOOK, type Prop } from './acts';
+import { ACT_CLIP, ACT_PROP, RIDER_LOOK, type Prop } from './acts';
 import type { Kick, RagRest, RagView } from '../play/ragdoll';
 
 /** Clip names: idle, run, walk0..walkN. */
@@ -39,8 +36,6 @@ interface VariantInfo {
   uv: number;
   skin: number;
   weight: number;
-  /** Its build is done (render/bodyshape.ts). */
-  built?: boolean;
   lods: { count: number; idx: number }[];
   colour: string;
   normal: string;
@@ -118,14 +113,8 @@ export class HumanKind {
     this.style = v.style ?? 'adult';
     this.eth = v.eth ?? 'ea';
     const nv = v.verts;
-    // The crowd's bodies brought in to the build of people here (render/bodyshape.ts), once each.
-    const pos = new Float32Array(bin, v.pos, nv * 3), build = buildOf(variant, v.sex, this.style);
-    if (build && !v.built) {
-      v.built = true;
-      reshape(build, pos, new Uint8Array(bin, v.skin, nv * 4), new Uint8Array(bin, v.weight, nv * 4), v.pivots, v.defs);
-    }
     const g0 = new THREE.BufferGeometry();
-    g0.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g0.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bin, v.pos, nv * 3), 3));
     g0.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(bin, v.nrm, nv * 4), 4, true));
     g0.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(bin, v.uv, nv * 2), 2, true));
     g0.setAttribute('aBones', new THREE.BufferAttribute(new Uint8Array(bin, v.skin, nv * 4), 4, false));
@@ -220,48 +209,6 @@ export class HumanKind {
     this.anim.needsUpdate = true;
   }
 
-  private mixA = new Float32Array(12);
-  /**
-   * Several clip poses blended into one row of their own (`row` from ragAlloc): `parts` holds
-   * [row A, row B, blend, weight] each, weights adding up to 1. The shader mixes two rows only, so
-   * between two gaits it could not also blend between their frames (they moved in 1/30 s steps)
-   * and a limb bent far differently in the two came out short; here bones stay rigid and joints joined.
-   */
-  mixRow(row: number, parts: readonly (readonly number[])[], out: Float32Array) {
-    const nb = this.nb, data = this.anim.image.data as Float32Array, m = this.mixA, piv = this.piv;
-    for (let b = 0; b < nb; b++) {
-      m.fill(0);
-      for (const [ra, rb, f, w] of parts) {
-        const ia = (ra * nb + b) * 12, ib = (rb * nb + b) * 12, wa = w * (1 - f), wb = w * f;
-        for (let i = 0; i < 12; i++) m[i] += data[ia + i] * wa + data[ib + i] * wb;
-      }
-      const rx = piv[b * 3], ry = piv[b * 3 + 1], rz = piv[b * 3 + 2], p = this.parents[b], o = b * 12;
-      // Where the joint is: on the parent bone (the root's own blend for the root).
-      const s = p < 0 ? m : out, so = p < 0 ? 0 : p * 12;
-      const jx = s[so] * rx + s[so + 1] * ry + s[so + 2] * rz + s[so + 3];
-      const jy = s[so + 4] * rx + s[so + 5] * ry + s[so + 6] * rz + s[so + 7];
-      const jz = s[so + 8] * rx + s[so + 9] * ry + s[so + 10] * rz + s[so + 11];
-      // The columns made square again (y, the length of most limbs, first).
-      let [xx, yx, zx] = [m[0], m[4], m[8]], [xy, yy, zy] = [m[1], m[5], m[9]];
-      let l = Math.hypot(xy, yy, zy) || 1;
-      (xy /= l), (yy /= l), (zy /= l);
-      const d = xx * xy + yx * yy + zx * zy;
-      (xx -= d * xy), (yx -= d * yy), (zx -= d * zy);
-      l = Math.hypot(xx, yx, zx) || 1;
-      (xx /= l), (yx /= l), (zx /= l);
-      const xz = yx * zy - zx * yy, yz = zx * xy - xx * zy, zz = xx * yy - yx * xy;
-      out[o] = xx; out[o + 1] = xy; out[o + 2] = xz; out[o + 3] = jx - (xx * rx + xy * ry + xz * rz);
-      out[o + 4] = yx; out[o + 5] = yy; out[o + 6] = yz; out[o + 7] = jy - (yx * rx + yy * ry + yz * rz);
-      out[o + 8] = zx; out[o + 9] = zy; out[o + 10] = zz; out[o + 11] = jz - (zx * rx + zy * ry + zz * rz);
-    }
-    this.ragWrite(row, out);
-  }
-
-  /** The gaits a body has, slowest first after `walk`: [clip, its own speed]. */
-  gaits(walk: Clip): [Clip, number][] {
-    return [walk, 'jog', 'run', 'sprint'].filter((c) => this.clipFrames[c]).map((c) => [c, this.speed[c]]);
-  }
-
   /** Bake clips (frames of root offset + bone quaternions) into bone matrices from texture row `row0`. */
   private bake(all: Header['clips'], fmt: string | undefined, fps0: number, anim: ArrayBuffer, clips: Clip[], row0: number, tex: Float32Array) {
     const nb = this.nb, piv = this.piv, parents = this.parents, variant = this.variant;
@@ -349,17 +296,10 @@ attribute vec4 aWeights;
 attribute vec4 aAnimI;   // frame A row, frame B row, blend, brightness
 attribute vec2 aLook;    // head yaw, pitch relative to the body (radians)
 uniform vec3 uNeckPivot;
-// 1 for the crowd (the protagonist 0).
-uniform float uYouth;
 varying float vShade;
-varying float vSaloon;
-uniform float uSaloon;
 varying float vGrey;
 varying float vVest;
 varying vec3 vRest;
-#ifdef KTA_SSS
-varying float vSkinK;
-#endif
 varying float vHair;
 varying float vFace;
 mat4 kBone(float row, float bone) {
@@ -397,9 +337,9 @@ float kPick(float slot) { return mod(floor((slot < 3.5 ? aWear.y : aWear.z) / ex
 // Bare skin where the model's own trousers would show under shorts (> 0), and the far colours.
 attribute float aBare;
 varying float vBare;
-// uYouth: crowd bare skin is gated per person by wear bits 8 (legs) and 9 (arms).
+// 1 for the crowd (the protagonist 0): crowd bare skin is gated per person by wear bits 8 (legs) and 9 (arms).
+uniform float uYouth;
 varying vec3 vWearCol;
-float kPuff;
 uniform sampler2D uWearPal;
 mat4 kBlendU(float bone) { return (1.0 - aUpI.z) * kBone(aUpI.x, bone) + aUpI.z * kBone(aUpI.y, bone); }
 mat4 kRe;
@@ -421,21 +361,6 @@ mat4 kTurn(vec3 p, float yaw, float pitch) {
   mat4 Ti = mat4(1.0);
   Ti[3] = vec4(-p, 1.0);
   return T * R * Ti;
-}
-// One person's face from another's on the same head: a little wider or narrower, longer or
-// rounder, the jaw fuller or finer (the crowd only: the shade is a number of each one's own).
-vec3 kFace(vec3 p, float shade) {
-  if (uYouth < 0.5) return p;
-  float w = 0.0;
-  for (int i = 0; i < 4; i++) w += aBones[i] > 4.5 && aBones[i] < 5.5 ? aWeights[i] : 0.0;
-  if (w <= 0.0) return p;
-  float s = shade - 2.0 * floor(shade * 0.5);
-  vec3 r = fract(s * vec3(83.0, 151.0, 211.0)) - 0.5;
-  vec3 d = p - uNeckPivot;
-  float jaw = smoothstep(0.16, 0.05, d.y);
-  d.x *= 1.0 + w * (0.07 * r.x + 0.12 * r.y * jaw);
-  d.y *= 1.0 + w * 0.05 * r.z;
-  return uNeckPivot + d;
 }
 mat4 kSkin() {
   mat4 m = mat4(0.0);
@@ -462,9 +387,6 @@ mat4 kSkin() {
 
 /** Added to a person's brightness: draws them as a police officer (vest). */
 export const POLICE_FLAG = 32;
-/** Added to the shade of who rides in a bus: its lamps light him by night (`SALOON`, set each frame). */
-export const SALOON_FLAG = 64;
-export const SALOON = { value: 0 };
 
 /** Grey hair is sent to the shader with the shade: shade (0.8..1.2) + 2 * level (0..7). */
 const GREY_LEVELS = 7;
@@ -472,19 +394,12 @@ const GREY_LEVELS = 7;
 // the back of the skull, from the rest pose), only on dark, unsaturated texels.
 const GREY_VS = /* glsl */ `
 // Police officers: brightness + ${POLICE_FLAG}; their torso (spine, chest, clavicles) wears the vest.
-float kSal = aAnimI.w > ${(SALOON_FLAG - 1).toFixed(1)} ? 1.0 : 0.0, kAn = aAnimI.w - ${SALOON_FLAG.toFixed(1)} * kSal;
-vSaloon = kSal * uSaloon;
-float kPol = kAn > ${(POLICE_FLAG - 1).toFixed(1)} ? 1.0 : 0.0;
-float kAw = kAn - ${POLICE_FLAG.toFixed(1)} * kPol;
+float kPol = aAnimI.w > ${(POLICE_FLAG - 1).toFixed(1)} ? 1.0 : 0.0;
+float kAw = aAnimI.w - ${POLICE_FLAG.toFixed(1)} * kPol;
 float kGq = floor(kAw * 0.5);
 vShade = kAw - 2.0 * kGq;
 float kTorso = 0.0;
 for (int i = 0; i < 4; i++) { float b = aBones[i]; kTorso += (b > 0.5 && b < 3.5) || abs(b - 6.0) < 0.5 || abs(b - 10.0) < 0.5 ? aWeights[i] : 0.0; }
-#ifdef KTA_SSS
-// skin may show on the head, the neck and the hands
-vSkinK = 0.0;
-for (int i = 0; i < 4; i++) { float b = aBones[i]; vSkinK += (b > 3.5 && b < 5.5) || abs(b - 9.0) < 0.5 || abs(b - 13.0) < 0.5 || abs(b - 8.0) < 0.5 || abs(b - 12.0) < 0.5 ? aWeights[i] : 0.0; }
-#endif
 vVest = kPol * (kTorso > 0.55 && position.y > 0.97 && position.y < 1.46 ? 1.0 : 0.0);
 vRest = position;
 float kHead = 0.0;
@@ -495,8 +410,7 @@ vGrey = kGq / ${GREY_LEVELS.toFixed(1)} * (kScalp ? 1.0 : 0.0);
 // Not greying (under forty): the scalp hair and the face's skin, for the young look (GREY_FS).
 float kYoung = kGq < 0.5 ? 1.0 : 0.0;
 vHair = kYoung * (kScalp ? 1.0 : 0.0);
-// (0.7 on the forehead above that: tall heads end their face well over the brow)
-vFace = kYoung * (kHead > 0.5 && kRel.z > 0.015 && kRel.y > -0.03 && kRel.y < 0.24 ? (kRel.y < 0.16 ? 1.0 : 0.7) : 0.0);
+vFace = kYoung * (kHead > 0.5 && kRel.z > 0.015 && kRel.y > -0.03 && kRel.y < 0.16 ? 1.0 : 0.0);
 #ifdef KTA_UPPER
 // Under clothes: hidden (the cloth mesh is drawn over it), or far off painted in the colour of the
 // outermost piece over it. Interpolated, so the edge runs where the cloth mesh is cut.
@@ -509,20 +423,11 @@ if (uYouth > 0.5 && aBare > 0.0) {
   for (int i = 0; i < 4; i++) kLegs += aBones[i] > 13.5 ? aWeights[i] : 0.0;
   if (kBit(aWear.x, kLegs > 0.5 ? 8.0 : 9.0) < 0.5) vBare = -1.0;
 }
-// (bit 11: gloves, on the hands: below -2 to CLOTH_FS)
-if (uYouth > 0.5 && kBit(aWear.x, 11.0) > 0.5) {
-  float kHd = 0.0;
-  for (int i = 0; i < 4; i++) kHd += abs(aBones[i] - 9.0) < 0.5 || abs(aBones[i] - 13.0) < 0.5 ? aWeights[i] : 0.0;
-  if (kHd > 0.5) vBare = -3.0;
-}
-// (bit 10: legs under a skirt in dark tights: r < 0 says so to CLOTH_FS)
-vWearCol = vec3(kBit(aWear.x, 10.0) > 0.5 ? -1.0 : 0.0, 0.0, 0.0);
-// (far off: the colour, and the piece's thickness on the body: garment/crowd.ts palette)
-kPuff = 0.0;
+vWearCol = vec3(0.0);
 if (aWear.w > 0.5 && vHide > -0.99) {
   for (int i = 7; i >= 0; i--) {
     float fi = float(i);
-    if (kBit(aWear.x, fi) > 0.5 && kCov(i) > -0.05) { vec4 kp = texelFetch(uWearPal, ivec2(int(kPick(fi)), i), 0); vWearCol = kp.rgb; kPuff = kp.a * 0.064; break; }
+    if (kBit(aWear.x, fi) > 0.5 && kCov(i) > -0.05) { vWearCol = texelFetch(uWearPal, ivec2(int(kPick(fi)), i), 0).rgb; break; }
   }
 }
 #endif`;
@@ -535,28 +440,15 @@ if (uYouth > 0.5 && vHair + vFace > 0.0) {
   float kl = dot(kc, vec3(0.3, 0.59, 0.11));
   float ksat = max(kc.r, max(kc.g, kc.b)) - min(kc.r, min(kc.g, kc.b));
   if (vHair > 0.5 && kl < 0.34 && ksat < 0.14) {
-    // (and dyed: ash brown, milk tea, now and then a deep red or a blue black; HAIR in hairlook.ts)
-    float kb = fract(vShade * 37.0);
-    vec3 kd = kb < 0.5 ? vec3(0.035, 0.03, 0.028) : kb < 0.76 ? vec3(0.1, 0.06, 0.037) : kb < 0.88 ? vec3(0.17, 0.115, 0.08) : kb < 0.94 ? vec3(0.36, 0.25, 0.16) : kb < 0.97 ? vec3(0.14, 0.03, 0.03) : vec3(0.03, 0.035, 0.06);
+    float kb = fract(vShade * 37.0) < 0.22 ? 1.0 : 0.0;
+    vec3 kd = mix(vec3(0.035, 0.03, 0.028), vec3(0.11, 0.065, 0.04), kb);
     diffuseColor.rgb = kd * (0.55 + kl * 2.2);
-  } else if (vFace > 0.0 && kc.r > kc.g && kc.g > kc.b * 0.9 && kc.r - kc.b > 0.04 && kl > 0.05) {
-    // (fading out down the neck and round the sides; on the forehead only skin, not brown hair)
-    float ku = clamp((1.0 - vFace) / 0.3, 0.0, 1.0);
-    float kw = smoothstep(0.1, 0.65, vFace) * mix(1.0, smoothstep(0.08, 0.15, kl), ku);
-    float kt = mix(kl, max(kl, 0.4), kw);
+  } else if (vFace > 0.5 && kc.r > kc.g && kc.g > kc.b * 0.9 && kc.r - kc.b > 0.04 && kl > 0.05) {
+    float kt = max(kl, 0.4);
     vec3 kn = kc * mix(1.0, kt / kl, 0.6);
     // Red-shaded lids and creases: towards the skin's own hue.
-    kn = mix(kn, vec3(kt) * vec3(1.18, 0.98, 0.84), 0.25 * kw * clamp((kc.r - kc.g) * 4.0 - 0.4, 0.0, 1.0));
+    kn = mix(kn, vec3(kt) * vec3(1.18, 0.98, 0.84), 0.25 * clamp((kc.r - kc.g) * 4.0 - 0.4, 0.0, 1.0));
     diffuseColor.rgb = kn;
-  }
-}
-{
-  // A body's own magenta shirt: nobody on these streets wears a pure one. Dusty rose, burgundy, navy or grey instead.
-  float km = min(diffuseColor.r, diffuseColor.b) - diffuseColor.g;
-  if (km > 0.1) {
-    float ks = fract(vShade * 53.0), kl = max(diffuseColor.r, diffuseColor.b);
-    vec3 kd = ks < 0.3 ? vec3(0.46, 0.27, 0.28) : ks < 0.5 ? vec3(0.2, 0.05, 0.07) : ks < 0.75 ? vec3(0.06, 0.08, 0.14) : vec3(0.3, 0.29, 0.28);
-    diffuseColor.rgb = mix(diffuseColor.rgb, kd * kl * 1.3, smoothstep(0.1, 0.2, km));
   }
 }
 if (vVest > 0.5) {
@@ -614,15 +506,6 @@ const CLOTH_FS = /* glsl */ `
 if (vHide > 0.0) {
   if (vWearCol.r + vWearCol.g + vWearCol.b <= 0.0) discard;
   diffuseColor.rgb = vWearCol * (0.6 + 0.8 * dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));
-} else if (vBare < -2.0) {
-  // Gloves: knit in black, charcoal, oatmeal or brown leather, by the person.
-  float kg = fract(vShade * 53.0), kL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
-  diffuseColor.rgb = (kg < 0.5 ? vec3(0.013, 0.013, 0.015) : kg < 0.7 ? vec3(0.055, 0.057, 0.062) : kg < 0.86 ? vec3(0.4, 0.35, 0.27) : vec3(0.085, 0.045, 0.025)) * (0.55 + 1.3 * kL);
-} else if (vBare > 0.0 && vWearCol.r < -0.5) {
-  // Tights: only where the leg's own texture is skin (not the skirt, not the shoes).
-  vec3 kc = diffuseColor.rgb;
-  float kSkin = smoothstep(0.03, 0.07, kc.r - kc.b) * smoothstep(0.08, 0.16, kc.r) * step(kc.g, kc.r) * step(kc.b, kc.g);
-  diffuseColor.rgb = mix(kc, vec3(0.02, 0.02, 0.023) + kc * 0.05, kSkin);
 } else if (vBare > 0.0) {
   // (the crowd: an East Asian mid skin tone, little of the cloth texture's shade left in it)
   float kL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
@@ -631,19 +514,6 @@ if (vHide > 0.0) {
 #endif`;
 
 const lookUniforms = (kind: HumanKind) => ({ uAnim: kind.animU, uNeckPivot: { value: kind.neckPivot } });
-
-/** Where the body's picture is skin (render/subsurface.ts): on the parts that may be bare, texels of a skin's hue; bare arms and legs. */
-const SKIN_AT = /* glsl */ `
-{
-  vec3 kc = diffuseColor.rgb;
-  float kl = dot(kc, vec3(0.3, 0.59, 0.11));
-  float hue = step(kc.g, kc.r) * step(kc.b * 0.95, kc.g) * smoothstep(0.02, 0.07, (kc.r - kc.b) / max(kc.r, 0.02) * 0.35) * smoothstep(0.03, 0.1, kl);
-  kSkinK = clamp(vSkinK * 1.2 - 0.1, 0.0, 1.0) * hue * (1.0 - step(0.5, vVest));
-  #ifdef KTA_UPPER
-  if (vHide > 0.0) kSkinK = 0.0;
-  else if (vBare > 0.0) kSkinK = 1.0;
-  #endif
-}`;
 
 let vestTxt: THREE.CanvasTexture | null = null;
 /** POLICE lettering for the back of the vest (alpha only). */
@@ -669,40 +539,34 @@ function vestLetters() {
 function skinnedMaterial(kind: HumanKind, upper = false, hero = upper): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ map: kind.colour, normalMap: kind.normal, roughness: 1, metalness: 0, alphaTest: 0.45, alphaToCoverage: Q.msaa > 0, side: THREE.DoubleSide });
   mat.normalScale.set(1, 1);
-  mat.defines = { USE_PACKED_NORMALMAP: '', ...(upper ? { KTA_UPPER: '' } : {}), ...(SSS_ON ? { KTA_SSS: '' } : {}) };
+  mat.defines = upper ? { USE_PACKED_NORMALMAP: '', KTA_UPPER: '' } : { USE_PACKED_NORMALMAP: '' };
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, lookUniforms(kind), { uVestTxt: { value: vestLetters() }, uYouth: { value: hero ? 0 : 1 }, uSaloon: SALOON });
+    Object.assign(s.uniforms, lookUniforms(kind), { uVestTxt: { value: vestLetters() }, uYouth: { value: hero ? 0 : 1 } });
     if (upper) Object.assign(s.uniforms, CLOTH_U);
-    if (mat.userData.wearPal) s.uniforms.uWearPal = { value: mat.userData.wearPal };
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\n' + SKIN_VS_PARS)
       .replace('#include <beginnormal_vertex>', 'mat4 kM = kSkin();\n' + GREY_VS + '\nvec3 objectNormal = normalize(mat3(kM) * normal.xyz);\n#ifdef USE_TANGENT\nvec3 objectTangent = vec3(tangent.xyz);\n#endif')
-      .replace('#include <begin_vertex>', 'vec3 transformed = (kM * vec4(kFace(position, vShade), 1.0)).xyz;\n#ifdef KTA_UPPER\n// Bare legs: the trouser surface drawn a little inside, as a leg.\nif (vBare > 0.0 && vWearCol.r > -0.5) transformed -= objectNormal * 0.012;\ntransformed += objectNormal * kPuff;\n#endif');
+      .replace('#include <begin_vertex>', 'vec3 transformed = (kM * vec4(position, 1.0)).xyz;\n#ifdef KTA_UPPER\n// Bare legs: the trouser surface drawn a little inside, as a leg.\nif (vBare > 0.0) transformed -= objectNormal * 0.012;\n#endif');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vShade;\nvarying float vSaloon;\nvarying float vGrey;\nvarying float vVest;\nvarying vec3 vRest;\nvarying float vHair;\nvarying float vFace;\nuniform float uYouth;\n#ifdef KTA_SSS\nvarying float vSkinK;\n#endif\nuniform sampler2D uVestTxt;\n#ifdef KTA_UPPER\nvarying float vHide;\nvarying float vBare;\nvarying vec3 vWearCol;\nuniform vec3 uSkin;\n#endif')
+      .replace('#include <common>', '#include <common>\nvarying float vShade;\nvarying float vGrey;\nvarying float vVest;\nvarying vec3 vRest;\nvarying float vHair;\nvarying float vFace;\nuniform float uYouth;\nuniform sampler2D uVestTxt;\n#ifdef KTA_UPPER\nvarying float vHide;\nvarying float vBare;\nvarying vec3 vWearCol;\nuniform vec3 uSkin;\n#endif')
       .replace('#include <map_fragment>', '#include <map_fragment>\n' + CLOTH_FS + GREY_FS + '\ndiffuseColor.rgb *= vShade;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vSaloon * (0.35 + 0.3 * max(0.0, dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));')
       // Specular map (normal atlas blue) -> roughness.
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.9, 0.38, texture2D(normalMap, vNormalMapUv).b);')
-      // Hair cards: their quarter of the shipped normal atlases is blank (0, not the flat 0.5),
-      // which turned the strands into grey plates. Blank reads as flat.
-      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('#if defined( USE_PACKED_NORMALMAP )', 'if (mapN.x + mapN.y < -1.5) mapN.xy = vec2(0.0);\n#if defined( USE_PACKED_NORMALMAP )'));
-    skinLight(s, SKIN_AT);
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.9, 0.38, texture2D(normalMap, vNormalMapUv).b);');
   };
-  mat.customProgramCacheKey = () => (upper ? 'kta-person-9u' : 'kta-person-9') + (SSS_ON ? 's' : '');
+  mat.customProgramCacheKey = () => (upper ? 'kta-person-4u' : 'kta-person-4');
   return mat;
 }
 
-function skinnedDepth(kind: HumanKind, upper = false, hero = upper): THREE.MeshDepthMaterial {
+function skinnedDepth(kind: HumanKind, upper = false): THREE.MeshDepthMaterial {
   const mat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: kind.colour, alphaTest: 0.45 });
   if (upper) mat.defines = { KTA_UPPER: '' };
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, lookUniforms(kind), { uYouth: { value: hero ? 0 : 1 } });
+    Object.assign(s.uniforms, lookUniforms(kind));
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\n' + SKIN_VS_PARS)
-      .replace('#include <begin_vertex>', 'mat4 kM = kSkin();\nvShade = aAnimI.w;\nvSaloon = 0.0;\nvGrey = 0.0;\nvVest = 0.0;\nvRest = position;\nvHair = 0.0;\nvFace = 0.0;\nvec3 transformed = (kM * vec4(kFace(position, vShade), 1.0)).xyz;');
+      .replace('#include <begin_vertex>', 'mat4 kM = kSkin();\nvShade = aAnimI.w;\nvGrey = 0.0;\nvVest = 0.0;\nvRest = position;\nvHair = 0.0;\nvFace = 0.0;\nvec3 transformed = (kM * vec4(position, 1.0)).xyz;');
   };
-  mat.customProgramCacheKey = () => (upper ? 'kta-person-depth-3u' : 'kta-person-depth-3');
+  mat.customProgramCacheKey = () => (upper ? 'kta-person-depth-2u' : 'kta-person-depth-2');
   return mat;
 }
 
@@ -715,8 +579,6 @@ export class HumanLayer {
   private wearA: THREE.InstancedBufferAttribute[] = [];
   /** Cloth meshes drawn with each LOD's people (children of its mesh, same instances). */
   readonly cloth: THREE.InstancedMesh[][] = [];
-  /** A wardrobe of its own whatever the season (hanbok at the palace). */
-  costume: 'hanbok' | null = null;
   private n: number[];
   /** LOD and index of the last person added, and their instance matrix. */
   private lastL = 0;
@@ -734,7 +596,7 @@ export class HumanLayer {
 
   constructor(readonly kind: HumanKind, readonly cap: number, shadowLods = 2, readonly upper = false, hero = upper) {
     const mat = skinnedMaterial(kind, upper, hero);
-    const depth = skinnedDepth(kind, upper, hero);
+    const depth = skinnedDepth(kind, upper);
     kind.onTextures(() => {
       mat.map = kind.colour;
       mat.normalMap = kind.normal;
@@ -774,8 +636,6 @@ export class HumanLayer {
     this.n = kind.lods.map(() => 0);
   }
 
-  /** Slim or broad: breadth against height of the next one added. */
-  girth = 1;
   begin() {
     this.n.fill(0);
     this.lastI = -1;
@@ -796,12 +656,12 @@ export class HumanLayer {
       this.q.multiply(this.qr.setFromAxisAngle(this.side, pitch));
       this.piv.set(0, 0, 0);
       this.qr.setFromAxisAngle(this.up, yaw);
-      const p0 = imP0.set(0, pivotY * scale, 0);
-      const p1 = imP1.copy(p0).applyQuaternion(imQ2.copy(this.qr).invert().multiply(this.q));
+      const p0 = new THREE.Vector3(0, pivotY * scale, 0);
+      const p1 = p0.clone().applyQuaternion(this.qr.clone().invert().multiply(this.q));
       this.v.add(this.piv.copy(p0).sub(p1).applyQuaternion(this.qr));
     }
     if (Q.gaze) this.look[lod].setXY(i, lookYaw, lookPitch);
-    this.s.set(scale * this.girth, scale, scale * this.girth);
+    this.s.set(scale, scale, scale);
     this.m.compose(this.v, this.q, this.s);
     this.meshes[lod].setMatrixAt(i, this.m);
     this.anim[lod].setXYZW(i, rowA, rowB, blend, shade);
@@ -836,29 +696,8 @@ export class HumanLayer {
         this.wearA[l].needsUpdate = true;
       }
       const cl = this.cloth[l];
-      if (cl) for (const c of cl) c.count = c.userData.worn ? this.gather(c.userData.worn, l) : this.n[l];
+      if (cl) for (const c of cl) c.count = this.n[l];
     });
-  }
-
-  /** Those of a LOD who wear a slot, copied together into its mesh's own instances; how many. */
-  private gather(w: { slot: number; from: THREE.BufferAttribute[]; to: THREE.InstancedBufferAttribute[] }, l: number) {
-    const wear = this.wearA[l].array, bit = 1 << w.slot;
-    let k = 0;
-    for (let i = 0; i < this.n[l]; i++) {
-      if (!(wear[i * 4] & bit)) continue;
-      for (let a = 0; a < w.from.length; a++) {
-        const src = w.from[a].array, dst = w.to[a].array, z = w.to[a].itemSize;
-        for (let j = 0; j < z; j++) dst[k * z + j] = src[i * z + j];
-      }
-      k++;
-    }
-    if (k)
-      for (const a of w.to) {
-        a.clearUpdateRanges();
-        a.addUpdateRange(0, k * a.itemSize);
-        a.needsUpdate = true;
-      }
-    return k;
   }
 
   /** Texture row of one held frame of a clip (the sprawled poses). */
@@ -890,13 +729,12 @@ export interface PeopleKinds {
   texturesReady: Promise<void>;
 }
 
-/** `line`: resolves once the files the start cannot do without are in; the crowd's textures wait for it. */
-export async function loadHumans(renderer: THREE.WebGLRenderer, line: Promise<unknown> = Promise.resolve()): Promise<PeopleKinds> {
+export async function loadHumans(renderer: THREE.WebGLRenderer): Promise<PeopleKinds> {
   const ktx2 = ktx2Loader(renderer);
-  const h = await fetch(packed('models/people.json')).then((r) => r.json() as Promise<Header>);
-  const [bin, anim] = await Promise.all([fetchBinz(packed('models/people.binz')), fetchBinz(packed('models/' + h.anim))]);
+  const h = await fetch('models/people.json').then((r) => r.json() as Promise<Header>);
+  const [bin, anim] = await Promise.all([fetchBinz('models/people.binz'), fetchBinz('models/' + h.anim)]);
   const load = async (file: string) => {
-    const t = await ktx2.loadAsync(packed('textures/' + file));
+    const t = await ktx2.loadAsync('textures/' + file);
     t.anisotropy = 4;
     t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
     return t;
@@ -918,7 +756,6 @@ export async function loadHumans(renderer: THREE.WebGLRenderer, line: Promise<un
   const crowd = kinds.filter((k) => k !== hero);
   for (const k of crowd) k.ready = false;
   const texturesReady = (async () => {
-    await line; // (25 MB sharing the line with the map held the start up)
     // A few at a time so the first variants show up early.
     let next = 0;
     const worker = async () => {
@@ -938,42 +775,6 @@ export async function loadHumans(renderer: THREE.WebGLRenderer, line: Promise<un
   })();
   return { hero, crowd, texturesReady };
 }
-
-/**
- * The second set of crowd bodies (people_b.*: more faces and builds, some visitors from abroad),
- * fetched well after the first frames. One body at a time, each handed over with its textures in.
- */
-export async function loadMoreKinds(renderer: THREE.WebGLRenderer, onKind: (k: HumanKind) => void): Promise<void> {
-  const ktx2 = ktx2Loader(renderer);
-  const h = await fetch('models/people_b.json').then((r) => r.json() as Promise<Header>);
-  const more = await fetch('models/people_b_more.json').then((r) => r.json() as Promise<Header>);
-  const [bin, anim, extra] = await Promise.all([fetchBinz('models/people_b.binz'), fetchBinz('models/' + h.anim), fetchBinz('models/' + more.anim)]);
-  for (const n of Object.keys(h.variants)) {
-    const [c, nm] = await Promise.all(
-      [h.variants[n].colour, h.variants[n].normal].map(async (f) => {
-        const t = await ktx2.loadAsync('textures/' + f);
-        t.anisotropy = 4;
-        t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-        return t;
-      }),
-    );
-    const k = new HumanKind(h, bin, anim, n, c, nm);
-    k.addClips(more, extra);
-    onKind(k);
-    await new Promise((r) => setTimeout(r, 60));
-  }
-}
-
-/**
- * Whose head a body wears, where several share one (tools/asset-pipeline/people/build_people.mjs):
- * two of them side by side look like twins whatever they have on.
- */
-const FACE: Record<string, string> = {
-  m_suit1: 'm09', m_hood1: 'm09', m_casual: 'm09', m_padding: 'm09', m_suit2: 'mb2', m_knit: 'mb2',
-  m_shirt: 'mb6', m_heavy2: 'mb6', m_blazer: 'm07', m_heavy1: 'm07', m_young: 'm10', m_tee: 'm10',
-  f_jacket: 'fs2', f_hood: 'fs2', f_suit: 'fs2', f_padding: 'fs2', f_padding2: 'fs2',
-  f_coat1: 'fb3', f_cardigan: 'fb3', f_heavy1: 'fb3', f_mid: 'fb3', f_old3: 'fb3', f_coat2: 'f11', f_knot: 'f11',
-};
 
 // ------------------------------------------------------------------ scene layer
 const smooth = (a: number, b: number, x: number) => {
@@ -1085,7 +886,7 @@ export interface Walker {
 }
 
 /** Instance matrix as HumanLayer.add builds it (heading, lean, whole-body pitch about pivotY). */
-const imQ = new THREE.Quaternion(), imQ2 = new THREE.Quaternion(), imQ3 = new THREE.Quaternion(), imP0 = new THREE.Vector3(), imP1 = new THREE.Vector3(), imV = new THREE.Vector3(), imS = new THREE.Vector3();
+const imQ = new THREE.Quaternion(), imQ2 = new THREE.Quaternion(), imV = new THREE.Vector3(), imS = new THREE.Vector3();
 function instanceMatrix(out: THREE.Matrix4, x: number, y: number, z: number, yaw: number, scale: number, lean = 0, pitch = 0, pivotY = 0.9) {
   imQ.setFromAxisAngle(imS.set(0, 1, 0), yaw);
   if (lean) imQ.multiply(imQ2.setFromAxisAngle(imS.set(0, 0, 1), lean));
@@ -1093,8 +894,8 @@ function instanceMatrix(out: THREE.Matrix4, x: number, y: number, z: number, yaw
   if (pitch) {
     imQ.multiply(imQ2.setFromAxisAngle(imS.set(1, 0, 0), pitch));
     imQ2.setFromAxisAngle(imS.set(0, 1, 0), yaw);
-    const p0 = imP0.set(0, pivotY * scale, 0);
-    const p1 = imP1.copy(p0).applyQuaternion(imQ3.copy(imQ2).invert().multiply(imQ));
+    const p0 = new THREE.Vector3(0, pivotY * scale, 0);
+    const p1 = p0.clone().applyQuaternion(imQ2.clone().invert().multiply(imQ));
     imV.add(p0.sub(p1).applyQuaternion(imQ2));
   }
   return out.compose(imV, imQ, imS.set(scale, scale, scale));
@@ -1117,37 +918,12 @@ export interface Hold {
   seed: number;
 }
 
-/** Below this (°C, the street's felt temperature) nobody shows summer clothes. */
-export const COOL = 15;
-/** Bodies whose own clothes have long sleeves and a closed neck. */
-export const WARM_BODY = /^m_suit|blazer|padding|coat|f_jacket|^[mf]_hood|^m_fringe$|^m_knit$/;
-
-/** Someone of the street's crowd near the camera this frame (render/extras.ts: hair, glasses, bags). */
-export interface NearBy {
-  i: number;
-  h: Hold;
-  /** The head's turn (yaw, pitch), a hat worn, greying, and how thick the coat is (m). */
-  yaw: number;
-  pitch: number;
-  hat: boolean;
-  costume: boolean;
-  grey: boolean;
-  thick: number;
-}
-
 export class People {
-  /** The nearest of the crowd as drawn this frame, `nearMax` at most within `nearR` m. */
-  readonly near: NearBy[] = [];
-  private nearPool: NearBy[] = [];
-  nearMax = 0;
-  nearR = 30;
   readonly group = new THREE.Group();
   /** Walking pace factor per pedestrian (sent to the core once). */
   speedOf: Float32Array;
   /** Age group of each pedestrian (index into DECADES). */
   ageOf: Uint8Array;
-  /** Drawn this frame walking a bicycle along (sim/streetlife.ts `pushed`). */
-  readonly pushers: { i: number; x: number; y: number; z: number; yaw: number }[] = [];
   /** What each pedestrian is doing with their hands (render/acts.ts ACT; set by sim/streetlife.ts). */
   actOf: Uint8Array;
   /** What the whole body does (sim/streetlife.ts): 0 stands or walks, SEATED, SKIPS; how far down onto the seat. */
@@ -1173,17 +949,12 @@ export class People {
   private lookY: Float32Array;
   private lookP: Float32Array;
   private heroU = 0;
-  /** How long he has stood still (s), his speed last frame, his lean into a start or a stop, and his own row of blended gaits. */
-  private heroStill = 1;
-  private lastSpeed = 0;
-  private surge = 0;
-  private heroRow = -1;
-  private heroMix = new Float32Array(20 * 12);
   private idleU = 0;
   private heroLookY = 0;
   private heroLookP = 0;
   private lastYaw = 0;
   private lean = 0;
+  private heroPitch = 0;
   /** On-foot moves (play/moves.ts): lift, tuck, frozen phase, pitch. */
   heroPose: { lift: number; tuck: number; freeze: number | null; pitch: number } | null = null;
   /** Gait cycle position of the protagonist (camera bob follows the footfalls). */
@@ -1216,12 +987,12 @@ export class People {
    */
   interests: { x: number; z: number; r: number; up?: boolean; duty: number }[] = [];
   /** The protagonist at the wheel: seat position (hip) and heading; null on foot. */
-  heroSeat: { x: number; y: number; z: number; yaw: number; ride?: boolean; lean?: number; pitch?: number; sit?: boolean; crank?: number } | null = null;
+  heroSeat: { x: number; y: number; z: number; yaw: number; ride?: boolean; lean?: number; pitch?: number; sit?: boolean } | null = null;
   /**
    * Getting in or out of a vehicle: body origin and heading, walking speed (m/s) and how far into
    * the seated pose (0 standing … 1 seated). Takes precedence over heroSeat while set.
    */
-  heroAct: { x: number; y: number; z: number; yaw: number; v: number; seat: number; ride: boolean; lean?: number; yank?: { u: number; high: number; w: number } } | null = null;
+  heroAct: { x: number; y: number; z: number; yaw: number; v: number; seat: number; ride: boolean; lean?: number } | null = null;
   private actU = 0;
   /** A fighting move over the current pose: clip, phase 0..1, weight. */
   heroAction: { clip: string; u: number; w: number } | null = null;
@@ -1372,38 +1143,27 @@ export class People {
     const k = this.hero.kind;
     // The walk whose own pace is closest to the player's walking speed (1.55 m/s).
     const walk = k.walks.reduce((a, b) => (Math.abs(k.stride[b] / k.clipSecs[b] - 1.55) < Math.abs(k.stride[a] / k.clipSecs[a] - 1.55) ? b : a));
-    const wMove = smooth(0.05, 0.7, speed);
-    const wRun = smooth(1.75, 2.4, speed);
+    const wMove = smooth(0.08, 0.6, speed);
+    const wRun = smooth(2.0, 3.4, speed);
+    // Sprinting (above the 3.4 m/s run): longer strides and a quicker cadence, as a real sprint.
+    const sprint = smooth(3.6, 6.4, speed);
+    const stride = (k.stride[walk] + (k.stride.run - k.stride[walk]) * wRun) * (1 + 0.32 * sprint);
     const pose = this.heroPose;
-    // Between the two gaits on either side of the speed (walk, jog, run, sprint), all in step.
-    const gaits = k.gaits(walk);
-    let gi = 0;
-    while (gi < gaits.length - 2 && speed > gaits[gi + 1][1]) gi++;
-    const [g0, v0] = gaits[gi], [g1, v1] = gaits[gi + 1] ?? gaits[gi];
-    // (a walk is walked faster up to 1.75 m/s, then broken into a jog)
-    const mix = gi === 0 ? wRun : THREE.MathUtils.clamp((speed - v0) / Math.max(0.1, v1 - v0), 0, 1);
-    const stride = k.stride[g0] + (k.stride[g1] - k.stride[g0]) * mix;
-    // Setting off: from the standing leg, the other foot already on its way through (left and right in turn).
-    if (speed > 0.05 && this.heroStill > 0.15) this.heroU = this.heroU < 0.5 ? 0.78 : 0.28;
-    this.heroStill = speed > 0.05 ? 0 : this.heroStill + dt;
     // In the air the stride hangs (legs held where they left the ground), never snapping to a phase.
     const rate = !pose || pose.freeze === null ? (speed * dt) / stride : dt * 0.3;
     this.heroU = (this.heroU + rate) % 1;
     this.idleU = (this.idleU + dt / k.clipSecs.idle) % 1;
     let a: number, b: number, bl: number;
-    {
-      const parts = [
-        [...this.hero.rows('idle', this.idleU), 1 - wMove],
-        [...this.hero.rows(g0, this.heroU), wMove * (1 - mix)],
-        [...this.hero.rows(g1, this.heroU), wMove * mix],
-      ].filter((q) => q[3] > 1e-3);
-      if (parts.length === 1) [a, b, bl] = parts[0];
-      else {
-        if (this.heroRow < 0) this.heroRow = k.ragAlloc();
-        k.mixRow(this.heroRow, parts, this.heroMix);
-        [a, b, bl] = [this.heroRow, this.heroRow, 0];
-      }
-    }
+    if (wRun > 0.999) [a, b, bl] = this.hero.rows('run', this.heroU);
+    else if (wRun > 0.001) {
+      [a] = this.hero.rows(walk, this.heroU);
+      [b] = this.hero.rows('run', this.heroU);
+      bl = wRun;
+    } else if (wMove < 0.999) {
+      [a] = this.hero.rows('idle', this.idleU);
+      [b] = this.hero.rows(walk, this.heroU);
+      bl = wMove;
+    } else [a, b, bl] = this.hero.rows(walk, this.heroU);
     // Aiming / punching: the action pose over the gait (whole body; the hero stands to aim).
     const act = this.heroAction;
     if (act && act.w > 0.005 && k.clipFrames[act.clip]) {
@@ -1424,12 +1184,8 @@ export class People {
     // Lean into turns (centripetal), stronger when running.
     const yawRate = dt > 0 ? wrap(yaw - this.lastYaw) / dt : 0;
     this.lastYaw = yaw;
-    // Running, the body banks into the turn as the turn asks (tan = v w / g); walking hardly at all.
-    this.lean = Q.lean ? ease(this.lean, THREE.MathUtils.clamp(-yawRate * speed * 0.05 * wRun, -0.2, 0.2), 6, dt) : 0;
-    // Into it when setting off, back when pulling up.
-    const gain = dt > 1e-4 ? THREE.MathUtils.clamp((speed - this.lastSpeed) / dt, -14, 8) : 0;
-    this.lastSpeed = speed;
-    this.surge = Q.lean && !(pose && pose.freeze !== null) ? ease(this.surge, gain > 0 ? gain * 0.016 : gain * 0.011, 7, dt) : 0;
+    // People do not bank into turns at walking pace; a slight lean only when running hard.
+    this.lean = Q.lean ? ease(this.lean, THREE.MathUtils.clamp(-yawRate * speed * 0.006 * wRun, -0.05, 0.05), 6, dt) : 0;
     // Gaze follows the camera's view direction (looking where the player looks), within neck limits.
     camera.getWorldDirection(this.camDir);
     const camYaw = Math.atan2(this.camDir.x, this.camDir.z);
@@ -1445,21 +1201,14 @@ export class People {
       const h = this.heroAct;
       const run = h.v > 2.6;
       this.actU = (this.actU + (h.v * dt) / (run ? k.stride.run : k.stride[walk])) % 1;
-      let [wa] = h.v > 0.05 ? this.hero.rows(run ? 'run' : walk, this.actU) : this.hero.rows('idle', this.idleU);
-      if (h.yank && k.clipFrames.yank) {
-        // Hauling a driver out (play/oust.ts): the low and the high clip mixed for the seat's height.
-        const { high, w } = h.yank, u = h.yank.u * (1 - 1 / k.clipFrames.yank);
-        if (this.heroRow < 0) this.heroRow = k.ragAlloc();
-        k.mixRow(this.heroRow, [[wa, wa, 0, 1 - w], [...this.hero.rows('yank', u), w * (1 - high)], [...this.hero.rows('yankh', u), w * high]], this.heroMix);
-        wa = this.heroRow;
-      }
+      const [wa] = h.v > 0.05 ? this.hero.rows(run ? 'run' : walk, this.actU) : this.hero.rows('idle', this.idleU);
       const [sa] = this.hero.rows(h.ride ? 'ride' : 'drive', this.idleU);
       this.hero.add(0, h.x, h.y, h.z, h.yaw, wa, sa, h.seat, 1, 1, 0, 0, h.lean ?? 0);
     } else if (this.heroSeat) {
       const st = this.heroSeat;
-      const clip = st.sit && this.hero.kind.clipFrames.sit !== undefined ? 'sit' : st.crank !== undefined && this.hero.kind.clipFrames.cycle ? 'cycle' : st.ride ? 'ride' : 'drive';
-      const [ra, rb, f] = this.hero.rows(clip, clip === 'cycle' ? st.crank! : this.idleU);
-      this.hero.add(0, st.x, st.y - 0.5, st.z, st.yaw, ra, rb, f, 1, 1, 0, 0, st.lean ?? 0, st.ride ? -(st.pitch ?? 0) : 0, 0.5);
+      const clip = st.sit && this.hero.kind.clipFrames.sit !== undefined ? 'sit' : st.ride ? 'ride' : 'drive';
+      const [ra, rb, f] = this.hero.rows(clip, this.idleU);
+      this.hero.add(0, st.x, st.y - 0.5, st.z, st.yaw, ra, rb, f, 1, 1, 0, 0, st.lean ?? 0);
     } else if (this.heroBody.rag && this.heroBody.rag.ver > 0) {
       // Down as a ragdoll (or getting up from it).
       const hb = this.heroBody;
@@ -1470,8 +1219,9 @@ export class People {
       const [ra] = this.hero.rows('idle', 0);
       this.hero.add(0, px, py + 0.14, pz, yaw, ra, ra, 0, 1, 1, 0, 0, Math.PI / 2);
     } else {
-      // Moves add their own pitch (a roll turns right over).
-      const pitch = this.surge + (pose?.pitch ?? 0);
+      // A sprint drives the chest forward; moves add their own pitch (a roll turns right over).
+      this.heroPitch = Q.lean ? ease(this.heroPitch, 0.1 * sprint, 4, dt) : 0;
+      const pitch = this.heroPitch + (pose?.pitch ?? 0);
       const use = this.heroUse;
       const uw = use && k.clipFrames[use.clip] ? Math.min(1, use.w) : 0;
       this.hero.add(0, px, py + (pose?.lift ?? 0), pz, yaw, a, b, bl, 1, 1, this.heroLookY * (1 - uw), this.heroLookP * (1 - uw), this.lean, pitch, pose && Math.abs(pose.pitch) > 0.5 ? 0.72 : 0.9);
@@ -1504,9 +1254,6 @@ export class People {
     for (const l of this.layers) l.begin();
     this.holdPool.push(...this.holds);
     this.holds.length = 0;
-    this.nearPool.push(...this.near);
-    this.near.length = 0;
-    this.pushers.length = 0;
     let vis = 0;
     for (let i = 0; i < Math.min(this.count, this.active); i++) {
       const o = i * 4;
@@ -1592,19 +1339,15 @@ export class People {
       // A skip: off the ground at every step.
       if (pose === SKIPS) y += 0.07 * Math.abs(Math.sin(u * 2 * Math.PI));
       // Running for their lives: the run cycle at their pace, chest forward.
-      const wRun = smooth(1.75, 2.3, this.paceOf[i]);
+      const wRun = smooth(2.1, 3.1, this.paceOf[i]);
       let pitch = 0;
       if (wRun > 0.001) {
-        const kd = layer.kind, pace = this.paceOf[i], fast = kd.clipFrames.jog ? (pace < (kd.speed.jog + kd.speed.run) / 2 ? 'jog' : pace < (kd.speed.run + kd.speed.sprint) / 2 ? 'run' : 'sprint') : 'run';
-        // (in step with the walk it grows out of)
-        if (this.runU[i] < 0) this.runU[i] = ((u % 1) + 1) % 1;
-        this.runU[i] = (this.runU[i] + (pace * dt) / kd.stride[fast]) % 1;
-        const r = layer.rows(fast, this.runU[i]);
-        if (wRun > 0.999) [ra, rb, f] = r;
-        else [rb, f] = [r[0], wRun];
-        // Frightened, not out for a run: a little lower over the legs.
-        pitch = 0.05 * wRun * (pace > 2.6 ? 1 : 0);
-      } else this.runU[i] = -1;
+        this.runU[i] = (this.runU[i] + (this.paceOf[i] * dt) / layer.kind.stride.run) % 1;
+        const [r0] = layer.rows('run', this.runU[i]);
+        if (wRun > 0.999) [ra, rb, f] = layer.rows('run', this.runU[i]);
+        else [rb, f] = [r0, wRun];
+        pitch = 0.16 * wRun;
+      }
       // What they do with their hands: an upper-body clip eased in and out (one act at a time; a
       // new one waits for the old to be put away). Not while running, not far off.
       const want = wRun > 0.05 ? 0 : this.actOf[i];
@@ -1612,16 +1355,11 @@ export class People {
         this.upW[i] = Math.max(0, this.upW[i] - dt * 3);
         if (this.upW[i] <= 0) this.upAct[i] = want;
       } else this.upW[i] = Math.min(1, this.upW[i] + dt * 2.5);
-      // (a bicycle walked along is there from the first)
-      if (want === ACT.push) [this.upAct[i], this.upW[i]] = [want, 1];
       const act = this.upAct[i], uclip = ACT_CLIP[act];
-      if (act === ACT.push && want === act) this.pushers.push({ i, x, y, z, yaw: pyaw });
       const uw = uclip && lod < 2 && layer.kind.clipFrames[uclip] ? this.upW[i] : 0;
       const kLook = heed ? 1 : 1 - uw * 0.85;
       // A drunk walk home sways from side to side (sim/streetlife.ts sets `sway`).
-      layer.girth = 0.94 + 0.1 * ((i * 0.7548776662) % 1);
       layer.add(lod, x, y, z, pyaw, ra, rb, f, this.scaleOf[i], this.shadeOf[i], lod < 2 ? this.lookY[i] * (1 - wRun) * kLook : 0, lod < 2 ? this.lookP[i] * kLook : 0, this.sway[i] ? this.sway[i] * Math.sin(this.gazeT * 1.7 + i) : 0, pitch, 0.9);
-      layer.girth = 1;
       if (this.wearFn) this.wearCrowd(layer, i);
       const cr = this.crowdRec, co = i * 8;
       cr[co] = ra;
@@ -1639,26 +1377,6 @@ export class People {
         cr[co + 6] = uw;
         if (lod === 0 && d < 16) this.hold(ACT_PROP[act], layer, ra, rb, f, ua, ub, ubl, uw, i * 0.618);
       } else if (lod === 0 && d < 16 && (act === 19 || act === 20)) this.hold(ACT_PROP[act], layer, ra, rb, f, 0, 0, 0, 0, i * 0.618);
-      if (d < this.nearR && this.near.length < this.nearMax && lod < 2) {
-        const p = this.nearPool.pop() ?? ({ h: { m: new THREE.Matrix4() } as Hold } as NearBy), wo = this.wearOf;
-        const h = p.h, mask = wo ? wo[i * 3] : 0;
-        h.kind = layer.kind;
-        h.a = ra;
-        h.b = rb;
-        h.bl = f;
-        h.ua = cr[co + 3];
-        h.ub = cr[co + 4];
-        h.ubl = cr[co + 5];
-        h.w = uw;
-        h.m.copy(layer.lastM);
-        p.i = i;
-        p.yaw = this.lookY[i] * (1 - wRun) * kLook;
-        p.pitch = this.lookP[i] * kLook;
-        p.grey = this.shadeOf[i] > 1.5;
-        p.costume = !!layer.costume;
-        [p.hat, p.thick] = this.wornOver?.(mask) ?? [false, 0];
-        this.near.push(p);
-      }
       if (d < 60) this.shade(x, crowdY[i] ?? 0, z, this.scaleOf[i]);
       vis++;
     }
@@ -1683,19 +1401,9 @@ export class People {
     return { kind, scale, shade: 0.9 + 0.2 * ((seed * 3.7) % 1) + (k.style === 'old' ? 2 * (GREY_LEVELS - 1) : 0) };
   }
 
-  /** The same for whoever is at the wheel (or astride), with the clothes they are drawn in. */
-  driverLook(seed: number): { kind: number; scale: number; shade: number; wear?: readonly [number, number, number] } | null {
-    const pool = this.drivers;
-    if (!pool.length) return null;
-    const kind = pool[Math.floor(seed * 9973) % pool.length];
-    const k = this.layers[kind].kind;
-    const scale = (k.sex === 'f' ? 0.93 : 0.95) * (0.97 + 0.06 * ((seed * 7.31) % 1));
-    return { kind, scale, shade: 0.9 + 0.2 * ((seed * 3.7) % 1), wear: this.wearFn?.(kind, seed, 'driver') ?? undefined };
-  }
-
   /** Who can be drawn on a bench: 1 each (the bulky winter coats have no seated shape). */
   sitters(): Uint8Array {
-    for (let i = 0; i < this.count; i++) this.canSit[i] = (this.seatable.includes(this.kindOf[i]) || this.sitsToo.has(this.kindOf[i])) && this.layers[this.kindOf[i]].kind.clipFrames.sit !== undefined ? 1 : 0;
+    for (let i = 0; i < this.count; i++) this.canSit[i] = this.seatable.includes(this.kindOf[i]) && this.layers[this.kindOf[i]].kind.clipFrames.sit !== undefined ? 1 : 0;
     return this.canSit;
   }
 
@@ -1916,15 +1624,14 @@ export class People {
       const k = layer.kind;
       const walk = k.walks[0];
       const wMove = smooth(0.08, 0.6, w.v);
-      const wRun = smooth(1.75, 2.3, w.v);
-      const fast = !k.clipFrames.jog ? 'run' : w.v < (k.speed.jog + k.speed.run) / 2 ? 'jog' : w.v < (k.speed.run + k.speed.sprint) / 2 ? 'run' : 'sprint';
-      const stride = k.stride[walk] + (k.stride[fast] - k.stride[walk]) * wRun;
+      const wRun = smooth(1.9, 3.0, w.v);
+      const stride = k.stride[walk] + (k.stride.run - k.stride[walk]) * wRun;
       w.u = (w.u + (w.v * dt) / stride) % 1;
       let a: number, b: number, bl: number;
-      if (wRun > 0.999) [a, b, bl] = layer.rows(fast, w.u);
+      if (wRun > 0.999) [a, b, bl] = layer.rows('run', w.u);
       else if (wRun > 0.001) {
         [a] = layer.rows(walk, w.u);
-        [b] = layer.rows(fast, w.u);
+        [b] = layer.rows('run', w.u);
         bl = wRun;
       } else if (wMove < 0.999) {
         [a] = layer.rows('idle', (this.seatT / k.clipSecs.idle + w.seed) % 1);
@@ -2051,10 +1758,6 @@ export class People {
    * re-seated on it, as the vertex shader does), model -> world, into `out`.
    */
   holdBone(h: Hold, bone: number, out: THREE.Matrix4): THREE.Matrix4 {
-    return this.poseBone(h, bone, out).premultiply(h.m);
-  }
-  /** The same in the body's own space. */
-  private poseBone(h: Hold, bone: number, out: THREE.Matrix4): THREE.Matrix4 {
     const k = h.kind;
     this.rowsM(k, h.a, h.b, h.bl, bone, out);
     if (h.w > 0.001 && bone > 1.5 && bone < 13.5) {
@@ -2066,7 +1769,7 @@ export class People {
       const g = out.elements, u = G1.elements;
       for (let i = 0; i < 16; i++) g[i] = g[i] * (1 - h.w) + u[i] * h.w;
     }
-    return out;
+    return out.premultiply(h.m);
   }
 
   /** Hand `side` (0 left, 1 right) of someone in `holds`: grip point, fingers and palm directions (world). */
@@ -2077,25 +1780,6 @@ export class People {
     f.copy(hold.fingers).transformDirection(G);
     palm.copy(hold.palm).transformDirection(G);
   }
-
-  /** What a wear mask puts on the head and how thick it is on the back (render/garment/crowd.ts). */
-  wornOver: ((mask: number) => [hat: boolean, thick: number]) | null = null;
-
-  /** The head of someone in `near` as drawn, turned as they look, rest model space -> world. */
-  headOf(p: NearBy, out: THREE.Matrix4): THREE.Matrix4 {
-    const k = p.h.kind;
-    this.poseBone(p.h, k.eye.bone, out);
-    if (Math.abs(p.yaw) + Math.abs(p.pitch) > 0.002) {
-      const [T, N] = this.npM, np = this.npV.copy(k.neckPivot).applyMatrix4(this.poseBone(p.h, 4, N));
-      T.makeRotationFromEuler(this.npE.set(p.pitch, p.yaw, 0, 'YXZ'));
-      N.makeTranslation(-np.x, -np.y, -np.z);
-      out.premultiply(N).premultiply(T).premultiply(N.makeTranslation(np.x, np.y, np.z));
-    }
-    return out.premultiply(p.h.m);
-  }
-  private npV = new THREE.Vector3();
-  private npE = new THREE.Euler();
-  private npM = [new THREE.Matrix4(), new THREE.Matrix4()];
 
   /** What the protagonist wears (render/outfit.ts): slot mask and colourway picks; null: the model's own. */
   heroWear: [number, number, number] | null = null;
@@ -2138,7 +1822,6 @@ export class People {
   seasonSwap(temp: number) {
     const n = Math.min(this.count, this.kindOf.length);
     if (!this.baseKind) {
-      this.waitWarm(temp, n);
       this.baseKind = this.kindOf.slice();
       this.subKind = new Int16Array(n).fill(-1);
       const bulky = this.layers.map((l) => /padding|coat/.test(l.kind.variant));
@@ -2150,7 +1833,6 @@ export class People {
         if (alt.length) this.subKind[i] = alt[Math.floor(((Math.imul(i + 17, 2654435761) >>> 0) / 4294967296) * alt.length) % alt.length];
       }
     }
-    this.felt = temp;
     const sub = this.subKind!, base = this.baseKind;
     let on = 0;
     for (let i = 0; i < n; i++) {
@@ -2159,147 +1841,13 @@ export class People {
       const want = temp > thr ? sub[i] : base[i];
       if (want !== base[i]) on++;
       if (this.kindOf[i] === want || this.crowdFrame[i] === this.frameNo) continue;
-      this.setKind(i, want);
+      this.kindOf[i] = want;
+      const ws = this.layers[want].kind.walks;
+      if (ws.length) this.walkOf[i] = ws[(Math.imul(i + 3, 2654435761) >>> 0) % ws.length];
+      if (this.wearOf) this.wearOf[i * 3] = -1;
     }
     this.swapped = on;
   }
-
-  /**
-   * On a cool day nobody is out in the summer clothes a body was made in: until its wardrobe is
-   * built (render/garment/crowd.ts, a body at a time after the start) whoever has such a body goes
-   * about in one with warm clothes of its own, and takes theirs, out of view, when it is dressed.
-   */
-  private waitWarm(temp: number, n: number) {
-    if (temp >= COOL) return;
-    const L = this.layers, ok = L.map((l) => WARM_BODY.test(l.kind.variant));
-    for (let i = 0; i < n; i++) {
-      const k = this.kindOf[i], me = L[k].kind;
-      if (ok[k] || this.dressed?.has(k)) continue;
-      const as = (f: (o: HumanKind) => boolean) => L.map((_, j) => j).filter((j) => ok[j] && f(L[j].kind));
-      let to = as((o) => o.sex === me.sex && o.style === me.style);
-      if (!to.length && me.style !== 'child') to = as((o) => o.sex === me.sex && o.style !== 'child');
-      if (!to.length) continue;
-      (this.waiting ??= new Int16Array(this.count).fill(-1))[i] = k;
-      this.setKind(i, to[(Math.imul(i + 29, 0x9e3779b1) >>> 0) % to.length]);
-    }
-  }
-  private waiting: Int16Array | null = null;
-
-  /** Bodies with a wardrobe (render/garment/crowd.ts); null while nobody has clothes of their own. */
-  dressed: Set<number> | null = null;
-  private felt = 5;
-  private sitsToo = new Set<number>();
-  private spreadAt = 0;
-  private faces: string[] = [];
-
-  /** One more crowd body (loadMoreKinds): drawn once `spread` gives it to people out of view. */
-  addKind(k: HumanKind) {
-    const i = this.layers.length;
-    const l = new HumanLayer(k, 96, 2, true, false);
-    this.layers.push(l);
-    for (const m of l.meshes) this.group.add(m);
-    // (not in the pools riders are picked from by seed: every rider would change at once)
-    if (k.clipFrames.sit !== undefined) this.sitsToo.add(i);
-  }
-
-  /** Bodies again in a costume (`pal`: its far-off colours); given to nobody but where `costumeAt` says. Their numbers. */
-  addCostume(what: 'hanbok', pal: THREE.Texture): number[] {
-    const out: number[] = [];
-    for (const v of ['f_tied', 'f_bun', 'f_knot', 'f_long', 'm_fringe', 'm_oxford', 'm_young']) {
-      const of = this.layers.find((l) => l.kind.variant === v && !l.costume);
-      if (!of) continue;
-      this.addKind(of.kind);
-      const l = this.layers[this.layers.length - 1];
-      l.costume = what;
-      for (const m of l.meshes) ((m.material as THREE.Material).userData.wearPal = pal), ((m.material as THREE.Material).needsUpdate = true);
-      out.push(this.layers.length - 1);
-    }
-    return out;
-  }
-  /** What share of the young and grown-up go about in costume at a place (0 nearly everywhere). */
-  costumeAt: ((x: number, z: number) => number) | null = null;
-
-  /**
-   * No twins in one view: a few people out of view at a time are given the body (of their sex and
-   * age) least seen about them, faces shared by several bodies counted too, and a share of them
-   * a visitor's by the place (sim/regions.ts). `cv` is the crowd: x, z, yaw, phase each.
-   */
-  spread(cv: Float32Array) {
-    const n = Math.min(this.count, this.active, cv.length >> 2), L = this.layers;
-    if (this.faces.length !== L.length) this.faces = L.map((l) => FACE[l.kind.variant] ?? l.kind.variant);
-    const F = this.faces, seen = new Float32Array(L.length);
-    this.used ??= new Uint16Array(256);
-    this.used.fill(0);
-    for (let i = 0; i < n; i++) this.used[this.kindOf[i]]++;
-    for (let q = 0; q < Math.min(n, 6); q++) {
-      const i = this.spreadAt++ % n;
-      const x = cv[i * 4], z = cv[i * 4 + 1];
-      const w0 = this.waiting ? this.waiting[i] : -1;
-      if (w0 >= 0 && this.dressed?.has(w0) && this.crowdFrame[i] !== this.frameNo) {
-        this.waiting![i] = -1;
-        this.setKind(i, w0);
-        if (this.baseKind) this.baseKind[i] = w0;
-        continue;
-      }
-      if (!(x < 1e5) || this.crowdFrame[i] === this.frameNo) continue;
-      const me = L[this.kindOf[i]].kind;
-      if (me.style !== 'young' && me.style !== 'adult') continue;
-      seen.fill(0);
-      for (let j = 0; j < n; j++) {
-        if (j === i) continue;
-        const d = Math.hypot(cv[j * 4] - x, cv[j * 4 + 1] - z);
-        if (d > 32) continue;
-        const kj = this.kindOf[j], w = 1 / (1 + d / 10);
-        seen[kj] += w;
-        for (let k = 0; k < L.length; k++) if (k !== kj && F[k] === F[kj]) seen[k] += w * 0.7;
-      }
-      const u = (Math.imul(i + 71, 2654435761) >>> 0) / 4294967296;
-      const eth = u < visitorShare(x, z) ? 'other' : 'ea', age = DECADES[this.ageOf[i]];
-      const warm = this.felt > 9 + 10 * ((Math.imul(i + 911, 2246822519) >>> 0) / 4294967296);
-      const inHan = eth === 'ea' && (Math.imul(i + 577, 0x85ebca6b) >>> 0) / 4294967296 < (this.costumeAt?.(x, z) ?? 0) && L.some((l, k) => l.costume && this.dressed?.has(k));
-      let best = -1, least = Infinity;
-      for (let k = 0; k < L.length; k++) {
-        const o = L[k].kind;
-        if (!!L[k].costume !== inHan) continue;
-        if (o.sex !== me.sex || o.eth !== eth || !o.ready || (o.style !== 'young' && o.style !== 'adult') || !styleFits(age, o.style)) continue;
-        if (!this.dressed?.has(k) && (this.felt < COOL ? !WARM_BODY.test(o.variant) : this.dressed && k !== this.kindOf[i])) continue;
-        if (warm && /padding|coat/.test(o.variant) || this.used[k] >= L[k].cap - 48) continue;
-        // (theirs already unless another is clearly rarer here)
-        const s = seen[k] + (k === this.kindOf[i] ? 0 : 0.12) + 0.25 * ((Math.imul(i * 97 + k + 5, 0x9e3779b1) >>> 0) / 4294967296);
-        if (s < least) (least = s), (best = k);
-      }
-      if (best < 0 || best === this.kindOf[i]) continue;
-      this.used[best]++;
-      this.setKind(i, best);
-      if (this.baseKind) (this.baseKind[i] = best), (this.subKind![i] = -1);
-    }
-  }
-  private used: Uint16Array | null = null;
-
-  private setKind(i: number, k: number) {
-    this.kindOf[i] = k;
-    const ws = this.layers[k].kind.walks;
-    if (ws.length) this.walkOf[i] = ws[(Math.imul(i + 3, 2654435761) >>> 0) % ws.length];
-    if (this.wearOf) this.wearOf[i * 3] = -1;
-  }
-
-  /**
-   * How alike the people within `r` m of a point are: people, bodies, faces, and the most who
-   * share one face.
-   */
-  likeness(cv: Float32Array, x: number, z: number, r = 25) {
-    const b = new Map<string, number>(), f = new Map<string, number>();
-    let n = 0;
-    for (let i = 0; i < Math.min(this.count, this.active, cv.length >> 2); i++) {
-      if (Math.hypot(cv[i * 4] - x, cv[i * 4 + 1] - z) > r) continue;
-      const v = this.layers[this.kindOf[i]].kind.variant, w = FACE[v] ?? v;
-      n++;
-      b.set(v, (b.get(v) ?? 0) + 1);
-      f.set(w, (f.get(w) ?? 0) + 1);
-    }
-    return { n, bodies: b.size, faces: f.size, mostBody: Math.max(0, ...b.values()), mostFace: Math.max(0, ...f.values()), of: Object.fromEntries(b) };
-  }
-
   private wearCrowd(layer: HumanLayer, i: number) {
     const wo = (this.wearOf ??= new Float32Array(this.count * 3).fill(-1));
     if (wo[i * 3] < 0) {
@@ -2476,30 +2024,29 @@ export class People {
     this.seatT += dt;
     for (let i = 0; i < nRiders && riders; i++) {
       const o = i * 6;
-      const x = riders[o], y = riders[o + 1], z = riders[o + 2], seed = riders[o + 4], lit = riders[o + 5] >= RIDER_LIT, code = lit ? riders[o + 5] - RIDER_LIT : riders[o + 5];
+      const x = riders[o], y = riders[o + 1], z = riders[o + 2], seed = riders[o + 4], code = riders[o + 5];
       // Pose, what the hands do and a glance, packed (render/acts.ts riderPose).
-      // (a cyclist's: 4 and how far round the cranks are)
-      const turn = code % 1, pose = Math.floor(code) % 8, act = Math.floor(code / 8) % 32, look = RIDER_LOOK[Math.floor(code / 256)] ?? RIDER_LOOK[0];
+      const pose = code % 8, act = Math.floor(code / 8) % 32, look = RIDER_LOOK[Math.floor(code / 256)] ?? RIDER_LOOK[0];
       this.sphere.center.set(x, y + 0.4, z);
       this.sphere.radius = 0.9;
       if (!this.frustum.intersectsSphere(this.sphere)) continue;
       const d = Math.hypot(x - camera.position.x, z - camera.position.z);
-      const pool = pose === 0 || pose >= 3 ? this.drivers : this.seatable;
+      const pool = pose === 0 || pose === 3 ? this.drivers : this.seatable;
       if (!pool.length) break;
       const ki = pool[Math.floor(seed * 9973) % pool.length];
       const layer = this.layers[ki];
       const kind = layer.kind;
       const scale = (kind.style === 'child' ? 0.95 : kind.sex === 'f' ? 0.93 : 0.95) * (0.97 + 0.06 * ((seed * 7.31) % 1));
-      const clip = pose === 0 ? 'drive' : pose === 1 ? 'sit' : pose === 4 && kind.clipFrames.cycle ? 'cycle' : pose >= 3 ? 'ride' : 'idle';
+      const clip = pose === 0 ? 'drive' : pose === 1 ? 'sit' : pose === 3 ? 'ride' : 'idle';
       if (kind.clipFrames[clip] === undefined) continue;
       const secs = clip === 'drive' ? 8 : clip === 'sit' ? 10 : clip === 'ride' ? 6 : kind.clipSecs.idle;
-      const [ra, rb, f] = layer.rows(clip, clip === 'cycle' ? turn : this.seatT / secs + seed);
+      const [ra, rb, f] = layer.rows(clip, this.seatT / secs + seed);
       // Grey-haired when old (as riderLook, so a passenger who gets up keeps the same hair).
-      const shade = 0.9 + 0.2 * ((seed * 3.7) % 1) + (kind.style === 'old' && pose !== 0 && pose < 3 ? 2 * (GREY_LEVELS - 1) : 0) + (lit ? SALOON_FLAG : 0);
+      const shade = 0.9 + 0.2 * ((seed * 3.7) % 1) + (kind.style === 'old' && pose !== 0 && pose !== 3 ? 2 * (GREY_LEVELS - 1) : 0);
       const lod = d < 14 * Q.lod ? 0 : 1;
       layer.add(lod, x, pose === 2 ? y : y - 0.5 * scale, z, riders[o + 3], ra, rb, f, scale, shade, look[0], look[1]);
       if (this.wearFn) {
-        const wr = this.wearFn(ki, seed, pose === 0 || pose >= 3 ? 'driver' : 'rider');
+        const wr = this.wearFn(ki, seed, pose === 0 || pose === 3 ? 'driver' : 'rider');
         if (wr) layer.setWear(wr[0], wr[1], wr[2]);
       }
       const uclip = ACT_CLIP[act];
