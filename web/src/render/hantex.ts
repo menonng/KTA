@@ -84,81 +84,54 @@ function once(key: string, make: () => THREE.Texture) {
 
 /** Normal map of a wide river's surface: long, low swell crossed by short wind ripples. */
 export function rippleTexture() {
-  const g = rippleSteps();
-  for (;;) {
-    const r = g.next();
-    if (r.done) return r.value;
-  }
-}
-
-/** The same, a millisecond's work a step. */
-export function* rippleSteps(): Generator<void, THREE.Texture> {
-  const have = cache.get('ripple');
-  if (have) return have;
-  const N = 256;
-  const h = new Float32Array(N * N);
-  const r = rng(7);
-  // A random sea: many small sinusoids, each periodic over the tile, random phases, directions
-  // spread round the wind. With this many, no two stand out and cross into a lattice (a handful of
-  // sharp-crested wave trains did, at every mip level, and read as a grid from any distance).
-  const sinT = new Float32Array(N);
-  for (let i = 0; i < N; i++) sinT[i] = Math.sin((i / N) * 6.2832);
-  for (let k = 0; k < 150; k++) {
-    const ang = -0.5 + (r() + r() - 1) * 1.3;
-    const f = 2 + r() * r() * 40;
-    const kx = Math.round(Math.cos(ang) * f), ky = Math.round(Math.sin(ang) * f);
-    const ph = Math.floor(r() * N);
-    if (!kx && !ky) continue;
-    const a = 1 / Math.pow(Math.hypot(kx, ky), 1.15);
-    for (let y = 0; y < N; y++) {
-      const row = y * N, b = ky * y + ph;
-      for (let x = 0; x < N; x++) h[row + x] += a * sinT[(kx * x + b) & (N - 1)];
-      // (the first ones run cold)
-      if (y % (k < 4 ? 16 : 128) === 15 && k < 24) yield;
+  return once('ripple', () => {
+    const N = 256;
+    const h = new Float32Array(N * N);
+    const r = rng(7);
+    // A random sea: many small sinusoids, each periodic over the tile, random phases, directions
+    // spread round the wind. With this many, no two stand out and cross into a lattice (a handful of
+    // sharp-crested wave trains did, at every mip level, and read as a grid from any distance).
+    const sinT = new Float32Array(N);
+    for (let i = 0; i < N; i++) sinT[i] = Math.sin((i / N) * 6.2832);
+    for (let k = 0; k < 150; k++) {
+      const ang = -0.5 + (r() + r() - 1) * 1.3;
+      const f = 2 + r() * r() * 40;
+      const kx = Math.round(Math.cos(ang) * f), ky = Math.round(Math.sin(ang) * f);
+      const ph = Math.floor(r() * N);
+      if (!kx && !ky) continue;
+      const a = 1 / Math.pow(Math.hypot(kx, ky), 1.15);
+      for (let y = 0; y < N; y++) {
+        const row = y * N, b = ky * y + ph;
+        for (let x = 0; x < N; x++) h[row + x] += a * sinT[(kx * x + b) & (N - 1)];
+      }
     }
-    if (k % 3 === 2) yield;
-  }
-  // peaked crests and flat troughs, then scale so the slopes are those of a wind-ruffled river
-  let ss = 0;
-  for (let i = 0; i < h.length; i++) {
-    ss += h[i] * h[i];
-    if (i % 16384 === 16383) yield;
-  }
-  const sd = Math.sqrt(ss / h.length);
-  for (let i = 0; i < h.length; i++) {
-    const v = h[i] / sd;
-    h[i] = v + 0.28 * v * v;
-    if (i % 16384 === 16383) yield;
-  }
-  yield;
-  let gs = 0;
-  for (let y = 0; y < N; y++) {
-    for (let x = 0; x < N; x++) {
-      const dx = h[y * N + ((x + 1) % N)] - h[y * N + ((x + N - 1) % N)];
-      gs += dx * dx;
+    // peaked crests and flat troughs, then scale so the slopes are those of a wind-ruffled river
+    let ss = 0;
+    for (let i = 0; i < h.length; i++) ss += h[i] * h[i];
+    const sd = Math.sqrt(ss / h.length);
+    for (let i = 0; i < h.length; i++) {
+      const v = h[i] / sd;
+      h[i] = v + 0.28 * v * v;
     }
-    if (y % 32 === 31) yield;
-  }
-  const k = 0.13 / Math.sqrt(gs / h.length);
-  for (let i = 0; i < h.length; i++) h[i] *= k;
-  yield;
-  const { c, g } = canvas(N), img = g.createImageData(N, N);
-  for (let y = 0; y < N; y++) {
-    for (let x = 0; x < N; x++) {
-      const dx = h[y * N + ((x + 1) % N)] - h[y * N + ((x + N - 1) % N)];
-      const dy = h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x];
-      const nx = -dx * 1.4, ny = -dy * 1.4, l = Math.hypot(nx, ny, 1), i = (y * N + x) * 4;
-      img.data[i] = (nx / l * 0.5 + 0.5) * 255;
-      img.data[i + 1] = (ny / l * 0.5 + 0.5) * 255;
-      img.data[i + 2] = (1 / l * 0.5 + 0.5) * 255;
-      img.data[i + 3] = 255;
-    }
-    if (y % 16 === 15) yield;
-  }
-  g.putImageData(img, 0, 0);
-  const t = cache.get('ripple') ?? tex(c, false);
-  cache.set('ripple', t);
-  return t;
+    let gs = 0;
+    for (let y = 0; y < N; y++)
+      for (let x = 0; x < N; x++) {
+        const dx = h[y * N + ((x + 1) % N)] - h[y * N + ((x + N - 1) % N)];
+        gs += dx * dx;
+      }
+    const k = 0.13 / Math.sqrt(gs / h.length);
+    for (let i = 0; i < h.length; i++) h[i] *= k;
+    return paint(
+      N,
+      (x, y) => {
+        const dx = h[y * N + ((x + 1) % N)] - h[y * N + ((x + N - 1) % N)];
+        const dy = h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x];
+        const nx = -dx * 1.4, ny = -dy * 1.4, l = Math.hypot(nx, ny, 1);
+        return [(nx / l * 0.5 + 0.5) * 255, (ny / l * 0.5 + 0.5) * 255, (1 / l * 0.5 + 0.5) * 255];
+      },
+      false,
+    );
+  });
 }
 
 /** 식생블록 (vegetated concrete revetment blocks): one tile is 2 x 2 m, 4 x 4 blocks. */
