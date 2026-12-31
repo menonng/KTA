@@ -37,8 +37,7 @@ const BUILD = 800, DROP = 1100;
 /** Time a frame may spend building a station's shell (ms). */
 const SLICE_MS = 4;
 /** Platform wall: the dado, the windows' top, the louvres' top (m over the platform floor). */
-const DADO = 1.1, WIN = 2.75;
-export const WALL_H = 4.3;
+const DADO = 1.1, WIN = 2.75, WALL_H = 4.3;
 /** Roof over a side platform: at the eave (outside the wall) and over the screen doors. */
 const EAVE_Y = 4.45, INNER_Y = 5.5, RIDGE_Y = 6.1;
 /** Contact wire over the rail head (5.2 m), the rail head under the platform floor (station.ts). */
@@ -61,14 +60,14 @@ interface Site {
 }
 
 /** How each station's platform walls are finished (from the photographs). */
-type Dado = 'mosaic' | 'chevron' | 'glazed';
-export const ABOVE_LOOKS: Record<string, { dado: Dado; steel: string }> = {
+export type Dado = 'mosaic' | 'chevron';
+export const LOOKS: Record<string, { dado: Dado; steel: string }> = {
   당산: { dado: 'mosaic', steel: '#b9c6bb' },
   대림: { dado: 'chevron', steel: '#c4c8c6' },
 };
 
 // ------------------------------------------------------------------ textures
-const tex = (w: number, h: number, draw: (g: CanvasRenderingContext2D, r: () => number) => void, seed: number) => {
+export const tex = (w: number, h: number, draw: (g: CanvasRenderingContext2D, r: () => number) => void, seed: number) => {
   const t = lazyCanvasTexture(w, h, (g) => draw(g, rng(seed)));
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
@@ -90,18 +89,6 @@ export function wallTex(dado: Dado) {
         const l = 0.9 + r() * 0.1;
         g.fillStyle = blue ? `rgb(${Math.round(92 * l)},${Math.round(142 * l)},${Math.round(186 * l)})` : `rgb(${Math.round(226 * l)},${Math.round(232 * l)},${Math.round(236 * l)})`;
         g.fillRect(i * s, y((j + 1) * 0.1), s - 1.5, 0.1 * px - 1.5);
-      }
-    } else if (dado === 'glazed') {
-      // long glazed tiles, pale blue and teal of several batches, 15 x 6 cm, a granite sill over them
-      const s = 512 / 20, hues = [[141, 180, 194], [141, 180, 194], [108, 156, 198], [127, 177, 180], [167, 201, 207]];
-      g.fillStyle = '#4d5c61';
-      g.fillRect(0, y(DADO), W, DADO * px);
-      for (let i = 0; i < 20; i++) for (let j = 0; j < 18; j++) {
-        const l = 0.86 + r() * 0.2, c = hues[Math.floor(r() * 5)];
-        g.fillStyle = `rgb(${c.map((v) => Math.min(255, Math.round(v * l))).join(',')})`;
-        g.fillRect(i * s + 0.6, y((j + 1) * 0.06), s - 1.4, 0.06 * px - 1.6);
-        g.fillStyle = 'rgba(255,255,255,0.22)';
-        g.fillRect(i * s + 0.6, y((j + 1) * 0.06), s - 1.4, 1.6);
       }
     } else {
       const s = 512 / 12; // 25 x 10 cm white glazed tiles
@@ -139,7 +126,7 @@ export function wallTex(dado: Dado) {
       g.fillRect(r() * W, gy0 + (gy1 - gy0) * 0.62 - bh, bw, bh);
     }
     // frames: mullions every 1.5 m, a transom, the sill
-    g.fillStyle = dado === 'glazed' ? '#31393b' : '#4a3a2e';
+    g.fillStyle = '#4a3a2e';
     for (const m of [0, 1.5, 3]) g.fillRect((m / 3) * W - 7, gy0, 14, gy1 - gy0);
     g.fillRect(0, y(DADO + 0.85) - 5, W, 10);
     g.fillRect(0, gy0 - 8, W, 12);
@@ -371,7 +358,7 @@ export function nameTex(name: string, en: string, line: number, color: string) {
 }
 
 // ------------------------------------------------------------------ the layer
-type MatKey = 'wall' | 'facade' | 'bridge' | 'roofTop' | 'roofUnder' | 'sky' | 'concrete' | 'steel' | 'lamp' | 'glass' | 'canopy' | 'wire';
+export type MatKey = 'wall' | 'facade' | 'bridge' | 'roofTop' | 'roofUnder' | 'sky' | 'concrete' | 'steel' | 'lamp' | 'glass' | 'canopy' | 'wire';
 
 export class AboveGround {
   readonly group = markSurface(new THREE.Group(), 'aboveground');
@@ -457,7 +444,7 @@ export class AboveGround {
   }
 
   private *build(s: Site): Generator<void, THREE.Group, void> {
-    const look = ABOVE_LOOKS[s.name] ?? ABOVE_LOOKS['당산'];
+    const look = LOOKS[s.name] ?? LOOKS['당산'];
     const def = stationDef(s.name, s.line);
     const color = (LINES[s.line] ?? LINES[2]).color;
     const g = new THREE.Group();

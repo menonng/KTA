@@ -70,6 +70,7 @@
  {"floor":"4-B1","kind":"machine","poly":[(2285,1575,-81.5,10.5),(2390,1622,-82.4,1.5),(2495,1655,-85.3,-3.9),(2770,1610,-107.9,-3.9),(2590,1523,-107.9,10.5)],"door":("m",-95,-4)},
 ],
 "columns": [],
+"clear": {"4-B1": "photographs show a clear hall at the gates"},
 "guess": [
  "depths: STATION_ROUTE; the platforms' centre, axis, screen doors and eight stairs: STATION_PLAN",
  "the drawing's scale changes along the hall: it is pinned at the eight stairs, and at its two ends by the exits' places in OpenStreetMap (the hall ends 74 m north-east and 103 m south-west of the middle)",
