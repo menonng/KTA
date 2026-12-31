@@ -41,11 +41,11 @@ export function paintPartsOrQueue(t: THREE.CanvasTexture, parts: ((g: CanvasRend
   });
 }
 
-/** A step of the queue; one that waits for a worker says when its result is there (run earlier, it does the work itself). */
-export type Step = (() => void) & { label?: string; ready?: () => boolean };
-
-/** Take the next step that can run off the queue; none while all wait for a worker, unless `now`. */
-export function nextStep(q: (() => void)[], now: boolean): Step | null {
-  const i = now ? 0 : q.findIndex((f) => (f as Step).ready?.() ?? true);
-  return i < 0 ? null : (q.splice(i, 1)[0] as Step);
+/** Steps of work that make a face without a canvas (byte textures): now, or one at a time from the queue. */
+export function runStepsOrQueue(steps: (() => void)[], label: string) {
+  const q = paint.queue;
+  for (const p of steps) {
+    if (!q) p();
+    else q.push(Object.assign(() => p(), { label }));
+  }
 }
