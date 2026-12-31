@@ -1,1 +1,13 @@
-{}
+{
+  "seoulstn_square": {"t": "역전스퀘어", "f": "extra"},
+  "seoulstn_sq_a": {"t": "너희은행", "f": "extra"},
+  "seoulstn_sq_b": {"t": "모두의책상", "f": "extra"},
+  "seoulstn_sq_c": {"t": "역전푸드홀", "f": "extra"},
+  "seoulstn_police": {"t": "서울남대문경찰서", "f": "extra"},
+  "seoulstn_police_text": {"t": "안전한 서울역", "f": "extra"},
+  "seoulstn_police_ban": {"t": "마약 신고", "f": "black"},
+  "seoulstn_police_ban2": {"t": "국번 없이 112", "f": "extra"},
+  "seoulstn_hosp": {"t": "무악대학교의료원", "f": "extra"},
+  "seoulstn_gate": {"t": "관문타워", "f": "black"},
+  "seoulstn_city": {"t": "티마니", "f": "black"}
+}
