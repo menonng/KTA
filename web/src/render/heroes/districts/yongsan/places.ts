@@ -9,6 +9,13 @@ export const HEROES: HeroPlace[] = [
   { id: 'yongsan_cube', at: [[3806.4, 3151]], on: [3762, 3120], show: 1500 },
   { id: 'yongsan_stepped', at: [[3736, 3240]], on: [3690, 3232], show: 1600 },
   { id: 'yongsan_pair', at: [[3664, 3115]], on: [3698, 3137], show: 2000 },
+  { id: 'yongsan_hotel', at: [[3426, 3293], [3434, 3275], [3436.4, 3278.6], [3431.6, 3274]], on: [3436, 3279], show: 1800 },
+  { id: 'yongsan_darkglass', at: [[3519.6, 3301.3]], on: [3538, 3315], show: 1800 },
+  { id: 'yongsan_beige', at: [[3478, 3345]], on: [3504, 3345], show: 1600 },
+  { id: 'yongsan_blue', at: [[3622, 3361]], on: [3604, 3360], show: 1800 },
+  { id: 'yongsan_wave', at: [[3825, 3335]], on: [3800, 3336], show: 1300 },
+  { id: 'yongsan_music', at: [[3410, 3630]], on: [3388, 3614], show: 1600 },
+  { id: 'yongsan_hotels', at: [[3325.5, 2820.8], [3260, 2805], [3208, 2796], [3172.8, 2791.8], [3132.7, 2779.3]], on: [3250, 2784], show: 2000 },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [

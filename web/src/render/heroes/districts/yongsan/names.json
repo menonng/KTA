@@ -18,5 +18,8 @@
   "yongsan_s1": {"t": "은하커피", "f": "extra"},
   "yongsan_s2": {"t": "두나은행", "f": "black"},
   "yongsan_s3": {"t": "밀밭베이커리", "f": "extra"},
-  "yongsan_s4": {"t": "새봄약국", "f": "extra"}
+  "yongsan_s4": {"t": "새봄약국", "f": "extra"},
+  "yongsan_saebit": {"t": "새빛호텔 용산", "f": "extra"},
+  "yongsan_oneum": {"t": "ONEUM", "f": "jost"},
+  "yongsan_mir": {"t": "MIRE HOTELS", "f": "semi"}
 }
