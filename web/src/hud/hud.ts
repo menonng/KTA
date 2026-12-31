@@ -139,12 +139,6 @@ export class Hud {
     land.target = '_blank';
     land.textContent = ' · GEDTM30 CC BY 4.0(수정함)';
     credit.appendChild(land);
-    // What covers the land past the map (data/<region>.far.png, tools/world/far_geo.py).
-    const cover = document.createElement('a');
-    cover.href = 'https://doi.org/10.5281/zenodo.7254221';
-    cover.target = '_blank';
-    cover.textContent = ' · © ESA WorldCover project, Contains modified Copernicus Sentinel data (2021) CC BY 4.0(수정함)';
-    credit.appendChild(cover);
     // Spoken lines are machine-generated (Chatterbox on synthetic Supertonic-3 reference voices; OpenRAIL-M asks for this disclosure).
     const voice = document.createElement('a');
     voice.href = 'audio/CREDITS.md';
