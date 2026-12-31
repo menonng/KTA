@@ -1,6 +1,6 @@
 # 보라매, line 7 (map m742 of 서울교통공사). The floors of the Sillim line, with exits 6, 7 and 8, are not in this plan
 {
-"name": "보라매", "lines": [7], "map": "data.go.kr 15004974 73.-7호선-보라매역.jpg", "img": "m742.jpg", "photos": 15,
+"name": "보라매", "lines": [7], "map": "m742", "img": "m742.jpg", "photos": 15,
 "frames": {
  # line 7: s to the east between its two tracks, 0 at the platform's middle; t to the south. The map is drawn in strong perspective, so s is laid on the known places piece by piece
  "M": {"px": [(462,2505),(1420,2190),(2332,1882)], "cross": (-.2,-1), "world": [(-727,6339.0),(-573,6341.7),(-505,6342.8),(-455,6344.0),(-413.7,6345.3)], "s0": -154,
