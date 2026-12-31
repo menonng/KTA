@@ -76,6 +76,7 @@ const WHOLE: u16 = u16::MAX - 1;
 
 /// Give the surveyed buildings their rows (once, as the map comes in).
 pub fn attach(m: &mut crate::data::MapData) {
+    m.buildings.retain(|b| !rows::GONE.iter().any(|p| (b.pts[0][0] - p[0]).abs() < 60.0 && crate::geom::point_in_polygon(*p, &b.pts)));
     for (k, r) in rows::ROWS.iter().enumerate() {
         let b = m.buildings.iter_mut().find(|b| (b.height - r.1).abs() < 1.5 && (b.pts[0][0] - r.0[0]).abs() < 120.0 && crate::geom::point_in_polygon(r.0, &b.pts));
         if let Some(b) = b {
