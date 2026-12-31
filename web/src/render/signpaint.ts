@@ -5,10 +5,10 @@
 // @ts-expect-error (plain modules shared with the generator)
 import { FALLBACK, DENSITY, makeDesign, setRegion } from '../../../tools/signgen/design.mjs';
 // @ts-expect-error (as above)
-import { asRelief, lettersOf, paintSign, parseFont, reliefKind, sizeOf, withFallbacks } from '../../../tools/signgen/paint.mjs';
+import { lettersOf, paintSign, parseFont, sizeOf, withFallbacks } from '../../../tools/signgen/paint.mjs';
 
 export interface Ask { label: number; w: number; h: number; levels: number }
-export interface Painted { label: number; w: number; h: number; mips: Uint8Array[]; ms: number; relief: number }
+export interface Painted { label: number; w: number; h: number; mips: Uint8Array[]; ms: number }
 
 /** Most pixels to a metre: beyond this the paper itself would be soft. */
 const DMAX = 170;
@@ -89,8 +89,7 @@ async function paint(q: Ask): Promise<Painted | null> {
     if (W <= q.w - 2 * PAD && H <= q.h - 2 * PAD) break;
     D *= Math.min((q.w - 2 * PAD) / W, (q.h - 2 * PAD) / H) * 0.998;
   }
-  const relief = reliefKind(d) as number;
-  const { W, H, img } = paintSign(relief ? asRelief(d) : d, D / unit, pair) as { W: number; H: number; img: Uint8ClampedArray };
+  const { W, H, img } = paintSign(d, D / unit, pair) as { W: number; H: number; img: Uint8ClampedArray };
   // the slot: the sign, its edges carried on over the rest
   let src = new Uint8Array(q.w * q.h * 4), w = q.w, h = q.h;
   const px = new Uint32Array(src.buffer), im = new Uint32Array(img.buffer);
@@ -109,7 +108,7 @@ async function paint(q: Ask): Promise<Painted | null> {
     mips.push(m);
     (src = m), (w = w2), (h = h2);
   }
-  return { label: q.label, w: W, h: H, mips, ms: performance.now() - t0, relief };
+  return { label: q.label, w: W, h: H, mips, ms: performance.now() - t0 };
 }
 
 // one after the other: the painter works on one pair of canvases

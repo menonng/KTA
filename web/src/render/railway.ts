@@ -1,6 +1,5 @@
 import { noMast } from './surfacecols';
 import * as THREE from 'three';
-import { farCell } from './farcells';
 import type { Game } from '../wasm/kta_wasm';
 import { Geo, canvas, lineOf, rng, speckle, type Line } from './roadside';
 import { terrainT } from './terrain';
@@ -18,7 +17,7 @@ import { terrainT } from './terrain';
  * river bridges (render/hanriver.ts).
  *
  * Every part has its own canvas texture, drawn when the first cell is built. Cells of 400 m are
- * built one a frame once the player is within 900 m and drop out past it (render/farcells.ts).
+ * built one a frame once the player is within 900 m and drop out past it (THREE.LOD).
  * Dimensions: standard gauge 1435 mm, sleepers 2.4 m at 0.6 m, track centres 4 m, contact wire
  * 5.2 m over the rail (the usual figures); bed height, mast spacing (50 m), deck and girder
  * depths, fence heights are estimates.
@@ -779,7 +778,12 @@ export class Railway {
       wg.computeBoundingSphere();
       g.add(new THREE.LineSegments(wg, M.wire));
     }
-    this.group.add(g);
-    farCell(g, (cx + 0.5) * CELL, (cz + 0.5) * CELL, FAR);
+    const lod = new THREE.LOD();
+    lod.position.set((cx + 0.5) * CELL, 0, (cz + 0.5) * CELL);
+    g.position.set(-lod.position.x, 0, -lod.position.z);
+    lod.addLevel(g, 0);
+    lod.addLevel(new THREE.Object3D(), FAR);
+    lod.updateMatrixWorld(true);
+    this.group.add(lod);
   }
 }

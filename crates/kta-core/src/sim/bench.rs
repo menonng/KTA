@@ -1,9 +1,7 @@
 //! Sitting down for a while: a walker who comes by a free seat (park benches, pergolas, bus
 //! shelters: the client hands the places over, `Crowd::set_seats`) goes round to its front, turns,
 //! sits, stays a minute or two, gets up and walks on from where they left the walkway. Company
-//! sits down beside them or nobody does. A stool at a table (its yaw handed over a hundred higher)
-//! is reached from behind and kept for a meal; some of the crowd turn up already sitting there.
-//! Frightened people are up and away at once.
+//! sits down beside them or nobody does. Frightened people are up and away at once.
 
 use super::*;
 
@@ -22,20 +20,8 @@ pub(super) struct Seat {
     p: P2,
     /// Unit direction it faces.
     h: P2,
-    /// A stool: the table is before it, the way in behind.
-    stool: bool,
     /// Who sat down here last (free once they are doing something else).
     by: u32,
-}
-
-impl Seat {
-    fn way(&self) -> f32 {
-        if self.stool { -1.0 } else { 1.0 }
-    }
-    /// Where the feet stand before sitting down and after getting up.
-    fn front(&self) -> P2 {
-        [self.p[0] + self.h[0] * FRONT * self.way(), self.p[1] + self.h[1] * FRONT * self.way()]
-    }
 }
 
 const GO: u8 = 0;
@@ -66,11 +52,7 @@ impl Crowd {
     pub fn set_seats(&mut self, s: &[f32]) {
         let old = std::mem::take(&mut self.seats);
         self.asks.clear();
-        self.seats = s.chunks_exact(3).map(|c| {
-            let stool = c[2] > 50.0;
-            let yaw = if stool { c[2] - 100.0 } else { c[2] };
-            Seat { p: [c[0], c[1]], h: [yaw.sin(), yaw.cos()], stool, by: u32::MAX }
-        }).collect();
+        self.seats = s.chunks_exact(3).map(|c| Seat { p: [c[0], c[1]], h: [c[2].sin(), c[2].cos()], by: u32::MAX }).collect();
         self.seat_grid.clear();
         for (k, s) in self.seats.iter().enumerate() {
             self.seat_grid.entry(dcell(s.p)).or_default().push(k as u32);
@@ -83,19 +65,6 @@ impl Crowd {
                 if let Some(k) = k {
                     self.seats[k as usize].by = i as u32;
                 }
-            }
-        }
-        // Tables that have just come into reach are not all empty: passers-by nobody sees sit at some.
-        let Some((c, _)) = self.view else { return };
-        let mut left = self.seats.iter().filter(|s| s.stool && !old.iter().any(|o| o.p == s.p)).count() * 2 / 3;
-        for i in 0..self.agents.len().min(self.active) {
-            if left == 0 {
-                break;
-            }
-            let a = &self.agents[i];
-            if a.mode == WALK && !a.away && !a.held && a.park <= 0.0 && a.lead == NO_LEAD && self.hidden(self.place_of(i)) && self.begin_seated(i, c) {
-                self.resting += 1;
-                left -= 1;
             }
         }
     }
@@ -157,7 +126,7 @@ impl Crowd {
                 continue;
             }
             let mut rs = [Rest::NONE; 3];
-            let left = if self.seats[s].stool { 240.0 + rng(&mut self.seed) * 700.0 } else { 35.0 + rng(&mut self.seed).powi(2) * 170.0 };
+            let left = 35.0 + rng(&mut self.seed).powi(2) * 170.0;
             for (r, &(j, k)) in rs.iter_mut().zip(&who[..m]) {
                 match self.way_to(grid, j, k) {
                     Some(w) => *r = Rest { left: left + rng(&mut self.seed) * 1.5, ..w },
@@ -183,62 +152,17 @@ impl Crowd {
         self.asks.clear();
     }
 
-    /// Agent `i` turns up at a table where nobody sees them come: sitting there already.
-    pub(super) fn begin_seated(&mut self, i: usize, c: P2) -> bool {
-        if self.rest <= 0.0 || self.seats.is_empty() || self.resting * 6 > self.active as u32 || self.agents[i].runner || self.agents[i].child || !self.sitters.get(i).copied().unwrap_or(true) || self.info.get(i).is_some_and(|b| b & GROUP_LEAD != 0) || rng(&mut self.seed) > 0.5 {
-            return false;
-        }
-        let n = self.seats.len();
-        let k0 = (rng(&mut self.seed) * n as f32) as usize;
-        for k in (0..n.min(60)).map(|q| (k0 + q) % n) {
-            let s = self.seats[k];
-            let d = dist(s.p, c);
-            // (over 45 m off, among tables and passers-by, nobody notices one more)
-            if !s.stool || !(25.0..RECYCLE - 5.0).contains(&d) || !(d > 45.0 || self.hidden(s.p)) || !self.free(k) {
-                continue;
-            }
-            let at = s.front();
-            let mut best: Option<(f32, usize, usize, f32)> = None;
-            let (cx, cz) = scell(at);
-            for (dx, dz) in (-1..=1).flat_map(|x| (-1..=1).map(move |z| (x, z))) {
-                for &(p, g) in self.sgrid.get(&(cx + dx, cz + dz)).into_iter().flatten() {
-                    let pts = &self.paths[p as usize];
-                    let (q, t) = closest_on_segment(at, pts[g as usize], pts[g as usize + 1]);
-                    let d = dist(q, at);
-                    if !self.sided(p as usize) && best.map_or(d < 8.0, |b| d < b.0) {
-                        best = Some((d, p as usize, g as usize, t));
-                    }
-                }
-            }
-            let Some((_, p, g, t)) = best else { continue };
-            self.place(i, p, g, t);
-            let on = self.walk_pos(&self.agents[i]).0;
-            if self.streets().is_some_and(|st| st.meets(on, at).is_some()) {
-                continue;
-            }
-            let yaw = s.h[0].atan2(s.h[1]);
-            self.rests[i] = Rest { seat: k as u32, st: SIT, pts: [on, at, at], n: 2, k: 1, pos: s.p, yaw, down: DOWN, left: 60.0 + rng(&mut self.seed) * 800.0 };
-            self.seats[k].by = i as u32;
-            let a = &mut self.agents[i];
-            (a.mode, a.why, a.skip) = (REST, 0, 0.0);
-            (self.out[i * 4], self.out[i * 4 + 1], self.out[i * 4 + 2]) = (s.p[0], s.p[1], yaw);
-            return true;
-        }
-        false
-    }
-
     fn way_to(&self, grid: &SegGrid, i: usize, s: usize) -> Option<Rest> {
         if !matches!(self.agents[i].mode, WALK | STAND) || !self.sitters.get(i).copied().unwrap_or(true) {
             return None;
         }
         let p = self.place_of(i);
         let t = self.seats[s];
-        let front = t.front();
-        let way = t.way();
+        let front = [t.p[0] + t.h[0] * FRONT, t.p[1] + t.h[1] * FRONT];
         let mut r = Rest { seat: s as u32, pos: p, yaw: self.out[i * 4 + 2], ..Rest::NONE };
         r.pts[0] = p;
         r.n = 1;
-        let ahead = ((p[0] - front[0]) * t.h[0] + (p[1] - front[1]) * t.h[1]) * way;
+        let ahead = (p[0] - front[0]) * t.h[0] + (p[1] - front[1]) * t.h[1];
         if ahead < -0.1 {
             // from behind or beside: round the nearer end
             let side = [t.h[1], -t.h[0]];
@@ -282,8 +206,7 @@ impl Crowd {
                 r.yaw = eased(r.yaw, s.h[0].atan2(s.h[1]), dt * 6.0);
                 let f = (r.down / DOWN).clamp(0.0, 1.0);
                 let f = f * f * (3.0 - 2.0 * f);
-                let k = FRONT * s.way() * (1.0 - f);
-                r.pos = [s.p[0] + s.h[0] * k, s.p[1] + s.h[1] * k];
+                r.pos = [s.p[0] + s.h[0] * FRONT * (1.0 - f), s.p[1] + s.h[1] * FRONT * (1.0 - f)];
             }
             if up && r.down <= 0.0 || s.is_none() {
                 r.st = BACK;
@@ -398,37 +321,6 @@ mod tests {
         }
         assert!(sat as f32 * 0.05 > 30.0, "sat {} s", sat as f32 * 0.05);
         assert!(up, "never got up");
-    }
-
-    #[test]
-    fn a_stool_is_reached_from_behind_and_some_turn_up_on_it() {
-        let mut c = lane(1);
-        c.agents[0].runner = false;
-        // the table lies beyond the stool: nobody walks past z = 4.05
-        c.set_seats(&[30.0, 4.0, 100.0]);
-        let g = SegGrid::from_segments(&OPEN, &[1.0], 12.0);
-        let mut sat = 0;
-        for _ in 0..40000 {
-            c.step(0.05, None);
-            c.seat_people(&g);
-            assert!(at(&c, 0)[1] < 4.05, "through the table");
-            if c.info[0] & 7 == STAND_SIT {
-                sat += 1;
-                assert!(sat < 40 || c.out[2].cos() > 0.99, "faces the table");
-            } else if sat > 0 {
-                break;
-            }
-        }
-        assert!(sat as f32 * 0.05 > 200.0, "sat {} s", sat as f32 * 0.05);
-        // and out of sight they start there
-        let mut c = lane(8);
-        c.set_seats(&[30.0, 4.0, 100.0]);
-        c.agents[0].runner = false;
-        c.agents[0].child = false;
-        assert!((0..200).any(|_| c.begin_seated(0, [0.0, 0.0])));
-        c.step(0.05, None);
-        assert_eq!(c.agents[0].mode, REST);
-        assert!(dist(at(&c, 0), [30.0, 4.0]) < 0.02);
     }
 
     #[test]
