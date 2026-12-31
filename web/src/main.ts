@@ -16,6 +16,7 @@ import { buildEntrances, updateEntrances } from './render/entrance';
 import { Turns } from './render/turns';
 import { drawSkip, newFrame, skipEmptyDraws } from './render/drawskip';
 import { installPool, poolStats } from './render/pool';
+import { installFarCells } from './render/farcells';
 import { checkSceneWalk, installSceneWalk, sceneWalk } from './render/scenewalk';
 import { CellCull } from './render/cellcull';
 import { SAVING } from './render/savings';
@@ -272,6 +273,7 @@ async function boot() {
 
   const scene = new THREE.Scene();
   installSceneWalk(scene); // matrices of hidden things are left until they show
+  installFarCells(scene); // cells of the far-off layers
   const cellCull = new CellCull(scene); // blocks out of sight are passed over at once
   const occlusion = new Occlusion(scene); // so is what walls hide
   installPool(renderer, scene); // the building chunks in the picture go out in one draw

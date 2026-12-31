@@ -20,6 +20,30 @@ export const sceneWalk = {
   skipped: 0,
 };
 
+/** Layers whose things never move once they are in: each one's own matrix is made the first time it is met. */
+const STILL = new Set(['hanriver', 'surface:cityface']);
+const made = new WeakSet<THREE.Object3D>();
+
+function walkStill(o: THREE.Object3D, force: boolean) {
+  sceneWalk.visited++;
+  if (o.matrixAutoUpdate && !made.has(o)) {
+    made.add(o);
+    o.updateMatrix();
+  }
+  if (o.matrixWorldNeedsUpdate || force) {
+    if (o.matrixWorldAutoUpdate) o.matrixWorld.multiplyMatrices(o.parent!.matrixWorld, o.matrix);
+    o.matrixWorldNeedsUpdate = false;
+    force = true;
+  }
+  for (const c of o.children) {
+    if (c.visible) walkStill(c, force);
+    else {
+      c.matrixWorldNeedsUpdate = true;
+      sceneWalk.skipped++;
+    }
+  }
+}
+
 function walk(o: THREE.Object3D, force: boolean) {
   // (skinned meshes, cameras and helpers have their own: theirs, whole)
   if (o.updateMatrixWorld !== base) {
@@ -61,7 +85,7 @@ export function installSceneWalk(scene: THREE.Scene) {
       this.matrixWorldNeedsUpdate = false;
     }
     for (const c of this.children) {
-      if (c.visible) walk(c, f);
+      if (c.visible) (STILL.has(c.name) ? walkStill : walk)(c, f);
       else {
         c.matrixWorldNeedsUpdate = true;
         sceneWalk.skipped++;

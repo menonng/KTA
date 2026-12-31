@@ -15,8 +15,9 @@
 //
 // Heights, deck depth and pier spacing are estimates (docs/implementation-plan.md 2026-12-10
 // (33)). Built after the first frames; every part has a procedural texture drawn here, so
-// nothing is downloaded and the first screen compiles nothing new. 400 m cells as LODs.
+// nothing is downloaded and the first screen compiles nothing new. 400 m cells (render/farcells.ts).
 import * as THREE from 'three';
+import { farCell } from './farcells';
 import { Geo, lineOf, sweep, along, JERSEY, type Line, barrierTexture, canvas, rng, tex, speckle } from './roadside';
 import { brows, CutField, Halls, curtains, hull, risers, soffit, steps, tunnelEnd } from './trench';
 import { setSky, SKY_FREE, SKY_SLAB, type SkyEdge } from './skydecks';
@@ -990,12 +991,10 @@ export class Overpass {
         m.receiveShadow = true;
         g.add(m);
       }
-      const lod = new THREE.LOD();
-      lod.position.set((cx + 0.5) * CELL, 0, (cz + 0.5) * CELL);
-      for (const m of g.children) (m as THREE.Mesh).geometry.translate(-(cx + 0.5) * CELL, 0, -(cz + 0.5) * CELL);
-      lod.addLevel(g, 0);
-      lod.addLevel(new THREE.Object3D(), FAR);
-      this.group.add(lod);
+      g.position.set((cx + 0.5) * CELL, 0, (cz + 0.5) * CELL);
+      for (const m of g.children) (m as THREE.Mesh).geometry.translate(-g.position.x, 0, -g.position.z);
+      this.group.add(g);
+      farCell(g, g.position.x, g.position.z, FAR);
       this.stats.cells++;
     }
     scene.add(this.group);
