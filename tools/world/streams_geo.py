@@ -8,8 +8,6 @@ water.osm    OSM extract with the waterways (ODbL; Overpass or /api/0.6/map; not
 survey.json  sections every 50 m: x, z, metres from the mouth, bed EL, bank EL, top width, T
              (published river plans and papers, see SRC; not committed)
 dump.json    crates/kta-core/examples/stream_dump.rs: what the map holds along the streams
-             (run it with PLANS=web/public/data/stations PLANS_ALL=1: without the stations' plans
-             exits 1 and 6 of Guro Digital Complex start over the open channel again)
 steps.json   OSM ways highway=steps (Overpass JSON): where stairs come down to the water
 
 World metres: x east, z south, origin as in the tiles. Heights are metres under the street beside
@@ -68,8 +66,6 @@ STREAMS = [
     dict(name='구파발천', ways=[545602109], form=1, low=4.0, berm=0.55, water=2.6, groove=0.25, tab=GUPABAL),
     dict(name='창릉천', ways=[461454926], form=1, low=20.0, berm=1.6, water=11.0, groove=0.4, tab=CHANGNEUNG, end=4900),
     dict(name='난지천', ways=[877766253, 877766252, 877766255, 877766254, 877758838, 877758837, 463302687], form=1, low=3.0, berm=0.45, water=2.0, groove=0.2, tab=NANJI, end=380),
-    # the restored brook in the old town, between walls of dressed granite (form 3)
-    dict(name='청계천', city=True, form=3, low=4.9, berm=0.5, water=3.6, groove=0.45),
 ]
 # 도림천 river plan (서울특별시 2002) read off its tables: metres from the mouth -> bank EL, bed EL, top width
 DORIM = [(2600, 14.9, 7.57, 64), (2910, 15.2, 8.21, 64), (3150, 15.3, 8.7, 64.3), (3300, 15.5, 8.6, 63), (3450, 15.8, 8.7, 61), (3700, 16.2, 9.31, 60), (3900, 16.6, 9.58, 62), (4000, 16.8, 9.8, 64.7), (4250, 17.2, 10.3, 71)]
@@ -79,30 +75,6 @@ AVOID = [(87.4, -8348.3), (1048.5, -10504.9)] + [(-709.0 - k * 0.6, -8733.0 - k 
 
 BRIDGE = 16
 FOOT = 7
-
-
-def city(path):
-    """청계천 from <region>.downtown.json (downtown_extras.py: OSM's line and the walls either side):
-    centres in the middle between the walls, normals to the south, sides, ways down, stepping stones.
-    Depths are ESTIMATES from photographs: a wall of seven or eight courses and a planted ledge."""
-    d = json.load(open(path))['cheonggye']
-    q = d['centre'][::3]
-    c, n, side = [], [], []
-    for i, e in enumerate(q):
-        a, b = q[max(0, i - 1)], q[min(len(q) - 1, i + 1)]
-        l = R(b[0] - a[0], b[1] - a[1])
-        m = (-(b[1] - a[1]) / l, (b[0] - a[0]) / l)  # (the stream runs east: its right side is south)
-        o = (e[3] - e[2]) / 2
-        c.append((e[0] + m[0] * o, e[1] + m[1] * o))
-        n.append(m)
-        side.append((e[2] + e[3]) / 2)
-    c = list(zip(gauss([v[0] for v in c], 2), gauss([v[1] for v in c], 2)))
-    s, rows = 0.0, []
-    for i, h in enumerate(gauss(side, 1.5)):
-        s += R(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1]) if i else 0
-        dep = table([(0, 4.4), (350, 4.9), (1450, 5.2)], s)[0]
-        rows.append((s, dep, min(3.6, h * 0.34), min(4.9, h * 0.47), h, h))
-    return c, n, rows, d
 
 
 def xz(lat, lon):
@@ -384,19 +356,16 @@ def main():
     out = {'version': 1, 'source': 'OpenStreetMap contributors (ODbL); sections from published river plans, see docs/licenses.md', 'streams': [], 'decks': [], 'stairs': [], 'stones': [], 'drop': []}
     rep = {}
     for si, S in enumerate(STREAMS):
-        if S.get('city'):
-            q0, nrm, S['rows'], town = city(base + 'downtown.json')
-            steps = steps + [[(v[0], v[1]), (v[2], v[3])] for v in town['steps']]
         own = S.get('rows')  # (sections of the tool's own: no recentring, normals across the valley)
         p = []
-        for w in S.get('ways', ()):
+        for w in S['ways']:
             q = ways[w]
             if p and R(p[-1][0] - q[0][0], p[-1][1] - q[0][1]) > R(p[-1][0] - q[-1][0], p[-1][1] - q[-1][1]):
                 q = q[::-1]
             p += q if not p else q[1:]
         # between the survey's ends
-        q = q0 if S.get('city') else split(p, 4.0)
-        if own and not S.get('city'):
+        q = split(p, 4.0)
+        if own:
             q = resample(p, 4.0)
             q = q[int(own[0][0] / 4):int(own[-1][0] / 4) + 1]
             q = resample(list(zip(gauss([c[0] for c in q], 3), gauss([c[1] for c in q], 3))), STEP)
@@ -431,7 +400,7 @@ def main():
             for i, c in enumerate(q):
                 if own:
                     v = table(own, own[0][0] + (own[-1][0] - own[0][0]) * i / (n - 1))
-                    e = min(i, n - 1 - i) / S['taper'] if 'taper' in S else 1  # (it closes at its ends)
+                    e = min(i, n - 1 - i) / S['taper']  # (it closes at its ends)
                     k = min(1.0, 0.12 + 0.88 * e * e * (3 - 2 * e)) if e < 1 else 1.0
                     sec.append(dict(c=c, n=nrm[i], dm=0, depth=v[0], water=v[1], low=v[2], half=max(v[3], v[4]), side=(max(7.0, v[3] * k), max(7.0, v[4] * k))))
                     continue
@@ -749,11 +718,7 @@ def main():
                     break
         # stepping stones: about every 400 m, away from the decks
         s = 150.0
-        for v in town['stones'] if S.get('city') else ():
-            m = ln.at(((v[0] + v[2]) / 2, (v[1] + v[3]) / 2))
-            if m and 20 < m[0] < total - 20:
-                out['stones'].append([si, round(m[0], 1)])
-        while s < total - 60 and not S.get('city'):
+        while s < total - 60:
             i = int(s / total * (n - 1))
             if rowsout[i][4] > 9 and rowsout[i][11] < 36 and not deck_near(s, 0, 1) and not deck_near(s, 1, 1):
                 out['stones'].append([si, round(s, 1)])
