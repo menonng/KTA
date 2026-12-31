@@ -3345,8 +3345,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   if (heroesOn)
     void framesDrawn
       .then(() => import('./render/heroes'))
-      .then((m) => m.Heroes.load({ game, scene, compile: lms.onModel, refresh: (ids) => world.stream.refresh(ids), reload: () => (kit?.facade?.reload(), glass.reloadFacades()) }, camera.position.x, camera.position.z, (h) => (heroes = h)))
-      .then((h) => Object.assign(api, { heroes: h }))
+      .then((m) => {
+        heroes = m.Heroes.load({ game, scene, compile: lms.onModel, refresh: (ids) => world.stream.refresh(ids), reload: () => (kit?.facade?.reload(), glass.reloadFacades()) }, camera.position.x, camera.position.z);
+        Object.assign(api, { heroes });
+      })
       .catch((e) => console.warn('heroes', e));
   let campus: import('./render/campus').Campuses | null = null;
   let palace: import('./render/palace').Palace | null = null;

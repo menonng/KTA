@@ -1,5 +1,5 @@
 // Just enough of a browser for the game's own pages to run in Node.
-import fs from 'node:fs'; import path from 'node:path'; import { Worker as NW } from 'node:worker_threads'; import { fileURLToPath } from 'node:url';
+import fs from 'node:fs'; import path from 'node:path'; import { Worker as NW } from 'node:worker_threads'; import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createCanvas, loadImage, GlobalFonts, Image as NImage, Path2D as NP } from '@napi-rs/canvas';
 import { context, size } from './gl.mjs';
 import { JSDOM } from 'jsdom';
@@ -56,10 +56,14 @@ def('fetch', async (u, o) => {
 });
 class W2 extends EvT {
   constructor(u) {
-    super(); const src = blobs.has(u) ? blobs.get(u)._p.join('') : fs.readFileSync(String(u).startsWith('file:') ? fileURLToPath(u) : path.join(DIST, new URL(u, 'http://kta/').pathname), 'utf8');
-    const pre = `const {parentPort}=require('worker_threads');globalThis.self=globalThis;globalThis.WorkerGlobalScope=function(){};globalThis.location={href:'http://kta/'};globalThis.importScripts=()=>{};
-globalThis.postMessage=(d,t)=>parentPort.postMessage(d,Array.isArray(t)?t:t?.transfer);const L=[];globalThis.addEventListener=(t,f)=>{if(t==='message')L.push(f)};parentPort.on('message',(d)=>{const e={data:d,type:'message'};globalThis.onmessage?.(e);for(const f of L)f(e)});const process0=globalThis.process;\n(0,eval)(${JSON.stringify('var process=undefined;var onmessage;' )}.slice(0,0));\n`;
-    this.w = new NW(pre + src, { eval: true }); this.w.unref();
+    super();
+    const pre = `const {parentPort}=(await import('node:worker_threads'));globalThis.self=globalThis;globalThis.WorkerGlobalScope=function(){};globalThis.location={href:'http://kta/'};globalThis.importScripts=()=>{};
+globalThis.postMessage=(d,t)=>parentPort.postMessage(d,Array.isArray(t)?t:t?.transfer);const L=[];globalThis.addEventListener=(t,f)=>{if(t==='message')L.push(f)};
+const hear=()=>parentPort.on('message',(d)=>{const e={data:d,type:'message'};globalThis.onmessage?.(e);for(const f of L)f(e)});\n`;
+    // (a module of the build is imported from its file, so what it fetches of itself is found; text made on the spot runs as a script)
+    const file = blobs.has(u) ? null : String(u).startsWith('file:') ? String(u) : pathToFileURL(path.join(DIST, new URL(u, 'http://kta/').pathname)).href;
+    const body = file ? `await import(${JSON.stringify(file)});hear();` : `(0,eval)(${JSON.stringify(blobs.get(u)?._p.join('') ?? '')});hear();`;
+    this.w = new NW(new URL('data:text/javascript,' + encodeURIComponent(pre + body))); this.w.unref();
     this.w.on('message', (d) => { const e = { data: d, type: 'message' }; this.onmessage?.(e); this.dispatchEvent(e); });
     this.w.on('error', (e) => { console.log('WORKER', e?.stack?.slice(0, 600)); this.onerror?.(e); });
   }

@@ -551,6 +551,10 @@ export class Game {
      */
     settle_signs(complexes: Float32Array | number[], uses: Float32Array | number[], campus: Float32Array | number[]): void;
     /**
+     * The map's own are drawn again (World::show_buildings).
+     */
+    show_buildings(pts: Float32Array | number[]): Uint32Array;
+    /**
      * Walking-surface height under each signal head (found while the core set up).
      */
     signal_head_ys(): Float32Array;
@@ -1053,6 +1057,7 @@ export interface InitOutput {
     readonly game_set_uses: (a: number, b: number, c: number) => [number, number];
     readonly game_set_wall_gaps: (a: number, b: number, c: number) => void;
     readonly game_settle_signs: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly game_show_buildings: (a: number, b: number, c: number) => [number, number];
     readonly game_signal_head_ys: (a: number) => [number, number];
     readonly game_signal_heads: (a: number) => [number, number];
     readonly game_signal_points: (a: number) => [number, number];

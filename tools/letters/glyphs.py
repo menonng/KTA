@@ -1,7 +1,9 @@
 """The outlines of the letters the hand-built signs are cut from (web/src/render/heroes/names.json),
 taken from open fonts, as polygons: glyphs.json for render/heroes/letters.ts.
 
-  python3 -I tools/letters/glyphs.py <node_modules with the fonts below> [site-packages]
+  python3 -I tools/letters/glyphs.py <node_modules with the fonts below> [site-packages | -] [district]
+
+With a district, its own lists: render/heroes/districts/<district>/names.json and glyphs.json.
 
 Every sign's letters are solid (a face, its sides, the gap to the wall), so they need outlines and not
 pictures. Curves are cut into chords no further than TOL of the letter's height from them. All the fonts
@@ -10,7 +12,7 @@ are under the SIL Open Font License 1.1 (docs/licenses.md); only the shapes of t
 import json, os, sys
 
 mods = sys.argv[1]
-if len(sys.argv) > 2:
+if len(sys.argv) > 2 and sys.argv[2] != "-":
     sys.path.insert(0, sys.argv[2])
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.ttLib import TTFont
@@ -18,6 +20,8 @@ import pathops
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HEROES = os.path.join(HERE, "../../web/src/render/heroes")
+if len(sys.argv) > 3:
+    HEROES = os.path.join(HEROES, "districts", sys.argv[3])
 P = "pretendard/dist/public/static/Pretendard-%s.otf"
 F = "@fontsource/%s/files/%s-%s-%s-%s.woff2"
 FONTS = {

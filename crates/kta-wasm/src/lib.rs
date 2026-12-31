@@ -583,6 +583,11 @@ impl Game {
         self.w.hide_buildings(pts)
     }
 
+    /// The map's own are drawn again (World::show_buildings).
+    pub fn show_buildings(&mut self, pts: &[f32]) -> Vec<u32> {
+        self.w.show_buildings(pts)
+    }
+
     /// Hand over the apartment complexes (the `flat` of <region>.complexes.json): returns the
     /// building chunks to mesh again (World::set_complexes).
     pub fn set_complexes(&mut self, flat: &[f32]) -> Vec<u32> {

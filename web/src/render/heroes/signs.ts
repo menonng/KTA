@@ -228,6 +228,7 @@ const film = (seed: number, title: string): Draw => (g, w, h) => {
   g.fillText(title, w / 2, h * 0.9);
 };
 
+export const PAGE: [number, number] = [2048, 3072];
 export function drawSigns(p: SignPage) {
   const W = '#f4f3ef', K = '#22252a';
   // 양화로

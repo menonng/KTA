@@ -820,9 +820,19 @@ impl World {
 
     /// Every building over one of the points (x, z each).
     fn over_points(&self, pts: &[f32]) -> Vec<u32> {
-        let near = |b: &data::Building, p: geom::P2| b.pts.len() >= 3 && geom::dist2(p, b.pts[0]) < 200.0 * 200.0;
-        let it = self.map.buildings.iter().enumerate();
-        it.filter(|(_, b)| pts.chunks_exact(2).any(|p| near(b, [p[0], p[1]]) && geom::point_in_polygon([p[0], p[1]], &b.pts))).map(|(i, _)| i as u32).collect()
+        // (points by 200 m squares: a district's worth of them against every building of the map)
+        let sq = |p: geom::P2| ((p[0] / 200.0).floor() as i32, (p[1] / 200.0).floor() as i32);
+        let mut near: std::collections::HashMap<(i32, i32), Vec<geom::P2>> = Default::default();
+        for p in pts.chunks_exact(2) {
+            let (a, b) = sq([p[0], p[1]]);
+            for i in -1..=1 {
+                for j in -1..=1 {
+                    near.entry((a + i, b + j)).or_default().push([p[0], p[1]]);
+                }
+            }
+        }
+        let over = |b: &data::Building| b.pts.len() >= 3 && near.get(&sq(b.pts[0])).is_some_and(|l| l.iter().any(|&p| geom::dist2(p, b.pts[0]) < 200.0 * 200.0 && geom::point_in_polygon(p, &b.pts)));
+        self.map.buildings.iter().enumerate().filter(|(_, b)| over(b)).map(|(i, _)| i as u32).collect()
     }
 
     /// The buildings at these points (x, z each) are built by hand by the client (render/heroes):
@@ -842,6 +852,16 @@ impl World {
     /// The buildings at these points are no longer drawn (their walls stay solid): what is built by
     /// hand stands there now. Returns the building chunks to mesh again.
     pub fn hide_buildings(&mut self, pts: &[f32]) -> Vec<u32> {
+        self.set_hidden(pts, true)
+    }
+
+    /// What was built by hand at these points has been let go again (the player is far off): the
+    /// map's own are drawn as before. Returns the building chunks to mesh again.
+    pub fn show_buildings(&mut self, pts: &[f32]) -> Vec<u32> {
+        self.set_hidden(pts, false)
+    }
+
+    fn set_hidden(&mut self, pts: &[f32], to: bool) -> Vec<u32> {
         let ids = self.over_points(pts);
         if ids.is_empty() {
             return Vec::new();
@@ -849,7 +869,7 @@ impl World {
         self.looks_rev += 1;
         self.hidden.resize(self.map.buildings.len(), false);
         for &bi in &ids {
-            self.hidden[bi as usize] = true;
+            self.hidden[bi as usize] = to;
         }
         self.chunk_plan.iter().enumerate().filter(|(_, c)| c.ids.iter().any(|bi| ids.contains(bi))).map(|(i, _)| i as u32).collect()
     }

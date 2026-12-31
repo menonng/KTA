@@ -2,7 +2,18 @@
 // they replace, the first one their middle. `on`: a point of the pavement before its front, whose height is
 // the building's ground floor (the map's own pads lie a little under it, or as high as the street behind).
 // Kept apart from the builders: the start of the game needs the points before the signs are hung.
-export const HEROES: { id: string; at: [number, number][]; on?: [number, number] }[] = [
+import { PLACES } from './districts/places';
+
+export interface HeroPlace {
+  id: string;
+  at: [number, number][];
+  on?: [number, number];
+  /** Seen from this far (m), if not HERO_SHOW: tall ones that stand over a district. */
+  show?: number;
+  /** Its district (districts/<id>); set here. */
+  of?: string;
+}
+const HONGDAE: HeroPlace[] = [
   { id: 'waveHotel', at: [[-274, 222]], on: [-286, 207] },
   { id: 'yanghwa140', at: [[-300, 247]], on: [-314, 232] },
   { id: 'redWrap', at: [[-250, 187]], on: [-257, 178] },
@@ -31,7 +42,7 @@ export const HEROES: { id: string; at: [number, number][]; on?: [number, number]
  * What of them stands outside the map's outlines at street level, and must be walked round:
  * x, z, heading, half sizes, height each (as Game.add_obstacles takes boxes).
  */
-export const OUTSIDE: number[] = [
+const HONGDAE_OUTSIDE: number[] = [
   // waveHotel: its shop's step to the left, and the low wing over the lane beside it
   ...boxAt([-274.75, 199.75], [-294.5, 215.85], -4.8, 0.2, -13, -1, 17),
   ...boxAt([-274.75, 199.75], [-294.5, 215.85], -10.3, -4.8, -13, -3.1, 17),
@@ -48,21 +59,42 @@ export const OUTSIDE: number[] = [
 ];
 
 /** A box on the wall a to b (seen from outside, a on the left): u0..u1 along it, d0..d1 out of it. */
-function boxAt(a: [number, number], b: [number, number], u0: number, u1: number, d0: number, d1: number, h: number) {
+export function boxAt(a: [number, number], b: [number, number], u0: number, u1: number, d0: number, d1: number, h: number) {
   const l = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], u = (u0 + u1) / 2, d = (d0 + d1) / 2;
   return [a[0] + t[0] * u - t[1] * d, a[1] + t[1] * u + t[0] * d, Math.atan2(-t[1], t[0]), (u1 - u0) / 2, (d1 - d0) / 2, h];
+}
+
+/** Every district's buildings (districts/index.ts names those who build them). */
+export const HEROES: HeroPlace[] = [...HONGDAE.map((h) => ({ ...h, of: 'hongdae' })), ...PLACES.flatMap((d) => d.heroes.map((h) => ({ ...h, of: d.id })))];
+export const OUTSIDE: number[] = [...HONGDAE_OUTSIDE, ...PLACES.flatMap((d) => d.outside)];
+
+/** Buildings by 100 m squares. */
+const GRID = new Map<number, HeroPlace[]>();
+const cellOf = (x: number, z: number) => Math.floor(x / 100) * 65536 + Math.floor(z / 100);
+for (const h of HEROES) for (const k of new Set(h.at.map((p) => cellOf(p[0], p[1])))) GRID.set(k, [...(GRID.get(k) ?? []), h]);
+/** Those with a point within about r of (x, z). */
+function* about(x: number, z: number, r: number) {
+  const n = Math.ceil(r / 100);
+  for (let i = -n; i <= n; i++)
+    for (let j = -n; j <= n; j++) {
+      const l = GRID.get(cellOf(x + i * 100, z + j * 100));
+      if (l) yield* l;
+    }
 }
 
 /** Whether they are built this time (set once, by main, before the layers load). */
 export const heroes = { on: false };
 /** Is one of the replaced buildings within r of (x, z)? */
-export const heroNear = (x: number, z: number, r: number) => heroes.on && HEROES.some((h) => h.at.some((p) => Math.hypot(p[0] - x, p[1] - z) < r));
+export const heroNear = (x: number, z: number, r: number) => {
+  if (heroes.on) for (const h of about(x, z, r)) if (h.at.some((p) => Math.hypot(p[0] - x, p[1] - z) < r)) return true;
+  return false;
+};
 /** Its floor over the map's datum, `T` the land: where it stands on its pavement, else none. */
-export const heroFloor = (h: (typeof HEROES)[number], T: (x: number, z: number) => number) => (h.on ? T(h.on[0], h.on[1]) + 0.02 : NaN);
+export const heroFloor = (h: HeroPlace, T: (x: number, z: number) => number) => (h.on ? T(h.on[0], h.on[1]) + 0.02 : NaN);
 /** Is the outline (x, z each corner) one of the replaced buildings'? */
 export const isHero = (pts: ArrayLike<number>) => {
-  if (!heroNear(pts[0], pts[1], 70)) return false;
-  return HEROES.some((h) =>
+  if (!heroNear(pts[0], pts[1], 160)) return false;
+  return [...about(pts[0], pts[1], 160)].some((h) =>
     h.at.some(([x, z]) => {
       let c = false;
       for (let n = pts.length / 2, i = 0, j = n - 1; i < n; j = i++) if (pts[i * 2 + 1] > z !== pts[j * 2 + 1] > z && x < ((pts[j * 2] - pts[i * 2]) * (z - pts[i * 2 + 1])) / (pts[j * 2 + 1] - pts[i * 2 + 1]) + pts[i * 2]) c = !c;

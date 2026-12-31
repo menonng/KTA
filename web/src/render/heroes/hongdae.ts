@@ -1,0 +1,12 @@
+// Who builds the first district, the streets round 홍대입구역 (places.ts HONGDAE).
+import * as C from './corner';
+import * as B from './hongik';
+import type { Kit } from './kit';
+import * as A from './station';
+
+export const BUILD: Record<string, (k: Kit) => void> = {
+  waveHotel: A.waveHotel, yanghwa140: A.yanghwa140, redWrap: A.redWrap, palace156: A.palace156, ilex: C.ilex, oliveCorner: C.oliveCorner,
+  dottedBox: A.dottedBox, hoodTower: A.hoodTower, pierTower: C.pierTower, coffeeHall: C.coffeeHall, cinemaMall: A.cinemaMall, squareGrid: A.squareGrid, stripeTower: A.stripeTower,
+  coralBank: B.coralBank, gate: B.gate, beigeHotel: B.beigeHotel, brickHotel: B.brickHotel, foldedNet: B.foldedNet, archTop: B.archTop,
+  braceTower: B.braceTower, redCorner: B.redCorner, leaningSpa: B.leaningSpa,
+};

@@ -2,11 +2,23 @@
 // own colour, and stands off what it is fixed to. Outlines from open fonts (tools/letters/glyphs.py).
 import * as THREE from 'three';
 import glyphs from './glyphs.json';
-import names from './names.json';
+import base from './names.json';
 
 type Glyph = [number, number[][]];
 const G = glyphs as unknown as Record<string, Record<string, Glyph>>;
-export type NameId = keyof typeof names;
+const names: Record<string, { t: string; f: string }> = { ...base };
+/** A name of names.json, or of a district's own. */
+export type NameId = string;
+
+/** A district's names and the outlines of their letters (districts/<id>/names.json, glyphs.json). */
+export function addLetters(own: Record<string, { t: string; f: string }>, outlines: unknown) {
+  for (const k in own) {
+    if (names[k] && (names[k].t !== own[k].t || names[k].f !== own[k].f)) throw new Error(`two names called ${k}`);
+    names[k] = own[k];
+  }
+  const o = outlines as typeof G;
+  for (const f in o) G[f] = { ...G[f], ...o[f] };
+}
 
 export interface Cut {
   /** Outer ring and holes, counter-clockwise and clockwise, in heights of a capital letter... */
@@ -67,9 +79,12 @@ export function cut(font: string, ch: string): Cut[] {
   return out;
 }
 
+const unknown = (id: string): never => {
+  throw new Error(`no name ${id} (names.json)`);
+};
 /** The letters of a name with where each begins (thousandths of an em), and the whole width. */
 export function setText(id: NameId | { t: string; f: string }, track = 0): { font: string; at: { ch: string; x: number }[]; w: number; lo: number; hi: number } {
-  const { t, f } = typeof id === 'string' ? names[id] : id;
+  const { t, f } = typeof id === 'string' ? (names[id] ?? unknown(id)) : id;
   let x = 0;
   const at: { ch: string; x: number }[] = [];
   let lo = Infinity, hi = -Infinity, first = Infinity, last = -Infinity;

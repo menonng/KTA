@@ -1420,6 +1420,19 @@ export class Game {
         wasm.game_settle_signs(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2);
     }
     /**
+     * The map's own are drawn again (World::show_buildings).
+     * @param {Float32Array | number[]} pts
+     * @returns {Uint32Array}
+     */
+    show_buildings(pts) {
+        const ptr0 = passArrayF32ToWasm0(pts, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.game_show_buildings(this.__wbg_ptr, ptr0, len0);
+        var v2 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v2;
+    }
+    /**
      * Walking-surface height under each signal head (found while the core set up).
      * @returns {Float32Array}
      */

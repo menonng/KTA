@@ -195,7 +195,38 @@ float hkMask(vec3 n, float r) {
   return mix(k, 0.6, clamp(r * 1.5, 0.0, 1.0));
 }`;
 
-export function heroMaterials(page: SignPage): Record<Mat, THREE.MeshStandardMaterial> {
+/** Those that show the page of signs: every district has its own of these. */
+export function signMaterials(page: SignPage): Pick<HeroMats, 'sign' | 'pic'> {
+  const sign = patch(new THREE.MeshStandardMaterial({ map: page.tex, vertexColors: true, alphaTest: 0.42, roughness: 0.5, metalness: 0.05 }), 'sign', (f) =>
+    f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vAux.x * mix(0.16, 1.25, uHeroNight);'),
+  );
+  const out = { sign, pic: indoors('pic', page.tex) };
+  for (const m of Object.values(out)) m.userData.hero = true;
+  return out;
+}
+export type HeroMats = Record<Mat, THREE.MeshStandardMaterial>;
+
+// Things indoors: lit by the shop's own ceiling and by what day comes in through the glass, not by
+// the sun and sky outside (nothing stands over them that would keep those out).
+const indoors = (key: string, map: THREE.Texture | null) =>
+  patch(new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.8, alphaTest: map ? 0.4 : 0, side: THREE.DoubleSide }), key, (f) =>
+    f.replace(
+      '#include <opaque_fragment>',
+      `{
+        vec3 n = normalize(vHkN);
+        if (dot(n, ktaCam - vHkP) < 0.0) n = -n;
+        float lit = n.y > 0.4 ? 1.0 : n.y < -0.4 ? 0.5 : 0.7 + 0.1 * n.x;
+        float shop = max(uNightMix.z, 0.35);
+        if (vAux.z < 0.0 && !gl_FrontFacing) discard; // (a wall of the next room, from behind)
+        float own = mix(0.3, 0.4 * shop, uHeroNight) * abs(vAux.z);
+        float day = 0.5 * exp(-max(vAux.y, 0.0) / 1.8) * (1.0 - uHeroNight) * clamp(0.55 + 0.45 * n.y, 0.2, 1.0);
+        outgoingLight = diffuseColor.rgb * (own * lit + day + vAux.x * mix(0.62, 0.5 * shop + 0.1, uHeroNight));
+      }
+      #include <opaque_fragment>`,
+    ),
+  );
+
+export function heroMaterials(): Omit<HeroMats, 'sign' | 'pic'> {
   // The colour is the vertex's: the photo, divided by its own mean, only varies it (by `vary`).
   const photo = (id: 'plastered_wall_04' | 'brushed_concrete' | 'brick_wall_001', tile: number, key: string, mean: number, vary: number) => {
     const m = bmMaterialGrey(id, 1, 1, 0xffffff, { vertexColors: true, envMapIntensity: 0.5 });
@@ -347,9 +378,6 @@ export function heroMaterials(page: SignPage): Record<Mat, THREE.MeshStandardMat
         #include <opaque_fragment>`,
       ),
   );
-  const sign = patch(new THREE.MeshStandardMaterial({ map: page.tex, vertexColors: true, alphaTest: 0.42, roughness: 0.5, metalness: 0.05 }), 'sign', (f) =>
-    f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vAux.x * mix(0.16, 1.25, uHeroNight);'),
-  );
   const lamp = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), 'lamp', (f) =>
     f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * mix(0.7, 2.2, uHeroNight);'),
   );
@@ -357,25 +385,6 @@ export function heroMaterials(page: SignPage): Record<Mat, THREE.MeshStandardMat
   const face = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34 }), 'face', (f) =>
     f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * mix(vAux.x, vAux.y, uHeroNight);'),
   );
-  // Things indoors: lit by the shop's own ceiling and by what day comes in through the glass, not by
-  // the sun and sky outside (nothing stands over them that would keep those out).
-  const indoors = (key: string, map: THREE.Texture | null) =>
-    patch(new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.8, alphaTest: map ? 0.4 : 0, side: THREE.DoubleSide }), key, (f) =>
-      f.replace(
-        '#include <opaque_fragment>',
-        `{
-          vec3 n = normalize(vHkN);
-          if (dot(n, ktaCam - vHkP) < 0.0) n = -n;
-          float lit = n.y > 0.4 ? 1.0 : n.y < -0.4 ? 0.5 : 0.7 + 0.1 * n.x;
-          float shop = max(uNightMix.z, 0.35);
-          if (vAux.z < 0.0 && !gl_FrontFacing) discard; // (a wall of the next room, from behind)
-          float own = mix(0.3, 0.4 * shop, uHeroNight) * abs(vAux.z);
-          float day = 0.5 * exp(-max(vAux.y, 0.0) / 1.8) * (1.0 - uHeroNight) * clamp(0.55 + 0.45 * n.y, 0.2, 1.0);
-          outgoingLight = diffuseColor.rgb * (own * lit + day + vAux.x * mix(0.62, 0.5 * shop + 0.1, uHeroNight));
-        }
-        #include <opaque_fragment>`,
-      ),
-    );
   // Clear glass: what it mirrors goes over what is behind it.
   const pane = patch(new THREE.MeshStandardMaterial({ color: 0x050607, roughness: 0.04, metalness: 0, transparent: true, depthWrite: false }), 'pane', (f) =>
     f.replace('void main() {', `${MASK}\nvoid main() {`).replace(
@@ -441,7 +450,7 @@ export function heroMaterials(page: SignPage): Record<Mat, THREE.MeshStandardMat
       #include <opaque_fragment>`,
     ),
   );
-  const out = { pit, face, inn: indoors('inn', null), pic: indoors('pic', page.tex), pane, wash, stone: photo('plastered_wall_04', 3.4, 'stone', 0.62, 0.9), conc: photo('brushed_concrete', 3.0, 'conc', 0.33, 0.55), brick: photo('brick_wall_001', 1.7, 'brick', 0.23, 0.5), metal, glass, room, sign, lamp };
+  const out = { pit, face, inn: indoors('inn', null), pane, wash, stone: photo('plastered_wall_04', 3.4, 'stone', 0.62, 0.9), conc: photo('brushed_concrete', 3.0, 'conc', 0.33, 0.55), brick: photo('brick_wall_001', 1.7, 'brick', 0.23, 0.5), metal, glass, room, lamp };
   for (const m of Object.values(out)) m.userData.hero = true;
   return out;
 }
