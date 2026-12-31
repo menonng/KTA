@@ -19,7 +19,7 @@ if c == "list":
     for i in range(n):
         for j in range(n):
             x0, z0 = x - r + i * s, z - r + j * s
-            q = urllib.parse.urlencode({"bbox": f"{LO + x0 / K},{LA - (z0 + s) / 111320},{LO + (x0 + s) / K},{LA - z0 / 111320}", "limit": 400,
+            q = urllib.parse.urlencode({"bbox": f"{LO + x0 / K},{LA - (z0 + s) / 110574},{LO + (x0 + s) / K},{LA - z0 / 110574}", "limit": 400,
                 "fields": "id,captured_at,compass_angle,computed_compass_angle,computed_geometry,geometry,is_pano,thumb_1024_url"})
             for t in range(3):
                 try: D = json.loads(ask("https://graph.mapillary.com/images?" + q)).get("data", []); break
@@ -27,7 +27,7 @@ if c == "list":
             else: print("failed", round(x0), round(z0), err, file=sys.stderr)
             for p in D:
                 g = (p.get("computed_geometry") or p["geometry"])["coordinates"]
-                L[p["id"]] = dict(id=p["id"], t=p["captured_at"] // 1000, yaw=p.get("computed_compass_angle", p.get("compass_angle")) or 0, pano=bool(p.get("is_pano")), x=round((g[0] - LO) * K, 1), z=round(-(g[1] - LA) * 111320, 1), url=p.get("thumb_1024_url"))
+                L[p["id"]] = dict(id=p["id"], t=p["captured_at"] // 1000, yaw=p.get("computed_compass_angle", p.get("compass_angle")) or 0, pano=bool(p.get("is_pano")), x=round((g[0] - LO) * K, 1), z=round(-(g[1] - LA) * 110574, 1), url=p.get("thumb_1024_url"))
     json.dump(list(L.values()), open(a[3], "w")); years = {}
     for p in L.values(): years[day(p["t"])[:4]] = years.get(day(p["t"])[:4], 0) + 1
     print(len(L), years)

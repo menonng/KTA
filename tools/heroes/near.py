@@ -9,9 +9,9 @@ LA, LO = 37.5572933, 126.9254895
 K = 111320 * math.cos(math.radians(LA))
 a = sys.argv[1:]
 if a[0] == "ll":
-    print(round((float(a[2]) - LO) * K, 2), round(-(float(a[1]) - LA) * 111320, 2)); sys.exit()
+    print(round((float(a[2]) - LO) * K, 2), round(-(float(a[1]) - LA) * 110574, 2)); sys.exit()
 if a[0] == "xz":
-    print(round(LA - float(a[2]) / 111320, 7), round(LO + float(a[1]) / K, 7)); sys.exit()
+    print(round(LA - float(a[2]) / 110574, 7), round(LO + float(a[1]) / K, 7)); sys.exit()
 x, z, r = map(float, a[1:4]); lo = float(a[4]) if len(a) > 4 else 0
 out = []
 for l in open(a[0]):
