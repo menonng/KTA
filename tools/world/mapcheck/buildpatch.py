@@ -13,6 +13,8 @@ SUB=dict(residential=1,commercial=2,education=3,civic=3,medical=3,religious=3,en
 # Storeys above ground that the owner or the city publishes, before OSM's and before any estimate (facts only, no text or drawing is copied):
 # Yonsei building list (yonsei.ac.kr/sc/243), Seoul notice 2025-653 (Ewha; the "new dormitory" A-E, all 2/5), Seoul Office of Education move (press, 2026-04).
 PUBLISHED={'w429077773':5,'w429077772':6,'w429077776':5,'w429077777':5,'w880321355':4,'w472965035':7,'w854301299':5,'w854301300':5,'w854301301':5,'w854301303':5,'w854301298':5,'w854301302':5,'w854301305':5,'w854301304':5,'w937271364':6}
+# One storey by OSM and the photographs, where the estimate made it four: the restaurant by the museum's pond.
+PUBLISHED['w382079395']=1
 
 # Outlines a street of the map runs through: --patch-setback or --patch-roadclear takes them out again, so they never go in (listed by --patch-buildings --dry after a full run).
 ON_STREET={'w711239221','w357314806','w1233757246','w777471564','w777471565','w1421988193','w1275790942','w1275790939','w1275790941'}
@@ -23,6 +25,8 @@ OWN_MODEL={'r11978833'}
 # Set by hand: what stood in the tiles where the model of 광화문 goes (near a landmark nothing is taken out or put in by rule), and the halls, gates and booths of the palace behind (render/palace.ts and landmark models stand there).
 OWN_REMOVE=[[19.5,4540.0,-2073.0],[6.6,4509.0,-2072.9],[6.6,4570.5,-2074.0],[13.8,4530.0,-2060.0],[13.9,4364.0,-2133.0],[6.6,4572.8,-2111.3],[6.6,4573.9,-2117.8],[6.6,4574.4,-2123.9],[6.6,4512.3,-2112.2],[6.6,4623.3,-2093.8],[6.6,4575.1,-2129.3],[9.9,4758.2,-2081.2],[7.2,4535.3,-2174.1],[10.5,4586.2,-2103.6],[10.5,4476.7,-2127.2],[7.2,4500.2,-2080.6],[7.2,4605.7,-2067.4],[7.2,4619.2,-2067.6],[5.0,4591.6,-2123.6],[3.9,4685.6,-2162.1],[7.2,4560.8,-2074.2],
   [28.0,-1001.2,2808.6],[9.9,-1051.3,2742.9],[23.0,-1134.5,3005.6],[23.0,-1085.0,2981.9],[23.7,-733.2,2882.0],[32.0,-1068.8,3113.6],[40.0,-992.1,3068.6],[12.0,-1005.0,3094.2],[9.9,-1015.1,3027.0],[12.0,-1018.5,3121.6],[9.9,-969.5,3066.4],[9.9,-961.8,3060.3],[16.1,-565.3,2812.8],[13.8,4473.1,-1607.9],[13.8,4433.7,-1614.0],[45.0,4447.2,-1696.9],[97.2,4621.6,-1510.9],[87.1,4643.8,-1531.5],[133.5,5131.0,-1490.2]]  # 국회의사당 and its porch
+# The national museum at 이촌 (render/museum.ts draws it from OSM's building parts: two wings, the open court between them, the drum): the register's one block of 43 m that filled the court, blocks of 43 and 30 m standing inside its low part and on the one-storey restaurant (none in the photographs), the ramp and the pavilion in the pond drawn as buildings.
+OWN_REMOVE+=[[43.1,4700.0,3680.0],[43.0,4680.0,3736.0],[30.3,4847.0,3790.0],[30.3,4841.0,3783.0],[30.3,4831.0,3791.0],[9.9,4838.0,3611.0],[7.2,4767.5,3850.0],[13.8,4840.0,3787.0]]
 OWN_ADD=[]
 
 def metres(kd,n):

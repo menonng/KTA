@@ -16,7 +16,7 @@ import { ktx2Loader } from './ktx2';
 import { fetchBinz } from '../net';
 import { crowdWeights, pickDecade, DECADES, type Decade } from '../sim/regions';
 import { styleFits, visitorShare } from '../sim/regions';
-import { ACT_CLIP, ACT_PROP, RIDER_LOOK, type Prop } from './acts';
+import { ACT_CLIP, ACT_PROP, RIDER_LIT, RIDER_LOOK, type Prop } from './acts';
 import type { Kick, RagRest, RagView } from '../play/ragdoll';
 
 /** Clip names: idle, run, walk0..walkN. */
@@ -298,6 +298,8 @@ attribute vec4 aAnimI;   // frame A row, frame B row, blend, brightness
 attribute vec2 aLook;    // head yaw, pitch relative to the body (radians)
 uniform vec3 uNeckPivot;
 varying float vShade;
+varying float vSaloon;
+uniform float uSaloon;
 varying float vGrey;
 varying float vVest;
 varying vec3 vRest;
@@ -388,6 +390,9 @@ mat4 kSkin() {
 
 /** Added to a person's brightness: draws them as a police officer (vest). */
 export const POLICE_FLAG = 32;
+/** Added to the shade of who rides in a bus: its lamps light him by night (`SALOON`, set each frame). */
+export const SALOON_FLAG = 64;
+export const SALOON = { value: 0 };
 
 /** Grey hair is sent to the shader with the shade: shade (0.8..1.2) + 2 * level (0..7). */
 const GREY_LEVELS = 7;
@@ -395,8 +400,10 @@ const GREY_LEVELS = 7;
 // the back of the skull, from the rest pose), only on dark, unsaturated texels.
 const GREY_VS = /* glsl */ `
 // Police officers: brightness + ${POLICE_FLAG}; their torso (spine, chest, clavicles) wears the vest.
-float kPol = aAnimI.w > ${(POLICE_FLAG - 1).toFixed(1)} ? 1.0 : 0.0;
-float kAw = aAnimI.w - ${POLICE_FLAG.toFixed(1)} * kPol;
+float kSal = aAnimI.w > ${(SALOON_FLAG - 1).toFixed(1)} ? 1.0 : 0.0, kAn = aAnimI.w - ${SALOON_FLAG.toFixed(1)} * kSal;
+vSaloon = kSal * uSaloon;
+float kPol = kAn > ${(POLICE_FLAG - 1).toFixed(1)} ? 1.0 : 0.0;
+float kAw = kAn - ${POLICE_FLAG.toFixed(1)} * kPol;
 float kGq = floor(kAw * 0.5);
 vShade = kAw - 2.0 * kGq;
 float kTorso = 0.0;
@@ -546,22 +553,23 @@ function skinnedMaterial(kind: HumanKind, upper = false, hero = upper): THREE.Me
   mat.normalScale.set(1, 1);
   mat.defines = upper ? { USE_PACKED_NORMALMAP: '', KTA_UPPER: '' } : { USE_PACKED_NORMALMAP: '' };
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, lookUniforms(kind), { uVestTxt: { value: vestLetters() }, uYouth: { value: hero ? 0 : 1 } });
+    Object.assign(s.uniforms, lookUniforms(kind), { uVestTxt: { value: vestLetters() }, uYouth: { value: hero ? 0 : 1 }, uSaloon: SALOON });
     if (upper) Object.assign(s.uniforms, CLOTH_U);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\n' + SKIN_VS_PARS)
       .replace('#include <beginnormal_vertex>', 'mat4 kM = kSkin();\n' + GREY_VS + '\nvec3 objectNormal = normalize(mat3(kM) * normal.xyz);\n#ifdef USE_TANGENT\nvec3 objectTangent = vec3(tangent.xyz);\n#endif')
       .replace('#include <begin_vertex>', 'vec3 transformed = (kM * vec4(position, 1.0)).xyz;\n#ifdef KTA_UPPER\n// Bare legs: the trouser surface drawn a little inside, as a leg.\nif (vBare > 0.0) transformed -= objectNormal * 0.012;\n#endif');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vShade;\nvarying float vGrey;\nvarying float vVest;\nvarying vec3 vRest;\nvarying float vHair;\nvarying float vFace;\nuniform float uYouth;\nuniform sampler2D uVestTxt;\n#ifdef KTA_UPPER\nvarying float vHide;\nvarying float vBare;\nvarying vec3 vWearCol;\nuniform vec3 uSkin;\n#endif')
+      .replace('#include <common>', '#include <common>\nvarying float vShade;\nvarying float vSaloon;\nvarying float vGrey;\nvarying float vVest;\nvarying vec3 vRest;\nvarying float vHair;\nvarying float vFace;\nuniform float uYouth;\nuniform sampler2D uVestTxt;\n#ifdef KTA_UPPER\nvarying float vHide;\nvarying float vBare;\nvarying vec3 vWearCol;\nuniform vec3 uSkin;\n#endif')
       .replace('#include <map_fragment>', '#include <map_fragment>\n' + CLOTH_FS + GREY_FS + '\ndiffuseColor.rgb *= vShade;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vSaloon * (0.35 + 0.3 * max(0.0, dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));')
       // Specular map (normal atlas blue) -> roughness.
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.9, 0.38, texture2D(normalMap, vNormalMapUv).b);')
       // Hair cards: their quarter of the shipped normal atlases is blank (0, not the flat 0.5),
       // which turned the strands into grey plates. Blank reads as flat.
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('#if defined( USE_PACKED_NORMALMAP )', 'if (mapN.x + mapN.y < -1.5) mapN.xy = vec2(0.0);\n#if defined( USE_PACKED_NORMALMAP )'));
   };
-  mat.customProgramCacheKey = () => (upper ? 'kta-person-5u' : 'kta-person-5');
+  mat.customProgramCacheKey = () => (upper ? 'kta-person-6u' : 'kta-person-6');
   return mat;
 }
 
@@ -572,7 +580,7 @@ function skinnedDepth(kind: HumanKind, upper = false): THREE.MeshDepthMaterial {
     Object.assign(s.uniforms, lookUniforms(kind));
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\n' + SKIN_VS_PARS)
-      .replace('#include <begin_vertex>', 'mat4 kM = kSkin();\nvShade = aAnimI.w;\nvGrey = 0.0;\nvVest = 0.0;\nvRest = position;\nvHair = 0.0;\nvFace = 0.0;\nvec3 transformed = (kM * vec4(position, 1.0)).xyz;');
+      .replace('#include <begin_vertex>', 'mat4 kM = kSkin();\nvShade = aAnimI.w;\nvSaloon = 0.0;\nvGrey = 0.0;\nvVest = 0.0;\nvRest = position;\nvHair = 0.0;\nvFace = 0.0;\nvec3 transformed = (kM * vec4(position, 1.0)).xyz;');
   };
   mat.customProgramCacheKey = () => (upper ? 'kta-person-depth-2u' : 'kta-person-depth-2');
   return mat;
@@ -2156,7 +2164,7 @@ export class People {
     this.seatT += dt;
     for (let i = 0; i < nRiders && riders; i++) {
       const o = i * 6;
-      const x = riders[o], y = riders[o + 1], z = riders[o + 2], seed = riders[o + 4], code = riders[o + 5];
+      const x = riders[o], y = riders[o + 1], z = riders[o + 2], seed = riders[o + 4], lit = riders[o + 5] >= RIDER_LIT, code = lit ? riders[o + 5] - RIDER_LIT : riders[o + 5];
       // Pose, what the hands do and a glance, packed (render/acts.ts riderPose).
       const pose = code % 8, act = Math.floor(code / 8) % 32, look = RIDER_LOOK[Math.floor(code / 256)] ?? RIDER_LOOK[0];
       this.sphere.center.set(x, y + 0.4, z);
@@ -2174,7 +2182,7 @@ export class People {
       const secs = clip === 'drive' ? 8 : clip === 'sit' ? 10 : clip === 'ride' ? 6 : kind.clipSecs.idle;
       const [ra, rb, f] = layer.rows(clip, this.seatT / secs + seed);
       // Grey-haired when old (as riderLook, so a passenger who gets up keeps the same hair).
-      const shade = 0.9 + 0.2 * ((seed * 3.7) % 1) + (kind.style === 'old' && pose !== 0 && pose !== 3 ? 2 * (GREY_LEVELS - 1) : 0);
+      const shade = 0.9 + 0.2 * ((seed * 3.7) % 1) + (kind.style === 'old' && pose !== 0 && pose !== 3 ? 2 * (GREY_LEVELS - 1) : 0) + (lit ? SALOON_FLAG : 0);
       const lod = d < 14 * Q.lod ? 0 : 1;
       layer.add(lod, x, pose === 2 ? y : y - 0.5 * scale, z, riders[o + 3], ra, rb, f, scale, shade, look[0], look[1]);
       if (this.wearFn) {
