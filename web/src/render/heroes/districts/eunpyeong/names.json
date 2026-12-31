@@ -206,5 +206,9 @@
  "eunpyeong_village": {
   "t": "구산동도서관마을",
   "f": "extra"
+ },
+ "eunpyeong_hill": {
+  "t": "신사동 책마루도서관",
+  "f": "extra"
  }
 }

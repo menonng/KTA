@@ -15,9 +15,12 @@ export const HEROES: HeroPlace[] = [
   { id: 'eunpyeong_museum', at: [[1108, -9182]], on: [1096, -9212] },
   { id: 'eunpyeong_library', at: [[248.9, -6824.8]], on: [216, -6812] },
   { id: 'eunpyeong_village', at: [[-1096, -5769]], on: [-1113, -5765] },
+  { id: 'eunpyeong_hill', at: [[-1538, -3803]], on: [-1547, -3783.5] },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
+  // hill: the long leg of the children's room, west of the map's outline
+  -1529.04, -3798.18, 0.816, 3.8, 4.3, 5,
   // library: the five posts before its court
   216.33, -6821.43, 0.39, 0.34, 0.34, 5.6,
   217.54, -6818.47, 0.39, 0.34, 0.34, 5.6,

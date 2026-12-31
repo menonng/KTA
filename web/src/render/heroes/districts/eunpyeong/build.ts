@@ -5,6 +5,7 @@ import { carPark } from './carpark';
 import glyphs from './glyphs.json';
 import { arcTower, bluePlaza, finBlock, gridTower } from './gupabal';
 import { guHall, office } from './guoffice';
+import { hillLibrary } from './hilllibrary';
 import { hospital } from './hospital';
 import { library } from './library';
 import { mall } from './mall';
@@ -27,4 +28,5 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   eunpyeong_museum: museum,
   eunpyeong_library: library,
   eunpyeong_village: village,
+  eunpyeong_hill: hillLibrary,
 };
