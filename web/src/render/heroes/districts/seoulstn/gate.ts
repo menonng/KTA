@@ -6,7 +6,7 @@ import { backs, DARK, DECK, L, every, fins, front, rail, roofPlant, rounded, sto
 /** 세종대로 14: blue glass beside a slab of gold stone, a flared deck over the lifts. */
 export function gold(k: Kit) {
   const A: V2 = [4197.8, -137.25], B: V2 = [4220.4, -121.3], C: V2 = [4244.55, -154.45], D: V2 = [4222.4, -170.4];
-  const ring: V2[] = outward([A, B, C, D]), sand = L(rgb(170, 160, 130), 1.35, 0.9), blue = rgb(56, 74, 98), rim = L(rgb(112, 126, 136)), FH = 3.72, base = 5.4, N = 19, top = base + N * FH;
+  const ring: V2[] = outward([A, B, C, D]), sand = L(rgb(170, 160, 130), 1.35, 0.9), blue = rgb(84, 96, 102), rim = L(rgb(112, 126, 136)), FH = 3.72, base = 5.4, N = 19, top = base + N * FH;
   const f = new Face(k, A, B), e = new Face(k, B, C), w = new Face(k, D, A), n = new Face(k, C, D);
   // the gold slab: the left third of the front and all the west side, with its stepped edge
   f.rect('stone', 0, 8.4, 0, 79.4, 0.3, sand);
@@ -47,7 +47,7 @@ export function gold(k: Kit) {
 /** 후암로98길: two dark slabs side by side, rows of deep square frames on their flanks, wide panes to the south. */
 export function twinOffices(k: Kit) {
   const A: V2 = [4278.6, -62.5], f0 = new Face(k, A, [4334.7, -22.4]), H = 124, FH = 4.05, base = 13.4, N = 26;
-  const coal = L(rgb(66, 64, 66)), glass = rgb(58, 74, 92), blind = L(rgb(150, 152, 152)), top = base + N * FH;
+  const coal = L(rgb(46, 45, 47)), glass = rgb(66, 76, 88), blind = L(rgb(108, 111, 113)), top = base + N * FH;
   const at = (a: number, b: number, d0: number, d1: number): V2[] => [f0.xz(a, d1), f0.xz(b, d1), f0.xz(b, d0), f0.xz(a, d0)];
   for (const [a, b, d] of [[0, 29.5, -1], [33.5, 66, -3]] as const) {
     const ring = at(a, b, -42, d);
@@ -64,7 +64,7 @@ export function twinOffices(k: Kit) {
           for (const e of [0, w - 3]) {
             const h: Hole = { u0: e + 0.6, u1: e + 2.4, y0: base + i * FH + 1, y1: base + i * FH + 2.9 };
             f.wall('metal', e, e + 3, base + i * FH + 0.35, base + (i + 1) * FH - 0.55, [h], coal, 0.3);
-            f.reveal('metal', h, 0.3, L(rgb(104, 104, 104)), 0.3);
+            f.reveal('metal', h, 0.3, L(rgb(82, 82, 83)), 0.3);
           }
         }
       } else {
@@ -98,7 +98,7 @@ export function twinOffices(k: Kit) {
 
 /** 퇴계로 6: dark bronze frames before blue glass, tall storeys, a wide flat roof on slim posts. */
 export function frames(k: Kit) {
-  const ring: V2[] = outward([[4324.65, 40.45], [4339.95, 32.75], [4330.9, 14.75], [4315.6, 22.2]]), bronze = L(rgb(76, 71, 69)), glass = rgb(92, 106, 112), base = 10.2, FH = 4.5, N = 11, top = base + N * FH, roof = 66.6;
+  const ring: V2[] = outward([[4324.65, 40.45], [4339.95, 32.75], [4330.9, 14.75], [4315.6, 22.2]]), bronze = L(rgb(58, 54, 53)), glass = rgb(92, 106, 112), base = 10.2, FH = 4.5, N = 11, top = base + N * FH, roof = 66.6;
   for (const f of k.faces(ring)) {
     const n = Math.round(f.len / 3.05), s = f.len / n;
     f.glass(0, f.len, base, top, 0, { nu: n * 2, nv: N * 2, col: glass, line: 0.03, use: 0 });
@@ -111,7 +111,7 @@ export function frames(k: Kit) {
     // the open storey under the roof
     for (const u of every(0.3, f.len - 0.3, n * 2)) f.box('metal', u - 0.12, u + 0.12, top, roof, -0.5, -0.1, bronze, true);
     // two storeys of green glass at the foot
-    f.glass(0, f.len, 4.8, base - 0.4, 0, { nu: n * 2, nv: 2, col: rgb(60, 82, 78), line: 0.04, use: 2 });
+    f.glass(0, f.len, 4.8, base, 0, { nu: n * 2, nv: 2, col: rgb(60, 82, 78), line: 0.04, use: 2 });
     front(k, f, 0, f.len, 0, 4.6, Math.max(2, Math.round(f.len / 6)), 0.6, bronze, ['lobby', 'office', 'cafe'], 1, { d: -0.5, m: 'metal', door: [1] });
     f.box('metal', 0, f.len, 4.5, 4.9, -0.5, 0.5, bronze);
   }
@@ -125,7 +125,7 @@ export function frames(k: Kit) {
 
 /** 세종대로 39: a glass front bowed to the gate under a loggia of stone posts, terraces behind it, a tower at the back. */
 export function chamber(k: Kit) {
-  const stone = L(rgb(172, 166, 156), 0, 1.4), pale = L(rgb(186, 182, 172), 1.2, 0.8), glass = rgb(134, 150, 152), A: V2 = [4272.5, -345.15], B: V2 = [4299.55, -383.35], ax = new Face(k, A, B);
+  const stone = L(rgb(172, 166, 156), 0, 1.4), pale = L(rgb(186, 182, 172), 1.2, 0.8), glass = rgb(160, 170, 172), A: V2 = [4272.5, -345.15], B: V2 = [4299.55, -383.35], ax = new Face(k, A, B);
   // the bow: a flat arc 2.6 m deep over the end wall, all but what the map has kept inside
   const bow: V2[] = Array.from({ length: 13 }, (_, i) => ax.xz((ax.len * i) / 12, Math.sin((Math.PI * i) / 12) * 2.6 - 2.6));
   const W: V2 = [4205.6, -391.95], back = (t: number): [V2, V2] => [[A[0] + (W[0] - A[0]) * t, A[1] + (W[1] - A[1]) * t], [B[0] + (4229.65 - B[0]) * t, B[1] + (-430.75 - B[1]) * t]];
@@ -317,6 +317,7 @@ export function marketCorner(k: Kit) {
   const conc = L(rgb(136, 132, 126), 1.2, 0), board = L(rgb(58, 52, 50)), pale = L(rgb(176, 176, 170));
   const face = (f: Face) => f.n[0] < -0.2 || (f.n[1] > 0.2 && f.a[0] < 4494);
   let run = 0;
+  const stair = new Face(k, [4477.6, -319.3], [4466.6, -297.1]); // (the restaurant's stairs come down between two shops)
   for (const f of k.faces(ring)) {
     if (!face(f)) {
       f.rect('conc', 0, f.len, 0, 14.6, 0, conc);
@@ -341,7 +342,8 @@ export function marketCorner(k: Kit) {
       for (let i = 0; i < m; i++) {
         const a = (i * f.len) / m + 0.1, b = ((i + 1) * f.len) / m - 0.1, q = (Math.round(run) + i) % 6, C = [rgb(66, 104, 150), rgb(196, 194, 186), rgb(158, 58, 52), rgb(196, 160, 84), rgb(88, 62, 96), rgb(74, 76, 78)][q];
         f.box('metal', a, b, 3.15, 4.25, 0, 0.3, L(C));
-        f.letters(`seoulstn_mk_${q}` as any, (a + b) / 2, 3.42, 0.52, { col: q === 1 ? rgb(66, 78, 110) : q === 3 ? rgb(70, 56, 40) : rgb(212, 212, 206), d: 0.31, t: 0.05, night: 1.1, day: 0.06, ...(b - a < 2.9 ? { fit: (b - a) * 0.84 } : {}) });
+        const c = f.xz((a + b) / 2), e = stair.xz(16.8);
+        if (Math.hypot(c[0] - e[0], c[1] - e[1]) > 1.9) f.letters(`seoulstn_mk_${q}` as any, (a + b) / 2, 3.42, 0.52, { col: q === 1 ? rgb(66, 78, 110) : q === 3 ? rgb(70, 56, 40) : rgb(212, 212, 206), d: 0.31, t: 0.05, night: 1.1, day: 0.06, ...(b - a < 2.9 ? { fit: (b - a) * 0.84 } : {}) });
         k.detail(() => {
           const c = L([rgb(70, 92, 130), rgb(176, 70, 60), rgb(196, 170, 110)][(q + 1) % 3]);
           k.quad('metal', f.at(a, 2.65, 1.25), f.at(b, 2.65, 1.25), f.at(b, 3.12, 0.1), f.at(a, 3.12, 0.1), c);
@@ -377,7 +379,7 @@ export function marketCorner(k: Kit) {
   on(s, 'seoulstn_mk_meat', 8, 6.8, 0.72, rgb(212, 208, 196), 0.5);
   // slats before the restaurant's stairs, its name down them
   k.detail(() => {
-    for (let i = 0; i < 9; i++) w.box('metal', 14.2 + i * 0.22, 14.32 + i * 0.22, 3.2, 6.7, 0.7, 1.55, L(rgb(122, 100, 80)));
+    for (let i = 0; i < 9; i++) w.box('metal', 15.9 + i * 0.22, 16.02 + i * 0.22, 3.2, 6.7, 0.7, 1.55, L(rgb(122, 100, 80)));
   });
   // on the roof: a shed, a rail along the edge, tanks
   k.block('metal', [[4474, -311], [4478, -317.4], [4485, -315.6], [4482, -306]], 14.2, 16.4, L(rgb(120, 124, 122), 0.3, 0), false, L(rgb(110, 112, 108)));

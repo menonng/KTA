@@ -163,7 +163,7 @@ export function police(k: Kit) {
   roofPlant(k, 4256, 260, 25.7, 9, 9, 2.6, 0, 9);
   // the badge on the tower, the name and the badge on the road front (the eagle of the police, much simplified)
   const eagle = (f: Face, u: number, y: number, s: number, d: number) => {
-    const g = L(rgb(196, 156, 62)), wing = (e: number): V2[] => [[0.1, -0.1], [0.55, 0.05], [1.2, 0.62], [1.05, 0.2], [0.95, 0.1], [0.8, -0.12], [0.62, -0.22], [0.45, -0.34], [0.1, -0.42]].map(([a, b]) => [u + a * e * s, y + b * s] as V2);
+    const g = L(rgb(196, 156, 62)), wing = (e: number): V2[] => [[0.1, -0.1], [0.55, 0.05], [1.2, 0.62], [1.05, 0.2], [0.95, 0.1], [0.8, -0.12], [0.62, -0.22], [0.45, -0.34], [0.1, -0.42]].map(([a, b]) => [u + a * e * s * 1.15, y + b * s * 0.6] as V2);
     for (const e of [-1, 1]) f.plate('metal', wing(e), d, d + 0.14, g);
     f.plate('metal', Array.from({ length: 12 }, (_, i) => [u + Math.cos(i * 0.5236) * 0.34 * s, y - 0.3 * s + Math.sin(i * 0.5236) * 0.34 * s] as V2), d, d + 0.24, g);
     f.plate('metal', Array.from({ length: 10 }, (_, i) => [u + Math.cos(i * 0.6283) * 0.17 * s, y - 0.3 * s + Math.sin(i * 0.6283) * 0.17 * s] as V2), d + 0.24, d + 0.27, L(rgb(170, 62, 54)));
