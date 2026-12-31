@@ -2,8 +2,7 @@
 // (tools/sfx/build.py → public/audio/sfx, sources in public/audio/CREDITS.md): footsteps, landings,
 // punches, the revolver, car crashes and doors, engines per vehicle kind (one recorded loop each,
 // pitched with the revs), tyre squeal, the police siren, the horn, the city's traffic, the station's
-// ventilation and Line 2 trains and platform doors. Nothing is synthesised as a tone; the echo of the
-// place and the noise of wind and tyres at speed are made in the browser (space.ts). The in-car radio
+// ventilation and Line 2 trains and platform doors. Nothing is synthesised as a tone. The in-car radio
 // (radio.ts) and the voices (voice.ts) sit on top. The context starts on the first key press or
 // click (browser autoplay rules); the clips load right after.
 import { settings } from '../settings';
@@ -147,11 +146,6 @@ export class Audio {
     } catch {
       /* no voice bank: grunts and screams only */
     }
-  }
-
-  /** Two seconds of white noise, once the sound runs. */
-  get noise() {
-    return this.noiseBuf;
   }
 
   /** A loaded clip of the effects bank. */

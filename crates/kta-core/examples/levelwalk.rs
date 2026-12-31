@@ -314,6 +314,9 @@ fn main() {
         for lane in [-0.5f32, 0.5] {
             let ends = [(at(lane * hw, -f[5] * 0.5 - 0.6), f[2]), (at(lane * hw, f[5] * 0.5 + 0.6), f[2] + rise)];
             for (a, b) in [(ends[0], ends[1]), (ends[1], ends[0])] {
+                // (at rest: the speed left from the leg before swung him round past the balustrade)
+                w.spawn_at(a.0[0], a.0[1], a.1);
+                (0..60).for_each(|_| w.step(1.0 / 60.0, 0, [0.0, 1.0]));
                 let k = w.spawn_at(a.0[0], a.0[1], a.1);
                 w.player.state[4] = 0.0;
                 let (mut street, mut off) = (0, 0.0f32);
