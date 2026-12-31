@@ -1,7 +1,7 @@
 # 서울역: lines 1 and 4 from the map m108 of 서울교통공사; the airport railroad has no free map: its tracks, exit and places from OpenStreetMap, its floors from open tables and text, the rest by rule
 {
 "name": "서울", "lines": [1, 4, 31], "map": "OA-11984 4호선/426 서울역.jpg", "img": "m108.jpg", "photos": 28,
-"also": "current maps 133 and 426 of 서울교통공사 (data.go.kr 15004974) for the ways to the airport railroad and the hall of GTX-A beside line 1 with its gates; the airport railroad itself: OpenStreetMap (tracks, stops, exit 15), data.go.kr 15041169, 15041132, 15041204 (platforms, storeys, toilets), 15176838 (number of lifts and escalators), namu.moe text (depth, gates on B2 and B3, order of the platforms, lengths of the changes), photographs",
+"also": "current maps 133 and 426 of 서울교통공사 (data.go.kr 15004974) for the ways to the airport railroad; the airport railroad itself: OpenStreetMap (tracks, stops, exit 15), data.go.kr 15041169, 15041132, 15041204 (platforms, storeys, toilets), 15176838 (number of lifts and escalators), namu.moe text (depth, gates on B2 and B3, order of the platforms, lengths of the changes), photographs",
 "frames": {
  # line 1, heading south, t > 0 = west: middle of OSM's platform (it runs through STATION_PLAN's centre); s 0 = STATION_PLAN's centre; anchors = feet of the stairs
  "L1": {"px": [(450,2505),(933,2400),(1518,2268),(1855,2190)], "cross": (1,.55), "world": [(4172.5,-7),(4153.8,53),(4142,103),(4129,162),(4121.5,224),(4114.9,276.5)], "s0": -152.9,
@@ -24,9 +24,6 @@
   "outline":[("L1",-147,-11.98),("w",4197.8,1.7),("w",4197.8,12.6),("L1",-137,-11.98)]},
  {"id":"1-E","frame":"L1","dv":-202,"line":1,"role":"passage","y":-7.25,"clear":2.8,"spine":[("L1",-26,-12),("w",4212,107),("w",4224,78)],
   "outline":[("L1",-30,-11.98),("w",4207,101),("w",4217,73.8),("w",4224.6,73.8),("w",4231.3,73.8),("w",4231.3,81),("w",4222,84),("w",4216.4,110),("w",4216.6,130.2),("w",4215.5,137),("w",4208.5,137),("w",4208.5,112),("L1",-22,-11.98)]},
- # the hall of GTX-A, east of line 1 (only on the sheet of 2026): open to line 1's free ground at both ends of a closed block, with gates to its paid ground
- {"id":"1-GA","frame":"L1","dv":-202,"line":1,"role":"hall","y":-7.25,"clear":3.0,
-  "outline":[("m",20.8,-12.13),("m",24,-11.95),("m",28,-11.94),("m",32.9,-11.97),("m",32.9,-19),("m",58,-18.2),("m",58,-12),("m",90,-12),("m",85,-19.5),("m",79.6,-23.5),("m",50,-24.5),("m",51,-32.5),("m",28.8,-32.5),("m",6,-33),("m",5,-21),("m",20.8,-21)],"paid":[]},
  {"id":"C1","frame":"L1","dv":-202,"line":1,"role":"passage","lines":[1,4],"y":-7.25,"clear":2.8,"spine":[("L1",127,-12),("w",4150.5,273.5),("w",4165.5,286.5),("w",4165.5,296)],
   "outline":[("L1",121,-11.98),("w",4152,268),("w",4170.5,284),("w",4170.5,296),("w",4160.5,296),("w",4160.5,289),("w",4149,279),("L1",133,-11.98)],
   "paid":[[("L1",127,-11.98),("w",4150.5,273.5),("w",4165.7,286.5),("w",4165.7,296),("w",4160.5,296),("w",4160.5,289),("w",4149,279),("L1",133,-11.98)]]},
@@ -124,9 +121,6 @@
  {"floor":"A-B3","line":31,"transfer":True,"a":("m",35,-17),"b":("m",42.5,-17),"lanes":7,"into":("m",38,-14)},
  {"floor":"A-B3","line":31,"a":("m",56,-8),"b":("m",56,6),"lanes":12,"into":("m",53,0)},
  {"floor":"A-B2","line":31,"a":("m",55,-14.5),"b":("m",55,-7),"lanes":6,"into":("m",52,-10)},
- {"floor":"1-B1","line":1,"a":("m",65.4,-8),"b":("m",70,-8),"lanes":4,"into":("m",67.7,-6)},
- {"floor":"1-B1","line":1,"a":("m",71.3,-8),"b":("m",75.7,-8),"lanes":4,"into":("m",73.5,-6)},
- {"floor":"1-B1","line":1,"a":("m",76.9,-8),"b":("m",81.3,-8),"lanes":4,"into":("m",79,-6)},
  {"floor":"4-B1","line":4,"a":("m",-28,-2),"b":("m",-28,6),"lanes":8,"into":("m",-30,2)},
  {"floor":"4-B1","line":4,"a":("m",55.5,4.5),"b":("m",61.5,4.5),"lanes":6,"into":("m",58,3)},
 ],
@@ -155,8 +149,6 @@
  {"floor":"1-B1","kind":"machine","poly":[("m",-60,4),("m",-40,4),("m",-40,8.9),("m",-60,8.9)],"door":("m",-50,4)},
  {"floor":"1-B1","kind":"toilet","poly":[("m",-39.8,5),("m",-30,5),("m",-30,8.9),("m",-39.8,8.9)],"door":("m",-39.8,6.5)},
  {"floor":"1-B1","kind":"office","poly":[("m",25,4.6),("m",38,4.6),("m",38,8.9),("m",25,8.9)],"door":("m",31,4.6)},
- {"floor":"1-GA","kind":"toilet","poly":[("m",5.2,-21.2),("m",21.5,-21.2),("m",23.2,-28.3),("m",6,-28.3)],"door":("m",22.4,-24.7)},
- {"floor":"1-GA","kind":"office","poly":[("m",28.8,-29.4),("m",50.4,-29.4),("m",50.8,-32.4),("m",28.8,-32.4)],"door":("m",40,-29.3)},
  {"floor":"4-B1","kind":"machine","poly":[("m",-104,-3.2),("m",-81.2,-3.2),("m",-81.2,12),("m",-104,12)],"door":("m",-81.2,4)},
  {"floor":"4-B1","kind":"machine","poly":[("m",-75,6.5),("m",-46,6.5),("m",-46,11.9),("m",-75,11.9)],"door":("m",-60,6.5)},
  {"floor":"4-B1","kind":"toilet","poly":[("m",-52,-17),("m",-43,-17),("m",-43,-10.1),("m",-52,-10.1)],"door":("m",-47,-10.1)},
@@ -175,8 +167,6 @@
  "airport railroad, by rule: B2 9.5 m and B3 14.5 m down, the landing half way at 33.2 m; outlines of the halls (the width of the platforms and tracks), places of flights, gates, lifts, rooms and columns; platforms 125 m for six cars, island 10 m and platform 3 8 m wide; tracks set apart by them (OSM draws 3.6 and 5.8 m)",
  "airport railroad, left out: its lifts and escalators up to the hall of the main line station, which is no plan; the register has 10 lifts and 28 escalators, here are 5 lifts and 22 escalators",
  "changes: the two ways are laid between the ends the current maps show, level under the tunnel of line 1; the stair to the express platform of line 1 on that way is left out, and the steps' drops are by rule",
- "the change to the airport railroad is closed: of its two passages only the first metres beside the halls are here, straight on, ending at a wall",
- "the hall of GTX-A: its length and gates along line 1 from the sheet, its depth (up to 21 m) by the scale of line 1's hall there; level with line 1's hall as drawn; the way down to its platform is not on the sheet and left out",
  "walk from line 1 to 4, nearest to nearest: 159 m (159 published)",
  "the northern stair of line 1's platform (feet at -66 m): the drawing has no such well, its place is from the map alone",
  "steps in the passage to exits 6 to 9 and before exit 9-1 are left out",
