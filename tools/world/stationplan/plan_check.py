@@ -129,9 +129,7 @@ class Walk:
 
 def tracks(d, fl, P, bad, note):
     """`platforms`: one for each line, its axis true to the platforms' edges, its trains clear of the other floors."""
-    # `"railway": true`: a platform of main line trains, which the game does not run and which stand outside the gates;
-    # `"idle": true`: a platform of the metro at which no game train stops
-    pl = d.get("platforms", []); roles = {f["id"] for f in d["floors"] if f["role"] == "platform" and not f.get("railway") and not f.get("idle")}
+    pl = d.get("platforms", []); roles = {f["id"] for f in d["floors"] if f["role"] == "platform"}
     for n in d["lines"]:
         if not any(q["line"] == n for q in pl): bad.append(f"line {n} has no entry in `platforms`")
     for i in roles - {f for q in pl for f in q["floors"]}: bad.append(f"platform floor {i} is in no entry of `platforms`")
@@ -304,7 +302,7 @@ def check(path, osm=None, paths=False):
     def lands(D, f): return min([v for c, v in D.items() if c[0] == f["id"]], default=None)
     for no, c in w.out.items():
         D = w.run(c); E = w.run(c, gates=False)
-        miss = [f["id"] for f in plats if lands(D, f) is None]; leak = [f["id"] for f in plats if lands(E, f) is not None and not f.get("railway")]
+        miss = [f["id"] for f in plats if lands(D, f) is None]; leak = [f["id"] for f in plats if lands(E, f) is not None]
         if miss: bad.append(f"exit {no} does not reach {miss}")
         if leak: bad.append(f"exit {no} reaches {leak} without a gate")
     if paths:
