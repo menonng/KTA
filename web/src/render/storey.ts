@@ -3,11 +3,11 @@
 // (kta_core::storey: the register's height shared among its floors) and from nowhere else.
 
 /** Values before a building's corners in World::facade_cell. */
-export const BLD_HEAD = 14;
+export const BLD_HEAD = 9;
 
 /** The two heights of `facade_cell` at `o` (its building's first value), in metres as the shader reads them. */
 export function storeysAt(d: ArrayLike<number>, o: number): { ground: number; storey: number } {
-  return { ground: Math.fround(Math.round(d[o + 7] / 10) * Math.fround(0.01)), storey: Math.fround(d[o + 8] * Math.fround(0.001)) };
+  return { ground: Math.fround(d[o + 7] * Math.fround(0.001)), storey: Math.fround(d[o + 8] * Math.fround(0.001)) };
 }
 
 /** Height of storey j's floor over the street (0 the ground floor; j may be a fraction above 1). */

@@ -46,8 +46,6 @@ pub struct Building {
     /// Inside the grounds of a school (`grounds::SCHOOL`) or a university campus
     /// (`grounds::CAMPUS`): drawn in their own facade styles.
     pub grounds: u8,
-    /// Its real use where the map knows it (crate::realuse::class); not in the tiles.
-    pub real: u8,
 }
 
 /// The storeys of a building over a street that runs through it at ground level (건물 통로): the
@@ -122,7 +120,7 @@ pub mod ext {
     /// 자동차전용도로 (motorroad=yes, or the named urban expressways and their ramps).
     pub const MOTORROAD: u8 = 8;
     pub const BRIDGE: u8 = 16;
-    /// Crosses or touches the Han (its bridges: crate::riverdeck).
+    /// Crosses or touches the Han: the river renderer holds its deck at street level.
     pub const RIVER: u8 = 32;
     /// A ramp (`*_link`) of a motorroad.
     pub const RAMP: u8 = 64;
@@ -355,24 +353,12 @@ pub struct MapData {
     /// Street exits of elevated stations, whose stairs climb from the pavement to the concourse
     /// over the road (crate::subway, `Underground::settle_against_halls`); never stored in tiles.
     pub up_exits: Vec<UpExit>,
-    /// Exit number -> label of the sign over an exit (`subway::learn_exit_signs`); never stored in tiles.
-    pub exit_labels: Vec<(u8, u16)>,
     /// The land's heights, where the screen has them (crate::terrain): the decks are laid straight
     /// over its dips. None: a flat map. Never stored in tiles.
     pub land: Option<std::sync::Arc<crate::terrain::Terrain>>,
-    /// The stations with a plan of their real shape, and their exits (crate::station_shape).
-    pub plans: Option<std::sync::Arc<crate::station_shape::Plans>>,
     /// Outlines of the islands inside the roundabouts (crate::lanes::islands), found once the map
     /// is whole; never stored in tiles.
     pub islands: Vec<Vec<[f32; 2]>>,
-    /// Grounds, squares and forecourts whose power lines run underground (crate::realuse).
-    pub grounds: Vec<Vec<[f32; 2]>>,
-    /// The streams' channels (crate::channel), given before the World is built; never stored in
-    /// tiles.
-    pub streams: Option<std::sync::Arc<crate::channel::Channels>>,
-    /// A point in every building part of a station at ground level 
-    /// (crate::station_surface): no shop signs on them. Never stored in tiles.
-    pub bare: Vec<[f32; 2]>,
 }
 
 /// An exit whose stair climbs: entrance `i` of `MapData::entrances`, the way its flights run up
@@ -390,11 +376,6 @@ impl MapData {
     /// Height of road `i` over the ground near `p` (0 at grade or before the solve).
     pub fn road_lift(&self, i: usize, p: [f32; 2]) -> f32 {
         self.levels.as_ref().map_or(0.0, |l| l.height_on(i, p))
-    }
-
-    /// Height of the bridge across the Han over `p` (0: none; crate::riverdeck).
-    pub fn river_deck(&self, p: [f32; 2]) -> f32 {
-        self.levels.as_ref().and_then(|l| l.deck_at(p)).unwrap_or(0.0)
     }
 
     /// The profile (points, heights) of road `i` when it leaves the ground.
@@ -625,7 +606,7 @@ fn parse_one(bytes: &[u8]) -> Result<MapData, ParseError> {
         for _ in 0..n {
             pts.push(r.pt()?);
         }
-        let b = Building { pts, height, levels, kind: kraw & 0x07, seed, shop: kraw & 0x40 != 0, street, grounds: (kraw >> 3) & 0x07, real: 0 };
+        let b = Building { pts, height, levels, kind: kraw & 0x07, seed, shop: kraw & 0x40 != 0, street, grounds: (kraw >> 3) & 0x07 };
         match clear {
             Some(clear) => passages.push(Passage { b, clear }),
             None => buildings.push(b),
@@ -747,7 +728,7 @@ fn parse_one(bytes: &[u8]) -> Result<MapData, ParseError> {
     if !road_ext.is_empty() {
         road_ext.resize(roads.len(), RoadExt::default());
     }
-    Ok(MapData { origin_lat, origin_lon, buildings, passages, roads, entrances, signs, names, trees, stops, nodes, rails, stations, road_ext, tunnels, tracks, xings, levels: None, land: None, plans: None, exit_labels: Vec::new(), up_exits: Vec::new(), islands: Vec::new(), grounds: Vec::new(), streams: None, bare: Vec::new() })
+    Ok(MapData { origin_lat, origin_lon, buildings, passages, roads, entrances, signs, names, trees, stops, nodes, rails, stations, road_ext, tunnels, tracks, xings, levels: None, land: None, up_exits: Vec::new(), islands: Vec::new() })
 }
 
 fn q(v: f32) -> i16 {
@@ -924,7 +905,6 @@ mod tests {
                 shop: true,
                 street: vec![true, false, true],
                 grounds: grounds::CAMPUS,
-                real: 0,
             }],
             roads: vec![Road { pts: vec![[0.0, 0.0], [5.0, 5.0]], kind: 1, width: 20.0, name: 1 }],
             entrances: vec![Entrance { x: 1.0, z: 2.0, yaw: 1.0, exit_no: 9 }],
