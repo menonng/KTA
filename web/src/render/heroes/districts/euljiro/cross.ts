@@ -1,8 +1,8 @@
 // 을지로2가 네거리 (삼일대로 × 을지로): the towers at its corners. Measured on 360° street photographs of June 2025
 // taken from four sides of the crossing and fitted together (tools/heroes/pano.py): docs/districts/euljiro.md.
 import { fitOut } from '../../trades';
-import { Face, rgb, type Kit, type V2, type V3 } from '../../kit';
-import { column, DARK, doors, G, glassPlate, hedge, L, put, STEEL } from './parts';
+import { Face, rgb, type Hole, type Kit, type V2, type V3 } from '../../kit';
+import { along, arc, column, DARK, doors, G, glassPlate, hedge, L, put, STEEL, sunk } from './parts';
 
 /**
  * 을지로 79: a long bar of teal glass that ends at both sides in a prow of dark stone, split up its middle by a strip of
@@ -133,4 +133,117 @@ export function bankHead(k: Kit) {
       for (const e of [0, 1]) (e ? new Face(k, g.b, g.a) : g).rect('conc', 0.05, 1.75, 10, 11.2, 0, L([rgb(214, 214, 212), rgb(40, 78, 128), rgb(196, 200, 200)][i]));
     }
   });
+}
+
+/**
+ * 삼일대로 363: a tall office tower of pale panels made of two slabs slipped along each other, a round shaft of green glass in the
+ * joint at each end. Ribbons of windows run round the slanting corners; the lower ten storeys are broader (40 m), with small
+ * single windows at their corners; the ground floor stands back under them behind stout dark columns.
+ */
+export function officeTower(k: Kit) {
+  const wall = L(rgb(166, 166, 160), 1.7, 0.86), cap = L(rgb(178, 176, 168), 1.7, 0), GL = rgb(66, 84, 98), GREEN = rgb(38, 78, 70), FH = 3.42, SLAB = 6.5, STEP = 40, TOP = 109, base = SLAB + 1.55;
+  const floors = (y0: number, y1: number) => Array.from({ length: 26 }, (_, i) => base + i * FH).filter((y) => y >= y0 - 0.2 && y + 2 < y1);
+  const ribbon = (f: Face, y0: number, y1: number, kind: 'round' | 'long' | 'edge' | 'low' | 'pair') => {
+    const h: Hole[] = [];
+    for (const y of floors(y0, y1)) {
+      const a = y + 0.55, b = y + 2.25;
+      if (kind === 'round') h.push({ u0: 0.35, u1: f.len - 0.12, y0: a, y1: b });
+      else if (kind === 'edge') h.push({ u0: 0.5, u1: 1.9, y0: a, y1: b });
+      else if (kind === 'pair') h.push({ u0: f.len / 2 - 0.9, u1: f.len / 2 - 0.06, y0: a, y1: b }, { u0: f.len / 2 + 0.06, u1: f.len / 2 + 0.9, y0: a, y1: b });
+      else if (kind === 'low' && y > 24) h.push({ u0: 0.3, u1: f.len / 2 - 0.25, y0: a, y1: b }, { u0: f.len / 2 + 0.25, u1: f.len - 0.3, y0: a, y1: b });
+      else if (kind === 'low') for (const u of [0.18, 0.5, 0.82]) h.push({ u0: f.len * u - (u === 0.5 ? 1 : 0.55), u1: f.len * u + (u === 0.5 ? 1 : 0.55), y0: a - 0.1, y1: b });
+      else {
+        const n = Math.max(1, Math.round(f.len / 6.2)), w = f.len / n;
+        for (let i = 0; i < n; i++) h.push({ u0: i * w + 0.3, u1: (i + 1) * w - 0.3, y0: a, y1: b });
+      }
+    }
+    return h;
+  };
+  const W = (f: Face, y0: number, y1: number, kind: Parameters<typeof ribbon>[3] | null, crown = false) => {
+    const h = kind ? ribbon(f, y0, crown ? 99 : y1, kind) : [];
+    if (crown) {
+      // the plant floors: tall dark openings side by side
+      const n = Math.max(2, Math.round((f.len - 0.6) / 1.25)), w = (f.len - 0.6) / n;
+      for (let i = 0; i < n; i++) h.push({ u0: 0.3 + i * w + 0.12, u1: 0.3 + (i + 1) * w - 0.12, y0: 99.6, y1: 104.4 });
+    }
+    sunk(k, f, 'stone', y0, y1, h, wall, { col: GL, pw: 1.25, deep: 0.16, frame: null });
+  };
+  // the two slabs, east and west of the shafts; `S` the end to 을지로 and `N` the one to 청계천 are the same turned round
+  const up: V2[] = [[5441.3, -1069.4], [5443.4, -1070.3], [5448, -1075.8], [5447.7, -1117.5], [5443.1, -1122.4], [5434.3, -1122.4], [5433.2, -1119.6], [5431, -1119.6], [5430.9, -1118.15], [5428.3, -1118.2], [5422.75, -1112.25], [5423.3, -1068.75], [5428.9, -1063.15], [5438.2, -1063.5], [5438.3, -1066], [5440, -1068]];
+  const F = (j: number, i: number) => new Face(k, up[i], up[j]);
+  W(F(1, 0), STEP, TOP - 4, 'pair', false);
+  W(F(2, 1), STEP, TOP - 4, 'round', true);
+  W(F(3, 2), STEP, TOP - 4, 'long', true);
+  W(F(4, 3), STEP, TOP - 4, 'round', true);
+  W(F(5, 4), 0, TOP, null);
+  W(F(9, 8), 0, TOP, null);
+  W(F(10, 9), 0, TOP, 'round', false);
+  W(F(11, 10), STEP, TOP, 'long', true);
+  W(F(12, 11), 0, TOP, 'edge', true);
+  W(F(13, 12), 0, TOP, null);
+  for (const [i, j] of [[14, 13], [0, 15], [6, 5], [8, 7]] as const) F(i, j).rect('stone', 0, F(i, j).len, 0, i === 0 ? TOP - 4 : TOP, 0, wall);
+  k.roof('stone', [up[0], up[1], up[2], up[3], up[4], [5434.3, -1122.4], [5434.3, -1069.4]], TOP - 4, 1.4, 0.5, cap);
+  k.roof('stone', [up[5], up[6], up[7], up[8], up[9], up[10], up[11], up[12], up[13], up[14], up[15], [5438.2, -1069.4], [5434.3, -1069.4]], TOP, 1.4, 0.5, cap);
+  new Face(k, [5434.3, -1069.4], [5434.3, -1122.4]).rect('stone', 0, 53, TOP - 4, TOP, 0, wall);
+  k.box('stone', 5430, TOP - 1.4, -1092, 3.4, 5.2, 9, 0, wall);
+  k.detail(() => {
+    for (let i = 0; i < 6; i++) k.box('metal', 5440.5, TOP - 5.4, -1112 + i * 6.4, 2.2, 2.6, 2.4, 0, L(rgb(176, 178, 176), 0.2, 0)), column(k, [5440.5, -1112 + i * 6.4], 1.5, TOP - 2.8, TOP - 2.4, L(DARK));
+    for (const [x, z] of [up[12], up[13], up[2]]) k.tube('metal', x, z, 0.05, TOP - 0.2, TOP + 2.2, L(STEEL), 6);
+  });
+  // the shafts of green glass: a white ring at every quarter of a storey
+  for (const [c, a0] of [[[5439.75, -1066.9], 0.15], [[5432.7, -1120.6], 0.15 + Math.PI]] as [V2, number][]) {
+    const p = arc(c, 1.5, a0 + 2.75, a0 - 0.3, 10);
+    for (const g of along(k, p)) g.glass(0, g.len, 0.5, TOP - 1, 0, { nu: 1, nv: Math.round((TOP - 1.5) / 0.855), col: GREEN, line: 0.02, dark: false, use: 0 });
+    k.cap('stone', arc(c, 1.62, 0, Math.PI * 1.98, 16), TOP - 0.6, cap);
+    for (const g of along(k, arc(c, 1.6, a0 + 2.75, a0 - 0.3, 10))) g.rect('stone', 0, g.len, TOP - 1, TOP - 0.6, 0, cap), g.rect('stone', 0, g.len, 0, 0.5, 0, cap);
+    k.detail(() => {
+      for (const g of along(k, p)) for (let y = 0.5 + 0.855; y < 38; y += 0.855) g.box('metal', 0, g.len, y - 0.05, y + 0.05, 0, 0.06, L(rgb(176, 182, 178)));
+    });
+  }
+  // the broader foot to the east, over the pavement on columns; its middle floors set the same windows wider apart
+  const e: V2[] = [[5441.55, -1069.2], [5444, -1069.15], [5449.7, -1075], [5449.35, -1118.3], [5443.8, -1124.05], [5434.35, -1124.1]];
+  const E = along(k, e);
+  for (const [i, g] of E.entries()) {
+    if (i === 2) W(g, SLAB, STEP, 'long');
+    else if (i === 0) W(g, SLAB, STEP, 'pair');
+    else W(g, SLAB, STEP, i === 4 ? null : 'low');
+    g.box('stone', 0, g.len, SLAB - 0.35, SLAB + 0.25, -0.4, 0.22, cap);
+  }
+  const back: V2[] = [[5441.55, -1080], [5434.35, -1080]];
+  k.cap('stone', [...e, ...back.slice(1)], STEP, L(rgb(150, 148, 142), 1, 1));
+  k.cap('metal', [...e, [5434.35, -1069.3]], SLAB - 0.33, L(rgb(146, 142, 134), 1.2, 1.2), true);
+  k.cap('stone', [...e, [5434.35, -1069.3]], 0.05, L(rgb(126, 124, 120), 0.8, 0.8));
+  const inner = along(k, [[5438.4, -1072.6], [5441.5, -1072.6], [5445.2, -1076.4], [5445, -1116.8], [5441.8, -1119.6]]);
+  for (const [i, g] of inner.entries()) {
+    fitOut(k, g, 0, g.len, 0.06, SLAB - 0.4, 0, i === 2 ? ['lobby', 'office', 'bank', 'cafe', 'lobby', 'office'] : ['lobby'], 20 + i, rgb(158, 152, 138));
+    k.detail(() => {
+      for (let u = 0; u <= g.len + 0.05; u += g.len / Math.max(1, Math.round(g.len / 2.1))) g.box('metal', u - 0.04, u + 0.04, 0, SLAB - 0.4, 0, 0.12, L(rgb(70, 72, 74)));
+      g.box('metal', 0, g.len, 3.0, 3.12, 0, 0.14, L(rgb(70, 72, 74)));
+    });
+  }
+  doors(k, inner[1], 0.6, 4.6, 0.06, 2.9, 0.02, 4);
+  for (const z of [-1077.6, -1086, -1094.4, -1102.8, -1111.2]) column(k, [5447.9, z], 0.62, 0, SLAB, L(rgb(48, 46, 46)));
+  for (const p of [[5444.2, -1072.3], [5443.6, -1121.2]] as V2[]) column(k, p, 0.62, 0, SLAB, L(rgb(48, 46, 46)));
+  // the lower wing to the west
+  const w: V2[] = [[5423.85, -1072.2], [5418.85, -1072.35], [5412.95, -1078.2], [5412.45, -1102.7], [5415.3, -1106], [5424.05, -1105.95]];
+  for (const [i, g] of along(k, [...w]).map((f) => new Face(k, f.b, f.a)).entries()) {
+    const h: Hole[] = ribbon(g, 6, 34, i === 2 ? 'long' : i === 1 || i === 3 ? 'low' : 'pair');
+    const n = Math.max(2, Math.round(g.len / 1.5));
+    for (let q = 0; q < n; q++) h.push({ u0: (q + 0.18) * (g.len / n), u1: (q + 0.82) * (g.len / n), y0: 35.6, y1: 38.4 });
+    if (i === 2) h.push({ u0: 2, u1: 9, y0: 0.2, y1: 4 }, { u0: 11, u1: 21, y0: 0.2, y1: 4 });
+    sunk(k, g, 'stone', 0, STEP, h, wall, { col: GL, pw: 1.25, deep: 0.16 });
+  }
+  k.roof('stone', w, STEP, 1.1, 0.4, cap);
+  F(11, 10).rect('stone', 0, F(11, 10).len, 0, STEP, 0, wall);
+  // seven big letters down the wall to the crossing, the screen folded round its corner, the office's name over the columns
+  const s = F(13, 12);
+  put(s, 'labour', s.len * 0.42, 84.6, 3.05, { col: rgb(52, 48, 58), side: rgb(40, 38, 44), day: 0, night: 0.05, down: 1.42, d: 0.35, t: 0.3 });
+  const c = F(12, 11);
+  for (const [g, u0, u1, id] of [[c, c.len - 4.5, c.len, 'euljiro_led1'], [s, 0, 4.7, 'euljiro_led2']] as [Face, number, number, string][]) {
+    const a = Math.min(u0, u1), b = Math.max(u0, u1);
+    g.box('metal', a, b, 31.2, 39.2, 0, 0.55, L(rgb(40, 38, 40)), true);
+    g.pic(id, a + 0.12, b - 0.12, 31.35, 39.05, 0.57, 0.5, 0, 'sign');
+  }
+  put(E[2], 'labour', 4.4, SLAB + 0.75, 0.72, { col: rgb(244, 245, 244), d: 0.12 });
+  put(E[2], 'jobs', 10.4, SLAB + 0.75, 0.6, { col: rgb(74, 110, 186), d: 0.12 });
 }

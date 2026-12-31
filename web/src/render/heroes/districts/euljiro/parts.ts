@@ -1,6 +1,7 @@
 // 을지로·명동·시청: what several of its buildings have in common.
 import * as THREE from 'three';
-import { Face, rgb, type Kit, type LetterLook, type Look, type Mat, type RGB, type V2, type V3 } from '../../kit';
+import { Face, rgb, type Hole, type Kit, type LetterLook, type Look, type Mat, type RGB, type V2, type V3 } from '../../kit';
+import { fitOut, type Trade } from '../../trades';
 import names from './names.json';
 
 const NAMES = names as Record<string, { t: string; f: string }>;
@@ -57,3 +58,55 @@ export function hedge(k: Kit, f: Face, u0: number, u1: number, d0: number, d1: n
     }
   });
 }
+
+/** A wall from y0 to y1 with sunk windows in panes about pw wide; their reveals and frames near by only. */
+export function sunk(k: Kit, f: Face, m: 'stone' | 'conc' | 'metal' | 'brick', y0: number, y1: number, holes: Hole[], l: Look, o: { col: RGB; pw?: number; ph?: number; deep?: number; use?: number; frame?: RGB | null; u0?: number; u1?: number; line?: number; d?: number }) {
+  const deep = o.deep ?? 0.18, d = o.d ?? 0;
+  f.wall(m, o.u0 ?? 0, o.u1 ?? f.len, y0, y1, holes, l, d);
+  for (const h of holes) {
+    const nu = Math.max(1, Math.round((h.u1 - h.u0) / (o.pw ?? 1.3))), nv = Math.max(1, Math.round((h.y1 - h.y0) / (o.ph ?? 9)));
+    f.glass(h.u0, h.u1, h.y0, h.y1, d - deep, { nu, nv, col: o.col, line: o.line ?? 0.04, use: o.use ?? 0 });
+    k.detail(() => {
+      f.reveal(m, h, deep, l, d);
+      if (o.frame) f.frame(h, d - deep, 0.06, 0.06, L(o.frame));
+    });
+  }
+}
+
+/** The arc of a round wall: points from a0 to a1 (radians, x = cos, z = sin) about c, set so that Faces along them look out. */
+export function arc(c: V2, r: number, a0: number, a1: number, n: number): V2[] {
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const a = a0 + ((a1 - a0) * i) / n;
+    return [c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r] as V2;
+  });
+}
+/** Faces along an open line of points, left to right as seen from outside. */
+export const along = (k: Kit, p: V2[]): Face[] => p.slice(1).map((q, i) => new Face(k, p[i], q));
+
+/** A plain oblong of the map, west, east, south and north edge: its walls S, E, N, W, each left to right from outside. */
+export function oblong(k: Kit, w: number, e: number, s: number, n: number): [Face, Face, Face, Face] {
+  const p: V2[] = [[w, s], [e, s], [e, n], [w, n]];
+  return [new Face(k, p[0], p[1]), new Face(k, p[1], p[2]), new Face(k, p[2], p[3]), new Face(k, p[3], p[0])];
+}
+export const ringOf = (w: number, e: number, s: number, n: number): V2[] => [[w, s], [e, s], [e, n], [w, n]];
+
+/** A glazed ground floor with rooms behind it: posts and a transom before the glass, doors in the middle of some bay. */
+export function hall(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: number, d: number, trades: Trade[], seed: number, tint: RGB, o: { bay?: number; bar?: number; col?: RGB; door?: number; fill?: number } = {}) {
+  // real rooms for `fill` metres round the doors, the drawn ones (kit.ts `room`) either side of them
+  const w0 = Math.min(o.fill ?? 21, u1 - u0), m = Math.max(u0 + w0 / 2, Math.min(u1 - w0 / 2, u0 + (o.door ?? (u1 - u0) / 2)));
+  const h = Math.min(y1 - y0, 5);
+  if (w0 > 1) fitOut(k, f, m - w0 / 2, m + w0 / 2, y0, y1, d, trades, seed, tint);
+  for (const [a, b] of [[u0, w0 > 1 ? m - w0 / 2 : u1], [w0 > 1 ? m + w0 / 2 : u1, u1]]) if (b - a > 0.2) f.room(a, b, y0, y1, d, 7, h, 0, tint);
+  const n = Math.max(1, Math.round((u1 - u0) / (o.bay ?? 2))), w = (u1 - u0) / n, l = L(o.col ?? rgb(58, 61, 64));
+  k.detail(() => {
+    for (let i = 0; i <= n; i++) f.box('metal', u0 + i * w - 0.035, u0 + i * w + 0.035, y0, y1, d, d + 0.12, l);
+    f.box('metal', u0, u1, y0 + (o.bar ?? 2.6), y0 + (o.bar ?? 2.6) + 0.08, d, d + 0.14, l);
+  });
+  if (o.door !== undefined) doors(k, f, u0 + o.door, u0 + o.door + 3.6, y0, y0 + 2.4, d + 0.02, 4);
+}
+
+/** Letters of an advertisement or a tenant's name one after another in a row; back plates left out. */
+export const rowOf = (f: Face, ids: string[], u: number, y: number, h: number, gap: number, o: Partial<LetterLook> = {}) => {
+  for (const id of ids) u += put(f, id, u, y, h, { align: 'left', ...o }).w + gap;
+  return u;
+};

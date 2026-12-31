@@ -1,4 +1,20 @@
 {
   "euljiro_bankMark": {"t": "너희", "f": "black"},
-  "euljiro_bankLong": {"t": "너희은행 본점", "f": "extra"}
+  "euljiro_bankLong": {"t": "너희은행 본점", "f": "extra"},
+  "euljiro_labour": {"t": "중구일자리청", "f": "extra"},
+  "euljiro_jobs": {"t": "고용상담센터", "f": "extra"},
+  "euljiro_erp": {"t": "세무톡톡", "f": "black"},
+  "euljiro_erpLong": {"t": "세무톡톡 을지타워", "f": "extra"},
+  "euljiro_finance": {"t": "파이낸스343", "f": "extra"},
+  "euljiro_financeEn": {"t": "F343", "f": "black"},
+  "euljiro_card": {"t": "새한카드", "f": "black"},
+  "euljiro_pay": {"t": "새한페이", "f": "extra"},
+  "euljiro_pine": {"t": "소나무길", "f": "semi"},
+  "euljiro_fin": {"t": "너희금융", "f": "black"},
+  "euljiro_ortho": {"t": "을지바른정형외과", "f": "extra"},
+  "euljiro_rehab": {"t": "도수·재활 7F", "f": "semi"},
+  "euljiro_hotel": {"t": "라떼 시티호텔", "f": "extra"},
+  "euljiro_saffron": {"t": "사프란", "f": "black"},
+  "euljiro_angel": {"t": "천사네커피", "f": "extra"},
+  "euljiro_bone": {"t": "청계두빛타워", "f": "extra"}
 }

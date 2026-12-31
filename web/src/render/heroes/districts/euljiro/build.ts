@@ -1,10 +1,18 @@
 // 을지로·명동·시청: its hand-built buildings (docs/districts/euljiro.md).
 import type { Kit } from '../../kit';
-import { bankHead } from './cross';
+import { bankHead, officeTower } from './cross';
+import { boneTowers, foldedTower, hotel, netTower, silverSlab, twinLines } from './towers';
 import glyphs from './glyphs.json';
 import names from './names.json';
 
 export { glyphs, names };
 export const BUILD: Record<string, (k: Kit) => void> = {
   euljiro_bankHead: bankHead,
+  euljiro_office: officeTower,
+  euljiro_silver: silverSlab,
+  euljiro_net: netTower,
+  euljiro_lines: twinLines,
+  euljiro_fold: foldedTower,
+  euljiro_hotel: hotel,
+  euljiro_bone: boneTowers,
 };

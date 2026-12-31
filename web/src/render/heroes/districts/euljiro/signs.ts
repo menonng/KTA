@@ -53,4 +53,41 @@ export function drawSigns(p: SignPage) {
     g.font = `600 13px ${FONT}`;
     g.fillText('자세한 내용은 가까운 지점에서', w / 2, 482);
   });
+  // the folded screen on the office tower: two advertisements side by side
+  p.put('euljiro_led1', 160, 268, (g, w, h) => {
+    g.fillStyle = '#e9c93c';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#f1ece0';
+    g.fillRect(16, 14, w - 32, h - 28);
+    // a bowl of noodles, seen a little from above
+    g.fillStyle = '#7a3a24';
+    g.beginPath(), g.ellipse(w / 2, 196, 54, 40, 0, 0, Math.PI), g.fill();
+    g.fillStyle = '#c96a2c';
+    g.beginPath(), g.ellipse(w / 2, 194, 54, 17, 0, 0, 7), g.fill();
+    g.strokeStyle = '#f0d9a0';
+    g.lineWidth = 3;
+    for (let i = 0; i < 9; i++) g.beginPath(), g.ellipse(w / 2 - 22 + i * 5, 192 + (i % 3) * 2, 16, 6, i, 0, 4), g.stroke();
+    g.fillStyle = '#5c8a3a';
+    for (let i = 0; i < 7; i++) g.fillRect(w / 2 - 20 + i * 7, 184 + ((i * 5) % 11), 6, 3);
+    g.fillStyle = '#3c2c24';
+    g.textAlign = 'center';
+    g.font = `900 30px ${FONT}`;
+    g.fillText('오늘 점심', w / 2, 58);
+    g.fillText('뜨끈하게', w / 2, 94);
+    g.font = `700 15px ${FONT}`;
+    g.fillText('을지로 국수골목', w / 2, 122);
+  });
+  p.put('euljiro_led2', 160, 268, (g, w, h) => {
+    g.fillStyle = '#c4532e';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#f2ead8';
+    g.fillRect(16, 14, w - 32, h - 28);
+    g.textAlign = 'center';
+    g.fillStyle = '#b1452a';
+    g.font = `900 44px ${FONT}`;
+    for (const [i, t] of ['전국', '일자리', '한마당'].entries()) g.fillText(t, w / 2, 74 + i * 52);
+    g.fillStyle = '#4a4038';
+    g.font = `700 16px ${FONT}`;
+    g.fillText('이력서 사진 무료', w / 2, 224);
+  });
 }

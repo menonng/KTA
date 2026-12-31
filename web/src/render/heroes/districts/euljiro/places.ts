@@ -3,6 +3,18 @@ import type { HeroPlace } from '../../places';
 
 export const HEROES: HeroPlace[] = [
   { id: 'euljiro_bankHead', at: [[5391, -1018]], on: [5395, -996], show: 1500 },
+  { id: 'euljiro_office', at: [[5436, -1094], [5418, -1088]], on: [5452, -1090], show: 1500 },
+  { id: 'euljiro_silver', at: [[5445, -934]], on: [5466, -935], show: 1500 },
+  { id: 'euljiro_net', at: [[5430, -859.5]], on: [5463, -861], show: 1500 },
+  { id: 'euljiro_lines', at: [[5536, -920], [5584, -935]], on: [5514, -920], show: 1500 },
+  { id: 'euljiro_fold', at: [[5520, -1018]], on: [5492, -1015], show: 1500 },
+  { id: 'euljiro_hotel', at: [[5525, -1066]], on: [5507, -1062], show: 1500 },
+  { id: 'euljiro_bone', at: [[5530, -1125]], on: [5504, -1125], show: 1500 },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
-export const OUTSIDE: number[] = [];
+export const OUTSIDE: number[] = [
+  // hotel: the round columns under its belt of glass
+  ...[[5510.6, -1046.6], [5510.6, -1055], [5522, -1046.6], [5533.6, -1046.6], [5510.6, -1064], [5510.6, -1073]].flatMap(([x, z]) => [x, z, 0, 0.4, 0.4, 10]),
+  // twinLines: the strip of green along its lobby
+  5516.5, -917.7, 0, 0.6, 25, 0.8,
+];
