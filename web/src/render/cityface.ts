@@ -19,6 +19,7 @@ import type { Game } from '../wasm/kta_wasm.js';
 import { massesOf, topAt, type Mass } from './massing';
 import { BLD_HEAD } from './storey';
 import { padGeometry, padOf } from './terrain';
+import { heroes } from './heroes/places';
 import { ART, NAMES, NAME_SHEET, paintCity, paintNames, SHEET } from './citytex';
 
 const CELL = 96, HUGE = 512;
@@ -227,6 +228,7 @@ export class CityFace {
   /** The towers of TOWERS, in one mesh that is always drawn. */
   private towers() {
     const H = new Heap(0);
+    if (heroes.on) return; // (built whole in heroes/districts/yeouido, frames and decks and all)
     for (const T of TOWERS) {
       const k = `${Math.floor(T.at[0] / HUGE)},${Math.floor(T.at[1] / HUGE)}`;
       const b = [...this.bigCell(k).values()].flat().find((q) => q.h > 60 && inside(T.at[0], T.at[1], q.pts));
