@@ -12,7 +12,6 @@ import { Bag, Buf, cutByGrid } from './palace';
 import { lawnCanvas } from './parks';
 import { vegGround } from './seasonveg';
 import { snowTop } from './topsnow';
-import { snowFloor } from './snowtracks';
 import { drawFlags } from './uses';
 
 const CELL = 150, BUILD = 620, DROP = 900, MS = 1.5;
@@ -263,10 +262,10 @@ class Mats {
     // (under the park layer's lawns, which lie at 2 and 3)
     const off = (n: number) => ({ polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n });
     switch (k) {
-      case 'granite': return snowFloor(pic(graniteTex()));
+      case 'granite': return snowTop(pic(graniteTex()));
       case 'lattice': return pic(latticeTex(), { alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.6 });
       case 'metal': return snowTop(pic(metalTex(), { roughness: 0.55 }));
-      case 'walk': return snowFloor(pic(walkTex(), off(1)));
+      case 'walk': return snowTop(pic(walkTex(), off(1)));
       case 'lawn': {
         // (laid over the park layer's, whose metre-wide cells leave stepped edges)
         const t = pic(wrap(canvasTexture(256, 256, lawnCanvas)), { roughness: 1, ...off(4) });
@@ -275,7 +274,7 @@ class Mats {
         return t;
       }
       case 'kerb': return snowTop(pic(lionTex(), off(8))); // (over the lawn and edge stones beside it)
-      case 'edge': return snowFloor(pic(edgeTex(), off(4)));
+      case 'edge': return snowTop(pic(edgeTex(), off(4)));
       case 'hedge': return snowTop(pic(hedgeTex(), { roughness: 1 }));
       case 'water': return pic(waterTex(), { roughness: 0.1, envMapIntensity: 1.1 });
       case 'lion': return snowTop(pic(lionTex()));

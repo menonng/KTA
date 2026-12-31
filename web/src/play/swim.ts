@@ -223,12 +223,6 @@ export class River {
     this.note(`enter ${this.mode} y=${this.y.toFixed(2)} sdf=${this.d.han.sdf(this.x, this.z).toFixed(1)}`);
   }
 
-  /** Let go of the player, wherever he is put next (play/testmode.ts). */
-  drop() {
-    if (this.mode === 'boat') this.boats.leave();
-    if (this.mode !== 'off') this.exit(null);
-  }
-
   /** Back to the core: on the land at (x, z) (spawn), or just let go (teleported, respawned). */
   private exit(spawnAt: [number, number] | null) {
     const { game } = this.d;
