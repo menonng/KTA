@@ -20,8 +20,7 @@
 // ear, carry a takeaway cup, umb an umbrella's shaft, talk a hand making a point, strap / pole a
 // hand on a train's strap or pole, doze hands on the lap and the head nodding, read a book, bag a
 // hand on a shoulder strap, smoke a cigarette to the lips, box a parcel in both hands, packs thumbs
-// under backpack straps, pockets hands in the coat, fold arms folded, behind hands behind the back,
-// lean forearms on a railing; and for citizens who step in: grab, press (pinning someone down), guard.
+// under backpack straps; and for citizens who step in: grab, press (pinning someone down), guard.
 //
 // The arms are placed by two-bone IK to a grip with a full hand frame (fingers, thumb), as the
 // phone clips (motion.mjs designedPhone); the game hangs the held object on the same grip
@@ -55,27 +54,6 @@ const UP_R = N(0.55, 0.4, 0.75);
 const PALM_DOWN_R = [N(0, -0.15, 1), [1, 0, 0]];
 const PALM_DOWN_L = [N(0, -0.15, 1), [-1, 0, 0]];
 const MOUTH = [0, -0.075, -0.01];
-
-/**
- * Pulling someone out of a seat by the collar (at height `h`) and flinging them away to the right:
- * the reach in, the grip, the weight thrown back, the swing. The hands' path is the game's own
- * (web/src/play/oust.ts PATH), which leads the body along it.
- */
-const yank = (u, h, bend) => {
-  const mid = key([[0, [0, h - 0.1, 0.35]], [0.3, [0, h, 0.7]], [0.4, [0, h, 0.7]], [0.6, [-0.02, h + 0.14, 0.32]], [0.8, [-0.42, h - 0.1, 0.44]], [1, [-0.2, h - 0.25, 0.3]]], u);
-  const wide = key([[0, 0.17], [0.3, 0.15], [0.36, 0.12], [0.76, 0.12], [0.86, 0.24], [1, 0.22]], u);
-  const lean = key([[0, 4], [0.3, bend], [0.4, bend], [0.6, -9], [0.8, 14], [1, 3]], u);
-  const back = key([[0, 0], [0.3, 0.1], [0.4, 0.1], [0.6, -0.12], [0.8, 0.02], [1, 0]], u);
-  const low = key([[0, -0.02], [0.3, -0.05], [0.42, -0.1], [0.6, -0.09], [0.8, -0.05], [1, -0.015]], u);
-  const yaw = key([[0, 0], [0.4, 0], [0.6, 14], [0.8, -34], [1, -6]], u);
-  const c = Math.cos(yaw * D), s = Math.sin(yaw * D);
-  return {
-    lean, yaw, neck: -2, head: 2 - lean * 0.35, root: [0, low, back], toe: { L: 0, R: key([[0, 0], [0.3, 16], [0.45, 4], [0.6, 0], [0.8, 14], [1, 0]], u) },
-    feet: { L: [0.13, 0.085, 0.2], R: [-0.14, 0.085 + key([[0, 0], [0.3, 0.03], [0.5, 0], [0.8, 0.025], [1, 0]], u), -0.2] },
-    L: { at: 'body', p: v3.add(mid, [wide * c, 0.01, -wide * s]), f: N(-0.2, -0.1, 1), t: N(-0.2, 1, 0), r: 0.03, pole: [0.8, -1, -0.4] },
-    R: { at: 'body', p: v3.add(mid, [-wide * c, -0.02, wide * s]), f: N(0.2, -0.1, 1), t: N(0.2, 1, 0), r: 0.03, pole: [-0.8, -1, -0.4] },
-  };
-};
 
 /**
  * One frame's pose for a mode at cycle position u (0..1): spine lean (degrees forward), chest
@@ -321,28 +299,6 @@ const MODES = {
       R: { at: 'eye', p: [-0.16, -0.44, z + 0.02], f: N(0.3, 0, 1), t: N(0, 1, 0), r: 0.04, pole: [-0.6, -1, -0.3] },
     };
   },
-  yank: (u) => yank(u, 1.02, 30),
-  yankh: (u) => yank(u, 1.45, 8),
-  sing: (u) => {
-    // Singing into a hand-held microphone: the right fist below the mouth, the left hand opening
-    // out to the side on the long notes, the body giving with the beat.
-    const a = u * Math.PI * 2;
-    const g = key([[0, 0], [0.18, 1], [0.4, 0.8], [0.52, 0], [0.7, 0.5], [0.85, 0], [1, 0]], u);
-    return {
-      lean: 1 - 3 * g, yaw: 5 * Math.sin(a), neck: -1 - 2 * g, head: 1 - 5 * g + 2 * Math.sin(a * 4), root: [0.012 * Math.sin(a * 2), -0.008 * (1 + Math.sin(a * 4)), 0],
-      R: { at: 'eye', p: v3.add(MOUTH, [-0.025, -0.15, 0.1]), f: N(0.75, 0.1, 0.45), t: N(0.12, 0.85, -0.5), r: 0.02, pole: [-0.9, -0.8, 0.1] },
-      L: { at: 'eye', p: lerp([0.2, -0.72, 0.12], [0.36, -0.38, 0.28], g), f: lerp(N(-0.1, -1, 0.15), N(0.45, 0.35, 0.8), g), t: lerp(N(0, 0, 1), N(0.1, 1, 0.1), g), r: 0.04, pole: [0.8, -1, -0.2] },
-    };
-  },
-  clap: (u) => {
-    // Applause before the chest: four claps a loop, the left palm nearly still.
-    const o = 0.5 + 0.5 * Math.cos(u * Math.PI * 8);
-    return {
-      lean: 1, neck: 0, head: -1 + 1.5 * Math.sin(u * Math.PI * 4),
-      L: { at: 'eye', p: [0.035 + 0.03 * o, -0.4, 0.25], f: N(-0.35, 0.6, 0.7), t: N(-0.1, 0.7, -0.6), r: 0.012, pole: [0.9, -1, -0.1] },
-      R: { at: 'eye', p: [-0.02 - 0.11 * o, -0.39 + 0.01 * o, 0.25], f: N(0.35, 0.6, 0.7), t: N(0.1, 0.7, -0.6), r: 0.012, pole: [-0.9, -1, -0.1] },
-    };
-  },
   press: (u) => {
     // Pinning someone on the floor: bent right over from the hips, both hands pressing down.
     const a = u * Math.PI * 2;
@@ -371,67 +327,6 @@ const MODES = {
       lean: -2, neck: 2, head: 5,
       L: { at: 'body', p: [0.17, y, 0.3], f: N(0, 0, 1), t: N(0, 1, 0), r: 0.02, pole: [0.5, -1, -0.4] },
       R: { at: 'body', p: [-0.17, y, 0.3], f: N(0, 0, 1), t: N(0, 1, 0), r: 0.02, pole: [-0.5, -1, -0.4] },
-    };
-  },
-  pockets: (u) => {
-    // Hands deep in the coat's side pockets, elbows a little back, shoulders drawn up.
-    const a = u * Math.PI * 2, o = 0.006 * Math.sin(a);
-    return {
-      lean: 2, yaw: 2 * Math.sin(a), neck: 1, head: 3 + 2 * Math.sin(a * 2),
-      L: { at: 'eye', p: [0.17, -0.63 + o, -0.01], f: N(-0.42, -0.72, 0.55), t: N(0.1, 0.55, 0.83), r: 0.02, pole: [0.75, -0.4, -1] },
-      R: { at: 'eye', p: [-0.17, -0.63 + o, -0.01], f: N(0.42, -0.72, 0.55), t: N(-0.1, 0.55, 0.83), r: 0.02, pole: [-0.75, -0.4, -1] },
-    };
-  },
-  fold: (u) => {
-    // Arms folded: the right forearm over the left, each hand at the other upper arm.
-    const a = u * Math.PI * 2, o = 0.005 * Math.sin(a * 2);
-    return {
-      lean: -1, yaw: 3 * Math.sin(a), neck: 0, head: 2 + 2 * Math.sin(a),
-      L: { at: 'eye', p: [-0.1, -0.44 + o, 0.115], f: N(-1, 0.12, -0.12), t: N(0, 1, 0.1), r: 0.02, pole: [0.8, -1, 0.1] },
-      R: { at: 'eye', p: [0.12, -0.385 + o, 0.16], f: N(1, 0.2, -0.2), t: N(0, 1, 0.1), r: 0.02, pole: [-0.8, -1, 0.1] },
-    };
-  },
-  behind: (u) => {
-    // One hand held in the other behind the back (older people strolling, somebody waiting).
-    const a = u * Math.PI * 2;
-    return {
-      lean: 4, yaw: 2 * Math.sin(a), neck: 1, head: 2 + 3 * Math.sin(a),
-      L: { at: 'eye', p: [0.035, -0.66, -0.3], f: N(-0.85, -0.5, 0), t: N(-0.4, 0.8, 0), r: 0.02, pole: [0.8, -0.6, -0.7] },
-      R: { at: 'eye', p: [-0.035, -0.69, -0.32], f: N(0.85, -0.5, 0), t: N(0.4, 0.8, 0), r: 0.02, pole: [-0.8, -0.6, -0.7] },
-    };
-  },
-  /**
-   * Pedalling: the bicycles of render/cars.ts, seen from the saddle (pelvis y 0.5, z 0: the bike's
-   * 0.98, -0.3). Bottom bracket 0.68 below and 0.28 ahead, cranks 0.16, grips 0.27 out, 0.06 above
-   * and 0.64 ahead. At u = 0 the left pedal is at the top; the cranks turn forwards over it.
-   */
-  cycle: (u) => {
-    const th = u * Math.PI * 2, feet = {}, toe = {};
-    for (const [s, side, a] of [['L', 1, th], ['R', -1, th + Math.PI]]) {
-      const t = (12 - 14 * Math.sin(a) + 4 * Math.cos(a)) * D, py = -0.18 + 0.16 * Math.cos(a), pz = 0.28 + 0.16 * Math.sin(a);
-      // The ball of the foot over the axle, the ankle behind and above it, heel up as `toe` tips.
-      feet[s] = [side * 0.1, py + 0.1 * Math.cos(t) + 0.12 * Math.sin(t), pz - 0.12 * Math.cos(t) + 0.1 * Math.sin(t)];
-      toe[s] = t / D;
-    }
-    const grip = (side) => ({ at: 'body', p: [side * 0.27, 0.515, 0.665], r: 0.018, f: N(-side * 0.08, -0.35, 0.93), t: N(-side * 1, -0.1, 0.05), pole: [side * 0.6, -1, -0.3] });
-    return { seat: true, feet, toe, lean: 34, yaw: 1.5 * Math.sin(th), neck: -12, head: -14, L: grip(1), R: grip(-1) };
-  },
-  lean: (u) => {
-    // Forearms on a railing (its top 1.1 m up, 0.42 m before the feet), looking out over the water.
-    const a = u * Math.PI * 2;
-    return {
-      lean: 34, yaw: 4 * Math.sin(a), neck: -10, head: -12 + 5 * Math.sin(a), hipsBow: true,
-      L: { at: 'body', p: [0.06, 1.17, 0.52], f: N(-0.8, 0, 0.6), t: N(0, 1, 0.1), r: 0.02, pole: [1, -0.5, 0] },
-      R: { at: 'body', p: [-0.06, 1.2, 0.54], f: N(0.8, 0, 0.6), t: N(0, 1, 0.1), r: 0.02, pole: [-1, -0.5, 0] },
-    };
-  },
-  push: (u) => {
-    // Walking a bicycle at the left side (render/traffic.ts draws it 0.43 m out: sim/streetlife.ts
-    // `pushed`): the left hand on its near grip, the body a little over it.
-    const a = u * Math.PI * 2;
-    return {
-      lean: 7, yaw: -4 + 1.5 * Math.sin(a), neck: -3, head: 1 + 2 * Math.sin(a),
-      L: { at: 'body', p: [0.17, 0.995, 0.325], r: 0.018, f: N(0.05, -0.3, 0.95), t: N(-1, -0.1, 0.05), pole: [0.5, -0.6, -1] },
     };
   },
   packs: (u) => {
@@ -463,8 +358,7 @@ export function designedUse(body, mode, fps = 10, seconds = 3, once = false) {
     const u = once ? k / (n - 1) : k / n;
     const q = make(u);
     const W = {};
-    // (`seat`: astride, the pelvis at y 0.5 as designedSit's riders)
-    const rootOff = q.seat ? [0, 0.5 - P('root')[1], 0.02] : q.root ?? [0, -0.006, 0];
+    const rootOff = q.root ?? [0, -0.006, 0];
     const lean = (q.lean ?? 0) * D, yaw = (q.yaw ?? 0) * D;
     // A bow folds at the hips (the pelvis tips too); other leans bend the spine.
     W.root = q.hipsBow ? Rx(lean * 0.45) : m3.mul(Ry(yaw * 0.2), Rx(lean * 0.1));
@@ -529,7 +423,7 @@ export function designedUse(body, mode, fps = 10, seconds = 3, once = false) {
     // Feet planted under the hips (two-bone IK), knees soft.
     for (const [s, side] of [['L', 1], ['R', -1]]) {
       const hip = v3.add(rootP, m3.apply(W.root, v3.sub(P(`upperleg.${s}`), P('root'))));
-      const ankle = q.feet ? q.feet[s] : v3.add(P(`foot.${s}`), [side * 0.015, 0.003, 0.02]);
+      const ankle = v3.add(P(`foot.${s}`), [side * 0.015, 0.003, 0.02]);
       const [l1, l2] = legLen(s);
       const d = Math.min(v3.len(v3.sub(ankle, hip)), l1 + l2 - 1e-4);
       const dir = v3.norm(v3.sub(ankle, hip));
@@ -539,7 +433,7 @@ export function designedUse(body, mode, fps = 10, seconds = 3, once = false) {
       const knee = v3.add(hip, v3.add(v3.scale(dir, a), v3.scale(bend, hh)));
       W[`upperleg.${s}`] = rotFromTo(restDir(`upperleg.${s}`), v3.norm(v3.sub(knee, hip)));
       W[`lowerleg.${s}`] = rotFromTo(restDir(`lowerleg.${s}`), v3.norm(v3.sub(ankle, knee)));
-      W[`foot.${s}`] = q.feet ? m3.mul(Ry(side * 4 * D), Rx(q.toe[s] * D)) : Ry(side * 9 * D);
+      W[`foot.${s}`] = Ry(side * 9 * D);
     }
     const o = k * stride;
     out[o] = rootOff[0];
