@@ -57,13 +57,16 @@ def('fetch', async (u, o) => {
 class W2 extends EvT {
   constructor(u) {
     super();
-    const pre = `const {parentPort}=(await import('node:worker_threads'));globalThis.self=globalThis;globalThis.WorkerGlobalScope=function(){};globalThis.location={href:'http://kta/'};globalThis.importScripts=()=>{};
+    const made = blobs.has(u), pre = `const {parentPort}=${made ? "require('worker_threads')" : "await import('node:worker_threads')"};globalThis.self=globalThis;globalThis.WorkerGlobalScope=function(){};globalThis.location={href:'http://kta/'};globalThis.importScripts=()=>{};
 globalThis.postMessage=(d,t)=>parentPort.postMessage(d,Array.isArray(t)?t:t?.transfer);const L=[];globalThis.addEventListener=(t,f)=>{if(t==='message')L.push(f)};
 const hear=()=>parentPort.on('message',(d)=>{const e={data:d,type:'message'};globalThis.onmessage?.(e);for(const f of L)f(e)});\n`;
     // (a module of the build is imported from its file, so what it fetches of itself is found; text made on the spot runs as a script)
-    const file = blobs.has(u) ? null : String(u).startsWith('file:') ? String(u) : pathToFileURL(path.join(DIST, new URL(u, 'http://kta/').pathname)).href;
-    const body = file ? `await import(${JSON.stringify(file)});hear();` : `(0,eval)(${JSON.stringify(blobs.get(u)?._p.join('') ?? '')});hear();`;
-    this.w = new NW(new URL('data:text/javascript,' + encodeURIComponent(pre + body))); this.w.unref();
+    if (made) this.w = new NW(pre + blobs.get(u)._p.join('') + ';hear();', { eval: true });
+    else {
+      const file = String(u).startsWith('file:') ? String(u) : pathToFileURL(path.join(DIST, new URL(u, 'http://kta/').pathname)).href;
+      this.w = new NW(new URL('data:text/javascript,' + encodeURIComponent(`${pre}await import(${JSON.stringify(file)});hear();`)));
+    }
+    this.w.unref();
     this.w.on('message', (d) => { const e = { data: d, type: 'message' }; this.onmessage?.(e); this.dispatchEvent(e); });
     this.w.on('error', (e) => { console.log('WORKER', e?.stack?.slice(0, 600)); this.onerror?.(e); });
   }
