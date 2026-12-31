@@ -86,6 +86,9 @@ const SPECIES: TreeSpec[] = [
   { h: 6, trunk: 1.6, r0: 0.12, leader: false, limbs: 5, ang: [0.6, 1.0], limbLen: [1.8, 2.5], sub: 2, crownR: 2.3, cell: 6, cards: 34, card: [1.2, 1.7], bark: 3 },
   // 기타: generic deciduous.
   { h: 6.5, trunk: 1.8, r0: 0.13, leader: false, limbs: 5, ang: [0.6, 0.95], limbLen: [1.8, 2.6], sub: 2, crownR: 2.2, cell: 7, cards: 32, card: [1.2, 1.7], bark: 3 },
+  // 조경 소나무 before the office towers: a red pine brought from the hills, its trunk bare to well
+  // over half its height, a flat crown of a few clouds (photographs of 을지로, June 2025).
+  { h: 10.5, trunk: 5.9, r0: 0.17, leader: true, limbs: 7, ang: [1.15, 1.5], limbLen: [1.5, 2.6], sub: 3, crownR: 2.6, cell: 5, cards: 74, card: [1.2, 1.8], bark: 2 },
 ];
 
 const V = THREE.Vector3;

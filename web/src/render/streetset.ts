@@ -24,7 +24,8 @@ import { KB } from './kit/mesh';
 import { KitLayer, STRIDE, type PartType } from './kit/layer';
 import { startStreetTexture, SL } from './streettex';
 import { backAt } from './streetstyle';
-import type { ModelInst } from './models';
+import { MODEL, type ModelInst } from './models';
+import { BLD_HEAD } from './storey';
 import { mail, grit, bins, seat, tub, taxi, notice, hoard, barrier, nopark, shelterFit, stopSheet } from './streetparts';
 import { STATIONS_PLACED } from './bikes';
 import { PLACED as SITES } from './streetsites';
@@ -34,7 +35,7 @@ const CELL = 48;
 const frac = (x: number) => x - Math.floor(x);
 const hash = (x: number, z: number, s: number) => frac(Math.sin(Math.round(x) * 12.9898 + Math.round(z) * 78.233 + s * 37.719) * 43758.5453);
 
-const P = { BOLLARD: 0, RACK: 1, HEDGE: 2, DRUM: 3, BOARD: 4, FINGER: 5, PINE: 6, PEBBLE: 7, BENCH: 8, STAGE: 9, LITTER: 10, MAIL: 11, GRIT: 12, BINS: 13, SEAT: 14, TUB: 15, TAXI: 16, NOTICE: 17, HOARD: 18, BARRIER: 19, NOPARK: 20, SHELTER: 21, STOP: 22, VERGE: 23 } as const;
+const P = { BOLLARD: 0, RACK: 1, HEDGE: 2, DRUM: 3, BOARD: 4, FINGER: 5, PINE: 6, PEBBLE: 7, BENCH: 8, STAGE: 9, LITTER: 10, MAIL: 11, GRIT: 12, BINS: 13, SEAT: 14, TUB: 15, TAXI: 16, NOTICE: 17, HOARD: 18, BARRIER: 19, NOPARK: 20, SHELTER: 21, STOP: 22, VERGE: 23, BED: 24, EDGE: 25, EDGE_END: 26 } as const;
 const TYPES = Object.keys(P).length;
 
 // --- parts (local frame: +x along the street, +z towards its middle) -----------------------------
@@ -129,12 +130,13 @@ function hedge(lod: number) {
  * 2.4 m of a shrub row planted in the ground between the walk and the road, as along 양화로: loose, knee to
  * hip high, bare stems at its foot, a low granite edging. Pieces join end to end (their ends are open).
  */
-function verge(lod: number) {
+function verge(lod: number, edged = true) {
   const k = new KB();
   const L = 1.2, W = 0.42;
   k.s({ layer: SL.GRANITE });
-  for (const s of [-1, 1]) k.box([-L, 0, s > 0 ? W - 0.1 : -W], [L, 0.1, s > 0 ? W : -W + 0.1], { skip: 'y' });
-  k.s({ layer: SL.SOIL }).plane([[-L, 0.06, W - 0.1], [L, 0.06, W - 0.1], [L, 0.06, -W + 0.1], [-L, 0.06, -W + 0.1]], [0, 1, 0], [[0, 0], [2, 0], [2, 0.6], [0, 0.6]]);
+  if (edged) for (const s of [-1, 1]) k.box([-L, 0, s > 0 ? W - 0.1 : -W], [L, 0.1, s > 0 ? W : -W + 0.1], { skip: 'y' });
+  const G = edged ? W - 0.1 : W;
+  k.s({ layer: SL.SOIL }).plane([[-L, 0.06, G], [L, 0.06, G], [L, 0.06, -G], [-L, 0.06, -G]], [0, 1, 0], [[0, 0], [2, 0], [2, 0.6], [0, 0.6]]);
   // the mass of it: a ragged slab, darker towards its foot (whole waves along x, so that pieces meet)
   const nx = lod ? 6 : 16, na = lod ? 5 : 8, w = (Math.PI * 2) / nx;
   const rag = (i: number, j: number) => (lod ? 0.03 : 0.06) * Math.sin(i * w * 5 + j * 2.3) + 0.04 * Math.sin(i * w * 3 - j * 1.7) + 0.03 * Math.sin(i * w * 2 + j * 4.1);
@@ -165,6 +167,11 @@ function verge(lod: number) {
     card(k, [[x - ox, y, z - oz], [x + ox, y, z + oz], [x + ox + lx, y + ly, z + oz + lz], [x - ox + lx, y + ly, z - oz + lz]], [[u, 1], [u + 0.36, 1], [u + 0.36, 0.2], [u, 0.2]], [0, 0.6, Math.sign(c) * 0.8], 0.4 + 0.2 * h(6));
   }
   return k.build();
+}
+
+/** A length of the granite kerb round a bed of a forecourt (one row of `verge` without its own edging per 0.84 m of depth). */
+function edge(half: number) {
+  return new KB().s({ layer: SL.GRANITE }).box([-half, 0, -0.07], [half, 0.17, 0.07], { skip: 'y' }).build();
 }
 
 function drum(lod: number) {
@@ -407,6 +414,9 @@ function partTypes(ring: number): PartType[] {
     { name: 'sshelter', lods: [{ geom: shelterFit(), far: far * 1.6 }], shadow: -1, fadeOut: 8 },
     { name: 'sstop', lods: [{ geom: stopSheet(), far: far * 1.2 }], shadow: -1, fadeOut: 8 },
     two('sverge', verge, far * 1.3, 1),
+    two('sbed', (l) => verge(l, false), far * 1.3, 1),
+    { name: 'sedge', lods: [{ geom: edge(1.2), far: far * 1.3 }], shadow: 0, fadeOut: 8 },
+    { name: 'sedgeend', lods: [{ geom: edge(0.49), far: far * 1.3 }], shadow: 0, fadeOut: 8 },
   ];
 }
 
@@ -478,6 +488,7 @@ const SIZE: Record<number, { hx: number; hz: number; h: number; off: number; nam
   [P.PINE]: { hx: 0.5, hz: 0.5, h: 1.6, off: 0.8, name: '' },
   [P.PEBBLE]: { hx: 0.62, hz: 0.32, h: 0.45, off: 0.6, name: '' },
   [P.VERGE]: { hx: 1.2, hz: 0.42, h: 0.72, off: 0.55, name: '' },
+  [P.BED]: { hx: 1.2, hz: 0.42, h: 0.72, off: 0.55, name: '' },
   [P.BENCH]: { hx: 0.9, hz: 0.23, h: 0.44, off: 0.62, name: 'bench' },
   [P.MAIL]: { hx: 0.23, hz: 0.2, h: 1.3, off: 0.62, name: '' },
   [P.GRIT]: { hx: 0.58, hz: 0.37, h: 0.86, off: 0.7, name: '' },
@@ -500,7 +511,10 @@ interface Cell {
   recs: number[][];
   boxes: number[];
   surf: Surface[];
+  trees: ModelInst[];
 }
+/** An office tower's outline (x, z, ...) and its bounds. */
+interface Tower { p: number[]; x0: number; z0: number; x1: number; z1: number; key: number }
 
 export class StreetSet {
   readonly group = new THREE.Group();
@@ -517,13 +531,15 @@ export class StreetSet {
   private ents: Float32Array;
   /** crosswalks: x, z, yaw, width, length */
   private cross: Float32Array;
-  stats = { cells: 0, built: 0, maxSliceMs: 0, pieces: 0, refused: 0, boxes: 0 };
+  stats = { cells: 0, built: 0, maxSliceMs: 0, pieces: 0, refused: 0, boxes: 0, beds: 0, courtTrees: 0 };
+  private towers = new Map<string, Tower[]>();
+  private woodMark = 0;
 
   private stopsKey = '';
   private stopsT = 0;
 
   /** `stops`: the bus shelters and stop poles that stand now (render/models.ts), to fit out. */
-  constructor(private game: Game, scene: THREE.Scene, private stops?: () => [ModelInst[], ModelInst[]]) {
+  constructor(private game: Game, scene: THREE.Scene, private stops?: () => [ModelInst[], ModelInst[]], private trees?: (key: string, list: ModelInst[]) => void) {
     this.ring = Math.max(60, Q.kit) * 1.2;
     this.ents = game.entrances();
     this.cross = game.crosswalks();
@@ -623,7 +639,13 @@ export class StreetSet {
     for (const key of this.shown) this.done.get(key)?.recs.forEach((r, t) => {
       for (const v of r) all[t].push(v);
     });
-    all.forEach((a, t) => t < P.SHELTER && this.layer.set(t, new Float32Array(a), a.length / STRIDE));
+    // (the shelters and stops have a list of their own: fitStops)
+    all.forEach((a, t) => t !== P.SHELTER && t !== P.STOP && this.layer.set(t, new Float32Array(a), a.length / STRIDE));
+    const wood = [...this.shown].flatMap((k) => this.done.get(k)?.trees ?? []);
+    const mark = wood.reduce((a, t) => a + t.x * 3 + t.z, wood.length);
+    if (mark !== this.woodMark) this.trees?.('courts', wood);
+    this.woodMark = mark;
+    this.stats.courtTrees = wood.length;
   }
 
   /** Is (x, z) in the way out of a subway exit, or on its stair? */
@@ -638,8 +660,37 @@ export class StreetSet {
     return false;
   }
 
+  /** The office towers of a 512 m square: what stands on beds of its own (`court`). */
+  private tower(x: number, z: number): Tower | null {
+    const gx = Math.floor(x / 512), gz = Math.floor(z / 512), k = `${gx},${gz}`;
+    let l = this.towers.get(k);
+    if (!l) {
+      l = [];
+      const d = this.game.facade_cell(gx, gz);
+      for (let o = 0; o < d.length; ) {
+        const n = d[o + 1], h = d[o + 2], kind = d[o + 4], p: number[] = [];
+        o += BLD_HEAD;
+        let area = 0;
+        for (let i = 0; i < n; i++, o += 3) p.push(d[o], d[o + 1]);
+        for (let i = 0, j = n - 1; i < n; j = i++) area += (p[j * 2] * p[i * 2 + 1] - p[i * 2] * p[j * 2 + 1]) / 2;
+        // (not the flats and houses, which have gardens: render/complexes.ts)
+        if (h < 38 || Math.abs(area) < 500 || kind === 1 || kind === 5) continue;
+        const xs = p.filter((_, i) => i % 2 === 0), zs = p.filter((_, i) => i % 2 === 1);
+        l.push({ p, x0: Math.min(...xs), z0: Math.min(...zs), x1: Math.max(...xs), z1: Math.max(...zs), key: hash(xs[0], zs[0], 71) });
+      }
+      this.towers.set(k, l);
+    }
+    for (const t of l) {
+      if (x < t.x0 || x > t.x1 || z < t.z0 || z > t.z1) continue;
+      let c = false;
+      for (let i = 0, j = t.p.length - 2; i < t.p.length; j = i, i += 2) if (t.p[i + 1] > z !== t.p[j + 1] > z && x < ((t.p[j] - t.p[i]) * (z - t.p[i + 1])) / (t.p[j + 1] - t.p[i + 1]) + t.p[i]) c = !c;
+      if (c) return t;
+    }
+    return null;
+  }
+
   private *build(key: string, cx: number, cz: number): Generator<void, void, void> {
-    const out: Cell = { recs: Array.from({ length: TYPES }, () => []), boxes: [], surf: [] };
+    const out: Cell = { recs: Array.from({ length: TYPES }, () => []), boxes: [], surf: [], trees: [] };
     const mine = (x: number, z: number) => Math.floor(x / CELL) === cx && Math.floor(z / CELL) === cz;
     // (the planted strip between the walk and the road along 양화로: photographs of 2018-2024, docs (138))
     const avenue = onAvenue((cx + 0.5) * CELL, (cz + 0.5) * CELL) > -CELL;
@@ -707,13 +758,13 @@ export class StreetSet {
       }
       return !placed.some(([bx, bz, br]) => Math.hypot(bx - x, bz - z) < br + Math.max(hx, hz) + 0.15);
     };
-    const rec = (t: number, x: number, z: number, yaw: number, parts = 0, tint = 1, up = 0) => out.recs[t].push(x, game.ground_y(x, z) + up, z, yaw, 0, 0, 0, 0, 0, parts, tint, tint, tint, 0);
+    const rec = (t: number, x: number, z: number, yaw: number, parts = 0, tint = 1, up = 0, g = tint, b = tint) => out.recs[t].push(x, game.ground_y(x, z) + up, z, yaw, 0, 0, 0, 0, 0, parts, tint, g, b, 0);
     const put = (t: number, x: number, z: number, yaw: number) => {
       const s = SIZE[t];
       rec(t, x, z, yaw, 0, 0.92 + 0.12 * hash(x * 3, z * 3, 3));
       out.boxes.push(x, z, yaw, s.hx, s.hz, s.h);
       // (lengths of the planted strip join end to end)
-      if (t !== P.VERGE) placed.push([x, z, Math.max(s.hx, s.hz)]);
+      if (t !== P.VERGE && t !== P.BED) placed.push([x, z, Math.max(s.hx, s.hz)]);
       this.stats.pieces++;
     };
     // the pieces that stand at one place
@@ -750,6 +801,63 @@ export class StreetSet {
         }
         yield;
       }
+    // Beds on the forecourts of the office towers: shrubs behind a granite edging along the inner side
+    // of the pavement, with a gap for the way in every 17 m, and tall pines (or small maples) in
+    // threes. After photographs of 을지로 (June 2025); which tower has pines is drawn from its place.
+    for (const r of roads) {
+      if (r.kind > 3 || !this.trees) continue;
+      const p = r.pts;
+      let s0 = 0;
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], len = Math.hypot(dx, dz), start = s0;
+        s0 += len;
+        if (len < 2.4) continue;
+        const ux = dx / len, uz = dz / len;
+        for (let q = Math.ceil((start - 1.2) / 2.4); q * 2.4 + 1.2 < start + len; q++) {
+          const m = q * 2.4 + 1.2 - start, slot = ((q % 7) + 7) % 7;
+          if (m < 0 || slot > 4) continue;
+          const bx = p[i] + ux * m, bz = p[i + 1] + uz * m;
+          if (Math.hypot(bx - (cx + 0.5) * CELL, bz - (cz + 0.5) * CELL) > CELL + r.half + 12) continue;
+          for (const sd of [1, -1]) {
+            const nx = -uz * sd, nz = ux * sd, yaw = Math.atan2(-nx, -nz);
+            let kerb = r.half;
+            while (kerb < r.half + 3.2 && game.ground_y(bx + nx * kerb, bz + nz * kerb) < 0.08) kerb += 0.2;
+            if (kerb >= r.half + 3.2) continue;
+            const first = kerb + 4.7;
+            if (!mine(bx + nx * first, bz + nz * first)) continue;
+            // how deep the open ground is, and whose
+            let deep = first + 1;
+            while (deep < first + 22 && !self.tower(bx + nx * deep, bz + nz * deep)) deep += 1.5;
+            const t = self.tower(bx + nx * deep, bz + nz * deep);
+            if (!t || deep - first < 3.6 || t.key > 0.93) continue;
+            const rows = Math.min(4, Math.floor((deep - first - 2.6) / 0.84));
+            let n = 0;
+            const spot = (o: number, a = 0): [number, number] => [bx + ux * a + nx * o, bz + uz * a + nz * o];
+            while (n < rows && fits(P.BED, ...spot(first + n * 0.84), yaw, n === rows - 1 ? [nx, nz] : undefined)) n++;
+            // (each row of a bed is one kind of shrub: fresh, deep or greyish green)
+            for (let q = 0; q < n; q++) {
+              const [x, z] = spot(first + q * 0.84), h = SIZE[P.BED], kind = Math.floor(frac(t.key * 97 + q * 0.37) * 3);
+              const [cr, cg, cb] = [[1.15, 1.5, 0.75], [0.85, 1.2, 0.7], [1.2, 1.25, 0.95]][kind];
+              rec(P.BED, x, z, yaw, 0, cr, 0, cg, cb);
+              out.boxes.push(x, z, yaw, h.hx, h.hz, h.h);
+              self.stats.beds++;
+            }
+            if (n) {
+              rec(P.EDGE, ...spot(first - 0.49), yaw);
+              rec(P.EDGE, ...spot(first + (n - 1) * 0.84 + 0.49), yaw);
+              // (its two ends: where the neighbouring length is not planted)
+              for (const e of [-1, 1]) if ((slot === 0 && e < 0) || (slot === 4 && e > 0)) for (let q = 0; q < n; q++) rec(P.EDGE_END, ...spot(first + q * 0.84, e * 1.21), yaw + Math.PI / 2);
+            }
+            if (!n || slot % 2 || (t.key > 0.5 && slot === 2)) continue;
+            const o = first + (n - 1) * 0.42, g = hash(bx + nx, bz + nz, 72), al = (g - 0.5) * 0.9, x = bx + ux * al + nx * o, z = bz + uz * al + nz * o, k = 0.86 + 0.3 * hash(x, z, 73);
+            // (a crown wants 2 m to the glass)
+            if (game.contact_at(x + nx * 2, z + nz * 2, 0.5)[0] === 1) continue;
+            out.trees.push({ m: t.key < 0.42 || t.key > 0.68 ? MODEL.tree_court : MODEL.tree_maple, x, y: game.ground_y(x, z) + 0.05, z, yaw: g * 6.283, sx: k, sy: k * (0.92 + 0.2 * hash(x, z, 74)), sz: k, bare: true });
+          }
+        }
+        yield;
+      }
+    }
     /** One stretch of an ordinary street: a draw for each 6 m of either side, by its place. */
     const city = function* (r: Road, ax: number, az: number, ux: number, uz: number, start: number, len: number): Generator<void, void, void> {
       const set = CITY[r.kind];

@@ -193,6 +193,14 @@ vec4 kVegCard(vec4 o, vec2 uv) {
       // a crisp edge: soft ones turn see-through under alpha-to-coverage (pale, speckled crowns)
       float e = min(0.3, fw / min(rad.x, rad.y));
       float cov = on * (1.0 - smoothstep(1.0 - e, 1.0 + e, d));
+      // a pine's: tufts of needles about the shoot's end, dark in the middle, lighter at the tips
+      if (k == 5) {
+        vec2 t = f + (h.yz - 0.5) * 0.12;
+        float tr = length(t), sp = abs(fract(atan(t.y, t.x) * 1.9099 + h2.x) - 0.5) * 2.0;
+        float reach = 0.34 + 0.14 * h2.w + 0.06 * sin(sp * 9.0 + h.w * 40.0), wd = clamp(0.055 / max(tr, 0.02), 0.12, 1.0);
+        cov = on * step(tr, reach) * step(1.0 - wd, sp);
+        d = 1.0 - tr / 0.45;
+      }
       // this leaf's colour: turned in its own order, a few dried, each a little apart
       vec3 lc = mix(A.rgb, B.rgb, step(h2.y, B.w));
       lc = mix(lc, B.rgb * 0.55, step(h2.y, B.w) * step(0.86, h2.z) * 0.6);

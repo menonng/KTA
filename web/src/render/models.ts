@@ -18,11 +18,13 @@ import { vegShadow } from './seasonveg';
 export const MODEL_NAMES = [
   'aircon', 'powerbox', 'chair', 'crate', 'manhole', 'shutter', 'coveredcar',
   'tree', 'tree_plane', 'tree_zelkova', 'tree_fringe', 'tree_cherry', 'tree_pagoda', 'tree_pine', 'tree_maple', 'tree_other',
-  'shelter', 'smartshelter', 'stoppole', 'parasol',
+  'shelter', 'smartshelter', 'stoppole', 'parasol', 'tree_court',
 ] as const;
 const TREES = 7;
 const N_TREES = 9;
-const isTree = (m: number) => m >= TREES && m < TREES + N_TREES;
+/** The tall pine of the forecourts (render/streetset.ts), after the species of the streets. */
+const COURT = TREES + N_TREES + 4;
+const isTree = (m: number) => (m >= TREES && m < TREES + N_TREES) || m === COURT;
 export const MODEL = Object.fromEntries(MODEL_NAMES.map((n, i) => [n, i])) as Record<(typeof MODEL_NAMES)[number], number>;
 /** Paints of a shop's roller shutter: zinc, light grey, ivory, blue grey, dull green, dark grey. */
 const SHUTTER_PAINT = [0xc9cccd, 0xc9cccd, 0xdedfdd, 0xddd5c0, 0xa3b1bd, 0x9fb3a4, 0x8d9195];
@@ -30,9 +32,9 @@ const SHUTTER_PAINT = [0xc9cccd, 0xc9cccd, 0xdedfdd, 0xddd5c0, 0xa3b1bd, 0x9fb3a
 export const shutterPaint = (x: number, z: number): number => SHUTTER_PAINT[Math.abs(Math.floor(x * 5.3) * 31 + Math.floor(z * 5.3) * 17) % SHUTTER_PAINT.length];
 
 // Only the larger pieces cast shadows; small ones would double their cost.
-const CASTS = new Set<number>([MODEL.powerbox, MODEL.coveredcar, ...Array.from({ length: N_TREES }, (_, i) => TREES + i), MODEL.shelter, MODEL.smartshelter]);
+const CASTS = new Set<number>([MODEL.powerbox, MODEL.coveredcar, ...Array.from({ length: N_TREES }, (_, i) => TREES + i), MODEL.shelter, MODEL.smartshelter, COURT]);
 /** Draw distance per model (m): small pieces are invisible beyond this anyway. */
-const RANGE = [72, 170, 55, 50, 90, 140, 190, ...Array(N_TREES).fill(230), 160, 220, 90, 110].map((r) => r * Math.min(1.3, Math.max(0.5, Q.lod)));
+const RANGE = [72, 170, 55, 50, 90, 140, 190, ...Array(N_TREES).fill(230), 160, 220, 90, 110, 230].map((r) => r * Math.min(1.3, Math.max(0.5, Q.lod)));
 
 export interface ModelInst {
   m: number;
@@ -102,7 +104,7 @@ export class ModelLayer {
     await Promise.all(
       MODEL_NAMES.map(async (name, mi) => {
         if (isTree(mi)) {
-          this.parts[mi] = asParts((await treeTex)[mi - TREES]);
+          this.parts[mi] = asParts((await treeTex)[mi === COURT ? N_TREES : mi - TREES]);
           return;
         }
         if (kitBuilders[name]) {
