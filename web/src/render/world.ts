@@ -2798,7 +2798,8 @@ export function createGroundMaterial(tex: TextureSet) {
        rH = -0.004 * bj;
 #endif
      }
-     float gDt = gBk > 3 ? 0.0 : kDowntown(vGP.xz); // (명동's blocks run to the walls)
+     // (명동's blocks run to the walls; the riverside park keeps its lawn)
+     float gDt = gBk > 3 ? 0.0 : kDowntown(vGP.xz) * (1.0 - smoothstep(0.02, 0.6, gRv.y));
      vec3 gAv = kAvenue(vGP.xz);
      if (gAv.x > gDt) {
        vec3 sl = kAvSlab(gAv, max(gpW.x, gpW.y));
@@ -2866,7 +2867,7 @@ export function createGroundMaterial(tex: TextureSet) {
      diffuseColor.rgb = gc;`,
     '',
   );
-  m.customProgramCacheKey = () => 'kta-ground-tex-13-q' + Q.shader + reliefKey();
+  m.customProgramCacheKey = () => 'kta-ground-tex-14-q' + Q.shader + reliefKey();
   return m;
 }
 

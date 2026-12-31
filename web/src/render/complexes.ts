@@ -31,6 +31,7 @@ import { PAD_ON, terrainOn } from './terrain';
 import { CAR_TYPES, paintFor } from './cars';
 import { dongAt, loadDongs } from '../sim/dongs';
 import { packed } from '../net';
+import { HELIPADS } from '../sim/helipads';
 
 /** Fictional complex names (docs/brand-bible.md 3.7): eight per era, the core's `name_set`. */
 export const NAMES = [
@@ -757,6 +758,8 @@ export class Complexes {
           break;
         }
         case I.ROOF: {
+          // (not on a landing deck: sim/helipads.ts)
+          if (HELIPADS.some((p) => p.roof && Math.hypot(p.x - x, p.z - z) < p.r + 1.5)) break;
           const kind = b;
           roof.on(this.d.game.pad_at(x, z));
           if (kind === 0) {

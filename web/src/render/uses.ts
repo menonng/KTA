@@ -30,6 +30,7 @@
 // Names are the game's own (docs/brand-bible.md 3.11); public buildings take the place name and
 // a generic word. Every object has its own procedural texture, drawn the first time a site is
 // built. Sites are thrown away again once the player is far: nothing here covers the whole map.
+import { HELIPADS } from '../sim/helipads';
 import * as THREE from 'three';
 import { heroNear } from './heroes/places';
 import { atOnce, slice } from './slices';
@@ -1165,7 +1166,8 @@ export class Uses {
             let cx = 0, cz = 0;
             const n = b.pts.length / 2;
             for (let i = 0; i < n; i++) (cx += b.pts[i * 2] / n), (cz += b.pts[i * 2 + 1] / n);
-            if (inPoly(b.pts, cx, cz)) {
+            // (not where a real one stands: sim/helipads.ts)
+            if (inPoly(b.pts, cx, cz) && !HELIPADS.some((p) => p.roof && inPoly(b.pts, p.x, p.z))) {
               const df = new Frame(cx, cz, f.ux, f.uz, f.nx, f.nz);
               box(P.steel, df, 0, 0, H, 13, 1.1, 13, 1);
               const e = 0.02;

@@ -262,6 +262,21 @@ export class Resist {
       this.told = false;
       return;
     }
+    // Behind a wheel or a stick: out of their hands (those going for him run).
+    if (play.driving || play.aloft) {
+      this.pinT = 0;
+      this.parts = this.parts.filter((p) => {
+        if (p.role !== FIGHT && p.role !== TACKLE) return true;
+        if (p.v.held) {
+          p.v.held = false;
+          p.v.upper = undefined;
+          p.v.prop = undefined;
+          p.v.st = 'flee';
+          p.v.t = 0;
+        }
+        return false;
+      });
+    }
     if (!this.d.busy()) this.struck();
     const px = pv[0], pz = pv[2];
     const down = play.stunT > 0;

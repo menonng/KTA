@@ -1737,7 +1737,7 @@ impl Props {
                 let n = 1 + (rng.f() * 3.0) as usize;
                 for k in 0..n {
                     let q = [c[0] + rng.range(-2.0, 2.0) + k as f32 * 0.95, c[1] + rng.range(-2.0, 2.0)];
-                    if crate::geom::point_in_polygon(q, &b.pts) {
+                    if crate::geom::point_in_polygon(q, &b.pts) && !crate::massing::ROOF_PADS.iter().any(|r| (q[0] - r[0]).hypot(q[1] - r[1]) < r[2]) {
                         self.inst(M_AIRCON, [q[0], h, q[1]], rng.range(0.0, 6.28), [1.0, 1.0, 1.0]);
                     }
                 }
@@ -1760,7 +1760,8 @@ impl Props {
             }
 
             // Rooftop: water tank, rooftop room (옥탑방), AC clusters.
-            let inside = |p: P2| point_in_polygon(p, &b.pts);
+            let clear = |p: P2| !crate::massing::ROOF_PADS.iter().any(|q| (p[0] - q[0]).hypot(p[1] - q[1]) < q[2]);
+            let inside = |p: P2| point_in_polygon(p, &b.pts) && clear(p);
             if flat && lv <= 8 && rng.f() < 0.55 && b.kind != kind::APARTMENT {
                 let p = [c[0] + rng.range(-2.0, 2.0), c[1] + rng.range(-2.0, 2.0)];
                 if inside(p) {

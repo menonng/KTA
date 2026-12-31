@@ -309,9 +309,21 @@ fn tower(b: &Building) -> Mass {
     m
 }
 
+/// Landing decks on roofs (web/src/sim/helipads.ts, `roof`): centre, and the radius kept clear of
+/// plant rooms, cooling towers and tanks.
+pub const ROOF_PADS: [[f32; 3]; 4] = [[1355.0, -545.0, 12.5], [4366.5, -479.0, 12.5], [4182.5, 2213.6, 11.0], [4424.0, -564.0, 12.5]];
+
+/// A landing deck stands on this building.
+pub fn has_pad(b: &Building) -> bool {
+    ROOF_PADS.iter().any(|p| (b.pts[0][0] - p[0]).abs() < 160.0 && crate::geom::point_in_polygon([p[0], p[1]], &b.pts))
+}
+
 /// The make-up of a building: its row's, else one worked out.
 pub fn plan(b: &Building, z: u8, seed: u16, st: Storeys) -> Mass {
     let mut m = plan_of(b, z, seed, st);
+    if !m.heads.is_empty() && has_pad(b) {
+        m.heads.clear();
+    }
     if b.row == OWN {
         m.zones.retain(|q| !matches!(q.kind, part::GLASS | part::BLADES | part::FINS | part::FOLD | part::SHOW));
     }

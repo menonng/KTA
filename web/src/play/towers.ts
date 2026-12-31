@@ -16,6 +16,7 @@
 //
 // Everything is built only for a building near the player (two at a time) and thrown away when he
 // has gone. The roofs over 32 m, which play/climb.ts does not fetch, are given here.
+import { HELIPADS } from '../sim/helipads';
 import { isHero } from '../render/heroes/places';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -200,6 +201,7 @@ export class Towers {
     let bx0 = Infinity, bz0 = Infinity, bx1 = -Infinity, bz1 = -Infinity;
     for (let k = 0; k < n; k++) (bx0 = Math.min(bx0, pts[k * 2])), (bx1 = Math.max(bx1, pts[k * 2])), (bz0 = Math.min(bz0, pts[k * 2 + 1])), (bz1 = Math.max(bz1, pts[k * 2 + 1]));
     const signs = this.d.signs().filter((q) => q.x > bx0 - 6 && q.x < bx1 + 6 && q.z > bz0 - 6 && q.z < bz1 + 6);
+    const deck = HELIPADS.find((p) => p.roof && inPoly(pts, p.x, p.z));
     for (let k = 0; k < n; k++) {
       const ax = pts[k * 2], az = pts[k * 2 + 1], bx = pts[((k + 1) % n) * 2], bz = pts[((k + 1) % n) * 2 + 1];
       const len = Math.hypot(bx - ax, bz - az);
@@ -231,6 +233,8 @@ export class Towers {
         for (const a of [len / 2 + s, len / 2 - s]) {
           if (along >= 0) break;
           const cx = ax + ex * a, cz = az + ez * a;
+          // (the lift comes out on the roof beside a landing deck, not on it: either side it may take)
+          if (deck && [-1, 1].some((q) => Math.hypot(cx + (nx * 5.1 + ex * q * (hw - 1.15)) - deck.x, cz + (nz * 5.1 + ez * q * (hw - 1.15)) - deck.z) < deck.r + 2.6)) continue;
           if (signs.some((q) => Math.abs((q.x - cx) * ex + (q.z - cz) * ez) < hw + 0.8 + (q.w ?? 0) / 2 && Math.abs((q.x - cx) * nx + (q.z - cz) * nz) < 2.5)) continue;
           along = a;
         }
@@ -247,6 +251,7 @@ export class Towers {
       }
       D -= 0.3;
       if (D < 4.0 + SHAFT_D) continue;
+      if (deck) D = 4.0 + SHAFT_D;
       const score = rd - (len > 12 ? 2 : 0);
       if (!best || score < best.score) best = { k, score, along, hw, D: Math.min(D, 5.2 + SHAFT_D) };
     }
@@ -576,6 +581,8 @@ export class Towers {
       }
       return null;
     };
+    // (a landing deck of its own stands here: sim/helipads.ts)
+    for (const p of HELIPADS) if (p.roof && inPoly(pts, p.x, p.z)) occupied.push([p.x, p.z, p.r + 1]);
     // the landing circle first (it wants the open middle): 11 floors and more
     let heli = false;
     if (T.floors >= 11) {

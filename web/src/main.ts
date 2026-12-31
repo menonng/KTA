@@ -702,7 +702,9 @@ async function boot() {
   scene.add(people.group);
 
   // 최상: the sun's shadows go on past the near square (cars and people cast none out there).
-  const farShadow = installFarShadow(scene, env.sun, () => [people.group, carLayer.group, carried.group]);
+  /** (set when the helicopters come in: play/helifly.ts) */
+  let heliGroups = (): THREE.Object3D[] => [];
+  const farShadow = installFarShadow(scene, env.sun, () => [people.group, carLayer.group, carried.group, ...heliGroups()]);
   if (farShadow) cellCull.wide = farShadow.due;
 
   await pause('간판 링');
@@ -997,6 +999,13 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   });
   // Through the gangways to the next car: not in the middle of a quarrel, nor with a charge set in this one.
   // The train taken from its driver (sim/drivecab.ts), loaded on the first ride.
+  // Helicopters on their pads (play/helifly.ts), a few seconds in.
+  let heli: import('./play/helifly').HeliFly | null = null;
+  /** The nearest rotor heard: the police's, or one of those on the pads. */
+  const rotorHeard = () => {
+    const p = play.heli ? Math.hypot(play.heli.x - pv[0], play.heli.y - pv[1], play.heli.z - pv[2]) : Infinity, h = heli?.heard(pv[0], pv[1], pv[2]);
+    return h && h.d < p ? { heli: h.d, heliSpin: h.spin } : { heli: p < Infinity ? p : null };
+  };
   let cab: import('./sim/drivecab').DriveCab | null = null, cabLoad = false;
   const loadCab = () => {
     cabLoad = true;
@@ -1011,7 +1020,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       });
     });
   };
-  ride.canPass = () => !cab?.active && provoke.state().cur === null && play.charges.length === 0;
+  ride.canPass = () => !cab?.active && !heli?.active && provoke.state().cur === null && play.charges.length === 0;
   /** Debug: walk as the forward key would, in a set direction, for t seconds (tests). */
   // (fx, fz: a direction on the map, turned into the car's frame while the player is in one)
   let debugWalk: { fx: number; fz: number; t: number } | null = null;
@@ -1116,7 +1125,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     panes: () => glass.list(),
     toast: (t, ms) => hud.toast(t, ms ?? 2000),
     sound: (n, vol) => audio.play(n, { vol: vol ?? 0.5 }),
-    busy: () => ride.busy || ride.inside || ride.heroSeat >= 0 || !!bm.inside || shop.open || shopping.open || !!acts?.busy,
+    busy: () => ride.busy || ride.inside || ride.heroSeat >= 0 || !!bm.inside || shop.open || shopping.open || !!acts?.busy || !!heli?.active,
     fall: (drop) => tumble?.landed(drop) ?? false,
     shops, signText: (l) => atlas.signs[l]?.t ?? '', bits: () => input.bits,
     clock: () => ({ hour: hours, today: dayType(dayIndex), yesterday: dayType((dayIndex + 6) % 7) }),
@@ -1901,6 +1910,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     letGo: () => {
       play.leaveNow();
       cab?.drop();
+      heli?.drop();
       if (ride.heroSeat >= 0) ride.stand();
       ride.eject();
       acts?.letGo();
@@ -2004,6 +2014,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     if (code === 'F10' || (code === 'Escape' && (opts.open || (!phone.open && !wmap.open)))) return opts.toggle();
     if (!wmap.open && !phone.open && test.key(code)) return;
+    if (!wmap.open && !phone.open && heli?.key(code, pv)) return;
     // In the river (swimming, a car in the water): its own keys first.
     if (!wmap.open && river?.key(code, pv)) return;
     if (!wmap.open && track?.key(code, pv)) return;
@@ -2021,7 +2032,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // walking was never blocked by it, so a dead jump key read as a bug).
     const afoot = !play.driving && play.state === 'play' && !wmap.open;
     if ((code === 'Space' || code === 'ControlLeft') && onFoot) shopping.use.cancel('');
-    if (code === 'Space' && afoot && !cab?.active && play.stunT <= 0 && !tumble?.locked) moves.jump(pv[0], pv[1], pv[2], pv[3], pv[4]);
+    if (code === 'Space' && afoot && !cab?.active && !heli?.active && play.stunT <= 0 && !tumble?.locked) moves.jump(pv[0], pv[1], pv[2], pv[3], pv[4]);
     if (code === 'ControlLeft' && afoot) moves.roll(pv[4], pv[3]);
     // ↑ takes the phone out; Esc / Backspace / ↓ go back and put it away.
     if (code === 'ArrowUp' && !phone.open && !wmap.open) return phone.toggle();
@@ -2138,7 +2149,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const fire = () => {
     if (test.flying) return;
     if (play.state !== 'play' || phone.open || wmap.open || shop.open) return;
-    if (cab?.active || river?.blocksWeapon(play.arsenal.cur)) return;
+    if (cab?.active || heli?.active || river?.blocksWeapon(play.arsenal.cur)) return;
     if (acts?.fire(input.yaw + Math.PI, camera.getWorldDirection(aimDir).clone(), pv)) return;
     const spec = play.arsenal.spec;
     camera.getWorldDirection(aimDir);
@@ -3301,7 +3312,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     hours: () => hours,
     addTime: (s) => void (hours = (hours + s / 120) % 24),
     input, toast: (t, ms) => hud.toast(t, ms),
-    busy: () => ride.busy || ride.inside || ride.heroSeat >= 0 || busRide.aboard || busRide.seat >= 0 || !!bm.inside || shop.open || shopping.open || (river !== null && river.mode !== 'off'),
+    busy: () => ride.busy || ride.inside || ride.heroSeat >= 0 || busRide.aboard || busRide.seat >= 0 || !!bm.inside || shop.open || shopping.open || (river !== null && river.mode !== 'off') || !!heli?.active,
     side: { waypoint: (p) => (hud.setWaypoint(p), navHook?.follow(p)), mark: (p) => hud.setWaypoint(p), pins: (l) => ((pins.job = l), setPins()), app: (a) => phone.add(a), places: () => [...pins.fac, ...pins.lm] },
   });
   Object.assign(api, acts.api);
@@ -3371,6 +3382,26 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     };
     pins.place = [...(fuel?.list ?? []).map((q) => ({ x: q.x, z: q.z, k: 'fuel', name: gasName(q.x, q.z) })), ...(uses?.pins() ?? [])];
     setPins();
+    if (!params.has('noheli')) {
+      const { HeliFly } = await import('./play/helifly');
+      const B = game.minimap_buildings(), lim: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < B.length; i += 1 + B[i] * 2) (lim[0] = Math.min(lim[0], B[i + 1])), (lim[1] = Math.min(lim[1], B[i + 2])), (lim[2] = Math.max(lim[2], B[i + 1])), (lim[3] = Math.max(lim[3], B[i + 2]));
+      const h = new HeliFly({
+        game, play, people, moves, climb: free.climb, scene, compile: lms.onModel,
+        sdf: (x, z) => han?.sdf(x, z) ?? -99,
+        onDeck: (x, z, y) => !!han?.onDeck(x, z, 0, undefined, y),
+        splash: (x, y, z, k) => (river?.fx.splash(x, y, z, k), river?.snd.splash(k)),
+        toast: (t, ms) => hud.toast(t, ms),
+        sound: (k, v) => audio.event(k, v),
+        look: (yaw, pitch) => ((input.yaw = yaw), (input.pitch = pitch)),
+        free: () => !play.driving && !play.boarding && play.stunT <= 0 && !tumble?.locked && !game.underground() && !ride.busy && !ride.inside && !busRide.aboard && !bm.inside && !shop.open && !shopping.open && !moves.busy && !test.flying && (!river || river.mode === 'off'),
+      }, lim);
+      h.dunk = (x, z) => river?.dunk(x, z, pv);
+      heli = h;
+      pins.place.push(...h.pins());
+      setPins();
+      Object.assign(api, { heli: h });
+    }
     // University campuses: 무악대학교's halls, the valley, the spire, name stones (render/campus.ts; ?nocampus: off; before the parks: it keeps clearings in their woods).
     const { Campuses } = await import('./render/campus');
     if (!params.has('nocampus')) campus = await Campuses.load(here.id, { game, scene, models, climb: free.climb, compile: lms.onModel, refresh: (ids) => world.stream.refresh(ids), reload: () => (kit?.facade?.reload(), glass.reloadFacades()) });
@@ -3615,9 +3646,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     }
     // Aiming (right mouse held): the hero stands, faces the crosshair and raises the gun; a punch
     // roots him for its 0.6 s. Tased: flat on the ground, no control until it wears off.
-    const aiming = !play.driving && !cab?.active && !test.flying && !play.boarding && play.state === 'play' && play.stunT <= 0 && !tumble?.locked && input.mouseR && !phone.open && !wmap.open;
+    const aiming = !play.driving && !cab?.active && !heli?.active && !test.flying && !play.boarding && play.state === 'play' && play.stunT <= 0 && !tumble?.locked && input.mouseR && !phone.open && !wmap.open;
     aimK += ((aiming ? 1 : 0) - aimK) * Math.min(1, dt * 10);
-    const bits = test.flying || play.stunT > 0 || tumble?.locked || play.heldT > 0 || aiming || play.punchT >= 0 || ride.busy || cab?.active || ride.heroSeat >= 0 || busRide.seat >= 0 || shop.open || shopping.open ? 0 : shopping.use.bits(input.bits | walkBits);
+    const bits = test.flying || play.stunT > 0 || tumble?.locked || play.heldT > 0 || aiming || play.punchT >= 0 || ride.busy || cab?.active || heli?.active || ride.heroSeat >= 0 || busRide.seat >= 0 || shop.open || shopping.open ? 0 : shopping.use.bits(input.bits | walkBits);
     // Automatic weapons keep firing while the button is held.
     if (input.mouseL && play.arsenal.spec.auto) fire();
     sub('pre.start');
@@ -3641,15 +3672,21 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     mark('core');
     if (!play.driving && !test.flying && play.state === 'play') busRide.post(dt, pv, game);
     if (!test.flying) free.post(dt, pv);
-    play.onBus = busRide.aboard;
+    play.onBus = busRide.aboard || !!heli?.active;
+    play.aloft = heli?.seated ?? false;
     if (!test.flying) acts?.post(dt, pv, aiming);
     // the card's clips before the first tap on a bus (stations warm them at the gates)
     if (!busCardWarm && busRide.door[0] > 0.5) {
       busCardWarm = true;
       card.warm();
     }
+    // Flown (or being boarded): the player goes where the helicopter is.
+    if (heli && !test.flying) {
+      const idle = wheel.open || phone.open || wmap.open;
+      heli.update(dt, pv, idle ? 0 : input.bits, !idle && input.held('Space'), !idle && (input.held('ControlLeft') || input.held('ControlRight')), input.yaw);
+    }
     // Past the Han's rail or off a bridge: the bank, the water, a car going in (play/swim.ts).
-    if (!test.flying) river?.update(dt, pv, wheel.open ? 0 : input.bits, fx, fz, input.held('ControlLeft') || input.held('KeyC'), input.held('Space'), ride.busy || busRide.aboard, camera);
+    if (!test.flying) river?.update(dt, pv, wheel.open ? 0 : input.bits, fx, fz, input.held('ControlLeft') || input.held('KeyC'), input.held('Space'), ride.busy || busRide.aboard || !!heli?.active, camera);
     if (!track && stationReady && game.underground()) void loadTrack();
     if (!test.flying) track?.update(dt, pv, wheel.open ? 0 : input.bits, fx, fz);
     if (doorsDirty) {
@@ -3703,7 +3740,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         traffic: traffic.cars.length / 72,
         under: (game.underground() && pv[1] < 0.5) || !!bm.inside,
         horn: !!c && input.held('KeyE'),
-        heli: play.heli ? Math.hypot(play.heli.x - pv[0], play.heli.y - pv[1], play.heli.z - pv[2]) : null,
+        ...rotorHeard(),
       });
       // The street's recordings (audio/street.ts): fetched once the sound runs and the effects are in.
       if (audio.ctx && !streetAsked && audio.clip('eng_bus') && !params.has('nostreetsound')) {
@@ -4189,14 +4226,20 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       else input.yaw = chaseYaw(pc, input.yaw, dt);
       eyeCar = pc.yaw;
       input.dist = (7.5 + Math.min(Math.abs(pc.v), 30) * 0.08 + (pc.t === 5 ? 4 : pc.t === 4 ? 1.5 : 0)) * CAR_K[camStep];
+    } else if (heli?.flying) {
+      if (eyes) input.yaw += heli.dyaw;
+      else input.yaw = heli.chase(input.yaw, dt);
+      input.dist = (heli.now!.kind === 'fire' ? 21 : 15.5) * CAR_K[camStep];
     } else if (!BENCH) input.dist = FOOT_DIST[camStep] * (bm.inside ? 0.7 : riding ? 1 - 0.5 * ride.inK : busRide.camK);
     // On foot: the camera follows a jump part of the way, bobs with a sprint and dips on landing.
-    const lift = pc ? 0 : Math.max(0, moves.lift) * 0.6 + moves.bob - moves.kick;
+    // (a fall from high up: all the way, the camera with it)
+    const high = pc ? 0 : Math.max(0, moves.lift - 3);
+    const lift = pc ? 0 : Math.max(0, moves.lift - high) * 0.6 + high + moves.bob - moves.kick;
     camTarget.set(px, 1.45 + py + (pc ? 0.3 : 0) + lift + aimK * 0.12, pz);
     if (!pc) tumble?.camera(camTarget.x, camTarget.y, camTarget.z, dt, camTarget);
     // (thrown about: the camera goes round the body, wherever the core has the player)
-    const [cpx, cpy, cpz] = tumble?.onBody ? [camTarget.x, camTarget.y - 1.45, camTarget.z] : [px, py, pz];
-    const fov = (eyes || cab?.driving || (rideStep > 0 && rideStep < 4) ? 68 : test.flying ? 60 : 55) + (pc ? 0 : moves.fov) - aimK * (eyes ? 24 : 13);
+    const [cpx, cpy, cpz] = tumble?.onBody ? [camTarget.x, camTarget.y - 1.45, camTarget.z] : [px, py + high, pz];
+    const fov = (eyes || cab?.driving || heli?.flying || (rideStep > 0 && rideStep < 4) ? 68 : test.flying ? 60 : 55) + (pc ? 0 : moves.fov) - aimK * (eyes ? 24 : 13);
     // (his own chest and hands, or the dashboard, are nearer than anything round the hero)
     const posted = viewStep > 0 && !eyes; // (a view in the train that does not go round him)
     const nearAt = eyes || posted ? 0.12 : 0.3;

@@ -474,7 +474,11 @@ THREE.Frustum.prototype.intersectsBox = function (this: THREE.Frustum, b: THREE.
 // move: the sphere in the world, lifted by the land under it, is kept per object and worked out
 // again only when the matrix or the bounds it came from have changed (compared by value: both
 // are edited in place all over). Same answer as the sphere test above, without the terrain lookup.
-interface CullKey { cullKey?: Float64Array }
+interface CullKey {
+  cullKey?: Float64Array;
+  /** Placed at its height as drawn (its own pad is 0: the helicopters): the land adds nothing. */
+  ktaDrawn?: boolean;
+}
 const origObject = THREE.Frustum.prototype.intersectsObject;
 const keepCulls = !new URLSearchParams(location.search).has('nocullkey');
 /** Spheres worked out and spheres reused since the start (debug: __kta.terrain.culls). */
@@ -503,7 +507,8 @@ export function liftedSphere(o: THREE.Object3D): Float64Array {
     k[0] = e[0]; k[1] = e[1]; k[2] = e[2]; k[3] = e[4]; k[4] = e[5]; k[5] = e[6]; k[6] = e[8]; k[7] = e[9]; k[8] = e[10]; k[9] = e[12]; k[10] = e[13]; k[11] = e[14];
     k[12] = c.x; k[13] = c.y; k[14] = c.z; k[15] = s.radius; k[16] = fieldNo;
     tmpSphere.copy(s).applyMatrix4(o.matrixWorld);
-    terrainRange(tmpSphere.center.x, tmpSphere.center.z, tmpSphere.radius, rng);
+    if ((o as CullKey).ktaDrawn) rng[0] = rng[1] = 0;
+    else terrainRange(tmpSphere.center.x, tmpSphere.center.z, tmpSphere.radius, rng);
     k[17] = tmpSphere.center.x;
     k[18] = tmpSphere.center.y + (rng[0] + rng[1]) / 2;
     k[19] = tmpSphere.center.z;

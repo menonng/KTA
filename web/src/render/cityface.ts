@@ -12,6 +12,7 @@
 //
 // Squares of 96 m, worked out once, about a millisecond a frame. What stands on the ground comes
 // within `near` metres, the rest within `far`, so the skyline has it too. 높음·최상; `?nocityface`: off.
+import { HELIPADS } from '../sim/helipads';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../wasm/kta_wasm.js';
@@ -177,7 +178,7 @@ export class CityFace {
     const at = (x: number, z: number) => topAt(b.mass, b.pts, b.h, x, z);
     // the landing deck of a tower: a round of steel on legs, over the plant
     const r = Math.min(10.5, room(b.cx, b.cz, b.pts) - 1.2);
-    if (!TOWERS.some((T) => inside(T.at[0], T.at[1], b.pts)) && b.h > 42 && b.kind !== FLATS && r > 6 && inside(b.cx, b.cz, b.pts) && hash(b.cx, b.cz, 1) < 0.55) {
+    if (!TOWERS.some((T) => inside(T.at[0], T.at[1], b.pts)) && !HELIPADS.some((p) => p.roof && inside(p.x, p.z, b.pts)) && b.h > 42 && b.kind !== FLATS && r > 6 && inside(b.cx, b.cz, b.pts) && hash(b.cx, b.cz, 1) < 0.55) {
       const y = b.h + 4.4;
       H.add(new THREE.CylinderGeometry(r, r, 0.35, 28).translate(b.cx, y, b.cz), STEEL);
       H.add(new THREE.CylinderGeometry(r + 1.1, r + 0.2, 0.08, 28, 1, true).translate(b.cx, y - 0.1, b.cz), DARK);

@@ -21,6 +21,7 @@
 // built; they stay for good, as the complexes' fences do. No light is added (the lamp heads glow).
 // Places other layers draw are left out offline: the Han's parks, school grounds, apartment
 // complexes, the plazas, 청계천, 덕수궁 and the start of the forest trail by 애겸타워 (render/aqsite.ts).
+import { HELIPADS } from '../sim/helipads';
 import * as THREE from 'three';
 import { clearOverStream, offStream, overStream } from './streamclear';
 import type { Game } from '../wasm/kta_wasm.js';
@@ -91,7 +92,7 @@ const keepOff = (o: number[]) => {
   for (let k = 0; k + 5 < o.length; k += 6) if ((o[k] >= 10 || !TAKEN.some((t) => Math.hypot(o[k + 1] - t.x, o[k + 2] - t.z) < t.r)) && !laidElsewhere(o[k + 1], o[k + 2])) for (let i = 0; i < 6; i++) out.push(o[k + i]);
   return out;
 };
-export const forestClear: { x: number; z: number; r: number }[] = [];
+export const forestClear: { x: number; z: number; r: number }[] = HELIPADS.filter((p) => !p.roof).map((p) => ({ x: p.x, z: p.z, r: p.r + 6 }));
 
 export function forestTrees(bi: number, bj: number, cls: (x: number, z: number) => number): Float32Array {
   const out: number[] = [];

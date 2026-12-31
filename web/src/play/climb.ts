@@ -578,7 +578,7 @@ export class Climb {
     for (const p of this.providers) for (const s of p(x, z)) this.all.push(s);
     this.game.place_player(x, z, 0, 0);
     this.last = [x, z];
-    const sup = this.support(x, z, 99, 0);
+    const sup = this.support(x, z, 999, 0);
     this.floor = sup.top;
     this.on = sup.s;
     this.moves.base = this.floor;

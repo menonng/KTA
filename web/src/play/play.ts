@@ -115,6 +115,8 @@ export class Play {
   timeScale = 1;
   /** The player is walking about inside a moving city bus (sim/busride.ts): cars don't hit him. */
   onBus = false;
+  /** At the stick of a helicopter (play/helifly.ts): nobody on the ground gets hold of him. */
+  aloft = false;
   /** One-shot happenings for sound and voice (the audio layer drains it each frame). */
   events: { k: string; v?: number }[] = [];
   /** Driver input this frame (engine and tyre sounds). */
@@ -2457,10 +2459,10 @@ export class Play {
       }
       // Arrest: a police car stopped right beside a stopped (or walking) player.
       const slow = c ? Math.abs(c.v) < 1.5 : pv[4] < 2.5;
-      const near = !hidden && this.police.some((p) => !p.crew && Math.abs(p.v) < 1.5 && level.same(p.y, py) && Math.hypot(p.x - px, p.z - pz) < 8.5);
+      const near = !hidden && !this.aloft && this.police.some((p) => !p.crew && Math.abs(p.v) < 1.5 && level.same(p.y, py) && Math.hypot(p.x - px, p.z - pz) < 8.5);
       // An officer's hand on the player (on foot), or at the driver's door of a stopped car.
       const [dx, dz] = c ? world(c, CAR_HALF[c.t][0] + 0.5, SEATS[c.t].d[2]) : [px, pz];
-      const grab = !hidden && this.officers.some((o) => !o.home && !o.down && level.same(o.y, py, 2) && Math.hypot(o.x - dx, o.z - dz) < (c ? 1.3 : 1.15));
+      const grab = !hidden && !this.aloft && this.officers.some((o) => !o.home && !o.down && level.same(o.y, py, 2) && Math.hypot(o.x - dx, o.z - dz) < (c ? 1.3 : 1.15));
       if (grab && (!c || Math.abs(c.v) < 1.5)) this.arrestT += dt * (c ? 1.6 : 2.6);
       else this.arrestT = slow && near ? this.arrestT + dt : Math.max(0, this.arrestT - dt * 2);
       if (this.arrestT > (c ? 3.5 : 2.5)) return this.begin('busted');
