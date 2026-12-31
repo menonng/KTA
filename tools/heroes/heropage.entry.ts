@@ -8,7 +8,8 @@ import { Environment } from '../../web/src/render/environment';
 import { Post } from '../../web/src/render/post';
 import { build } from '../../web/src/render/heroes/build';
 import { PAINTERS } from '../../web/src/render/heroes/districts';
-import { geometryOf, HERO_U, heroMaterials, signMaterials, SignPage } from '../../web/src/render/heroes/mats';
+import { pageOf } from '../../web/src/render/heroes/common';
+import { geometryOf, HERO_U, heroMaterials, signMaterials, type SignPage } from '../../web/src/render/heroes/mats';
 import { HEROES } from '../../web/src/render/heroes/places';
 import { doyOf } from '../../web/src/sim/climate';
 import { installSpecularAA } from '../../web/src/render/specaa';
@@ -44,8 +45,7 @@ async function boot() {
   for (const h of HEROES.filter((h) => (ids ? ids.includes(h.id) : h.of === of))) {
     let d = pages.get(h.of!);
     if (!d) {
-      const q = await PAINTERS[h.of!](), page = new SignPage(...(q.PAGE ?? [1024, 1024]));
-      q.drawSigns(page);
+      const page = pageOf(await PAINTERS[h.of!]());
       await page.done(async () => {});
       pages.set(h.of!, (d = { page, m: signMaterials(page) }));
     }

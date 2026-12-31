@@ -39,7 +39,7 @@ export class SignPage {
   }
   private jobs: { id: string; w: number; h: number; draw: Draw }[] = [];
   put(id: string, w: number, h: number, draw: Draw) {
-    this.jobs.push({ id, w, h, draw });
+    if (!this.jobs.some((j) => j.id === id)) this.jobs.push({ id, w, h, draw });
   }
   /** Set in rows, the tallest first (`done`). */
   private place({ id, w, h, draw }: { id: string; w: number; h: number; draw: Draw }) {

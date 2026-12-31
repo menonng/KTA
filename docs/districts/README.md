@@ -48,6 +48,7 @@ S=/tmp/claude-0/s/478559880081/scratchpad; PY=$S/tools-py/venv/bin/python      #
 $PY -I tools/heroes/near.py $S/map.jsonl <x> <z> <반지름> [가장 낮은 높이]        # 둘레의 건물 (지도 m, 동 x+, 남 z+)
 $PY -I tools/heroes/near.py ll <위도> <경도>                                     # → x z
 $PY -I tools/heroes/mapillary.py list <x> <z> <반지름> <목록.json>               # see, get도 있음 (--help 대신 파일 머리글)
+$PY -I tools/heroes/pano.py …                                                   # 360° 사진에서 평평한 그림을 떼고 지도 벽을 겹쳐 치수를 읽음 (파일 머리글)
 $PY -I tools/letters/glyphs.py $S/fonts-npm/node_modules - <구역>                # names.json → glyphs.json
 MAP=$S/map.jsonl tools/heroes/hero.sh <구역 | id,id> <views.json> <폴더>          # 10~40초. 한 번에 셋까지, 나머지는 기다림
 $PY tools/softgl/sheet.py <나온.jpg> <열> <폭> <사진…>                           # 사진과 그림을 한 장에
@@ -55,6 +56,8 @@ cd web && npx tsc --noEmit                                                     #
 ```
 
 게임 전체를 띄우는 화면(한 번에 5~7 GB), wasm 빌드, `npm run build`, 푸시는 메인만 합니다.
+
+진열 상품(`g_beauty`·`g_game`·`g_bakery`), 메뉴판(`menu`), 관목(`shrub`) 그림은 `common.ts`가 모든 구역의 쪽에 넣습니다(자기 `PAGE` 밑에 640 px를 더합니다). 같은 이름을 자기 `signs.ts`에서 그리면 그쪽을 씁니다.
 
 ## 기록 문서의 꼴
 

@@ -1,1 +1,27 @@
-{}
+{
+  "y_dawon": {"t": "다온홀", "f": "extra"},
+  "y_dawon_en": {"t": "DAON", "f": "semi"},
+  "y_dawon_hall": {"t": "연회·전시", "f": "extra"},
+  "y_grid": {"t": "GD", "f": "black"},
+  "y_veg": {"t": "야채", "f": "black"},
+  "y_fruit": {"t": "청과", "f": "black"},
+  "y_crossveg": {"t": "네거리 야채·청과", "f": "extra"},
+  "y_giga": {"t": "GIGA COFFEE", "f": "black"},
+  "y_bank": {"t": "너희은행", "f": "black"},
+  "y_bankgroup": {"t": "너희금융", "f": "extra"},
+  "y_bank_br": {"t": "성산동", "f": "semi"},
+  "y_jinam": {"t": "이음빌딩", "f": "extra"},
+  "y_sauna": {"t": "사우나", "f": "black"},
+  "y_bathopen": {"t": "목욕합니다", "f": "extra"},
+  "y_seorim": {"t": "버들사우나", "f": "black"},
+  "y_paper": {"t": "도배", "f": "black"},
+  "y_cosme": {"t": "화장품", "f": "extra"},
+  "y_mart": {"t": "산들할인마트", "f": "black"},
+  "y_land": {"t": "으뜸부동산", "f": "black"},
+  "y_tax": {"t": "세무사", "f": "black"},
+  "y_dry": {"t": "하얀세탁", "f": "black"},
+  "y_hair": {"t": "LILAC hair", "f": "jost"},
+  "y_kids": {"t": "꼬마책방", "f": "black"},
+  "y_interior": {"t": "새솔인테리어", "f": "extra"},
+  "y_nail": {"t": "NAIL ROOM", "f": "jost"}
+}
