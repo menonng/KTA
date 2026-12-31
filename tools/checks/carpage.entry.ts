@@ -68,7 +68,7 @@ async function boot() {
     road.material.roughness = v.wet ? 0.22 : 0.85;
     const cars: CarInst[] = v.cars.map(([type, x, z, yaw, r, col]: any, i: number) => {
       const t = CAR_TYPES.indexOf(type);
-      return { t, x, z, yaw: (yaw * Math.PI) / 180, route: type === 'bus' ? r ?? 0 : r ?? undefined, color: type === 'bus' ? BUS_ROUTES[r ?? 0].color : col ?? 0xf2f2f0, seed: 0.137 + i * 0.211, roll: 0.3 * i, v: 5 } as any;
+      return { t, x, z, yaw: (yaw * Math.PI) / 180, route: type === 'bus' ? r ?? 0 : undefined, color: type === 'bus' ? BUS_ROUTES[r ?? 0].color : col ?? 0xf2f2f0, seed: 0.137 + i * 0.211, roll: 0.3 * i, v: 5 } as any;
     });
     camera.fov = v.fov ?? 50; camera.updateProjectionMatrix();
     camera.position.set(v.e[0], v.e[1], v.e[2]); camera.lookAt(v.t[0], v.t[1], v.t[2]); camera.updateMatrixWorld();

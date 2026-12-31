@@ -454,11 +454,6 @@ export class Track {
     this.note(`climb at ${B.name}`);
   }
 
-  /** Let go of the player, wherever he is put next (play/testmode.ts). */
-  letGo() {
-    if (this.mode !== 'off') this.exit(null);
-  }
-
   /** Done: back to the core on the platform floor (or just let go: teleported, respawned). */
   private exit(onFloor: [number, number, number] | null) {
     const { game } = this.d;
@@ -564,7 +559,6 @@ export class Track {
   private holdTrain(dt: number) {
     const h = this.stopAt, R = this.d.ride;
     if (!h) return;
-    if (R.taken) return void (this.stopAt = null); // (the player has the controls)
     if (h.pending) {
       if (R.inside && R.phase === 'station' && R.box >= 0) {
         h.pending = false;
