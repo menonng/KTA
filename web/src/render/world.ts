@@ -452,9 +452,14 @@ float fType = mod(floor(fSeed / 256.0), 32.0);
 // looked up just inside the wall; a row overrides the type, colours, bays and storeys.
 vec4 fP0 = vec4(0.0), fP1 = vec4(0.0), fP2 = vec4(0.0), fP3 = vec4(0.0), fP4 = vec4(0.0);
 if (uFacRect.w > 0.0) {
-  vec2 tq = (vWP.xz - normalize(vWN).xz * 0.7 - uFacRect.xy) / uFacRect.z;
-  if (tq.x >= 0.0 && tq.y >= 0.0 && tq.x < uFacRect.w && tq.y < uFacRect.w) {
-    int row = int(texelFetch(uFacIdx, ivec2(tq), 0).r * 255.0 + 0.5);
+  // (1 m cells in 64 m pages, 16 pages across; the texture's first rows list the pages)
+  ivec2 tq = ivec2(floor(vWP.xz - normalize(vWN).xz * 0.7 - uFacRect.xy)), tp = tq >> 6;
+  int tn = int(uFacRect.w);
+  if (tq.x >= 0 && tq.y >= 0 && tp.x < tn && tp.y < tn) {
+    int ti = (tp.y * tn + tp.x) * 2;
+    ivec2 ta = ivec2(ti & 1023, ti >> 10);
+    int pg = int(texelFetch(uFacIdx, ta, 0).r * 255.0 + 0.5) + 256 * int(texelFetch(uFacIdx, ta + ivec2(1, 0), 0).r * 255.0 + 0.5) - 1;
+    int row = pg < 0 ? 0 : int(texelFetch(uFacIdx, ivec2((pg & 15) << 6, ((pg >> 4) << 6) + int(uFacRect.z)) + (tq & 63), 0).r * 255.0 + 0.5);
     if (row > 0) {
       fP0 = texelFetch(uFacPar, ivec2(0, row), 0);
       fP1 = texelFetch(uFacPar, ivec2(1, row), 0);
@@ -2561,7 +2566,7 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmis;');
     s.fragmentShader = NIGHT_DECL + s.fragmentShader; // night window lighting (render/nightlight.ts)
   };
-  m.customProgramCacheKey = () => 'kta-facade-tex-25-q' + Q.shader + reliefKey() + roomHQKey();
+  m.customProgramCacheKey = () => 'kta-facade-tex-26-q' + Q.shader + reliefKey() + roomHQKey();
   return m;
 }
 

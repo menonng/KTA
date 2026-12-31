@@ -40,6 +40,9 @@ const SHOW = 900;
 /** A landmark's model is fetched within this far (m), ahead of SHOW, and let go beyond DROP. */
 const LOAD = 1500, DROP = 2600;
 
+/** Landmarks whose walls are smooth dressed granite. */
+const DRESSED = new Set(['bok', 'cityhall_old', 'station_old']);
+
 /** Landmarks built after the same form share one model. */
 const MODEL_OF: Record<string, string> = { heungnyemun: 'geunjeongmun', yeongchumun: 'geonchunmun', sinmumun: 'geonchunmun' };
 const modelOf = (id: string) => MODEL_OF[id] ?? id;
@@ -108,7 +111,13 @@ export class Landmarks {
   /** A landmark's surface by its name in the model; its own copy where the landmark's floodlamps reach it (render/floodlight.ts). */
   private material(name: string, site?: Landmarks['sites'][number]): THREE.Material {
     name = name.replace(/\.\d+$/, '');
-    const rows = site && rowsFor(site.id, name), key = rows ? `${name}@${site.id}` : name;
+    const rows = site && rowsFor(site.id, name);
+    // 화강석 다듬돌: the halls of 1900-1930 are laid in smooth blocks (the model has them), not in the thin courses of the photo stone.
+    if (name === 'granite_wall' && site && DRESSED.has(site.id)) name = site.id === 'cityhall_old' ? 'granite_dressed_grey' : 'granite_dressed';
+    if (name === 'stone_block_wall' && site?.id === 'bok') name = 'granite_rough';
+    if (name === 'granite_tile' && site && DRESSED.has(site.id)) name = 'granite_trim';
+    if (name === 'copper' && site?.id === 'bok') name = 'copper_dull';
+    const key = rows ? `${name}@${site.id}` : name;
     let m = this.mats.get(key);
     if (m) return m;
     const vc = { vertexColors: true };
@@ -126,6 +135,24 @@ export class Landmarks {
       case 'granite_wall':
         // The photo is a buff stone: taken to greys, it reads as Korean granite (화강석).
         m = photo('granite_wall', 0xe2dfd6, {}, true);
+        break;
+      case 'granite_dressed':
+      case 'granite_dressed_grey':
+        m = photo('brushed_concrete', 0xffffff, {}, true);
+        // (the photo is a mid grey and the model's shading is in its vertex colours: brought up to pale granite)
+        (m as THREE.MeshStandardMaterial).color.setRGB(...(site?.id === 'cityhall_old' ? [1.46, 1.47, 1.48] : [1.62, 1.55, 1.42]) as [number, number, number]);
+        break;
+      case 'granite_rough':
+        m = photo('brushed_concrete', 0xffffff, {}, true);
+        (m as THREE.MeshStandardMaterial).color.setRGB(1.3, 1.24, 1.12);
+        break;
+      case 'granite_trim':
+        m = photo('brushed_concrete', 0xffffff, {}, true);
+        (m as THREE.MeshStandardMaterial).color.setRGB(1.75, 1.68, 1.54);
+        break;
+      case 'copper_dull':
+        // (weathered nearly to the slate's grey, streaked green)
+        m = photo('plastered_wall_04', 0x66766f, { metalness: 0.15 });
         break;
       case 'granite_tile':
         m = photo('granite_tile', 0xd4d1ca);

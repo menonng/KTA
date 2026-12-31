@@ -6,6 +6,7 @@
 //   종각         the fronts of 종로 at the crossing (render/placejongno.ts)
 //   인사동       the north entrance (render/placeinsa.ts)
 //   세종대로     the buildings over the road from no. 80 (render/placesejong.ts)
+//   소공로       the fountain before the old bank hall and the store's LED wall (render/placebok.ts)
 //
 // Each is built when the player comes near, a slice at a time after the first frame, and let go
 // again. The buildings they replace are left out of the map's own by data/<region>.campus.json
@@ -50,7 +51,7 @@ export class PhotoPlaces {
 
   static async load(region: string, d: ConstructorParameters<typeof PhotoPlaces>[1] & { scene: THREE.Object3D }) {
     if (region !== 'seoul') return null;
-    const mods: { PLACES: Place[]; pictures?: (M: PlaceMats) => void }[] = await Promise.all([import('./placegwh'), import('./placegwhlife'), import('./placefigures'), import('./placethrone'), import('./placestreets'), import('./placepalace'), import('./placescreen'), import('./placejongno'), import('./placeinsa'), import('./placesejong')]);
+    const mods: { PLACES: Place[]; pictures?: (M: PlaceMats) => void }[] = await Promise.all([import('./placegwh'), import('./placegwhlife'), import('./placefigures'), import('./placethrone'), import('./placestreets'), import('./placepalace'), import('./placescreen'), import('./placejongno'), import('./placeinsa'), import('./placesejong'), import('./placebok')]);
     const p = new PhotoPlaces(mods.flatMap((m) => m.PLACES), d);
     // (all of them now: a place may use what another one draws, whichever is walked up to first)
     for (const m of mods) m.pictures?.(p.mats);
@@ -120,7 +121,7 @@ export class PhotoPlaces {
     beads.offset.y = -((this.time * 2.6) % 1);
     spout.offset.y = 0;
     // the great screen turns to its next picture
-    if ([...this.at.keys()].some((p) => p.id === 'screen')) this.mats.pict('screen').offset.y = Math.floor(this.time / 14) / 3;
+    for (const [id, m] of [['screen', 'screen'], ['bokmedia', 'media']]) if ([...this.at.keys()].some((p) => p.id === id)) this.mats.pict(m).offset.y = Math.floor(this.time / 14) / 3;
     const off = !!this.d.cold?.();
     for (const g of this.at.values()) for (const o of g.children) if (o.name === 'place:beads' || o.name === 'place:spout') o.visible = !off;
     while (this.job && performance.now() - t0 < SLICE) if (this.job.it.next().done) this.job = null;
