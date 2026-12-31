@@ -27,7 +27,6 @@
 import type { SignAtlas, SignInst } from './signs';
 import { padOf, terrainT } from './terrain';
 import { kHs, look, walls, type Look, type Wall } from './kit/facade';
-import { groundPlanAt, type GroundPlan } from './groundfloor';
 import { BLD_HEAD, storeyOf, storeysAt, storeyY } from './storey';
 
 /** A building as World::facade_cell lists it. */
@@ -42,13 +41,11 @@ export interface FillBld {
   style: number;
   ground: number;
   storey: number;
-  gf: GroundPlan;
   pts: Float32Array;
   /** Per wall: 1 a street-facing shop wall, 2 an apartment gable, 3 / 4 a street wall with no
    * shop on a main road / a back street (not apartment blocks, not use sites), 0 otherwise. */
   shop: Uint8Array;
-  /** Per wall: the street it faces, 3 main road, 4 back street, 5 a pedestrian
-   * shopping street, 0 none (World::wall_roads). */
+  /** Per wall: the street it faces, 3 main road, 4 back street, 0 none (World::wall_roads). */
   road: Uint8Array;
   /** What the overlays leave it (kta_core::shopsense::site): 0 free, 1 bare, 2 ground floor only. */
   site: number;
@@ -99,12 +96,7 @@ const FASCIA_TOP = 4.22;
  * (kta_core::mesh::zone), on a main road and on a back street. */
 const LET_MAIN: Record<number, [number, number, number]> = { 0: [0.4, 0.2, 0.1], 1: [0.85, 0.7, 0.5], 2: [0.96, 0.92, 0.82], 3: [0.65, 0.4, 0.25], 4: [0.9, 0.75, 0.55] };
 const LET_BACK: Record<number, [number, number, number]> = { 0: [0.2, 0.08, 0], 1: [0.5, 0.3, 0.15], 2: [0.82, 0.64, 0.44], 3: [0.45, 0.25, 0.15], 4: [0.65, 0.4, 0.2] };
-/** And on a pedestrian shopping street (streetwall WALK: 레드로드, 명동), where nearly every upper
- * floor is a shop or a bar with its own stair (photographs of 2019-2026, docs (117)). */
-const LET_WALK: Record<number, [number, number, number]> = { 0: [0.6, 0.35, 0.2], 1: [0.88, 0.72, 0.5], 2: [0.98, 0.94, 0.84], 3: [0.8, 0.55, 0.35], 4: [0.9, 0.75, 0.55] };
-/** A house with a shop: its 2nd floor alone, now and then, in the shopping streets; on a pedestrian
- * one half of them are shops up there too. */
-const LET_HOUSE_WALK = 0.55;
+/** A house with a shop: its 2nd floor alone, now and then, in the shopping streets. */
 const LET_HOUSE: Record<number, number> = { 1: 0.06, 2: 0.18 };
 /** Commercial blocks on a main road whose ground floor is no shop: of the chances above. */
 const NO_SHOP = 0.5;
@@ -143,9 +135,6 @@ export function inPoly(x: number, z: number, p: ArrayLike<number>) {
   }
   return c;
 }
-
-/** signs.ts MOUNT.decal. */
-const MOUNT_DECAL = 1;
 
 /** The buildings near a place (signBuildings). */
 export type Around = (x: number, z: number) => readonly FillBld[];
@@ -280,8 +269,6 @@ export function makeSignFill(atlas: SignAtlas) {
       // a wall that faces no street, or an apartment block's gable: nothing hangs there
       if (flag === 0) continue;
       if (flag === 2 || w.len < 1.2) continue;
-      // (a sticker for shop glass on a wall with none: there are doors and house windows there)
-      if (flag !== 1 && s.mount === MOUNT_DECAL) continue;
       if (s.vertical && s.mount === 0) standing.push(q);
       else if (s.mount === 0 && s.y >= 4.6) upper.push(q);
       else {
@@ -386,10 +373,9 @@ export function makeSignFill(atlas: SignAtlas) {
     const fronts: { w: Wall; main: boolean; share: number }[] = [];
     {
       const c = W.filter((w) => w.len >= 4 && (b.shop[w.i] === 1 || (!front && b.shop[w.i] === 3)));
-      const first = (w: Wall) => (b.road[w.i] === 3 ? 1000 : b.road[w.i] === 5 ? 500 : 0) + w.len;
-      c.sort((p, q) => first(q) - first(p) || p.i - q.i);
+      c.sort((p, q) => (b.road[q.i] === 3 ? 1000 : 0) + q.len - ((b.road[p.i] === 3 ? 1000 : 0) + p.len) || p.i - q.i);
       for (const w of c) {
-        const main = b.road[w.i] === 3 || b.road[w.i] === 5;
+        const main = b.road[w.i] === 3;
         if (fronts.length && (k === 1 || (!main && w.len < fronts[0].w.len * 0.5))) continue;
         // (walls in a row are one front, broken by a step; round the corner: fewer)
         const turn = fronts.length > 0 && !fronts.some((o) => o.w.nx * w.nx + o.w.nz * w.nz > 0.9);
@@ -407,8 +393,7 @@ export function makeSignFill(atlas: SignAtlas) {
     const tall = 0.74 + 0.22 * rnd(65); // of the band between the windows
     let added = 0;
     for (const { w, main, share } of fronts) {
-      const walk = b.road[w.i] === 5;
-      const P = k === 1 ? ([walk ? LET_HOUSE_WALK : (LET_HOUSE[z] ?? 0), 0, 0] as const) : (walk ? LET_WALK : main ? LET_MAIN : LET_BACK)[z];
+      const P = k === 1 ? ([LET_HOUSE[z] ?? 0, 0, 0] as const) : (main ? LET_MAIN : LET_BACK)[z];
       const less = share * (front ? 1 : NO_SHOP) * (tower ? 0.5 : 1);
       // clear of the ends: the corner, and the projecting signs that stand there
       const ends: Rect[] = (occ.get(w) ?? []).filter((o) => o[1] - o[0] < 0.7);
@@ -441,7 +426,7 @@ export function makeSignFill(atlas: SignAtlas) {
         const [lo, hi] = band(s);
         const h = Math.min(1.35, tall * (hi - lo), hi - lo - 0.06), y = hi > b.h ? lo + 0.05 + h / 2 : (lo + hi) / 2;
         const y0 = Y(s + 0.3), y1 = Y(s + 0.3 + winH);
-        const board = !tower && s === 1 && lk.fH < 17 && y1 - y0 < 2.4 && rnd(1001 + salt) < (BOARD_P[z] ?? 0) * (main && !walk ? 2 : 1);
+        const board = !tower && s === 1 && lk.fH < 17 && y1 - y0 < 2.4 && rnd(1001 + salt) < (BOARD_P[z] ?? 0) * (main ? 2 : 1);
         for (let q = 0; q < units; q++) {
           const r = 1002 + salt * 8 + q * 101;
           if (let_ ? rnd(r) > 0.88 : rnd(r) > 0.05 * less || k === 1) continue;
@@ -546,7 +531,7 @@ export function signBuildings(game: { ground_cell_size(): number; facade_cell(cx
     let o = 0, w = 0;
     while (o < d.length) {
       const n = d[o + 1], seed = d[o + 3];
-      const b: FillBld = { id: d[o], n, h: d[o + 2], seed, zone: Math.floor(seed / 8192), kind: d[o + 4], style: d[o + 5], levels: d[o + 6], ...storeysAt(d, o), gf: groundPlanAt(d, o), pts: new Float32Array(n * 2), shop: new Uint8Array(n), road: new Uint8Array(n), site: 0, x0: 1e9, z0: 1e9, x1: -1e9, z1: -1e9 };
+      const b: FillBld = { id: d[o], n, h: d[o + 2], seed, zone: Math.floor(seed / 8192), kind: d[o + 4], style: d[o + 5], levels: d[o + 6], ...storeysAt(d, o), pts: new Float32Array(n * 2), shop: new Uint8Array(n), road: new Uint8Array(n), site: 0, x0: 1e9, z0: 1e9, x1: -1e9, z1: -1e9 };
       o += BLD_HEAD;
       for (let i = 0; i < n; i++) {
         const x = (b.pts[i * 2] = d[o]), z = (b.pts[i * 2 + 1] = d[o + 1]);
