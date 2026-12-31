@@ -1,4 +1,4 @@
-//! The streams of the map (도림천, 불광천, 홍제천, 안양천, 여의도 샛강, 청계천): open channels metres below the streets
+//! The streams of the map (도림천, 불광천, 홍제천, 안양천): open channels metres below the streets
 //! beside them, with terraces to walk on, low-water beds to wade in, decks across at street level
 //! and stairs down (data: tools/world/streams_geo.py, <region>.streams.json; the picture:
 //! web/src/render/streams.ts).
@@ -25,14 +25,6 @@ pub const LANDING: f32 = 1.1;
 /// Run per metre of drop, and the landing half way down (m).
 pub const RUN: f32 = 1.75;
 pub const REST: f32 = 1.2;
-/// A town brook's wall (form 3): planted ledge behind its head (m), its head under the street.
-const LEDGE: f32 = 1.2;
-const HEAD: f32 = -1.1;
-
-/// Upright walls with the stairs along them (forms 0 and 3), not slopes with stairs straight down.
-fn walled(form: u8) -> bool {
-    form == 0 || form == 3
-}
 /// Half width of the stairs straight down a slope (form 1).
 pub const SLOPE_STAIR: f32 = 1.3;
 
@@ -52,16 +44,12 @@ pub struct Sec {
     pub groove: f32,
     /// The land at the centre, smoothed along the stream (0 on a flat map).
     pub land: f32,
-    /// Street beside the valley over the land at its centre, each side (form 2: the land falls into it).
-    pub edge: [f32; 2],
     /// A stair along the wall comes down here, each side: the walk keeps off its strip.
     pub stair: [bool; 2],
 }
 
 pub struct Stream {
-    /// 0: retaining walls over a revetment, 1: slopes from the street down, 2: a wide valley with a
-    /// wood on its floor (샛강): slopes, the sections across the valley and the brook winding in it, 3: a brook in the old town
-    /// (청계천): dressed walls with a planted ledge over them, a walk at their foot.
+    /// 0: retaining walls over a revetment, 1: slopes from the street down.
     pub form: u8,
     pub secs: Vec<Sec>,
     pub s: Vec<f32>,
@@ -108,9 +96,6 @@ pub struct Channels {
     pub stairs: Vec<Stair>,
     pub stones: Vec<(usize, f32)>,
     drop: Vec<[f32; 3]>,
-    /// Streams that open into the big river: stream, distance along it where either edge meets the
-    /// river's bank (no parapet beyond, no wall across the end).
-    mouths: Vec<(usize, [f32; 2])>,
     landings: Vec<P2>,
     grid: FastMap<(i32, i32), Vec<(u16, u16)>>,
     dgrid: FastMap<(i32, i32), Vec<(u16, u16)>>,
@@ -120,8 +105,6 @@ pub struct Channels {
     pub columns: Vec<[f32; 7]>,
     /// Viaduct piers that stand in the bed: x, z, yaw, half x, half z.
     pub feet: Vec<[f32; 5]>,
-    /// The wood on a wide valley's floor (form 2): x, z, height (m), kind (0 willow, 1 poplar), 0..1.
-    pub trees: Vec<[f32; 5]>,
     /// (style, points): 0 along an opening, 1 along a deck.
     pub parapets: Vec<(u8, Vec<P2>)>,
 }
@@ -138,19 +121,14 @@ impl Sec {
         let floor = -self.depth + self.groove;
         let terr = (floor + self.berm).min(-0.6);
         let low = self.low;
-        let d4 = low + self.berm * if form == 3 { 0.5 } else { 1.5 };
-        if form == 3 {
-            // (where a stair comes down along it the wall is upright to the street)
-            let (d5, d6, y6) = if self.stair[k] { (w - 0.1, w - 0.05, terr * 0.5) } else { (w - LEDGE - 0.1, w - LEDGE, HEAD) };
-            return [[0.0, -self.depth], [self.water * 0.8, -self.depth], [self.water + 0.3, floor], [low, terr - 0.12], [d4, terr], [d5.max(d4 + 0.2), terr + 0.04], [d6, y6], [w, -0.04]];
-        }
+        let d4 = low + self.berm * 1.5;
         let (d5, d6, y6) = if form == 0 {
             // (the terrace reaches to under the opening's edge, where the stairs come down; with
             // no street over the channel the wall is upright all the way)
             let d5 = (w - ((w - d4) * 0.3).clamp(0.3, 4.5)).max(self.o[k].min(w - 0.1));
             (d5, w - 0.05, terr * 0.58)
         } else {
-            let run = ((self.edge[k].max(0.0) - terr) * 1.75).min((w - d4) * 0.55).max(0.5);
+            let run = (-terr * 1.75).min((w - d4) * 0.55).max(0.5);
             (w - run, w - run * 0.5, terr * 0.5)
         };
         [[0.0, -self.depth], [self.water * 0.8, -self.depth], [self.water + 0.6, floor], [low, floor + 0.12], [d4, terr], [d5.max(d4 + 0.2), terr + 0.08], [d6, y6], [w, 0.0]]
@@ -164,18 +142,12 @@ impl Sec {
     /// The walk on the terrace: inner and outer edge (None: no room).
     pub fn walk(&self, form: u8, k: usize) -> Option<[f32; 2]> {
         let p = self.profile(form, k);
-        if form == 3 {
-            // (up to the wall's foot, or to the stair's side)
-            let b = p[5][0].min(if self.stair[k] { self.o[k] - STAIR_IN - 0.15 } else { f32::MAX });
-            let a = (p[4][0] + 0.1).max(b - 3.8);
-            return (b - a > 1.4).then_some([a, b]);
-        }
         let (a, b) = (p[4][0] + 0.4, p[5][0] - 0.3);
         let b = if form == 0 && self.o[k] > 9.0 { b.min(self.o[k] - if self.stair[k] { STAIR_IN + 0.15 } else { 0.3 }) } else { b };
         if b - a < if self.stair[k] { 1.5 } else { 2.0 } {
             return None;
         }
-        let a = if form >= 1 { a + ((b - a - 3.8) * 0.3).clamp(0.0, 14.0) } else { a };
+        let a = if form == 1 { a + ((b - a - 3.8) * 0.3).clamp(0.0, 14.0) } else { a };
         Some([a, (a + 3.8).min(b)])
     }
 }
@@ -206,7 +178,7 @@ fn cells(lo: P2, hi: P2) -> impl Iterator<Item = (i32, i32)> {
 impl Channels {
     /// Decode the flat numbers of <region>.streams.json: [streams, (form, sections, 13 each)..,
     /// decks, (stream, kind, left, right, points, x z ..).., stairs, 4 each, stones, 2 each,
-    /// buildings to drop, 3 each, verges, mouths, 3 each].
+    /// buildings to drop, 3 each].
     pub fn new(f: &[f32], land: Option<&crate::terrain::Terrain>) -> Option<Channels> {
         let mut at = 0usize;
         let mut take = |n: usize| -> Option<&[f32]> {
@@ -221,7 +193,7 @@ impl Channels {
             let mut secs = Vec::with_capacity(n);
             for _ in 0..n {
                 let r = take(ROW)?;
-                secs.push(Sec { c: [r[0], r[1]], n: [r[2], r[3]], o: [r[4], r[5]], w: [r[6], r[7]], depth: r[8], berm: r[9], low: r[10], water: r[11], groove: r[12], land: 0.0, edge: [0.0; 2], stair: [false; 2] });
+                secs.push(Sec { c: [r[0], r[1]], n: [r[2], r[3]], o: [r[4], r[5]], w: [r[6], r[7]], depth: r[8], berm: r[9], low: r[10], water: r[11], groove: r[12], land: 0.0, stair: [false; 2] });
             }
             if n < 2 {
                 return None;
@@ -231,13 +203,6 @@ impl Channels {
                 for i in 0..n {
                     let (a, b) = (i.saturating_sub(3), (i + 4).min(n));
                     secs[i].land = raw[a..b].iter().sum::<f32>() / (b - a) as f32;
-                }
-                if form == 2 {
-                    for q in &mut secs {
-                        for (k, sg) in [(0, -1.0), (1, 1.0)] {
-                            q.edge[k] = t.at(q.c[0] + q.n[0] * q.w[k] * sg, q.c[1] + q.n[1] * q.w[k] * sg) - q.land;
-                        }
-                    }
                 }
             }
             let mut s = vec![0.0f32; n];
@@ -263,24 +228,14 @@ impl Channels {
             let h = take(3)?;
             o.drop.push([h[0], h[1], h[2]]);
         }
-        // (the verges are the renderer's)
-        for _ in 0..take(1).map_or(0, |v| v[0] as usize) {
-            let n = take(4)?[3] as usize;
-            take(n)?;
-        }
-        for _ in 0..take(1).map_or(0, |v| v[0] as usize) {
-            let h = take(3)?;
-            o.mouths.push((h[0] as usize, [h[1], h[2]]));
-        }
         for j in 0..o.stairs.len() {
             let q = o.stairs[j];
             let len = o.stair_len(&q);
             let st = &mut o.streams[q.stream];
-            if walled(st.form) {
-                let pad = if st.form == 3 { 13.0 } else { 6.0 }; // (3: both sections about it)
+            if st.form == 0 {
                 let (a, b) = (q.s - q.dir * 3.0, q.s + q.dir * (LANDING + len + 3.0));
                 for (e, s) in st.secs.iter_mut().zip(&st.s) {
-                    e.stair[q.side] |= *s > a.min(b) - pad && *s < a.max(b) + pad;
+                    e.stair[q.side] |= *s > a.min(b) - 6.0 && *s < a.max(b) + 6.0;
                 }
             }
         }
@@ -326,11 +281,6 @@ impl Channels {
     /// Between which sections `p` lies and how far from the centreline: the point of the ruled
     /// surface through the sections, as the renderer draws it.
     pub fn at(&self, p: P2) -> Option<Hit> {
-        self.near(p, 0.0)
-    }
-
-    /// As `at`, up to `pad` m past the channel's own width.
-    fn near(&self, p: P2, pad: f32) -> Option<Hit> {
         let l = self.grid.get(&cell(p))?;
         let mut best: Option<(f32, Hit)> = None;
         for &(k, i) in l {
@@ -367,7 +317,7 @@ impl Channels {
             let (_, c, n) = f(t);
             let d = ((p[0] - c[0]) * n[0] + (p[1] - c[1]) * n[1]) / (n[0] * n[0] + n[1] * n[1]).max(1e-6);
             let k2 = (d > 0.0) as usize;
-            if d.abs() > lerp(a.w[k2], b.w[k2], t) + pad {
+            if d.abs() > lerp(a.w[k2], b.w[k2], t) {
                 continue;
             }
             let h = Hit { stream: k as usize, i: i as usize, t, s: lerp(st.s[i as usize], st.s[i as usize + 1], t), d };
@@ -403,17 +353,7 @@ impl Channels {
     fn level(&self, h: &Hit, p: P2, y: f32, land: Option<&crate::terrain::Terrain>) -> f32 {
         let Some(t) = land else { return 0.0 };
         let st = &self.streams[h.stream];
-        let (qa, qb) = (&st.secs[h.i], &st.secs[h.i + 1]);
-        let c = lerp(qa.land, qb.land, h.t);
-        if st.form == 2 {
-            // the floor lies level whatever the land does; the slope goes straight up to the street
-            let k = (h.d > 0.0) as usize;
-            let (pa, pb) = (qa.profile(2, k), qb.profile(2, k));
-            let (d5, y5, w) = (lerp(pa[5][0], pb[5][0], h.t), lerp(pa[5][1], pb[5][1], h.t), lerp(pa[7][0], pb[7][0], h.t));
-            let here = t.at(p[0], p[1]);
-            let f = ((h.d.abs() - d5) / (w - d5).max(0.1)).clamp(0.0, 1.0);
-            return if f <= 0.0 { c - here } else { lerp(c + y5, c + lerp(qa.edge[k], qb.edge[k], h.t), f) - here - y };
-        }
+        let c = lerp(st.secs[h.i].land, st.secs[h.i + 1].land, h.t);
         (c - t.at(p[0], p[1])).clamp(-2.0, 2.0) * (-y / 2.5).clamp(0.0, 1.0)
     }
 
@@ -447,7 +387,7 @@ impl Channels {
 
     fn stair_at(&self, h: &Hit) -> Option<f32> {
         let k = (h.d > 0.0) as usize;
-        for q in self.stairs.iter().filter(|q| q.stream == h.stream && q.side == k && walled(self.streams[q.stream].form)) {
+        for q in self.stairs.iter().filter(|q| q.stream == h.stream && q.side == k && self.streams[q.stream].form == 0) {
             let e = (h.s - q.s) * q.dir - LANDING;
             if e < -2.0 * LANDING || e > 24.0 {
                 continue;
@@ -488,7 +428,7 @@ impl Channels {
 
     /// Inside an opening (a deck or not over it) by at least `inset`.
     pub fn in_opening(&self, p: P2, inset: f32) -> bool {
-        self.near(p, (-inset).max(0.0)).is_some_and(|h| self.opening(&h) > 0.0 && h.d.abs() < self.opening(&h) - inset)
+        self.at(p).is_some_and(|h| h.d.abs() < self.opening(&h) - inset)
     }
 
     /// Within `r` of where a stair begins on the street.
@@ -603,12 +543,7 @@ impl Channels {
                     let over = over.abs();
                     let d = (p[0] - ce[0]) * nn[0] + (p[1] - ce[1]) * nn[1];
                     let side = (d > 0.0) as usize;
-                    // (at the stream's own ends to the headwall there, however coarse the cells: past it
-                    // is ground, and nothing under it)
-                    let len = dist2(a.c, b.c).sqrt();
-                    let first = if i == 0 { t * len - if t == 0.0 { over } else { 0.0 } } else { f32::MAX };
-                    let last = if i + 2 == st.secs.len() && !self.mouths.iter().any(|q| q.0 == k) { (1.0 - t) * len - if t == 1.0 { over } else { 0.0 } } else { f32::MAX };
-                    let mut sd = (lerp(a.o[side], b.o[side], t) - d.abs()).min(0.75 * c - over).min(first).min(last);
+                    let mut sd = (lerp(a.o[side], b.o[side], t) - d.abs()).min(0.75 * c - over);
                     if sd <= -range {
                         continue;
                     }
@@ -630,20 +565,12 @@ impl Channels {
         m
     }
 
-    pub fn open_at(&self, stream: usize, s: f32, side: usize) -> (f32, f32) {
+    fn open_at(&self, stream: usize, s: f32, side: usize) -> (f32, f32) {
         let st = &self.streams[stream];
         let i = st.s.partition_point(|&v| v <= s).clamp(1, st.s.len() - 1) - 1;
         let t = ((s - st.s[i]) / (st.s[i + 1] - st.s[i]).max(1e-3)).clamp(0.0, 1.0);
         let (a, b) = (&st.secs[i], &st.secs[i + 1]);
         (lerp(a.o[side], b.o[side], t), lerp(a.w[side], b.w[side], t))
-    }
-
-    /// How far out a town brook's wall stands on a side.
-    fn wall_foot(&self, stream: usize, s: f32, side: usize) -> f32 {
-        let st = &self.streams[stream];
-        let i = st.s.partition_point(|&v| v <= s).clamp(1, st.s.len() - 1) - 1;
-        let t = ((s - st.s[i]) / (st.s[i + 1] - st.s[i]).max(1e-3)).clamp(0.0, 1.0);
-        lerp(st.secs[i].profile(3, side)[6][0], st.secs[i + 1].profile(3, side)[6][0], t)
     }
 
     /// Take out of the map what stands in the openings: the footways and car parks' lanes down by the water (the
@@ -779,23 +706,6 @@ impl Channels {
         }
     }
 
-    /// Is the parapet of stream `k` open between its points `i` and `i + 1` of `n` (1.5 m apart)?
-    fn wade_in(&self, k: usize, i: usize, n: usize) -> bool {
-        let st = &self.streams[k];
-        st.form == 1 && i % 24 == 12 && st.secs[i * (st.secs.len() - 1) / n.max(1)].depth < 2.0
-    }
-
-    /// Those ways into a shallow brook: stream, distance along it.
-    pub fn wade_ins(&self) -> Vec<(usize, f32)> {
-        let mut out = Vec::new();
-        for (k, st) in self.streams.iter().enumerate() {
-            let total = st.s[st.s.len() - 1];
-            let n = (total / 1.5).ceil() as usize;
-            out.extend((0..n).filter(|&i| self.wade_in(k, i, n)).map(|i| (k, total * (i as f32 + 0.5) / n as f32)));
-        }
-        out
-    }
-
     /// Everything solid: fills `columns`, `feet`, `parapets` and `low`, returns the street's part
     /// (parapets, stair rails) as obstacle boxes. `piers`: viaduct piers (centre, direction, half
     /// along, half across) that may stand in the bed.
@@ -836,7 +746,7 @@ impl Channels {
             for side in 0..2 {
                 let sg = if side == 0 { -1.0 } else { 1.0 };
                 // the retaining wall, and the stream's ends
-                if walled(st.form) {
+                if st.form == 0 {
                     let n = (total / 2.0).ceil() as usize;
                     for i in 0..n {
                         let (s0, s1) = (total * i as f32 / n as f32, total * (i + 1) as f32 / n as f32);
@@ -845,12 +755,10 @@ impl Channels {
                         if w - o < 1.5 && self.stairs.iter().any(|q| q.stream == k && q.side == side && s1 > q.s - LANDING && s0 < q.s + LANDING) {
                             continue;
                         }
-                        let (w, w1) = if st.form == 3 { (self.wall_foot(k, s0, side), self.wall_foot(k, s1, side)) } else { (w, w1) };
                         segs.push([self.point(k, s0, sg * w), self.point(k, s1, sg * w1)]);
                     }
                 }
-                let mouth = self.mouths.iter().find(|q| q.0 == k).map(|q| q.1[side]);
-                for e in [&st.secs[0], &st.secs[st.secs.len() - 1]].iter().take(if mouth.is_some() { 1 } else { 2 }) {
+                for e in [&st.secs[0], &st.secs[st.secs.len() - 1]] {
                     segs.push([e.c, [e.c[0] + e.n[0] * e.w[side] * sg, e.c[1] + e.n[1] * e.w[side] * sg]]);
                 }
                 // the parapet along the opening, broken at decks and stairs
@@ -860,18 +768,14 @@ impl Channels {
                     let s = total * i as f32 / n as f32;
                     let (o, _) = self.open_at(k, s, side);
                     let p = self.point(k, s, sg * (o + 0.16));
-                    let gap = self.stairs.iter().any(|q| q.stream == k && q.side == side && (q.s - s).abs() < if walled(st.form) { LANDING } else { SLOPE_STAIR });
-                    if o < 1.0 || gap || mouth.is_some_and(|m| s > m) || on_road(p) || self.deck_at(p, 0.1).is_some() {
+                    let gap = self.stairs.iter().any(|q| q.stream == k && q.side == side && (q.s - s).abs() < if st.form == 0 { LANDING } else { SLOPE_STAIR });
+                    if o < 1.0 || gap || on_road(p) || self.deck_at(p, 0.1).is_some() {
                         if cur.len() > 1 {
                             parapets.push((0u8, std::mem::take(&mut cur)));
                         }
                         cur.clear();
                     } else {
                         cur.push(p);
-                        // (a shallow brook in a park: a way in for people every 36 m, too narrow for a car)
-                        if self.wade_in(k, i, n) && cur.len() > 1 {
-                            parapets.push((0, std::mem::take(&mut cur)));
-                        }
                     }
                 }
                 if cur.len() > 1 {
@@ -900,7 +804,7 @@ impl Channels {
         for q in &self.stairs {
             let st = &self.streams[q.stream];
             let sg = if q.side == 0 { -1.0 } else { 1.0 };
-            if !walled(st.form) {
+            if st.form != 0 {
                 continue;
             }
             let len = self.stair_len(q);
@@ -972,8 +876,7 @@ impl Channels {
                     }
                 }
             }
-            // two rows of columns on the terraces' inner edges, more over a wide floor
-            let mut last = 13.0f32; // (metres since the last row)
+            // two rows of columns on the terraces' inner edges
             for (i, s) in d.pts.windows(2).enumerate() {
                 let _ = i;
                 let l = dist2(s[0], s[1]).sqrt().max(1e-3);
@@ -986,10 +889,7 @@ impl Channels {
                     let Some(h) = self.at(p) else { continue };
                     let low = lerp(st.secs[h.i.min(st.secs.len() - 1)].low, st.secs[(h.i + 1).min(st.secs.len() - 1)].low, h.t);
                     let g = h.d.abs() - low - 0.2;
-                    last += l / k as f32;
-                    let wide = st.form == 2 && h.d.abs() > low + 3.0 && last > 26.0 && self.in_opening(p, 6.0);
-                    if h.stream == d.stream && (wide || was.is_some_and(|w| w * g < 0.0)) {
-                        last = 0.0;
+                    if h.stream == d.stream && was.is_some_and(|w| w * g < 0.0) {
                         let yaw = u[0].atan2(u[1]);
                         let m = ((d.l + d.r) / 5.5).ceil().max(1.0) as usize;
                         for q in 0..m {
@@ -1020,117 +920,10 @@ impl Channels {
                 segs.push([k[i], k[(i + 1) % 4]]);
             }
         }
-        self.trees = self.wood();
-        for t in &self.trees {
-            let r = 0.24;
-            let k = [[t[0] - r, t[1] - r], [t[0] + r, t[1] - r], [t[0] + r, t[1] + r], [t[0] - r, t[1] + r]];
-            for i in 0..4 {
-                segs.push([k[i], k[(i + 1) % 4]]);
-            }
-        }
         let hs = vec![0.0; segs.len()];
         self.low = Some(SegGrid::from_segments(&segs, &hs, 8.0));
         self.parapets = parapets;
         street
-    }
-
-    /// The wood of the wide valleys: willows on a jittered 7.5 m grid of the world with clearings
-    /// between, off the water, the walks, the bridges and the piers; a row of poplars beside the
-    /// walks here and there. Places by a hash of the ground, so nothing else moves them.
-    fn wood(&self) -> Vec<[f32; 5]> {
-        const C: f32 = 7.5;
-        let hash = |x: i32, z: i32, s: u32| {
-            let mut h = (x as u32).wrapping_mul(374761393) ^ (z as u32).wrapping_mul(668265263) ^ s.wrapping_mul(1274126177);
-            h = (h ^ (h >> 13)).wrapping_mul(1274126177);
-            ((h ^ (h >> 16)) & 0xffffff) as f32 / 16777216.0
-        };
-        // (smooth noise with cells of `c` m)
-        let noise = |p: P2, c: f32, s: u32| {
-            let (x, z) = (p[0] / c, p[1] / c);
-            let (i, j) = (x.floor(), z.floor());
-            let e = |t: f32| t * t * (3.0 - 2.0 * t);
-            let (u, v) = (e(x - i), e(z - j));
-            let q = |a: i32, b: i32| hash(i as i32 + a, j as i32 + b, s);
-            lerp(lerp(q(0, 0), q(1, 0), u), lerp(q(0, 1), q(1, 1), u), v)
-        };
-        let clear = |p: P2| {
-            self.deck_at(p, 3.0).is_none()
-                && !self.at_landing(p, 5.0)
-                && !self.columns.iter().map(|c| [c[0], c[1]]).chain(self.feet.iter().map(|c| [c[0], c[1]])).any(|c| dist2(c, p) < 9.0)
-        };
-        let mut out = Vec::new();
-        // the town brook: a willow on the planted strip between the walk and the water here and there,
-        // past the paved banks by the square
-        for (k, st) in self.streams.iter().enumerate().filter(|(_, s)| s.form == 3) {
-            for i in 28..(st.s[st.s.len() - 1] / 11.0) as i32 {
-                let s = (i as f32 + 0.5 * hash(i, 0, 21)) * 11.0;
-                let side = (hash(i, 1, 22) < 0.5) as usize;
-                let j = st.s.partition_point(|&v| v <= s).clamp(1, st.s.len() - 1) - 1;
-                let p = self.point(k, s, (st.secs[j].low - 0.35) * if side == 0 { -1.0 } else { 1.0 });
-                if hash(i, 2, 23) < 0.45 && self.in_opening(p, 3.0) && clear(p) && !self.stones.iter().any(|q| q.0 == k && (q.1 - s).abs() < 5.0) {
-                    out.push([p[0], p[1], 3.6 + 2.8 * hash(i, 3, 24), 0.0, hash(i, 4, 25)]);
-                }
-            }
-        }
-        for (k, st) in self.streams.iter().enumerate().filter(|(_, s)| s.form == 2) {
-            let mut seen: std::collections::HashSet<(i32, i32)> = Default::default();
-            for q in &st.secs {
-                let m = (q.o[0].max(q.o[1]) / C).ceil() as i32;
-                let (ci, cj) = ((q.c[0] / C).floor() as i32, (q.c[1] / C).floor() as i32);
-                for i in ci - m..=ci + m {
-                    for j in cj - m..=cj + m {
-                        if !seen.insert((i, j)) {
-                            continue;
-                        }
-                        let p = [(i as f32 + 0.15 + 0.7 * hash(i, j, 1)) * C, (j as f32 + 0.15 + 0.7 * hash(i, j, 2)) * C];
-                        let Some(h) = self.at(p).filter(|h| h.stream == k) else { continue };
-                        let (a, b) = (&st.secs[h.i], &st.secs[h.i + 1]);
-                        let (side, d) = ((h.d > 0.0) as usize, h.d.abs());
-                        let low = lerp(a.low, b.low, h.t);
-                        if d < low + 0.5 || d > self.opening(&h) - 2.5 {
-                            continue;
-                        }
-                        if let (Some(u), Some(v)) = (a.walk(2, side), b.walk(2, side)) {
-                            if d > lerp(u[0], v[0], h.t) - 1.6 && d < lerp(u[1], v[1], h.t) + 1.6 {
-                                continue;
-                            }
-                        }
-                        // (dense by the brook, glades of grass and reed further off)
-                        let n = noise(p, 34.0, 5);
-                        if hash(i, j, 3) > 1.25 - 1.5 * (n - 0.3).max(0.0) * ((d - low) / 25.0).clamp(0.3, 1.0) || n > 0.8 && d > low + 8.0 || !clear(p) {
-                            continue;
-                        }
-                        // (old ones and young ones; in places only low willow scrub, some of it left out)
-                        let e = hash(i, j, 4);
-                        let tall = if noise(p, 23.0, 7) > 0.6 {
-                            if hash(i, j, 10) < 0.35 {
-                                continue;
-                            }
-                            2.6 + 1.8 * e
-                        } else {
-                            5.5 + 8.5 * e.powf(1.6)
-                        };
-                        out.push([p[0], p[1], tall, 0.0, hash(i, j, 6)]);
-                    }
-                }
-            }
-            // poplars in a row outside the walk, over stretches
-            for side in 0..2 {
-                let sg = if side == 0 { -1.0 } else { 1.0 };
-                for i in 1..(st.s[st.s.len() - 1] / 6.0) as i32 {
-                    let s = i as f32 * 6.0;
-                    let j = st.s.partition_point(|&v| v <= s).clamp(1, st.s.len() - 1) - 1;
-                    let Some(w) = st.secs[j].walk(2, side) else { continue };
-                    let p = self.point(k, s, sg * (w[1] + 2.2));
-                    if noise(p, 160.0, 9 + side as u32) < 0.52 || !self.in_opening(p, 6.0) || !clear(p) {
-                        continue;
-                    }
-                    let e = hash(p[0] as i32, p[1] as i32, 8);
-                    out.push([p[0], p[1], 12.0 + 5.0 * e, 1.0, e]);
-                }
-            }
-        }
-        out
     }
 
     /// A station's shaft that goes down through a channel (subway.rs `shaft`: from the elevated
