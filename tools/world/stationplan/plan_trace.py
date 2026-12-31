@@ -104,6 +104,8 @@ class Plan:
             pg = orient(Polygon(s.ring(f["id"], f["outline"])), -1.0)  # (counter-clockwise seen from above, z south)
             g = {k: f[k] for k in ("id", "line", "role")}
             g["y"] = f["y"]; g["clear"] = f["clear"]
+            # (a platform high over the street stands in the open on its viaduct: render/aloftplan.ts roofs it)
+            if f.get("open") or f["role"] == "platform" and isinstance(f["y"], (int, float)) and f["y"] > 3: g["open"] = True
             if "grade" in f: g["grade"] = [[*map(R, s.pt(f["id"], q[0])), q[1]] for q in f["grade"]]
             rr = lambda P: [[R(x), R(z)] for x, z in list(P.coords)[:-1]]
             g["outline"] = rr(pg.exterior); g["holes"] = [rr(orient(Polygon(s.ring(f["id"], h)), 1.0).exterior) for h in f.get("holes", [])]
