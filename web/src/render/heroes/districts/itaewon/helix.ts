@@ -1,7 +1,7 @@
 // The dark glass block on 이태원로 round which an outside stair winds from the pavement to the roof
 // (docs/districts/itaewon.md 1-2): every line is from the architects' four elevations.
 import { Face, rgb, rng, shade, type Kit, type V2, type V3 } from '../../kit';
-import { DARK, fitOut, flight, glassRail, L, sheet } from './parts';
+import { DARK, fitOut, flight, foot, glassRail, L, sheet } from './parts';
 import { plant } from '../../station';
 
 // front line along the street, then round: south-west and north-east corners of the front, the narrower back
@@ -19,6 +19,7 @@ const cutPath = (p: Path, a: number, b: number): Path => [[a, y(p, a)], ...p.fil
 
 export function stairHelix(k: Kit) {
   const F = new Face(k, A, B), E = new Face(k, B, CE), W = new Face(k, CW, A), R = new Face(k, CE, CW);
+  foot(k, [A, B, CE, CW]);
   const flat = (f: Face, v: number): Path => [[0, v], [f.len, v]];
   const p = (f: Face, ...q: V2[]): Path => [[0, q[0][1]], ...q, [f.len, q[q.length - 1][1]]];
   // the bands, upper and lower edge on each wall

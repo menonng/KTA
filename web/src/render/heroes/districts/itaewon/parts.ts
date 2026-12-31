@@ -1,6 +1,6 @@
 // 이태원·한남·녹사평: what several of its buildings have in common.
 import * as THREE from 'three';
-import { fitOut, type Trade } from '../../trades';
+import { fitOut } from '../../trades';
 import { room } from '../../indoors';
 import { Face, rgb, rng, shade, type Kit, type Look, type Mat, type RGB, type V2, type V3 } from '../../kit';
 
@@ -95,11 +95,6 @@ export function roofGear(k: Kit, f: Face, u: number, d: number, y: number, seed:
   }
   for (let i = 0; i < 3; i++) cooler(f, u + 3.4 + i * 1.1, y, d + R() * 0.6, true);
 }
-/** A plain white-ceilinged floor of offices seen through its glass: one long room, desks and people in it. */
-export function officeFloor(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: number, d: number, deep: number, seed: number, trade: Trade = 'office', wall?: RGB) {
-  fitOut(k, f, u0, u1, y0, y1, d, [trade], seed, wall);
-  void deep;
-}
 /** An empty lit room with round lamps. */
 export function hall(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: number, d: number, deep: number, o: { floor?: RGB; wall?: RGB; ceil?: RGB; lamps?: 'lines' | 'spots' | 'grid' | 'discs' | 'none' } = {}) {
   room(k, f, u0, u1, y0, y1, d, deep, { floor: o.floor ?? rgb(168, 160, 146), wall: o.wall ?? rgb(214, 210, 200), ceil: o.ceil ?? rgb(220, 218, 210), lamps: o.lamps ?? 'discs' });
@@ -115,5 +110,9 @@ export function flight(f: Face, u0: number, u1: number, y0: number, y1: number, 
 /** A floor or deck of any outline: points given as (u, d) of the wall. */
 export function slab(k: Kit, f: Face, m: Mat, pts: V2[], y: number, t: number, l: Look, top: Look = l) {
   k.block(m, pts.map(([u, d]) => f.xz(u, d)), y - t, y, l, true, top);
+}
+/** Paving under the house, down into the slope where the land falls away from its door. */
+export function foot(k: Kit, ring: V2[], down = 1.4, l: Look = L(rgb(150, 148, 142), 0.9, 0.9)) {
+  k.block('stone', ring, -down, 0.02, l, false, l);
 }
 export { shade, fitOut };

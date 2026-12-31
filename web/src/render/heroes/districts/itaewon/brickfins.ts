@@ -1,7 +1,7 @@
 // The office house over 한남대로: concrete shelves with slanted piers of long pale brick between them
 // (docs/districts/itaewon.md 1-3). Plans, elevations and sections are the architects'.
 import { Face, rgb, type Kit, type V2, type V3 } from '../../kit';
-import { DARK, fitOut, flight, L, rail } from './parts';
+import { DARK, fitOut, flight, foot, L, rail } from './parts';
 
 // plan metres of the drawings (x along the front from grid line X1, d towards the road from Y1) on the map;
 // moved 1.2 m back from the road
@@ -29,6 +29,7 @@ export function brickFins(k: Kit) {
   const rear: V2[] = [[27.55, -10.35], [18.2, -10.35], [6.5, -9.8], [6, -5.5], [-1.6, -2.95]];
   const edge: V2[] = [[5.08, 1.55], [24.75, -1.2], [24.75, -4]];
 
+  foot(k, ([[-2.9, 1.5], [5.1, 1.5], [22.6, -0.9], [27.1, -3.4], [28.2, -5], [28.1, -10.4], [6.5, -9.8], [6, -5.5], [-2.9, -2.9]] as V2[]).map((p) => M(...p)));
   // the shelves: a thin concrete edge, deep underneath
   const shelf = (pts: V2[], top: number, t = 0.34) => k.block('conc', pts.map((p) => M(...p)), top - t, top, CON, true, L(rgb(150, 147, 140), 1.2, 1.2));
   shelf([[-1.6, 1.55], ...edge, [27.05, -4], ...tower.slice(1), ...rear], FL[0], 0.4);

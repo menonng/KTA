@@ -4,6 +4,7 @@ import glyphs from './glyphs.json';
 import { whiteWave } from './hands';
 import { brickFins } from './brickfins';
 import { stairHelix } from './helix';
+import { spiralHouse } from './spiral';
 import names from './names.json';
 
 export { glyphs, names };
@@ -11,4 +12,5 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   itaewon_wave: whiteWave,
   itaewon_helix: stairHelix,
   itaewon_fins: brickFins,
+  itaewon_spiral: spiralHouse,
 };

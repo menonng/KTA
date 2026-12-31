@@ -5,6 +5,7 @@ export const HEROES: HeroPlace[] = [
   { id: 'itaewon_wave', at: [[7016.8, 2160.5]], on: [7009, 2164.5] },
   { id: 'itaewon_helix', at: [[6511.5, 2356.5]], on: [6516.5, 2362] },
   { id: 'itaewon_fins', at: [[7460.7, 2887]], on: [7455.5, 2896.7] },
+  { id: 'itaewon_spiral', at: [[5112, 1410]], on: [5106.8, 1406.5] },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
@@ -14,6 +15,9 @@ export const OUTSIDE: number[] = [
   ...box([7443.7, 2877.2], [7450.1, 2884.9], 9, 21.8, -9.9, -0.9, 16.7),
   ...box([7443.7, 2877.2], [7450.1, 2884.9], 21.2, 28.1, -7, -4, 16.7),
   ...box([7443.7, 2877.2], [7450.1, 2884.9], -0.4, 0.4, -3.6, 0.6, 3.5),
+  // the red house: its wall on the lane, the block and steps under the spiral stair
+  ...box([5108.35, 1405.6], [5113.33, 1406.07], -0.5, 0.7, -0.2, 5.2, 1),
+  ...box([5108.35, 1405.6], [5113.33, 1406.07], 1.3, 3.2, 5.7, 8.6, 4),
 ];
 
 /** As places.ts `boxAt` (which this file cannot use: it is read first). */
