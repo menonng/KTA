@@ -4,13 +4,15 @@
 // No names: the table holds positions only (the brand rule, docs/brand-bible.md).
 //
 // The building facade shader (world.ts FACADE) finds a wall's row in a raster of row numbers
-// over the surveyed blocks, looked up 0.7 m inside the wall, and reads the row's four texels of
-// parameters. Loaded after the first frame; until then (and away from the raster) every building
+// over the map, looked up 0.7 m inside the wall, and reads the row's five texels of parameters.
+// The raster is 1 m fine wherever there is a surveyed building: it is kept as 64 m pages, and the
+// first rows of the same texture say which page (two bytes: 0 none) covers each 64 m of the map. Loaded after the first frame; until then (and away from the raster) every building
 // keeps the type the core chose for it (kta_core::facade).
 
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import { BLD_HEAD } from './storey';
+import { packed } from '../net';
 
 const MAT: Record<string, number> = { render: 0, brick: 1, red_brick: 1, dark_brick: 2, buff_brick: 2, tile: 3, mosaic: 4, concrete: 5, metal: 6, granite: 7 };
 const TINT: Record<string, number> = { blue_green: 0, grey: 1, silver: 2, bronze: 3, green: 4, dark_blue: 5, clear: 6, gold: 7 };
@@ -67,10 +69,13 @@ export interface FacadeRow {
   flags: number;
 }
 
+/** Side of a page of the raster (cells of 1 m) and pages across its texture: world.ts has the same. */
+const PAGE = 64, ACROSS = 16;
+
 export const FACADE_TABLE = {
   uFacIdx: { value: new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat) as THREE.Texture },
   uFacPar: { value: new THREE.DataTexture(new Uint8Array(20), 5, 1, THREE.RGBAFormat) as THREE.Texture },
-  /** x0, z0 of the raster, cell (m), cells per side (0: no table). */
+  /** x0, z0 of the raster, the texture row its pages start at, pages per side (0: no table). */
   uFacRect: { value: new THREE.Vector4(0, 0, 0, 0) },
 };
 FACADE_TABLE.uFacIdx.value.needsUpdate = true;
@@ -112,7 +117,7 @@ function distPoly(x: number, z: number, p: number[]) {
 export async function loadFacadeTable(game: Game, region: string, toXZ: (lat: number, lon: number) => [number, number], onReady?: () => void): Promise<number> {
   let list: FacadeEntry[];
   try {
-    const r = await fetch(`data/${region}.facades.json`);
+    const r = await fetch(packed(`data/${region}.facades.json`));
     if (!r.ok) return 0;
     const j = await r.json();
     list = (Array.isArray(j) ? j : j.buildings) as FacadeEntry[];
@@ -178,19 +183,16 @@ export async function loadFacadeTable(game: Game, region: string, toXZ: (lat: nu
     });
   }
   if (!hits.length) return 0;
-  // Raster of row numbers: 1 m cells (2 m when the surveyed blocks spread past 2 km), each cell
-  // whose centre lies inside a footprint or within 0.75 m of it.
+  // Raster of row numbers: 1 m cells, each cell whose centre lies inside a footprint or within
+  // 0.75 m of it, in pages of 64 m.
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const h of hits)
     for (let i = 0; i < h.pts.length; i += 2) {
       x0 = Math.min(x0, h.pts[i]); x1 = Math.max(x1, h.pts[i]);
       z0 = Math.min(z0, h.pts[i + 1]); z1 = Math.max(z1, h.pts[i + 1]);
     }
-  x0 -= 4; z0 -= 4; x1 += 4; z1 += 4;
-  const span = Math.max(x1 - x0, z1 - z0);
-  const cell = span > 2040 ? Math.ceil(span / 2040) : 1;
-  const n = Math.ceil(span / cell) + 1;
-  const idx = new Uint8Array(n * n);
+  x0 = Math.floor(x0 - 4); z0 = Math.floor(z0 - 4);
+  const n = Math.ceil(Math.max(x1 + 4 - x0, z1 + 4 - z0) / PAGE), pages = new Map<number, Uint8Array>();
   const grow = 0.75;
   for (const h of hits) {
     let bx0 = Infinity, bz0 = Infinity, bx1 = -Infinity, bz1 = -Infinity;
@@ -198,15 +200,27 @@ export async function loadFacadeTable(game: Game, region: string, toXZ: (lat: nu
       bx0 = Math.min(bx0, h.pts[i]); bx1 = Math.max(bx1, h.pts[i]);
       bz0 = Math.min(bz0, h.pts[i + 1]); bz1 = Math.max(bz1, h.pts[i + 1]);
     }
-    const i0 = Math.max(0, Math.floor((bx0 - grow - x0) / cell)), i1 = Math.min(n - 1, Math.ceil((bx1 + grow - x0) / cell));
-    const k0 = Math.max(0, Math.floor((bz0 - grow - z0) / cell)), k1 = Math.min(n - 1, Math.ceil((bz1 + grow - z0) / cell));
-    for (let k = k0; k <= k1; k++)
-      for (let i = i0; i <= i1; i++) {
-        const x = x0 + (i + 0.5) * cell, z = z0 + (k + 0.5) * cell;
-        if (inPoly(x, z, h.pts) || distPoly(x, z, h.pts) < grow) idx[k * n + i] = h.row;
+    for (let k = Math.floor(bz0 - grow - z0); k <= Math.ceil(bz1 + grow - z0); k++)
+      for (let i = Math.floor(bx0 - grow - x0); i <= Math.ceil(bx1 + grow - x0); i++) {
+        const x = x0 + i + 0.5, z = z0 + k + 0.5;
+        if (!inPoly(x, z, h.pts) && distPoly(x, z, h.pts) >= grow) continue;
+        const key = Math.floor(k / PAGE) * n + Math.floor(i / PAGE);
+        let pg = pages.get(key);
+        if (!pg) pages.set(key, (pg = new Uint8Array(PAGE * PAGE)));
+        pg[(k % PAGE) * PAGE + (i % PAGE)] = h.row;
       }
   }
-  // Parameter rows (4 texels each): type, podium, crown, 1 | colour | bay, storey, window w, h |
+  const TW = PAGE * ACROSS, top = Math.ceil((n * n * 2) / TW), high = top + PAGE * Math.ceil(pages.size / ACROSS);
+  const idx = new Uint8Array(TW * high);
+  let at = 0;
+  for (const [key, pg] of pages) {
+    const ox = (at % ACROSS) * PAGE, oy = top + Math.floor(at / ACROSS) * PAGE;
+    for (let k = 0; k < PAGE; k++) idx.set(pg.subarray(k * PAGE, (k + 1) * PAGE), (oy + k) * TW + ox);
+    at++;
+    idx[key * 2] = at & 255;
+    idx[key * 2 + 1] = at >> 8;
+  }
+  // Parameter rows (5 texels each): type, podium, crown, 1 | colour | bay, storey, window w, h |
   // accent, podium storeys | podium stone, flags (1 caps, 2 no spandrel).
   const W = 5;
   const par = new Uint8Array(W * 4 * 256);
@@ -224,7 +238,7 @@ export async function loadFacadeTable(game: Game, region: string, toXZ: (lat: nu
     par.set([...(a ?? [0, 0, 0]), e.podiumStoreys ? Math.min(4, e.podiumStoreys) : 0], o + 12);
     par.set([...(hex(e.base) ?? [0, 0, 0]), (e.caps ? 1 : 0) | (e.noSpandrel ? 2 : 0)], o + 16);
   }
-  const ti = new THREE.DataTexture(idx, n, n, THREE.RedFormat);
+  const ti = new THREE.DataTexture(idx, TW, high, THREE.RedFormat);
   ti.needsUpdate = true;
   const tp = new THREE.DataTexture(par, W, 256, THREE.RGBAFormat);
   tp.needsUpdate = true;
@@ -232,8 +246,8 @@ export async function loadFacadeTable(game: Game, region: string, toXZ: (lat: nu
   FACADE_TABLE.uFacPar.value.dispose();
   FACADE_TABLE.uFacIdx.value = ti;
   FACADE_TABLE.uFacPar.value = tp;
-  FACADE_TABLE.uFacRect.value.set(x0, z0, cell, n);
+  FACADE_TABLE.uFacRect.value.set(x0, z0, top, n);
   onReady?.();
-  console.info(`facade table: ${hits.length} of ${list.length} rows matched (${n}x${n} raster, ${cell} m)`);
+  console.info(`facade table: ${hits.length} of ${list.length} rows matched (${pages.size} pages, ${TW}x${high})`);
   return hits.length;
 }

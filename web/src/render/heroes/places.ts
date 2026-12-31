@@ -1,0 +1,72 @@
+// Where the hand-built buildings stand (render/heroes): a point inside each of the map's buildings
+// they replace, the first one their middle. `on`: a point of the pavement before its front, whose height is
+// the building's ground floor (the map's own pads lie a little under it, or as high as the street behind).
+// Kept apart from the builders: the start of the game needs the points before the signs are hung.
+export const HEROES: { id: string; at: [number, number][]; on?: [number, number] }[] = [
+  { id: 'waveHotel', at: [[-274, 222]], on: [-286, 207] },
+  { id: 'yanghwa140', at: [[-300, 247]], on: [-314, 232] },
+  { id: 'redWrap', at: [[-250, 187]], on: [-257, 178] },
+  { id: 'palace156', at: [[-178, 131]], on: [-189, 121] },
+  { id: 'ilex', at: [[-298, 137]], on: [-288, 146.5] },
+  { id: 'oliveCorner', at: [[-95, 74]], on: [-84, 75] },
+  { id: 'dottedBox', at: [[-126, -26]], on: [-113.5, -39] },
+  { id: 'hoodTower', at: [[-98, -49]], on: [-89, -43] },
+  { id: 'pierTower', at: [[-165, 8]], on: [-155.5, 18.5] },
+  { id: 'coffeeHall', at: [[-274, 113]], on: [-266.7, 123] },
+  { id: 'stripeTower', at: [[-254, 88]], on: [-243.3, 100.8] },
+  { id: 'cinemaMall', at: [[-42, 6]], on: [-60, -8] },
+  { id: 'squareGrid', at: [[-81, 29]], on: [-87, 23] },
+  { id: 'coralBank', at: [[-220, 341]], on: [-214, 354] },
+  { id: 'gate', at: [[-40, 520], [-88, 557]] },
+  { id: 'beigeHotel', at: [[-599, 15]], on: [-585, 11] },
+  { id: 'brickHotel', at: [[-436, 387]], on: [-427, 397.5] },
+  { id: 'foldedNet', at: [[-199, 592]], on: [-183.28, 595.56] },
+  { id: 'archTop', at: [[-202, 612]], on: [-192.37, 614.01] },
+  { id: 'braceTower', on: [524.1, 67.9], at: [[517, 64]] },
+  { id: 'redCorner', on: [522.5, 51.7], at: [[515, 51]] },
+  { id: 'leaningSpa', on: [-139.3, 618], at: [[-131, 617]] },
+];
+
+/**
+ * What of them stands outside the map's outlines at street level, and must be walked round:
+ * x, z, heading, half sizes, height each (as Game.add_obstacles takes boxes).
+ */
+export const OUTSIDE: number[] = [
+  // waveHotel: its shop's step to the left, and the low wing over the lane beside it
+  ...boxAt([-274.75, 199.75], [-294.5, 215.85], -4.8, 0.2, -13, -1, 17),
+  ...boxAt([-274.75, 199.75], [-294.5, 215.85], -10.3, -4.8, -13, -3.1, 17),
+  // brickHotel: the four piers of its arcade, before the map's outline, and the planters on both sides of the drive
+  ...[[0, 0.72], [3.84, 4.42], [10.55, 11.5], [16, 16.8]].flatMap(([a, b]) => boxAt([-433.5, 402.53], [-421.25, 391.03], a, b, -0.7, 0.2, 3.7)),
+  ...boxAt([-433.5, 402.53], [-421.25, 391.03], -1.9, 3.7, 1.28, 2.12, 1.4),
+  ...boxAt([-433.5, 402.53], [-421.25, 391.03], 11, 17.6, 1.08, 1.92, 1.4),
+  // foldedNet: the foot of its leg and the rubble wall of its garden
+  ...boxAt([-187.5, 602.7], [-183.9, 589.45], 3, 4.8, -0.5, 0, 3),
+  ...boxAt([-195.4, 600.55], [-187.5, 602.7], 0.4, 6.6, -0.35, 0.05, 1),
+  // archTop: the deck before its café and the round booth
+  ...boxAt([-197.7, 623.95], [-193.95, 610.35], 0.1, 8.6, 0, 5.4, 0.42),
+  ...boxAt([-196.2, 609.6], [-194.12, 601.6], 4.5, 6.9, -0.2, 2.2, 4),
+];
+
+/** A box on the wall a to b (seen from outside, a on the left): u0..u1 along it, d0..d1 out of it. */
+function boxAt(a: [number, number], b: [number, number], u0: number, u1: number, d0: number, d1: number, h: number) {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], u = (u0 + u1) / 2, d = (d0 + d1) / 2;
+  return [a[0] + t[0] * u - t[1] * d, a[1] + t[1] * u + t[0] * d, Math.atan2(-t[1], t[0]), (u1 - u0) / 2, (d1 - d0) / 2, h];
+}
+
+/** Whether they are built this time (set once, by main, before the layers load). */
+export const heroes = { on: false };
+/** Is one of the replaced buildings within r of (x, z)? */
+export const heroNear = (x: number, z: number, r: number) => heroes.on && HEROES.some((h) => h.at.some((p) => Math.hypot(p[0] - x, p[1] - z) < r));
+/** Its floor over the map's datum, `T` the land: where it stands on its pavement, else none. */
+export const heroFloor = (h: (typeof HEROES)[number], T: (x: number, z: number) => number) => (h.on ? T(h.on[0], h.on[1]) + 0.02 : NaN);
+/** Is the outline (x, z each corner) one of the replaced buildings'? */
+export const isHero = (pts: ArrayLike<number>) => {
+  if (!heroNear(pts[0], pts[1], 70)) return false;
+  return HEROES.some((h) =>
+    h.at.some(([x, z]) => {
+      let c = false;
+      for (let n = pts.length / 2, i = 0, j = n - 1; i < n; j = i++) if (pts[i * 2 + 1] > z !== pts[j * 2 + 1] > z && x < ((pts[j * 2] - pts[i * 2]) * (z - pts[i * 2 + 1])) / (pts[j * 2 + 1] - pts[i * 2 + 1]) + pts[i * 2]) c = !c;
+      return c;
+    }),
+  );
+};

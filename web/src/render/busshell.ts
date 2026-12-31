@@ -1,7 +1,7 @@
 // The one city bus the player can walk into (sim/busride.ts), drawn on its own instead of in the
 // instanced traffic: the same parts and materials as the instanced bus (so no new shader
 // program), with three changes.
-//   - The two doors are cut out of the body and its glass and drawn as four separate leaves that
+//   - The two doors are drawn as four separate leaves (render/citybus.ts gives them apart) that
 //     open: outward-swinging plug doors (the leaves push out and slide along the body to either
 //     side of the opening, as on Seoul's low-floor city buses).
 //   - Every outer face above the floor gets an inward-facing copy, so from inside the window
@@ -12,15 +12,10 @@
 import * as THREE from 'three';
 import { carParts } from './cars';
 import { damageAttributes } from './damage';
-import { BUS_READERS } from './businterior';
+import { BUS_READERS, DOORS } from './businterior';
+import { busPieces, type BusGeo } from './citybus';
 import { CAR_HALF, sizeOf, type CarInst } from './traffic';
 
-/** Door openings in the model's skin (z0, z1, split between the two leaves) and their height. */
-const CUT: { z0: number; z1: number; mid: number }[] = [
-  { z0: 3.4, z1: 4.62, mid: 4.01 },
-  { z0: -2.4, z1: -1.18, mid: -1.79 },
-];
-const CUT_Y0 = 0.46, CUT_Y1 = 2.7, CUT_X = -1.1;
 /** Grey of the painted panels seen from inside (door and pillar trim). */
 const TRIM = new THREE.Color(0xb4b6b1);
 
@@ -78,68 +73,6 @@ function build(lay: Layout, tris: Vtx[][]): THREE.BufferGeometry {
   });
   g.computeBoundingSphere();
   return g;
-}
-
-/** Sutherland–Hodgman: the part of a convex polygon with component `k` <= v, and the part above. */
-function split(poly: Vtx[], k: number, v: number): [Vtx[], Vtx[]] {
-  const lo: Vtx[] = [], hi: Vtx[] = [];
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i], b = poly[(i + 1) % poly.length];
-    const da = a[k] - v, db = b[k] - v;
-    (da <= 0 ? lo : hi).push(a);
-    if (da <= 0 !== db <= 0) {
-      const t = da / (da - db);
-      const m = a.map((x, j) => x + (b[j] - x) * t);
-      lo.push(m);
-      hi.push(m.slice());
-    }
-  }
-  return [lo, hi];
-}
-
-function fan(poly: Vtx[], out: Vtx[][], lay: Layout) {
-  if (poly.length < 3) return;
-  if (lay.nrm >= 0)
-    for (const v of poly) {
-      const l = Math.hypot(v[lay.nrm], v[lay.nrm + 1], v[lay.nrm + 2]) || 1;
-      for (let c = 0; c < 3; c++) v[lay.nrm + c] /= l;
-    }
-  for (let i = 1; i + 1 < poly.length; i++) out.push([poly[0], poly[i], poly[i + 1]]);
-}
-
-/**
- * Cut the door openings out of a skin: what stays, and the four leaves (door 0 leaf 0 / 1, door 1
- * leaf 0 / 1; leaf 0 is the rear half).
- */
-function cutDoors(lay: Layout, tris: Vtx[][]): { keep: Vtx[][]; leaves: Vtx[][][] } {
-  const keep: Vtx[][] = [];
-  const leaves: Vtx[][][] = [[], [], [], []];
-  const X = lay.pos, Y = lay.pos + 1, Z = lay.pos + 2;
-  for (const t of tris) {
-    if (!t.every((v) => v[X] < CUT_X)) {
-      keep.push(t);
-      continue;
-    }
-    let rest: Vtx[] = t;
-    for (let d = 0; d < CUT.length && rest.length >= 3; d++) {
-      const c = CUT[d];
-      if (rest.every((v) => v[Z] <= c.z0) || rest.every((v) => v[Z] >= c.z1)) continue;
-      const [below, a] = split(rest, Z, c.z0);
-      fan(below, keep, lay);
-      const [mid, above] = split(a, Z, c.z1);
-      fan(above, keep, lay);
-      const [low, b] = split(mid, Y, CUT_Y0);
-      fan(low, keep, lay);
-      const [door, top] = split(b, Y, CUT_Y1);
-      fan(top, keep, lay);
-      const [l0, l1] = split(door, Z, c.mid);
-      fan(l0, leaves[d * 2], lay);
-      fan(l1, leaves[d * 2 + 1], lay);
-      rest = [];
-    }
-    if (rest.length >= 3) keep.push(rest as Vtx[]);
-  }
-  return { keep, leaves };
 }
 
 /**
@@ -210,6 +143,7 @@ export class BusShell {
   private build() {
     this.built = true;
     const parts = carParts(this.night).get('bus')?.near ?? [];
+    const pieces = busPieces(true);
     const add = (geo: THREE.BufferGeometry, p: { mat: THREE.Material; tint: boolean; shadow: boolean; spin?: boolean; route?: boolean }, leaf: number, trim: boolean) => {
       if (!geo.getAttribute('position').count) return;
       const piece: Piece = { mesh: null as unknown as THREE.InstancedMesh, leaf, trim };
@@ -240,14 +174,17 @@ export class BusShell {
         add(build(lay, tris), p, -1, false);
         continue;
       }
-      const { lay, tris } = records(p.geo);
-      const { keep, leaves } = cutDoors(lay, tris);
-      add(build(lay, keep), p, -1, false);
-      add(build(lay, inner(lay, keep)), p, -1, body);
-      leaves.forEach((l, i) => {
-        add(build(lay, l), p, i, false);
-        add(build(lay, inner(lay, l, true)), p, i, body);
-      });
+      // the shell by itself and each leaf by itself, with their inward copies
+      const both = (g: BusGeo, leaf: number) => {
+        const geo = g.geometry();
+        if (glass) geo.setAttribute('aLit', new THREE.BufferAttribute(new Float32Array(geo.getAttribute('position').count).fill(1), 1));
+        const { lay, tris } = records(geo);
+        add(build(lay, tris), p, leaf, false);
+        // (the leaves have their own inner faces)
+        if (glass || leaf < 0) add(build(lay, inner(lay, tris, leaf >= 0)), p, leaf, body);
+      };
+      both(glass ? pieces.glass : pieces.body, -1);
+      pieces.leaves.forEach((l, i) => both(glass ? l.glass : l.body, i));
     }
   }
 
@@ -349,8 +286,8 @@ export class BusShell {
         const k = open[p.leaf >> 1];
         const out = Math.min(1, k * 2.5), slide = Math.max(0, (k - 0.25) / 0.75);
         const e = slide * slide * (3 - 2 * slide);
-        const c0 = CUT[p.leaf >> 1];
-        const w = (c0.z1 - c0.z0) / 2;
+        const c0 = DOORS[p.leaf >> 1];
+        const w = (c0[1] - c0[0]) / 2;
         const dir = p.leaf & 1 ? 1 : -1;
         this.m2.makeTranslation(-0.1 * out, 0, dir * e * (w - 0.05));
         p.mesh.setMatrixAt(0, this.m.multiplyMatrices(this.pose, this.m2));

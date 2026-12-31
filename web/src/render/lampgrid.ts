@@ -28,6 +28,37 @@ let lamps: Float32Array = new Float32Array(0); // x, z, height per lamp
 let at = [Infinity, Infinity];
 let enabled = false;
 
+/**
+ * The room the player is in or looks into, lit by its own ceiling: people and what they carry (all
+ * that has no glow of its own) get its light there by night; without it they stood black in a
+ * bright shop. An upright box in its own axes (texels 1 to 3 of the grid's header row).
+ */
+const ROOM_GLSL = /* glsl */ `
+    vec3 ktaRoom(vec3 wp, vec3 n) {
+      vec4 q = texelFetch(tKtaLamps, ivec2(3, 0), 0);
+      if (q.z <= 0.0 || wp.y < q.x || wp.y > q.y) return vec3(0.0);
+      vec4 a = texelFetch(tKtaLamps, ivec2(1, 0), 0), b = texelFetch(tKtaLamps, ivec2(2, 0), 0);
+      vec2 d = wp.xz - a.xy, r = vec2(d.x * a.z + d.y * a.w, d.y * a.z - d.x * a.w);
+      if (r.x < b.x || r.x > b.y || r.y < b.z || r.y > b.w) return vec3(0.0);
+      return vec3(1.0, 0.96, 0.9) * q.z * (0.72 + 0.28 * n.y) * texelFetch(tKtaLamps, ivec2(0, 0), 0).w;
+    }
+`;
+const ROOM_USE = /* glsl */ `
+      #ifndef USE_EMISSIVEMAP
+        reflectedLight.directDiffuse += ktaRoom(ktaWp, ktaN) * BRDF_Lambert(material.diffuseColor);
+      #endif
+`;
+let room: number[] | null = null;
+/** origin x, z; the box's first axis (unit x, z); its reach along both axes; its heights; power. Null: no room. */
+export function setRoomLight(r: { x: number; z: number; ax: number; az: number; u0: number; u1: number; v0: number; v1: number; y0: number; y1: number; power?: number } | null) {
+  room = r && [r.x, r.z, r.ax, r.az, r.u0, r.u1, r.v0, r.v1, r.y0, r.y1, (r.power ?? 1.5) / LAMP_GAIN, 0];
+  writeRoom();
+}
+function writeRoom() {
+  for (let i = 0; i < 12; i++) data[4 + i] = room ? room[i] : 0;
+  tex.needsUpdate = true;
+}
+
 /** Extend three's lighting chunks. Call once, before the first render. */
 export function installLampLighting(on: boolean) {
   enabled = on;
@@ -39,6 +70,7 @@ export function installLampLighting(on: boolean) {
   }
   THREE.ShaderChunk.lights_pars_begin += /* glsl */ `
     uniform highp sampler2D tKtaLamps;
+    ${ROOM_GLSL}
     // Lamps of the cell around a world position: diffuse light on a surface facing n, and the
     // strongest lamp's direction and power (for a highlight).
     vec3 ktaLamps(vec3 wp, vec3 n, out vec4 key) {
@@ -74,6 +106,7 @@ export function installLampLighting(on: boolean) {
       vec4 ktaKey;
       vec3 ktaE = ktaLamps(ktaWp, ktaN, ktaKey);
       reflectedLight.directDiffuse += ktaE * BRDF_Lambert(material.diffuseColor);
+      ${ROOM_USE}
       #ifdef STANDARD
         // The lamp head mirrored in smooth surfaces (wet asphalt, car paint, glass).
         vec3 ktaH = normalize(ktaKey.xyz + ktaV * geometryViewDir);
@@ -94,6 +127,7 @@ export function installLampLighting(on: boolean) {
 function installNatural() {
   THREE.ShaderChunk.lights_pars_begin += /* glsl */ `
     uniform highp sampler2D tKtaLamps;
+    ${ROOM_GLSL}
     ${LAMP_COLOUR_GLSL}
     vec3 ktaLamps(vec3 wp, vec3 n, out vec4 key, out vec3 keyC) {
       key = vec4(0.0);
@@ -132,6 +166,7 @@ function installNatural() {
       vec3 ktaKC;
       vec3 ktaE = ktaLamps(ktaWp, ktaN, ktaKey, ktaKC);
       reflectedLight.directDiffuse += ktaE * BRDF_Lambert(material.diffuseColor);
+      ${ROOM_USE}
       #ifdef STANDARD
         vec3 ktaH = normalize(ktaKey.xyz + ktaV * geometryViewDir);
         float ktaR = max(material.roughness, 0.08);
@@ -195,6 +230,7 @@ export function updateLampGrid(cx: number, cz: number, night: number) {
   data[0] = ox;
   data[1] = oz;
   data[3] = power;
+  writeRoom();
   // nearest four per cell: distance of each slot to the cell centre
   const best = new Float32Array(N * N * 4).fill(Infinity);
   const reach = Math.ceil(RANGE / CELL);
