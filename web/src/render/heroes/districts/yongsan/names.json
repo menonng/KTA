@@ -12,5 +12,11 @@
   "yongsan_max": {"t": "MAX", "f": "black"},
   "yongsan_m1": {"t": "온", "f": "black"},
   "yongsan_m2": {"t": "마", "f": "black"},
-  "yongsan_m3": {"t": "트", "f": "black"}
+  "yongsan_m3": {"t": "트", "f": "black"},
+  "yongsan_haeon": {"t": "HAEON", "f": "semi"},
+  "yongsan_mirae": {"t": "NURI", "f": "black"},
+  "yongsan_s1": {"t": "은하커피", "f": "extra"},
+  "yongsan_s2": {"t": "두나은행", "f": "black"},
+  "yongsan_s3": {"t": "밀밭베이커리", "f": "extra"},
+  "yongsan_s4": {"t": "새봄약국", "f": "extra"}
 }

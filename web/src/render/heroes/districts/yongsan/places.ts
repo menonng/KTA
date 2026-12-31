@@ -6,6 +6,9 @@ export const HEROES: HeroPlace[] = [
   // (the core splits the map's one outline round the station's halls: a point in its middle, one in each strip before the
   // fronts, the strip at the steps' head, the two car ramps the map makes 63 m high)
   { id: 'yongsan_mall', at: [[3492, 3085], [3391, 3105], [3463, 3157.5], [3570, 3079.5], [3475.5, 3103.5], [3490, 3135], [3476, 3162]], on: [3478, 3160], show: 1500 },
+  { id: 'yongsan_cube', at: [[3806.4, 3151]], on: [3762, 3120], show: 1500 },
+  { id: 'yongsan_stepped', at: [[3736, 3240]], on: [3690, 3232], show: 1600 },
+  { id: 'yongsan_pair', at: [[3664, 3115]], on: [3698, 3137], show: 2000 },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
