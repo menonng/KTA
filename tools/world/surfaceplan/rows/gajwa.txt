@@ -1,0 +1,9 @@
+가좌 (key gajwa): the whole station in one file, no plan existed
+FORM surface: one ISLAND, one track each side (north = No. 1 신촌·서울역, south = No. 2 문산). Under ground (용산선): two SIDE platforms, No. 3 문산 north, No. 4 홍대입구 south. platforms[0] = surface, [1] = deep pair; surface.json concerns [0] only.
+LEVEL concourse is under ground (B1); nothing of the station but exits, the platform and its roof stands over ground. All four exits level with the street.
+OSM platform 607358424, tracks 413943271 (north), 407630097 (south); entrances 3405024659 (1), 3405024658 (2), 3405024656 (3), 3405024657 (4); 607358409 is the cover of exit 3 (building=train_station): clear it if the map makes a house of it. 용산선 1572425992, 1572425993.
+MAP KRIC KR_K4_0010 (seen from the north). Lifts: B4 doors 4-3 and 5-2 to the gates, platform 1·2 to B1, two to the street.
+PHOTOGRAPHS 15 looked at (S/stationlook/ref/가좌): 5 of the present surface platform and its signs, 2 deep platform, 4 exits, 4 of the old station (2006) and a train.
+SHOPS none: the KRIC map shows closed rooms without names and no photograph shows a shop inside the station; they are kind machine (closed).
+LOOK surface platform: roof dark grey steel beams with corrugated deck, one row of silver/dark posts; floor grey stone tiles, yellow strips; wooden benches; screen doors YES both faces, white frames, turquoise stripe; blue KORAIL boards. Exits: glass box, grey raking steel posts, blue band sign, three granite steps, tall blue pylon. Deep platform: grey granite panels, dark floor tiles, turquoise capsule signs. Housing decks stand over the tracks nearby (not drawn).
+ESTIMATED heights, canopy, hall edges, columns.

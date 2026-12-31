@@ -14,15 +14,11 @@ pub mod geom;
 pub mod guide;
 pub mod kerb;
 pub mod marks;
-pub mod massing;
 pub mod mesh;
 pub mod overroad;
 pub mod passage;
-pub mod realuse;
 pub mod roadclear;
-pub mod riverdeck;
 pub mod roadlevel;
-pub mod skywalk;
 pub mod lanes;
 pub mod level;
 pub mod raillevel;
@@ -39,14 +35,12 @@ pub mod station_linkplan;
 pub mod station_links;
 pub mod station_plan;
 pub mod station_route;
-pub mod station_shape;
-pub mod station_surface;
 pub mod storey;
 pub mod stream;
 pub mod streets;
-pub mod streetsigns;
 pub mod streetwall;
 pub mod subway;
+pub mod surface_station;
 pub mod terrain;
 pub mod groundfloor;
 pub mod hill;
@@ -119,8 +113,6 @@ pub struct World {
     pub barriers: Vec<roadside::Barrier>,
     /// Walls, piers and deck collision of the roads off the ground (crate::roadlevel).
     pub levels: Levelled,
-    /// Where the road tunnels lie open (render/overpass.ts draws them so).
-    pub open_cuts: roadlevel::OpenCuts,
     /// The player walks a road off the ground (a ramp, a deck, a cutting).
     pub on_level: bool,
     /// Falling into a stream's channel: from what height, how fast; how far the last landing was.
@@ -149,15 +141,9 @@ pub struct World {
     foot_ix: geom::FastMap<(i32, i32), Vec<u32>>,
     /// The small steps of a hillside pilot zone (crate::hill, `set_hill`).
     pub hill: Option<hill::Hill>,
-    /// Terraces and steps of the landmarks (`add_decks`): corners, bounds, height (the land's scale).
-    decks: Vec<([geom::P2; 4], [f32; 4], f32)>,
     /// Buildings a hand-built landmark stands in for (crate::campus, `set_campus`): not meshed,
     /// no facade kit or props; their walls still collide. Empty until then.
     pub hidden: Vec<bool>,
-    /// Buildings something built by hand will stand in for (`clear_buildings`): the layers that hang
-    /// things on facades do not see them; those that draw the walls themselves do (`whole`).
-    cleared: std::collections::HashSet<u32>,
-    pub whole: bool,
     /// The campuses are in (`set_campus` is called once).
     campus_set: bool,
     /// The use sites have restyled their buildings (`set_uses` is called once).
@@ -237,7 +223,6 @@ pub struct WorldBoot {
     barriers: Vec<roadside::Barrier>,
     barrier_from: usize,
     levels: Levelled,
-    open_cuts: roadlevel::OpenCuts,
 }
 
 /// The roads off the ground (crate::roadlevel) and what stands along and under them.
@@ -272,17 +257,12 @@ impl WorldBoot {
     pub fn new_with(bytes: &[u8], seed: u32, crowd: usize, boot_bytes: usize) -> Result<WorldBoot, data::ParseError> {
         let s = prof::span("0 parse");
         let mut map = data::parse(bytes)?;
-        subway::learn_exit_signs(&mut map);
         drop(s);
         let s = prof::span("0 lift+settle");
         subway::strip_above_buildings(&mut map);
         subway::densify_above_tracks(&mut map);
-        for (i, e) in riverdeck::untagged(&map) {
-            if let Some(x) = map.road_ext.get_mut(i) {
-                *x = e;
-            }
-        }
-        let lifted = overroad::lift(&mut map);
+        let mut lifted = overroad::lift(&mut map);
+        lifted.extend(surface_station::settle(&mut map));
         streets::settle(&mut map);
         subway::settle_entrances(&mut map.entrances);
         subway::Underground::settle_against_halls(&mut map);
@@ -290,38 +270,12 @@ impl WorldBoot {
         drop(s);
         let ground = stream::GroundCache::default();
         ground.boot_bytes.set(boot_bytes);
-        Ok(WorldBoot { stage: 0, seed, crowd_n: crowd, map, lifted, chunk_plan: Vec::new(), zones: Vec::new(), styles: Vec::new(), lows: Vec::new(), crowd: None, props: None, cells: None, ground, grid: None, under: None, barriers: Vec::new(), barrier_from: usize::MAX, levels: Levelled::default(), open_cuts: Default::default() })
+        Ok(WorldBoot { stage: 0, seed, crowd_n: crowd, map, lifted, chunk_plan: Vec::new(), zones: Vec::new(), styles: Vec::new(), lows: Vec::new(), crowd: None, props: None, cells: None, ground, grid: None, under: None, barriers: Vec::new(), barrier_from: usize::MAX, levels: Levelled::default() })
     }
 
     /// The land's heights, before the stages run: the road decks are laid over them.
     pub fn set_land(&mut self, t: terrain::Terrain) {
         self.map.land = Some(std::sync::Arc::new(t));
-    }
-
-    /// The stations with a plan of their real shape (crate::station_shape), before the stages run.
-    /// Returns what was wrong with those that could not be read.
-    pub fn set_stations(&mut self, text: &str) -> Vec<String> {
-        let (list, bad) = station_shape::read_good(text);
-        self.lifted.extend(station_surface::settle(&mut self.map, &list));
-        station_shape::set_plans(&mut self.map, list);
-        bad
-    }
-
-    /// `set_stations` for the check programs (`station_shape::plans_for_check`).
-    pub fn plans_for_check(&mut self, tiles_dir: &str) {
-        station_shape::lay_for_check(&mut self.map, tiles_dir);
-    }
-
-    /// The buildings' real uses (crate::realuse, rows of x, z, class), before the stages run.
-    /// Returns how many buildings got one.
-    pub fn set_real_uses(&mut self, flat: &[f32]) -> usize {
-        realuse::apply(&mut self.map, flat)
-    }
-
-    /// The grounds, squares and forecourts with no utility poles (a corner count, then x, z of
-    /// each corner, one outline after the other), before the stages run.
-    pub fn set_grounds(&mut self, flat: &[f32]) {
-        self.map.grounds = realuse::outlines(flat);
     }
 
     /// The streams' channels (crate::channel), before the stages run and after `set_land`: what
@@ -344,8 +298,6 @@ impl WorldBoot {
         match self.stage {
             0 => {
                 let s = prof::span("0 chunks+zones+styles");
-                subway::hang_exit_signs(&mut self.map);
-                massing::attach(&mut self.map);
                 self.chunk_plan = mesh::plan_chunks(&self.map, 96.0);
                 self.zones = mesh::zones(&self.map);
                 self.styles = facade::styles(&self.map, &self.zones);
@@ -354,7 +306,7 @@ impl WorldBoot {
                 let s = prof::span("0 made-up shops");
                 shopsense::tame(&mut self.map, &self.zones);
                 drop(s);
-                let _s = prof::span("0 lows");
+                let _s = prof::span("0 lows+crowd");
                 // Apartment blocks: era and paint from their shape and the square they stand in,
                 // until the complexes come (`World::set_complexes`).
                 self.lows = self
@@ -368,10 +320,11 @@ impl WorldBoot {
                             self.styles[bi] = complex::apt_style(low >> 6);
                             low
                         } else {
-                            realuse::low_for(b, self.zones[bi], self.styles[bi], (b.seed & 0xff) as u8, false)
+                            (b.seed & 0xff) as u8
                         }
                     })
                     .collect();
+                self.crowd = Some(Crowd::new(&self.map, self.crowd_n, self.seed));
             }
             1 => {
                 // Grade separation first: the carriageways, kerbs and barriers below follow it.
@@ -381,17 +334,9 @@ impl WorldBoot {
                 let s = prof::span("1 walls+piers+boxes");
                 let walls = lv.walls(&self.map);
                 let piers = lv.piers(&self.map);
-                let cuts = lv.open_cuts(&self.map);
-                let mut wall_boxes = lv.wall_boxes(&self.map, &walls, &cuts);
-                wall_boxes.extend(lv.mouth_boxes(&self.map, &cuts));
-                self.open_cuts = cuts;
+                let wall_boxes = lv.wall_boxes(&self.map, &walls);
                 drop(s);
-                // (the exits that open on a deck or in a cutting go through its wall; what the
-                // street has over a cutting's wall stays)
-                let walls = roadlevel::Levels::doors(walls, &self.map.road_doors());
                 self.map.levels = Some(std::sync::Arc::new(lv));
-                // (after them: nobody walks over a cutting)
-                self.crowd = Some(Crowd::new(&self.map, self.crowd_n, self.seed));
                 self.map.islands = lanes::islands(&self.map);
                 let s = prof::span("1 props");
                 let mut props = Props::new(&self.map);
@@ -481,7 +426,6 @@ impl WorldBoot {
             obs_tag,
             barriers: self.barriers,
             levels: self.levels,
-            open_cuts: self.open_cuts,
             on_level: false,
             carried: false,
             map: self.map,
@@ -521,10 +465,7 @@ impl WorldBoot {
             pad_ix: Default::default(),
             foot_ix: Default::default(),
             hill: None,
-            decks: Vec::new(),
             hidden: Vec::new(),
-            cleared: Default::default(),
-            whole: false,
             campus_set: false,
             uses_set: false,
             used: Vec::new(),
@@ -550,21 +491,14 @@ impl World {
     }
 
     /// The World for the check programs in examples/, as the game builds it: on the land's heights
-    /// with the stations' plans (`station_shape::plans_for_check`) and with the streams' channels
-    /// (<region>.streams.json beside the tiles directory; `STREAMS=off` leaves them out, `REAL=off`
-    /// the buildings' real uses, `LAND` as `Terrain::for_check`).
+    /// and with the streams' channels (<region>.streams.json beside the tiles directory;
+    /// `STREAMS=off` leaves them out, `LAND` as `Terrain::for_check`).
     pub fn for_check(bytes: &[u8], seed: u32, crowd: usize, tiles_dir: &str, region: &str) -> Result<World, data::ParseError> {
         let mut b = WorldBoot::new(bytes, seed, crowd)?;
         if let Some(t) = terrain::Terrain::for_check(tiles_dir, region) {
             b.set_land(t);
         }
-        let lifted = station_shape::lay_for_check(&mut b.map, tiles_dir);
-        b.lifted.extend(lifted);
         let f = std::path::Path::new(tiles_dir.trim_end_matches('/')).parent().unwrap_or(std::path::Path::new("")).join(format!("{region}.streams.json"));
-        if std::env::var("REAL").as_deref() != Ok("off") {
-            b.set_real_uses(&realuse::for_check(tiles_dir, region));
-            b.set_grounds(&realuse::grounds_for_check(tiles_dir, region));
-        }
         if std::env::var("STREAMS").as_deref() != Ok("off") {
             if let Ok(s) = std::fs::read_to_string(&f) {
                 eprintln!("streams: {:?} taken out", b.set_streams(&channel::Channels::flat_from_json(&s)));
@@ -599,24 +533,6 @@ impl World {
         v
     }
 
-    /// What the signs at the signals say and where the direction boards stand (crate::streetsigns).
-    pub fn street_signs(&self) -> streetsigns::Signs {
-        let blocked = |p: geom::P2, r: f32| {
-            let q = self.resolve_circle(p[0], p[1], r);
-            if (q[0] - p[0]).hypot(q[1] - p[1]) > 0.02 {
-                return true;
-            }
-            let k = ((p[0] / stream::CELL).floor() as i32, (p[1] / stream::CELL).floor() as i32);
-            self.cells.roads.get(&k).is_some_and(|ids| {
-                ids.iter().any(|&i| {
-                    let w = &self.map.roads[i as usize];
-                    lanes::marked(w.kind) && w.pts.windows(2).any(|s| geom::dist2(p, geom::closest_on_segment(p, s[0], s[1]).0) < (w.width * 0.5 + r).powi(2))
-                })
-            })
-        };
-        streetsigns::build(&self.map, &self.props.signal_heads, &self.props.signal_points, &blocked)
-    }
-
     /// Surface of the road off the ground under `p` nearest height `y` (within `tol`), if any:
     /// a ramp, deck, cutting or tunnel (crate::roadlevel).
     /// The bed, a terrace or a stair of a stream counts too (crate::channel).
@@ -624,8 +540,7 @@ impl World {
         let a = self.map.levels.as_ref().and_then(|l| l.surface(p, y - 0.07, tol)).map(|s| s.0 + 0.07);
         let b = self.map.streams.as_ref().filter(|c| y < -0.5 || c.deck_at(p, 0.0).is_none()).and_then(|c| c.surface(p, y, tol, self.map.land.as_deref()));
         match (a, b) {
-            // (a road going down through the level of a bed beside it stays the road)
-            (Some(a), Some(b)) => Some(if (a - y).abs() <= (b - y).abs().max(0.35) { a } else { b }),
+            (Some(a), Some(b)) => Some(if (a - y).abs() <= (b - y).abs() { a } else { b }),
             (a, b) => a.or(b),
         }
     }
@@ -707,15 +622,12 @@ impl World {
                 let h = *self.pads.get(b as usize)?;
                 Some((h, h - t.at(p[0], p[1])))
             };
-            let mut c = self.props.cell(&self.map, k, &|p| self.map.levels.as_ref().and_then(|l| l.deck_at(p)).filter(|&h| h > 0.3).unwrap_or_else(|| self.ground_height(p)) + self.hill_top(p), &pad);
+            let mut c = self.props.cell(&self.map, k, &|p| self.ground_height(p) + self.hill_top(p), &pad);
             if let Some(ch) = &self.map.streams {
                 let out = |x: f32, z: f32| ch.at_landing([x, z], 1.6) || ch.in_opening([x, z], -0.3) && ch.deck_at([x, z], 0.0).is_none();
                 c.insts.retain(|q| !out(q[1], q[3]));
                 c.prims.retain(|q| !out(q.pos[0], q.pos[2]));
             }
-            // (nothing stands over an underpass's open cutting)
-            c.insts.retain(|q| !self.open_cuts.over([q[1], q[3]], -0.2));
-            c.prims.retain(|q| !self.open_cuts.over([q.pos[0], q.pos[2]], -0.2));
             self.props.prim_count += c.prims.len();
             self.prop_cell = Some(c);
         }
@@ -818,64 +730,8 @@ impl World {
         self.sign_site = shopsense::sites(&mut self.map, complexes, uses, campus);
     }
 
-    /// Every building over one of the points (x, z each).
-    fn over_points(&self, pts: &[f32]) -> Vec<u32> {
-        // (points by 200 m squares: a district's worth of them against every building of the map)
-        let sq = |p: geom::P2| ((p[0] / 200.0).floor() as i32, (p[1] / 200.0).floor() as i32);
-        let mut near: std::collections::HashMap<(i32, i32), Vec<geom::P2>> = Default::default();
-        for p in pts.chunks_exact(2) {
-            let (a, b) = sq([p[0], p[1]]);
-            for i in -1..=1 {
-                for j in -1..=1 {
-                    near.entry((a + i, b + j)).or_default().push([p[0], p[1]]);
-                }
-            }
-        }
-        let over = |b: &data::Building| b.pts.len() >= 3 && near.get(&sq(b.pts[0])).is_some_and(|l| l.iter().any(|&p| geom::dist2(p, b.pts[0]) < 200.0 * 200.0 && geom::point_in_polygon(p, &b.pts)));
-        self.map.buildings.iter().enumerate().filter(|(_, b)| over(b)).map(|(i, _)| i as u32).collect()
-    }
-
-    /// The buildings at these points (x, z each) are built by hand by the client (render/heroes):
-    /// the map hangs no signs on them and puts nothing on their roofs or round them. Called after
-    /// `settle_signs`, before the signs are read.
-    pub fn clear_buildings(&mut self, pts: &[f32]) {
-        let ids = self.over_points(pts);
-        self.sign_site.resize(self.map.buildings.len(), 0);
-        for &bi in &ids {
-            self.sign_site[bi as usize] = shopsense::site::BARE;
-            self.props.bare.insert(bi);
-        }
-        self.cleared.extend(&ids);
-        shopsense::clear(&mut self.map, &ids);
-    }
-
-    /// The buildings at these points are no longer drawn (their walls stay solid): what is built by
-    /// hand stands there now. Returns the building chunks to mesh again.
-    pub fn hide_buildings(&mut self, pts: &[f32]) -> Vec<u32> {
-        self.set_hidden(pts, true)
-    }
-
-    /// What was built by hand at these points has been let go again (the player is far off): the
-    /// map's own are drawn as before. Returns the building chunks to mesh again.
-    pub fn show_buildings(&mut self, pts: &[f32]) -> Vec<u32> {
-        self.set_hidden(pts, false)
-    }
-
-    fn set_hidden(&mut self, pts: &[f32], to: bool) -> Vec<u32> {
-        let ids = self.over_points(pts);
-        if ids.is_empty() {
-            return Vec::new();
-        }
-        self.looks_rev += 1;
-        self.hidden.resize(self.map.buildings.len(), false);
-        for &bi in &ids {
-            self.hidden[bi as usize] = to;
-        }
-        self.chunk_plan.iter().enumerate().filter(|(_, c)| c.ids.iter().any(|bi| ids.contains(bi))).map(|(i, _)| i as u32).collect()
-    }
-
     /// The street each wall `facade_cell` lists faces, in the same order, one byte a wall:
-    /// crate::streetwall::MAIN, MINOR, WALK, or 0 (not a street wall). Unlike facade_cell's flags this
+    /// crate::streetwall::MAIN, MINOR, or 0 (not a street wall). Unlike facade_cell's flags this
     /// covers the shop fronts too (the sign fill sets a main road's shops thicker, docs (75)).
     /// Bits 3-4: the building's shopsense::site (`settle_signs`).
     pub fn wall_roads(&self, cx: i32, cz: i32) -> Vec<u8> {
@@ -894,7 +750,7 @@ impl World {
         for &bi in ids {
             let b = &self.map.buildings[bi as usize];
             let n = b.pts.len();
-            if n < 3 || self.hidden.get(bi as usize).copied().unwrap_or(false) || (!self.whole && self.cleared.contains(&bi)) {
+            if n < 3 || self.hidden.get(bi as usize).copied().unwrap_or(false) {
                 continue;
             }
             let style = mesh::roof_style(b);
@@ -922,31 +778,11 @@ impl World {
                 } else if b.shop && street {
                     1
                 } else if plain && street {
-                    if road == streetwall::WALK { streetwall::MINOR } else { road }
+                    road
                 } else {
                     0
                 };
                 o.extend_from_slice(&[p[0], p[1], flag as f32]);
-            }
-        }
-        o
-    }
-
-    /// What the buildings of cell (cx, cz) are made of (crate::massing), for those that are more
-    /// than their outline: [building, crate::massing::Mass::flatten ...] each.
-    pub fn masses(&self, cx: i32, cz: i32) -> Vec<f32> {
-        let mut o = Vec::new();
-        for &bi in self.cells.buildings.get(&(cx, cz)).map_or(&[][..], |v| &v[..]) {
-            let i = bi as usize;
-            let b = &self.map.buildings[i];
-            if b.pts.len() < 3 || self.hidden.get(i).copied().unwrap_or(false) {
-                continue;
-            }
-            let seed = facade::pack_low(self.lows[i], self.zones[i], self.styles[i]);
-            let m = massing::plan(b, self.zones[i], seed, storey::storeys(b, self.zones[i], seed));
-            if !m.is_empty() {
-                o.push(bi as f32);
-                m.flatten(&mut o);
             }
         }
         o
@@ -1153,9 +989,8 @@ impl World {
 
     /// The plinths under buildings lifted clear of the land on their downhill side
     /// (`terrain::Terrain::pad`): per wall a -> b whose ground falls more than 0.15 m below the
-    /// pad, [ax, az, bx, bz, pad, y, plain] with y the plinth's foot in the building's own frame
-    /// (local y, lifted by the pad: the lowest ground along the wall minus 0.4 m) and `plain` 1 for
-    /// a building with no shop to look out of it (shopsense::own_use). The hillside pilot's
+    /// pad, [ax, az, bx, bz, pad, y] with y the plinth's foot in the building's own frame (local
+    /// y, lifted by the pad: the lowest ground along the wall minus 0.4 m). The hillside pilot's
     /// houses (crate::hill) stand on their own platforms and are left out.
     pub fn plinths(&self) -> Vec<f32> {
         let Some(t) = self.terrain.as_ref() else { return Vec::new() };
@@ -1172,7 +1007,6 @@ impl World {
                 continue;
             }
             let n = b.pts.len();
-            let plain = if shopsense::own_use(b) || self.zones[bi] >= mesh::zone::PUBLIC { 1.0 } else { 0.0 };
             for i in 0..n {
                 let (a, c) = (b.pts[i], b.pts[(i + 1) % n]);
                 if (c[0] - a[0]).hypot(c[1] - a[1]) < 1e-3 {
@@ -1180,76 +1014,9 @@ impl World {
                 }
                 let low = t.edge_low(a, c);
                 if pad - low > 0.15 {
-                    out.extend_from_slice(&[a[0], a[1], c[0], c[1], pad, low - pad - 0.4, plain]);
+                    out.extend_from_slice(&[a[0], a[1], c[0], c[1], pad, low - pad - 0.4]);
                 }
             }
-        }
-        out
-    }
-
-    /// The flights up to the glazed halls (groundfloor::LOBBY) whose ground falls below the pad:
-    /// [x, z, nx, nz, half, pad, steps, foot] each, with (x, z) the middle of the entrance on the
-    /// wall, n the way out, half the width to either side, steps `STEP_RISE` high and `STEP_RUN`
-    /// deep below a landing `STEP_LANDING` deep, and foot the lowest ground under them (local y).
-    /// None is laid into a carriageway or another building.
-    pub fn door_steps(&self) -> Vec<f32> {
-        const C: f32 = 32.0;
-        let Some(t) = self.terrain.as_ref() else { return Vec::new() };
-        let key = |v: f32| (v / C).floor() as i32;
-        let mut roads: geom::FastMap<(i32, i32), Vec<(geom::P2, geom::P2, f32)>> = Default::default();
-        for r in &self.map.roads {
-            for s in r.pts.windows(2) {
-                let w = r.width * 0.5 + 0.3;
-                for x in key(s[0][0].min(s[1][0]) - w)..=key(s[0][0].max(s[1][0]) + w) {
-                    for z in key(s[0][1].min(s[1][1]) - w)..=key(s[0][1].max(s[1][1]) + w) {
-                        roads.entry((x, z)).or_default().push((s[0], s[1], w));
-                    }
-                }
-            }
-        }
-        let free = |p: geom::P2| {
-            self.pad_at(p[0], p[1]).is_nan() && !roads.get(&(key(p[0]), key(p[1]))).is_some_and(|l| l.iter().any(|&(a, b, w)| geom::dist2(p, geom::closest_on_segment(p, a, b).0) < w * w))
-        };
-        let mut out = Vec::new();
-        for (bi, b) in self.map.buildings.iter().enumerate() {
-            let pad = self.pads.get(bi).copied().unwrap_or(0.0);
-            let n = b.pts.len();
-            if n < 3 || pad <= 0.15 || self.hidden.get(bi).copied().unwrap_or(false) || (self.zones[bi] < mesh::zone::OFFICE && b.kind != data::kind::PUBLIC) {
-                continue;
-            }
-            let (z, seed) = (self.zones[bi], facade::pack_low(self.lows[bi], self.zones[bi], self.styles[bi]));
-            let first = if mesh::roof_style(b) == mesh::roof::GABLE { mesh::eave(&b.pts) } else { 0 };
-            let g = groundfloor::plan(b, z, seed, first, self.used.get(bi).copied().unwrap_or(false));
-            if g.wall < 0 || g.garage != groundfloor::LOBBY {
-                continue;
-            }
-            let w = groundfloor::bay_width(storey::home(b, z, seed), z, seed);
-            let u0: f32 = (0..g.wall as usize).map(|i| geom::dist2(b.pts[(i + first) % n], b.pts[(i + first + 1) % n]).sqrt()).sum();
-            let j = (g.wall as usize + first) % n;
-            let (p, q) = (b.pts[j], b.pts[(j + 1) % n]);
-            let len = geom::dist2(p, q).sqrt();
-            let d = [(q[0] - p[0]) / len, (q[1] - p[1]) / len];
-            // (outwards as the mesher's walls face)
-            let nn = if geom::signed_area(&b.pts) > 0.0 { [d[1], -d[0]] } else { [-d[1], d[0]] };
-            let at = (g.bay as f32 + 0.5) * w - u0;
-            let half = groundfloor::lobby_edge(z, b.height, w).min(at - 0.1).min(len - at - 0.1);
-            if half < 0.9 {
-                continue;
-            }
-            let on = |along: f32, off: f32| [p[0] + d[0] * (at + along) + nn[0] * off, p[1] + d[1] * (at + along) + nn[1] * off];
-            let low = |off: f32| [-half, 0.0, half].iter().map(|&a| on(a, off)).map(|c| t.at(c[0], c[1]) - pad).fold(f32::MAX, f32::min);
-            if low(0.3) > -0.15 {
-                continue;
-            }
-            use groundfloor::{STEP_LANDING, STEP_RISE, STEP_RUN};
-            let Some(k) = (1..=40).find(|&k| low(STEP_LANDING + k as f32 * STEP_RUN) >= -(k as f32 + 0.5) * STEP_RISE) else { continue };
-            let deep = STEP_LANDING + k as f32 * STEP_RUN;
-            if !(1..=(deep / 0.75).ceil() as i32).all(|i| [-1.0, -0.5, 0.0, 0.5, 1.0].iter().all(|a| free(on(a * half, (i as f32 * 0.75).min(deep))))) {
-                continue;
-            }
-            let foot = (0..=8).map(|i| low(deep * i as f32 / 8.0)).fold(f32::MAX, f32::min);
-            let c = on(0.0, 0.0);
-            out.extend_from_slice(&[c[0], c[1], nn[0], nn[1], half, pad, k as f32, foot - 0.3]);
         }
         out
     }
@@ -1305,26 +1072,12 @@ impl World {
         self.chunk_plan.iter().enumerate().filter(|(_, c)| c.ids.iter().any(|&bi| changed[bi as usize])).map(|(i, _)| i as u32).collect()
     }
 
-    /// Level floors people walk over (the terrace before a palace gate and its steps): flat, four
-    /// corners x z each, then the height of the top on the land's scale (`set_terrain`).
-    pub fn add_decks(&mut self, flat: &[f32]) {
-        for d in flat.chunks_exact(9) {
-            let q = [[d[0], d[1]], [d[2], d[3]], [d[4], d[5]], [d[6], d[7]]];
-            let b = q.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]);
-            self.decks.push((q, b, d[8]));
-        }
-    }
-
-    /// Height of the hillside's platforms and treads, and of the landmarks' terraces, over the
-    /// street at p (0 elsewhere).
+    /// Height of the hillside's platforms and treads over the street at p (0 elsewhere).
     pub fn hill_top(&self, p: geom::P2) -> f32 {
-        let hill = match (&self.hill, &self.terrain) {
+        match (&self.hill, &self.terrain) {
             (Some(h), Some(t)) if h.inside(p) => h.top(t, p),
             _ => 0.0,
-        };
-        let on = |(q, b, y): &([geom::P2; 4], [f32; 4], f32)| (p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3] && geom::point_in_polygon(p, q)).then_some(*y);
-        let Some(top) = self.decks.iter().filter_map(on).reduce(f32::max) else { return hill };
-        hill.max(top - self.terrain.as_ref().map_or(0.0, |t| t.at(p[0], p[1])))
+        }
     }
 
     /// Hand over the university campuses (flat, `campus::parse_flat`; the client loads them after
@@ -1346,7 +1099,7 @@ impl World {
             changed[i] = true;
         }
         if !a.hidden.is_empty() {
-            self.hidden.resize(n, false);
+            self.hidden = vec![false; n];
             for &bi in &a.hidden {
                 self.hidden[bi as usize] = true;
                 changed[bi as usize] = true;
@@ -1427,7 +1180,6 @@ impl World {
                 if (fl >> 1) & 511 != 0 {
                     self.lows[i] = (((fl >> 1) & 511) - 1) as u8;
                 }
-                self.lows[i] = realuse::low_for(b, self.zones[i], self.styles[i], self.lows[i], true);
                 changed[i] = true;
                 self.used[i] = true;
                 break;
@@ -1670,11 +1422,6 @@ impl World {
                 self.player.state[2] = p[1];
                 match self.under.floor(p, y) {
                     Some(f) => self.player.state[1] = f,
-                    None if self.under.at_road_door(p, y) && self.level_y(p, y, 0.6).is_some() => {
-                        // Out of an exit on to the deck or the underpass it opens on.
-                        self.underground = false;
-                        self.on_level = true;
-                    }
                     None if y.abs() < 0.6 => {
                         // Out of the open end of a street stair: back on the street.
                         self.underground = false;
@@ -1684,22 +1431,8 @@ impl World {
                         self.player.state[2] = q[1];
                     }
                     None => {
-                        // No floor there (the low corner under a flight, an edge no wall stands at): along
-                        // the edge instead, or not at all.
-                        let d = [p[0] - prev[0], p[1] - prev[1]];
-                        let to = [0.5f32, -0.5, 1.0, -1.0, 1.4, -1.4].iter().find_map(|a| {
-                            let (sn, cs) = a.sin_cos();
-                            let mut q = [prev[0] + (d[0] * cs - d[1] * sn) * cs, prev[1] + (d[0] * sn + d[1] * cs) * cs];
-                            self.under.grid(y).resolve(&mut q, crate::sim::BODY_R);
-                            self.under.resolve_gates(&mut q, crate::sim::BODY_R, y, clear);
-                            // (never back to where the step came from)
-                            let on = (q[0] - prev[0]) * d[0] + (q[1] - prev[1]) * d[1] > 0.0;
-                            self.under.floor(q, y).filter(|_| on).map(|f| (q, f))
-                        });
-                        let (q, f) = to.unwrap_or((prev, y));
-                        self.player.state[0] = q[0];
-                        self.player.state[1] = f;
-                        self.player.state[2] = q[1];
+                        self.player.state[0] = prev[0];
+                        self.player.state[2] = prev[1];
                     }
                 }
             } else if self.on_level {
@@ -1744,14 +1477,6 @@ impl World {
                     self.player.state[1] = f;
                 }
             }
-            // (or in at an exit that opens on the deck or underpass he walks on)
-            if self.on_level && self.under_enabled && self.floor < 0.5 {
-                if let Some(f) = self.under.road_entry([self.player.state[0], self.player.state[2]], self.player.state[1]) {
-                    self.underground = true;
-                    self.on_level = false;
-                    self.player.state[1] = f;
-                }
-            }
             left -= h;
         }
         if !self.underground && !self.driving {
@@ -1767,7 +1492,6 @@ impl World {
         }
         self.crowd.step(dt.min(0.25), Some(pp));
         self.crowd.seat_people(&self.grid);
-        self.crowd.gather_people(&self.grid);
         // Feet follow kerbs and ramps; ease so a kerb step reads as a step, not a pop.
         let k = 1.0 - (-dt.min(0.25) * 18.0).exp();
         if !self.underground && !self.carried {
@@ -1831,21 +1555,7 @@ impl World {
                 }
             };
             // (up or down a path that leaves the street, from where it does)
-            // (nobody walks up onto a bridge over the river or 서울로 7017 from the middle: put there, up there)
-            let gy = match self.level_y(p, *y, 0.5) {
-                Some(h) => h,
-                None => match self.crowd.road_of(i).filter(|&r| self.map.levels.as_ref().is_some_and(|l| l.deck[r] || l.sky[r])) {
-                    Some(r) => self.map.road_lift(r, p),
-                    // (along a lane with no pavement that goes down into an underpass: down with it)
-                    None => self
-                        .crowd
-                        .road_of(i)
-                        .filter(|&r| self.map.levels.as_ref().is_some_and(|l| l.prof[r].is_some()) && !matches!(self.map.roads[r].kind & !data::ONEWAY, data::road::PRIMARY | data::road::SECONDARY | data::road::TERTIARY))
-                        .map(|r| self.map.road_lift(r, p))
-                        .filter(|&h| h < -0.5 && self.level_y(p, h, 0.2).is_some())
-                        .unwrap_or_else(|| gy + self.hill_top(p)),
-                },
-            };
+            let gy = self.level_y(p, *y, 0.5).unwrap_or(gy + self.hill_top(p));
             *y += (gy - *y) * k;
         }
         self.ped_y = ped_y;
