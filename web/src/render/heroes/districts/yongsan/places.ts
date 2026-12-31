@@ -16,6 +16,10 @@ export const HEROES: HeroPlace[] = [
   { id: 'yongsan_wave', at: [[3825, 3335]], on: [3800, 3336], show: 1300 },
   { id: 'yongsan_music', at: [[3410, 3630]], on: [3388, 3614], show: 1600 },
   { id: 'yongsan_hotels', at: [[3325.5, 2820.8], [3260, 2805], [3208, 2796], [3172.8, 2791.8], [3132.7, 2779.3]], on: [3250, 2784], show: 2000 },
+  { id: 'yongsan_memorial', at: [[4557, 2250]], on: [4557, 2304], show: 1000 },
+  { id: 'yongsan_museum', at: [[4850, 3690]], on: [4850, 3724], show: 1500 },
+  { id: 'yongsan_spa', at: [[3405, 3303], [3409.5, 3316.5], [3405, 3335], [3417.5, 3344]], on: [3419, 3345], show: 700 },
+  { id: 'yongsan_trackside', at: [[3700, 2640]], on: [3701, 2658.5], show: 900 },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
@@ -30,4 +34,7 @@ export const OUTSIDE: number[] = [
   3588.8, 3048.4, 0.7, 8.6, 8.6, 41,
   ...[[3534, 3141.2], [3526, 3134.3], [3510.6, 3143.4], [3502.4, 3136.8]].flatMap(([x, z]) => [x, z, 0, 0.6, 0.6, 18]),
   3520.4, 3154.2, 0.7, 2.4, 2.4, 29,
+  // yongsan_memorial: the two piers of the porch
+  ...boxAt([4495.25, 2294.75], [4620.65, 2288.6], 47, 51.8, 0, 9.6, 19),
+  ...boxAt([4495.25, 2294.75], [4620.65, 2288.6], 73.8, 78.6, 0, 9.6, 19),
 ];

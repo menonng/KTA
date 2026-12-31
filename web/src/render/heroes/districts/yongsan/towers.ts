@@ -1,10 +1,10 @@
 // The towers round the square before 용산역: the stepped white one with ribbon windows, the pair with bowed fronts on a
 // pierced white podium, the dark glass one, the beige flats, the blue office slab (docs/districts/yongsan.md).
 import { Face, type Kit, type RGB, type V2, type V3 } from '../../kit';
-import { curtain, dir, hedge, inset, L, off, plant, rgb, shops, SOOT, STEEL } from './parts';
+import { dir, hedge, inset, L, plant, rgb, shops, STEEL } from './parts';
 
 /** What of a ring lies east of x0 and west of x1. */
-function between(r: V2[], x0: number, x1: number): V2[] {
+export function between(r: V2[], x0: number, x1: number): V2[] {
   let p = r;
   for (const [x, s] of [[x0, 1], [x1, -1]] as const) {
     const q: V2[] = [];
@@ -49,7 +49,7 @@ export function stepped(k: Kit) {
   for (const f of k.faces(core)) f.glass(0, f.len, 104.5, y0, 0, { nu: Math.round(f.len / 1.6), nv: 1, col: G, line: 0.05, use: 0 });
   for (const f of k.faces(inset([a, b, c, d], 0.8))) for (let i = 0; i < 5; i++) { const p = f.xz((f.len * i) / 5); k.tube('metal', p[0], p[1], 0.35, 104.5, y0, W, 8); }
   k.cap('metal', [a, b, c, d], y0, L(140, 142, 144), true);
-  const m = (p: V2, q: V2, s: number): V2 => [p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s], rn = m(a, b, 0.48), rs = m(d, c, 0.48), P = (p: V2, y: number): V3 => [p[0], y, p[1]];
+  const m = (p: V2, q: V2, s: number): V2 => [p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s], P = (p: V2, y: number): V3 => [p[0], y, p[1]];
   const north = new Face(k, b, a), south = new Face(k, d, c), l = north.len;
   north.plate('metal', [[0, y0], [l, y0], [l, ye], [l * 0.52 + 4, yr], [l * 0.52 - 4, yr], [0, ye]], -0.02, 0, W);
   south.plate('metal', [[0, y0], [south.len, y0], [south.len, ye], [south.len * 0.48 + 4, yr], [south.len * 0.48 - 4, yr], [0, ye]], -0.02, 0, W);
@@ -59,7 +59,6 @@ export function stepped(k: Kit) {
   k.quad('metal', P(a, ye), P(d, ye), P(s0, yr), P(n0, yr), W);
   k.quad('metal', P(c, ye), P(b, ye), P(n1, yr), P(s1, yr), W);
   k.quad('metal', P(n0, yr), P(s0, yr), P(s1, yr), P(n1, yr), CAP);
-  void rn, void rs;
   // the raked glazing on its western slope
   const g = (s: number, t: number): V3 => { const e = m(a, d, s), r = m(n0, s0, s); return [e[0] + (r[0] - e[0]) * t - 0.1, ye + (yr - ye) * t + 0.12, e[1] + (r[1] - e[1]) * t]; };
   k.quad('glass', g(0.45, 0.08), g(0.95, 0.08), g(0.95, 0.9), g(0.45, 0.9), { col: rgb(104, 120, 134), aux: [0.03, 0.03, 0] }, [[0, 0], [14, 0], [14, 8], [0, 8]]);
@@ -164,4 +163,3 @@ export function pair(k: Kit) {
   bowed(k, [3722, 3090], 151, [81, 70], 21);
   bowed(k, [3674, 3154.5], 151, [80, 69], 22);
 }
-void curtain, void off, void SOOT;

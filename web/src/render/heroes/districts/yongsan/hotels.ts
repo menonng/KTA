@@ -1,6 +1,6 @@
 // The three-tower hotel behind the electronics market (청파로20길 95): a glass tower alone, a dark low block, and two
 // pale striped towers with a bridge between their heads. Read off one high picture of 2017 and the aerial of 2026.
-import { Face, type Kit, type V2 } from '../../kit';
+import { type Kit, type V2 } from '../../kit';
 import { DARK, L, plant, rgb, shops, STEEL } from './parts';
 
 const EAST: V2[] = [[3361.75, 2811.7], [3354.35, 2844.35], [3289.6, 2829.8], [3297, 2797.15]];
@@ -70,8 +70,7 @@ export function hotels(k: Kit) {
   k.cap('conc', SPAN, 131.4, L(140, 142, 144));
   // --- the foot: a deck on pairs of leaning white posts, glass behind
   const base: V2[] = [[3361.75, 2811.7], [3354.35, 2844.35], [3191.6, 2807.75], [3198.3, 2778.4]];
-  for (const [r, w] of [[base, 0], [WEST, 1]] as const) {
-    const q = [...r] as V2[];
+  for (const q of [base, WEST]) {
     k.cap('conc', q, 11, L(168, 170, 168, 2.4, 2.4), true);
     k.cap('conc', q, y0, L(150, 150, 146));
     k.faces(q).forEach((f, i) => {
@@ -88,9 +87,6 @@ export function hotels(k: Kit) {
         for (const s of [-1, 1]) k.bar('metal', f.at(u + s * 0.35, 0, -1.2), f.at(u + s * 3.2, 11, -1.2), 0.55, 0.55, L(200, 202, 202));
       }
       if (f.len > 60 && i === 3) k.detail(() => g.letters('yongsan_mir', 55, 6.4, 1.5, { col: rgb(214, 214, 210), side: STEEL.col, d: 0.2, t: 0.15, day: 0.12, night: 1 }));
-      void w;
     });
   }
-  const e = new Face(k, EAST[3], EAST[0]);
-  void e;
 }

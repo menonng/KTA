@@ -21,5 +21,8 @@
   "yongsan_s4": {"t": "새봄약국", "f": "extra"},
   "yongsan_saebit": {"t": "새빛호텔 용산", "f": "extra"},
   "yongsan_oneum": {"t": "ONEUM", "f": "jost"},
-  "yongsan_mir": {"t": "MIRE HOTELS", "f": "semi"}
+  "yongsan_mir": {"t": "MIRE HOTELS", "f": "semi"},
+  "yongsan_exh": {"t": "전시관", "f": "extra"},
+  "yongsan_spa1": {"t": "청룡불가마", "f": "black"},
+  "yongsan_spa24": {"t": "24H", "f": "black"}
 }

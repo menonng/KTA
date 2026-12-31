@@ -10,7 +10,7 @@ function fins(k: Kit, f: Face, y0: number, y1: number, gap: number, w: number, d
   if (far) go(); else k.detail(go);
 }
 /** Stone with a window in every bay of every storey: glass behind, piers and spandrels before it. */
-function punched(f: Face, y0: number, y1: number, storey: number, bay: number, wall: Lk, glass: RGB, o: { win?: number; pier?: number; blank?: number[]; mat?: 'stone' | 'metal' | 'conc' } = {}) {
+export function punched(f: Face, y0: number, y1: number, storey: number, bay: number, wall: Lk, glass: RGB, o: { win?: number; pier?: number; blank?: number[]; mat?: 'stone' | 'metal' | 'conc' } = {}) {
   const n = Math.max(1, Math.round((y1 - y0) / storey)), h = (y1 - y0) / n, m = Math.round(f.len / bay), mat = o.mat ?? 'stone', win = o.win ?? 0.55, p = o.pier ?? 0.42;
   if (m < 1) return f.rect(mat, 0, f.len, y0, y1, 0, wall);
   const w = f.len / m;
@@ -98,7 +98,7 @@ const HEX: V2[] = [[3641.6, 3344.75], [3638.5, 3379.75], [3627.75, 3394.6], [360
 export function blue(k: Kit) {
   const top = 150, white = L(202, 206, 209), dark = rgb(44, 56, 68), sky = rgb(88, 134, 162), panel = L(198, 201, 203, 1.5, 1.2);
   k.faces(HEX).forEach((f) => {
-  
+    const m: V2 = [(f.a[0] + f.b[0]) / 2, (f.a[1] + f.b[1]) / 2], bright = m[1] > 3384 || m[0] > 3638;
     // where the bright side meets the avenue: a white wall with a few small windows
     const w = bright && m[0] < 3620 ? 9 : 0;
     f.glass(0, f.len, 0.2, 11.5, -0.3, { nu: Math.round(f.len / 2), nv: 4, col: rgb(74, 98, 108), line: 0.05, use: 3 });
@@ -174,7 +174,8 @@ export function music(k: Kit) {
     for (let u = 0.6; u < f.len; u += (f.len - 1.2) / Math.round(f.len / 7.5)) f.box('stone', u - 0.5, u + 0.5, 0, 7, -0.6, 0.12, L(74, 76, 78, 1, 0.6));
   });
   for (const f of k.faces(inset(all, 0.9))) for (let i = 0; i < Math.round(f.len / 8); i++) { const p = f.xz((f.len * i) / Math.round(f.len / 8)); k.tube('conc', p[0], p[1], 0.42, 0, 7, L(196, 194, 188), 14); }
-  const n = k.faces(L1).find((f) => Math.abs(f.len - 43) < 0.5 && (f.a[1] + f.b[1]) / 2 < 3620)!;
+  // (on the side street's face, at the end towards the river bridge: its other long side stands a metre from a neighbour)
+  const n = k.faces(L2).find((f) => Math.abs(f.len - 43.5) < 0.5 && (f.a[1] + f.b[1]) / 2 > 3638)!;
   n.letters('yongsan_oneum', n.len - 11, 88.5, 4.6, { col: rgb(214, 216, 216), side: rgb(110, 114, 120), d: 0.35, t: 0.5, day: 0.1, night: 1 });
   k.detail(() => { const g = k.faces(inset(all, 3.2))[0]; g.letters('yongsan_oneum', g.len / 2, 5.4, 0.6, { col: rgb(216, 216, 212), d: 0.25, t: 0.06, day: 0.12, night: 1 }); });
 }

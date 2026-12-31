@@ -36,12 +36,10 @@ export function cube(k: Kit) {
     for (let v = 0; v < 4; v++) {
       const y0 = SEAM[v] + 0.35, y1 = SEAM[v + 1] - (v < 3 ? 0.15 : 0), top = v === 3 ? SCREEN : y1, rows = FLOORS[v];
       if (h1 > y0 && h0 < y1) {
-        const step = (top - y0) / rows;
         skin(f, 0, O[0], y0, top, rows, i + v);
         skin(f, O[1], len, y0, top, rows, i + v + 7);
         if (h0 - y0 > 0.4) skin(f, O[0], O[1], y0, h0, 1, i);
         if (top - h1 > 0.4) skin(f, O[0], O[1], h1, top, 1, i);
-        void step;
       } else skin(f, 0, len, y0, top, rows, i + v * 3);
       if (v === 3) skin(f, 0, len, SCREEN, 110, 1, i + 5);
       // the shadow line between two blocks, a pale lip over it

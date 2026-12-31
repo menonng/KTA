@@ -2,10 +2,12 @@
 import type { Kit } from '../../kit';
 import { cube } from './cube';
 import glyphs from './glyphs.json';
+import { memorial, museum } from './halls';
 import { hotels } from './hotels';
 import { mall } from './mall';
 import names from './names.json';
 import { beige, blue, darkglass, hotel, music, wave } from './row';
+import { spa, trackside } from './spa';
 import { pair, stepped } from './towers';
 
 export { glyphs, names };
@@ -21,4 +23,8 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   yongsan_wave: wave,
   yongsan_music: music,
   yongsan_hotels: hotels,
+  yongsan_memorial: memorial,
+  yongsan_museum: museum,
+  yongsan_spa: spa,
+  yongsan_trackside: trackside,
 };
