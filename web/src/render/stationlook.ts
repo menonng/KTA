@@ -40,14 +40,6 @@ const LIGHT = /* glsl */ `
     // one fitting in a dozen is out: its neighbours still light the floor under it
     return (0.76 + 0.44 * a) * mix(0.4, 1.0, step(0.085, stH(vec2(i * 1.91 + 5.3, row * 0.61 + 9.7))));
   }
-  // How bright the row of lamps is where a mirrored ray meets it, 'across' and 'along' in metres: fittings
-  // of different age with gaps between them, run together the further the ray has spread ('soft' 0..1).
-  float stRowAt(float across, float along, float soft) {
-    float row = floor(across / 2.4 + 0.5), g = along / 2.4, i = floor(g), f = fract(g);
-    float a = mix(stLamp(row, i), stLamp(row, i + 1.0), smoothstep(0.3, 0.7, f));
-    float gap = smoothstep(0.0, 0.16 + 0.3 * soft, abs(f - 0.5));
-    return a * mix(gap, 0.75, soft);
-  }
   float stLit(float across, float along, float up, float pool, vec2 wp) {
     vec2 g = vec2(across, along) / 2.4;
     vec2 i = floor(g), f = fract(g);
@@ -152,7 +144,7 @@ export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind:
           // light line steps sideways at each joint, and the polish itself is faintly wavy. The
           // stone scatters as well as mirrors, so the line arrives as a soft streak, never an edge.
           vec2 stSl = floor(vMapUv * uStB.yz + 0.001);
-          float stTilt = (stH(stSl + 7.3) - 0.5) * 0.02 + (stN(vStP.xz * 0.47 + 5.0) - 0.5) * 0.03 + (stN(vStP.xz * 1.9) - 0.5) * 0.016 + (stN(vStP.xz * 9.0) - 0.5) * 0.006;
+          float stTilt = (stH(stSl + 7.3) - 0.5) * 0.02 + (stN(vStP.xz * 1.9) - 0.5) * 0.016 + (stN(vStP.xz * 9.0) - 0.5) * 0.006;
           float hit = vRef.x - t * dot(stV3.xz, vRef.yz) + t * stTilt;
           vec2 stJ = abs(fract(vMapUv * uStB.yz) - 0.5);
           float stJoint = smoothstep(0.5, 0.485, max(stJ.x, stJ.y));
@@ -160,9 +152,7 @@ export function stationSurface<M extends THREE.MeshStandardMaterial>(m: M, kind:
           float fres = (0.04 + 0.96 * pow(1.0 - stV3.y, 5.0)) * 0.55 * stJoint;
           // a ray that travels far has left the hall's lit stretch: fade the sheen out
           float reach = 1.0 - smoothstep(40.0, 110.0, t);
-          // (the trodden lanes and the fittings' own ages break the image up: no two streaks alike)
-          float stRow = stRowAt(hit, dot(vStP.xz, vec2(-vRef.z, vRef.y)) - t * dot(stV3.xz, vec2(-vRef.z, vRef.y)), clamp(stRough * t * 0.12, 0.0, 1.0));
-          totalEmissiveRadiance += ${LINE_L} * stLine(hit, t, stRough) * stRow * fres * reach * 0.52 * uStA.z * (1.0 - 0.7 * stDull) * (0.55 + 0.6 * stN(vStP.xz * 0.36 + 31.0));
+          totalEmissiveRadiance += ${LINE_L} * stLine(hit, t, stRough) * fres * reach * 0.75 * uStA.z * (1.0 - 0.7 * stDull);
         }
       }
     `;

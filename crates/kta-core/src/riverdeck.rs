@@ -74,8 +74,7 @@ pub type Cross = (usize, usize, f32, usize, usize, f32);
 pub struct Before<'a> {
     pub node: &'a dyn Fn((i32, i32)) -> Option<f32>,
     pub on: &'a dyn Fn(usize, P2) -> f32,
-    /// Where a way is crossed: (line, segment, t, the line passes over, the other way: a track
-    /// past the last line, a tunnel `usize::MAX`).
+    /// Where a way is crossed: (line, segment, t, the line passes over, the other way).
     pub crossed: &'a [(usize, usize, f32, bool, usize)],
 }
 
@@ -107,18 +106,6 @@ pub const PARK: f32 = 1.0;
 const KEEP: f32 = 0.7;
 /// A drive's ramp up to a bridge.
 const DRIVE: f32 = 0.1;
-
-/// The steepest a bridge climbs from where it meets a road on the ground to clear the next one.
-const CLIMB: f32 = 0.07;
-
-/// How steeply a path or a bus lane leaves a bridge.
-fn fall(k: u8) -> f32 {
-    if k == road::BUS { DRIVE } else { crate::roadlevel::STAIR_GRADE }
-}
-
-fn at(p: &[P2], s: usize, t: f32) -> P2 {
-    [p[s][0] + (p[s + 1][0] - p[s][0]) * t, p[s][1] + (p[s + 1][1] - p[s][1]) * t]
-}
 
 fn makes_land(k: u8) -> bool {
     matches!(k, road::PRIMARY | road::SECONDARY | road::TERTIARY | road::LINK)
@@ -186,27 +173,6 @@ pub fn lay(lines: &[Line], cross: &[Cross], land: &Terrain, was: &Before) -> Vec
             }
         }
     }
-    // A road, or a railway, that the map has pass under a bridge stays on the ground and the bridge
-    // stands clear of it: (segment, t) -> how high over the land the deck has to be there. (What
-    // still does not fit crate::roadlevel digs.)
-    let mut clear: Vec<Vec<(usize, f32, f32)>> = vec![Vec::new(); lines.len()];
-    for &(l, s, t, over, o) in was.crossed {
-        if !deck[l] || !over || o == usize::MAX {
-            continue;
-        }
-        let up = if let Some(b) = lines.get(o) {
-            if laid[o] || !car(b) || !(makes_land(b.kind) || on_land(at(lines[l].pts, s, t)) >= PARK) {
-                continue;
-            }
-            (was.on)(b.wi, at(lines[l].pts, s, t)).max(0.0) + crate::roadlevel::CLEAR_ROAD
-        } else {
-            crate::roadlevel::CLEAR_RAIL
-        };
-        clear[l].push((s, t, up));
-    }
-    for (l, c) in clear.iter().enumerate() {
-        ins[l].retain(|x| x.3 || !c.iter().any(|c| c.0 == x.0 && c.1 == x.1));
-    }
     // an approach keeps its height over what it crosses, and stays under what crosses it
     let mut keep: Vec<Vec<(usize, f32, bool)>> = vec![Vec::new(); lines.len()];
     for &(l, s, t, over, _) in was.crossed {
@@ -214,7 +180,6 @@ pub fn lay(lines: &[Line], cross: &[Cross], land: &Terrain, was: &Before) -> Vec
             keep[l].push((s, t, over));
         }
     }
-    let mut goal: Vec<(usize, f32)> = Vec::new();
     let mut joint: FastMap<usize, usize> = FastMap::default();
     let add = |y: &mut Vec<f32>, floor: &mut Vec<f32>, held: &mut Vec<bool>, nb: &mut Vec<Vec<(u32, f32)>>, pos: &mut Vec<P2>, p: P2, h: Option<f32>| -> usize {
         let g = on_land(p);
@@ -243,12 +208,10 @@ pub fn lay(lines: &[Line], cross: &[Cross], land: &Terrain, was: &Before) -> Vec
             chain[li].push((s, id));
             let Some(&q) = l.pts.get(i + 1) else { break };
             let len = dist2(p, q).sqrt();
-            let over: Vec<(f32, f32)> = clear[li].iter().filter(|c| c.0 == i).map(|c| (c.1, c.2)).collect();
             let mut along: Vec<(f32, Option<(usize, bool)>)> = ins[li].iter().filter(|c| c.0 == i).map(|c| (c.1, Some((c.2, c.3)))).collect();
             let n = (len / STEP).ceil() as usize;
             along.extend((1..n).map(|j| (j as f32 / n as f32, None)).filter(|a| ins[li].iter().all(|c| c.0 != i || (c.1 - a.0).abs() * len > 2.0)));
             along.extend(keep[li].iter().filter(|c| c.0 == i).map(|c| (c.1, Some((usize::MAX, c.2)))));
-            along.extend(over.iter().map(|c| (c.0, None)));
             along.sort_by(|a, b| a.0.total_cmp(&b.0));
             for (t, x) in along {
                 let c = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
@@ -270,9 +233,6 @@ pub fn lay(lines: &[Line], cross: &[Cross], land: &Terrain, was: &Before) -> Vec
                     Some((_, false)) => add(&mut y, &mut floor, &mut held, &mut nb, &mut pos, c, Some(0.0)),
                     None => add(&mut y, &mut floor, &mut held, &mut nb, &mut pos, c, None),
                 };
-                if let Some(c) = over.iter().find(|c| c.0 == t) {
-                    goal.push((id, c.1));
-                }
                 chain[li].push((s + len * t, id));
             }
             s += len;
@@ -283,26 +243,6 @@ pub fn lay(lines: &[Line], cross: &[Cross], land: &Terrain, was: &Before) -> Vec
                 let k = 1.0 / (s1 - s0).max(0.5);
                 nb[a].push((b as u32, k));
                 nb[b].push((a as u32, k));
-            }
-        }
-    }
-    // The deck clears what it passes over as far as a climb from the ground allows.
-    if !goal.is_empty() {
-        let mut most: Vec<f32> = (0..y.len()).map(|i| if held[i] { y[i] } else { f32::MAX }).collect();
-        let mut todo: std::collections::VecDeque<usize> = (0..y.len()).filter(|&i| held[i]).collect();
-        while let Some(i) = todo.pop_front() {
-            for &(j, k) in &nb[i] {
-                let v = most[i] + CLIMB / k;
-                if v + 1e-3 < most[j as usize] {
-                    most[j as usize] = v;
-                    todo.push_back(j as usize);
-                }
-            }
-        }
-        for &(i, up) in &goal {
-            if !held[i] {
-                floor[i] = floor[i].max((on_land(pos[i]) + up).min(most[i]));
-                y[i] = y[i].max(floor[i]);
             }
         }
     }
@@ -503,17 +443,16 @@ pub fn lay(lines: &[Line], cross: &[Cross], land: &Terrain, was: &Before) -> Vec
         if on < 40.0 && on < 0.6 * s[s.len() - 1] || on < 8.0 {
             continue;
         }
-        // where it leaves the bridge it comes down to the ground as steeply as steps (a bus: as a drive)
-        let steep = fall(l.kind);
+        // where it leaves the bridge it comes down to the ground as steeply as steps
         let mut abs: Vec<f32> = (0..p.len()).map(|k| lv[k].map_or(on_land(p[k]), |h| h.max(on_land(p[k])))).collect();
         for k in 1..p.len() {
             if lv[k].is_none() {
-                abs[k] = abs[k].max(abs[k - 1] - steep * (s[k] - s[k - 1]));
+                abs[k] = abs[k].max(abs[k - 1] - crate::roadlevel::STAIR_GRADE * (s[k] - s[k - 1]));
             }
         }
         for k in (0..p.len() - 1).rev() {
             if lv[k].is_none() {
-                abs[k] = abs[k].max(abs[k + 1] - steep * (s[k + 1] - s[k]));
+                abs[k] = abs[k].max(abs[k + 1] - crate::roadlevel::STAIR_GRADE * (s[k + 1] - s[k]));
             }
         }
         paths.push((li, p, own, abs));
@@ -563,7 +502,6 @@ pub fn lay(lines: &[Line], cross: &[Cross], land: &Terrain, was: &Before) -> Vec
             }
         }
         for (li, p, own, abs) in &mut paths {
-            let steep = fall(lines[*li].kind);
             for (v, &k) in lines[*li].pts.iter().zip(own.iter()) {
                 let t = node[&vkey(*v)];
                 if (t - abs[k]).abs() < 0.05 {
@@ -571,7 +509,7 @@ pub fn lay(lines: &[Line], cross: &[Cross], land: &Terrain, was: &Before) -> Vec
                 }
                 let up = t > abs[k];
                 for j in 0..p.len() {
-                    let d = steep * dist2(p[j], p[k]).sqrt();
+                    let d = crate::roadlevel::STAIR_GRADE * dist2(p[j], p[k]).sqrt();
                     abs[j] = if up { abs[j].max(t - d) } else { abs[j].min(t + d) };
                 }
             }
