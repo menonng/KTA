@@ -6,6 +6,7 @@
 // emission (a - 0.5) * 2. Horizontal artwork is trimmed to its content width
 // and the shader stretches the edge columns to the full sign width.
 
+import { SURVEYED } from './fronts/data';
 import { levelInstance, terrainOn, terrainT, wallBase } from './terrain';
 import * as THREE from 'three';
 import { detail } from './detail';
@@ -13,8 +14,9 @@ import { snowTop } from './topsnow';
 import { ktx2Loader } from './ktx2';
 import type { SignHd } from './signhd';
 import { kHs } from './kit/facade';
-import { HD_VERTEX, type NearSign } from './signhdglsl';
+import { HD_FRAGMENT, HD_VERTEX, HD_VERTEX_MAIN, type NearSign } from './signhdglsl';
 import { NIGHT_GLOW } from './nightlook';
+import { RELIEF } from './relief';
 import { Q } from '../settings';
 import { coverOf, makeSignFill, signBuildings, type CoverWalls, type FillBld, type FillSign, type SurveyedLook } from './signfill';
 
@@ -154,8 +156,8 @@ float sN(vec2 p) {
   return mix(mix(sH2(i), sH2(i + vec2(1.0, 0.0)), f.x), mix(sH2(i + vec2(0.0, 1.0)), sH2(i + vec2(1.0, 1.0)), f.x), f.y);
 }`;
 
-/** Pages to a label in the instance's first number; and over the labels, how the sign is lit. */
-const LABEL = 64, LIGHT = 4194304;
+/** Pages to a label in the instance's first number. */
+const LABEL = 64;
 /** How a wall sign is lit besides its own face, by the make (docs (117), photographs of 2019-2026):
  * a tube of LEDs run round a light box or a panel, or lamps on arms over a panel that has no light
  * of its own. From the place alone, so a sign keeps it. */
@@ -182,13 +184,14 @@ function signMaterial(night: { value: number }, atlasSize: number) {
     s.uniforms.tSigns = tSigns;
     if (hd) (s.uniforms.tHd = tHd), (s.uniforms.tHdAt = tHdAt);
     s.uniforms.uSize = { value: atlasSize };
+    s.uniforms.uSunL = RELIEF.uSunL;
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aRect;\nattribute vec4 aInfo;\nvarying vec2 vSUv;\nflat varying vec4 vRect;\nflat varying vec4 vInfo;\nflat varying float vSeed;\nflat varying float vLit;' + (hd ? HD_VERTEX : ''))
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSUv = uv;\nvRect = aRect;\n// (aInfo.x: the page, the label and the way it is lit)\nfloat iL = floor(aInfo.x / ' + LIGHT + '.0), iN = aInfo.x - iL * ' + LIGHT + '.0;\nvLit = iL;\nvInfo = vec4(mod(iN, ' + LABEL + '.0), aInfo.yzw);\nvSeed = float(gl_InstanceID);' + (hd ? '\nkHd(floor(iN / ' + LABEL + '.0), vRect, vInfo);' : ''));
+      .replace('#include <common>', '#include <common>\nattribute vec4 aRect;\nattribute vec4 aInfo;\nattribute float aLit;\nvarying vec2 vSUv;\nflat varying vec4 vRect;\nflat varying vec4 vInfo;\nflat varying float vSeed;\nflat varying float vLit;' + (hd ? HD_VERTEX : ''))
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSUv = uv;\nvRect = aRect;\n// (aInfo.x: the page and the label)\nfloat iN = aInfo.x;\nvLit = aLit;\nvInfo = vec4(mod(iN, ' + LABEL + '.0), aInfo.yzw);\nvSeed = float(gl_InstanceID);' + (hd ? HD_VERTEX_MAIN.replace('LABEL', String(LABEL)) : ''));
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tSigns;\n${hd ? 'uniform sampler2DArray tHd;' : ''}\nuniform float uNight;\nuniform float uSize;\nvarying vec2 vSUv;\nflat varying vec4 vRect;\nflat varying vec4 vInfo;\nflat varying float vSeed;\nflat varying float vLit;\n${HASH}`,
+        `#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tSigns;\n${hd ? 'uniform sampler2DArray tHd;' : ''}\nuniform float uNight;\nuniform float uSize;\nvarying vec2 vSUv;\nflat varying vec4 vRect;\nflat varying vec4 vInfo;\nflat varying float vSeed;\nflat varying float vLit;\n${HASH}\n${hd ? 'uniform vec3 uSunL;' + HD_FRAGMENT : ''}`,
       )
       .replace(
         '#include <color_fragment>',
@@ -210,6 +213,10 @@ function signMaterial(night: { value: number }, atlasSize: number) {
         // mip from u alone so the stripes stay crisp without anisotropic filtering.
         if (vInfo.w < 0.0) { gdx.y *= 0.1; gdy.y *= 0.1; }
         vec4 sc = ${hd ? 'vInfo.x < 0.0 ? textureGrad(tHd, vec3(auv, -vInfo.x - 1.0), gdx, gdy) : ' : ''}textureGrad(tSigns, vec3(auv, vInfo.x), gdx, gdy);
+        ${hd ? `if (vRel > 0.5) {
+          vec2 rk = vec2(min(vInfo.w, vInfo.y), vInfo.z);
+          sc = kRelief(vec2(xm, (vSUv.y - 0.5) * vInfo.z), rk, gdx, gdy, uSunL * vRelT);
+        }` : ''}
         float op = min(sc.a * 2.0, 1.0);
         float em = max(sc.a * 2.0 - 1.0, 0.0);
         vec2 tp = auvR * uSize;
@@ -220,10 +227,21 @@ function signMaterial(night: { value: number }, atlasSize: number) {
         vec2 sp = vec2(xm, vSUv.y * vInfo.z);
         float grime = (smoothstep(0.45, 0.0, vSUv.y) * 0.6 + sN(sp * 2.3 + vSeed) * 0.5 + sN(sp * vec2(1.0, 0.25) * 6.0 + vSeed * 3.0) * 0.4) * age;
         vec3 sCol = sc.rgb * (1.0 - 0.2 * grime);
+        ${hd ? `float rGlow = 0.0;
+        if (vRel > 0.5) {
+          // light from the letters on what is round them, and the corner's shade at their foot
+          float bl = textureGrad(tHd, vec3(auv, -vInfo.x - 1.0), gdx * 0.0 + vec2(0.012, 0.0), gdy * 0.0 + vec2(0.0, 0.012)).a * 2.0 - 1.0;
+          bl = clamp(bl, 0.0, 1.0) * (1.0 - step(0.5, em));
+          if (vRel > 1.5) sCol *= 1.0 - 0.3 * bl;
+          rGlow = bl * (1.0 - gRelSide);
+          em = vRel > 4.5 ? mix(1.0, 0.25, gRelSide) : vRel > 2.5 ? 0.0 : gRelSide > 0.5 ? 0.12 : em;
+        }` : ''}
         diffuseColor.rgb = sCol;
         // (the tubes in a light box stop short of its frame: the light falls off towards the edge)
         vec2 rim = vec2(vInfo.y * 0.5 - abs(xm), vInfo.z * (0.5 - abs(vSUv.y - 0.5)));
         vec3 sEm = sCol * em * mix(0.62, 1.0, smoothstep(0.0, 0.2 * vInfo.z, rim.y)) * mix(0.75, 1.0, smoothstep(0.0, 0.35, rim.x));
+        ${hd ? `if (vRel > 3.5 && vRel < 4.5) sEm += vec3(1.0, 0.93, 0.8) * rGlow * 0.6 * uNight;
+        else if (vRel > 1.5 && vRel < 2.5) sEm += sCol * rGlow * 0.5 * uNight;` : ''}
         if (vLit > 2.5) sEm *= ${(NIGHT_GLOW.letter / NIGHT_GLOW.board).toFixed(3)} * (vLit > 3.5 ? 2.0 : 1.0); // open letters; neon
         else if (vLit > 1.5) {
           // lamps on arms over the panel: a pool of warm light under each, fading down the face
@@ -239,9 +257,11 @@ function signMaterial(night: { value: number }, atlasSize: number) {
           sEm = mix(sEm, tc * ${(NIGHT_GLOW.tube / NIGHT_GLOW.board).toFixed(3)}, tube) + tc * uNight * 0.1 * exp(-abs(e2) * 14.0);
         }`,
       )
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>' + (hd ? '\nif (vRel > 0.5 && gRelSide > 0.5) normal = normalize((viewMatrix * vec4(vRelT * gRelN, 0.0)).xyz);' : ''))
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>' + (hd ? '\nreflectedLight.directDiffuse *= gRelLit;\nreflectedLight.directSpecular *= gRelLit;' : ''))
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += sEm * mix(0.3, ' + NIGHT_GLOW.board.toFixed(3) + ', uNight);');
   };
-  m.customProgramCacheKey = () => `kta-signs-8${hd ? 'h' : ''}`;
+  m.customProgramCacheKey = () => `kta-signs-9${hd ? 'h' : ''}`;
   return { m, tSigns, tHd, tHdAt };
 }
 
@@ -334,7 +354,7 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
     for (const b of blds.touching(ix, iz)) {
       if (plans.has(b)) continue;
       if (performance.now() > until) return false;
-      plans.set(b, filler.plan(b, mapSigns(b), blds.around));
+      plans.set(b, SURVEYED.ids.has(b.id) ? [] : filler.plan(b, mapSigns(b), blds.around));
     }
     return true;
   }
@@ -416,12 +436,14 @@ export function buildSigns(atlas: SignAtlas, all: SignInst[], night: { value: nu
       geo.setAttribute('normal', plane.getAttribute('normal'));
       geo.setAttribute('uv', plane.getAttribute('uv'));
       const rect = new Float32Array(list.length * 4);
-      const info = new Float32Array(list.length * 4);
+      const info = new Float32Array(list.length * 4), lit = new Uint8Array(list.length);
       list.forEach((f, i) => {
         rect.set(f.rect ?? f.meta.r, i * 4);
-        info.set([f.meta.l + f.label * LABEL + (f.light ?? 0) * LIGHT, f.w, f.h, f.iw ?? f.meta.iw], i * 4);
+        lit[i] = f.light ?? 0;
+        info.set([f.meta.l + f.label * LABEL, f.w, f.h, f.iw ?? f.meta.iw], i * 4);
       });
       geo.setAttribute('aRect', new THREE.InstancedBufferAttribute(rect, 4).onUpload(dropArray));
+      geo.setAttribute('aLit', new THREE.InstancedBufferAttribute(lit, 1).onUpload(dropArray));
       geo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 4).onUpload(dropArray));
       const mesh = new THREE.InstancedMesh(geo, mat, list.length);
       list.forEach((f, i) => {

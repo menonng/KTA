@@ -40,6 +40,11 @@ const CANOPY_ON: f32 = 0.6;
 const CANOPY_OUT: f32 = 9.0;
 const CANOPY_IN: f32 = 16.0;
 const CANOPY_SIDE: f32 = 1.2;
+/// The register's outline of an entrance roof that stands beside the game's stair, not over it: a
+/// strip along the flight, this long and this wide (m), its middle no further off than this.
+const BESIDE_L: (f32, f32) = (8.0, 16.0);
+const BESIDE_W: f32 = 4.5;
+const BESIDE: f32 = 10.0;
 /// The furthest cut out of a building (m), and the biggest building cut (m²).
 const CUT: f32 = 16.0;
 const HUGE: f32 = 5000.0;
@@ -142,6 +147,19 @@ fn replace(tiles: &mut Tiles, ti: usize, bi: usize, pieces: Vec<Building>) {
     }
 }
 
+/// Whether outline `b` is the roof over exit `m`, a few metres off its place (홍대입구 1번 출구).
+fn beside(b: &Building, m: &Mouth) -> bool {
+    let n = b.pts.len();
+    let c = b.pts.iter().fold([0.0f32; 2], |s, p| [s[0] + p[0] / n as f32, s[1] + p[1] / n as f32]);
+    let v = [c[0] - m.o[0], c[1] - m.o[1]];
+    let (t, u) = (v[0] * m.d[0] + v[1] * m.d[1], v[0] * m.d[1] - v[1] * m.d[0]);
+    let across = |p: &P2| (p[0] - c[0]) * m.d[1] - (p[1] - c[1]) * m.d[0];
+    let along = |p: &P2| (p[0] - c[0]) * m.d[0] + (p[1] - c[1]) * m.d[1];
+    let span = |f: &dyn Fn(&P2) -> f32| b.pts.iter().map(f).fold(f32::MIN, f32::max) - b.pts.iter().map(f).fold(f32::MAX, f32::min);
+    let (l, w) = (span(&along), span(&across));
+    (-BESIDE * 0.5..CANOPY_IN).contains(&t) && u.abs() < BESIDE && l > BESIDE_L.0 && l < BESIDE_L.1 && w < BESIDE_W && signed_area(&b.pts).abs() > l * w * 0.8
+}
+
 /// A planned exit not free over its width, or with no lane straight out past the buildings (its walls and rails are its own).
 fn walled(tiles: &Tiles, m: &Mouth) -> bool {
     use kta_core::geom::closest_on_segment;
@@ -181,7 +199,7 @@ pub fn patch_mouths(args: &[String]) {
                 }
                 let area = signed_area(&b.pts).abs();
                 let holds = [-1.0f32, 0.5, 2.5, 5.0].iter().any(|&t| point_in_polygon(m.at(t, 0.0), &b.pts));
-                if area > if m.planned && m.half > 2.4 { CANOPY_PLANNED } else { CANOPY } || !holds || poly(&b.pts).intersection(&over).unsigned_area() < (area * CANOPY_ON) as f64 {
+                if !beside(b, m) && (area > if m.planned && m.half > 2.4 { CANOPY_PLANNED } else { CANOPY } || !holds || poly(&b.pts).intersection(&over).unsigned_area() < (area * CANOPY_ON) as f64) {
                     continue;
                 }
                 eprintln!("  canopy at ({:.0}, {:.0}) taken out: {area:.0} m2, {:.1} m high", m.o[0], m.o[1], b.height);

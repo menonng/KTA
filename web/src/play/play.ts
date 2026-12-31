@@ -16,7 +16,7 @@
 import { terrainOn, terrainT, terrainW, toLocalY, viewLift } from '../render/terrain';
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm';
-import { CAR_HALF, SEATS, type CarInst, type CarLayer, type Traffic } from '../render/traffic';
+import { CAR_HALF, SEATS, crankOf, lifted, type CarInst, type CarLayer, type Traffic } from '../render/traffic';
 import type { People, Walker } from '../render/humans';
 import type { Hud } from '../hud/hud';
 import { BIT } from '../platform/input';
@@ -105,6 +105,9 @@ export class Play {
   car: Car | null = null;
   hp = 100;
   stars = 0;
+  /** The test mode (play/testmode.ts): no harm and no police; flying as the camera alone. */
+  god = false;
+  ghost = false;
   money = 52000;
   /** Slow motion during the death / arrest screens. */
   timeScale = 1;
@@ -1248,6 +1251,7 @@ export class Play {
   }
 
   crime(stars: number, why: string) {
+    if (this.god || this.ghost) return;
     const before = this.stars;
     this.events.push({ k: 'crime', v: stars });
     this.stars = Math.min(5, Math.max(this.stars, Math.min(5, this.stars + stars)));
@@ -1260,6 +1264,7 @@ export class Play {
    * adding up with what the same blow already counted) and the police hurry.
    */
   report(stars: number, why: string) {
+    if (this.god || this.ghost) return;
     const before = this.stars;
     this.stars = Math.min(5, Math.max(this.stars, stars));
     this.unseen = 0;
@@ -1530,7 +1535,7 @@ export class Play {
    */
   fenceQuote() {
     const c = this.car;
-    if (!c || c.burnt || c.t === TTAREUNGI || c.t === 5 || ((c.t === 0 || c.t === 4) && (c.route ?? 0) >= 1)) return 0;
+    if (!c || c.burnt || c.t === TTAREUNGI || c.t === 5 || ((c.t === 0 && (c.route ?? 0) >= 1) || (c.t === 4 && (c.route ?? 0) >= 2))) return 0;
     const wear = Math.min(0.8, damageTotal(c) * 0.35 + (c.eng ?? 0) / 160);
     return Math.round((FENCE[c.t] * (1 - wear)) / 10000) * 10000;
   }
@@ -1623,6 +1628,22 @@ export class Play {
     }
     level.update();
     this.d.traffic.playerBox = [0.4, 0.4];
+  }
+
+  /** Out of the vehicle at once, moving or not (play/testmode.ts). */
+  leaveNow() {
+    if (!this.car) return;
+    this.anim = null;
+    this.door.set(null, 0);
+    this.d.people.heroAct = null;
+    this.finishExit();
+  }
+
+  /** Whole again and not wanted. */
+  heal() {
+    this.hp = 100;
+    this.stars = 0;
+    this.d.hud.setWanted(0, false);
   }
 
   /** Debug: put the player in a new car of type `t` where they stand. */
@@ -1880,6 +1901,32 @@ export class Play {
     }
     return null;
   }
+
+  /**
+   * The front wheel up (Shift on a two-wheeler, moving, on the straight): pulled up to the point of
+   * balance, held there for a moment longer the steadier the speed, then let down. The rider's
+   * hands and feet go with the bicycle (render/traffic.ts lifted). To the eye only: grip is as ever.
+   */
+  private wheelie(c: Car, dt: number, want: boolean) {
+    const v = c.v, top = c.t >= 12 ? 0.62 : 0.5;
+    const may = want && v > 1.4 && v < 13 && Math.abs(c.lean ?? 0) < 0.22 && this.wheelT < 2.2;
+    let u = c.up ?? 0;
+    if (may) {
+      this.wheelT += dt;
+      u += (top + 0.05 * Math.sin(this.wheelT * 5.3) - u) * Math.min(1, dt * 5);
+      this.wheelV = 0;
+    } else if (u > 0) {
+      this.wheelV += 4.5 * dt;
+      u -= this.wheelV * dt;
+      if (u <= 0) {
+        u = 0;
+        this.events.push({ k: 'scrape', v: 1 });
+      }
+    } else if (!want) this.wheelT = 0;
+    c.up = u > 0.001 ? u : 0;
+  }
+  private wheelT = 0;
+  private wheelV = 0;
 
   private drive(c: Car, dt: number, throttle: number, steerIn: number, handbrake: boolean) {
     // A crushed front loses power (radiator, engine mounts); a bent side pulls the steering.
@@ -2203,14 +2250,17 @@ export class Play {
       const st = SEATS[c.t].d;
       // The rider leans with the bike (about the ground contact line): hip and body origin.
       const a = -(c.lean ?? 0), ca = Math.cos(a), sa = Math.sin(a);
-      const hx = st[0] * ca - st[1] * sa, hy = st[0] * sa + st[1] * ca;
-      const [sx, sz] = world(c, hx + 0.5 * sa, st[2]);
-      people.heroSeat = { x: sx, y: hy - 0.5 * ca + 0.5 + (c.y ?? 0), z: sz, yaw: c.yaw, ride: c.t >= TWO, lean: a, pitch: c.pitch ?? 0 };
+      if (c.t >= TWO) this.wheelie(c, dt, !lock && (bits & BIT.RUN) !== 0 && throttle >= 0 && !this.brakeHeld && imp === 0);
+      const nose = c.t >= TWO ? (c.up ?? 0) : 0;
+      const [s1, s2] = nose ? lifted(c.t, nose, st[1], st[2]) : [st[1], st[2]];
+      const hx = st[0] * ca - s1 * sa, hy = st[0] * sa + s1 * ca;
+      const [sx, sz] = world(c, hx + 0.5 * sa, s2);
+      people.heroSeat = { x: sx, y: hy - 0.5 * ca + 0.5 + (c.y ?? 0), z: sz, yaw: c.yaw, ride: c.t >= TWO, lean: a, pitch: (c.pitch ?? 0) + nose, crank: c.t >= 12 ? crankOf(c) : undefined };
       if (this.anim) this.animStep(dt, c);
     } else {
       // ---- on foot: cars hitting the player (not while he stands inside a city bus: sim/busride.ts)
       for (const o of this.d.traffic.cars as unknown as Car[]) {
-        if (Math.abs(o.v) < 4 || this.onBus) continue;
+        if (Math.abs(o.v) < 4 || this.onBus || this.ghost) continue;
         const [hw, hl] = CAR_HALF[o.t];
         const [lx, lz] = local(o, pv[0], pv[2]);
         if (Math.abs(lx) < hw + 0.35 && Math.abs(lz) < hl + 0.35 && this.clock - (o.hitT ?? -9) > 1.5 && Math.abs(pv[1] - ((o as { y?: number }).y || this.d.game.ground_y(o.x, o.z))) < 2) {
@@ -2642,7 +2692,7 @@ export class Play {
   }
 
   private hurt(n: number) {
-    if (n <= 0) return;
+    if (n <= 0 || this.god || this.ghost) return;
     this.hp -= n;
     this.hurtT = 0;
   }
@@ -2650,14 +2700,14 @@ export class Play {
   // ------------------------------------------------------------------ death / arrest
   /** Arrested on the spot (the police followed the player into a black market): `note` on the screen. */
   bust(note: string) {
-    if (this.state !== 'play') return;
+    if (this.state !== 'play' || this.god || this.ghost) return;
     this.arrestNote = note;
     this.begin('busted');
   }
 
   /** Shot dead on the spot, armour or not (the black-market dealer's submachine gun). */
   execute() {
-    if (this.state !== 'play') return;
+    if (this.state !== 'play' || this.god || this.ghost) return;
     this.armor = 0;
     this.hp = 0;
     this.hurtT = 0;

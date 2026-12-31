@@ -126,7 +126,7 @@ fn main() {
         let at = |s: f32, d: f32| c.point(q.stream, s, d * sg);
         let k = st.s.partition_point(|&v| v <= q.s).clamp(1, st.s.len() - 1) - 1;
         let o = st.secs[k].o[q.side].min(st.secs[k + 1].o[q.side]);
-        let way: Vec<[f32; 2]> = if st.form == 0 {
+        let way: Vec<[f32; 2]> = if st.form == 0 || st.form == 3 {
             let l = c.stair_len(q);
             // (along the wall, which need not run straight: every 3 m of the flight)
             let wall = |s: f32| {

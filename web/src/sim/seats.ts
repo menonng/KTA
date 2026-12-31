@@ -8,12 +8,16 @@ import type { Parks } from '../render/parks';
 import { MODEL, type ModelLayer } from '../render/models';
 import { feelsLike, type Air } from './climate';
 
+const seatKey = (x: number, z: number) => Math.floor(x / 0.5) * 262144 + Math.floor(z / 0.5);
+
 export interface SeatDeps {
   game: Game;
   people: People;
   models: ModelLayer;
   parks(): Parks | null;
   air(): Air;
+  /** Stools at the tables before the shops (render/frontage.ts): x, z, yaw each. */
+  stools?(): readonly number[];
 }
 
 export class Seats {
@@ -22,6 +26,12 @@ export class Seats {
   private parks: Parks | null = null;
   private last = '';
   count = 0;
+  private stool = new Set<number>();
+  /** Is somebody seated at (x, z) at a table (not on a bench)? */
+  atTable(x: number, z: number) {
+    for (const a of [-0.1, 0.1]) for (const b of [-0.1, 0.1]) if (this.stool.has(seatKey(x + a, z + b))) return true;
+    return false;
+  }
 
   constructor(private d: SeatDeps) {}
 
@@ -47,12 +57,21 @@ export class Seats {
     }
     // (the shelters stream in and out round the player)
     const road = models.list(MODEL.shelter), smart = models.list(MODEL.smartshelter);
-    const key = `${this.parkSeats.length} ${road.length} ${smart.length} ${[...road, ...smart].reduce((s, m) => s + m.x * 3 + m.z, 0).toFixed(1)}`;
+    const stools = this.d.stools?.() ?? [];
+    let sum = 0;
+    for (const v of stools) sum = (sum * 1.0001 + v) % 1e6;
+    const key = `${stools.length} ${sum.toFixed(1)} ${this.parkSeats.length} ${road.length} ${smart.length} ${[...road, ...smart].reduce((s, m) => s + m.x * 3 + m.z, 0).toFixed(1)}`;
     if (key === this.last) return;
     this.last = key;
     const s = this.parkSeats.slice();
     for (const m of road) for (const u of [-1.85, -1.2, -0.55, 0.1, 0.7]) this.put(s, m.x, m.z, m.yaw, u, -0.43);
     for (const m of smart) for (const b of [-3.8, 0, 3.8]) for (const u of [-0.8, -0.1, 0.6]) this.put(s, m.x, m.z, m.yaw, b + u, -0.85);
+    // (a hundred on the yaw: a stool at a table, sim/bench.rs)
+    this.stool.clear();
+    for (let i = 0; i + 2 < stools.length; i += 3) {
+      s.push(stools[i], stools[i + 1], Math.atan2(Math.sin(stools[i + 2]), Math.cos(stools[i + 2])) + 100);
+      this.stool.add(seatKey(stools[i], stools[i + 1]));
+    }
     this.count = s.length / 3;
     game.set_seats(new Float32Array(s));
   }

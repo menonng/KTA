@@ -23,6 +23,7 @@ import type { ModelInst } from './models';
 import { canvasTexture } from './bmtex';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { paintStyle, ST } from './streetstyle';
+import { snowFloor } from './snowtracks';
 
 type Pt = [number, number];
 
@@ -30,7 +31,7 @@ type Pt = [number, number];
 const TREE = { ginkgo: 7, zelkova: 9, pine: 13, maple: 14 } as const;
 
 /** 서울광장: the footway loop round the lawn (world m). */
-const SEOUL_RING: Pt[] = [
+export const SEOUL_RING: Pt[] = [
   [4672, -886], [4663, -868], [4651, -859], [4637, -857], [4620, -860], [4605, -873], [4597, -893], [4591, -908], [4588, -925],
   [4590, -952], [4591, -964], [4629, -966], [4643, -961], [4658, -947], [4664, -940], [4670, -932], [4676, -903],
 ];
@@ -133,12 +134,12 @@ function bed(pts: Pt[], kerb: THREE.Material, turf: THREE.Material, h: number) {
   return g;
 }
 
-function stoneMat(tex: BmTexId, tile: number, rgb: [number, number, number], offset = -2) {
+function stoneMat(tex: BmTexId, tile: number, rgb: [number, number, number], offset = -2, trod = 0.6) {
   // (patch() already writes its UVs in tiles)
   void tile;
   const m = bmMaterial(tex, 1, 1, 0xffffff, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset });
   m.color.setRGB(...rgb);
-  return m;
+  return snowFloor(m, trod);
 }
 
 /**
@@ -212,7 +213,7 @@ export function buildPlazas(region: string, group: THREE.Group, free: (x: number
   const out: Plazas = { trees: [], obstacles: [] };
   if (region !== 'seoul') return out;
   paintStyle(GWH_PLAZA, ST.GWANGHWAMUN);
-  const turf = stoneMat('sparse_grass', 5, TURF, -3);
+  const turf = stoneMat('sparse_grass', 5, TURF, -3, 0.35);
   // Matte: full sky reflection paints the dark zenith into lawns seen from above.
   turf.envMapIntensity = 0.25;
   const tree = (m: number, x: number, z: number, y: number, k: number) => {
@@ -258,7 +259,7 @@ export function buildPlazas(region: string, group: THREE.Group, free: (x: number
       for (let i = 0; i < 12 && run.length; i++) {
         const p = run[Math.floor(((i + 0.5) / 12) * run.length)];
         if (free(p.x, p.z, 0.9)) {
-          tree(TREE.pine, p.x, p.z, 0, 1.25 + 0.2 * hash(p.x, p.z, 3));
+          tree(TREE.pine, p.x, p.z, 0, 1.65 + 0.3 * hash(p.x, p.z, 3)); // (13 to 16 m in the street photographs, taller than those along the roads)
           out.obstacles.push(p.x, p.z, 0, 0.2, 0.2, 3);
         }
       }
@@ -285,9 +286,14 @@ export function buildPlazas(region: string, group: THREE.Group, free: (x: number
         }
       }
     }
+    // the row of trees by the tunnel fountain (OSM's own points; its bed: render/placegwh.ts)
+    for (const z of [-1567.8, -1572.8, -1575.8, -1582, -1588, -1592.7, -1597.6, -1601.6, -1608]) tree(TREE.zelkova, 4524.4, z, 0.2, 0.85 + 0.2 * hash(z, 1, 8));
+    // (and the tall ones over the fountain's west side)
+    for (const z of [-1566.5, -1573.6, -1581, -1590.4, -1599, -1607.2]) tree(TREE.zelkova, 4512.7, z, 0.2, 1.12 + 0.24 * hash(z, 3, 8));
     group.add(patch(GWH_LAWN, turf, 0.09, 5));
     // The floor fountain: wet, darker granite with a film of water.
     const wet = new THREE.MeshStandardMaterial({ color: 0x4d5a61, roughness: 0.1, metalness: 0.15, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    snowFloor(wet);
     group.add(patch(GWH_FOUNTAIN, wet, 0.08, 4));
     // 역사물길: a shallow channel 1.2 m wide between granite lips.
     const [[x0, z0], [x1, z1]] = GWH_CHANNEL;

@@ -1,0 +1,11 @@
+{
+  "name": "kta-softgl",
+  "private": true,
+  "type": "module",
+  "description": "The game's own WebGL in Node on Mesa's software GL, for pictures where there is no browser or GPU",
+  "dependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "jsdom": "31.3.0",
+    "koffi": "3.5.1"
+  }
+}
