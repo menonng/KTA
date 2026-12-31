@@ -183,8 +183,6 @@ function wireSegments(spans: Float32Array): Float32Array {
   return out;
 }
 
-/** Head height of a street lamp (props.rs, m). */
-const LAMP_H = 7.9;
 const CONE_CAP = 160;
 const CONE_CELL = 32;
 const CONE_REACH = 56;
@@ -215,7 +213,7 @@ export function updateLampCones(cx: number, cz: number) {
   for (let k = 0; k < n; k++) {
     const i = near[k][1];
     const h = L.lp[i * 3 + 2];
-    coneM4.compose(coneP.set(L.lp[i * 3], h - 0.08, L.lp[i * 3 + 1]), coneQ, coneS.setScalar(Math.min(h, LAMP_H) / LAMP_H));
+    coneM4.compose(coneP.set(L.lp[i * 3], h - 0.08, L.lp[i * 3 + 1]), coneQ, coneS.setScalar(h / 7.9));
     L.mesh.setMatrixAt(k, coneM4);
   }
   L.mesh.count = n;
@@ -345,8 +343,6 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
   // Light pools under street lamps (night only, additive).
   const lp = game.lamps();
   const nL = lp.length / 3;
-  // (a lamp of a bridge over the river stands on its deck: the head's height is the deck's too)
-  const foot = (h: number) => (h > 8 ? h - LAMP_H : 0);
   const lg = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const lm = new THREE.ShaderMaterial({
     vertexShader: /* glsl */ `
@@ -394,7 +390,7 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
   {
     const items: { m: THREE.Matrix4 }[] = [];
     for (let i = 0; i < nL; i++)
-      items.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(lp[i * 3], 0.17 + foot(lp[i * 3 + 2]), lp[i * 3 + 1]), new THREE.Quaternion(), new THREE.Vector3(17, 1, 17).multiplyScalar(lp[i * 3 + 2] > 7 ? 1 : 0.7)) });
+      items.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(lp[i * 3], 0.17, lp[i * 3 + 1]), new THREE.Quaternion(), new THREE.Vector3(17, 1, 17).multiplyScalar(lp[i * 3 + 2] > 7 ? 1 : 0.7)) });
     // With real lamp lighting (lampgrid.ts) the painted pools are not drawn.
     const show = !lampLighting();
     for (const pools of instancedByCell(lg, lm, items)) {
