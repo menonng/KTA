@@ -998,6 +998,9 @@ if (fRoof > 0.5) {
   float podK = fTabB ? floor(fP0.g * 255.0 + 0.5)
              : ((fZone > 2.5 && fZone < 3.5) || fKind == 6.0 || fFenB > (fZone > 4.5 ? 2.5 : 1.5)) && (fH > 20.0 || fFenB > 2.5) && fKind != 5.0 && fZone < 5.5 ? (kHs(fSeed, 359u) < 0.3 ? 3.0 : 1.0) : 0.0;
   float podH = podK > 0.5 ? floorH * (fP3.a > 0.0 ? floor(fP3.a * 255.0 + 0.5) : fH > 60.0 && kHs(fSeed, 353u) < 0.5 ? 2.0 : 1.0) + fOff : 0.0;
+  // (the lower block of a surveyed tower is its podium to the top, parapet and all)
+  float podLow = fTabB && podK > 0.5 && fTop < min(fH * 0.5, 30.0) ? 1.0 : 0.0;
+  if (podLow > 0.5) podH = fTop + 1.05;
   // (apartment blocks have flats on the ground floor too)
   float fBase = fKind == 5.0 ? 0.0 : max(fGr, podH);
   bool lobby = !shop && fV < podH;
@@ -1024,7 +1027,7 @@ if (fRoof > 0.5) {
     if (lobby) gcol = texture(tWallA, vec3(guv, 5.0)).rgb * (fP4.r + fP4.g + fP4.b > 0.0 ? pow(fP4.rgb, vec3(2.2)) * 2.0 : kH1(fSeed * 4.4) > 0.45 ? vec3(0.3, 0.3, 0.31) : vec3(1.08, 1.05, 1.0));
     vec3 gn = texture(tWallN, vec3(guv, 5.0)).xyz * 2.0 - 1.0;
     float mw = lobby ? 2.4 + kHs(fSeed, 77u) * 1.2 : 1.6 + kHs(fSeed, 77u) * 1.4;
-    float gTop = lobby ? podH - 0.55 : 2.7;
+    float gTop = lobby ? podH - 0.55 - 1.3 * podLow : 2.7;
     float gBot = lobby ? 0.08 : 0.35;
     float mx = fU / mw;
     float mwid = fwidth(mx);
@@ -1079,13 +1082,14 @@ if (fRoof > 0.5) {
       {
         float openN = lobby ? 1.0 : step(kH1(shopI * 3.31 + fSeed * 0.71), uNightMix.z);
         // (a room with its lights off is dim, not a black hole)
-        level = mix(0.12 * mix(0.4, 1.0, on), mix(KTA_SHUT, KTA_SHOP, openN * on), uNight);
+        // (a lobby by day: dim behind coated glass, the street and the sky in it)
+        level = mix((lobby ? 0.035 : 0.12) * mix(0.4, 1.0, on), mix(KTA_SHUT, KTA_SHOP, openN * on), uNight);
       }
       // <<< night window lighting
       fCol = mix(fCol, vec3(0.02), glass);
       fNt = mix(fNt, vec3(0.0, 0.0, 1.0), glass);
       fRough = mix(fRough, 0.06, glass);
-      fres = max(fres, 0.06);
+      fres = max(fres, lobby ? mix(0.2, 0.06, uNight) : 0.06);
       fEmis = (inside * level * vec3(0.86, 0.92, 0.9) * (1.0 - fres) + skyRefl * fres) * glass;
       // (print on the glass takes the street's light by day; at night the shop's comes through it)
       fCol = mix(fCol, art.rgb, art.a * glass);
@@ -2569,7 +2573,7 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmis;');
     s.fragmentShader = NIGHT_DECL + s.fragmentShader; // night window lighting (render/nightlight.ts)
   };
-  m.customProgramCacheKey = () => 'kta-facade-tex-27-q' + Q.shader + reliefKey() + roomHQKey();
+  m.customProgramCacheKey = () => 'kta-facade-tex-28-q' + Q.shader + reliefKey() + roomHQKey();
   return m;
 }
 

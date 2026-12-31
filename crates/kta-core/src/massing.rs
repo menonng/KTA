@@ -313,7 +313,7 @@ fn tower(b: &Building) -> Mass {
 pub fn plan(b: &Building, z: u8, seed: u16, st: Storeys) -> Mass {
     let mut m = plan_of(b, z, seed, st);
     if b.row == OWN {
-        m.zones.retain(|q| !matches!(q.kind, part::GLASS | part::BLADES | part::FINS | part::FOLD));
+        m.zones.retain(|q| !matches!(q.kind, part::GLASS | part::BLADES | part::FINS | part::FOLD | part::SHOW));
     }
     m
 }

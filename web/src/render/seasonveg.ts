@@ -79,6 +79,9 @@ export function woodsLeaf() {
   return state ? state.trees[8].leaf : 0;
 }
 
+/** The day of the year the plants stand at. */
+export const vegDoy = () => lastDoy;
+
 /** The state now (debug). */
 export function vegState() {
   return { doy: lastDoy, leafy, ...state, near: vegTrees };

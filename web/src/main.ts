@@ -3342,6 +3342,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const { AssemblyGrounds } = await import('./render/assembly');
     if (!params.has('noassembly')) assembly = await AssemblyGrounds.load(here.id, { game, scene, compile: lms.onModel });
     if (assembly) free.bikes.keepOff.push((x, z) => assembly!.forecourt(x, z));
+    // (nor on the open squares: 서울광장, 광화문광장)
+    if (here.id === 'seoul') free.bikes.keepOff.push((x, z) => (x > 4574 && x < 4690 && z > -970 && z < -855) || (x > 4489 && x < 4553 && z > -1945 && z < -1451));
     Object.assign(api, { assembly });
     // Parks and green areas all over the map (render/parks.ts).
     const { Parks } = await import('./render/parks');

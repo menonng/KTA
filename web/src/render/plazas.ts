@@ -259,7 +259,7 @@ export function buildPlazas(region: string, group: THREE.Group, free: (x: number
       for (let i = 0; i < 12 && run.length; i++) {
         const p = run[Math.floor(((i + 0.5) / 12) * run.length)];
         if (free(p.x, p.z, 0.9)) {
-          tree(TREE.pine, p.x, p.z, 0, 1.25 + 0.2 * hash(p.x, p.z, 3));
+          tree(TREE.pine, p.x, p.z, 0, 1.65 + 0.3 * hash(p.x, p.z, 3)); // (13 to 16 m in the street photographs, taller than those along the roads)
           out.obstacles.push(p.x, p.z, 0, 0.2, 0.2, 3);
         }
       }

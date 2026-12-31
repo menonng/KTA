@@ -7,6 +7,7 @@
 //   인사동       the north entrance (render/placeinsa.ts)
 //   세종대로     the buildings over the road from no. 80 (render/placesejong.ts)
 //   소공로       the fountain before the old bank hall and the store's LED wall (render/placebok.ts)
+//   서울광장     the flower beds along 세종대로 (render/placeplaza.ts)
 //
 // Each is built when the player comes near, a slice at a time after the first frame, and let go
 // again. The buildings they replace are left out of the map's own by data/<region>.campus.json
@@ -51,7 +52,7 @@ export class PhotoPlaces {
 
   static async load(region: string, d: ConstructorParameters<typeof PhotoPlaces>[1] & { scene: THREE.Object3D }) {
     if (region !== 'seoul') return null;
-    const mods: { PLACES: Place[]; pictures?: (M: PlaceMats) => void }[] = await Promise.all([import('./placegwh'), import('./placegwhlife'), import('./placefigures'), import('./placethrone'), import('./placestreets'), import('./placepalace'), import('./placescreen'), import('./placejongno'), import('./placeinsa'), import('./placesejong'), import('./placebok')]);
+    const mods: { PLACES: Place[]; pictures?: (M: PlaceMats) => void }[] = await Promise.all([import('./placegwh'), import('./placegwhlife'), import('./placefigures'), import('./placethrone'), import('./placestreets'), import('./placepalace'), import('./placescreen'), import('./placejongno'), import('./placeinsa'), import('./placesejong'), import('./placebok'), import('./placeplaza')]);
     const p = new PhotoPlaces(mods.flatMap((m) => m.PLACES), d);
     // (all of them now: a place may use what another one draws, whichever is walked up to first)
     for (const m of mods) m.pictures?.(p.mats);

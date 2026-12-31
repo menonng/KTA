@@ -247,7 +247,7 @@ pub const SHAPES: &[([f32; 2], f32, &[[f32; 2]])] = &[
 ];
 
 /// Buildings of web/public/data/seoul.facades.json whose walls are all of the one make the table gives
-/// (seen in photographs): the rules hang no curtain wall, fins or folded panels of their own on them.
+/// (seen in photographs): the rules hang no curtain wall, fins, folded panels or glazed base of their own on them.
 #[rustfmt::skip]
 pub const OWN: &[[f32; 2]] = &[
     [4640.0, -815.0], [4755.0, -925.0], [4740.0, -888.0], [4718.0, -835.0], [4680.0, -765.0],
