@@ -26,7 +26,6 @@ interface Box { name: string; line: number; cx: number; cz: number; yaw: number;
 export interface StationLike {
   boxes: Box[];
   train(b: number, i: number): { t: number; z: number | null; door: number };
-  due(b: number, i: number): boolean;
 }
 export interface RideLike {
   inside: boolean;
@@ -82,7 +81,7 @@ const LANG_GAP = 0.6, SENT_GAP = 0.45;
 const MUSIC = ['m_transfer', 'm_chime_in', 'm_chime_9', 'm_chime_arex', 'm_chime_korail', 'm_approach_bell', 'm_approach_brass', 'm_door_signal', 'm_door_warn', 'm_psd_warn'];
 
 /** A synthetic impulse response: decaying noise (stereo), with a few early reflections. */
-export function impulse(ctx: BaseAudioContext, sec: number, early: number[], damp: number) {
+function impulse(ctx: BaseAudioContext, sec: number, early: number[], damp: number) {
   const n = Math.floor(ctx.sampleRate * sec);
   const b = ctx.createBuffer(2, n, ctx.sampleRate);
   for (let c = 0; c < 2; c++) {
@@ -523,8 +522,6 @@ export class Announcer {
       this.seen.set(id, st.t);
       if (t0 === undefined || Math.abs(st.t - t0) > 5 && Math.abs(st.t - t0) < T - 5) continue;
       const crossed = (m: number) => (t0 <= st.t ? t0 < m && st.t >= m : t0 < m || st.t >= m);
-      // (no train, nothing said: after the last one)
-      if (st.z === null && !s.station.due(best, i)) continue;
       if (crossed(T - 6)) {
         const h = s.ride.heading(best, i);
         void this.run(hall, this.platformApproach(best, q.line, h.dir), 'hall');
