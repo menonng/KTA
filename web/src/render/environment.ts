@@ -143,6 +143,24 @@ function seoulSun(hours: number, out: THREE.Vector3, decl: number, noon: number)
   return el;
 }
 
+/** A hall as seen from its middle: rows of lamps in a pale ceiling, walls 6 m off, the floor's own light. */
+function hallPicture(w: number, h: number): THREE.DataTexture {
+  const d = new Uint16Array(w * h * 4), H = THREE.DataUtils.toHalfFloat;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const e = ((j + 0.5) / h - 0.5) * Math.PI, a = ((i + 0.5) / w) * Math.PI * 2;
+    const x = Math.cos(e) * Math.cos(a), y = Math.sin(e), side = Math.abs(x) > 1e-4 ? 6 / Math.abs(x) : 1e9;
+    let v = 0.62 + 0.18 * y; // the wall
+    if (y > 0 && 1.5 / y < side) { const q = (((x / y) * 1.5) % 2.4 + 2.4) % 2.4; v = Math.abs(q - 1.2) < 0.13 ? 7 : 0.8; }
+    else if (y < 0 && 1.6 / -y < side) v = 0.55;
+    d.set([H(v), H(v * 0.985), H(v * 0.955), H(1)], (j * w + i) * 4);
+  }
+  const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
 export class Environment {
   readonly sky: THREE.Mesh;
   readonly sun: THREE.DirectionalLight;
@@ -189,6 +207,8 @@ export class Environment {
   private lutCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private pmrem: THREE.PMREMGenerator;
   private envRT: THREE.WebGLCubeRenderTarget | null = null;
+  private hall: THREE.DataTexture | null = null;
+  private indoors = false;
   private envKey = '';
   private sunDir = new THREE.Vector3();
   private snapR = new THREE.Vector3();
@@ -504,7 +524,7 @@ export class Environment {
     // (and as the air changes: each of its strengths in a few steps, so a front coming over
     // costs a handful of rebuilds, not one a frame)
     const key = `${Math.round(u.uMurk.value * 4)}${Math.round(n.cloud * 5)}${Math.round(n.fall * 4)}${Math.round(n.snow * 2)}${Math.round(n.heavy * 2)}${Math.round(n.fog * 5)}${Math.round(n.haze * 3)}${Math.round(n.dust * 4)}${Math.round(n.cover * 6)}|${Math.round(hours * (twilight ? 12 : 3))}`;
-    if (key !== this.envKey) {
+    if (key !== this.envKey && !this.indoors) {
       this.envKey = key;
       this.updateEnvironment();
     }
@@ -512,6 +532,7 @@ export class Environment {
 
   /** Render the sky into the equirect LUT and prefilter it for IBL. */
   private updateEnvironment() {
+    if (this.indoors) { this.prefilter((this.hall ??= hallPicture(this.lut.width, this.lut.height))); return; }
     const r = this.renderer;
     const u = this.skyMat.uniforms;
     const disc = u.showSunDisc.value;
@@ -521,15 +542,30 @@ export class Environment {
     r.render(this.lutScene, this.lutCam);
     r.setRenderTarget(prev);
     u.showSunDisc.value = disc;
+    this.prefilter(this.lut.texture);
+  }
+
+  private prefilter(picture: THREE.Texture) {
     // Prefiltered into the same target each time: the environment texture stays the same object,
     // so the materials keep their programs (a new texture made three.js look every material's
     // program up again on that frame) and no new GPU memory is allocated.
-    const env = this.pmrem.fromEquirectangular(this.lut.texture, this.envRT ?? null);
+    const env = this.pmrem.fromEquirectangular(picture, this.envRT ?? null);
     if (env !== this.envRT) {
       this.envRT?.dispose();
       this.envRT = env;
       this.scene.environment = env.texture;
     }
+  }
+
+  /**
+   * What metal and glass reflect below ground: a lit hall, the same at noon and at midnight. (The sky's own
+   * picture made every metal in a station black by night and blue by day.) Drawn over the sky's
+   * in the same target, so the materials keep their programs; the sky is drawn again on the way out.
+   */
+  indoor(on: boolean) {
+    if (on === this.indoors) return;
+    this.indoors = on;
+    this.updateEnvironment();
   }
 
   /** Keep the shadow frustum around the player. */
