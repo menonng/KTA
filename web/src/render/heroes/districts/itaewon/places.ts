@@ -3,6 +3,16 @@ import type { HeroPlace } from '../../places';
 
 export const HEROES: HeroPlace[] = [
   { id: 'itaewon_wave', at: [[7016.8, 2160.5]], on: [7009, 2164.5] },
+  { id: 'itaewon_helix', at: [[6511.5, 2356.5]], on: [6516.5, 2362] },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
-export const OUTSIDE: number[] = [];
+export const OUTSIDE: number[] = [
+  // the stair block: deeper than the building that stood there before it
+  ...box([6494.7, 2356.2], [6505.9, 2344.7], 0, 16, -5.7, 0, 18.9),
+];
+
+/** As places.ts `boxAt` (which this file cannot use: it is read first). */
+function box(a: [number, number], b: [number, number], u0: number, u1: number, d0: number, d1: number, h: number) {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], u = (u0 + u1) / 2, d = (d0 + d1) / 2;
+  return [a[0] + t[0] * u - t[1] * d, a[1] + t[1] * u + t[0] * d, Math.atan2(-t[1], t[0]), (u1 - u0) / 2, (d1 - d0) / 2, h];
+}

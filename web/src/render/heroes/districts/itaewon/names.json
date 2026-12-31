@@ -1,1 +1,10 @@
-{ "itaewon_mul": { "t": "물레다방", "f": "black" } }
+{
+ "itaewon_mul": {
+  "t": "물레다방",
+  "f": "black"
+ },
+ "itaewon_morrow": {
+  "t": "MORROW ITEMS",
+  "f": "jost"
+ }
+}
