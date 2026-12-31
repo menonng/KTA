@@ -14,5 +14,33 @@
  "jongno_samilmun": {
   "t": "삼일문",
   "f": "extra"
+ },
+ "jongno_church": {
+  "t": "천도교중앙대교당",
+  "f": "extra"
+ },
+ "jongno_suun": {
+  "t": "수운회관",
+  "f": "black"
+ },
+ "jongno_nakwon": {
+  "t": "낙원상가",
+  "f": "black"
+ },
+ "jongno_under": {
+  "t": "지하시장",
+  "f": "extra"
+ },
+ "jongno_cinema": {
+  "t": "은막극장",
+  "f": "extra"
+ },
+ "jongno_nakwon_en": {
+  "t": "NAKWON MUSIC ARCADE",
+  "f": "semi"
+ },
+ "jongno_culture": {
+  "t": "낙원생활문화마당",
+  "f": "semi"
  }
 }

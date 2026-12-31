@@ -3,7 +3,7 @@ import { ball } from '../../indoors';
 import { Face, inset, rgb, shade, type Kit, type RGB, type V2, type V3 } from '../../kit';
 import { cheek, facing, gabled, L, steps, tent, tiled, turned } from './parts';
 
-const RED = rgb(142, 56, 44), GREEN = rgb(60, 104, 90), OCHRE = rgb(176, 122, 66), TILE = rgb(74, 78, 82), GRANITE = rgb(172, 166, 154);
+const RED = rgb(112, 56, 46), GREEN = rgb(70, 94, 85), OCHRE = rgb(142, 112, 80), TILE = rgb(74, 78, 82), GRANITE = rgb(172, 166, 154);
 
 /** Painted timber: a beam in bands of green, ochre and dark blue between two posts. */
 function painted(f: Face, u0: number, u1: number, y: number, h: number, d: number, t = 0.24) {
@@ -11,7 +11,7 @@ function painted(f: Face, u0: number, u1: number, y: number, h: number, d: numbe
   f.k.detail(() => {
     const w = u1 - u0;
     for (const [a, b, c] of [[0.03, 0.09, OCHRE], [0.1, 0.13, rgb(52, 70, 104)], [0.14, 0.2, rgb(150, 70, 54)], [0.8, 0.86, rgb(150, 70, 54)], [0.87, 0.9, rgb(52, 70, 104)], [0.91, 0.97, OCHRE]] as [number, number, RGB][]) f.box('conc', u0 + a * w, u0 + b * w, y + 0.03, y + h - 0.03, d - 0.02, d + 0.012, L(c));
-    f.box('conc', u0 + 0.3 * w, u0 + 0.7 * w, y + h * 0.3, y + h * 0.7, d - 0.02, d + 0.012, L(rgb(84, 140, 118)));
+    f.box('conc', u0 + 0.3 * w, u0 + 0.7 * w, y + h * 0.3, y + h * 0.7, d - 0.02, d + 0.012, L(rgb(92, 118, 106)));
   });
 }
 /** A cluster of brackets on a post's head, stepping out to carry the eaves. */
@@ -77,16 +77,16 @@ export function bosingak(k: Kit) {
   k.cap('conc', GAL, y2, L(rgb(84, 62, 50), 0.4, 0));
   k.cap('conc', GAL, y1, L(shade(GREEN, 0.7), 0.7, 0.7), true);
   for (const f of k.faces(GAL)) {
-    f.box('conc', 0, f.len, y1, y2 + 0.12, -0.3, 0, L(rgb(148, 54, 44), 1.7, 0));
+    f.box('conc', 0, f.len, y1, y2 + 0.12, -0.3, 0, L(rgb(120, 58, 48), 1.7, 0));
     f.box('conc', 0, f.len, y1 - 0.18, y1, -0.4, -0.12, L(GREEN));
     f.box('conc', 0, f.len, y2 + 0.42, y2 + 0.52, -0.16, -0.06, L(RED), true);
-    f.box('conc', 0, f.len, y2 + 0.98, y2 + 1.08, -0.02, 0.1, L(rgb(154, 58, 46)), true);
+    f.box('conc', 0, f.len, y2 + 0.98, y2 + 1.08, -0.02, 0.1, L(rgb(124, 60, 48)), true);
     k.detail(() => {
       const n = Math.round(f.len / 0.85);
       for (let i = 0; i <= n; i++) {
         const u = (f.len * i) / n;
         f.wire('conc', [[u, y2 - 0.3, 0.03], [u, y2 + 0.45, 0.02], [u, y2 + 0.86, 0.06]], 0.09, L(RED));
-        f.box('conc', u - 0.09, u + 0.09, y2 + 0.84, y2 + 0.97, -0.02, 0.12, L(rgb(72, 128, 110)));
+        f.box('conc', u - 0.09, u + 0.09, y2 + 0.84, y2 + 0.97, -0.02, 0.12, L(rgb(82, 112, 100)));
         if (i < n) f.box('conc', u + 0.22, u + f.len / n - 0.22, y2 + 0.2, y2 + 0.34, -0.12, -0.02, L(rgb(80, 128, 106)));
       }
     });
@@ -112,7 +112,7 @@ export function bosingak(k: Kit) {
   B.rect('conc', 0.12, 2.38, y3 - 0.08, y3 + 0.83, 0.01, L(rgb(28, 28, 30)));
   B.letters('jongno_bosin', 1.25, y3 + 0.08, 0.6, { col: rgb(196, 158, 78), d: 0.02, t: 0.04, day: 0.02, night: 0.12, fit: 1.95 });
   // the bell in the middle of the upper floor, the beam it is struck with
-  const BZ = L(rgb(70, 74, 68)), prof: V2[] = [[1.1, 0.35], [1.14, 0.7], [1.08, 0.75], [1.1, 1.5], [1.02, 2.3], [0.86, 2.85], [0.6, 3.1], [0.16, 3.15], [0.14, 3.6]];
+  const BZ = L(rgb(52, 54, 48)), prof: V2[] = [[1.1, 0.35], [1.14, 0.7], [1.08, 0.75], [1.1, 1.5], [1.02, 2.3], [0.86, 2.85], [0.6, 3.1], [0.16, 3.15], [0.14, 3.6]];
   for (let i = 0; i + 1 < prof.length; i++) for (let j = 0; j < 14; j++) {
     const p = (e: number, q: V2): V3 => [x + Math.cos((e / 14) * 6.2832) * q[0], y2 + q[1], z + Math.sin((e / 14) * 6.2832) * q[0]];
     k.quad('metal', p(j + 1, prof[i]), p(j, prof[i]), p(j, prof[i + 1]), p(j + 1, prof[i + 1]), BZ);
@@ -149,7 +149,7 @@ export function pagodaCase(k: Kit) {
       f.rect('metal', u, u + w - 0.12, 0.42, 0.78, -0.09, L(rgb(84, 90, 96), 0, 0.07));
       f.rect('metal', u, u + w - 0.12, g1 + 0.5, g1 + 0.95, -0.09, L(rgb(84, 90, 96), 0, 0.09));
     }
-    f.pane(0.6, f.len - 0.6, g0, g1, -0.15, 0.24, 0.9);
+    f.rect('pane', 0.6, f.len - 0.6, g0, g1, -0.15, { col: rgb(150, 206, 200), aux: [0.34, 1, 0] });
     k.detail(() => {
       const w = (f.len - 1.2) / 4, h = (g1 - g0) / 6, J = L(rgb(66, 110, 108));
       for (let j = 1; j < 4; j++) f.box('metal', 0.6 + j * w - 0.012, 0.6 + j * w + 0.012, g0, g1, -0.16, -0.13, J);

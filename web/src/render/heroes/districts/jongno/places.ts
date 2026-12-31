@@ -8,6 +8,9 @@ export const HEROES: HeroPlace[] = [
   { id: 'jongno_pagoda', at: [[5534.6, -1576.8]], on: [5542, -1569], show: 600 },
   { id: 'jongno_palgak', at: [[5541.5, -1550]], on: [5545, -1540], show: 600 },
   { id: 'jongno_samilmun', at: [[5570, -1463.8]], on: [5570, -1456], show: 600 },
+  { id: 'jongno_church', at: [[5320, -1980]], on: [5323, -1955], show: 1000 },
+  { id: 'jongno_slab', at: [[5354, -1997]], on: [5358, -1978], show: 1400 },
+  { id: 'jongno_arcade', at: [[5490, -1700], [5479, -1645], [5504, -1645], [5530, -1715]], on: [5490, -1615], show: 1500 },
 ];
 /** A box on the wall a to b (seen from outside, a on the left), as ../../places.ts `boxAt`, which this file is read before. */
 function boxAt(a: [number, number], b: [number, number], u0: number, u1: number, d0: number, d1: number, h: number) {
@@ -19,6 +22,8 @@ export const OUTSIDE: number[] = [
   // samil: the wall and the bed of grass before its hall, the cheek of its steps
   ...boxAt([5421.6, -1242.3], [5461.3, -1241.6], 1.2, 33.8, 0, 2.95, 1),
   ...boxAt([5421.6, -1242.3], [5461.3, -1241.6], 33.8, 39.3, 0, 2.4, 1.3),
+  // the church's pylons, steps and lantern stands
+  ...boxAt([5312.3, -1960.95], [5332.85, -1964.3], 5.9, 14.9, 0, 3, 1.2),
   // bosingak: the steps of its terrace
   ...boxAt([5119.5, -1377.7], [5135.3, -1397.75], 10.2, 15.3, 0, 1.9, 0.8),
 ];

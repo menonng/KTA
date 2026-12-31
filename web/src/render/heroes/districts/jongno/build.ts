@@ -2,6 +2,8 @@
 import type { Kit } from '../../kit';
 import glyphs from './glyphs.json';
 import names from './names.json';
+import { brickChurch, slabHall } from './cheondo';
+import { arcade } from './nakwon';
 import { bosingak, pagodaCase, palgak, samilmun } from './old';
 import { louvreTower, samil } from './towers';
 
@@ -13,4 +15,7 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   jongno_pagoda: pagodaCase,
   jongno_palgak: palgak,
   jongno_samilmun: samilmun,
+  jongno_church: brickChurch,
+  jongno_slab: slabHall,
+  jongno_arcade: arcade,
 };

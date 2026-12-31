@@ -1,7 +1,8 @@
 // What several buildings of this district share: steps, curtain walls in one go, rooms seen from two
 // sides, and the tiled roofs of the old gates and halls (docs/districts/jongno.md).
+import * as THREE from 'three';
 import { I } from '../../indoors';
-import { inset, outward, rgb, shade, type Face, type Kit, type Look, type Mat, type RGB, type V2, type V3 } from '../../kit';
+import { inset, outward, rgb, shade, type Face, type Hole, type Kit, type Look, type Mat, type RGB, type V2, type V3 } from '../../kit';
 
 export const L = (col: RGB, x = 0, y = 0, z = 0): Look => ({ col, aux: [x, y, z] });
 export const G = (col: RGB, day = 0.25, night = 1): Look => ({ col, aux: [day, night, 0] });
@@ -94,9 +95,9 @@ export function tiled(k: Kit, x: number, z: number, yaw: number, o: Tiled) {
       if (flip) q.reverse();
       k.quad('stone', ...q, T);
       // the painted boards under the eaves, a little lower
-      if (j < 2) {
+      {
         const d = q.map((p) => [p[0], p[1] - 0.24, p[2]] as V3).reverse() as [V3, V3, V3, V3];
-        k.quad('stone', ...d, L(shade(P.col, 0.75), 0.32, 0));
+        k.quad('stone', ...d, L(shade(P.col, 0.55), 0.32, 0));
       }
     }
     // the thick edge
@@ -107,6 +108,11 @@ export function tiled(k: Kit, x: number, z: number, yaw: number, o: Tiled) {
       k.quad('stone', ...q, L(shade(tile, 0.8)));
     }
     k.detail(() => {
+      // rafters under the eaves, their ends lighter
+      for (let i = 0; i <= rows * 0.7; i++) {
+        const e = -0.985 + (1.97 * i) / Math.floor(rows * 0.7), a = f(e, 0.015), b = f(e * 0.97, 0.36), l = (p: V3, d: number): V3 => [p[0], p[1] - d, p[2]];
+        k.bar('conc', l(a, 0.32), l(b, 0.32), 0.12, 0.14, L(rgb(112, 84, 62)));
+      }
       for (let i = 0; i <= rows; i++) {
         const e = -1 + (2 * i) / rows;
         for (let j = 0; j < 4; j++) {
@@ -133,6 +139,8 @@ export function tiled(k: Kit, x: number, z: number, yaw: number, o: Tiled) {
   for (let i = 0; i < 8; i++) {
     const e = (v: number): V3 => W(o.rx * v, o.ridge + rh * 0.9 * v * v, 0);
     ridge(e(-1 + i / 4), e(-1 + (i + 1) / 4), 0.34, rh * 1.5);
+    const v = -1 + (i + 0.5) / 4, h = rh * 0.9 * v * v + 0.25;
+    k.box('stone', ...W(o.rx * v, o.ridge + h / 2 - 0.25, 0), o.rx / 8, h / 2, 0.15, yaw, DK);
   }
   for (const a of [-1, 1]) {
     k.box('stone', ...W(a * o.rx, o.ridge + rh * 0.9, 0), 0.24, rh * 2.4, 0.2, yaw, DK);
@@ -163,7 +171,7 @@ export function tent(k: Kit, x: number, z: number, n: number, turn: number, r: n
     for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) {
       const q = [f((i + 1) / N, j / M), f(i / N, j / M), f(i / N, (j + 1) / M), f((i + 1) / N, (j + 1) / M)] as [V3, V3, V3, V3];
       k.quad('stone', ...q, L(tile));
-      if (j < 2) k.quad('stone', ...(q.map((p) => [p[0], p[1] - 0.2, p[2]] as V3).reverse() as [V3, V3, V3, V3]), L(shade(paint, 0.75), 0.3, 0));
+      k.quad('stone', ...(q.map((p) => [p[0], p[1] - 0.2, p[2]] as V3).reverse() as [V3, V3, V3, V3]), L(shade(paint, 0.75), 0.3, 0));
       if (!j) k.quad('stone', [q[0][0], q[0][1] - 0.2, q[0][2]], [q[1][0], q[1][1] - 0.2, q[1][2]], q[1], q[0], L(shade(tile, 0.8)));
     }
     for (let j = 0; j < 6; j++) {
@@ -226,3 +234,40 @@ export function turned(x: number, z: number, hx: number, hz: number, yaw: number
   return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + a * hx * c + b * hz * s, z - a * hx * s + b * hz * c] as V2);
 }
 export const facing = (fs: Face[], nx: number, nz: number) => [...fs].sort((a, b) => b.n[0] * nx + b.n[1] * nz - a.n[0] * nx - a.n[1] * nz)[0];
+
+/** A hole with a round or flattened head: straight up to `spring`, `rise` more in its middle. */
+export interface Arch extends Hole {
+  spring: number;
+}
+const rim = (a: Arch, n = 12): V2[] => {
+  const c = (a.u0 + a.u1) / 2, r = (a.u1 - a.u0) / 2, q = a.y1 - a.spring;
+  return [[a.u0, a.y0], [a.u1, a.y0], ...Array.from({ length: n + 1 }, (_, i) => [c + Math.cos((Math.PI * i) / n) * r, a.spring + Math.sin((Math.PI * i) / n) * q] as V2)];
+};
+/** A strip of wall cut for arches, their reveals with it. */
+export function archWall(k: Kit, f: Face, m: 'stone' | 'brick' | 'conc', u0: number, u1: number, y0: number, y1: number, arches: Arch[], l: Look, deep: number, inner: Look = l, d = 0) {
+  const s = new THREE.Shape([[u0, y0], [u1, y0], [u1, y1], [u0, y1]].map(([x, y]) => new THREE.Vector2(x, y)));
+  for (const a of arches) s.holes.push(new THREE.Path(rim(a).map(([x, y]) => new THREE.Vector2(x, y)).reverse()));
+  const { shape, holes } = s.extractPoints(1), all = [...shape, ...holes.flat()];
+  for (const t of THREE.ShapeUtils.triangulateShape(shape, holes)) {
+    const p = t.map((i) => all[i]), up = (p[1].x - p[0].x) * (p[2].y - p[0].y) - (p[1].y - p[0].y) * (p[2].x - p[0].x) > 0, q = up ? p : [p[0], p[2], p[1]];
+    k.tri(m, f.at(q[0].x, q[0].y, d), f.at(q[1].x, q[1].y, d), f.at(q[2].x, q[2].y, d), l, q.map((v) => [v.x, v.y]) as [V2, V2, V2]);
+  }
+  for (const a of arches) {
+    const r = rim(a);
+    r.forEach((p, i) => {
+      const q = r[(i + 1) % r.length];
+      k.quad(m, f.at(...p, d), f.at(...q, d), f.at(...q, d - deep), f.at(...p, d - deep), inner);
+    });
+  }
+}
+/** The head of an arch filled in: glass above its spring. */
+export function archHead(k: Kit, f: Face, a: Arch, d: number, col: RGB, use = 0) {
+  const r = rim(a).slice(2), c: V2 = [(a.u0 + a.u1) / 2, a.spring], o = Math.floor(Math.abs(f.a[0] * 7 + a.u0 * 3)) % 900;
+  for (let i = 0; i + 1 < r.length; i++) k.tri('glass', f.at(...c, d), f.at(...r[i], d), f.at(...r[i + 1], d), { col, aux: [-0.002, 0.002, use] }, [[o + 0.5, 3.4], [o + 0.6, 3.5], [o + 0.6, 3.6]]);
+}
+/** A raised band round an arch's head. */
+export function archBand(f: Face, a: Arch, w: number, t: number, m: 'stone' | 'metal' | 'conc', l: Look, legs = 0) {
+  const n = 12, c = (a.u0 + a.u1) / 2, r = (a.u1 - a.u0) / 2, q = a.y1 - a.spring, P = (i: number, e: number): V2 => [c + Math.cos((Math.PI * i) / n) * (r + e), a.spring + Math.sin((Math.PI * i) / n) * (q + e)];
+  for (let i = 0; i < n; i++) f.plate(m, [P(i, 0), P(i, w), P(i + 1, w), P(i + 1, 0)], 0, t, l, l, m);
+  if (legs) for (const [a0, a1] of [[a.u0 - w, a.u0], [a.u1, a.u1 + w]]) f.box(m, a0, a1, a.spring - legs, a.spring, 0, t, l);
+}
