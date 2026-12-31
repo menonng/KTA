@@ -10,5 +10,22 @@
   "sc_retro": {"t": "Loop Vintage", "f": "jost"},
   "sc_grill": {"t": "골목닭갈비", "f": "extra"},
   "sc_gate_han": {"t": "門立獨", "f": "serif"},
-  "sc_gate_ko": {"t": "문립독", "f": "extra"}
+  "sc_gate_ko": {"t": "문립독", "f": "extra"},
+  "sc_station": {"t": "신촌역", "f": "extra"},
+  "sc_station_en": {"t": "Sinchon Station", "f": "semi"},
+  "sc_station_han": {"t": "新村驛", "f": "serif"},
+  "sc_tour": {"t": "신촌관광안내센터", "f": "extra"},
+  "sc_tour_en": {"t": "Sinchon tourist information center", "f": "semi"},
+  "sc_30": {"t": "30", "f": "black"},
+  "sc_ad1": {"t": "신촌과 함께", "f": "semi"},
+  "sc_ad2": {"t": "새로운 내일을", "f": "semi"},
+  "sc_ad3": {"t": "엽니다", "f": "semi"},
+  "sc_group": {"t": "SEUM GROUP", "f": "black"},
+  "sc_stair": {"t": "신촌역 타는 곳", "f": "extra"},
+  "sd_hotel": {"t": "HANEULGYEOL STAY", "f": "semi"},
+  "sd_hotel_s": {"t": "하늘결스테이", "f": "semi"},
+  "sd_cafe": {"t": "빡다방", "f": "black"},
+  "sd_bank": {"t": "농업은행", "f": "black"},
+  "sd_seam": {"t": "솔샘빌딩", "f": "semi"},
+  "sd_long": {"t": "통일로센터", "f": "semi"}
 }
