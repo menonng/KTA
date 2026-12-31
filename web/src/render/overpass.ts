@@ -19,7 +19,7 @@
 import * as THREE from 'three';
 import { Geo, lineOf, sweep, along, JERSEY, type Line, barrierTexture, canvas, rng, tex, speckle } from './roadside';
 import { brows, CutField, Halls, curtains, hull, risers, soffit, steps, tunnelEnd } from './trench';
-import { setSky, type SkyEdge } from './skydecks';
+import { setSky, SKY_FREE, SKY_SLAB, type SkyEdge } from './skydecks';
 import { applyChannelMask, channelSource, setChannelHook, setCuttings } from './streetstyle';
 
 type Game = {
@@ -329,6 +329,7 @@ function railing(c: { parapet: Geo; rail: Geo }, L: Line) {
 
 export class Overpass {
   readonly group = new THREE.Group();
+  private sky = new Set<number>();
   stats = { decks: 0, piers: 0, wallKm: 0, cutM2: 0, tunnels: 0, ends: 0, cells: 0, maskMs: 0, lids: 0 };
   /** Cut rectangles (centre x, z, unit along x, z, half length, half width). */
   private cuts: number[] = [];
@@ -379,7 +380,7 @@ export class Overpass {
     // (the bridges over the Han: drawn whole by render/hanriver.ts)
     const river = new Set(game.river_decks());
     // (the walks on decks of their own: their edges and floor are render/placeseoullo.ts's)
-    const sky = new Set(game.sky_ways()), skyEdges: SkyEdge[] = [];
+    const sky = (this.sky = new Set(game.sky_ways())), skyEdges: SkyEdge[] = [];
     // Every carriageway off the ground by cell, with its heights: what an edge runs beside.
     const RC = 24;
     const raised = new Map<number, number[]>();
@@ -1022,7 +1023,8 @@ export class Overpass {
     // (over an open channel nothing is under a low ramp either: a slab there too, or it is a hollow
     // box, and whoever is down there sees the cars through it)
     const wet = p.x.map((_, k) => [0, W, -W].some((o) => water(...off(k, o))));
-    const SOFF = (k: number) => (wet[k] ? DECK_T : Math.min(DECK_T, p.y[k] - 0.5));
+    // (a walk in the sky is a thin slab on steel girders: render/placeseoullo.ts hangs them under it)
+    const SOFF = (k: number) => (this.sky.has(p.wi) && p.y[k] > SKY_FREE ? SKY_SLAB : wet[k] ? DECK_T : Math.min(DECK_T, p.y[k] - 0.5));
     // 0 at grade, 1 embankment, 2 open deck, -1 sunk
     const state: number[] = [];
     for (let k = 0; k + 1 < n; k++) {

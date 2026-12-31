@@ -44,6 +44,8 @@ pub mod tile {
     pub const G_START: f32 = 2.0;
     pub const G_END: f32 = 3.0;
     pub const G_DASH: f32 = 4.0;
+    /// The speed limit in figures (노면표시 517), in every lane out of a junction.
+    pub const SPEED50: f32 = 18.0;
 }
 
 /// Lanes of one road: per direction (forward = point order), lane width, the gap the centre
@@ -503,6 +505,12 @@ pub fn cell(m: &MapData, ix: &CellIndex, j: &Joints, street: (&[f32], &[f32], &[
         let mut o = Out { lo, hi, v: &mut v, seed: ri.wrapping_mul(2654435761), road: ri, cross: Some(&cross), edge: false, median: false };
         road_marks(m, j, &net, i, r.kind, &mut o, Some(ids));
     }
+    // (30 round the schools: crate::marks letters those; not where a photograph shows 50)
+    if v.chunks_exact(STRIDE).any(|d| d[6] == tile::SPEED50) {
+        let zones = crate::marks::schools(m, ix, k);
+        let kept: Vec<f32> = v.chunks_exact(STRIDE).filter(|d| d[6] != tile::SPEED50 || LIMIT_AT.iter().any(|l| dist2(l.0, [d[0], d[2]]) < 225.0) || zones.iter().all(|z| dist2(*z, [d[0], d[2]]) > crate::marks::ZONE_R * crate::marks::ZONE_R)).flatten().copied().collect();
+        v = kept;
+    }
     v
 }
 
@@ -637,6 +645,20 @@ fn runs_on(m: &MapData, net: &Net, i: usize, k: usize, t: P2) -> bool {
     })
 }
 
+/// Where street photographs show the figures and the rule in `road_marks` does not come to them:
+/// a point on the carriageway and the bearing of travel (Mapillary 364182652786084; 1154430506142904).
+const LIMIT_AT: &[(P2, f32)] = &[([4275.0, 94.0], 67.0), ([4448.4, -420.5], 17.0)];
+
+/// The limit in figures in every lane going one way (0: with the point order) at `s` along road.
+fn limit(o: &mut Out, w: &Walk, pl: Plan, half: f32, oneway: bool, s: f32, d: usize) {
+    let way = if d == 0 { 1.0f32 } else { -1.0 };
+    let (sg, first) = if d == 0 { (-1.0f32, if oneway { half - pl.margin } else { -pl.gap * 0.5 }) } else { (1.0, pl.gap * 0.5) };
+    for q in 0..if d == 0 { pl.fwd } else { pl.back } {
+        let (p, t, y) = w.off(s, first + sg * (q as f32 + 0.5) * pl.lane_w);
+        o.put(p, y, [t[0] * way, t[1] * way], 1.7, 5.0, tile::SPEED50);
+    }
+}
+
 fn road_marks(m: &MapData, j: &Joints, net: &Net, i: usize, kind: u8, o: &mut Out, near: Option<&[u32]>) {
     let r = &m.roads[i];
     let w = Walk::new(m, i);
@@ -690,7 +712,26 @@ fn road_marks(m: &MapData, j: &Joints, net: &Net, i: usize, kind: u8, o: &mut Ou
                     }
                 }
             }
+            // the limit, painted 30 m out of the junction where the street runs on for a while (50 on
+            // the city's arterials; street photographs at 서울역 and 숭례문 show it in every lane)
+            if art && !crate::roadside::no_walking(m, i) && (0..r.pts.len()).any(|q| w.cum[q] >= c.a - 0.5 && w.cum[q] <= c.b + 0.5 && net.marked_arms(m, r.pts[q]) >= 3) {
+                for (d, s, room) in [(0usize, c.b + 30.0, cs.get(k + 1).map_or(len, |n| n.a) - c.b), (1, c.a - 30.0, c.a - from)] {
+                    let n = if d == 0 { pl.fwd } else { pl.back } as usize;
+                    // (clear of the arrows before the next line, 8 and 28 m back)
+                    if n < 2 || room < 46.0 || (room - 58.0).abs() < 6.5 {
+                        continue;
+                    }
+                    limit(o, &w, pl, half, oneway, s, d);
+                }
+            }
             from = c.b;
+        }
+    }
+    for &(p, b) in LIMIT_AT {
+        let (s, off, t) = w.project(p);
+        let u = t[0] * b.to_radians().sin() - t[1] * b.to_radians().cos();
+        if art && off.abs() < half && s > 0.0 && s < len && u.abs() > 0.85 && (u > 0.0 || !oneway) {
+            limit(o, &w, pl, half, oneway, s, (u < 0.0) as usize);
         }
     }
     taper(m, j, i, &w, pl, &cs, o);

@@ -2,6 +2,10 @@
 // render/overpass.ts, which draws their undersides and piers, to render/placeseoullo.ts, which draws
 // what is on them.
 
+/** Depth of such a slab, and the height from which it stands on girders (to 1.4 m under the walk). */
+export const SKY_SLAB = 0.42;
+export const SKY_FREE = 3.6;
+
 export interface SkyDeck {
   /** Half width (m), and the line: height over the street at each point. */
   half: number;

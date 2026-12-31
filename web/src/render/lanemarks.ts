@@ -20,9 +20,11 @@ import { GUIDE_FIRST_SLOT, GUIDE_SLOTS, paintGuideSlots } from './guidelines';
  */
 
 /** Atlas slots (kta_core::lanes::tile): white paint, yellow paint, ahead, left, ahead + left,
- *  ahead + right, right, left + right, then the colour guide lines (render/guidelines.ts, 8-17); slots of
+ *  ahead + right, right, left + right, then the colour guide lines (render/guidelines.ts, 8-17), the
+ *  speed limit in figures (18); slots of
  *  128 x 640 px (1 m x 5 m for the arrows). */
-const SLOTS = GUIDE_FIRST_SLOT + GUIDE_SLOTS;
+const SPEED50 = GUIDE_FIRST_SLOT + GUIDE_SLOTS;
+const SLOTS = SPEED50 + 1;
 const TW = 128;
 const TH = 640;
 
@@ -113,12 +115,34 @@ function arrowSlot(g: CanvasRenderingContext2D, x0: number, kind: number, seed: 
   g.restore();
 }
 
+/** '50' as the driver reads it: tall figures, their tops to +z. */
+function speedSlot(g: CanvasRenderingContext2D, x0: number) {
+  g.save();
+  g.translate(x0 + TW / 2, TH / 2);
+  g.rotate(Math.PI);
+  g.fillStyle = `rgb(${WHITE[0]},${WHITE[1]},${WHITE[2]})`;
+  g.font = '700 100px Arial, "Liberation Sans", sans-serif';
+  g.textAlign = 'center';
+  g.scale(118 / g.measureText('50').width, 590 / 72);
+  g.fillText('50', 0, 36);
+  g.restore();
+  const r = rng(61);
+  g.save();
+  g.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 900; i++) {
+    g.fillStyle = `rgba(0,0,0,${0.2 + 0.6 * r()})`;
+    g.fillRect(x0 + r() * TW, r() * TH, 1 + r() * 3, 1 + r() * 3);
+  }
+  g.restore();
+}
+
 function atlas() {
   const { c, g } = canvas(TW * SLOTS, TH);
   paintSlot(g, 0, WHITE, 11);
   paintSlot(g, TW, YELLOW, 12);
   for (let k = 2; k <= 7; k++) arrowSlot(g, TW * k, k, 20 + k);
   paintGuideSlots(g, TW, TH);
+  speedSlot(g, TW * SPEED50);
   // paint wear on the line slots: small chips out of the film
   const r = rng(7);
   g.save();

@@ -49,7 +49,7 @@ pub mod tile {
 
 /// Zone radius around a school (m): the law allows up to 300 m from the main gate; the gate is
 /// not in the data, so the radius is taken from the school buildings' centre (estimate).
-const ZONE_R: f32 = 230.0;
+pub(crate) const ZONE_R: f32 = 230.0;
 
 fn road_y(kind: u8) -> f32 {
     crate::mesh::road_y(kind)
@@ -122,7 +122,7 @@ impl Out {
 }
 
 /// Centres of the schools near cell `k`: school buildings within reach, merged per 160 m.
-fn schools(m: &MapData, ix: &CellIndex, k: Key) -> Vec<P2> {
+pub(crate) fn schools(m: &MapData, ix: &CellIndex, k: Key) -> Vec<P2> {
     let reach = ((ZONE_R + 200.0) / CELL).ceil() as i32;
     let mut pts: Vec<(P2, f32)> = Vec::new();
     for dz in -reach..=reach {

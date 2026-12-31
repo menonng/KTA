@@ -15,6 +15,7 @@
 //! (lat/lon, the bearing of travel, the lane counted from the left of travel). The first leg's
 //! band starts `lead` before its stop line (or right after the junction behind it), each later
 //! leg is reached through a junction, and the last runs `tail` metres (at most to its stop line).
+//! A band of one leg runs from `lead` before its point to `tail` after it.
 //! The output is lane-mark decals (crate::lanes::STRIDE floats, tiles crate::lanes::tile::GUIDE_*)
 //! by streaming cell, drawn with the other lane marks by render/lanemarks.ts.
 
@@ -108,6 +109,19 @@ pub const SITES: &[Site] = &[
             // (from right after 마른내로: the photos show it there)
             Band { legs: &[leg(37.565252, 126.987780, 358.0, 0), leg(37.566337, 126.987666, 358.0, 0)], green: false, lead: 200.0, tail: 25.0 },
             Band { legs: &[leg(37.564625, 126.988165, 282.0, 0), leg(37.565252, 126.987780, 358.0, 1)], green: false, lead: 30.0, tail: 60.0 },
+        ],
+    },
+    // 세종대로 northbound out of the junction at 숭례문: one light green band in each of the three
+    // lanes nearest the centre, from the crossing to about 25 m on, where the 50s are painted
+    // (photos 1310916950198046, 626914213600792, 1154430506142904; what leads into it was not seen).
+    Site {
+        name: "숭례문 교차로 (세종대로 북행)",
+        status: Status::Confirmed,
+        limit: 50,
+        bands: &[
+            Band { legs: &[leg(37.560847, 126.975775, 17.0, 0)], green: true, lead: 0.0, tail: 23.0 },
+            Band { legs: &[leg(37.560847, 126.975775, 17.0, 1)], green: true, lead: 0.0, tail: 23.0 },
+            Band { legs: &[leg(37.560847, 126.975775, 17.0, 2)], green: true, lead: 0.0, tail: 23.0 },
         ],
     },
 ];
@@ -511,7 +525,9 @@ pub fn site_decals(m: &MapData, ix: &CellIndex, j: &Joints, crosswalks: &[f32], 
         let mut ok = true;
         for (k, (run, at)) in runs.iter().enumerate() {
             let stop = stop_ahead(run, j, &cross, *at);
-            let (a, b) = if k == 0 {
+            let (a, b) = if last == 0 {
+                ((at - band.lead).max(0.0), (at + band.tail).min(run.len))
+            } else if k == 0 {
                 let Some(st) = stop else {
                     ok = false;
                     break;
@@ -586,7 +602,7 @@ mod tests {
         let p = xz(37.555032, 126.973088);
         assert!((p[0] - 4200.5).abs() < 0.2 && (p[1] - 250.0).abs() < 0.2, "{p:?}");
         assert_eq!(xz(ORIGIN.0, ORIGIN.1), [0.0, 0.0]);
-        assert!(SITES.iter().all(|s| !s.bands.is_empty() && s.bands.iter().all(|b| b.legs.len() >= 2 && b.legs.iter().all(|l| l.lane < 6))));
+        assert!(SITES.iter().all(|s| !s.bands.is_empty() && s.bands.iter().all(|b| !b.legs.is_empty() && b.legs.iter().all(|l| l.lane < 6))));
     }
 
     #[test]

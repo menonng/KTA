@@ -2282,6 +2282,30 @@ impl Props {
             } else {
                 -1
             };
+            // stop lines before it, each way traffic comes, where the street has the room for one
+            let oneway = m.roads[ri].kind & ONEWAY != 0;
+            for sd in [1.0f32, -1.0].into_iter().take(if oneway { 1 } else { 2 }) {
+                let (d, lat) = ([dir[0] * sd, dir[1] * sd], if oneway { 0.0 } else { half * 0.5 });
+                let at = |back: f32, o: f32| [p[0] - d[0] * back - d[1] * o, p[1] - d[1] * back + d[0] * o];
+                let w = if oneway { half * 2.0 - 0.6 } else { half - 0.4 };
+                let q = at(3.3, lat);
+                let room = [3.3f32, 7.0].iter().all(|&b| {
+                    [-0.45f32, 0.0, 0.45].iter().all(|f| {
+                        let e = at(b, lat + f * w);
+                        !ctx.ix.road_grid.at(e).iter().any(|&id| {
+                            let g = &ctx.ix.road_segs[id as usize];
+                            let gl = crate::geom::dist2(g.a, g.b).sqrt().max(1e-3);
+                            let c = ((g.b[0] - g.a[0]) * dir[0] + (g.b[1] - g.a[1]) * dir[1]) / gl;
+                            let h = g.half - 0.5;
+                            g.road as usize != ri && (big(g.kind) || g.kind & !ONEWAY == road::LINK) && c.abs() < 0.87 && h > 0.0 && crate::geom::dist2(closest_on_segment(e, g.a, g.b).0, e) < h * h
+                        })
+                    })
+                });
+                let near = self.stop_lines.chunks(4).any(|s| crate::geom::dist2([s[0], s[1]], q) < 36.0);
+                if room && !near {
+                    self.stop_lines.extend_from_slice(&[q[0], q[1], yaw_of([-d[0], -d[1]]), w]);
+                }
+            }
             let g = if site >= 0 { group_of(site as usize, dir) } else { 0.0 };
             self.crosswalks.extend_from_slice(&[p[0], p[1], yaw, half * 2.0, 3.6]);
             self.crosswalk_info.push([site, g as i32, (m.roads[ri].kind & !ONEWAY) as i32]);
