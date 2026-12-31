@@ -661,15 +661,19 @@ export class BusRide {
    * The cars to draw: the walk-in bus as a stand-in at the pose the player was carried with (the
    * shell draws it; CarLayer only its shadow), its standing riders moved aside.
    */
+  taken: { c: CarInst; open: number } | null = null;
   view(drawn: CarInst[], dt: number): CarInst[] {
-    const c = this.bus as unknown as CarInst | null;
+    // (or the one the player is taking from its driver, its doors thrown open: play.ts pullOut)
+    const own = this.bus ?? (this.taken?.c as unknown as NonNullable<typeof this.bus> | undefined) ?? null;
+    if (!this.bus) this.door[0] = this.door[1] = this.taken?.open ?? 0;
+    const c = own as unknown as CarInst | null;
     const i = c ? drawn.indexOf(c) : -1;
     if (!c || i < 0) {
       this.shell.draw(null, 0, 0, 0, this.door, dt);
       return drawn;
     }
     c.seed ??= Math.random();
-    const p = this.aboard ? this.pose : this.poseOf(this.bus!, this.drawn);
+    const p = this.aboard ? this.pose : this.poseOf(own!, this.drawn);
     if (p !== this.drawn) Object.assign(this.drawn, p);
     const proxy = (this.proxy = Object.assign(this.proxy ?? ({} as CarInst), c, { x: this.drawn.x, z: this.drawn.z, yaw: this.drawn.yaw, shell: true, standOff: this.stand }));
     drawn[i] = proxy;

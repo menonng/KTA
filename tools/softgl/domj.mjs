@@ -88,7 +88,7 @@ def('document', doc); def('window', g); def('self', g); def('innerWidth', size[0
 def('location', new URL('http://kta/?' + (process.env.QS ?? ''))); def('history', { replaceState() {} });
 def('navigator', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Chrome/140', hardwareConcurrency: 4, language: 'ko', maxTouchPoints: 0, platform: 'Linux', getGamepads: () => [], storage: {} });
 const st = new Map(); const LS = { getItem: (k) => st.get(k) ?? null, setItem: (k, v) => st.set(k, String(v)), removeItem: (k) => st.delete(k) }; def('localStorage', LS); def('sessionStorage', LS);
-let RQ = [], ri = 0; g.__pump = () => { const q = RQ; RQ = []; for (const [, f] of q) f(performance.now()); return q.length; }; def('requestAnimationFrame', (f) => { RQ.push([++ri, f]); return ri; }); def('cancelAnimationFrame', (i) => { RQ = RQ.filter((x) => x[0] !== i); });
+let RQ = [], ri = 0; g.__pump = (t = performance.now()) => { const q = RQ; RQ = []; for (const [, f] of q) f(t); return q.length; }; def('requestAnimationFrame', (f) => { RQ.push([++ri, f]); return ri; }); def('cancelAnimationFrame', (i) => { RQ = RQ.filter((x) => x[0] !== i); });
 def('requestIdleCallback', (f) => setTimeout(() => f({ timeRemaining: () => 8, didTimeout: false }), 0)); def('matchMedia', () => ({ matches: false, addEventListener() {} }));
 for (const k of ['addEventListener', 'removeEventListener', 'dispatchEvent']) def(k, JW[k].bind(JW));
 def('ImageData', createCanvas(1, 1).getContext('2d').createImageData(1, 1).constructor); def('getComputedStyle', JW.getComputedStyle.bind(JW));  def('alert', console.log);

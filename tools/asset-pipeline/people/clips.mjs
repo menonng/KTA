@@ -19,15 +19,6 @@ const qnorm = (q) => {
   return q.map((v) => v / l);
 };
 /** q^k for a unit quaternion (scales its rotation angle). */
-const qpow = (q, k) => {
-  const w = Math.min(1, Math.max(-1, q[3]));
-  const half = Math.acos(w);
-  const s = Math.sin(half);
-  if (s < 1e-6) return [0, 0, 0, 1];
-  const nh = half * k;
-  const f = Math.sin(nh) / s;
-  return [q[0] * f, q[1] * f, q[2] * f, Math.cos(nh)];
-};
 const qaxis = (ax, ay, az, a) => [ax * Math.sin(a / 2), ay * Math.sin(a / 2), az * Math.sin(a / 2), Math.cos(a / 2)];
 
 /**
@@ -43,22 +34,6 @@ const qaxis = (ax, ay, az, a) => [ax * Math.sin(a / 2), ay * Math.sin(a / 2), az
  *   (the variant's own skinned sole vertices, through the frame's pose) is on the ground.
  *   Walks and idle are pinned exactly; the run only lifts (it keeps its flight phase).
  */
-const ROLL_KEEP = { root: 0.45, spineLow: 0.4, spineMid: 0.35, chest: 0.3, neck: 0.2, head: 0.12 };
-export const LATERAL_KEEP = 0.4;
-function qToVec(q) {
-  const w = Math.min(1, Math.max(-1, q[3]));
-  const s = Math.sqrt(Math.max(0, 1 - w * w));
-  const a = 2 * Math.acos(w);
-  if (s < 1e-7) return [0, 0, 0];
-  const k = (a > Math.PI ? a - 2 * Math.PI : a) / s;
-  return [q[0] * k, q[1] * k, q[2] * k];
-}
-function vecToQ(v) {
-  const a = Math.hypot(v[0], v[1], v[2]);
-  if (a < 1e-9) return [0, 0, 0, 1];
-  const s = Math.sin(a / 2) / a;
-  return [v[0] * s, v[1] * s, v[2] * s, Math.cos(a / 2)];
-}
 const qrot = (q, v) => {
   const [x, y, z, w] = q;
   const tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]);
@@ -130,7 +105,6 @@ function fkPose(data, o, piv, parent) {
 }
 
 /** Bones under (and including) `b`. */
-const subtree = (b) => BONES.filter((x) => { for (let y = x; y; y = PARENT[y]) if (y === b) return true; return false; }).map((x) => BI[x]);
 /**
  * `mode` 'idle' (the designed standing loop) or 'gait' (people/gait.mjs): arms kept clear of the
  * body, forearms turned, and for the standing loop the soles put on the ground.

@@ -31,6 +31,9 @@ const SPECS = {
   swig: [3, 10, false, 'hero'],
   open: [1, 10, true, 'hero'],
   toss: [0.9, 10, true, 'hero'],
+  // Dragging a driver out of the seat (web/src/play/oust.ts): low as in a car, high as off a motorbike.
+  yank: [1.35, 20, true, 'hero'],
+  yankh: [1.35, 20, true, 'hero'],
   wipe: [3, 10, false, 'crowd'],
   shelf: [4, 10, false, 'crowd'],
   bow: [1.6, 10, true, 'crowd'],

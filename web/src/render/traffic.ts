@@ -342,6 +342,26 @@ export function riders(cars: CarInst[], cx: number, cz: number, out: Float32Arra
   return n;
 }
 
+/** Everyone but the driver as `riders` draws them: [x, hip, z, seed, standing] in the car's own frame. */
+export function passengersOf(c: CarInst): [number, number, number, number, boolean][] {
+  const out: [number, number, number, number, boolean][] = [];
+  if (c.empty || c.t >= T.scooter) return out;
+  const seed = c.seed ?? 0, st = SEATS[c.t], sc = sizeOf(c);
+  if (c.t === 5) {
+    BUS_SEATS.forEach((q, k) => busSeated(seed, k) && out.push([q.x * sc, q.hip * sc, q.z * sc, hh(seed, 40 + k), false]));
+    BUS_STAND.forEach(([x, z], k) => busStanding(seed, k) && out.push([x * sc, BUS_FLOOR * sc, z * sc, hh(seed, 100 + k), true]));
+    return out;
+  }
+  if (c.hire) return out;
+  const taxi = c.t === 3;
+  if (hh(seed, 1) < (taxi ? 0.12 : 0.28)) out.push([st.p[0], st.p[1], st.p[2], hh(seed, 2), false]);
+  if (st.r) {
+    if (hh(seed, 3) < (taxi ? 0.55 : 0.14)) out.push([-0.38, st.r[1], st.r[0], hh(seed, 4), false]);
+    if (hh(seed, 5) < (taxi ? 0.2 : 0.07)) out.push([0.38, st.r[1], st.r[0], hh(seed, 6), false]);
+  }
+  return out;
+}
+
 /** A taxi with nobody in the back (the riders drawn for it, see riders): free to hail. */
 export function taxiVacant(c: CarInst) {
   if (c.t !== 3 || c.empty) return false;

@@ -1221,7 +1221,7 @@ export class People {
    * Getting in or out of a vehicle: body origin and heading, walking speed (m/s) and how far into
    * the seated pose (0 standing … 1 seated). Takes precedence over heroSeat while set.
    */
-  heroAct: { x: number; y: number; z: number; yaw: number; v: number; seat: number; ride: boolean; lean?: number } | null = null;
+  heroAct: { x: number; y: number; z: number; yaw: number; v: number; seat: number; ride: boolean; lean?: number; yank?: { u: number; high: number; w: number } } | null = null;
   private actU = 0;
   /** A fighting move over the current pose: clip, phase 0..1, weight. */
   heroAction: { clip: string; u: number; w: number } | null = null;
@@ -1445,7 +1445,14 @@ export class People {
       const h = this.heroAct;
       const run = h.v > 2.6;
       this.actU = (this.actU + (h.v * dt) / (run ? k.stride.run : k.stride[walk])) % 1;
-      const [wa] = h.v > 0.05 ? this.hero.rows(run ? 'run' : walk, this.actU) : this.hero.rows('idle', this.idleU);
+      let [wa] = h.v > 0.05 ? this.hero.rows(run ? 'run' : walk, this.actU) : this.hero.rows('idle', this.idleU);
+      if (h.yank && k.clipFrames.yank) {
+        // Hauling a driver out (play/oust.ts): the low and the high clip mixed for the seat's height.
+        const { high, w } = h.yank, u = h.yank.u * (1 - 1 / k.clipFrames.yank);
+        if (this.heroRow < 0) this.heroRow = k.ragAlloc();
+        k.mixRow(this.heroRow, [[wa, wa, 0, 1 - w], [...this.hero.rows('yank', u), w * (1 - high)], [...this.hero.rows('yankh', u), w * high]], this.heroMix);
+        wa = this.heroRow;
+      }
       const [sa] = this.hero.rows(h.ride ? 'ride' : 'drive', this.idleU);
       this.hero.add(0, h.x, h.y, h.z, h.yaw, wa, sa, h.seat, 1, 1, 0, 0, h.lean ?? 0);
     } else if (this.heroSeat) {
@@ -1674,6 +1681,16 @@ export class People {
     const k = this.layers[kind].kind;
     const scale = (k.style === 'child' ? 0.95 : k.sex === 'f' ? 0.93 : 0.95) * (0.97 + 0.06 * ((seed * 7.31) % 1));
     return { kind, scale, shade: 0.9 + 0.2 * ((seed * 3.7) % 1) + (k.style === 'old' ? 2 * (GREY_LEVELS - 1) : 0) };
+  }
+
+  /** The same for whoever is at the wheel (or astride), with the clothes they are drawn in. */
+  driverLook(seed: number): { kind: number; scale: number; shade: number; wear?: readonly [number, number, number] } | null {
+    const pool = this.drivers;
+    if (!pool.length) return null;
+    const kind = pool[Math.floor(seed * 9973) % pool.length];
+    const k = this.layers[kind].kind;
+    const scale = (k.sex === 'f' ? 0.93 : 0.95) * (0.97 + 0.06 * ((seed * 7.31) % 1));
+    return { kind, scale, shade: 0.9 + 0.2 * ((seed * 3.7) % 1), wear: this.wearFn?.(kind, seed, 'driver') ?? undefined };
   }
 
   /** Who can be drawn on a bench: 1 each (the bulky winter coats have no seated shape). */

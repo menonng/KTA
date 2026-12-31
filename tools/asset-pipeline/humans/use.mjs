@@ -57,6 +57,27 @@ const PALM_DOWN_L = [N(0, -0.15, 1), [-1, 0, 0]];
 const MOUTH = [0, -0.075, -0.01];
 
 /**
+ * Pulling someone out of a seat by the collar (at height `h`) and flinging them away to the right:
+ * the reach in, the grip, the weight thrown back, the swing. The hands' path is the game's own
+ * (web/src/play/oust.ts PATH), which leads the body along it.
+ */
+const yank = (u, h, bend) => {
+  const mid = key([[0, [0, h - 0.1, 0.35]], [0.3, [0, h, 0.7]], [0.4, [0, h, 0.7]], [0.6, [-0.02, h + 0.14, 0.32]], [0.8, [-0.42, h - 0.1, 0.44]], [1, [-0.2, h - 0.25, 0.3]]], u);
+  const wide = key([[0, 0.17], [0.3, 0.15], [0.36, 0.12], [0.76, 0.12], [0.86, 0.24], [1, 0.22]], u);
+  const lean = key([[0, 4], [0.3, bend], [0.4, bend], [0.6, -9], [0.8, 14], [1, 3]], u);
+  const back = key([[0, 0], [0.3, 0.1], [0.4, 0.1], [0.6, -0.12], [0.8, 0.02], [1, 0]], u);
+  const low = key([[0, -0.02], [0.3, -0.05], [0.42, -0.1], [0.6, -0.09], [0.8, -0.05], [1, -0.015]], u);
+  const yaw = key([[0, 0], [0.4, 0], [0.6, 14], [0.8, -34], [1, -6]], u);
+  const c = Math.cos(yaw * D), s = Math.sin(yaw * D);
+  return {
+    lean, yaw, neck: -2, head: 2 - lean * 0.35, root: [0, low, back], toe: { L: 0, R: key([[0, 0], [0.3, 16], [0.45, 4], [0.6, 0], [0.8, 14], [1, 0]], u) },
+    feet: { L: [0.13, 0.085, 0.2], R: [-0.14, 0.085 + key([[0, 0], [0.3, 0.03], [0.5, 0], [0.8, 0.025], [1, 0]], u), -0.2] },
+    L: { at: 'body', p: v3.add(mid, [wide * c, 0.01, -wide * s]), f: N(-0.2, -0.1, 1), t: N(-0.2, 1, 0), r: 0.03, pole: [0.8, -1, -0.4] },
+    R: { at: 'body', p: v3.add(mid, [-wide * c, -0.02, wide * s]), f: N(0.2, -0.1, 1), t: N(0.2, 1, 0), r: 0.03, pole: [-0.8, -1, -0.4] },
+  };
+};
+
+/**
  * One frame's pose for a mode at cycle position u (0..1): spine lean (degrees forward), chest
  * yaw, neck / head pitch relative to the chest (positive = down), root offset, and per hand
  * either null (hanging) or { at, p, f, t, r, pole }: the object centre `p` relative to `at`
@@ -300,6 +321,8 @@ const MODES = {
       R: { at: 'eye', p: [-0.16, -0.44, z + 0.02], f: N(0.3, 0, 1), t: N(0, 1, 0), r: 0.04, pole: [-0.6, -1, -0.3] },
     };
   },
+  yank: (u) => yank(u, 1.02, 30),
+  yankh: (u) => yank(u, 1.45, 8),
   sing: (u) => {
     // Singing into a hand-held microphone: the right fist below the mouth, the left hand opening
     // out to the side on the long notes, the body giving with the beat.

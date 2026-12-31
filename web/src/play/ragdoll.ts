@@ -202,6 +202,9 @@ function frameQ(ux: number, uy: number, uz: number, sx: number, sy: number, sz: 
   return out.setFromRotationMatrix(_m);
 }
 
+/** What a grip on the collar holds. */
+const COLLAR = [NEC, SHL, SHR];
+
 export class Ragdoll implements RagView {
   bones: Float32Array;
   ver = 0;
@@ -405,6 +408,18 @@ export class Ragdoll implements RagView {
       X[o] += vx;
       X[o + 1] += vy - gh;
       X[o + 2] += vz;
+    }
+    // Held by the collar (play/oust.ts): neck and shoulders follow the hands, the rest trails.
+    const w = this.w as { grip?: { x: number; y: number; z: number } | null; through?: object | null };
+    if (w.grip) {
+      const gx = w.grip.x - P[NEC * 3], gy = w.grip.y - P[NEC * 3 + 1], gz = w.grip.z - P[NEC * 3 + 2];
+      const k = Math.min(0.22, (9 * h) / Math.max(1e-3, Math.hypot(gx, gy, gz)));
+      for (const i of COLLAR) {
+        X[i * 3] = P[i * 3] + gx * k;
+        X[i * 3 + 1] = P[i * 3 + 1] + gy * k;
+        X[i * 3 + 2] = P[i * 3 + 2] + gz * k;
+      }
+      this.calmT = 0;
     }
     // Walls and floors where each part now is.
     this.collideWorld(game);
@@ -748,7 +763,13 @@ export class Ragdoll implements RagView {
   private collideCars(cars: readonly CarQ[], carV: WeakMap<object, [number, number]>) {
     const X = this.x, P = this.p, h = this.h;
     const cx = X[0], cz = X[2];
+    // The vehicle they are dragged out of does not hold them, until they are clear of it.
+    const from = this.w as { through?: object | null; grip?: unknown };
     for (const c of cars) {
+      if (c === from.through) {
+        if (!from.grip && !this.touches([c])) from.through = null;
+        else continue;
+      }
       if (Math.abs(c.x - cx) > 7 || Math.abs(c.z - cz) > 7) continue;
       const half = CAR_HALF[c.t] ?? CAR_HALF[0];
       const hw = half[0], hl = half[1];
