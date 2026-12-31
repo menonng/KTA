@@ -124,6 +124,8 @@ export class Heroes {
           if (f < bd) (bd = f), (best = h);
         }
         if (!best) break;
+        // (what hangs on facades comes off those round the player before the far ones are put up)
+        if (this.stale && bd * (best.show ?? HERO_SHOW) > 160 && this.near()) (this.stale = false), this.d.reload();
         try {
           await this.raise(best);
         } catch (e) {
@@ -131,11 +133,17 @@ export class Heroes {
           console.warn('heroes', best.id, e);
         }
       }
-      if (this.stale) (this.stale = false), this.d.reload();
+      if (this.stale) (this.stale = false), (this.fresh.length = 0), this.d.reload();
     } finally {
       this.busy = false;
     }
   }
+
+  /** Has one near the player gone up since the last reload? */
+  private near() {
+    return this.fresh.splice(0).some((h) => Math.hypot(h.at[0][0] - this.at[0], h.at[0][1] - this.at[1]) < 220);
+  }
+  private fresh: HeroPlace[] = [];
 
   private async open(id: string): Promise<District> {
     const known = this.districts.get(id);
@@ -231,6 +239,7 @@ export class Heroes {
     const dirty = this.d.game.hide_buildings(new Float32Array(h.at.flat()));
     if (dirty.length) this.d.refresh(dirty);
     this.stale = true;
+    this.fresh.push(h);
     await rest();
   }
 
