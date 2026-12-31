@@ -128,9 +128,9 @@ export class DressClimate implements Dress {
     const gap = Math.abs(((((doy - this.doy) % 365) + 365 + 182) % 365) - 182);
     const jump = this.doy < 0 || gap > 3 * Math.max(1, c.pace);
     const m = normalMean(doy);
-    if (jump) this.set = m >= 9.8 ? 'warm' : 'cold';
-    else if (m >= 10.5) this.set = 'warm';
-    else if (m <= 9) this.set = 'cold';
+    if (jump) this.set = m >= 12.5 ? 'warm' : 'cold';
+    else if (m >= 13.5) this.set = 'warm';
+    else if (m <= 11.5) this.set = 'cold';
     // The afternoon's feel, asked once a game hour.
     const hourT = Math.floor(c.t * 24);
     if (hourT !== this.highAt || jump) {
