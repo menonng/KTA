@@ -634,7 +634,7 @@ function makeMats() {
     tunnel: new THREE.MeshStandardMaterial({ map: tex.tunnel, color: 0x3c3c3c, roughness: 0.9 }),
     // (nothing for a full metal to mirror down here: it would come out black)
     steel: new THREE.MeshStandardMaterial({ map: steelTex(), roughness: 0.34, metalness: 0.35 }),
-    rail: objTex(new THREE.MeshStandardMaterial({ color: 0x8a8580, roughness: 0.35, metalness: 0.9 }), { layer: TEX.HAIRLINE, scale: 2 }),
+    rail: objTex(new THREE.MeshStandardMaterial({ color: 0x8a8580, roughness: 0.4, metalness: 0.45 }), { layer: TEX.HAIRLINE, scale: 2 }),
     dark: objTex(new THREE.MeshStandardMaterial({ color: 0x26282a, roughness: 0.6 }), { layer: TEX.PAINT, scale: 2, amount: 0.8 }),
     tactile: new THREE.MeshStandardMaterial({ map: tactileTex(), roughness: 0.75 }),
     nosing: new THREE.MeshStandardMaterial({ map: nosingTex(), roughness: 0.8 }),
@@ -2705,7 +2705,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
   const above = markSurface(new THREE.Group(), 'stations-above');
   halls.forEach((h, i) => (high[i] ? above : group).add(h.group));
   scene.add(group);
-  if (high.some(Boolean) || plansOf.some((p) => p.floors.some((f) => f.open))) scene.add(above);
+  if (high.some(Boolean) || plansOf.some((p) => !!p.up || p.floors.some((f) => f.open))) scene.add(above);
 
   // ---------------------------------------------------------------- halls built near the player
   // Ceiling lights are emissive; the hall light itself is a cool-white fill while underground
@@ -2842,7 +2842,7 @@ function* stationSteps(game: Game, scene: THREE.Scene, station: Station, ctl: { 
       box[3] = Math.max(box[3], q.tris[i + 1]);
     }
     const holes = station.holes.filter((h) => h.cx > box[0] - 30 && h.cx < box[2] + 30 && h.cz > box[1] - 30 && h.cz < box[3] + 30);
-    planned.push({ S, plan, box, holes, color: LINES[S.platforms[0]?.line ?? 2].color, g: null, open: plan.floors.some((f) => f.open), up: null, gen: null, ms: 0, worst: 0, slices: 0 });
+    planned.push({ S, plan, box, holes, color: LINES[S.platforms[0]?.line ?? 2].color, g: null, open: !!plan.up || plan.floors.some((f) => f.open), up: null, gen: null, ms: 0, worst: 0, slices: 0 });
   };
   station.planStats = () => planned.map((p) => ({ name: p.plan.name, x: (p.box[0] + p.box[2]) / 2, z: (p.box[1] + p.box[3]) / 2, built: !!p.g, ms: Math.round(p.ms), worst: Math.round(p.worst * 10) / 10, slices: p.slices, ...(p.g ? meshStats(p.g) : {}) }));
   for (const S of shapes) {
