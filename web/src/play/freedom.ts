@@ -155,6 +155,7 @@ export function freedom(d: FreedomDeps) {
               taken: (x, z, r) => (walkin?.blocks(x, z, r) ?? false) || (piloti?.blocks(x, z, r) ?? false),
               gaps: (g) => gaps.set('tower', g),
               toast: d.toast, sound: d.sound,
+              hour: () => d.clock?.().hour ?? 13,
             })),
         );
         if (d.shops?.length && d.clock)
