@@ -1,8 +1,8 @@
 //! Drives a car-sized circle down every lane of the map and reports where the core's collision
 //! grid pushes it aside: buildings, props or parked cars standing in a carriageway.
 //! Usage: lanecheck <tiles_dir> <region> [radius=0.9]
-//! ORDER=back: the tiles read last to first, as in drivecheck. The numbers must be the same: nothing
-//! that stands on a street may depend on the order of the roads.
+//! ORDER=back: the tiles read last to first, as in drivecheck: the parked cars are drawn by lot in
+//! the order of the roads, and the difference between the two orders is the lot's.
 //! LIST=1: every shut cross-section, with what stands on its centre line.
 use kta_core::data::{road, ONEWAY};
 fn main() {
@@ -25,7 +25,7 @@ fn main() {
         out.extend(p);
     }
     let r: f32 = a.get(3).and_then(|s| s.parse().ok()).unwrap_or(0.9);
-    let mut w = kta_core::World::for_check(&out, 20261127, 0, &a[1], &a[2]).unwrap();
+    let mut w = kta_core::World::new_on(&out, 20261127, 0, kta_core::terrain::Terrain::for_check(&a[1], &a[2])).unwrap();
     let n0 = w.props.obstacles.len();
     let mut shown = 0;
     if let Ok(p) = std::env::var("COMPLEXES") {
@@ -50,7 +50,6 @@ fn main() {
         eprintln!("park obstacles: +{}", b.len() / 6);
     }
     let w = w;
-    println!("parked cars {} and {} under covers", w.props.parked.len() / 5, w.props.obstacles.iter().filter(|(q, h)| (*h - 1.4).abs() < 0.01 && (kta_core::geom::dist2(q[0], q[1]).sqrt() - 1.72).abs() < 0.01).count());
     // What stands there: parked cars, placed props (street furniture), kit props, else walls.
     let cell = |x: f32, z: f32| ((x / 8.0).floor() as i32, (z / 8.0).floor() as i32);
     let mut near: std::collections::HashMap<(i32, i32), Vec<(f32, f32, f32, u8)>> = Default::default();
@@ -163,9 +162,6 @@ fn main() {
                             wide[((nq[0] - c[0]).abs() + (nq[1] - c[1]).abs() > 0.05) as usize] += 1;
                         }
                     }
-                    if moved && list && k != road::RESIDENTIAL {
-                        println!("blocked kind {k} way {ri} ({:.1}, {:.1}) lift {:.1} by {}", p[0], p[1], w.map.road_lift(ri, p), ["parked", "prop", "kit prop", "wall"][cause(p[0], p[1])]);
-                    }
                     if moved {
                         causes[new][cause(p[0], p[1])] += 1;
                         e.1 += 1;
@@ -209,9 +205,7 @@ fn main() {
     // Service ways (alleys behind blocks, car parks, driveways), driven down their middle: what
     // stops a car there, and the cross-sections with no way through beside it either.
     let (mut n, mut by_wall, mut by_other, mut shut, mut at) = (0usize, 0usize, 0usize, 0usize, Vec::new());
-    // (of by_other: a way on a deck or in a cutting, which what stands on the street does not stop)
-    let mut off_level = 0usize;
-    for (ri, rd) in w.map.roads.iter().enumerate().filter(|(_, r)| r.kind & 0x7f == road::SERVICE) {
+    for rd in w.map.roads.iter().filter(|r| r.kind & 0x7f == road::SERVICE) {
         for s in rd.pts.windows(2) {
             let (dx, dz) = (s[1][0] - s[0][0], s[1][1] - s[0][1]);
             let len = (dx * dx + dz * dz).sqrt();
@@ -231,20 +225,12 @@ fn main() {
                     }
                 } else {
                     let q = w.resolve_circle(p[0], p[1], r);
-                    let stopped = (q[0] - p[0]).abs() + (q[1] - p[1]).abs() > 0.05;
-                    by_other += stopped as usize;
-                    if stopped {
-                        let m = w.resolve_circle_at(p[0], p[1], w.map.road_lift(ri, p), r);
-                        off_level += ((m[0] - p[0]).abs() + (m[1] - p[1]).abs() <= 0.05) as usize;
-                    }
-                    if stopped && list {
-                        println!("stopped service way ({:.1}, {:.1}) width {:.1} by {} pushed {:?}", p[0], p[1], rd.width, ["parked", "props", "kit props", "walls or other"][cause(p[0], p[1])], [q[0] - p[0], q[1] - p[1]]);
-                    }
+                    by_other += ((q[0] - p[0]).abs() + (q[1] - p[1]).abs() > 0.05) as usize;
                 }
             }
         }
     }
-    println!("service ways: {n} samples on the centre line, {by_wall} against a building, {by_other} by something else at street level ({} on the way's own level); shut by a building right across: {shut}", by_other - off_level);
+    println!("service ways: {n} samples on the centre line, {by_wall} against a building, {by_other} by something else; shut by a building right across: {shut}");
     for p in at.iter().step_by((at.len() / 10).max(1)) {
         println!("  shut at ({:.0}, {:.0})", p[0], p[1]);
     }

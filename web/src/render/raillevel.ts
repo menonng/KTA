@@ -4,8 +4,6 @@
 // `river_spans`): what the trains run on (sim/metroroute.ts) and the river's rail decks stand at
 // (render/hanriver.ts).
 
-import { terrainT } from './terrain';
-
 const SUBWAY = 3;
 const BRIDGE = 1;
 const C = 32;
@@ -99,16 +97,13 @@ export class RailLevels {
     return Number.isNaN(y) ? this.over(x, z) : y;
   }
 
-  /** Rail level (over the street plane) on a bridge over the Han at (x, z) (within `r` m of the
-   *  straight line across), else NaN: straight from bank to bank as it is seen, whatever the land
-   *  under it does (a road deck beside it lifts the field over the river). */
+  /** Rail level on a bridge over the Han at (x, z) (within `r` m of the straight line across), else NaN. */
   over(x: number, z: number, r = 12): number {
     for (const { a, b } of this.spans) {
       const ex = b.x - a.x, ez = b.z - a.z, l2 = ex * ex + ez * ez;
       const u = ((x - a.x) * ex + (z - a.z) * ez) / l2;
       if (u < 0 || u > 1 || Math.abs((x - a.x) * ez - (z - a.z) * ex) > r * Math.sqrt(l2)) continue;
-      const ya = a.y + terrainT(a.x, a.z), yb = b.y + terrainT(b.x, b.z);
-      return ya + (yb - ya) * u - terrainT(x, z);
+      return a.y + (b.y - a.y) * u;
     }
     return NaN;
   }
