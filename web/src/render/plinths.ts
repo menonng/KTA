@@ -20,6 +20,8 @@
 // Nothing is drawn across a front one walks in by (openings.ts) or an open side of a piloti car park
 // built in 3D (piloti.ts, pilotimask.ts): the building may stand up to 0.5 m over the ground there.
 // All are painted on canvases the first time they are drawn (bmtex.ts lazyCanvasTexture).
+import { boxOf } from './occlusion';
+import { Pool } from './pool';
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import { lazyCanvasTexture } from './bmtex';
@@ -415,10 +417,47 @@ export class Plinths {
   private drop(c: Cell) {
     for (const m of c.meshes) {
       this.group.remove(m);
-      m.geometry.dispose();
+      if (!this.pools.get(m.material as THREE.Material)?.drop(m)) m.geometry.dispose();
     }
     c.meshes = [];
     c.done = false;
+  }
+
+  private readonly pools = new Map<THREE.Material, Pool>();
+  /** A cell's walls of one material: in shared buffers, all cells' in one draw (render/pool.ts). */
+  private mesh(name: string, mat: THREE.Material, pos: Float32Array, nrm: Float32Array, uv: Float32Array, pad: Float32Array, col: Uint8Array, idx: ArrayLike<number>): THREE.Mesh {
+    let pool = this.pools.get(mat);
+    if (!pool) this.pools.set(mat, (pool = new Pool({ position: { size: 3, array: 'f32' }, normal: { size: 3, array: 'f32' }, uv: { size: 2, array: 'f32' }, ktaPad: { size: 2, array: 'f32' }, color: { size: 4, array: 'u8', norm: true } }, 1 << 15)));
+    let g = pool.put({ position: pos, normal: nrm, uv, ktaPad: pad, color: col }, idx);
+    if (!g) {
+      g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      g.setAttribute('ktaPad', new THREE.BufferAttribute(pad, 2));
+      g.setAttribute('color', new THREE.BufferAttribute(col, 4, true));
+      g.setIndex(pos.length / 3 < 65536 ? new THREE.Uint16BufferAttribute(idx, 1) : new THREE.Uint32BufferAttribute(idx, 1));
+      g.computeBoundingSphere();
+      dropAfterUpload(g);
+    } else {
+      const b = new THREE.Box3(), v = new THREE.Vector3();
+      for (let i = 0; i < pos.length; i += 3) b.expandByPoint(v.set(pos[i], pos[i + 1], pos[i + 2]));
+      const s = (g.boundingSphere = b.getBoundingSphere(new THREE.Sphere()));
+      let r = 0;
+      for (let i = 0; i < pos.length; i += 3) r = Math.max(r, v.set(pos[i], pos[i + 1], pos[i + 2]).distanceToSquared(s.center));
+      s.radius = Math.sqrt(r);
+      g.boundingBox = b;
+    }
+    g.userData.noSplit = true; // lifted by the pad: nothing to bend
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.name = `plinth-${name}`;
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    const lift = new Float32Array(pad.length / 2);
+    for (let i = 0; i < lift.length; i++) lift[i] = pad[i * 2];
+    mesh.userData.drawnBox = boxOf(pos, lift); // (walls in front hide it: render/occlusion.ts)
+    pool.join(mesh);
+    return mesh;
   }
 
   /** The meshes of one cell's walls (offsets into `d`). */
@@ -453,22 +492,7 @@ export class Plinths {
         for (let j = 0; j < 4; j++) pad.set([pd, PAD_ON], q * 8 + j * 2);
         idx.set([q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3], q * 6);
       });
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-      g.setAttribute('ktaPad', new THREE.BufferAttribute(pad, 2));
-      g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(k * 16).fill(255), 4, true));
-      g.setIndex(new THREE.BufferAttribute(idx, 1));
-      g.computeBoundingSphere();
-      g.userData.noSplit = true; // lifted by the pad: nothing to bend
-      dropAfterUpload(g);
-      const mesh = new THREE.Mesh(g, mat);
-      mesh.name = `plinth-${name}`;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.matrixAutoUpdate = false;
-      out.push(mesh);
+      out.push(this.mesh(name, mat, pos, nrm, uv, pad, new Uint8Array(k * 16).fill(255), idx));
     };
     mk(parts.concrete, CONC_M, this.mats.concrete, 'concrete');
     mk(parts.granite, GRAN_M, this.mats.granite, 'granite');
@@ -508,22 +532,7 @@ export class Plinths {
       // (the last tread's edge, down into the ground)
       quad([[-h, -n * RISE, out], [-h, foot, out], [h, foot, out], [h, -n * RISE, out]], [0, 0, 1], 205, (q) => [q[0], q[1]]);
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setAttribute('ktaPad', new THREE.Float32BufferAttribute(pad, 2));
-    g.setAttribute('color', new THREE.Uint8BufferAttribute(col, 4, true));
-    g.setIndex(idx);
-    g.computeBoundingSphere();
-    g.userData.noSplit = true;
-    dropAfterUpload(g);
-    const mesh = new THREE.Mesh(g, this.mats.steps);
-    mesh.name = 'plinth-steps';
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.matrixAutoUpdate = false;
-    return mesh;
+    return this.mesh('steps', this.mats.steps, new Float32Array(pos), new Float32Array(nrm), new Float32Array(uv), new Float32Array(pad), new Uint8Array(col), idx);
   }
 
   /** The closed side of a landing or tread, `e` across, from `a` to `b` out, `y` down to `foot`. */
@@ -581,22 +590,7 @@ export class Plinths {
       }
       flush(bays);
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setAttribute('ktaPad', new THREE.Float32BufferAttribute(pad, 2));
-    g.setAttribute('color', new THREE.Uint8BufferAttribute(col, 4, true));
-    g.setIndex(idx);
-    g.computeBoundingSphere();
-    g.userData.noSplit = true;
-    dropAfterUpload(g);
-    const mesh = new THREE.Mesh(g, this.mats.storeys);
-    mesh.name = 'plinth-storeys';
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.matrixAutoUpdate = false;
-    out.push(mesh);
+    out.push(this.mesh('storeys', this.mats.storeys, new Float32Array(pos), new Float32Array(nrm), new Float32Array(uv), new Float32Array(pad), new Uint8Array(col), idx));
   }
 
   stats() {

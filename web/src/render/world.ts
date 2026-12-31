@@ -21,6 +21,7 @@ import { NATURAL_NIGHT, NIGHT_GLOW, SPILL_NATURAL } from './nightlook';
 import { PANO_ON } from './skypano';
 import { PAD_ON, terrainOn, terrainT } from './terrain';
 import { inPoly } from './fronts/data';
+import { Pool } from './pool';
 import { addWalls, boxOf, dropWalls } from './occlusion';
 import { GroundTiles } from './terrainground';
 import { RELIEF, reliefHead, reliefKey } from './relief';
@@ -2938,38 +2939,43 @@ export class ChunkStream {
     if (!m) return;
     this.scene.remove(m);
     dropWalls(m);
-    m.geometry.dispose();
+    if (!this.pool.drop(m)) m.geometry.dispose();
     this.meshes[i] = null;
     this.stats.chunks--;
     this.stats.buildings -= m.userData.buildings as number;
     this.stats.buildingTris -= m.userData.tris as number;
     this.stats.gpuBytes -= this.bytes[i];
   }
+  private readonly pool = new Pool({ position: { size: 3, array: 'f32' }, normal: { size: 3, array: 'i8', norm: true }, aFacade: { size: 4, array: 'u16' }, aStorey: { size: 2, array: 'u16' }, aPart: { size: 4, array: 'u16' }, ktaPad: { size: 2, array: 'f32' } });
   private build(i: number, far: boolean) {
     this.drop(i);
     const d = this.game.chunk_build(i, far);
     const buf = this.memory.buffer;
-    const g = new THREE.BufferGeometry();
     const pos = new Float32Array(buf, d[0], d[1]).slice();
     const nrm = new Int8Array(buf, d[2], d[3]).slice();
     const att = new Uint16Array(buf, d[4], d[5]).slice();
     const idx = this.without(i, pos, new Uint16Array(buf, d[6], d[7]).slice());
     const sty = new Uint16Array(buf, d[11], d[12]).slice();
-    g.setAttribute('aStorey', new THREE.BufferAttribute(sty, 2).onUpload(disposeArray));
-    g.setAttribute('aPart', new THREE.BufferAttribute(new Uint16Array(buf, d[13], d[14]).slice(), 4).onUpload(disposeArray));
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3).onUpload(disposeArray));
-    g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true).onUpload(disposeArray));
-    g.setAttribute('aFacade', new THREE.BufferAttribute(att, 4).onUpload(disposeArray));
-    g.setIndex(new THREE.BufferAttribute(idx, 1).onUpload(disposeArray));
+    const part = new Uint16Array(buf, d[13], d[14]).slice();
     // Each building lifted by one height (its pad, render/terrain.ts) where the land is not flat.
     const pad = d[10] ? new Float32Array(buf, d[9], d[10]) : null;
-    if (pad) {
-      const pa = new Float32Array(d[10] * 2);
-      for (let k = 0; k < d[10]; k++) {
-        pa[k * 2] = pad[k];
-        pa[k * 2 + 1] = PAD_ON;
-      }
-      g.setAttribute('ktaPad', new THREE.BufferAttribute(pa, 2).onUpload(disposeArray));
+    const pa = pad && new Float32Array(d[10] * 2);
+    if (pad) for (let k = 0; k < d[10]; k++) {
+      pa![k * 2] = pad[k];
+      pa![k * 2 + 1] = PAD_ON;
+    }
+    // (all of one material: from shared buffers, in one draw, render/pool.ts)
+    let g = pa && this.pool.put({ position: pos, normal: nrm, aFacade: att, aStorey: sty, aPart: part, ktaPad: pa }, idx);
+    if (!g) {
+      g = new THREE.BufferGeometry();
+      const put = (k: string, a: THREE.TypedArray, n: number, norm = false) => g!.setAttribute(k, new THREE.BufferAttribute(a, n, norm).onUpload(disposeArray));
+      put('aStorey', sty, 2);
+      put('aPart', part, 4);
+      put('position', pos, 3);
+      put('normal', nrm, 3, true);
+      put('aFacade', att, 4);
+      g.setIndex(new THREE.BufferAttribute(idx, 1).onUpload(disposeArray));
+      if (pa) put('ktaPad', pa, 2);
     }
     const b = this.bounds, o = i * 4;
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(b[o], b[o + 1], b[o + 2]), b[o + 3]);
@@ -2984,6 +2990,7 @@ export class ChunkStream {
     if (pad || !terrainOn()) mesh.userData.drawnBox = boxOf(pos, pad);
     addWalls(mesh, pos, nrm, idx, pad);
     mesh.name = 'surface:buildings'; // render/viewcull.ts
+    this.pool.join(mesh);
     this.scene.add(mesh);
     this.meshes[i] = mesh;
     this.bytes[i] = pos.byteLength + nrm.byteLength + att.byteLength + idx.byteLength;

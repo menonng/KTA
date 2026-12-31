@@ -15,6 +15,7 @@ import { buildWorld, focusGroundHoles, isDowntown, setGroundHoles, setShopPlans 
 import { buildEntrances, updateEntrances } from './render/entrance';
 import { Turns } from './render/turns';
 import { drawSkip, newFrame, skipEmptyDraws } from './render/drawskip';
+import { installPool, poolStats } from './render/pool';
 import { checkSceneWalk, installSceneWalk, sceneWalk } from './render/scenewalk';
 import { CellCull } from './render/cellcull';
 import { SAVING } from './render/savings';
@@ -273,6 +274,7 @@ async function boot() {
   installSceneWalk(scene); // matrices of hidden things are left until they show
   const cellCull = new CellCull(scene); // blocks out of sight are passed over at once
   const occlusion = new Occlusion(scene); // so is what walls hide
+  installPool(renderer, scene); // the building chunks in the picture go out in one draw
   const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.3, Q.far);
   const env = new Environment(scene, renderer);
   RELIEF.uSunL.value = env.sunDirection; // surface relief: the sun in the pavement joints (render/relief.ts)
@@ -2828,6 +2830,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     /** The per-frame walks: objects visited, spheres kept; check() compares both with three.js's own. */
     walk: { stats: () => ({ ...sceneWalk, ...cullStats, cells: cellCull.stats, farShadow: farShadow?.stats }), check: () => ({ matrices: checkSceneWalk(scene), culls: checkCulls(scene, camera), cells: cellCull.check(viewTest(camera)) }) },
     placeCull,
+    poolStats,
     /** Debug (drive tests): the camera, frames drawn, the traffic lanes. */
     cam: camera,
     frameNo: () => frameCount,
