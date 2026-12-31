@@ -31,7 +31,13 @@ import { KitLayer, STRIDE, type PartType } from './kit/layer';
 import { T as KT } from './kit/parts';
 import { AL, startAlleyTexture, glowTexture, GLOW } from './alleytex';
 import { lampStrength } from './lampgrid';
-import { BLD_HEAD } from './storey';
+import { BLD_HEAD, storeysAt } from './storey';
+import { groundPlanAt } from './groundfloor';
+import type { KitProp } from './kit/alley';
+import { THINGS } from './streetsites';
+import { CAR_TYPES, paintFor } from './cars';
+import type { CarInst } from './traffic';
+import { AlleyDress, newDress, walls, look, type Bld, type Dress } from './alleydress';
 
 type V3 = [number, number, number];
 
@@ -292,14 +298,6 @@ function glowGeoms(): [GlowPart, THREE.BufferGeometry][] {
 // ---------------------------------------------------------------------------------------------
 // Placement.
 
-interface Bld {
-  n: number;
-  kind: number;
-  pts: Float32Array;
-  shop: Uint8Array;
-  cx: number;
-  cz: number;
-}
 interface Seg {
   kind: number;
   oneway: boolean;
@@ -311,6 +309,7 @@ interface Seg {
   road: number;
 }
 interface CellOut {
+  dress: Dress | null;
   /** per part type: records (STRIDE floats each) */
   recs: number[][];
   boxes: number[];
@@ -338,7 +337,13 @@ export interface AlleyDeps {
   kitLayer: KitLayer | null;
   /** 'winter' etc. (climate.season) */
   season: () => string;
+  /** hands over the kit's own small props, to be drawn as models (kit/alley.ts setModels) */
+  kitProps?: (fn: (list: KitProp[]) => void) => void;
   compile?: (o: THREE.Object3D) => Promise<unknown> | void;
+  /** takes the cars that stand along the walls (render/traffic.ts CarLayer.addParked) */
+  addCar?: (c: CarInst) => void;
+  /** for the models and the wall and ground marks (render/alleydress.ts); without it the boxes alone */
+  renderer?: THREE.WebGLRenderer;
 }
 
 export class AlleyProps {
@@ -362,7 +367,9 @@ export class AlleyProps {
   private glowMat: THREE.MeshBasicMaterial;
   private frame = 0;
   private winter = false;
-  stats = { cells: 0, built: 0, buildMs: 0, maxSliceMs: 0, guards: 0, tangles: 0, props: 0, lamps: 0, cones: 0, boxes: 0 };
+  /** the modelled props and the marks on walls and ground (null until they are in, or ?noalleydress) */
+  dress: AlleyDress | null = null;
+  stats = { cells: 0, built: 0, buildMs: 0, maxSliceMs: 0, guards: 0, tangles: 0, props: 0, lamps: 0, cones: 0, boxes: 0, cars: 0 };
   /** Why wall slots were left empty (debug): not an alley wall, not along it, too far, the draw, no room, traffic, taken, core contact, step. */
   rej = { notAlley: 0, angle: 0, gap: 0, walls: 0, draw: 0, room: 0, traffic: 0, clash: 0, contact: 0, step: 0 };
 
@@ -393,6 +400,12 @@ export class AlleyProps {
   static async load(d: AlleyDeps): Promise<AlleyProps> {
     const a = new AlleyProps(d);
     d.scene.add(a.group);
+    if (d.renderer && !new URLSearchParams(location.search).has('noalleydress')) a.dress = await AlleyDress.load(d.renderer, d.scene, Q.shadow > 0, d.compile).catch((e) => (console.warn('alley models:', e), null));
+    if (a.dress) d.kitProps?.((l) => a.dress!.setKit(l));
+    if (a.dress && THINGS.length) {
+      const solid = a.dress.place(THINGS, (x, z) => d.game.ground_y(x, z));
+      if (solid.length) d.game.add_obstacles(new Float32Array(solid));
+    }
     // the glow's program (and the kit program, already there) for the light combinations
     const g = a.glows.get('pool')!.mesh;
     g.count = 1;
@@ -433,7 +446,12 @@ export class AlleyProps {
     }
     if (this.frame % 30 === 0) this.derive();
     if (this.dirty) this.commit();
+    else if (this.lampsDirty) {
+      this.lampsDirty = false;
+      this.setLamps(this.lampList);
+    }
     this.layer.update(cam, 2);
+    this.dress?.update(px, pz);
     this.lamps();
   }
 
@@ -457,6 +475,7 @@ export class AlleyProps {
     this.derive(true);
     this.commit();
     this.layer.flush(cam);
+    this.dress?.update(cam.x, cam.z, true);
   }
 
   private plan(px: number, pz: number) {
@@ -504,7 +523,7 @@ export class AlleyProps {
       let o = 0;
       while (o < d.length) {
         const n = d[o + 1];
-        const b: Bld = { n, kind: d[o + 4], pts: new Float32Array(n * 2), shop: new Uint8Array(n), cx: 0, cz: 0 };
+        const b: Bld = { id: d[o], n, h: d[o + 2], seed: d[o + 3], zone: Math.floor(d[o + 3] / 8192), kind: d[o + 4], style: d[o + 5], ...storeysAt(d, o), gf: groundPlanAt(d, o), pts: new Float32Array(n * 2), shop: new Uint8Array(n), cx: 0, cz: 0, r: 0 };
         o += BLD_HEAD;
         for (let i = 0; i < n; i++) {
           b.pts[i * 2] = d[o];
@@ -581,7 +600,7 @@ export class AlleyProps {
 
   private *build(cx: number, cz: number): Generator<void, void, void> {
     const key = `${cx},${cz}`;
-    const out: CellOut = { recs: Object.keys(P).map(() => []), boxes: [] };
+    const out: CellOut = { dress: this.dress && newDress(), recs: Object.keys(P).map(() => []), boxes: [] };
     const blds = this.buildingsIn(cx, cz);
     // (the hillside pilot lays its own yards and walls: render/hillside.ts)
     const mx = (cx + 0.5) * CELL, mz = (cz + 0.5) * CELL;
@@ -595,10 +614,12 @@ export class AlleyProps {
       return;
     }
     const game = this.d.game;
+    const cone = { left: (cx + cz) & 1 ? 0 : 1 };
+    const cars: CarInst[] = [];
     const placed: [number, number, number][] = [];
     const clashes = (x: number, z: number, r: number) => placed.some(([px, pz, pr]) => Math.hypot(px - x, pz - z) < pr + r);
     const solid = (x: number, z: number, yaw: number, hw: number, hd: number, h: number) => {
-      out.boxes.push(x, z, yaw, hw, hd, h);
+      if (h > 0) out.boxes.push(x, z, yaw, hw, hd, h);
       placed.push([x, z, Math.max(hw, hd)]);
     };
     // nearest segment, its distance and whether a through street is close
@@ -655,6 +676,8 @@ export class AlleyProps {
         }
       }
       // ---- along the walls that face an alley
+      const facing = out.dress && this.dress ? walls(b) : null;
+      const lk = facing && look(b);
       for (let e = 0; e < n; e++) {
         const j = (e + 1) % n;
         const ax = p[e * 2], az = p[e * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1];
@@ -669,13 +692,31 @@ export class AlleyProps {
         if (sl < 1e-3 || Math.abs(((s.bx - s.ax) * dx + (s.bz - s.az) * dz) / sl) < 0.8) { this.rej.angle++; continue; }
         // the wall within 4 m of the alley's edge, not inside its carriageway
         const wallGap = segDist((ax + bx) / 2, (az + bz) / 2, s) - s.w / 2;
-        if (wallGap < -0.15 || wallGap > 4) { this.rej.gap++; continue; }
+        if (wallGap < -0.15 || wallGap > (facing ? 7 : 4)) { this.rej.gap++; continue; }
         // the part frame: +z out of the wall; +x then runs along `sd` times the edge direction
         const sd = -dz * nx + dx * nz > 0 ? 1 : -1;
         const yaw = Math.atan2(-dz * sd, dx * sd);
         const shop = b.shop[e] === 1;
         this.rej.walls++;
-        const dens = housing && !shop ? 0.5 : shop ? 0.34 : 0.2;
+        // the models first (one wall of them a slice); the boxes take a few of the places left over
+        if (facing && lk) {
+          const wall = facing.find((f) => f.i === e);
+          if (wall) {
+            yield* this.dress!.wall(out.dress!, b, wall, lk, {
+              groundY: (x, z) => game.ground_y(x, z),
+              room: (x, z, r) => !clashes(x, z, r - 0.06) && this.clearOf(segs, x, z) && this.clearOf(segs, x + nx * r, z + nz * r) && this.free(x, z, Math.max(0.08, r - 0.06)),
+              solid,
+              hash,
+              gap: wallGap,
+              half: s.w / 2,
+              winter: this.winter,
+              cone,
+              car: (x, z, yaw, t) => cars.push({ x, z, yaw, t, color: paintFor(CAR_TYPES[t], Math.floor(hash(x, z, 1191) * 997)) }),
+            });
+            yield;
+          }
+        }
+        const dens = (housing && !shop ? 0.5 : shop ? 0.34 : 0.2) * (facing ? 0.45 : 1);
         let u = 0.7 + hash(ax, az, 5) * 1.4;
         let k = 0;
         while (u < len - 0.6) {
@@ -724,6 +765,8 @@ export class AlleyProps {
             hi = hx;
           }
           if (t === P.SCOOTER) tint = ([[0.62, 0.64, 0.68], [1, 1, 1], [0.8, 0.85, 0.95], [0.6, 0.62, 0.55]] as [number, number, number][])[Math.floor(h3 * 40) % 4];
+          // (the models have crates, cartons and refuse of their own)
+          if (facing && (t === P.PALLET || t === P.RECYCLE)) { this.rej.draw++; continue; }
           if (at - hx < 0.35 || at + hx > len - 0.35) { this.rej.room++; continue; }
           // the prop's centre, and the record's origin (local 0) on the wall
           const ccx = wx + nx * (0.02 + hz), ccz = wz + nz * (0.02 + hz);
@@ -755,8 +798,14 @@ export class AlleyProps {
     }
     // the props are solid from now on (added once: the cell is kept)
     if (out.boxes.length) game.add_obstacles(new Float32Array(out.boxes));
+    for (const c of cars) this.d.addCar?.(c);
+    this.stats.cars += cars.length;
     this.stats.boxes += out.boxes.length / 6;
     this.stats.guards += out.recs[P.GUARD].length / STRIDE;
+    if (out.dress) {
+      yield;
+      yield* this.dress!.finish(out.dress);
+    }
     this.done.set(key, out);
   }
 
@@ -820,10 +869,9 @@ export class AlleyProps {
         else rec(bans, px, y, pz, yaw, 0, 0, 0, hash(x, z, 63) < 0.6 ? 1 : 2);
         nc++;
       };
-      if (h < 0.3) {
-        put(-w * 0.28, 0.34, 'cone');
-        if (h < 0.18) put(w * 0.28, 0.34, 'cone');
-      } else put(0, 0.36, 'ban');
+      // (one cone at most, before one shutter in five: a street of cones is a works site)
+      if (h < 0.1) put(-w * 0.28, 0.34, 'cone');
+      else if (h < 0.36) put(0, 0.36, 'ban');
     }
     this.stats.cones = nc;
     this.derived = [tang, cones, bans];
@@ -841,8 +889,11 @@ export class AlleyProps {
   }
 
   private lampList: number[] = [];
-  private setLamps(l: number[]) {
-    this.lampList = l;
+  private lampsDirty = false;
+  private setLamps(own: number[]) {
+    this.lampList = own;
+    const l = own.slice();
+    for (const k of this.shown) for (const v of this.done.get(k)?.dress?.lamps ?? []) l.push(v);
     const n = Math.min(l.length / 6, 4096);
     const lists = new Map<GlowPart, number[]>();
     for (const k of this.glows.keys()) lists.set(k, []);
@@ -917,6 +968,7 @@ export class AlleyProps {
       g.mesh.visible = on;
     }
     // (the night exposure is high: these amounts are what the surfaces give back)
+    this.dress?.setNight(Math.min(1, night));
     if (night > 0.02) this.glowMat.color.setScalar(1.1 * night);
   }
 
@@ -930,6 +982,8 @@ export class AlleyProps {
         if (r.length) for (const v of r) parts[t].push(v);
       });
     }
+    this.dress?.show([...this.shown].map((k) => this.done.get(k)?.dress).filter((d): d is Dress => !!d));
+    this.lampsDirty = true;
     const [tang, cones, bans] = this.derived;
     if (tang) for (const v of tang) parts[P.TANGLE].push(v);
     if (cones) for (const v of cones) parts[P.CONE].push(v);
@@ -946,7 +1000,7 @@ export class AlleyProps {
 
   /** Debug: counts, the layer's instances and draw calls. */
   info() {
-    return { ...this.stats, rej: this.rej, layer: this.layer.stats(), glow: Object.fromEntries([...this.glows].map(([k, g]) => [k, g.mesh.count])), done: this.done.size, queue: this.queue.length };
+    return { ...this.stats, rej: this.rej, layer: this.layer.stats(), dress: this.dress?.info(), glow: Object.fromEntries([...this.glows].map(([k, g]) => [k, g.mesh.count])), done: this.done.size, queue: this.queue.length };
   }
 
   /** Work out every cell within `r` m of (x, z) now (debug, lane checks). */

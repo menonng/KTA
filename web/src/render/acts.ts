@@ -65,5 +65,7 @@ export const ACT_NAME: string[] = ['none', 'phone (one hand)', 'phone', 'phone c
  * pose (0 drive, 1 sit, 2 stand, 3 ride) + 8 * act + 256 * look (0 ahead, 1 left, 2 right,
  * 3 up at the door display, 4 down).
  */
+/** Added to a rider's number: he sits or stands in a bus, under its lamps. */
+export const RIDER_LIT = 4096;
 export const riderPose = (pose: number, act = 0, look = 0) => pose + 8 * act + 256 * look;
 export const RIDER_LOOK: [number, number][] = [[0, 0], [0.85, 0.05], [-0.85, 0.05], [0, -0.28], [0, 0.3]];
