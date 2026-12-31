@@ -22,23 +22,18 @@ fn main() {
         out.extend(p);
     }
     let limit: usize = a.get(3).and_then(|s| s.parse().ok()).unwrap_or(60);
-    let mut w = kta_core::World::for_check(&out, 20261127, 0, &a[1], &a[2]).unwrap();
+    let mut w = kta_core::World::new_on(&out, 20261127, 0, kta_core::terrain::Terrain::for_check(&a[1], &a[2])).unwrap();
     let lv = w.map.levels.clone().unwrap();
     // raised ways with a pavement that leave the street at their first point
     let mut cases = vec![];
     for wi in 0..w.map.roads.len() {
         let e = w.map.ext(wi);
-        if e.flags & ext::MOTORROAD != 0 || (e.flags & (ext::WALK_L | ext::WALK_R) == 0 && !lv.sky[wi]) {
+        if e.flags & ext::MOTORROAD != 0 || e.flags & (ext::WALK_L | ext::WALK_R) == 0 {
             continue;
         }
         let Some((pts, hs)) = lv.profile(wi) else { continue };
         let top = hs.iter().cloned().fold(0.0f32, f32::max);
-        // (a walk on a deck of its own is walked from whichever end stands on the street)
-        if lv.sky[wi] && hs[0] > 0.3 && *hs.last().unwrap() < 0.3 {
-            cases.push((wi, pts.iter().rev().cloned().collect(), hs.iter().rev().cloned().collect(), top));
-            continue;
-        }
-        if top < 3.0 || hs[0].abs() > if lv.sky[wi] { 0.3 } else { 0.02 } {
+        if top < 3.0 || hs[0].abs() > 0.02 {
             continue;
         }
         cases.push((wi, pts.to_vec(), hs.to_vec(), top));
