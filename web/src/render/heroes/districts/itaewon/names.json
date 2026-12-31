@@ -1,1 +1,74 @@
-{}
+{
+ "itaewon_mul": {
+  "t": "물레다방",
+  "f": "black"
+ },
+ "itaewon_morrow": {
+  "t": "MORROW ITEMS",
+  "f": "jost"
+ },
+ "itaewon_n6": {
+  "t": "6",
+  "f": "jost"
+ },
+ "itaewon_soyo": {
+  "t": "SOYO",
+  "f": "jost"
+ },
+ "itaewon_hall": {
+  "t": "HANNAM HALL",
+  "f": "jost"
+ },
+ "itaewon_yun": {
+  "t": "YOONSEUL HOTEL",
+  "f": "jost"
+ },
+ "itaewon_yunk": {
+  "t": "윤슬호텔",
+  "f": "black"
+ },
+ "itaewon_mall": {
+  "t": "YOONSEUL MALL",
+  "f": "jost"
+ },
+ "itaewon_diner": {
+  "t": "Maple Griddle House",
+  "f": "jost"
+ },
+ "itaewon_diner2": {
+  "t": "DINER",
+  "f": "black"
+ },
+ "itaewon_run": {
+  "t": "RUNWELL",
+  "f": "jost"
+ },
+ "itaewon_soap": {
+  "t": "BUBBLE MOSS",
+  "f": "black"
+ },
+ "itaewon_glow": {
+  "t": "SOON GLOW",
+  "f": "jost"
+ },
+ "itaewon_dew": {
+  "t": "ISEUL",
+  "f": "jost"
+ },
+ "itaewon_music": {
+  "t": "ODD MUSIC",
+  "f": "jost"
+ },
+ "itaewon_music2": {
+  "t": "ROOM",
+  "f": "jost"
+ },
+ "itaewon_wax": {
+  "t": "WAX & SLEEVE",
+  "f": "black"
+ },
+ "itaewon_punkt": {
+  "t": "PUNKT",
+  "f": "jost"
+ }
+}
