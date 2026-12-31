@@ -1,4 +1,5 @@
 // 영등포·문래·당산·대림: the page of printed signs, posters and screens (letters alone are cut solid: names.json, Face.letters).
+import { rng } from '../../kit';
 import type { SignPage } from '../../mats';
 
 export const PAGE: [number, number] = [1024, 1024];
@@ -107,5 +108,57 @@ export function drawSigns(p: SignPage) {
     fill(g, '#4b5a30', w / 2 - 2, 128, 4, 40);
     say(g, '들꽃향', w / 2, 190, 20, '#2f3a1c', 900);
     say(g, '화장품 새 단장', w / 2, 212, 10, '#2f3a1c', 600);
+  });
+  // the shutters of 문래동: own paintings, fat letters and shapes sprayed over the slats
+  const spray = (id: string, w: number, h: number, ground: string[], word: string, body: string[], rim: string, seed: number) =>
+    p.put(id, w, h, (g) => {
+      const R = rng(seed);
+      fill(g, ground[0], 0, 0, w, h);
+      for (let i = 0; i < 26; i++) (g.fillStyle = ground[1 + (i % (ground.length - 1))]), g.beginPath(), g.ellipse(R() * w, R() * h, 14 + R() * 26, 8 + R() * 18, R() * 3, 0, 7), g.fill();
+      g.font = `900 ${h * 0.62}px Pretendard, "Noto Sans KR", sans-serif`;
+      g.textAlign = 'center', g.textBaseline = 'middle', g.lineJoin = 'round';
+      [...word].forEach((ch, i) => {
+        const n = word.length, x = (w * (i + 0.5)) / n, y = h * (0.5 + (i % 2 ? 0.05 : -0.05));
+        g.save(), g.translate(x, y), g.rotate((R() - 0.5) * 0.3), g.transform(1, 0, -0.18, 1, 0, 0);
+        const s = (w / n / (h * 0.62)) * 1.12;
+        g.scale(s, 1.12);
+        g.strokeStyle = '#211f24', g.lineWidth = 26, g.strokeText(ch, 5, 5);
+        g.strokeStyle = rim, g.lineWidth = 19, g.strokeText(ch, 0, 0);
+        const q = g.createLinearGradient(0, -h * 0.3, 0, h * 0.3);
+        body.forEach((c, j) => q.addColorStop(j / (body.length - 1), c));
+        g.fillStyle = q, g.strokeStyle = '#2a262c', g.lineWidth = 4, g.strokeText(ch, 0, 0), g.fillText(ch, 0, 0);
+        g.restore();
+      });
+      // drips, bubbles, a scrawl in the corner
+      for (let i = 0; i < 14; i++) fill(g, body[i % body.length], R() * w, h * (0.66 + R() * 0.1), 2, 8 + R() * 22);
+      for (let i = 0; i < 9; i++) (g.strokeStyle = rim), (g.lineWidth = 2), g.beginPath(), g.arc(R() * w, R() * h * 0.3, 3 + R() * 6, 0, 7), g.stroke();
+      g.strokeStyle = '#e4ddd0', g.lineWidth = 2, g.beginPath();
+      for (let i = 0; i < 9; i++) g.lineTo(w - 46 + i * 4.5, h - 12 - (i % 2) * 8);
+      g.stroke();
+      // the slats show through
+      for (let y = 0; y < h; y += 7) fill(g, 'rgba(20,20,24,0.28)', 0, y, w, 1);
+    });
+  spray('ydp_g1', 220, 176, ['#6f4f86', '#4f8060', '#86609a', '#3f6f56'], '망치', ['#e3bf4a', '#cf9a34'], '#4d8a5c', 3);
+  spray('ydp_g2', 220, 176, ['#a34a5c', '#c06a78', '#2c2a30', '#b9b060'], '불꽃', ['#6fb0cc', '#3f7ba6'], '#c98a94', 7);
+  spray('ydp_g3', 220, 176, ['#2f6a72', '#24525c', '#3d828a'], '쇠물', ['#6a4470', '#b0603c', '#d8b45a'], '#d9d2c2', 11);
+  spray('ydp_g4', 220, 176, ['#c0697a', '#cf8a8e', '#a85468'], '모루', ['#9fd0be', '#4e9c8c'], '#e6e0d2', 19);
+  p.put('ydp_let', 150, 72, (g, w, h) => {
+    fill(g, '#e0c23c', 0, 0, w, h);
+    say(g, '임대', w * 0.29, h * 0.4, 38, '#a83a2c', 900), say(g, '문의', w * 0.73, h * 0.4, 38, '#2c4488', 900);
+    say(g, '1층 24평 / 2층 40평', w / 2, h * 0.84, 13, '#33302a', 800);
+  });
+  p.put('ydp_menu', 400, 26, (g, w, h) => {
+    fill(g, '#5a2f28', 0, 0, w, h);
+    ['계란말이', '번데기탕', '두부김치', '골뱅이', '라면', '파전', '어묵탕', '과자', '커피', '빙과'].forEach((t, i) => {
+      const x = i * 40 + 2;
+      fill(g, '#e6dfd0', x, 2, 36, 22), fill(g, ['#c9a24a', '#8a5a3a', '#b0503c', '#c98a4a'][i % 4], x + 2, 9, 32, 13), (g.fillStyle = '#efe6d2'), g.beginPath(), g.ellipse(x + 18, 16, 11, 5, 0, 0, 7), g.fill();
+      say(g, t, x + 18, 6, 7, '#3a2a22', 800);
+    });
+  });
+  p.put('ydp_ramen', 72, 160, (g, w, h) => {
+    fill(g, '#e6e2d6', 0, 0, w, h), fill(g, '#4c93b4', 0, 0, w, 3), fill(g, '#4c93b4', 0, h - 3, w, 3);
+    g.fillStyle = '#3a3634', g.beginPath(), g.ellipse(w / 2, 48, 28, 17, 0, 0, 7), g.fill(), (g.fillStyle = '#d9a03c'), g.beginPath(), g.ellipse(w / 2, 44, 24, 12, 0, 0, 7), g.fill(), (g.fillStyle = '#efe2b4'), g.beginPath(), g.arc(w / 2 + 6, 43, 6, 0, 7), g.fill();
+    say(g, '라면', w / 2, 80, 22, '#a83a2c', 900), say(g, '3,000', w / 2, 98, 13, '#a83a2c', 800);
+    g.fillStyle = '#3f3430', g.beginPath(), g.moveTo(24, 108), g.lineTo(48, 108), g.lineTo(44, 134), g.lineTo(28, 134), g.fill(), say(g, '냉커피 1,000', w / 2, 147, 10, '#3a2a22', 800);
   });
 }

@@ -25,11 +25,20 @@ export const HEROES: HeroPlace[] = [
   { id: 'ydp_fashion', at: [[-1755, 4430]], on: [-1721, 4420] },
   { id: 'ydp_bank', at: [[-1745, 4393]], on: [-1731, 4391] },
   { id: 'ydp_millOffice', at: [[-1861.9, 4469], [-1853.4, 4472.9], [-1866.9, 4478.4]], on: [-1860, 4481] },
+  { id: 'ydp_bending', at: [[-2608, 4790]], on: [-2612, 4797], show: 700 },
+  { id: 'ydp_curve', at: [[-2500, 4816]], on: [-2500, 4832] },
+  { id: 'ydp_block', at: [[-2535, 4820]], on: [-2535, 4836], show: 900 },
+  { id: 'ydp_row', at: [[-2553, 4818]], on: [-2560, 4826], show: 900 },
+  { id: 'ydp_brickBank', at: [[-2583, 4775]], on: [-2590, 4789], show: 900 },
+  { id: 'ydp_corner', at: [[-2574, 4799.5]], on: [-2577, 4808], show: 600 },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
   // ydp_station: the posts of its two arcades and the shop under the glass
   ...Array.from({ length: 6 }, (_, i) => boxAt([-1588.1, 4516.7], [-1622.1, 4534.4], 1.4 + i * 7, 3.55 + i * 7, -1.7, -0.7, 6)).flat(),
   ...[0.4, 19.6, 27.6, 34.6].flatMap((u) => boxAt([-1629.9, 4545.2], [-1661.2, 4562.3], u, u + 1.1, -1.5, -0.4, 6)),
+  // ydp_corner: the drinks machine and the table before the shop
+  ...boxAt([-2580.5, 4804.05], [-2571.1, 4801], 0, 0.95, 0.75, 1.5, 1.85),
+  ...boxAt([-2580.5, 4804.05], [-2571.1, 4801], 6, 7.2, 1.1, 2.3, 0.76),
   ...boxAt([-1561, 4509.3], [-1585.3, 4521.6], 5.6, 27.2, -9, -3, 5),
 ];
