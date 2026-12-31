@@ -61,8 +61,8 @@ export function arcade(k: Kit) {
       f.letters('jongno_nakwon', (a + b) / 2, 7.75, 1.45, { col: rgb(214, 216, 214), d: 1.3, t: 0.22, day: 0.05, night: 0.95, track: 0.5, fit: 13 });
       f.letters('jongno_under', (a + b) / 2, 6.4, 0.8, { col: rgb(214, 216, 214), d: 1.3, t: 0.12, day: 0.05, night: 0.95, track: 0.4, fit: 7 });
       // the culture rooms under the west end
-      f.box('metal', 0.2, a - 0.5, 3.55, 5.2, 0.02, 0.2, L(rgb(96, 64, 118), 2.2, 0));
-      f.letters('jongno_culture', 3.4, 4.15, 0.45, { col: rgb(220, 216, 224), d: 0.2, t: 0.04, day: 0.08, night: 1, fit: 5.4 });
+      f.box('metal', 0.2, a - 0.5, 3.55, 5.2, 0.02, 0.75, L(rgb(96, 64, 118), 2.2, 0));
+      f.letters('jongno_culture', 3.4, 4.15, 0.45, { col: rgb(220, 216, 224), d: 0.75, t: 0.04, day: 0.08, night: 1, fit: 5.4 });
     } else {
       panelled(k, f, y0, 17.8, f.n[1] < -0.9 ? [] : WB, PALE);
       f.wall('conc', 0, f.len, 17.8, 24.5, [], L(PALE, 1.24, 2.4), 0.7);
@@ -104,7 +104,7 @@ export function arcade(k: Kit) {
   k.cap('conc', B, 20.5, L(rgb(130, 132, 122), 1.8, 1.8));
   for (const f of k.faces(inset(B, 0.3))) if (f.len > 2) f.box('conc', 0, f.len, 20.5, 21.3, -0.2, 0, L(rgb(178, 164, 140)));
   // the west entrance: an orange frame round glass on the first floor, a concrete landing on a gallows of beams, stairs down both ways
-  const wf = k.faces(B).find((f) => west(f) && f.len > 27 && f.a[1] < -1700)!, OR = L(rgb(188, 96, 48), 2.2, 0), CON = L(rgb(186, 182, 170), 2.6, 0), w1 = wf.len;
+  const wf = k.faces(B).find((f) => west(f) && f.len > 27 && f.a[1] < -1700 && f.a[1] > -1720)!, OR = L(rgb(188, 96, 48), 2.2, 0), CON = L(rgb(186, 182, 170), 2.6, 0), w1 = wf.len;
   const e0 = w1 - 19, e1 = w1 - 3.5, fl = 5.75;
   wf.box('metal', e0 - 0.6, e1 + 0.6, 9.3, 10.1, 0, 1.3, OR);
   wf.box('metal', e0 - 0.6, e0, fl, 9.3, 0, 1.2, OR);

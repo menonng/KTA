@@ -11,6 +11,11 @@ export const HEROES: HeroPlace[] = [
   { id: 'jongno_church', at: [[5320, -1980]], on: [5323, -1955], show: 1000 },
   { id: 'jongno_slab', at: [[5354, -1997]], on: [5358, -1978], show: 1400 },
   { id: 'jongno_arcade', at: [[5490, -1700], [5479, -1645], [5504, -1645], [5530, -1715]], on: [5490, -1615], show: 1500 },
+  { id: 'jongno_ssamji', at: [[5250, -1888], [5244, -1869], [5238, -1864], [5218, -1881]], on: [5224, -1870], show: 600 },
+  { id: 'jongno_letter', at: [[5632, -1238]], on: [5632, -1218], show: 700 },
+  { id: 'jongno_mast', at: [[5460, -1738]], on: [5440, -1736], show: 1600 },
+  { id: 'jongno_youth', at: [[5276, -1455], [5300, -1480]], on: [5276, -1442], show: 800 },
+  { id: 'jongno_ribbon', at: [[5448, -1614]], on: [5466, -1626], show: 1200 },
 ];
 /** A box on the wall a to b (seen from outside, a on the left), as ../../places.ts `boxAt`, which this file is read before. */
 function boxAt(a: [number, number], b: [number, number], u0: number, u1: number, d0: number, d1: number, h: number) {

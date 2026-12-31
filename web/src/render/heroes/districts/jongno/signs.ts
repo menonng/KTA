@@ -47,4 +47,21 @@ export function drawSigns(p: SignPage) {
     g.fillStyle = '#7a3e34', g.beginPath(), g.moveTo(w * 0.22, h * 0.48), g.lineTo(w * 0.6, h * 0.48), g.lineTo(w * 0.52, h * 0.55), g.lineTo(w * 0.29, h * 0.55), g.fill();
     g.fillStyle = '#efe6d2', g.beginPath(), g.moveTo(w * 0.41, h * 0.2), g.lineTo(w * 0.41, h * 0.46), g.lineTo(w * 0.58, h * 0.46), g.fill();
   }));
+  p.put('jn_autumn', 420, 200, (g, w, h) => {
+    // branches with leaves and persimmons on cream paper
+    g.fillStyle = '#e6dcc0', g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#6a4a38';
+    for (const [x0, y0, x1, y1, t] of [[0, 0.2, 0.5, 0.36, 5], [0.2, 0.26, 0.36, 0.06, 3], [1, 0.75, 0.62, 0.62, 5], [0.8, 0.68, 0.74, 0.92, 3]]) g.lineWidth = t, g.beginPath(), g.moveTo(w * x0, h * y0), g.quadraticCurveTo((w * (x0 + x1)) / 2, h * (y0 - 0.05), w * x1, h * y1), g.stroke();
+    let s = 5;
+    const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 90; i++) {
+      const left = r() < 0.55, x = left ? r() * 0.52 : 0.6 + r() * 0.4, y = left ? 0.02 + r() * 0.42 : 0.55 + r() * 0.42;
+      g.fillStyle = ['#b8683a', '#c99a48', '#8f8a4a', '#a34c36', '#d3b36a'][Math.floor(r() * 5)];
+      g.beginPath(), g.ellipse(w * x, h * y, 9, 4, r() * 3.14, 0, 7), g.fill();
+    }
+    g.fillStyle = '#c8743a';
+    for (const [x, y] of [[0.3, 0.42], [0.44, 0.44], [0.12, 0.34], [0.72, 0.82]]) g.beginPath(), g.arc(w * x, h * y, 11, 0, 7), g.fill();
+    type(g, '가을 장터', w * 0.55, h * 0.52, 50, '#4a3226', { w: 800, al: 'center' });
+    type(g, '손으로 만든 것들', w * 0.55, h * 0.74, 20, '#6a4a38', { w: 600, al: 'center' });
+  });
 }
