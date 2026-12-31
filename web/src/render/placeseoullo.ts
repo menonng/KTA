@@ -47,7 +47,7 @@ function plan(): Tub[] {
 
 const DECK_UP = 0.12;
 
-function sprigs(K: Kit, m: string, cx: number, cy: number, cz: number, rx: number, ry: number, n: number, s: number, seed: number) {
+export function sprigs(K: Kit, m: string, cx: number, cy: number, cz: number, rx: number, ry: number, n: number, s: number, seed: number) {
   for (let i = 0; i < n; i++) {
     const a = hash(seed + i * 1.71) * 6.2832, u = hash(seed + i * 2.93) * 1.7 - 0.7, w = Math.sqrt(Math.max(0, 1 - u * u)), q = 0.72 + 0.32 * hash(seed + i * 4.1);
     const n0: V3 = [Math.cos(a) * w, u, Math.sin(a) * w], x = cx + n0[0] * rx * q, y = cy + n0[1] * ry * q, z = cz + n0[2] * rx * q, b = hash(seed + i * 5.3) * 6.2832, c = Math.cos(b) * s, t = Math.sin(b) * s, tilt = (hash(seed + i * 6.7) - 0.3) * s;

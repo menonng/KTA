@@ -78,6 +78,20 @@ export function canDraw(text: string) {
 
 const NONE: Surface[] = [];
 
+/** 숭례문's model has the city wall going straight on east of the gate; it turns south there (render/placesungnye.ts). */
+function cutEast(mesh: THREE.Mesh) {
+  const g = mesh.geometry, ix = g.index, p = g.attributes.position, v = new THREE.Vector3();
+  if (!ix) return;
+  mesh.updateWorldMatrix(true, false);
+  const past = (q: THREE.Vector3) => q.y < 6.7 && q.x > 16.08 - 0.088 * Math.max(0, q.y); // (the base leans in as it rises)
+  const out = Array.from({ length: p.count }, (_, i) => past(v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld))), keep: number[] = [];
+  for (let i = 0; i < ix.count; i += 3) {
+    const a = ix.getX(i), b = ix.getX(i + 1), c = ix.getX(i + 2);
+    if (!(out[a] || out[b] || out[c])) keep.push(a, b, c);
+  }
+  if (keep.length < ix.count) g.setIndex(keep);
+}
+
 export class Landmarks {
   readonly group = new THREE.Group();
   readonly list: Landmark[] = [];
@@ -359,6 +373,7 @@ export class Landmarks {
       // Collision boxes: model metres (x right, y back, front at -y) to the world.
       const cs = Math.cos(l.yaw), sn = Math.sin(l.yaw);
       for (const [x, y, yaw, hx, hy, h] of sides[i].colliders) {
+        if (l.id === 'sungnyemun' && x > 16) continue;
         const lx = x, lz = -y;
         obstacles.push(l.x + lx * cs + lz * sn, l.z - lx * sn + lz * cs, l.yaw + yaw, hx, hy, h);
       }
@@ -442,7 +457,7 @@ export class Landmarks {
   }
 
   /**
-   * The ground a landmark stands in: the lawn island round 숭례문, stone forecourts before 대한문
+   * The ground a landmark stands in: the (숭례문's: render/placesungnye.ts) stone forecourts before 대한문
    * and the old station. Each patch spreads from its centre until it meets a carriageway or another building, so it fills the
    * space the map leaves there and no more.
    */
@@ -451,7 +466,6 @@ export class Landmarks {
     const plans: Record<string, { fwd: number; reach: number; lawn?: 'island' }> = {
       // (서울광장 before cityhall_old is laid from its real outline in render/plazas.ts, on the
       // city centre's light granite ground)
-      sungnyemun: { fwd: 8, reach: 78, lawn: 'island' },
       daehanmun: { fwd: 14, reach: 26 },
       station_old: { fwd: 30, reach: 56 },
     };
@@ -534,6 +548,7 @@ export class Landmarks {
       m.traverse((o) => {
         const mesh = o as THREE.Mesh;
         if (mesh.isMesh) {
+          if (s.id === 'sungnyemun') cutEast(mesh);
           mesh.material = this.material((mesh.material as THREE.Material).name, s);
           mesh.castShadow = true;
           mesh.receiveShadow = true;

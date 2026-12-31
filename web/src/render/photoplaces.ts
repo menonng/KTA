@@ -8,6 +8,7 @@
 //   세종대로     the buildings over the road from no. 80 (render/placesejong.ts)
 //   소공로       the fountain before the old bank hall and the store's LED wall (render/placebok.ts)
 //   서울광장     the flower beds along 세종대로 (render/placeplaza.ts)
+//   숭례문       the square round the gate: sand, grass, stone, railing, the city wall (render/placesungnye.ts)
 //   서울로 7017   the planters, glass and lamps on the old flyover (render/placeseoullo.ts)
 //   명동         the police box, the food carts, the gate of the car-free lane (render/placemd.ts)
 //
@@ -56,7 +57,7 @@ export class PhotoPlaces {
 
   static async load(region: string, d: ConstructorParameters<typeof PhotoPlaces>[1] & { scene: THREE.Object3D }) {
     if (region !== 'seoul') return null;
-    const mods: { PLACES: Place[]; pictures?: (M: PlaceMats) => void; solids?: () => Surface[] }[] = await Promise.all([import('./placegwh'), import('./placegwhlife'), import('./placefigures'), import('./placethrone'), import('./placestreets'), import('./placepalace'), import('./placescreen'), import('./placejongno'), import('./placeinsa'), import('./placesejong'), import('./placebok'), import('./placeplaza'), import('./placemd'), import('./placeseoullo')]);
+    const mods: { PLACES: Place[]; pictures?: (M: PlaceMats) => void; solids?: () => Surface[] }[] = await Promise.all([import('./placegwh'), import('./placegwhlife'), import('./placefigures'), import('./placethrone'), import('./placestreets'), import('./placepalace'), import('./placescreen'), import('./placejongno'), import('./placeinsa'), import('./placesejong'), import('./placebok'), import('./placeplaza'), import('./placemd'), import('./placesungnye'), import('./placeseoullo')]);
     const p = new PhotoPlaces(mods.flatMap((m) => m.PLACES), d);
     // (all of them now: a place may use what another one draws, whichever is walked up to first)
     for (const m of mods) m.pictures?.(p.mats);

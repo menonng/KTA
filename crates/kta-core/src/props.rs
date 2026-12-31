@@ -2230,6 +2230,73 @@ impl Props {
                 }
             }
         }
+        // The crossings the map marks that no corner above came to (over a street cut into two
+        // ways at a skewed junction, or between junctions): a band where the map has it.
+        let big = |k: u8| matches!(k & !ONEWAY, road::PRIMARY | road::SECONDARY | road::TERTIARY);
+        for n in m.nodes.iter().filter(|n| n.kind == crate::data::node::CROSSING_SIGNALS || n.kind == crate::data::node::CROSSING_MARKED) {
+            let p = [n.x, n.z];
+            let on = |id: &&u32| {
+                let g = &ctx.ix.road_segs[**id as usize];
+                big(g.kind) && crate::geom::dist2(closest_on_segment(p, g.a, g.b).0, p) < 1.0
+            };
+            let Some(g) = ctx.ix.road_grid.at(p).iter().find(on).map(|&id| &ctx.ix.road_segs[id as usize]) else { continue };
+            let (ri, l) = (g.road as usize, crate::geom::dist2(g.a, g.b).sqrt().max(1e-3));
+            let (dir, half) = ([(g.b[0] - g.a[0]) / l, (g.b[1] - g.a[1]) / l], m.roads[ri].width * 0.5);
+            if m.levels.is_some() && m.road_lift(ri, p).abs() > 0.3 {
+                continue;
+            }
+            let yaw = yaw_of(dir);
+            // (one already on this carriageway near it, or lying across it)
+            let taken = (0..self.crosswalks.len() / 5).any(|i| {
+                let c = &self.crosswalks[i * 5..i * 5 + 5];
+                let (dx, dz) = (p[0] - c[0], p[1] - c[1]);
+                if dx * dx + dz * dz > 32.0 * 32.0 {
+                    return false;
+                }
+                let (sn, cs) = c[2].sin_cos();
+                let (along, side) = ((dx * sn + dz * cs).abs(), (dx * cs - dz * sn).abs());
+                let turn = (yaw - c[2]).rem_euclid(std::f32::consts::PI);
+                let turn = turn.min(std::f32::consts::PI - turn);
+                let reach = (c[3] + m.roads[ri].width) * 0.5;
+                (turn < 0.5 && side < reach * 0.6 && along < 14.0) || (turn >= 0.5 && dx * dx + dz * dz < (reach + 2.0) * (reach + 2.0))
+            });
+            // (nor in the lanes of another street)
+            let crossed = (-4..=4).any(|k| {
+                let o = k as f32 * 0.25 * (half - 0.8);
+                [-1.8f32, 1.8].iter().any(|e| {
+                    let q = [p[0] - dir[1] * o + dir[0] * e, p[1] + dir[0] * o + dir[1] * e];
+                    ctx.ix.road_grid.at(q).iter().any(|&id| {
+                        let g = &ctx.ix.road_segs[id as usize];
+                        let gl = crate::geom::dist2(g.a, g.b).sqrt().max(1e-3);
+                        let c = ((g.b[0] - g.a[0]) * dir[0] + (g.b[1] - g.a[1]) * dir[1]) / gl;
+                        let h = g.half - 0.5;
+                        g.road as usize != ri && (big(g.kind) || g.kind & !ONEWAY == road::LINK) && c.abs() < 0.87 && h > 0.0 && crate::geom::dist2(closest_on_segment(q, g.a, g.b).0, q) < h * h
+                    })
+                })
+            });
+            if taken || crossed {
+                continue;
+            }
+            let site = if n.kind == crate::data::node::CROSSING_SIGNALS {
+                (0..sites.len()).map(|k| (crate::geom::dist2([self.signal_sites[k * 4], self.signal_sites[k * 4 + 1]], p), k)).filter(|s| s.0 < 45.0 * 45.0).min_by(|a, b| a.0.total_cmp(&b.0)).map_or(-1, |s| s.1 as i32)
+            } else {
+                -1
+            };
+            let g = if site >= 0 { group_of(site as usize, dir) } else { 0.0 };
+            self.crosswalks.extend_from_slice(&[p[0], p[1], yaw, half * 2.0, 3.6]);
+            self.crosswalk_info.push([site, g as i32, (m.roads[ri].kind & !ONEWAY) as i32]);
+            if site >= 0 {
+                let right = [-dir[1], dir[0]];
+                for sd in [-1.0f32, 1.0] {
+                    let e = [p[0] + right[0] * sd * (half + 0.7) + dir[0] * 2.3, p[1] + right[1] * sd * (half + 0.7) + dir[1] * 2.3];
+                    // (none between the two halves of one carriageway)
+                    if ctx.out_of_carriageway(e, 0.3).is_some() {
+                        continue;
+                    }
+                    self.signal_heads.extend_from_slice(&[1.0, e[0], e[1], yaw_of([-right[0] * sd, -right[1] * sd]), g, site as f32, 0.0]);
+                }
+            }
+        }
     }
 
     /// One road's furniture: lamps, cabinets, manholes, poles and wires. All of it
