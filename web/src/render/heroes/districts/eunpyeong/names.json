@@ -246,5 +246,153 @@
  "eunpyeong_rest": {
   "t": "쉼마루",
   "f": "semi"
+ },
+ "eunpyeong_hk_cafe": {
+  "t": "기와그늘 커피",
+  "f": "extra"
+ },
+ "eunpyeong_hk_store": {
+  "t": "CUZ 편의점",
+  "f": "extra"
+ },
+ "eunpyeong_hk_hanbok": {
+  "t": "고운 한복",
+  "f": "extra"
+ },
+ "eunpyeong_hk_bread": {
+  "t": "돌담빵집",
+  "f": "extra"
+ },
+ "eunpyeong_hk_tea": {
+  "t": "솔내음 찻집",
+  "f": "extra"
+ },
+ "eunpyeong_hk_geumam": {
+  "t": "삼각산금암미술관",
+  "f": "extra"
+ },
+ "eunpyeong_hk_three": {
+  "t": "셋이서문학관",
+  "f": "extra"
+ },
+ "eunpyeong_hk_neona": {
+  "t": "너나들이센터",
+  "f": "extra"
+ },
+ "eunpyeong_mirae": {
+  "t": "미래청",
+  "f": "extra"
+ },
+ "eunpyeong_sangsang": {
+  "t": "상상청",
+  "f": "extra"
+ },
+ "eunpyeong_sangsang_en": {
+  "t": "Project Path",
+  "f": "semi"
+ },
+ "eunpyeong_bridge": {
+  "t": "연결동",
+  "f": "extra"
+ },
+ "eunpyeong_bridge_en": {
+  "t": "Idea Bridge",
+  "f": "semi"
+ },
+ "eunpyeong_gongyu": {
+  "t": "공유동",
+  "f": "extra"
+ },
+ "eunpyeong_gongyu_en": {
+  "t": "Collabo Alley",
+  "f": "semi"
+ },
+ "eunpyeong_archive": {
+  "t": "서울기록원",
+  "f": "extra"
+ },
+ "eunpyeong_ilju": {
+  "t": "寺寬津山角三",
+  "f": "serif"
+ },
+ "eunpyeong_hanui": {
+  "t": "HANUI",
+  "f": "jost"
+ },
+ "eunpyeong_hanui_ko": {
+  "t": "하늬스퀘어",
+  "f": "extra"
+ },
+ "eunpyeong_hosp_en": {
+  "t": "PUREUNGYEOL HOSPITAL",
+  "f": "semi"
+ },
+ "eunpyeong_mart": {
+  "t": "신세기마트",
+  "f": "black"
+ },
+ "eunpyeong_park": {
+  "t": "주차장 입구",
+  "f": "extra"
+ },
+ "eunpyeong_nuri": {
+  "t": "NU",
+  "f": "jost"
+ },
+ "eunpyeong_nuri_en": {
+  "t": "누리백화점",
+  "f": "extra"
+ },
+ "eunpyeong_mk_ginseng": {
+  "t": "북한산 인삼",
+  "f": "black"
+ },
+ "eunpyeong_mk_fish": {
+  "t": "큰바다 수산",
+  "f": "black"
+ },
+ "eunpyeong_mk_eomuk": {
+  "t": "꽃길어묵",
+  "f": "black"
+ },
+ "eunpyeong_mk_side": {
+  "t": "손맛반찬",
+  "f": "black"
+ },
+ "eunpyeong_mk_pc": {
+  "t": "ZONE PC",
+  "f": "black"
+ },
+ "eunpyeong_mk_bread": {
+  "t": "아침빵집",
+  "f": "extra"
+ },
+ "eunpyeong_mk_mandu": {
+  "t": "명물만두",
+  "f": "black"
+ },
+ "eunpyeong_mk_raw": {
+  "t": "싱싱생선",
+  "f": "extra"
+ },
+ "eunpyeong_mk_grill": {
+  "t": "골목석쇠",
+  "f": "black"
+ },
+ "eunpyeong_mk_veg": {
+  "t": "초록채소",
+  "f": "black"
+ },
+ "eunpyeong_mk_tteok": {
+  "t": "새참떡집",
+  "f": "black"
+ },
+ "eunpyeong_mk_oil": {
+  "t": "방앗간 기름",
+  "f": "black"
+ },
+ "eunpyeong_mk_shoes": {
+  "t": "발편한 신발",
+  "f": "extra"
  }
 }

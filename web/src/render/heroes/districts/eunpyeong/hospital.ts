@@ -45,10 +45,10 @@ export function hospital(k: Kit) {
   foot(E, 0, E.len, 1.2);
   // west: terracotta, the way in under a long glass canopy
   slots(Wf, 0, Wf.len, 13.9, HP, T, TI), slots(Wf, 0, Wf.len, 8.6, 13.9, S, SI);
-  foot(Wf, 0, Wf.len, 1);
-  k.quad('pane', Wf.at(3, 5.2, 7), Wf.at(33, 5.2, 7), Wf.at(33, 5.6, 0), Wf.at(3, 5.6, 0), { col: [1, 1, 1], aux: [0.3, 1, 0] });
-  k.detail(() => { for (let i = 0; i <= 15; i++) k.bar('metal', Wf.at(3 + i * 2, 5.15, 7), Wf.at(3 + i * 2, 5.55, 0), 0.12, 0.25, white); });
-  Wf.rect('metal', 12, 24, 0.05, 3.2, -0.9, L(DARK)), Wf.glass(12.2, 23.8, 0.1, 3.1, -0.88, { nu: 8, nv: 1, col: rgb(60, 70, 72), line: 0.06, dark: false, use: 3 });
+  // (under it the hall behind its doors: foothold.ts hospitalFront)
+  foot(Wf, 0, 5, 1), foot(Wf, 32, Wf.len, 1);
+  Wf.glass(5, 32, 5, 8.6, -1, { nu: 22, nv: 3, col: rgb(92, 112, 104), line: 0.035, use: 2 }), Wf.rect('metal', 5, 32, 4.85, 5, -0.98, L(DARK));
+  k.quad('metal', Wf.at(5, 8.6, -1), Wf.at(32, 8.6, -1), Wf.at(32, 8.6, 0), Wf.at(5, 8.6, 0), L(rgb(112, 114, 114), 1.2, 1.2));
   // its roof: two gardens in red and straw, a gap between them
   k.roof('stone', rect(X0, X1, Z0, ZM), HP, 1.3, 0.45, S, L(rgb(126, 124, 118)));
   const bed = (x0: number, x1: number, sd: number) => {
