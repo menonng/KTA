@@ -62,7 +62,7 @@ const fitOutHigh = (k: Kit, f: Face, y: number) => { f.glass(0, f.len, y, y + 4,
 
 /** The annexe (2005, 19 storeys): a blank cube of grey-brown stone with one high portal and a screen, a flank of pale metal, an office tower with small square windows. */
 export function annexe(k: Kit) {
-  const T = groundFrom(ANNEXE_ON), H = 50, r = rng(2005), R: V2[] = [[4931.35, -363.3], [4929.25, -330.65], [4919.15, -331.4], [4919.15, -328.6], [4922.1, -327.35], [4876.1, -302.65], [4834.5, -305.45], [4838.7, -369.35]], A = L(rgb(136, 129, 119), 2.9, 3.3), M = L(rgb(170, 172, 172), 3.6, 3.3);
+  const T = groundFrom(ANNEXE_ON), H = 50, r = rng(2005), R: V2[] = [[4931.35, -363.3], [4929.25, -330.65], [4919.15, -331.4], [4919.15, -328.6], [4922.1, -327.35], [4876.1, -302.65], [4834.5, -305.45], [4838.7, -369.35]], A = L(rgb(152, 142, 127), 2.9, 3.3), M = L(rgb(170, 172, 172), 3.6, 3.3);
   for (const f of k.faces(R)) {
     const w = f.len, east = f.n[0] > 0.9, north = f.n[1] < -0.9 && w > 50, lo = Math.min(T(...f.a), T(...f.b)) - 1;
     f.rect('stone', 0, w, lo, 0.04, 0.02, A);
@@ -70,7 +70,7 @@ export function annexe(k: Kit) {
       const a = 9, b = 20, t = 11.5; f.wall('stone', 0, w, 0.04, H, [{ u0: a, u1: b, y0: 0.04, y1: t }], A), f.reveal('stone', { u0: a, u1: b, y0: 0.04, y1: t }, 2.4, L(rgb(70, 68, 66), 1.4, 1.1));
       fitOut(k, f, a, b, 0.05, 5, -2.4, ['lobby'], 205), glass(f, a, b, 5, t, -2.4, { nu: 5, nv: 4, col: rgb(104, 124, 122), line: 0.06, dark: false, use: 2 }), f.box('metal', a, b, 4.7, 5.5, -2.4, -1.9, L(rgb(64, 64, 64))), f.letters('sogong_shin', (a + b) / 2, 4.85, 0.5, { col: rgb(206, 206, 202), d: -1.88, t: 0.08, day: 0.1, night: 1.3 });
       k.detail(() => { f.frame({ u0: a, u1: b, y0: 0.04, y1: t }, 0, 0.5, 0.18, L(rgb(58, 57, 56))); for (const u of [(a + b) / 2 - 2.3, (a + b) / 2 + 0.1]) door(k, f, u, u + 2.2, 0.05, 2.8, -2.35, { leaves: 2 }); for (let y = 3.3; y < H; y += 3.3) f.box('metal', 0, w, y - 0.04, y + 0.04, 0, 0.02, L(rgb(70, 66, 62))); });
-      f.box('metal', 3.6, 13.6, 27.6, 38.4, 0, 0.7, L(rgb(34, 35, 37))); const p = k.page.at('so_led'); k.quad('sign', f.at(4, 28, 0.72), f.at(13.2, 28, 0.72), f.at(13.2, 38, 0.72), f.at(4, 38, 0.72), { col: [1, 1, 1], aux: [0.9, 0, 0] }, [[p.u0 + (p.u1 - p.u0) * 0.3, p.v0], [p.u0 + (p.u1 - p.u0) * 0.7, p.v0], [p.u0 + (p.u1 - p.u0) * 0.7, p.v1], [p.u0 + (p.u1 - p.u0) * 0.3, p.v1]]);
+      f.box('metal', 3.6, 13.6, 27.6, 38.4, 0, 0.7, L(rgb(34, 35, 37))); f.pic('so_ad1', 4, 13.2, 28, 38, 0.72, 0.5, 0, 'sign');
       f.letters('sogong_shin', 23.6, H - 4.4, 1.7, { col: rgb(206, 206, 202), d: 0.05, t: 0.25, day: 0.1, night: 1.5 });
     } else if (north) { // to the lane between both houses: brown stone below, pale sheets above, a slot of louvres, awnings over the shops
       f.rect('stone', 0, w, 5.6, 16.5, 0, A), f.rect('metal', 0, w, 16.5, H, 0.05, M);

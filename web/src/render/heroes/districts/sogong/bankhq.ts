@@ -64,9 +64,9 @@ export function bankhq(k: Kit) {
   camera(k, g, 4.4, 4.4); for (const [u, i] of [[5, 3], [9, 8], [36, 12], [40, 17]]) { const p = g.xz(u, 8.5); k.pine(p[0], T(...p), p[1], 8 + (i % 3), i); }
 }
 
-/** The dark one (2023, 16 storeys): blades of pale stone two floors long, each pair of floors set half a step from the last, before dark glass. */
+/** The dark one (2023, 16 storeys; four metres narrower than it is, as the map's lane west of it asks): blades of pale stone two floors long, each pair of floors set half a step from the last, before dark glass. */
 export function bankannex(k: Kit) {
-  const T = groundFrom(ANNEX_ON), R: V2[] = [[4727, -581], [4746.8, -581], [4746.8, -527], [4727, -527]], FH = 4, Y = 12, H = Y + 13 * FH + 1.6, GL = rgb(44, 51, 58), BL = L(rgb(174, 174, 170)), rnd = rng(2023);
+  const T = groundFrom(ANNEX_ON), R: V2[] = [[4732, -580], [4747.4, -580], [4747.4, -526], [4732, -526]], FH = 4, Y = 12, H = Y + 13 * FH + 1.6, GL = rgb(44, 51, 58), BL = L(rgb(174, 174, 170)), rnd = rng(2023);
   const tiers = [[0, 2], [2, 4], [4, 6], [6, 8], [8, 10], [10, 13]];
   for (const [i, f] of k.faces(R).entries()) {
     const w = f.len, lo = Math.min(T(...f.a), T(...f.b)) - 0.8, n = Math.round(w / 1.5), east = f.n[0] > 0.5;
@@ -91,6 +91,6 @@ export function bankannex(k: Kit) {
     if (east) f.letters('sogong_bok2', w * 0.3, H - 7.4, 1.7, { col: rgb(198, 200, 200), d: 0.62, t: 0.2, day: 0.1, night: 1.3 });
     void i;
   }
-  k.cap('conc', inset(R, 1), 4.48, L(rgb(96, 96, 92)), true), k.roof('conc', R, H, 1.4, 0.4, BL), roofTop(k, R, H, H - 1.4, 23, { rail: true }), roofPlant(k, 4737, -541, H - 1.4, 11, 15, 4.2, 0, 31), k.box('conc', 4733, H - 1.4, -560, 5, 2.4, 6.5, 0, L(rgb(150, 152, 150), 2, 0));
+  k.cap('conc', inset(R, 1), 4.48, L(rgb(96, 96, 92)), true), k.roof('conc', R, H, 1.4, 0.4, BL), roofTop(k, R, H, H - 1.4, 23, { rail: true }), roofPlant(k, 4740, -541, H - 1.4, 9, 15, 4.2, 0, 31), k.box('conc', 4739, H - 1.4, -562, 5, 2.4, 6.5, 0, L(rgb(150, 152, 150), 2, 0));
   const g = k.faces(R).find((f) => f.n[0] > 0.5)!; for (const [u, i] of [[3, 1], [10, 2], [17, 4], [40, 6], [47, 5]]) { const p = g.xz(u, 4); k.pine(p[0], T(...p), p[1], 7.4 + (i % 3), i); }
 }

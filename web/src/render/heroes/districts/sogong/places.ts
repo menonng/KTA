@@ -23,7 +23,7 @@ export const HEROES: HeroPlace[] = [
   { id: 'sogong_bankfront', at: [[4870.2, -500.9]], on: BANK_ON },
   { id: 'sogong_bankhq', at: [[4790, -580]], on: HQ_ON, show: 1500 },
   // (built in 2023: not on the map)
-  { id: 'sogong_bankannex', at: [[4737, -554]], on: ANNEX_ON, show: 1500 },
+  { id: 'sogong_bankannex', at: [[4740, -553]], on: ANNEX_ON, show: 1500 },
   // (the map has one outline for both towers, the hall and the store)
   { id: 'sogong_lattehotel', at: [[4864, -885]], on: LATTE_ON, show: 1500 },
   { id: 'sogong_lattestore', at: [[4966, -884]], on: STORE_ON, show: 1500 },
@@ -62,7 +62,7 @@ export const OUTSIDE: number[] = [
   // the hotel: the posts of the roof over its drive, its staffs
   // the old bank house (no outline of the map's): wings and hall, towers, lodge, porch, beds, the curved walls, posts with chains; its dark neighbour
   ...[[-26, -14.2, -41.8, 7.5, 14], [14.3, 25.8, -41.8, 7.5, 14], [-14.2, 14.3, -33, 0.3, 14], [25, 31.9, -40.9, -32.9, 15], [-45.5, -25.6, -48.9, -31.2, 12], [-4.65, 4.65, 0.3, 6.9, 1.1], [-3.4, 3.4, 6.9, 9.4, 0.5], [5, 13.9, 0.3, 5, 1], [-13.9, -5, 0.3, 5, 1], [25, 32, -2.9, 4.1, 16], [-32.1, -25.1, -2.9, 4.1, 16], [9.5, 13.9, 5, 6.3, 1], [-13.9, -9.5, 5, 6.3, 1]].flatMap(([a, b, c, d, h]) => bank([a, 0], [b, 0], c, d, h)),
-  ...[1, -1].flatMap((s) => [[[4.9, 9.4], [9.2, 9]], [[9.2, 9], [13.5, 10.8]], [[14.6, 11.3], [20, 11.4]], [[20, 11.4], [25.3, 10.5]], [[25.3, 10.5], [30.2, 8.3]], [[30.2, 8.3], [33.6, 4.2]]].flatMap(([a, b]) => bank([s * a[0], a[1]], [s * b[0], b[1]], -0.2, 0.2, 0.6))), ...boxAt([4746.8, -527], [4746.8, -581], 0, 54, -19.8, 0, 65),
+  ...[1, -1].flatMap((s) => [[[4.9, 9.4], [9.2, 9]], [[9.2, 9], [13.5, 10.8]], [[14.6, 11.3], [20, 11.4]], [[20, 11.4], [25.3, 10.5]], [[25.3, 10.5], [30.2, 8.3]], [[30.2, 8.3], [33.6, 4.2]]].flatMap(([a, b]) => bank([s * a[0], a[1]], [s * b[0], b[1]], -0.2, 0.2, 0.6))), ...boxAt([4747.4, -526], [4747.4, -580], 0, 54, -15.4, 0, 65),
   // the store's mound and its pines; the beds before the office tower's store and the air company
   4978, -921, 0, 9, 5.2, 0.8, ...[[4963, -917], [4991, -915], [4994, -924], [4956, -924]].flatMap(([x, z]) => [x, z, 0, 1.4, 1.4, 0.7]), ...[[3, 15], [20, 31], [35, 44]].flatMap(([a, b]) => boxAt([5003, -835.5], [4991.1, -790.4], 46.6 - b, 46.6 - a, -8, -6.4, 0.5)), ...[[3, 15], [39.5, 44]].flatMap(([a, b]) => boxAt([4945.4, -612.1], [4960.2, -654.3], a, b, 5.6, 6.9, 0.5)),
   4769.06, -786.77, 0.1, 0.42, 0.42, 4, 4768.43, -792.73, 0.1, 0.42, 0.42, 4, 4767.8, -798.7, 0.1, 0.42, 0.42, 4, ...[0, 1, 2].flatMap((i) => [4774.6 + i * 0.5, -782.2 + i * 2.2, 0, 0.1, 0.1, 8]),

@@ -38,7 +38,7 @@ export function kal(k: Kit) {
     east ? hall(k, f, lo, Y, 190, 0.5) : (f.rect('stone', 0, w, 3.4, Y, 0, TILE), glass(f, 0.5, w - 0.5, 5, 6.3, 0.03, { nu: Math.round(w / 1.5), nv: 1, col: rgb(54, 64, 68), line: 0.05, use: 0 }), f.rect('stone', 0, w, lo, 0.05, 0.02, TILE), backs(f, 0, w, 0.05, 3.4, Math.round(w / 5.5), 1, TILE));
     const e = east || north || f.n[0] < -0.8 ? 1.6 : 0.6;
     louvres(f, e, w - e, Y, N, FH, 19 + Math.round(w), { lines: east ? 4 : undefined });
-    for (const [a, b] of [[0, e], [w - e, w]]) { f.rect('metal', a, b, Y, t, 0.3, L(rgb(52, 60, 66), 0, FH)); if (e > 1) for (let j = 1; j < 15; j++) f.box('face', a + 0.15, b - 0.15, Y + j * FH * 1.33, Y + j * FH * 1.33 + 0.34, 0.3, 0.5, { col: rgb(74, 92, 168), aux: [0.02, 1.5, 0] }); }
+    for (const [a, b] of [[0, e], [w - e, w]]) { f.rect('metal', a, b, Y, t, 0.3, L(rgb(52, 60, 66), 0, FH)); if (e > 1) for (let j = 1; j < 15; j++) f.box('face', a + 0.15, b - 0.15, Y + j * FH * 1.33, Y + j * FH * 1.33 + 0.34, 0.3, 0.5, { col: rgb(88, 100, 140), aux: [0, 1.5, 0] }); }
     f.glass(0, w, t, TOP, 0.25, { nu: Math.round(w / 1.5), nv: 2, col: rgb(30, 40, 48), line: 0.03, use: 0 }), f.box('metal', 0, w, TOP - 0.25, TOP, -0.2, 0.35, L(rgb(54, 64, 70)));
     if (east) f.plate('metal', Array.from({ length: 20 }, (_, i) => [w * 0.24 + Math.cos(i * 0.314) * 1.25, TOP - 3 + Math.sin(i * 0.314) * 1.25] as V2), 0.3, 0.55, L(rgb(70, 104, 140))), f.letters('sogong_sky', w * 0.24 + 2, TOP - 3.9, 1.9, { col: rgb(206, 210, 212), d: 0.34, t: 0.22, day: 0.12, night: 1.6, align: 'left' });
   }

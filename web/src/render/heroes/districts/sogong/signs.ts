@@ -134,7 +134,7 @@ export function drawSigns(p: SignPage) {
     for (let i = 0; i < 90; i++) { (g.fillStyle = `rgba(255,236,214,${0.15 + 0.5 * r()})`), g.beginPath(), g.arc(r() * w, r() * h * 0.7, 1 + r() * 3, 0, 7), g.fill(); }
     text(g, 'LATTE', w / 2, h * 0.42, 130, '#f2e6da', 300), text(g, '지금, 소공동에서', w / 2, h * 0.72, 46, '#eadbd0', 500);
   });
-  p.put('so_ad1', 360, 420, (g, w, h) => { sheen(g, w, h, '#a65a3a', '#6d2f26'), (g.fillStyle = '#3a1712'), g.beginPath(), g.ellipse(w / 2, h * 0.66, 92, 70, 0, 0, 7), g.fill(), (g.strokeStyle = '#d9b27a'), (g.lineWidth = 9), g.beginPath(), g.arc(w / 2, h * 0.5, 56, Math.PI, 0), g.stroke(), fill(g, '#d9b27a', w / 2 - 16, h * 0.6, 32, 18), text(g, 'MAISON HARU', w / 2, h * 0.14, 36, '#f0dcc2', 300); });
+  p.put('so_ad1', 360, 420, (g, w, h) => { sheen(g, w, h, '#80503c', '#4a2822'), (g.fillStyle = '#2c1712'), g.beginPath(), g.ellipse(w / 2, h * 0.66, 92, 70, 0, 0, 7), g.fill(), (g.strokeStyle = '#d9b27a'), (g.lineWidth = 9), g.beginPath(), g.arc(w / 2, h * 0.5, 56, Math.PI, 0), g.stroke(), fill(g, '#d9b27a', w / 2 - 16, h * 0.6, 32, 18), text(g, 'MAISON HARU', w / 2, h * 0.14, 36, '#f0dcc2', 300); });
   p.put('so_ad2', 420, 420, (g, w, h) => {
     const q = g.createLinearGradient(0, 74, 0, h); q.addColorStop(0, '#6f8796'), q.addColorStop(0.5, '#b9a894'), q.addColorStop(1, '#5d5348'), (g.fillStyle = q), g.fillRect(0, 0, w, h);
     for (const [c, a, b] of [['#8d8378', 0.56, 30], ['#6c645c', 0.66, 44], ['#4a443e', 0.78, 26]] as const) { (g.fillStyle = c), g.beginPath(), g.moveTo(0, h); for (let x = 0; x <= w; x += 6) g.lineTo(x, h * a + b * Math.sin(x * 0.014 + a * 9) * Math.sin(x * 0.006 + 1)); g.lineTo(w, h), g.fill(); }
