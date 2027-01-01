@@ -69,5 +69,6 @@
   "row_a": {"t": "도수치료임플란트", "f": "extra"},
   "goun": {"t": "고운의원", "f": "extra"},
   "hippo": {"t": "QUIET HIPPO", "f": "black"},
-  "sangin": {"t": "SANGHWA", "f": "slab"}
+  "sangin": {"t": "SANGHWA", "f": "slab"},
+  "hongye": {"t": "홍예관", "f": "extra"}
 }
