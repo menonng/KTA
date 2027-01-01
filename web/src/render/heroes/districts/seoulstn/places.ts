@@ -1,9 +1,7 @@
 // 서울역·숭례문·남대문시장·회현: where its hand-built buildings stand (docs/districts/seoulstn.md: photographs and measures).
 import { boxAt, type HeroPlace } from '../../places';
+import { BUS_ON, KTX_ON, TAXI_ON } from './pavements';
 
-/** The pavements the parts of 서울역 stand on. */
-export const KTX_ON: [number, number] = [4099, 262];
-export const TAXI_ON: [number, number] = [4119, 255], BUS_ON: [number, number] = [4161, 205];
 export const HEROES: HeroPlace[] = [
   { id: 'seoulstn_square', at: [[4255, 200]], on: [4218, 198], show: 700 },
   { id: 'seoulstn_police', at: [[4240, 280], [4224, 280]], on: [4216, 278] },

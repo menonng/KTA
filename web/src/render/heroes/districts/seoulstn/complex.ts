@@ -7,7 +7,7 @@ import { fitOut } from '../../trades';
 import { bench, camera, coping, door, grille, notice, pipe, planter, tree } from '../itaewon/extras';
 import { condenser } from '../ydp/fittings';
 import { landFrom } from './land';
-import { KTX_ON } from './places';
+import { KTX_ON } from './pavements';
 import { DECK, arc3, clear } from './station';
 import { DARK, L, STEEL, backs, every, fins, front, kerb, rail, roofPlant, roofTop } from './parts';
 

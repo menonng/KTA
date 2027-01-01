@@ -5,6 +5,8 @@
 # every building goes together and keeps to its triangles. Then the bundle for pictures: <work folder>/dist
 set -e
 repo=$(cd "$(dirname "$0")/../.." && pwd); cd "$repo"; mkdir -p "$1"; W=$(realpath "$1"); T=${CARGO_TARGET_DIR:-$repo/target}; L=web/public/data/tiles
+# (a builder that imports a places.ts does not load in the game's worker, though it does in hero.sh: a whole district is gone)
+bad=$(grep -rlE "^import \{.*from '(\./|\.\./)+places'" web/src/render/heroes --include=*.ts | grep -v '/places.ts$\|heroes/index.ts$' || true); [ -z "$bad" ] || { echo "builders must not import places.ts:"; echo "$bad"; exit 1; }
 cargo build --release -q -p kta-core --example lanecheck --example exitwalk
 set +e
 (cd web && npx tsc --noEmit > "$W/tsc.txt" 2>&1; echo "types $?"; timeout 500 npm run build > "$W/build.txt" 2>&1; echo "production build $?") &

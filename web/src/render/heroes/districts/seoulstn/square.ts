@@ -5,7 +5,7 @@ import { guest } from '../../indoors';
 import { Face, rgb, rng, type Kit, type V2, type V3 } from '../../kit';
 import { ashtray, bench, pot, tree } from '../itaewon/extras';
 import { landFrom } from './land';
-import { BUS_ON, KTX_ON, TAXI_ON } from './places';
+import { BUS_ON, KTX_ON, TAXI_ON } from './pavements';
 import { DARK, L, STEEL, every } from './parts';
 
 type Land = (x: number, z: number) => number;

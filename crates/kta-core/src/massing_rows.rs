@@ -286,10 +286,16 @@ pub const HEIGHTS: &[([f32; 2], f32, f32, u8)] = &[
     ([5808.0, 2893.6], 33.6, 16.3, 5),
 ];
 
+/// Boxes (x0, z0, x1, z1) whose trees leave the map: what stands there now was built by hand, with its own.
+pub const TREELESS: &[[f32; 4]] = &[
+    [4062.0, 118.0, 4190.0, 405.0], // 서울역's square and the bus islands before it (the map's stood in the bus lanes)
+];
+
 /// Outlines of the map where nothing stands (pavement, a yard, a flight of steps in the photographs, or old
 /// plots under a new building that has walls of its own): a point inside. They leave the map.
 #[rustfmt::skip]
 pub const GONE: &[[f32; 2]] = &[
+    [4123.9, 326.5], [4077.0, 249.5], // 서울역: a black block of shops no photograph shows before it; the square's round glass roof one walks under
     [5464.6, -1075.6], // six square metres of 'building' before the door of 을지로's employment office: a shelter or a vent
     [2133.0, 1613.5], // the 90 m slab on the pavement before 마포대로's hotel
     [4384.0, -1466.0], [4383.0, -1456.5], [4391.0, -1457.0], // slices of the hotel at 세종대로's back

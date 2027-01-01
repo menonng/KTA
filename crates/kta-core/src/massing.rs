@@ -91,6 +91,7 @@ pub fn attach(m: &mut crate::data::MapData) {
             gone.binary_search(&(i - 1)).is_err()
         });
     }
+    m.trees.retain(|t| !rows::TREELESS.iter().any(|b| t.x > b[0] && t.x < b[2] && t.z > b[1] && t.z < b[3]));
     for (k, r) in rows::ROWS.iter().enumerate() {
         let b = m.buildings.iter_mut().find(|b| (b.height - r.1).abs() < 1.5 && (b.pts[0][0] - r.0[0]).abs() < 120.0 && crate::geom::point_in_polygon(r.0, &b.pts));
         if let Some(b) = b {

@@ -6,7 +6,7 @@ import { Face, rgb, rng, shade, type Kit, type Look, type RGB, type V2, type V3 
 import { fitOut, type Trade } from '../../trades';
 import { bench, camera, coping, door, notice, pipe, planter, tree } from '../itaewon/extras';
 import { landFrom } from './land';
-import { KTX_ON } from './places';
+import { KTX_ON } from './pavements';
 import { DARK, L, STEEL, every, rail } from './parts';
 
 /** The square, the deck, the hall's floor. */
