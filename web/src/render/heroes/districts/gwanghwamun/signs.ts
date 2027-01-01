@@ -173,6 +173,38 @@ export function drawSigns(p: SignPage) {
         g.fillRect(i * 16 + 4.5, j * 16 + 4, 7, 7.5);
       }
   });
+  // the cloth on the mission's front
+  p.put('gb_cloth', 150, 272, (g, w, h) => {
+    g.fillStyle = '#cfccc4';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 7; i++) {
+      g.strokeStyle = ['#a4535a', '#4f6690', '#c9b28c'][i % 3];
+      g.globalAlpha = 0.75;
+      g.lineWidth = 7 + (i % 3) * 3;
+      g.beginPath();
+      for (let x = -5; x <= w + 5; x += 5) g.lineTo(x, h * (i < 3 ? 0.13 : 0.8) + (i % 4) * 11 + Math.sin(x * 0.035 + i * 0.5) * 13);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+    g.fillStyle = '#46587c';
+    g.textAlign = 'center';
+    g.font = `900 46px ${FONT}`;
+    g.fillText('나란히', w / 2, h * 0.5);
+    g.font = `700 15px ${FONT}`;
+    g.fillText('함께 걷는 이웃', w / 2, h * 0.6);
+    g.textAlign = 'left';
+  });
+  // a ministry's flag: a round badge of our own on white
+  p.put('gb_gov', 180, 120, (g, w, h) => {
+    g.fillStyle = '#dedcd6';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#3c5072';
+    g.beginPath();
+    g.arc(w / 2, h / 2, 26, 0, 7);
+    g.fill();
+    g.fillStyle = '#cfcabc';
+    for (let i = 0; i < 5; i++) g.fillRect(w / 2 - 15 + i * 7, h / 2 - 13 + Math.abs(i - 2) * 4, 3, 26 - Math.abs(i - 2) * 8);
+  });
   // the national flag
   p.put('taegeuk', 180, 120, (g, w, h) => {
     g.fillStyle = '#dedcd6';

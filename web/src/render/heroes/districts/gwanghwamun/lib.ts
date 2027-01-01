@@ -212,7 +212,7 @@ export function bollards(f: Face, U: number[], d: number, col: RGB = rgb(120, 12
 }
 
 /** A bench of slats on two stone blocks. */
-export function bench(f: Face, u0: number, u1: number, d: number, wood: RGB = rgb(128, 96, 68)) {
+export function bench(f: Face, u0: number, u1: number, d: number, wood: RGB = rgb(98, 82, 68)) {
   f.k.detail(() => {
     for (let i = 0; i < 4; i++) f.box('conc', u0, u1, 0.4, 0.45, d + i * 0.12, d + i * 0.12 + 0.1, L(shade(wood, 0.92 + (i % 2) * 0.12)), true);
     for (const u of [u0 + 0.25, u1 - 0.5]) f.box('stone', u, u + 0.25, 0, 0.4, d + 0.03, d + 0.43, L(rgb(140, 138, 132), 0.5, 0), true);
@@ -263,4 +263,17 @@ export function parlour(k: Kit, f: Face, R4: [number, number, number, number], d
       q.box(u1 - 0.9, u1 - 0.2, 0, 1.9, deep - 0.5, deep - 0.08, rgb(150, 152, 150));
     }
   });
+}
+
+/** A stone ground floor a..b up to y1 with windows deep in it: reveals, frames, sills, a darker plinth. */
+export function stoneFloor(f: Face, a: number, b: number, y1: number, wall: Look, o: { d?: number; step?: number; w?: number; sill?: number; head?: number; glass?: RGB; use?: number; deep?: number; not?: (i: number) => boolean } = {}) {
+  const k = f.k, d = o.d ?? 0, n = Math.max(1, Math.floor((b - a) / (o.step ?? 3.875))), q = (b - a) / n, w = Math.min(o.w ?? 2.5, q - 0.5) / 2, r = o.deep ?? 0.38, dark = (c: number): Look => ({ col: shade(wall.col, c), aux: wall.aux });
+  const H = Array.from({ length: n }, (_, i) => ({ u0: a + (i + 0.5) * q - w, u1: a + (i + 0.5) * q + w, y0: o.sill ?? 1.15, y1: o.head ?? y1 - 1.2 })).filter((_, i) => !o.not?.(i));
+  f.wall('stone', a, b, 0, y1, H, wall, d);
+  f.box('stone', a, b, 0, 0.5, d, d + 0.1, dark(0.6));
+  for (const h of H) {
+    f.reveal('stone', h, r, dark(0.72), d);
+    f.glass(h.u0, h.u1, h.y0, h.y1, d - r, { nu: Math.max(1, Math.round((h.u1 - h.u0) / 1.3)), nv: h.y1 - h.y0 > 2.6 ? 2 : 1, col: o.glass ?? rgb(50, 60, 68), line: 0.04, use: o.use ?? 0 });
+    k.detail(() => { f.box('stone', h.u0 - 0.08, h.u1 + 0.08, h.y0 - 0.12, h.y0, d, d + 0.1, dark(1.15), true), f.frame(h, d - r, 0.07, 0.1, L(rgb(66, 68, 70))); });
+  }
 }

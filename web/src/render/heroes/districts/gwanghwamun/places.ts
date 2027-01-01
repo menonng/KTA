@@ -20,9 +20,21 @@ export const HEROES: HeroPlace[] = [
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
-  // museum: the bed before its posters, the bollards, the pole
+  // gov: the posts of the porch, the beds of hedge on both sides of it, the bollards, the two flagpoles
+  ...[33.75, 38.85, 44.25, 49.35].flatMap((u) => boxAt([4399.25, -1900.2], [4396.6, -2001], u, u + 0.7, 3.5, 4.2, 5)),
+  ...boxAt([4399.25, -1900.2], [4396.6, -2001], 0.5, 31.7, 1.6, 2.9, 1),
+  ...boxAt([4399.25, -1900.2], [4396.6, -2001], 53.8, 100.3, 1.6, 2.9, 1),
+  ...[38.5, 53].flatMap((u) => boxAt([4399.25, -1900.2], [4396.6, -2001], u - 0.1, u + 0.1, 5.5, 5.7, 20)),
+  // museum: the bed before its posters, the benches, the white posts, the pole
   ...boxAt([4604.65, -1870.35], [4606.05, -1810.35], 13.8, 24.5, 0.1, 1.2, 1),
   ...boxAt([4604.65, -1870.35], [4606.05, -1810.35], 29.75, 30.05, 5.35, 5.65, 4),
+  // mission: its wall of blocks, the gate, the booth, the posts of the roof over them
+  ...boxAt([4606.65, -1788.4], [4608.05, -1728.8], -0.8, 36.2, 4.85, 5.2, 4),
+  ...boxAt([4606.65, -1788.4], [4608.05, -1728.8], 36.2, 47, 2.9, 5.3, 3.2),
+  ...boxAt([4606.65, -1788.4], [4608.05, -1728.8], 47, 60.4, 4.85, 5.2, 4),
+  ...boxAt([4606.65, -1788.4], [4608.05, -1728.8], -0.8, -0.45, 0, 5.2, 4),
+  ...boxAt([4606.65, -1788.4], [4608.05, -1728.8], 60.05, 60.4, 0, 5.2, 4),
+  ...[35.7, 46.6, 59.5].flatMap((u) => boxAt([4606.65, -1788.4], [4608.05, -1728.8], u - 0.14, u + 0.14, 6.46, 6.74, 6.6)),
   // phoneW: the plinth, which stands a metre out of the old wall, and its beds
   ...boxAt([4602.45, -1687.2], [4603.65, -1600.6], 0, 86.6, -0.6, 0.6, 5),
   ...boxAt([4602.45, -1687.2], [4603.65, -1600.6], 48.2, 55.5, 2.2, 3.2, 1),
