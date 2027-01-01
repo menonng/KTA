@@ -1,13 +1,15 @@
 // 상암: the broadcaster's studio building on the square's north side: a wide block under a folded grey frame, dishes on its
-// green roof, shops in the low wing before it. Its walls stand in no street photograph found; the roof is after the satellite's.
-import { type Kit, rgb, shade, type V2 } from '../../kit';
+// green roof, shops along its foot, a long garden before them. Its walls stand in no street photograph found; the roof is after the satellite's.
+import { type Kit, rgb, rng, shade, type V2 } from '../../kit';
 import { ball } from '../../indoors';
-import { face, L, shops, skin, type Skin, STEEL, top, WHITE } from './parts';
-import { planter } from '../itaewon/extras';
+import { bed, face, L, shops, skin, type Skin, STEEL, top } from './parts';
+import { planter, tree } from '../itaewon/extras';
+import { landFrom } from './land';
+import { ON } from './pavements';
 
 const S0: V2 = [-3030.9, -2616], S1: V2 = [-3061.4, -2575.4], S2: V2 = [-3156.46, -2651.76], S3: V2 = [-3124.19, -2691.29];
 export function studios(k: Kit) {
-  const H = 58, ring = [S0, S1, S2, S3], glass: Skin = { fh: 4.2, band: 1.2, pane: 1.5, col: rgb(66, 96, 110), bandCol: rgb(96, 116, 122), mix: 0.18 }, grey = L(rgb(132, 136, 138), 1.5, 0.75);
+  const land = landFrom(ON.studios), H = 58, ring = [S0, S1, S2, S3], glass: Skin = { fh: 4.2, band: 1.2, pane: 1.5, col: rgb(66, 96, 110), bandCol: rgb(96, 116, 122), mix: 0.18 }, grey = L(rgb(132, 136, 138), 1.5, 0.75);
   const E = face(k, S1, S0), S = face(k, S2, S1), W = face(k, S3, S2), N = face(k, S0, S3);
   // ---- to the square: glass in storeys within a deep grey frame
   for (const [f, seed] of [[E, 1], [S, 2], [W, 3], [N, 4]] as const) {
@@ -19,15 +21,16 @@ export function studios(k: Kit) {
   // ---- two lower storeys: studio walls of ribbed sheet, glass where there are ways in
   for (const f of [N, W]) { f.rect('metal', 0, f.len, -1.5, 15.4, 0, L(rgb(146, 149, 149), 0.5, 3)); k.detail(() => { for (let u = 6; u + 5 < f.len; u += 11) f.box('metal', u, u + 4.4, 0, 4.6, 0, 0.1, L(rgb(98, 104, 108), 0.2, 0)), f.box('metal', u - 0.3, u + 4.7, 4.9, 5.1, 0, 1.4, L(rgb(70, 74, 78)), true), f.box('metal', u + 6, u + 9, 9, 11.4, 0, 0.1, L(rgb(90, 95, 98), 0.16, 0)); }); }
   shops(k, E, 0, E.len, 7, ['lobby', 'books', 'lobby', 'clothes'], 5, { full: 9, post: 2, door: 12 }), skin(E, 0, E.len, 7, 15.4, 0, { ...glass, band: 0.5, nv: 2 }, 6);
-  // ---- the low wing of shops before its long side
-  const w: V2[] = [S1, [-3067.9, -2566.7], [-3074, -2561.6], [-3146.7, -2633.5], [-3141.5, -2640]], wh = 12;
-  k.faces(w).forEach((f, i) => {
-    if (f.len < 1.5) return;
-    shops(k, f, 0, f.len, 4.6, ['cafe', 'bakery', 'market', 'cafe', 'beauty'], 10 + i, { full: 9, door: 9 });
-    f.box('metal', 0, f.len, 4.6, 5.6, -0.1, 0.5, L(rgb(118, 122, 122), 2, 0)), skin(f, 0, f.len, 5.6, wh - 1, 0, { ...glass, fh: 5, band: 0, nv: 2 }, 15 + i), f.box('metal', 0, f.len, wh - 1, wh + 0.3, -0.3, 0.5, L(WHITE, 2, 0));
-    k.detail(() => { const t = ['sangam_cafe', 'sangam_bakery', 'sangam_burger', 'sangam_noodle', 'sangam_store'], c = [rgb(206, 200, 184), rgb(196, 152, 96), rgb(190, 84, 60), rgb(208, 204, 196), rgb(120, 168, 140)]; if (f.len > 30) for (let j = 0; j < 5; j++) f.letters(t[j] as never, 9 + j * (f.len / 5.3), 4.82, 0.5, { col: c[j], d: 0.52, t: 0.08, night: 1.1 }); });
-  });
-  k.cap('conc', w, wh + 0.3, L(rgb(110, 120, 96), 1.2, 1.2));
+  // ---- shops along its foot to the square, and before them the long garden let into the paving: low walls, beds, steps, seats
+  shops(k, S, 0, S.len, 7, ['cafe', 'bakery', 'market', 'cafe', 'beauty', 'lobby'], 10, { full: 9, door: 10, post: 2 }), skin(S, 0, S.len, 7, 15.4, 0, { ...glass, band: 0.5, nv: 2 }, 8);
+  k.detail(() => { const t = ['sangam_cafe', 'sangam_bakery', 'sangam_burger', 'sangam_noodle', 'sangam_store'], c = [rgb(206, 200, 184), rgb(196, 152, 96), rgb(190, 84, 60), rgb(208, 204, 196), rgb(120, 168, 140)]; for (let j = 0; j < 9; j++) S.letters(t[j % 5] as never, 8 + j * 12.5, 7.1, 0.6, { col: c[j % 5], d: 0.12, t: 0.08, night: 1.1 }); });
+  S.box('metal', 0, S.len, 6.6, 7, 0, 2.4, L(rgb(118, 122, 122), 2, 0), true);
+  { const R = rng(17), st = L(rgb(138, 137, 131), 1.2, 0.5), deck = L(rgb(104, 82, 62), 0.14, 0);
+    for (let i = 0; i < 6; i++) { const u = 14 + i * 17, q = (a: number, d: number) => S.xz(u + a, d), y = land(...q(6, 8)) + 0.02, bedAt: V2[] = [q(0.4, 6.4), q(11.6, 6.4), q(11.6, 11.1), q(0.4, 11.1)];
+      for (const [a, b, c, e] of [[0, 12, 6, 6.4], [0, 12, 11.1, 11.5], [0, 0.4, 6.4, 11.1], [11.6, 12, 6.4, 11.1]]) S.box('stone', u + a, u + b, y - 0.4, y + 0.6, c, e, st, true);
+      k.cap('conc', bedAt, y + 0.45, L(rgb(74, 78, 44))), S.box('metal', u + 1, u + 11, y + 0.6, y + 0.68, 11, 11.6, deck, true);
+      tree(k, q(3, 8.8)[0], y + 0.45, q(3, 8.8)[1], 4.6 + R(), 700 + i), i % 2 && k.pine(q(9, 8.6)[0], y + 0.4, q(9, 8.6)[1], 5.5 + R(), 720 + i);
+      k.detail(() => bed(k, bedAt, () => y + 0.45, 0.45, 0.9, 740 + i)); } }
   // ---- roof: a green deck, the court cut into it, eight dishes, the folded frame round two sides
   top(k, ring, H, 11, { deck: rgb(84, 114, 82), plant: 14, col: rgb(128, 132, 134), drop: 1.8 });
   for (const [u, d] of [[18, -14], [24, -19], [31, -15], [37, -21], [44, -17], [50, -23], [57, -19], [30, -25]] as const) {

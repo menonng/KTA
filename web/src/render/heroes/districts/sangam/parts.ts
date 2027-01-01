@@ -152,8 +152,8 @@ export function strip(k: Kit, m: Mat, p: V2[], w: number, y: number, l: Look, la
 export function redwood(k: Kit, x: number, y: number, z: number, h: number, seed: number) {
   const R = rng(seed * 11 + 7), bk = L(rgb(98, 74, 58)), c: V3 = [x, y + h * 0.45, z], a0 = R() * 3.14;
   k.bar('conc', [x, y - 0.2, z], [x + R() * 0.2, y + h * 0.5, z], h * 0.024, h * 0.024, bk), k.bar('conc', [x + R() * 0.1, y + h * 0.5, z], [x, y + h * 0.95, z], h * 0.011, h * 0.011, bk);
-  for (let i = 0; i < 4; i++) card(k, 'sangam_cone', [x, y + h * 0.13, z], a0 + (i * Math.PI) / 4, h * 0.19, h * (0.87 + 0.04 * R()), (R() - 0.5) * 0.04, 0.7 + 0.25 * R(), c);
-  const spray = (i: number, n: number) => { const t = 0.16 + (i / n) * 0.66, a = i * 2.4 + R(), r = h * 0.17 * (1 - t) + 0.25; card(k, 'sangam_spray', [x + Math.cos(a) * r * 0.55, y + h * t - 0.3, z + Math.sin(a) * r * 0.55], a + 1.57 + (R() - 0.5), r * 0.95, r * 1.25, 0.5 + 0.4 * R(), 0.75 + 0.3 * R(), c); };
+  for (let i = 0; i < 4; i++) card(k, 'sangam_cone', [x, y + h * 0.13, z], a0 + (i * Math.PI) / 4, h * 0.21, h * (0.87 + 0.04 * R()), (R() - 0.5) * 0.04, 0.42 + 0.16 * R(), c);
+  const spray = (i: number, n: number) => { const t = 0.16 + (i / n) * 0.66, a = i * 2.4 + R(), r = h * 0.17 * (1 - t) + 0.25; card(k, 'sangam_spray', [x + Math.cos(a) * r * 0.55, y + h * t - 0.3, z + Math.sin(a) * r * 0.55], a + 1.57 + (R() - 0.5), r * 0.95, r * 1.25, 0.5 + 0.4 * R(), 0.45 + 0.22 * R(), c); };
   for (let i = 0; i < 16; i += 2) spray(i, 16);
   k.detail(() => { for (let i = 1; i < 16; i += 2) spray(i, 16); for (let i = 0; i < 6; i++) { const t = 0.2 + i * 0.11, a = i * 2.1 + R(), r = h * (0.13 * (1 - t) + 0.02); k.bar('conc', [x, y + h * t, z], [x + Math.cos(a) * r, y + h * (t + 0.035), z + Math.sin(a) * r], 0.06, 0.06, bk); } });
 }

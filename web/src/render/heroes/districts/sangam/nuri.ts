@@ -11,7 +11,7 @@ const Q: V2[] = [[-3073.93, -2357.96], [-3103.6, -2379.61], [-3069.15, -2425.72]
 const HALL: V2[] = [[-3016.22, -2426.29], [-3030.54, -2446.88], [-3044.02, -2438.75], [-3046.28, -2444.24], [-3044.08, -2445.38], [-3059.87, -2473.65], [-3054.14, -2482.46], [-3057.44, -2488.98], [-3050.29, -2497.96], [-3039.07, -2483.82], [-3024.89, -2465.4], [-3008.21, -2442.26]];
 const blue: Skin = { fh: 4.1, band: 1, pane: 1.5, col: rgb(38, 92, 120), bandCol: rgb(52, 106, 132), mix: 0.24, line: 0.04 };
 /** A round post between two points. */
-const limb = (k: Kit, a: V3, b: V3, r: number, l = L(rgb(112, 111, 107))) => {
+const limb = (k: Kit, a: V3, b: V3, r: number, l = L(rgb(92, 91, 88))) => {
   const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], n = Math.hypot(d[0], d[1], d[2]), t = d.map((v) => v / n), q = Math.hypot(t[0], t[2]) > 0.01 ? [-t[2], 0, t[0]] : [1, 0, 0], m = Math.hypot(q[0], q[2]), u = q.map((v) => v / m), w = [t[1] * u[2] - t[2] * u[1], t[2] * u[0] - t[0] * u[2], t[0] * u[1] - t[1] * u[0]];
   const N = (i: number): V3 => { const c = Math.cos((i / 12) * 6.28319), s = Math.sin((i / 12) * 6.28319); return [u[0] * c + w[0] * s, u[1] * c + w[1] * s, u[2] * c + w[2] * s]; }, P = (o: V3, i: number): V3 => { const q = N(i); return [o[0] + q[0] * r, o[1] + q[1] * r, o[2] + q[2] * r]; };
   for (let i = 0; i < 12; i++) k.tri('conc', P(a, i), P(a, i + 1), P(b, i + 1), l, undefined, [N(i), N(i + 1), N(i + 1)]), k.tri('conc', P(a, i), P(b, i + 1), P(b, i), l, undefined, [N(i), N(i + 1), N(i)]), k.tri('conc', P(a, i + 1), P(a, i), P(b, i + 1), l, undefined, [N(i + 1), N(i), N(i + 1)]), k.tri('conc', P(b, i + 1), P(a, i), P(b, i), l, undefined, [N(i + 1), N(i), N(i)]);
@@ -20,7 +20,7 @@ export function cube(k: Kit) {
   const B = 22, H = 71, H2 = 66, main = [Q[0], Q[1], Q[2], Q[3], Q[6], Q[7]], F = edge(k, Q, 0), E = edge(k, Q, 7), NW = edge(k, Q, 1);
   // ---- the block: the street's front, the corner, the long north-west side with its open slots
   for (const f of [F, E, NW]) { skin(f, 0, f.len, B + 2, H, 0, blue, Math.round(f.len)), f.box('metal', -0.02, f.len + 0.02, B, B + 2, -0.1, 0.25, L(WHITE, 3, 1)), f.box('metal', 0, f.len, H, H + 0.5, -0.1, 0.15, L(rgb(96, 128, 142))); }
-  k.detail(() => { for (let i = 0; i < 11; i++) NW.box('metal', 1.5, 7.5 + (i % 3) * 1.4, B + 4.6 + i * 4.1, B + 6.6 + i * 4.1, 0, 0.35, L(rgb(30, 42, 52), 0.5, 0.4), true); for (const [u, i] of [[9, 4], [24, 8]] as const) F.box('metal', u, u + 2.8, B + 3.1 + i * 4.1, B + 5.6 + i * 4.1, 0, 0.1, L(rgb(84, 116, 132)), true); });
+  k.detail(() => { for (let i = 0; i < 11; i++) NW.box('metal', 1.5, 7.5 + (i % 3) * 1.4, B + 4.6 + i * 4.1, B + 6.6 + i * 4.1, 0, 0.35, L(rgb(30, 42, 52), 0.5, 0.4), true); });
   // a white line down the corner, a white-edged dark cleft leaning across the south side, the lower part beyond it
   E.box('metal', E.len - 0.3, E.len, B, H + 0.5, 0, 0.3, L(WHITE));
   { const f = edge(k, Q, 6), g = edge(k, Q, 5), b2: Skin = { ...blue, col: rgb(32, 74, 98), bandCol: rgb(44, 88, 110) }; skin(f, 0, f.len, B + 2, H, 0, b2, 5), skin(g, 0, g.len, B - 6, H2, 0, b2, 6);
@@ -30,7 +30,7 @@ export function cube(k: Kit) {
     for (const o of [-0.25, 2.2]) k.bar('metal', P(U(u0 + s + o), B - 6, 0.3), P(U(u0 + o), H2 + 2.5, 0.3), 0.4, 0.4, L(WHITE));
     k.cap('metal', [Q[3], Q[4], Q[5], Q[6]], B - 6, L(rgb(84, 88, 90), 1.5, 1.5), true); }
   for (const [i, b, h] of [[2, B, H], [3, B - 6, H2], [4, B - 6, H2]] as const) { const f = edge(k, Q, i); skin(f, 0, f.len, b, h, 0, { ...blue, band: 1.5, bandCol: rgb(190, 192, 189), out: 0.3, bars: 0, col: rgb(40, 66, 88) }, 30 + i); }
-  k.cap('metal', main, B, L(rgb(118, 116, 110), 1.5, 1.5), true), top(k, main, H + 0.4, 21, { plant: 8, col: rgb(90, 122, 136) }), top(k, [Q[3], Q[4], Q[5], Q[6]], H2, 22, { plant: 3, col: rgb(90, 122, 136) });
+  k.cap('metal', main, B, L(rgb(74, 74, 73), 1.5, 1.5), true), top(k, main, H + 0.4, 21, { plant: 8, col: rgb(90, 122, 136) }), top(k, [Q[3], Q[4], Q[5], Q[6]], H2, 22, { plant: 3, col: rgb(90, 122, 136) });
   // ---- posts: pairs leaning apart from one foot, in two rows, and straight ones down the far side
   for (const [d, r] of [[-3.5, 0.95], [-20, 0.8]]) for (let i = 0; i < 4; i++) { const u = 5 + i * 9, a = F.at(u, -1.2, d - 1), y = B + 0.3; limb(k, a, F.at(u - 4.2, y, d), r), limb(k, a, F.at(u + 4.2, y, d), r); }
   for (let i = 1; i < 5; i += 2) { const a = NW.at(NW.len - 8 - i * 9, -1.2, -4), b = NW.at(NW.len - 5 - i * 9, B + 0.3, -3); limb(k, a, b, 0.7); }
@@ -78,7 +78,7 @@ export function sail(k: Kit) {
   P0.forEach((_, i) => { const f = edge(k, P0, i); f.rect('stone', 0, f.len, -1.5, 0.1, 0, L(FOOT, 1.2, 0)); if (i === 3 || i === 4) return void f.rect('metal', 0, f.len, 0, 26, 0, L(rgb(120, 130, 132), 1.5, 3)); f.len > 20 ? shops(k, f, 0, f.len, 6, ['lobby', 'bank', 'cafe', 'lobby', 'office'], 30 + i, { full: 13, door: 12, post: 2 }) : lobby(k, f, 0, f.len, 0.1, 6, 0, 33 + i); sheet(f, 0, f.len, 6, 26, 0, { nu: Math.round(f.len / 1.6), nv: 5, col: rgb(52, 84, 96), line: 0.03, use: 2 }); for (let y = 6.4; y < 26; y += 1.5) f.box('metal', 0, f.len, y, y + 0.16, 0.35, 0.55, L(rgb(128, 140, 144)), true); k.detail(() => { for (const u of every(1, f.len - 1, Math.max(1, Math.round(f.len / 5)))) f.box('metal', u - 0.05, u + 0.05, 6, 26, 0, 0.4, L(rgb(84, 94, 98))); }); });
   k.cap('metal', P0, 26, L(rgb(112, 120, 120), 1.5, 1.5));
   { const f = edge(k, P0, 1); f.letters('sangam_nuri', f.len * 0.72, 19.6, 2.4, { col: rgb(212, 206, 190), side: rgb(90, 92, 88), d: 0.65, t: 0.25, day: 0.1, night: 1.3 }); }
-  BASE.forEach((_, i) => { if (i > 5) return; const f = edge(k, BASE, i); if (f.len < 3) return; shops(k, f, 0, f.len, 4.6, ['market', 'cafe', 'bank', 'beauty', 'bakery', 'cafe'], 50 + i, { full: 13, door: 9 }), f.box('metal', 0, f.len, 4.6, 5.4, -0.1, 0.7, L(rgb(168, 170, 168), 2, 0), true), skin(f, 0, f.len, 5.4, 23, 0, { fh: 4.4, band: 1.6, pane: 1.5, col: rgb(54, 82, 98), bandCol: rgb(176, 178, 174), out: 0.25 }, 60 + i);
+  BASE.forEach((_, i) => { if (i > 5) return; const f = edge(k, BASE, i); if (f.len < 3) return; shops(k, f, 0, f.len, 4.6, ['market', 'cafe', 'bank', 'beauty', 'bakery', 'cafe'], 50 + i, { full: 29, door: 9 }), f.box('metal', 0, f.len, 4.6, 5.4, -0.1, 0.7, L(rgb(168, 170, 168), 2, 0), true), skin(f, 0, f.len, 5.4, 23, 0, { fh: 4.4, band: 1.6, pane: 1.5, col: rgb(54, 82, 98), bandCol: rgb(176, 178, 174), out: 0.25 }, 60 + i);
     k.detail(() => { const t = ['sangam_store', 'sangam_noodle', 'sangam_bank', 'sangam_hair', 'sangam_burger', 'sangam_cafe'], c = [rgb(120, 168, 140), rgb(206, 202, 194), rgb(120, 150, 188), rgb(204, 176, 168), rgb(190, 84, 60), rgb(206, 200, 184)]; if (f.len > 18) for (let j = 0; j * 9 + 7 < f.len - 2; j++) f.letters(t[(j + i) % 6] as never, j * 9 + 5, 4.76, 0.46, { col: c[(j + i) % 6], d: 0.72, t: 0.07, night: 1.1 }); for (let u = 6; u < f.len - 4; u += 12) planter(k, f, u, u + 3.4, 2.6, 3.6, 0, 0.45, L(rgb(140, 138, 132), 1.2, 0), 300 + i * 20 + u); }); });
   top(k, BASE, 23, 26, { plant: 8, col: rgb(176, 178, 174), deck: rgb(96, 112, 92) });
   // ---- the bridge: a faceted tube of glass and pale sheet between the two at 50 m

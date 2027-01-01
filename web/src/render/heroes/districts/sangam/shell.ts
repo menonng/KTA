@@ -6,18 +6,18 @@ import { bed, bollard, face, fitOut, FOOT, L, DARK, notice } from './parts';
 import { landFrom } from './land';
 import { ON } from './pavements';
 
-/** The cut, from OpenStreetMap's outline: its two ends; the nose lies north-east of it. */
-const A: V2 = [-3005.04, -2475.77], B: V2 = [-3033.57, -2515.54];
+/** The cut: its two ends from OpenStreetMap's outline, turned 8 degrees after the photograph of the square; the nose lies north-east of it. */
+const A: V2 = [-3007.8, -2474.05], B: V2 = [-3030.8, -2517.27];
 export function shell(k: Kit) {
   const M = face(k, B, A), W = M.len / 2, LEN = 41, land = landFrom(ON.shell);
   // along the axis s (0 at the cut, 1 at the nose), round it a: half width, height of the middle, half height
   const prof = (s: number) => { const t = (s - 0.27) / 0.73; return s < 0.27 ? 1 - 0.11 * ((0.27 - s) / 0.27) ** 2 : Math.sqrt(Math.max(0, 1 - Math.abs(t) ** 2.7)); };
-  const at = (s: number, a: number): V3 => { const p = prof(s), y = 3.2 + 5.2 * s, r = 10.7 * p, w = (W + 1.6) * p, q = M.xz(W + Math.cos(a) * w, -s * LEN + 0.3); return [q[0], y + Math.sin(a) * r, q[1]]; };
-  const NS = 22, NA = 44, rim = (s: number) => 6.8 * Math.max(0, (s - 0.4) / 0.6) ** 0.9; // (the shell ends over the walk along this line)
+  const at = (s: number, a: number): V3 => { const p = prof(s), y = 3.7 + 5.2 * s, r = 12.3 * p, w = (W + 1.6) * p, q = M.xz(W + Math.cos(a) * w, -s * LEN + 0.3); return [q[0], y + Math.sin(a) * r, q[1]]; };
+  const NS = 22, NA = 44, rim = (s: number) => 8 * Math.max(0, (s - 0.36) / 0.64) ** 0.8; // (the shell ends over the walk along this line)
   const skin = L(rgb(164, 168, 171), 0, 0), seam = L(rgb(66, 69, 72));
   const nrm = (s: number, a: number): V3 => { const e = 0.01, p = at(Math.min(0.999, s + e), a), q = at(Math.max(0, s - e), a), u = at(s, a + e), v = at(s, a - e), x = [p[0] - q[0], p[1] - q[1], p[2] - q[2]], y = [u[0] - v[0], u[1] - v[1], u[2] - v[2]], n = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]], l = Math.hypot(n[0], n[1], n[2]) || 1, c = at(s, 0), d = at(s, Math.PI), o = at(s, a), g = (o[0] - (c[0] + d[0]) / 2) * n[0] + (o[1] - (c[1] + d[1]) / 2) * n[1] + (o[2] - (c[2] + d[2]) / 2) * n[2] < 0 ? -1 : 1; return [(n[0] / l) * g, (n[1] / l) * g, (n[2] / l) * g]; };
   // the angle at which the shell meets the ground or the rim
-  const foot = (s: number) => { const y = 3.2 + 5.2 * s, r = 10.7 * prof(s), g = Math.max(-0.6, rim(s)); return r < 0.05 ? -Math.PI / 2 : Math.asin(Math.max(-1, Math.min(1, (g - y) / r))); };
+  const foot = (s: number) => { const y = 3.7 + 5.2 * s, r = 12.3 * prof(s), g = Math.max(-0.6, rim(s)); return r < 0.05 ? -Math.PI / 2 : Math.asin(Math.max(-1, Math.min(1, (g - y) / r))); };
   const S = Array.from({ length: NS + 1 }, (_, i) => (i === NS ? 0.9995 : 1 - (1 - i / NS) ** 1.35));
   const ang = (s: number, j: number) => { const f = foot(s); return f + ((Math.PI - 2 * f) * j) / NA; };
   for (let i = 0; i < NS; i++)
@@ -45,7 +45,7 @@ export function shell(k: Kit) {
   for (const e of [0, NA]) for (let i = 0; i < NS; i++) if (S[i + 1] > 0.4) { const p = at(S[i], ang(S[i], e)), q = at(S[i + 1], ang(S[i + 1], e)); Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > 0.05 && k.bar('metal', p, q, 0.3, 0.3, rimL); }
   for (let j = 0; j < NA; j++) { const p = at(0, ang(0, j)), q = at(0, ang(0, j + 1)); k.bar('metal', p, q, 0.5, 0.9, rimL, [M.n[0], 0, M.n[1]]); }
   // ---- the cut: glass in panes, two storeys of shops behind it, the letters over the door
-  { const edge = (u: number) => { const c = (u - W) / ((W + 1.6) * prof(0)); return Math.abs(c) >= 1 ? 0 : 3.2 + 10.7 * prof(0) * Math.sqrt(1 - c * c); }, D = -1.4;
+  { const edge = (u: number) => { const c = (u - W) / ((W + 1.6) * prof(0)); return Math.abs(c) >= 1 ? 0 : 3.7 + 12.3 * prof(0) * Math.sqrt(1 - c * c); }, D = -1.4;
     for (let i = 0; i < 20; i++) { const a = 1.5 + ((2 * W - 3) * i) / 20, b = 1.5 + ((2 * W - 3) * (i + 1)) / 20, ya = edge(a) - 0.3, yb = edge(b) - 0.3, y0 = 8.4; if (Math.min(ya, yb) < y0 + 0.2) continue; const q = (u: number, y: number): V2 => [u / 2.1, y / 2.1], g = L(rgb(62, 82, 90), -0.03, 0.03, 2); k.quad('glass', M.at(a, y0, D), M.at(b, y0, D), M.at(b, yb, D), M.at(a, ya, D), g, [q(a, y0), q(b, y0), q(b, yb), q(a, ya)]); }
     fitOut(k, M, 2, 2 * W - 2, 0.05, 4.1, D, ['beauty', 'cafe', 'bakery', 'market', 'cafe', 'beauty', 'books'], 4);
     fitOut(k, M, 3, 2 * W - 3, 4.6, 8.3, D, ['cafe', 'lobby', 'cafe', 'cafe', 'books'], 9);

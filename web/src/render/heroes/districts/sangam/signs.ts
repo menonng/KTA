@@ -40,7 +40,7 @@ export function drawSigns(p: SignPage) {
   const needles = (g: C, r: () => number, x0: number, y0: number, x1: number, y1: number, n: number, drop: number) => {
     g.strokeStyle = 'rgb(92,70,54)', g.lineWidth = 1.2;
     g.beginPath(), g.moveTo(x0, y0), g.lineTo(x1, y1), g.stroke();
-    for (let j = 0; j < n; j++) { const t = 0.12 + 0.88 * r(), x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, l = 0.25 + 0.75 * r(), a = (r() - 0.5) * 1.9 + Math.PI / 2; g.strokeStyle = `rgb(${52 + 44 * l},${66 + 44 * l},${34 + 20 * l})`, (g.lineWidth = 1.5 + r()), g.beginPath(), g.moveTo(x, y), g.lineTo(x + Math.cos(a) * drop * (0.4 + r()), y + Math.sin(a) * drop * (0.3 + 0.8 * r())), g.stroke(); }
+    for (let j = 0; j < n; j++) { const t = 0.12 + 0.88 * r(), x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, l = 0.25 + 0.75 * r(), a = (r() - 0.5) * 1.9 + Math.PI / 2; g.strokeStyle = `rgb(${46 + 42 * l},${60 + 38 * l},${36 + 18 * l})`, (g.lineWidth = 1.5 + r()), g.beginPath(), g.moveTo(x, y), g.lineTo(x + Math.cos(a) * drop * (0.4 + r()), y + Math.sin(a) * drop * (0.3 + 0.8 * r())), g.stroke(); }
   };
   p.put('sangam_cone', 200, 440, (g, w, h) => {
     const r = rng(61);

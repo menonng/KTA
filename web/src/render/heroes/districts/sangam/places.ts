@@ -29,15 +29,17 @@ const walls = (h: number, r: [number, number][]) => {
   const turn = r.reduce((s, p, i) => s + p[0] * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * p[1], 0) > 0;
   return r.flatMap((p, i) => { const q = r[(i + 1) % r.length], [a, b] = turn ? [q, p] : [p, q]; return boxAt(a, b, 0, Math.hypot(b[0] - a[0], b[1] - a[1]), -0.9, 0, h); });
 };
-const A: [number, number] = [-3005.04, -2475.77], B: [number, number] = [-3033.57, -2515.54];
+const A: [number, number] = [-3007.8, -2474.05], B: [number, number] = [-3030.8, -2517.27];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt): here, all of it. */
 export const OUTSIDE: number[] = [
   ...WALLS.flatMap(([h, r]) => walls(h, r)),
   // the posts under the head office, the cube and the showroom; the lattice and the posts of the prism
   ...[[3, -2], [13, -2], [23, -2], [33, -2], [3, -12]].flatMap(([u, d]) => boxAt([-2910.23, -2568.03], [-2941.3, -2595.2], u - 0.75, u + 0.75, d - 0.75, d + 0.75, 9)),
   ...[5, 14, 23, 32].flatMap((u) => [-4.5, -20].flatMap((d) => boxAt([-3073.93, -2357.96], [-3103.6, -2379.61], 36.7 - u - 1.2, 36.7 - u + 1.2, d - 1, d + 1, 6))),
+  // the walls of the long garden before the studios
+  ...[0, 1, 2, 3, 4, 5].flatMap((i) => boxAt([-3156.46, -2651.76], [-3061.4, -2575.4], 14 + i * 17, 26 + i * 17, 6, 11.5, 0.6)),
   // the egg: its glazed cut, and the shell down to where it leaves the ground
   ...boxAt(B, A, 1, 48, -3, -1.3, 8), ...boxAt(B, A, -1, 1.6, -14, 0, 5), ...boxAt(B, A, 47.4, 50, -14, 0, 5),
   // on the square: the plinth, the slab with posters, the booth, the long bed, the four tall posts
-  -3017, -2548, 0, 3.6, 3.6, 0.34, ...boxAt([-3051, -2554.6], [-3058, -2550.1], 0, 8.3, -2.2, 0, 6.4), -3003.3, -2546.3, -0.63, 5, 2.2, 3.6, ...boxAt([-2983, -2466], [-2999, -2446], 0, 20, -3, 0, 0.6), ...[[-3050, -2560.5], [-3034, -2530], [-3012, -2588], [-2996, -2455]].flatMap(([x, z]) => [x, z, 0, 0.18, 0.18, 6]),
+  -3017, -2548, 0, 3.6, 3.6, 0.34, ...boxAt([-3073.5, -2562.3], [-3079.5, -2557.4], 0, 8.3, -2.2, 0, 6.4), -3003.3, -2546.3, -0.63, 5, 2.2, 3.6, ...boxAt([-2983, -2466], [-2999, -2446], 0, 20, -3, 0, 0.6), ...[[-3074.5, -2568.2], [-3034, -2530], [-3012, -2588], [-2996, -2455]].flatMap(([x, z]) => [x, z, 0, 0.18, 0.18, 6]),
 ];
