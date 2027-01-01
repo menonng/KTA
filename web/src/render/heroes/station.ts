@@ -3,7 +3,7 @@
 // the mass, the bands and panes of each front, the lower floors, the roof and where the signs are.
 // Outlines are the map's; heights inside them were counted in storeys on the pictures.
 import { landOf } from './hongdae/land';
-import { bicycle, cables, camera, doors, drain, gas, meters, roofUnit, sash, spots, tub } from './hongdae/parts';
+import { aBoard, cables, camera, condenser, doors, drain, gas, meters, roofUnit, spots, tub } from './hongdae/parts';
 import { fitOut } from './trades';
 import { oakStore } from './halls';
 import { Face, inset, Kit, rgb, rng, shade, type Look, type RGB, type V2, type V3 } from './kit';
@@ -50,6 +50,13 @@ export function waveHotel(k: Kit) {
     const front = g.n[0] * f.n[0] + g.n[1] * f.n[1] > 0.9;
     g.rect('stone', 0, g.len, roof, F1 + 1, 0, front ? brown : beige);
     if (front) continue;
+    // (both ends are bare stone with the hotel's name down them, in violet light at night; windows only at the back)
+    if (Math.abs(g.n[0] * f.t[0] + g.n[1] * f.t[1]) > 0.7) {
+      const fore = g.n[0] * f.t[0] + g.n[1] * f.t[1] > 0 ? 3.2 : g.len - 3.2, c = { col: rgb(112, 92, 150), side: rgb(70, 60, 92), d: 0.1, t: 0.14, day: 0.1, night: 1.4, down: 1.02 };
+      g.letters('cure', fore, 65.5, 1.75, c), g.letters('cure_ko', fore, 51.6, 1.6, c), g.letters({ t: '호텔', f: 'semi' }, fore, 42.9, 1.6, c);
+      k.detail(() => { for (let y = F0; y < F1; y += FH) g.box('stone', 0, g.len, y - 0.012, y + 0.012, 0, 0.005, L(rgb(150, 142, 130))); });
+      continue;
+    }
     const n = Math.round(g.len / 4.4);
     for (let i = 0; i < 14; i++)
       for (let j = 0; j < n; j++) {
@@ -113,7 +120,7 @@ export function waveHotel(k: Kit) {
         else k.quad('metal', A, R, Q, B, cream), k.quad('metal', A2, A, B, B2, L(rgb(236, 231, 218))), k.quad('metal', R2, A2, B2, Q2, L(rgb(150, 144, 132)));
         // the joints between its sheets
         k.detail(() => {
-          const n = Math.max(1, Math.round((yb - ya) / 1.1));
+          const n = Math.max(1, Math.round((yb - ya) / 2.3));
           for (let q = 1; q <= n; q++) {
             const t = q / (n + 0.0001), y = ya + (yb - ya) * t, w = wa + (wb - wa) * t, d = edge(wa, ta) + (edge(wb, tb) - edge(wa, ta)) * t;
             k.bar('metal', f.at(u, y, 0.522), f.at(u + e * w, y, d + 0.002), 0.012, 0.02, seam);
@@ -122,31 +129,36 @@ export function waveHotel(k: Kit) {
       }
     }
   }
+  // at night light runs up every blade's fold
+  for (let i = 0; i <= 9; i++) { const u = i === 0 ? IL + 0.2 : i === 9 ? IR - 0.2 : c(i); for (let q = 0; q < 6; q++) { const y = at0(i) + q * 6.65 + 3.4; if (y + 3 > F1) continue; f.wash(u - 0.4, u + 0.4, y, y - 3.3, 0.53, rgb(110, 84, 48)), f.wash(u - 0.4, u + 0.4, y, y + 3.2, 0.53, rgb(110, 84, 48)); } }
   // the floor between: brown piers, dark glass, the hotel's name
   const m = f.part(-3.3, 23.9, -1.2);
   m.glass(0, m.len, roof, 22, 0, { nu: 17, nv: 2, col: rgb(48, 58, 66), use: 2 });
   for (const [a, b] of [[-0.9, 0.05], [8, 9.9], [17.5, 19.25], [26.4, 27.6]]) m.box('stone', a, b, roof, 22, 0, 0.35, brown);
   f.sign('cure', 20, 21.2, 1.3, -0.85, [1, 1, 1], 0.4);
   // the store. (behind its rooms, and the sides the map gives it)
+  const land = landOf('waveHotel');
   k.block('stone', at(0.4, 25.4, -deep + 1, -7.4), 0, roof, brown);
   for (const g of k.faces(ring)) {
     if (g.n[0] * f.n[0] + g.n[1] * f.n[1] > 0.9) continue;
     g.rect('metal', 0, g.len, 0, roof, 0, L(rgb(178, 178, 174), 2.2, 2.4));
+    // the back and the far side: a gate and a door each on its own piece of the slope, louvres, pipes, machines
+    if (g.len < 12) continue;
+    const y = Math.max(0, land(...g.xz(2, 0.3)), land(...g.xz(8.6, 0.3))), z = Math.max(0, land(...g.xz(g.len - 7, 0.3)), land(...g.xz(g.len - 1.5, 0.3))), FR = L(rgb(70, 72, 76));
+    g.rect('metal', 1.8, 6.4, y, y + 3.4, 0.03, L(rgb(120, 124, 126), 0, 0.12)), g.box('metal', 7.1, 8.1, y, y + 2.15, 0, 0.05, L(rgb(88, 92, 96))), g.box('metal', g.len - 6, g.len - 2, 5, 7, 0, 0.1, L(rgb(118, 120, 118), 0, 0.14)), g.box('metal', g.len - 6, g.len - 2, 9, 11, 0, 0.1, L(rgb(118, 120, 118), 0, 0.14));
+    k.detail(() => { g.frame({ u0: 1.8, u1: 6.4, y0: y, y1: y + 3.4 }, 0.03, 0.12, 0.08, FR), g.box('metal', 7.92, 7.97, y + 0.95, y + 1.15, 0.05, 0.12, L(rgb(170, 172, 172))); for (let i = 0; i < 4; i++) roofUnit(g, g.len - 7 + i * 1.35, z, 0.1); });
+    drain(g, 0.4, y - 0.2, roof, 0, rgb(150, 152, 150)), gas(g, 8.8, y + 0.8, y + 4.4), meters(g, 10, y + 1.3, 4), camera(g, 6.8, y + 3.9), cables(g, 0.8, g.len - 0.8, y + 4.6, 0, 3, 5), g.wash(1.6, 6.6, y + 4, y + 0.6, 0.05, rgb(54, 48, 38));
   }
   k.cap('conc', inset(ring, 0.1), roof, L(rgb(150, 148, 142)));
-  const pale = L(rgb(190, 192, 192), 2.2, 2.4), grey = L(rgb(136, 132, 131), 0, 0), wing = at(S0, 0.1, -13, -0.02);
+  const pale = L(rgb(190, 192, 192), 2.2, 2.4), wing = at(S0, 0.1, -13, -0.02);
   k.cap('conc', wing, roof, L(rgb(150, 148, 142)));
   k.cap('metal', at(S0, 7.8, -3, 0.2), 3.74, L(rgb(206, 206, 202)), true);
   const left = new Face(k, f.xz(S0, -13), f.xz(S0, 0));
   left.rect('metal', 0, 13, 0, 3.74, 0, L(rgb(168, 166, 162), 1.2, 1.2));
-  left.rect('metal', 0, 13, 3.74, 11.48, 0, grey);
-  left.glass(0, 13, 11.48, roof, 0, { nu: 7, nv: 3, col: rgb(74, 116, 168), line: 0.03 });
-  // grey panels over its left half, seven across and three up, pale joints standing out
-  for (const [a, b] of [[3.74, 6.41], [6.41, 9.06], [9.06, 11.48]]) f.box('metal', S0, 7.76, a, b, -0.3, 0.2, grey, true);
-  k.detail(() => {
-    for (let i = 0; i <= 7; i++) f.box('metal', S0 + i * 1.794 - (i ? 0.05 : 0), S0 + i * 1.794 + 0.05, 3.74, 11.48, 0.2, 0.27, L(rgb(196, 194, 190)));
-    for (const y of [3.76, 6.41, 9.06, 11.44]) f.box('metal', S0, 7.76, y - 0.03, y + 0.03, 0.2, 0.24, L(rgb(196, 194, 190)));
-  });
+  left.glass(0, 13, 3.74, 11.48, 0, { nu: 7, nv: 3, col: rgb(74, 84, 88), line: 0.03, use: 2 });
+  left.glass(0, 13, 11.48, roof, 0, { nu: 7, nv: 3, col: rgb(74, 88, 98), line: 0.03, use: 2 });
+  // (since the hotel's new photographs the same glass runs over its left half too, where grey panels had been)
+  f.box('metal', S0, 7.76, 3.74, 4.7, -0.3, 0.02, L(rgb(58, 58, 60)), true), f.glass(S0, 7.76, 4.7, 6.3, 0, { nu: 7, nv: 1, col: rgb(104, 106, 104), line: 0.03, use: 2 }), f.glass(S0, 7.76, 6.3, 9.0, 0, { nu: 7, nv: 1, col: rgb(92, 96, 96), line: 0.03, use: 3 }), f.box('lamp', S0, 7.76, 9.0, 9.18, -0.2, 0.03, L(rgb(206, 208, 206))), f.glass(S0, 7.76, 9.18, 11.48, 0, { nu: 7, nv: 2, col: rgb(112, 114, 112), line: 0.03, use: 2 });
   // under them, a step back: a grey wall with a door, a bright shop, a tall screen, a dark entrance, a white pier
   const g0 = f.part(S0, 7.9, -1);
   const stone = L(rgb(150, 147, 142), 1.2, 1.24), door = { u0: 1.0, u1: 1.9, y0: 0.1, y1: 2.35 };
@@ -172,13 +184,12 @@ export function waveHotel(k: Kit) {
   fitOut(k, f, 7.76, S1, 6.3, 9.0, 0, ['shoes', 'clothes'], 3);
   f.box('lamp', 7.76, S1, 9.0, 9.18, -0.2, 0.03, L(rgb(206, 208, 206)));
   X(7.76, S1, 9.18, 11.95, { col: rgb(112, 114, 112), nv: 2 });
-  X(S0, 0.2, 11.48, roof, { col: rgb(74, 116, 168), nv: 3 });
-  X(0.2, 5.8, 11.48, roof, { col: rgb(196, 190, 190), nv: 3 });
+  X(S0, 5.8, 11.48, roof, { col: rgb(78, 88, 94), nv: 3, use: 2 });
   fitOut(k, f, 5.8, S1, 11.95, 15.2, 0, ['office', 'lobby'], 4, rgb(226, 206, 150));
   X(5.8, S1, 15.2, roof, { col: rgb(66, 78, 90), use: 1 });
   k.detail(() => {
-    for (let u = S0; u < S1 + 0.1; u += 1.79) f.box('metal', u - 0.045, u + 0.045, u < 7.7 ? 11.48 : u < 9.3 ? 3.74 : 0.1, 18.8, 0, 0.14, L(BLACK));
-    for (const y of [2.18, 4.7, 6.3, 8.0, 9.6, 11.95, 13.7, 15.2, roof]) f.box('metal', y > 11 ? S0 : y < 3 ? 9.4 : 7.76, S1, y - 0.04, y + 0.04, 0, 0.12, L(BLACK));
+    for (let u = S0; u < S1 + 0.1; u += 1.79) f.box('metal', u - 0.045, u + 0.045, u < 9.3 ? 3.74 : 0.1, 18.8, 0, 0.14, L(BLACK));
+    for (const y of [2.18, 4.7, 6.3, 8.0, 9.6, 11.95, 13.7, 15.2, roof]) f.box('metal', y < 3 ? 9.4 : S0, S1, y - 0.04, y + 0.04, 0, 0.12, L(BLACK));
     f.glass(S0, S1, roof, 18.75, 0, { nu: 17, nv: 1, col: rgb(150, 172, 184), line: 0.02, dark: false, use: -1 });
     f.box('metal', S0, S1, 18.75, 18.83, -0.04, 0.1, L(BLACK));
     // two runs of light inside the third floor
@@ -193,13 +204,21 @@ export function waveHotel(k: Kit) {
   const low = at(-10.3, S0, -13, -3), w = f.part(-10.3, S0, -3), end = new Face(k, f.xz(-10.3, -13), f.xz(-10.3, -3));
   fitOut(k, w, 0.9, 5.4, 0.1, 2.4, -0.9, ['cafe'], 1, rgb(214, 190, 96));
   w.box('conc', 0, 0.9, 0, 2.4, -1, 0, L(rgb(176, 178, 178)));
-  w.rect('conc', 0, 5.5, 2.4, 10.7, 0, pale);
+  w.glass(0, 5.5, 2.4, 10.7, 0, { nu: 4, nv: 4, col: rgb(84, 92, 94), line: 0.03, use: 2 });
   k.cap('conc', at(-10.3, S0, -4, -3), 2.4, L(rgb(196, 198, 198)), true);
-  w.glass(0, 5.5, 10.7, 16.9, 0, { nu: 4, nv: 3, col: rgb(74, 108, 150), line: 0.03 });
+  w.glass(0, 5.5, 10.7, 16.9, 0, { nu: 4, nv: 3, col: rgb(74, 88, 98), line: 0.03, use: 2 });
+  k.detail(() => { for (let i = 0; i <= 4; i++) w.box('metal', i * 1.375 - 0.04, i * 1.375 + 0.04, 2.4, 16.9, 0, 0.12, L(BLACK)); for (const y of [2.44, 6.3, 9.1, 11.95, 15.2, 16.86]) w.box('metal', 0, 5.5, y - 0.04, y + 0.04, 0, 0.1, L(BLACK)); });
   end.rect('conc', 0, 10, 0, 10.7, 0, pale);
-  end.glass(0, 10, 10.7, 16.9, 0, { nu: 6, nv: 3, col: rgb(74, 108, 150), line: 0.03 });
+  end.glass(0, 10, 10.7, 16.9, 0, { nu: 6, nv: 3, col: rgb(74, 88, 98), line: 0.03, use: 2 });
+  drain(end, 0.4, 0, 10.5, 0, rgb(150, 152, 150)), meters(end, 2, 1.3, 4), condenser(end, 5, 2.8, 0, true), condenser(end, 6.6, 2.8, 0, true), cables(end, 0.5, 9.5, 4.4, 0, 3, 3);
   k.cap('conc', low, 16.9, L(rgb(150, 148, 142)));
   plant(k, at(6, 19, -24, -10), F1 - 0.4, 144);
+  // doors with their thresholds, lamps under the black band, a mat, tubs on the terrace over the store, the lift house in white
+  const DF = L(rgb(40, 42, 44));
+  for (const u of [11.2, 21.8]) doors(f, u, u + 1.9, 0.1, 2.5, 0.02, DF), k.detail(() => f.box('conc', u + 0.2, u + 1.7, -0.02, 0.02, 0.15, 1, L(rgb(58, 56, 54))));
+  doors(g0, 10.3, 12.1, 0.1, 2.5, 0.02, DF), f.box('stone', 9.4, S1, -0.3, 0.1, -0.05, 0.1, L(rgb(96, 96, 94), 1.2, 0)), spots(f, [-4, -2.4, -0.8, 0.8, 2.4, 4, 5.6, 7.2], 3.72, -0.45), camera(f, 9, 3.5, 0.06);
+  k.detail(() => { for (let i = 0; i < 9; i++) { const p = f.xz(-3.2 + i * 3.3, -0.55); k.box('conc', p[0], roof, p[1], 0.95, 0.4, 0.22, Math.atan2(-f.t[1], f.t[0]), L(rgb(112, 108, 102))), k.shrub(p[0], roof + 0.38, p[1], 0.62, 400 + i); } });
+  k.block('metal', at(-3.4, 7, -14, -5), F1, F1 + 4.4, panel), k.block('metal', at(-1, 4, -11, -7.5), F1 + 4.4, F1 + 5.6, L(rgb(84, 88, 92), 0.16, 0));
 }
 
 /**
@@ -371,7 +390,7 @@ export function yanghwa140(k: Kit) {
  */
 export function redWrap(k: Kit) {
   const ring: V2[] = [[-231.7, 182.1], [-254.15, 203.05], [-266.4, 190.0], [-266.1, 188.45], [-246.55, 169.9], [-243.25, 169.8]];
-  const red = rgb(176, 30, 34), H = 33.3, base = 11.3;
+  const red = rgb(150, 28, 32), H = 33.3, base = 11.3, land = landOf('redWrap'), BE = L(rgb(178, 166, 148), 1.2, 0.8), FR = L(rgb(48, 50, 54));
   const front = new Face(k, [-246.55, 169.9], [-266.1, 188.45]);
   // the beige body behind it
   const body = inset(ring, 0.7);
@@ -383,22 +402,38 @@ export function redWrap(k: Kit) {
       for (let j = 0; j < Math.floor(f.len / 5); j++) {
         const h = { u0: 2 + j * 5, u1: 3.5 + j * 5, y0: base + 1.4 + i * 4, y1: base + 3.2 + i * 4 };
         f.glass(h.u0, h.u1, h.y0, h.y1, 0.02, { nu: 1, nv: 1, col: rgb(48, 56, 64), use: 0 });
-        k.detail(() => f.frame(h, 0.02, 0.07, 0.08, L(DARK)));
+        k.detail(() => (f.frame(h, 0.02, 0.07, 0.08, L(DARK), { u: [(h.u0 + h.u1) / 2] }), f.box('stone', h.u0 - 0.08, h.u1 + 0.08, h.y0 - 0.1, h.y0, 0, 0.14, L(rgb(150, 140, 126)))));
       }
   }
+  // the roof: a field of solar panels on a steel frame at the back, the machines before it
+  { const f = new Face(k, front.xz(0, -6), front.xz(front.len, -6)), y = 27.6, P = (u: number, d: number): V3 => f.at(u, y + 2.3 + (-d * 0.24), d), st = L(rgb(150, 152, 154));
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) { const a = 3 + i * 2.15, d = -2 - j * 1.25; k.quad('metal', P(a, d), P(a + 2.05, d), P(a + 2.05, d - 1.18), P(a, d - 1.18), L(rgb(34, 46, 76), 0.34, 0.3)); }
+    k.detail(() => { for (const u of [3, 9.4, 15.8]) for (const d of [-2, -7]) k.bar('metal', f.at(u, y, d), P(u, d), 0.12, 0.12, st); for (const d of [-2, -4.5, -7]) k.bar('metal', f.at(3, P(3, d)[1] - 0.08, d), f.at(15.9, P(3, d)[1] - 0.08, d), 0.1, 0.08, st); });
+    for (let i = 0; i < 6; i++) roofUnit(f, 4 + i * 1.7, y, 0.6); }
   // shop floors
   for (const f of k.faces(inset(ring, 1.0))) {
     if (f.n[0] * front.n[0] + f.n[1] * front.n[1] < 0.2) {
-      f.rect('stone', 0, f.len, 0, base, 0, L(rgb(196, 184, 164), 1.2, 0.8));
+      f.rect('stone', 0, f.len, 0, base, 0, BE);
+      if (f.len < 9) continue;
+      // the sides and the back: windows of the shops' stores, a gate, a door, pipes, machines, each over its own piece of land
+      const y = Math.max(0, land(...f.xz(2, 0.3)), land(...f.xz(7.4, 0.3))), z = Math.max(0, land(...f.xz(f.len - 6, 0.3)), land(...f.xz(f.len - 1, 0.3)));
+      f.rect('metal', 1.6, 5.4, y, y + 3, 0.03, L(rgb(124, 126, 126), 0, 0.12)), f.box('metal', 6.1, 7.1, y, y + 2.15, 0, 0.05, L(rgb(96, 92, 86))), f.box('metal', f.len - 4.6, f.len - 1.6, 8.6, 10.2, 0, 0.1, L(rgb(128, 122, 110), 0, 0.14));
+      for (const u of [2.4, 5.6, 8.8]) { f.glass(u, u + 1.5, 5, 6.7, 0.02, { nu: 2, nv: 1, col: rgb(52, 60, 66), line: 0.02, use: 0 }), k.detail(() => f.frame({ u0: u, u1: u + 1.5, y0: 5, y1: 6.7 }, 0.02, 0.07, 0.08, L(DARK), { u: [u + 0.75] })); }
+      k.detail(() => { f.frame({ u0: 1.6, u1: 5.4, y0: y, y1: y + 3 }, 0.03, 0.1, 0.08, FR), f.box('metal', 6.94, 6.99, y + 0.95, y + 1.15, 0.05, 0.12, L(rgb(170, 172, 172))); for (let i = 0; i < 3; i++) roofUnit(f, f.len - 5.4 + i * 1.3, z, 0.1); });
+      condenser(f, 11, 3.6, 0), drain(f, 0.35, y - 0.2, base, 0, rgb(160, 150, 134)), gas(f, 7.7, y + 0.8, y + 4), meters(f, 8.5, y + 1.3, 4), cables(f, 0.6, f.len - 0.6, y + 4.4, 0, 4, 9), camera(f, 5.8, y + 3.3), f.wash(1.4, 5.6, y + 3.4, y + 0.5, 0.05, rgb(58, 50, 38));
       continue;
     }
     fitOut(k, f, 0, f.len, 0.15, 3.2, 0, ['cafe', 'shoes', 'clothes', 'bank'], 1);
+    f.box('stone', 0, f.len, -0.4, 0.15, -0.1, 0.12, L(rgb(96, 94, 90), 1, 0)), f.wash(0.1, f.len - 0.1, base - 0.05, 8.7, 0.16, rgb(66, 40, 34));
+    if (f.len > 9) { const m = Math.round(f.len / 2.6), s = f.len / m; for (const i of [1, 4, 7]) if (i < m) { const c = (i + 0.5) * s; doors(f, c - 0.95, c + 0.95, 0.15, 2.5, 0.02, FR), k.detail(() => { f.box('metal', c - 1.0, c + 1.0, 2.5, 2.57, -0.02, 0.1, FR), f.box('conc', c - 0.75, c + 0.75, -0.02, 0.02, 0.15, 0.95, L(rgb(58, 56, 54))); }); } spots(f, Array.from({ length: m * 2 }, (_, i) => (i + 0.5) * s * 0.5), base - 0.02, 0.5), spots(f, Array.from({ length: m }, (_, i) => (i + 0.5) * s), 3.14, 0.1), camera(f, s * 3, 3.0, 0.14); }
     fitOut(k, f, 0, f.len, 4.55, 7.25, 0, ['shoes', 'clothes'], 2);
-    fitOut(k, f, 0, f.len, 8.7, base, 0, ['office', 'bank'], 5);
+    if (f.len > 9) fitOut(k, f, 0, f.len * 0.5, 8.7, base, 0, ['office', 'bank'], 5), f.glass(f.len * 0.5, f.len, 8.7, base, 0, { nu: 5, nv: 1, col: rgb(96, 104, 106), line: 0.01, use: 3 });
+    else f.glass(0, f.len, 8.7, base, 0, { nu: 1, nv: 1, col: rgb(96, 104, 106), line: 0.01, use: 3 });
     for (const [a, b] of [[3.2, 4.55], [7.25, 8.7]]) f.box('metal', 0, f.len, a, b, 0, 0.2, L(rgb(38, 42, 50), 2.6, 0));
     k.detail(() => {
       const n = Math.max(1, Math.round(f.len / 2.6));
       for (let i = 0; i <= n; i++) f.box('metal', (f.len * i) / n - 0.05, (f.len * i) / n + 0.05, 0, base, 0, 0.14, L(BLACK));
+      for (const y of [0.18, 4.6, 6.6, 7.2, 8.75, 10.6, base - 0.04]) f.box('metal', 0, f.len, y - 0.035, y + 0.035, 0, 0.1, L(BLACK));
     });
   }
   // the wrap: the front, both rounded corners, and on the sides stepping up to the top only
@@ -429,6 +464,8 @@ export function redWrap(k: Kit) {
     // the frame that carries it, seen through the crown
     for (let i = 0; i <= 9; i++) front.box('metal', (front.len * i) / 9 - 0.07, (front.len * i) / 9 + 0.07, 26.8, H - 0.3, -0.4, -0.2, L(shade(red, 0.6)), true);
   });
+  // the offices' light comes through the holes of the wrap at night
+  for (const [a, b, y] of [[0.06, 0.3, 13], [0.2, 0.46, 17.2], [0.04, 0.24, 21.4]] as V3[]) front.wash(front.len * a, front.len * b, y, y + 3.4, 0.52, rgb(72, 30, 20));
   // the screen, the shop's own band and its neighbours'
   front.box('metal', front.len * 0.5, front.len * 0.94, base + 0.7, base + 17.6, 0.45, 0.95, L(BLACK));
   front.sign('ad_drink', front.len * 0.72, base + 9.15, 16.1, 0.98, [1, 1, 1], 0.9);
@@ -445,6 +482,10 @@ export function redWrap(k: Kit) {
   front.box('lamp', front.len * 0.3, front.len * 0.74, 7.1, 7.22, -1, -0.9, L(rgb(240, 226, 170)));
   front.sign('dental', front.len * 0.45, base - 0.45, 0.8, 0.62);
   front.sign('eye', front.len * 0.72, base - 0.45, 0.8, 0.62);
+  // the screen's frame, its walk behind; lamps over the long band; boards and bollards on the pavement
+  k.detail(() => { const a = front.len * 0.5, b = front.len * 0.94; front.frame({ u0: a, u1: b, y0: base + 0.7, y1: base + 17.6 }, 0.95, 0.16, 0.05, L(rgb(64, 84, 108))); for (let i = 0; i < 6; i++) { const u = front.len * (0.3 + i * 0.09); front.wire('metal', [[u, 4.55, 0.6], [u, 4.75, 0.9], [u, 4.62, 1.05]], 0.03, L(BLACK)), front.box('lamp', u - 0.14, u + 0.14, 4.56, 4.6, 0.98, 1.12, L(rgb(255, 240, 214))); }
+    for (let i = 0; i < 7; i++) { const p = front.xz(1.6 + i * 3.9, 1.7); k.tube('metal', p[0], p[1], 0.055, -0.15, 0.85, L(rgb(70, 72, 76)), 10), k.tube('metal', p[0], p[1], 0.058, 0.66, 0.74, L(rgb(168, 138, 64)), 10); } });
+  aBoard(front, front.len * 0.2, 0.9, 0, 'menu'), aBoard(front, front.len * 0.76, 0.9, 0);
 }
 
 /**
