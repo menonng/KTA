@@ -6,6 +6,7 @@
 // driver takes for a program (ms; the extension that says so is made up here, software graphics lack it; 0: without).
 // DRAW=0: what is drawn is left out (programs are still made): the time of the start without software graphics in it,
 // the nearest to a real graphics card here.
+// LATER=20: one more picture so many seconds on.
 // Exit code 1: a WebGL error, an exception, or the game did not come up.
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -81,6 +82,7 @@ for (const run of (process.env.RUNS ?? 'first,again').split(',')) {
   const { profile } = await c.send('Profiler.stop');
   fs.writeFileSync(`${out}/${run}.cpuprofile`, JSON.stringify(profile));
   await p.screenshot({ path: `${out}/${run}-game.png` }).catch(() => undefined);
+  if (process.env.LATER) (await p.waitForTimeout(1000 * +process.env.LATER), await p.screenshot({ path: `${out}/${run}-later.png`, timeout: 90000 }).catch(() => undefined));
   bad ||= !up || off < 0;
 }
 await b.close();

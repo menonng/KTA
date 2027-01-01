@@ -19,7 +19,7 @@ import { bakeCore, PIECE } from './bakecore.mjs';
 
 /** Copied under a hashed name (gzipped when that pays) because the first frame waits for them. */
 const START = [
-  'data/world.json', 'data/seoul.signs.json', 'data/seoul.terrain.bin',
+  'data/world.json', 'data/seoul.signs.json', 'data/seoul.terrain.bin', 'data/puffs.bin',
   'data/seoul.realuse.json', 'data/seoul.streams.json', 'data/seoul.stops.json',
   'data/seoul.complexes.json', 'data/seoul.uses.json', 'data/seoul.campus.json', 'data/seoul.facades.json', 'data/seoul.fronts.json',
   'models/people.json', 'models/people.binz', 'models/people_anim.binz', 'models/vehicles.glb',

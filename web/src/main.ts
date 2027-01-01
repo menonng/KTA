@@ -14,6 +14,7 @@ import { Environment } from './render/environment';
 import { buildWorld, focusGroundHoles, isDowntown, setGroundHoles, setShopPlans } from './render/world';
 import { buildEntrances, entranceList, updateEntrances } from './render/entrance';
 import { Turns } from './render/turns';
+import { loadPuffs } from './render/skypano';
 import { lineUp } from './render/programline';
 import { standInProbes } from './render/standin';
 import { drawSkip, newFrame, skipEmptyDraws } from './render/drawskip';
@@ -300,6 +301,7 @@ async function boot() {
   const humansP = loadHumans(renderer, new Promise<void>((r) => (startFilesIn = r)), looked);
   const carModelsP = loadCarModels(renderer, env.night, looked);
   const texP = loadTextures(renderer);
+  if (Q.skyHdr) void loadPuffs();
 
   // What changes buildings after loading (complexes, uses, campuses) and the surveyed facades: the
   // signs are settled for them before the first frame (the files are the ones those layers read).
@@ -423,7 +425,18 @@ async function boot() {
   // Buildings stream in around the camera: the full ring at the start, a few chunks a frame after.
   world.stream.far = Q.far + 150;
   world.stream.near = Math.min(700, Math.max(300, Q.far * 0.4));
-  world.stream.update(resumeHere ? resumeHere.x : spawnAt.x, resumeHere ? resumeHere.z : spawnAt.z, Infinity);
+  const firstAt = resumeHere ?? (spawnAt.no === 9 ? { x: spawnAt.x + VISTA_START[0], z: spawnAt.z + VISTA_START[1] } : { x: spawnAt.x + Math.cos(spawnAt.yaw) * 4, z: spawnAt.z - Math.sin(spawnAt.yaw) * 4 });
+  // The first picture (below) needs what stands before the camera; the rest of the ring goes up right after it.
+  const early = !BENCH && drawSkip.gated && !resume?.down && !resume?.car;
+  {
+    const x = resumeHere ? resumeHere.x : spawnAt.x, z = resumeHere ? resumeHere.z : spawnAt.z, w = startYaw(firstAt), sn = Math.sin(w), cs = Math.cos(w), wide = Math.max(1, (window.innerWidth / window.innerHeight) * 0.6);
+    const ahead = (a: number, b: number, r: number) => {
+      const on = -(a - firstAt.x) * sn - (b - firstAt.z) * cs;
+      return on + r > -40 && Math.abs((a - firstAt.x) * cs - (b - firstAt.z) * sn) < Math.max(0, on + r) * wide + r * 1.5 + 40;
+    };
+    world.stream.update(x, z, Infinity, early ? ahead : undefined);
+    if (early) afterStart((function* () { while (world.stream.update(x, z, 6)) yield; })());
+  }
   await pause('셰이더');
   liftDuring(post); // drawn with the camera and the lights lifted by the land (render/terrain.ts)
   post.light = env.sun;
@@ -465,7 +478,6 @@ async function boot() {
   fill.visible = env.night.value > 0.01;
   if (world.spill) world.spill.visible = fill.visible;
   // (the first picture's few short ones go first: whatever stands in line before them it would wait for)
-  const early = !BENCH && drawSkip.gated && !resume?.down && !resume?.car;
   const heavy = () => void post.compileAsync(scene, camera).then(() => undefined, () => undefined);
   if (early) {
     post.plainly = true;
@@ -483,7 +495,7 @@ async function boot() {
     lookMs = performance.now() - a;
   };
   if (early) {
-    const at = resumeHere ?? (spawnAt.no === 9 ? { x: spawnAt.x + VISTA_START[0], z: spawnAt.z + VISTA_START[1] } : { x: spawnAt.x + Math.cos(spawnAt.yaw) * 4, z: spawnAt.z - Math.sin(spawnAt.yaw) * 4 });
+    const at = firstAt;
     const y = Math.max(resumeHere?.y ?? 0, game.ground_y(at.x, at.z)), yaw = startYaw(at), P = START_PITCH, want = 5.2;
     const o = [Math.sin(yaw) * Math.cos(P), Math.sin(P), Math.cos(yaw) * Math.cos(P)];
     const clear = game.camera_clear(at.x, 1.45 + y, at.z, at.x + o[0] * (want + 0.5), 1.6 + y + o[1] * (want + 0.5), at.z + o[2] * (want + 0.5));

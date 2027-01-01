@@ -413,12 +413,12 @@ export function setTerrain(d: TerrainData) {
       const lo = Math.min(F[k * 4], F[k * 4 + 3]), hi = Math.max(F[k * 4], F[k * 4 + 3]);
       // A block also covers the bilinear span to the next point: count the point in the blocks
       // on both sides of a block edge.
-      for (const bj of new Set([Math.floor(j / BLK), Math.floor(Math.max(j - 1, 0) / BLK)]))
-        for (const bi of new Set([Math.floor(i / BLK), Math.floor(Math.max(i - 1, 0) / BLK)])) {
-          const b = bj * BX + bi;
-          if (lo < bmin[b]) bmin[b] = lo;
-          if (hi > bmax[b]) bmax[b] = hi;
-        }
+      const bi = (i / BLK) | 0, bj = (j / BLK) | 0, ci = i && i % BLK === 0 ? bi - 1 : bi, cj = j && j % BLK === 0 ? bj - 1 : bj;
+      for (let q = cj; q <= bj; q++) for (let p = ci; p <= bi; p++) {
+        const b = q * BX + p;
+        if (lo < bmin[b]) bmin[b] = lo;
+        if (hi > bmax[b]) bmax[b] = hi;
+      }
       if (lo < gmin) gmin = lo;
       if (hi > gmax) gmax = hi;
     }

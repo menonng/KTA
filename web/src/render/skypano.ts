@@ -12,6 +12,7 @@
 //
 // The sky dome, the fog's colours, the light on every surface and the reflections all read this one
 // picture, so a bank of cloud is in the river and on the car bonnets too.
+import { packed } from '../net';
 import * as THREE from 'three';
 import { Q } from '../settings';
 import { SKYCOLOR_HEAD, SKYCOLOR_LIN } from './skycolor';
@@ -128,9 +129,13 @@ float kCumulus(vec3 P, bool fine) {
 }
 `;
 
+/** The numbers below worked out ahead (80 ms at the start): `node tools/checks/puffs.mjs` writes the file, and says if it is not these. */
+let puffFile: Uint8Array<ArrayBuffer> | null = null;
+export const loadPuffs = () => fetch(packed('data/puffs.bin')).then(async (r) => void (r.ok && (puffFile = new Uint8Array(await r.arrayBuffer())))).catch(() => undefined);
+
 /** Round puffs at three sizes in one another (inverted cellular noise), the same on opposite faces. */
-function* puffs(): Generator<void, THREE.Data3DTexture> {
-  const n = NOISE, data = new Uint8Array(n * n * n);
+export function* puffs(): Generator<void, THREE.Data3DTexture> {
+  const n = NOISE, data = puffFile?.length === n * n * n ? puffFile : new Uint8Array(n * n * n);
   let seed = 20261230;
   const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   const cells = [4, 8, 16].map((c) => ({ c, p: Float32Array.from({ length: c * c * c * 3 }, rnd) }));
@@ -144,7 +149,7 @@ function* puffs(): Generator<void, THREE.Data3DTexture> {
     }
     return Math.max(0, 1 - Math.sqrt(m));
   };
-  for (let z = 0, q = 0; z < n; z++) {
+  if (data !== puffFile) for (let z = 0, q = 0; z < n; z++) {
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++, q++) {
       const u = (x + 0.5) / n, v = (y + 0.5) / n, w = (z + 0.5) / n;
       data[q] = Math.min(255, (near(cells[0], u, v, w) * 0.6 + near(cells[1], u, v, w) * 0.27 + near(cells[2], u, v, w) * 0.13) * 1.45 * 255);

@@ -3,6 +3,7 @@
 // computed in the fragment shader, so the city uses no textures at all.
 
 import { standFor } from './drawskip';
+import { afterStart } from './afterstart';
 import { groundStandIn, wallStandIn } from './standin';
 import { DRESS_ON, WINDOW_DRESS } from './windowdress';
 import { Q } from '../settings';
@@ -3003,14 +3004,15 @@ export class ChunkStream {
     this.stats.gpuBytes += this.bytes[i];
   }
   /** Bring the ring around (x, z) up to date: at most `budget` chunks are meshed per call. */
-  update(x: number, z: number, budget = 3) {
+  /** `only`: for the first picture, what passes this test (x, z, radius). */
+  update(x: number, z: number, budget = 3, only?: (x: number, z: number, r: number) => boolean) {
     this.tiles?.update(x, z);
     this.lanes.update(x, z, budget === Infinity);
     if (this.ground) {
       this.ground.far = this.far;
       this.ground.near = Math.min(this.near + 130, this.far);
       // A road cell costs about as much as a few building chunks: one a frame while streaming.
-      this.ground.update(x, z, budget === Infinity ? Infinity : 1);
+      this.ground.update(x, z, budget === Infinity ? Infinity : 1, only);
     }
     const b = this.bounds, todo: [number, number, number][] = [];
     for (let i = 0; i < this.n; i++) {
@@ -3021,6 +3023,7 @@ export class ChunkStream {
       if (cur === 2 && want === 1 && d < this.near * 1.2) want = 2;
       if (cur !== 0 && want === 0 && d < this.far * 1.12) want = cur === 2 ? 1 : cur;
       if (want === cur && !(cur !== 0 && this.dirty.has(i))) continue;
+      if (only && !only(b[i * 4], b[i * 4 + 2], b[i * 4 + 3])) continue;
       if (want === 0) {
         this.drop(i);
         this.state[i] = 0;
@@ -3269,7 +3272,7 @@ export class GroundStream {
     this.bytes[layer][i] = 0;
   }
   /** Bring the cells around (x, z) up to date: at most `budget` cells are built per call. */
-  update(x: number, z: number, budget = 1) {
+  update(x: number, z: number, budget = 1, only?: (x: number, z: number, r: number) => boolean) {
     const s = this.size, todo: [number, GroundLayer, number][] = [];
     for (let i = 0; i < this.cells.length / 2; i++) {
       const x0 = this.cells[i * 2] * s, z0 = this.cells[i * 2 + 1] * s;
@@ -3278,7 +3281,7 @@ export class GroundStream {
         const r = layer === 0 ? this.far : this.near;
         const has = !!this.meshes[layer][i];
         // Hysteresis: a cell stays a little past the radius it came in at.
-        if (!has && d < r) todo.push([d, layer, i]);
+        if (!has && d < r && (!only || only(x0 + s / 2, z0 + s / 2, s * 0.71))) todo.push([d, layer, i]);
         else if (has && d > r * 1.15 + 60) this.drop(layer, i);
       }
     }
@@ -3342,7 +3345,7 @@ export function buildWorld(game: Game, memory: WebAssembly.Memory, scene: THREE.
     scene.add(ground);
   }
 
-  scene.add(buildSkylineFiller(night, used));
+  afterStart(() => void scene.add(buildSkylineFiller(night, used)));
   return stats;
 }
 

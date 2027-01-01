@@ -4,7 +4,7 @@ const R=new URL('../../web',import.meta.url).pathname, D=process.argv[2], w0=awa
 const html=readFileSync(D+'/index.html','utf8'), core=JSON.parse(/const c = (\{.*?\}), k = window/.exec(html)[1]); const j=f=>JSON.parse(readFileSync(`${R}/public/data/${f}`,'utf8'));
 const mod=readFileSync(R+'/src/wasm/kta_wasm_bg.wasm'); const a=w0.initSync({module:mod}), b=w1.initSync({module:mod});
 // baked
-a.memory.grow(Math.ceil((core.bytes-a.memory.buffer.byteLength)/65536)); for(const[i,f,l]of core.pieces){const z=zlib.gunzipSync(readFileSync(D+'/'+f)),q=l>>2,o=new Uint8Array(a.memory.buffer,i*(8<<20),l);if(z.length!==l)throw f;for(let k=0;k<q;k++)for(let c=0;c<4;c++)o[k*4+c]=z[c*q+k]}
+a.memory.grow(Math.ceil((core.bytes-a.memory.buffer.byteLength)/65536)); for(const[i,f,l]of core.pieces){const z=zlib.gunzipSync(readFileSync(D+'/'+f)),q=l>>2;const h=Math.ceil(q/16384),W=new Uint32Array(a.memory.buffer,i*(8<<20),q);if(z.length!==h+l)throw f;for(let k=0;k<q;k++){const s=z[k>>14];W[k]=(z[h+k]|z[h+q+k]<<8|z[h+2*q+k]<<16|z[h+3*q+k]<<24)+(s&&(k&16383)>=s?W[k-s]:0)}}
 const A=w0.Game.__wrap(core.ptr); A.keep_crowd(1700);
 // computed, the land read the way the page reads it (loadTerrain + terrainForCore)
 const parts=j('seoul.tiles.json').tiles.map(t=>readFileSync(`${R}/public/data/${t.file}`)),h=Buffer.alloc(8+4*parts.length);h.write('KTAM');h.writeUInt32LE(parts.length,4);parts.forEach((p,i)=>h.writeUInt32LE(p.length,8+4*i));
