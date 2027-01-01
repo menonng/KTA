@@ -10,12 +10,12 @@ import { archBand, archHead, archWall, type Arch } from './parts';
 
 type Ground = (x: number, z: number) => number;
 /** A wall of windows set deep in rows: how far apart, how wide and high, over which floors; panes across. */
-export interface Rows { y: number; n: number; fl: number; bay: number; w: number; h: number; top: number; m?: 'stone' | 'conc' | 'metal' | 'brick'; l: Look; nu?: number; col?: RGB; u0?: number; u1?: number; deep?: number; sill?: boolean; use?: number; from?: number; skip?: (i: number, j: number) => boolean }
+export interface Rows { y: number; n: number; fl: number; bay: number; w: number; h: number; top: number; m?: 'stone' | 'conc' | 'metal' | 'brick'; l: Look; nu?: number; col?: RGB; u0?: number; u1?: number; deep?: number; sill?: boolean; use?: number; from?: number; plain?: boolean; skip?: (i: number, j: number) => boolean }
 export function windows(k: Kit, G: Ground, f: Face, o: Rows) {
   const a = o.u0 ?? 0, b = o.u1 ?? f.len, nb = Math.max(0, Math.floor((b - a - 0.6) / o.bay)), m = a + (b - a - nb * o.bay) / 2, lo = o.from ?? foot(f, G) - 0.5, h: Hole[] = [], M = o.m ?? 'stone', deep = o.deep ?? 0.28;
   for (let j = 0; j < o.n; j++) for (let i = 0; i < nb; i++) { if (o.skip?.(i, j)) continue; const c = m + (i + 0.5) * o.bay, y = o.y + j * o.fl; if (y > gr(f, c, 0.3, G) + 0.5) h.push({ u0: c - o.w / 2, u1: c + o.w / 2, y0: y, y1: y + o.h }); }
   f.wall(M, a, b, lo, o.top, h, o.l);
-  for (const q of h) { f.glass(q.u0, q.u1, q.y0, q.y1, -deep, { nu: o.nu ?? 1, nv: 1, col: o.col ?? PANE, line: 0.045, use: o.use ?? 0 }); k.detail(() => { f.reveal(M, q, deep, L(shade(o.l.col, 0.82))); if (o.sill !== false) f.box(M === 'brick' ? 'stone' : M, q.u0 - 0.08, q.u1 + 0.08, q.y0 - 0.1, q.y0, -0.1, 0.09, L(shade(o.l.col, 1.05))); f.box('metal', q.u0, q.u1, q.y0 + (q.y1 - q.y0) * 0.34, q.y0 + (q.y1 - q.y0) * 0.34 + 0.05, -deep, -deep + 0.06, L(rgb(164, 168, 166))); }); }
+  for (const q of h) { f.glass(q.u0, q.u1, q.y0, q.y1, -deep, { nu: o.nu ?? 1, nv: 1, col: o.col ?? PANE, line: o.plain ? 0.011 : 0.045, use: o.use ?? 0 }); k.detail(() => { f.reveal(M, q, deep, L(shade(o.l.col, 0.82))); if (o.plain) return; if (o.sill !== false) f.box(M === 'brick' ? 'stone' : M, q.u0 - 0.08, q.u1 + 0.08, q.y0 - 0.1, q.y0, -0.1, 0.09, L(shade(o.l.col, 1.05))); f.box('metal', q.u0, q.u1, q.y0 + (q.y1 - q.y0) * 0.34, q.y0 + (q.y1 - q.y0) * 0.34 + 0.05, -deep, -deep + 0.06, L(rgb(164, 168, 166))); }); }
 }
 const pipes = (k: Kit, f: Face, us: number[], y0: number, y1: number, c: RGB = rgb(112, 110, 104)) => k.detail(() => { for (const u of us) f.box('metal', u - 0.06, u + 0.06, y0, y1, 0.02, 0.14, L(c)), f.box('metal', u - 0.14, u + 0.14, y1 - 0.35, y1, 0.02, 0.24, L(c)); });
 
