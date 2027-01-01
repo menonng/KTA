@@ -2,11 +2,12 @@
 // play/climb.ts; its walls are the core's.
 import { terrainT } from '../render/terrain';
 import { WALK as SEOULSTN } from '../render/heroes/districts/seoulstn/walk';
+import { WALK as STORE } from '../render/heroes/districts/yeouido/walk';
 import type { HeroWalk } from '../render/heroes/walk';
 import type { Game } from '../wasm/kta_wasm.js';
 import { polySurface, type Climb, type Surface } from './climb';
 
-const WALKS: HeroWalk[] = [SEOULSTN];
+const WALKS: HeroWalk[] = [SEOULSTN, STORE];
 
 export function openHeroes(game: Game) {
   for (const w of WALKS) {

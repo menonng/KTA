@@ -98,8 +98,7 @@ export const OUTSIDE: number[] = [
   ...box(...REDA, 61, 67, 6.9, 11.1, 1), ...box(...REDA, 57, 58.2, 4.1, 5.1, 4), ...box(...REDA, 70, 71.2, 4.1, 5.1, 4),
   // the black hotel's beds
   ...beds([103.8, 3490.05], [142.15, 3538.75], [[2, 21.99], [39.99, 59.98]]), ...beds([105.5, 3567.15], [67.5, 3518.9], [[2, 21.9], [39.8, 59.4]]),
-  // the store: what the map's two outlines leave out of it; brackets, white houses, the posts of its canopies
-  ...ubox(3, 29, -32, -13, 47), ...ubox(78, 104, -32, -13, 47), ...ubox(29, 78, -28, -16, 30), ...ubox(2.6, 104.4, 40, 66, 47), ...ubox(3, 29, 124, 136, 47), ...ubox(78, 104, 124, 136, 47), ...ubox(29, 78, 120, 132, 30),
+  // the store (its walls are walk.ts's: one walks in): brackets, white houses, the posts of its canopies
   ...CRANES.flatMap((v) => [-1, 1].flatMap((g) => [...ubox(1, 3.2, v + g * 4.7 - 0.5, v + g * 4.7 + 0.5, 9), ...ubox(103.8, 106, v + g * 4.7 - 0.5, v + g * 4.7 + 0.5, 9)])),
   ...CRANES.flatMap((v, i) => { const o = i < 2 ? 1.1 : -1.1; return [...ubox(2, 3.2, v + o - 2.7, v + o + 2.7, 4), ...ubox(103.8, 105, v + o - 2.7, v + o + 2.7, 4)]; }),
   ...[45.2, 49.6, 54.4, 58.8].flatMap((v) => [...ubox(-1.5, -1.2, v - 0.14, v + 0.14, 4), ...ubox(108.2, 108.5, v - 0.14, v + 0.14, 4)]),
