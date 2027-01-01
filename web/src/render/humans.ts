@@ -1643,7 +1643,8 @@ export class People {
         cr[co + 6] = uw;
         if (lod === 0 && d < 16) this.hold(ACT_PROP[act], layer, ra, rb, f, ua, ub, ubl, uw, i * 0.618);
       } else if (lod === 0 && d < 16 && (act === 19 || act === 20)) this.hold(ACT_PROP[act], layer, ra, rb, f, 0, 0, 0, 0, i * 0.618);
-      if (d < this.nearR && this.near.length < this.nearMax && lod < 2) {
+      // (a body whose pictures are still on their way is not drawn: nor is its hair or its bag)
+      if (layer.kind.ready && d < this.nearR && this.near.length < this.nearMax && lod < 2) {
         const p = this.nearPool.pop() ?? ({ h: { m: new THREE.Matrix4() } as Hold } as NearBy), wo = this.wearOf;
         const h = p.h, mask = wo ? wo[i * 3] : 0;
         h.kind = layer.kind;
@@ -2033,7 +2034,7 @@ export class People {
 
   /** Note someone just drawn on `layer` as holding `prop` (rows as drawn). */
   private hold(prop: Prop, layer: HumanLayer, a: number, b: number, bl: number, ua: number, ub: number, ubl: number, w: number, seed: number) {
-    if (!prop || this.holds.length >= 48) return;
+    if (!prop || this.holds.length >= 48 || !layer.kind.ready) return;
     const h = this.holdPool.pop() ?? ({ m: new THREE.Matrix4() } as Hold);
     h.prop = prop;
     h.kind = layer.kind;
