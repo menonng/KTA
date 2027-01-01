@@ -1,5 +1,6 @@
 // What the buildings of this district share: looks, rounded and toothed outlines, storeys of glass between bands,
 // standing fins, and a street front of piers with rooms behind.
+import { room } from '../../indoors';
 import { fitOut, type Trade } from '../../trades';
 import { inset, outward, rgb, rng, type Face, type Hole, type Kit, type Look, type Mat, type RGB, type V2 } from '../../kit';
 import { condenser } from '../ydp/fittings';
@@ -89,14 +90,15 @@ export function belt(k: Kit, m: Mat, ring: V2[], y0: number, y1: number, out: nu
 }
 
 /** A street front: piers every so often, a beam, rooms behind clear glass, doors in the middle bay. */
-export function front(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: number, n: number, pier: number, l: Look, trades: Trade[], seed: number, o: { d?: number; m?: Mat; plinth?: number; pl?: Look; tint?: RGB; door?: number[]; frame?: RGB } = {}) {
+export function front(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: number, n: number, pier: number, l: Look, trades: Trade[], seed: number, o: { d?: number; m?: Mat; plinth?: number; pl?: Look; tint?: RGB; door?: number[]; frame?: RGB; bare?: number[] } = {}) {
   const w = (u1 - u0) / n, d = o.d ?? -0.6, p0 = y0 + (o.plinth ?? 0), fr = L(o.frame ?? DARK);
   for (let i = 0; i <= n; i++) f.box(o.m ?? 'stone', Math.max(u0, u0 + i * w - pier / 2), Math.min(u1, u0 + i * w + pier / 2), y0, y1, d - 0.2, 0, l);
   for (let i = 0; i < n; i++) {
     const a = u0 + i * w + (i ? pier / 2 : pier / 2), b = u0 + (i + 1) * w - pier / 2, open = o.door?.includes(i);
     if (o.plinth && !open) f.box(o.m ?? 'stone', a, b, y0, p0, d - 0.1, d + 0.12, o.pl ?? l);
     const s = open ? y0 + 0.02 : p0;
-    fitOut(k, f, a, b, s, y1 - 0.02, d, [trades[(seed + i) % trades.length]], seed + i * 3, o.tint);
+    if (o.bare?.includes(i)) room(k, f, a, b, s, y1 - 0.02, d - 0.06, 5, { floor: rgb(150, 148, 142), wall: rgb(196, 194, 188), ceil: rgb(216, 216, 210), lamps: 'lines' }), f.pane(a, b, s, y1 - 0.02, d, 0.1, 1.15); // (its panes are covered, or nobody is in)
+    else fitOut(k, f, a, b, s, y1 - 0.02, d, [trades[(seed + i) % trades.length]], seed + i * 3, o.tint);
     k.detail(() => {
       const H = { u0: a, u1: b, y0: s, y1 }, m = Math.max(1, Math.round((b - a) / 1.5)), us = every(a, b, m).slice(1, -1), t = Math.min(y0 + 2.7, y1 - 0.6), c = (a + b) / 2;
       const gap = open ? us.filter((u) => Math.abs(u - c) > 1.02) : us; // (the door stands between its own posts)

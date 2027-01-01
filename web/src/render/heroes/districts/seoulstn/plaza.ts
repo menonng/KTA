@@ -1,19 +1,33 @@
 // The east side of 한강대로 facing the station: the red-brown office block, the police station beside it, the blue tower
 // of the university's hospital foundation, and the two towers south of them. (docs/districts/seoulstn.md: photographs, measures.)
-import { Face, inset, outward, rgb, type Kit, type V2 } from '../../kit';
-import { DARK, DECK, L, STEEL, WHITE, belt, every, fins, front, rail, rect, roofPlant, storeys, toothed } from './parts';
+import { Face, inset, outward, rgb, type Kit, type Look, type RGB, type V2 } from '../../kit';
+import { ashtray, bench, bollard, camera, mast, racks, sconce } from './bits';
+import { backs, belt, DARK, DECK, L, every, fins, front, kerb, rect, roofPlant, roofTop, storeys, toothed } from './parts';
 
 /** 한강대로 416: a brick podium with slit windows on a glazed ground floor, a slab of brick piers over it. */
 export function square(k: Kit) {
   const podium: V2[] = [[4226.15, 248.5], [4224.7, 147.4], [4263, 147], [4263, 148.7], [4273.15, 149.1], [4273, 141.25], [4281.4, 141.3], [4292.55, 154.25], [4292.85, 179.85], [4295.3, 181.65], [4297.15, 184.2], [4297.6, 204.95], [4296.6, 208.4], [4293.85, 211.55], [4296.35, 214.1], [4297.85, 218.95], [4298, 236.75], [4296.3, 240.75], [4293.8, 242.75], [4293.85, 246.85], [4264.4, 247.15], [4264.45, 248.1]];
-  const brick = L(rgb(98, 65, 58), 0.6, 0.09, 2), pale = L(rgb(196, 190, 180)), steel = L(rgb(158, 162, 164), 0, 2.4), gran = L(rgb(112, 112, 112), 1.2, 0.75);
+  const brick = L(rgb(94, 58, 54), 1.2, 0.4, 2), pale = L(rgb(196, 190, 180)), steel = L(rgb(146, 149, 151), 0, 3.85), gran = L(rgb(112, 112, 112), 1.2, 0.75);
   const S = 7.7, T = 22.8;
   for (const f of k.faces(podium)) {
     const road = f.n[0] < -0.9 && f.len > 40;
     if (road) {
       const p = f.len / 19;
-      front(k, f, 0, f.len, 0, S, 19, 1.15, steel, ['lobby', 'bank', 'cafe', 'office', 'clothes', 'books'], 3, { m: 'metal', d: -1.1, plinth: 1.5, pl: gran, door: [3, 9, 15] });
+      front(k, f, 0, f.len, 0, S, 19, 1.15, steel, ['lobby', 'cafe', 'lobby', 'lobby', 'office', 'lobby'], 3, { m: 'metal', d: -1.1, plinth: 0.35, pl: gran, door: [3, 9, 15], bare: [0, 6, 12, 13, 14, 16, 17, 18] });
       f.box('metal', 0, f.len, S - 0.25, S, -1.3, 0.12, L(rgb(120, 116, 110)));
+      // the bank's posters over the lower half of its panes: blue sheets with its name and a row of pale houses; cafe boards, lamps
+      k.detail(() => {
+        for (const i of [13, 14, 16, 17, 18]) { const a = i * p + 0.7, b = (i + 1) * p - 0.7, m = (a + b) / 2, c = (q: RGB): Look => ({ col: q, aux: [0.06, 0.32, 0] }); f.rect('face', a, b, 0.5, 4.3, -1.04, c(rgb(42, 78, 128))), f.letters('seoulstn_sq_a', m, 2.9, 0.62, { col: rgb(206, 210, 212), d: -1.03, t: 0.01, day: 0.1, night: 0.5 }); for (let j = 0; j < 5; j++) { const u = a + 0.35 + j * 0.62, h = 0.5 + ((i * 7 + j * 5) % 4) * 0.16; f.rect('face', u, u + 0.5, 0.75, 0.75 + h, -1.03, c(rgb(150, 168, 186))), f.plate('face', [[u - 0.05, 0.75 + h], [u + 0.55, 0.75 + h], [u + 0.25, 1.05 + h]], -1.035, -1.03, c(rgb(176, 190, 202))); } }
+      });
+      for (let i = 1; i < 19; i += 4) sconce(k, f, i * p, 4.2, { w: 0.1, h: 0.34, up: true });
+      for (const i of [3, 9, 15]) { const m = (i + 0.5) * p; f.box('metal', m - 2, m + 2, 3.2, 3.45, -1, 1.6, L(rgb(120, 124, 126), 1.3, 0), true), k.detail(() => { for (const u of [-1.2, 0, 1.2]) f.box('lamp', m + u - 0.1, m + u + 0.1, 3.17, 3.2, 0.6, 0.8, { col: rgb(255, 234, 200) }, true); }); }
+      f.letters('seoulstn_square', 9.5 * p, 3.52, 0.5, { col: rgb(206, 206, 200), d: 1.35, t: 0.08, day: 0.08, night: 1.1 });
+      for (const u of [1, 34, 66, 99]) camera(k, f, u, 7, 0.1);
+      // the row of dense pines along the kerb in their beds, posts at the doors
+      kerb(k, f, 0, f.len, 31, { beds: [[6, 12.5], [24, 30.5], [38, 44.5], [70, 76.5], [88, 94.5]], d: 3.6, l: gran });
+      k.detail(() => { for (const [i, u] of [9, 27, 41, 57, 73, 91].entries()) { const q = f.xz(u, 3.9); k.pine(q[0], 0.35, q[1], 7.4 + ((i * 7) % 5) * 0.4, 50 + i); } });
+      for (const c of [18.5, 50.5, 82.4]) for (const u of [-2.4, -0.8, 0.8, 2.4]) { const q = f.xz(c + u, 4.2); bollard(k, q[0], 0, q[1]); }
+      bench(k, f, 63, 65.2, 3.9), racks(k, f, 79, 3.6, 3), ashtray(k, ...f.at(47, 0, 3.9));
       const holes = [];
       for (let i = 0; i < 38; i++) for (const y of [10.9, 17.35]) holes.push({ u0: (i + 0.5) * (p / 2) - 0.32, u1: (i + 0.5) * (p / 2) + 0.32, y0: y, y1: y + 3.7 });
       f.wall('brick', 0, f.len, S, T, holes, brick);
@@ -22,7 +36,7 @@ export function square(k: Kit) {
         f.glass(h.u0, h.u1, h.y0, h.y1, -0.35, { nu: 1, nv: 2, col: rgb(38, 46, 54), line: 0.04, use: 0 });
       }
     } else {
-      f.rect('brick', 0, f.len, 0, T, 0, brick);
+      f.rect('brick', 0, f.len, 5, T, 0, brick), f.len > 6 ? backs(f, 0, f.len, 0, 5, Math.max(2, Math.round(f.len / 9)), 0.9, gran) : f.rect('stone', 0, f.len, 0, 5, 0, gran);
       const n = Math.floor(f.len / 2.62);
       for (let i = 0; i < n; i++) for (const y of [10.9, 17.35]) f.glass(((i + 0.5) * f.len) / n - 0.32, ((i + 0.5) * f.len) / n + 0.32, y, y + 3.7, 0.02, { nu: 1, nv: 2, col: rgb(38, 46, 54), line: 0.04 });
     }
@@ -31,7 +45,7 @@ export function square(k: Kit) {
     });
     f.box('stone', 0, f.len, T - 0.32, T, -0.3, 0.14, pale);
   }
-  k.cap('conc', podium, T - 0.3, L(DECK));
+  k.cap('conc', podium, T - 0.3, L(DECK)), roofTop(k, podium, T, T - 0.3, 31, { gear: 3, rail: true, out: 0.16, col: rgb(168, 162, 152) });
   // the slab
   const X0 = 4230.6, X1 = 4267.4, Z0 = 147.7, Z1 = 247.8, FH = 3.6, N = 18, top = T + N * FH, end = 89.4;
   const slab = rect(X0, Z0, X1, Z1), tile = L(rgb(158, 119, 104), 0, 1.2), band = L(rgb(152, 113, 99), 2.05, 1.1);
@@ -51,6 +65,7 @@ export function square(k: Kit) {
   k.roof('stone', inset(slab, -0.36), end, 1.6, 0.6, band, L(DECK));
   k.block('stone', rect(4244, 186, 4262, 214), end - 1.6, end + 2.6, tile);
   roofPlant(k, 4249, 165, end - 1.6, 14, 9, 2.8, 0, 5, rgb(150, 120, 108));
+  roofTop(k, slab, end, end - 1.6, 33, { gear: 4, rail: true, out: 0.42, col: rgb(120, 92, 82) }), mast(k, [4238, 238], end - 1.6, 9), mast(k, [4256, 200], end + 2.6, 6, true);
   const s = new Face(k, [X0, Z1], [X1, Z1]), nn = new Face(k, [X1, Z0], [X0, Z0]);
   const ink = { col: rgb(214, 208, 196), side: rgb(120, 100, 88), d: 0.42, t: 0.2, day: 0.12, night: 0.9 };
   s.letters('seoulstn_square', 1.2, end - 2.45, 1.9, { ...ink, align: 'left' });

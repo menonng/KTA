@@ -61,7 +61,7 @@ export function gold(k: Kit) {
     rail(h, 0, h.len, 88, -0.2, 1, L(rgb(190, 190, 182)));
   });
   k.cap('conc', hi, 87.9, L(DECK)), roofTop(k, hi, 88, 87.9, 15, { gear: 3, out: 0.06, col: rgb(150, 144, 122) }), mast(k, [4203.5, -141], HI, 7), mast(k, [4215, -150], 88, 4.4, true);
-  roofTop(k, ring, top + 0.45, top + 0.4, 17, { gear: 6 });
+  roofTop(k, ring, top + 0.45, top + 0.4, 17, { gear: 4 });
   // the name after its round mark, on the front and round the corner
   for (const [g, u, h] of [[f, 20.6, 2.1], [e, 10.2, 2.1]] as const) {
     g.letters('seoulstn_gold', u, top - 2.3, h, { col: rgb(212, 214, 214), side: rgb(120, 126, 132), d: 0.3, t: 0.25, night: 1.1, day: 0.08 });
@@ -72,10 +72,10 @@ export function gold(k: Kit) {
   const D0 = (3.5 * e.len) / 8;
   e.box('metal', D0 - 2.8, D0 + 2.8, 3.3, 3.55, 0, 2.4, L(rgb(104, 100, 88), 1.4, 0), true), e.letters('seoulstn_gold', D0, 3.62, 0.5, { col: rgb(206, 206, 198), d: 2.1, t: 0.08, day: 0.08, night: 1.1 });
   k.detail(() => { for (const u of [-1.8, 0, 1.8]) e.box('lamp', D0 + u - 0.12, D0 + u + 0.12, 3.27, 3.3, 1.1, 1.34, { col: rgb(255, 232, 196) }, true); });
-  kerb(k, e, 0, e.len, 81, { beds: [[5.6, 9.6], [10.6, 14.4], [21, 25], [26, 30.4], [31.4, 35.6]], d: 0.4, post: 3, gap: 3.2, l: L(rgb(132, 126, 108), 1.2, 0) }), kerb(k, f, 9, f.len, 85, { beds: [[9, 12.6], [19, 23], [23.6, 27]], d: 0.3, l: L(rgb(132, 126, 108), 1.2, 0) });
+  kerb(k, e, 0, e.len, 81, { beds: [[5.6, 9.6], [10.6, 14.4], [26, 30.4], [31.4, 35.6]], d: 0.4, post: 3, gap: 3.2, l: L(rgb(132, 126, 108), 1.2, 0) }), kerb(k, f, 9, f.len, 85, { beds: [[9, 12.6], [19, 23], [23.6, 27]], d: 0.3, l: L(rgb(132, 126, 108), 1.2, 0) });
   k.detail(() => { for (const [u, h, q] of [[7.6, 6, 91], [28, 6.4, 94], [34, 5.8, 97]]) { const p = e.xz(u, 0.7); k.pine(p[0], 0.3, p[1], h, q); } });
-  bench(k, e, 20.9, 22.9, 1.9), ashtray(k, ...e.at(20.2, 0, 1)), racks(k, e, 36.4, 1, 3);
-  for (const [g, us] of [[e, [0.4, 5.1, 15.4, 20.6, 35.9]], [f, [8.8, 18.2, 27.2]], ] as const) for (const u of us) sconce(k, g, u, 3, { w: 0.07, up: true, d: 0.02 }); camera(k, e, 1.2, 4.3), camera(k, f, 4, 4.3, 0.3), grille(k, f, 1.4, 4.6, 0.5, 1.3, 0.3), pipe(k, f, 0.5, 0, base + 20, { d: 0.3, col: rgb(128, 122, 102) });
+  bench(k, e, 20.9, 22.9, 1.9), ashtray(k, ...e.at(20.2, 0, 1)), racks(k, e, 36.4, 1, 2);
+  for (const [g, us] of [[e, [0.4, 5.1, 15.4, 20.6, 35.9]], [f, [8.8, 18.2, 27.2]], ] as const) for (const u of us) sconce(k, g, u, 3, { w: 0.07, up: true, d: 0.02 }); camera(k, e, 1.2, 4.3), grille(k, f, 1.4, 4.6, 0.5, 1.3, 0.3), pipe(k, f, 0.5, 0, base + 20, { d: 0.3, col: rgb(128, 122, 102) });
 }
 
 /** 세종대로9길 20: the bank's head office, travertine and glass in level bands, every edge rounded. */
