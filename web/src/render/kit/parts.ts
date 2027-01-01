@@ -326,15 +326,6 @@ function awning(lod: number) {
   return k.build();
 }
 
-/** A lamp tube under an awning's cloth, along x (size x), on two wires; lit as a door lamp (size z). */
-function tube() {
-  const k = new KB().s({ layer: L.SASH, mode: 0, part: 0, ao: 1 });
-  k.box([0.12, 0.025, -0.025], [-0.12, 0.045, 0.025], { a0: [-0.5, 0, 0], a1: [0.5, 0, 0] });
-  for (const s of [-0.5, 0.5]) k.box([-0.004 - s * 0.6, 0.045, -0.004], [0.004 - s * 0.6, 0.16, 0.004], { a0: [s, 0, 0], a1: [s, 0, 0], skip: 'yY' });
-  k.s({ layer: L.LENS, mode: 3 }).box([0.14, -0.012, -0.018], [-0.14, 0.025, 0.018], { a0: [-0.5, 0, 0], a1: [0.5, 0, 0], skip: 'Y' });
-  return k.build();
-}
-
 /** A box stretched to the instance size (columns of a car park under a villa, lintels,
  * slabs): x -0.5..0.5, y 0..1, z 0..1 of the size. */
 function slab() {
@@ -1536,7 +1527,6 @@ export const T = {
   BAY: 24,
   EDGE: 25,
   FRONT: 26,
-  TUBE: 27,
 } as const;
 
 /** Ring radius (m) the façade parts are drawn to; the far LODs of the big parts reach `far`. */
@@ -1571,7 +1561,6 @@ export function partTypes(ring: number, far: number, low: boolean): PartType[] {
     { name: 'bay', lods: [{ geom: bay(0), far: near }, { geom: bay(1), far: r }, { geom: bay(2), far: far * 0.7 }], shadow: 1 },
     { name: 'edge', lods: [{ geom: edgeProfile(0), far: near }, { geom: edgeProfile(1), far: far * 0.8 }], shadow: 0 },
     { name: 'front', lods: [{ geom: shopFront(0), far: near }, { geom: shopFront(1), far: r }], shadow: -1, fadeOut: 6 },
-    { name: 'tube', lods: [{ geom: tube(), far: r }], shadow: -1, fadeOut: 6 },
   ];
   if (low) {
     // retro tiers: the poles and the rooftop tanks and towers, at their simplest
