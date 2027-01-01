@@ -9,7 +9,8 @@ import { museum } from './museum';
 import names from './names.json';
 import { beige, blue, darkglass, hotel, music, wave } from './row';
 import { spa } from './spa';
-import { pair, stepped } from './towers';
+import { stepped } from './stepped';
+import { pair } from './towers';
 import { trackside } from './trackside';
 
 export { glyphs, names };

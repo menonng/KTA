@@ -17,68 +17,6 @@ export function between(r: V2[], x0: number, x1: number): V2[] {
   }
   return p;
 }
-/** Storeys of panels with a ribbon of windows each. */
-function ribbons(k: Kit, r: V2[], y0: number, y1: number, h: number, win: number, wall: ReturnType<typeof L>, glass: RGB, blank: number[] = []) {
-  const n = Math.max(1, Math.round((y1 - y0) / h)), s = (y1 - y0) / n;
-  for (const f of k.faces(r)) {
-    if (f.len < 0.3) continue;
-    for (let i = 0; i < n; i++) {
-      const y = y0 + i * s, no = blank.some((b) => b >= y && b < y + s);
-      f.rect('metal', 0, f.len, y, y + s - (no ? 0 : win), 0, no ? L(150, 153, 156, 1.5, 0.4) : wall);
-      if (no) continue;
-      f.glass(0, f.len, y + s - win, y + s, -0.12, { nu: Math.max(1, Math.round(f.len / 1.5)), nv: 1, col: glass, line: 0.05, use: 0 });
-    }
-  }
-}
-
-const STAR: V2[] = [[3704.8, 3204.3], [3730.55, 3224.1], [3775.65, 3217.8], [3781.35, 3222.4], [3769.45, 3237.85], [3771.8, 3256.25], [3699.25, 3266.5], [3693.35, 3262.2], [3704.95, 3246.25], [3700.2, 3210.5]];
-export function stepped(k: Kit) {
-  const W = L(196, 198, 201, 1.5, 0.8), G = rgb(58, 70, 86), CAP = L(170, 173, 176);
-  ribbons(k, STAR, 7.8, 84, 3.9, 1.35, W, G, [42.5]);
-  k.cap('conc', STAR, 84, L(150, 151, 150));
-  // the steps towards the west, one more to the east
-  for (const [x0, x1, a, b] of [[3699.5, 3776, 84, 96.5], [3708, 3772, 96.5, 104.5]] as const) {
-    const r = between(STAR, x0, x1);
-    ribbons(k, r, a, b, 4, 1.35, W, G);
-    k.cap('metal', r, b, L(178, 180, 182, 1.2, 1.2));
-    for (const f of k.faces(r)) if (f.len > 0.5) f.box('metal', 0, f.len, b - 0.3, b + 0.15, -0.2, 0.12, CAP);
-  }
-  // the crown: a house of white panels, its gables to the north and south, standing out over a gallery
-  const a: V2 = [3718, 3213.8], b: V2 = [3771.5, 3217.4], c: V2 = [3770.8, 3256.6], d: V2 = [3718, 3264.2], y0 = 107.2, ye = 109, yr = 122.4;
-  const core = inset([a, b, c, d], 2.6);
-  for (const f of k.faces(core)) f.glass(0, f.len, 104.5, y0, 0, { nu: Math.round(f.len / 1.6), nv: 1, col: G, line: 0.05, use: 0 });
-  for (const f of k.faces(inset([a, b, c, d], 0.8))) for (let i = 0; i < 5; i++) { const p = f.xz((f.len * i) / 5); k.tube('metal', p[0], p[1], 0.35, 104.5, y0, W, 8); }
-  k.cap('metal', [a, b, c, d], y0, L(140, 142, 144), true);
-  const m = (p: V2, q: V2, s: number): V2 => [p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s], P = (p: V2, y: number): V3 => [p[0], y, p[1]];
-  const north = new Face(k, b, a), south = new Face(k, d, c), l = north.len;
-  north.plate('metal', [[0, y0], [l, y0], [l, ye], [l * 0.52 + 4, yr], [l * 0.52 - 4, yr], [0, ye]], -0.02, 0, W);
-  south.plate('metal', [[0, y0], [south.len, y0], [south.len, ye], [south.len * 0.48 + 4, yr], [south.len * 0.48 - 4, yr], [0, ye]], -0.02, 0, W);
-  new Face(k, a, d).rect('metal', 0, Math.hypot(d[0] - a[0], d[1] - a[1]), y0, ye, 0, W);
-  new Face(k, c, b).rect('metal', 0, Math.hypot(c[0] - b[0], c[1] - b[1]), y0, ye, 0, W);
-  const o = 4 / l, n0 = m(a, b, 0.48 - o), n1 = m(a, b, 0.48 + o), s0 = m(d, c, 0.48 - o), s1 = m(d, c, 0.48 + o);
-  k.quad('metal', P(a, ye), P(d, ye), P(s0, yr), P(n0, yr), W);
-  k.quad('metal', P(c, ye), P(b, ye), P(n1, yr), P(s1, yr), W);
-  k.quad('metal', P(n0, yr), P(s0, yr), P(s1, yr), P(n1, yr), CAP);
-  // the raked glazing on its western slope
-  const g = (s: number, t: number): V3 => { const e = m(a, d, s), r = m(n0, s0, s); return [e[0] + (r[0] - e[0]) * t - 0.1, ye + (yr - ye) * t + 0.12, e[1] + (r[1] - e[1]) * t]; };
-  k.quad('glass', g(0.45, 0.08), g(0.95, 0.08), g(0.95, 0.9), g(0.45, 0.9), { col: rgb(104, 120, 134), aux: [0.03, 0.03, 0] }, [[0, 0], [14, 0], [14, 8], [0, 8]]);
-  k.box('metal', 3745, yr, 3236, 5, 2.4, 8, 0.1, L(166, 168, 168, 1, 0.8));
-  north.letters('yongsan_mirae', l * 0.52, 110.4, 5.4, { col: rgb(62, 78, 116), side: rgb(60, 66, 80), t: 0.35, day: 0.08, night: 1 });
-  // --- its foot: a tall hall behind white blocks, the porch to the avenue
-  for (const f of k.faces(inset(STAR, 0.6))) if (f.len > 1) {
-    f.glass(0, f.len, 0.4, 7.8, 0, { nu: Math.max(1, Math.round(f.len / 2)), nv: 3, col: rgb(58, 66, 74), line: 0.05, use: 3 });
-    f.rect('stone', 0, f.len, 0, 0.4, 0.05, L(140, 140, 138));
-  }
-  for (const f of k.faces(STAR)) if (f.len > 12) {
-    f.box('stone', 0, 2.4, 0, 7.8, -0.6, 0.02, L(188, 189, 187, 1.2, 0.8));
-    f.box('stone', f.len - 2.4, f.len, 0, 7.8, -0.6, 0.02, L(188, 189, 187, 1.2, 0.8));
-    f.box('stone', f.len * 0.55, f.len * 0.55 + 5, 0, 5.6, -0.6, 0.02, L(188, 189, 187, 1.2, 0.8));
-  }
-  const w = new Face(k, STAR[9], STAR[8]);
-  w.box('metal', 6, 24, 3.6, 4.3, 0, 4.6, L(188, 190, 191), true);
-  for (const u of [7, 23]) { const p = w.xz(u, 4); k.tube('metal', p[0], p[1], 0.3, 0, 3.6, STEEL, 10); }
-}
-
 const POD: V2[] = [[3634.75, 3094], [3652.65, 3078.15], [3688.95, 3031.85], [3738.3, 3071.55], [3642.15, 3198.1], [3589.1, 3160.4]];
 /** One of the pair: `e` its east corner, 58 m along the short side of the block, 27 deep. */
 function bowed(k: Kit, e: V2, top: number, low: [number, number], seed: number) {
