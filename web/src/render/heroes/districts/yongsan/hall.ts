@@ -6,6 +6,7 @@ import { Face, rng, type Kit, type RGB, type V2, type V3 } from '../../kit';
 import { ball, guest, I, room, shelves, table } from '../../indoors';
 import { fitOut, type Trade } from '../../trades';
 import { P, P3, W, YARD } from './land';
+import { hallDoors } from './mallin';
 import { DARK, L, poster, rgb, SOOT, STEEL } from './parts';
 
 const Y = YARD + 8.7, COATS: RGB[] = [rgb(40, 44, 54), rgb(112, 98, 82), rgb(74, 82, 74), rgb(168, 160, 148), rgb(86, 58, 56), rgb(64, 78, 110)];
@@ -81,6 +82,7 @@ export function hallIn(k: Kit) {
     for (const [s, t] of [[8, 20], [8, 8], [-45, 24], [-45, 12]]) { const p = P(s, t); k.tube('inn', p[0], p[1], 0.34, Y, Y + 0.75, IN(rgb(150, 152, 152)), 12), k.shrub(p[0], Y + 0.7, p[1], 0.7, Math.round(s * 7 + t)); }
     for (const t of [16, 4, -8, -20]) { const q = W(k, 7.9, t + 1.12, 10.1, t + 1.12); poster(q, 'yongsan_week', 0.4, 1.8, Y + 1, Y + 2.9, 0.2, { night: 0.8, frame: L(150, 152, 152) }); }
   });
+  hallDoors(k, Y);
   void DARK; void SOOT; void STEEL; void P3;
 }
 /** A level block indoors along the station's axes. */

@@ -2,8 +2,6 @@
 // glass between thin steel ledges, a ribbed dome, a belly of steel panels on granite columns. Circle from the map; heights and rows
 // from an aerial of 2026 and photographs of 2019 and 2026 taken at its foot (docs/districts/yongsan.md 8). Before, render/surfacedrum.ts.
 import { Face, type Kit, type V2, type V3 } from '../../kit';
-import { guest, I, room } from '../../indoors';
-import { fitOut } from '../../trades';
 import { P, land } from './land';
 import { LEGS } from './lines';
 import { DARK, L, poster, rgb, SOOT, STEEL } from './parts';
@@ -32,11 +30,12 @@ export function drum(k: Kit) {
   // --- the rows of glass, a pair of ledges between each: the lower thick, the upper thin; they run out to the louvres of the east block
   for (let i = 0; i < rows; i++) {
     const y = Y0 + 2.4 + i * h, r0 = rad(y + 0.5), r1 = rad(y + h);
-    band(k, 'glass', 0, 360, n, r0, y + 0.55, r1, y + h, { col: i % 3 === 1 ? rgb(46, 90, 124) : blue, aux: [0.012, 0.008, i < 3 ? 2 : 0] }, 1);
-    band(k, 'metal', 0, 360, n, r0 - 0.02, y + 0.06, r0, y + 0.56, L(66, 76, 86));
+    // (open at the back up to the long hall's roof, steps.ts: one room with it)
+    const a0 = y < 44 ? -142 : 0, a1 = y < 44 ? 142 : 360; band(k, 'glass', a0, a1, n, r0, y + 0.55, r1, y + h, { col: i % 3 === 1 ? rgb(46, 90, 124) : blue, aux: [0.012, 0.008, i < 3 ? 2 : 0] }, 1);
+    band(k, 'metal', a0, a1, n, r0 - 0.02, y + 0.06, r0, y + 0.56, L(66, 76, 86));
     for (const [d, out, t] of [[0.06, 0.5, 0.11], [0.5, 0.26, 0.05]] as const) {
       const r = r0 + out;
-      band(k, 'metal', 0, 360, n, r, y + d, r, y + d + t, lip), band(k, 'metal', 0, 360, n, r, y + d + t, r0 - 0.1, y + d + t, lip), band(k, 'metal', 0, 360, n, r0 - 0.1, y + d, r, y + d, lip);
+      band(k, 'metal', a0, a1, n, r, y + d, r, y + d + t, lip), band(k, 'metal', a0, a1, n, r, y + d + t, r0 - 0.1, y + d + t, lip), band(k, 'metal', a0, a1, n, r0 - 0.1, y + d, r, y + d, lip);
     }
     // (every other ledge goes on to the block beside it)
     if (i % 2 === 1) { const a = round(62, r0), b = round(88, r0), q = P(17, 73), w = P(17, 66); k.block('metal', [a, b, w, q], y - 0.3, y + 0.25, SHELL, true); }
@@ -54,8 +53,8 @@ export function drum(k: Kit) {
     const b = round(-150, 9); k.box('metal', b[0], Y1 + 3.2, b[1], 2.2, 1.6, 1.3, 0.7, L(176, 174, 164, 1, 1));
   });
   // --- the belly: a steel rim in two steps, a shallow bowl of panels with lamps and slots
-  for (const [r0, y0, r1, y1] of [[20.6, Y0 - 0.1, 22.5, Y0 + 0.5], [22.5, Y0 + 0.5, 22.5, Y0 + 1.5], [22.5, Y0 + 1.5, 21.4, Y0 + 2.4]]) band(k, 'metal', 0, 360, n, r0, y0, r1, y1, SHELL);
-  for (const [r0, y0, r1, y1] of [[0.02, 17.4, 9.5, 17.5], [9.5, 17.5, 15, 18.5], [15, 18.5, 20.6, Y0 - 0.1]]) band(k, 'metal', 0, 360, n, r0, y0, r1, y1, L(150, 154, 154, 1.8, 1.8));
+  for (const [r0, y0, r1, y1] of [[20.6, Y0 - 0.1, 22.5, Y0 + 0.5], [22.5, Y0 + 0.5, 22.5, Y0 + 1.5], [22.5, Y0 + 1.5, 21.4, Y0 + 2.4]]) band(k, 'metal', -142, 142, n, r0, y0, r1, y1, SHELL);
+  for (const [r0, y0, r1, y1] of [[0.02, 17.4, 9.5, 17.5], [9.5, 17.5, 15, 18.5], [15, 18.5, 20.6, Y0 - 0.1]]) band(k, 'metal', r0 < 1 ? 0 : -113, r0 < 1 ? 360 : 113, n, r0, y0, r1, y1, L(150, 154, 154, 1.8, 1.8));
   k.detail(() => {
     for (const [a, r] of [[-40, 13], [-10, 12.5], [22, 13], [52, 13], [-62, 15.5], [6, 17.5]]) { const p = round(a, r); k.box('metal', p[0], (r > 15 ? 18.7 : 17.9) - 0.06, p[1], 1.1, 0.1, 0.28, 0.74 - (a * Math.PI) / 180, SOOT, true); }
     for (let a = -96; a < 100; a += 16) for (const r of [11.4, 17]) { const p = round(a, r); k.box('lamp', p[0], (r > 15 ? 18.85 : 17.75) - 0.05, p[1], 0.17, 0.05, 0.17, 0.7, { col: rgb(255, 238, 210) }, true); }
@@ -71,31 +70,23 @@ export function drum(k: Kit) {
   entrance(k);
 }
 
-/** The mall's way in under the belly: a glass drum two storeys high behind a dark curved roof, lit from within. */
+/** The mall's way in under the belly: a glass drum two storeys high behind a dark curved roof, lit from within; its rooms are the mall's own (mallin.ts), the block they go on in behind it. */
 function entrance(k: Kit) {
-  const r = 11.2, g0 = land(...round(0, r)), n = 14, a0 = -66, a1 = 66, s = (a1 - a0) / n, warm = rgb(236, 206, 150);
-  // the room: one floor deep into the block, its shops along the back
-  const f = W2(k, -r + 2, r - 2, r * 0.42), y = g0 + 0.06;
-  room(k, f, 0, f.len, y, y + 4.2, 0, 9.5, { floor: rgb(196, 190, 180), wall: rgb(210, 200, 182), ceil: rgb(226, 222, 214), lamps: 'spots' });
-  room(k, f, 0, f.len, y + 5, y + 9.4, 0, 9.5, { floor: rgb(190, 176, 150), wall: rgb(226, 204, 160), ceil: rgb(236, 226, 206), lamps: 'discs' });
-  k.cap('inn', [...Array.from({ length: n + 1 }, (_, i) => round(a0 + s * i, r - 0.1))], y, I(rgb(196, 190, 180), 1)), k.cap('inn', Array.from({ length: n + 1 }, (_, i) => round(a0 + s * i, r - 0.1)), y + 4.2, I(rgb(226, 222, 214), 2, 0.3), true);
-  k.cap('inn', Array.from({ length: n + 1 }, (_, i) => round(a0 + s * i, r - 0.1)), y + 9.4, I(rgb(236, 226, 206), 2, 0.35), true), k.cap('inn', Array.from({ length: n + 1 }, (_, i) => round(a0 + s * i, r - 0.1)), y + 5, I(rgb(190, 176, 150), 1));
-  k.detail(() => {
-    const b = W2(k, -r + 3, r - 3, -3.6); fitOut(k, b, 0, b.len, y, y + 3.6, 0, ['beauty', 'shoes', 'cafe'], 21);
-    const C = [rgb(58, 64, 76), rgb(112, 98, 82), rgb(128, 124, 118), rgb(86, 58, 56)];
-    for (let i = 0; i < 9; i++) { const p = round(-50 + i * 13, 5 + ((i * 7) % 5)); guest(k, p[0], y, p[1], i * 1.9, false, C[i % 4], rgb(26, 22, 20), 3); }
-  });
+  const r = 11.2, g0 = land(...round(0, r)), n = 24, a0 = -112, a1 = 112, s = (a1 - a0) / n, warm = rgb(236, 206, 150), y = g0 + 0.06;
   for (let i = 0; i < n; i++) {
-    const q = arc(k, a0 + s * i, a0 + s * (i + 1), r), W = q.len, mid = Math.abs(i - (n - 1) / 2) < 2.2;
-    q.pane(0, W, y, y + 3.5, 0, 0.14, 1.1), q.pane(0, W, y + 5.1, y + 9.4, 0, 0.1, 1.2);
+    const q = arc(k, a0 + s * i, a0 + s * (i + 1), r), W = q.len, mid = Math.abs(i - (n - 1) / 2) < 1;
+    if (!mid) q.pane(0, W, y, y + 3.5, 0, 0.14, 1.1); q.pane(0, W, y + 5.1, y + 9.4, 0, 0.1, 1.2);
     q.box('metal', 0, W, y + 3.5, y + 5.1, -0.1, 0.12, DARK), q.box('metal', 0, W, y + 9.4, 17.6, -0.4, 0.05, L(120, 122, 120, 1.6, 1.6)), q.rect('metal', 0, W, g0 - 0.4, y, 0.05, DARK);
     k.detail(() => {
       q.box('metal', -0.05, 0.05, y, y + 9.4, -0.08, 0.1, DARK);
       for (const u of [W / 3, (W * 2) / 3]) q.box('metal', u - 0.03, u + 0.03, y + 5.1, y + 9.4, -0.06, 0.08, DARK);
       for (const v of [6.5, 7.9]) q.box('metal', 0, W, y + v, y + v + 0.06, -0.06, 0.08, DARK);
-      if (mid) for (const e of [0.04, W / 2 - 0.12, W / 2 + 0.12]) q.box('metal', e - 0.02, e + 0.02, y + 0.8, y + 1.7, 0.1, 0.14, STEEL); else poster(q, 'yongsan_week', W * 0.2, W * 0.8, y + 0.5, y + 3.2, 0.12, { night: 0.7 });
+      if (mid) { q.pane(0, W, y + 2.7, y + 3.5, 0, 0.14, 1.1), q.box('metal', 0, W, y + 2.6, y + 2.7, -0.1, 0.1, STEEL); const e = i < n / 2 ? 0.3 : W - 0.3, l = new Face(k, q.xz(e, 0), q.xz(e, 1.1)); l.pane(0, l.len, y + 0.05, y + 2.6, 0, 0.1, 1), l.box('metal', 0, l.len, y + 1, y + 1.06, -0.05, 0.05, STEEL, true); } else if (i % 2 && Math.abs(i - (n - 1) / 2) < 8) poster(q, 'yongsan_week', W * 0.2, W * 0.8, y + 0.5, y + 3.2, 0.12, { night: 0.7 });
     });
   }
+  // the block it opens out of, up to the belly and behind it to the long hall
+  const X = L(168, 167, 160, 2, 1.2);
+  for (const [a, b, c, d, lo] of [[-20.3, 38.3, -20.3, 58.2, 0], [15.2, 58.2, 15.2, 38.3, 0], [0.2, 58.2, 15.2, 58.2, 0], [-20.3, 58.2, 0.2, 58.2, 9.9], [15.2, 38.3, -20.3, 38.3, 13.9]]) new Face(k, P(a, b), P(c, d)).rect('stone', 0, Math.hypot(c - a, d - b), lo, 22.7, 0, X);
   // the dark roof over the doors, its name along the edge
   const cap = [...Array.from({ length: 13 }, (_, i) => round(-60 + i * 10, r + 2.6)), ...Array.from({ length: 13 }, (_, i) => round(60 - i * 10, r - 0.05))];
   k.cap('metal', cap, y + 3.85, L(34, 35, 37, 1.5, 1.5), true), k.cap('metal', cap, y + 5.05, L(60, 62, 64, 1.5, 1.5));
@@ -104,5 +95,3 @@ function entrance(k: Kit) {
   k.detail(() => { for (let a = -54; a <= 54; a += 9) { const p = round(a, r + 1.4); k.box('lamp', p[0], y + 3.8, p[1], 0.14, 0.05, 0.14, 0, { col: rgb(255, 232, 196) }, true); } });
   for (let i = 0; i < 6; i++) { const q = arc(k, -45 + i * 15, -30 + i * 15, r); k.detail(() => q.wash(0, q.len, y + 9.4, y + 14, 0.08, [warm[0] * 0.3, warm[1] * 0.3, warm[2] * 0.3])); }
 }
-/** A wall facing the square, `a`..`b` along the tracks from the drum's middle, `t` before it. */
-const W2 = (k: Kit, a: number, b: number, t: number) => new Face(k, P(-10.45 + a, 62.35 + t), P(-10.45 + b, 62.35 + t));
