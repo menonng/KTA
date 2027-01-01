@@ -9,6 +9,7 @@
 //   glass    half width of the painted frame lines in panes (along, up; below 0 dark ones), and who
 //            is behind it after dark: 0 offices, 1 homes and hotel rooms, 2 shops, 3 always lit,
 //            4 fritted glass, -1 never (rails, painted panes). `Kit.tri` packs the size of a pane over it (`sized`)
+//   sign     its glow; up -1 leaves (no mirror on them), -2 leaves of a tree (they throw a shadow)
 //   room     width of a room and height of a storey (m), kind of shop
 //   face     what it gives off by day and by night, in shares of its colour (letters, light boxes)
 //   inn      a thing indoors: its own glow, how far in from the glass it stands (m), its share of light
@@ -220,12 +221,46 @@ export class Kit {
   }
   /** A shrub about r across from its middle, its foot at y: crossed cards of leaves (signs.ts, `shrub`). */
   shrub(x: number, y: number, z: number, r: number, seed: number) {
-    const R = rng(seed), s = this.page.at('shrub');
-    for (let i = 0; i < 5; i++) {
-      const a = (i * Math.PI) / 5 + R() * 0.4, w = r * (1 + R() * 0.3), h = r * (1.7 + R() * 0.4), ox = (R() - 0.5) * r * 0.4, oz = (R() - 0.5) * r * 0.4;
-      const P = (e: number, q: number): V3 => [x + ox + Math.cos(a) * w * e, y - r * 0.06 + q * h, z + oz + Math.sin(a) * w * e];
-      for (const e of [1, -1]) this.quad('sign', P(-e, 0), P(e, 0), P(e, 1), P(-e, 1), { col: [0.8, 0.8, 0.8], aux: [0, 0, 0] }, [[s.u0, s.v0], [s.u1, s.v0], [s.u1, s.v1], [s.u0, s.v1]]);
+    const R = rng(seed), C: V3 = [x, y + r * 0.5, z];
+    // (three cards through the middle, and smaller clumps standing out of them so that no card shows its edge)
+    for (let i = 0; i < 3; i++) this.leaf('shrub', [x, y - r * 0.06, z], (i * Math.PI) / 3 + R() * 0.5, r * (0.95 + R() * 0.2), r * (1.5 + R() * 0.35), (R() - 0.5) * 0.3, 0.62 + 0.14 * R(), C);
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4 + R(), d = r * (0.3 + 0.45 * R()), q = r * (0.42 + 0.22 * R());
+      this.leaf('shrub', [x + Math.cos(a) * d, y + (i % 3) * r * 0.36 * R() - r * 0.05, z + Math.sin(a) * d], a + 1.57 + (R() - 0.5) * 1.2, q, q * 1.75, 0.35 * (R() - 0.3), 0.72 + 0.3 * R(), C);
     }
+  }
+  /** A cut-out card of leaves standing on p, turned by a, leaning; lit as part of a round crown about c, from both sides alike. */
+  private leaf(pic: 'shrub' | 'pine', p: V3, a: number, w: number, h: number, lean: number, sh: number, c: V3) {
+    const s = this.page.at(pic), C = Math.cos(a), S = Math.sin(a), at = (e: number, q: number): V3 => [p[0] + C * w * e - S * q * h * lean, p[1] + q * h, p[2] + S * w * e + C * q * h * lean], l: Look = { col: [sh, sh, sh], aux: [0, pic === 'pine' ? -2 : -1, 0] };
+    const N = (v: V3): V3 => { const n = unit(sub(v, c)); return unit([n[0] * 0.8, n[1] * 0.6 + 0.75, n[2] * 0.8]); };
+    for (const e of [1, -1]) {
+      const A = at(-e, 0), B = at(e, 0), D = at(e, 1), E = at(-e, 1);
+      this.tri('sign', A, B, D, l, [[s.u0, s.v0], [s.u1, s.v0], [s.u1, s.v1]], [N(A), N(B), N(D)]), this.tri('sign', A, D, E, l, [[s.u0, s.v0], [s.u1, s.v1], [s.u0, s.v1]], [N(A), N(D), N(E)]);
+    }
+  }
+  /** A red pine as they stand before offices here: a bent bare trunk, red towards the top, and flat pads of needles on its boughs. */
+  pine(x: number, y: number, z: number, h: number, seed: number) {
+    const R = rng(seed * 17 + 3), lean = R() * 6.283, bend = h * (0.05 + 0.1 * R()), wob = R() * 6;
+    const at = (t: number): V3 => [x + Math.cos(lean) * bend * (Math.sin(t * 2.6 + wob) - Math.sin(wob)), y + h * 0.93 * t, z + Math.sin(lean) * bend * (Math.cos(t * 3.1 + wob) - Math.cos(wob))];
+    const bark = (t: number): Look => { const q = Math.max(0, Math.min(1, (t - 0.1) / 0.5)), m = (u: number, v: number) => u + (v - u) * q; return { col: rgb(m(74, 112), m(62, 76), m(54, 58)), aux: [0, 0, 0] }; }, N = 9, G = 7;
+    const ring = (i: number) => { const t = Math.max(-0.02, i / N), c = at(t), w = h * 0.019 * (1.25 - t * 0.85) * (i ? 1 : 1.25) * (0.94 + 0.12 * R()); return Array.from({ length: G }, (_, j): [V3, V3] => { const a = (j / G) * 6.2832, n: V3 = [Math.cos(a), 0, Math.sin(a)]; return [[c[0] + n[0] * w, c[1], c[2] + n[2] * w], n]; }); };
+    for (let i = 0, o = ring(0); i < N; i++) {
+      const u = ring(i + 1);
+      for (let j = 0; j < G; j++) { const a = o[j], b = o[(j + 1) % G], c = u[(j + 1) % G], d = u[j]; this.tri('conc', b[0], a[0], d[0], bark(i / N), undefined, [b[1], a[1], d[1]]), this.tri('conc', b[0], d[0], c[0], bark(i / N), undefined, [b[1], d[1], c[1]]); }
+      o = u;
+    }
+    const top = at(0.72), pad = (c: V3, r: number) => {
+      const th = r * (0.62 + 0.2 * R()), a0 = R() * 3.14;
+      for (let i = 0; i < 4; i++) this.leaf('pine', [c[0], c[1] - 0.25 * th, c[2]], a0 + (i * Math.PI) / 4 + R() * 0.3, r * (0.9 + 0.25 * R()), th, (R() - 0.5) * 0.7, 0.42 + 0.3 * R(), [(c[0] + top[0]) / 2, c[1] - r, (c[2] + top[2]) / 2]);
+    };
+    const m = 8 + Math.floor(R() * 4);
+    for (let i = 0; i < m; i++) {
+      const t = 0.5 + (0.44 * (i + R() * 0.6)) / m, a = i * 2.4 + R(), o = at(t), l = h * (0.3 * (1.12 - t) + 0.05 + 0.06 * R()), e: V3 = [o[0] + Math.cos(a) * l, o[1] + h * (0.02 + 0.05 * R()), o[2] + Math.sin(a) * l];
+      this.bar('conc', o, e, h * 0.011, h * 0.011, bark(1));
+      pad(e, h * (0.13 + 0.05 * R()));
+      if (l > h * 0.16) pad([(o[0] + e[0]) / 2, (o[1] + e[1]) / 2 + h * 0.025, (o[2] + e[2]) / 2], h * 0.11);
+    }
+    pad(at(1), h * 0.16), pad([at(0.95)[0] + h * 0.06, at(0.93)[1], at(0.95)[2] - h * 0.05], h * 0.14);
   }
 }
 

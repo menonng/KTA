@@ -68,6 +68,12 @@ class Yard {
   }
 }
 
+/** Are there trees' leaves among the cut-out pictures (kit.ts `leaf`)? */
+const trees = (a: Arrays) => {
+  for (let i = 1; i < a.x.length; i += 9) if (a.x[i] < -1.5) return true;
+  return false;
+};
+
 interface Site {
   h: HeroPlace;
   g: THREE.Group;
@@ -217,7 +223,7 @@ export class Heroes {
       for (const [m, a] of set) {
         if (!a.p.length) continue;
         const mesh = this.mesh(m, a, mats, cx, cz, Number.isFinite(pad) ? pad : 0);
-        mesh.castShadow = !FLAT.has(m);
+        mesh.castShadow = !FLAT.has(m) || (m === 'sign' && trees(a));
         to.add(mesh);
         n += a.p.length / 9;
       }

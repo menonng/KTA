@@ -117,4 +117,23 @@ export function drawCommon(p: SignPage) {
       g.fill();
     }
   });
+  // a pad of a red pine's crown from the side: tufts of needles on twigs, flat below, the sky through it (Kit.pine)
+  p.put('pine', 300, 130, (g, w, h) => {
+    const r = rng(53), tip: [number, number][] = [];
+    g.lineCap = 'round';
+    for (let i = 0; i < 46; i++) {
+      const u = (i + r()) / 46, x = w * (0.07 + 0.86 * u), top = h * (0.84 - 0.66 * Math.sqrt(Math.max(0, 1 - (2 * u - 1) ** 2)));
+      for (let y = h * 0.84; y > top; y -= h * (0.13 + 0.1 * r())) tip.push([x + (r() - 0.5) * 12, y]);
+    }
+    g.strokeStyle = 'rgb(70,48,36)';
+    for (const [x, y] of tip) if (r() < 0.4) (g.lineWidth = 1 + r()), g.beginPath(), g.moveTo(w / 2 + (x - w / 2) * 0.45, h * 0.86), g.quadraticCurveTo(x, h * 0.86, x, y), g.stroke();
+    tip.sort((a, b) => b[1] - a[1]);
+    for (const [x, y] of tip)
+      for (let j = 0; j < 30; j++) {
+        const a = -Math.PI * (0.02 + 0.96 * r()), l = 7 + r() * 8, lit = (1 - y / h) * 0.7 + 0.3 * r();
+        g.strokeStyle = `rgb(${Math.round(24 + 42 * lit)},${Math.round(44 + 46 * lit)},${Math.round(28 + 16 * lit)})`;
+        g.lineWidth = 0.9 + 0.7 * r();
+        g.beginPath(), g.moveTo(x, y), g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l * 0.85), g.stroke();
+      }
+  });
 }

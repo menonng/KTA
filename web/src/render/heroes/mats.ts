@@ -392,7 +392,8 @@ float hkMask(vec3 n, float r) {
 /** Those that show the page of signs: every district has its own of these. */
 export function signMaterials(page: SignPage): Pick<HeroMats, 'sign' | 'pic'> {
   const sign = patch(new THREE.MeshStandardMaterial({ map: page.tex, vertexColors: true, alphaTest: 0.42, roughness: 0.5, metalness: 0.05 }), 'sign', (f) =>
-    f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vAux.x * mix(0.16, 1.25, uHeroNight);'),
+    f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vAux.x * mix(0.16, 1.25, uHeroNight);')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nif (vAux.y < -0.5) reflectedLight.directSpecular *= 0.1, reflectedLight.indirectSpecular *= 0.1;'),
   );
   const out = { sign, pic: indoors('pic', page.tex) };
   for (const m of Object.values(out)) m.userData.hero = true;

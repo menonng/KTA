@@ -287,7 +287,7 @@ function litterCanvas(g: CanvasRenderingContext2D) {
  * green left low down and bare patches where people walk (the forest trail's winter photos).
  */
 export function lawnCanvas(g: CanvasRenderingContext2D) {
-  noise(g, 0, 0, 256, 256, [168, 146, 98], 26, 81, 900);
+  noise(g, 0, 0, 256, 256, [112, 106, 84], 24, 81, 900);
   const r = rnd(82);
   for (let k = 0; k < 9; k++) {
     // worn patches of soil and greener hollows (faint: the tile is 3 m and shows from a roof)
@@ -306,7 +306,7 @@ export function lawnCanvas(g: CanvasRenderingContext2D) {
   for (let k = 0; k < 5200; k++) {
     const x = r() * 256, y = r() * 256, a = -Math.PI / 2 + (r() - 0.5) * 1.6, l = 2 + r() * 4;
     const t = r();
-    g.strokeStyle = t < 0.5 ? `rgba(${196 + r() * 30},${172 + r() * 26},${118 + r() * 20},0.7)` : t < 0.85 ? `rgba(${132 + r() * 24},${110 + r() * 20},${70},0.6)` : `rgba(${96 + r() * 30},${116 + r() * 24},${62},0.55)`;
+    g.strokeStyle = t < 0.5 ? `rgba(${142 + r() * 26},${128 + r() * 22},${104 + r() * 18},0.7)` : t < 0.85 ? `rgba(${98 + r() * 20},${86 + r() * 16},${68},0.6)` : `rgba(${76 + r() * 24},${92 + r() * 22},${54},0.6)`;
     g.beginPath();
     g.moveTo(x, y);
     g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
