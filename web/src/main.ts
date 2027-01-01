@@ -4263,7 +4263,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     if (assembly) turns.run('assembly', dt, () => assembly!.update(px, pz, env.night.value));
     sub('sites.campus');
     turns.run('lms', dt, () => lms.update(px, pz, env.night.value));
-    if (heroes) turns.run('heroes', dt, () => heroes!.update(px, pz, env.night.value));
+    if (heroes) turns.run('heroes', dt, () => heroes!.update(px, pz, env.night.value, py));
     mark('sites');
     // Breakable glass: blasts break panes, debris falls, the marks follow the camera; the clips load
     // some time after the start (never with the first screen).

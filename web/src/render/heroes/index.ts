@@ -78,6 +78,8 @@ interface Site {
   h: HeroPlace;
   g: THREE.Group;
   fine: THREE.Object3D;
+  /** From and to what height (in the scene) its small parts stand. */
+  span: [number, number];
 }
 interface District {
   page: SignPage;
@@ -245,7 +247,9 @@ export class Heroes {
     fine.visible = this.fineNear(h);
     this.group.add(g);
     g.updateMatrixWorld(true);
-    this.up.set(h.id, { h, g, fine });
+    const at = Number.isFinite(pad) ? pad : 0;
+    const span: [number, number] = [at + Math.min(...b.fine.map(([, a]) => a.box[1])), at + Math.max(...b.fine.map(([, a]) => a.box[4]))];
+    this.up.set(h.id, { h, g, fine, span });
     const dirty = this.d.game.hide_buildings(new Float32Array(h.at.flat()));
     if (dirty.length) this.d.refresh(dirty);
     this.stale = true;
@@ -275,10 +279,12 @@ export class Heroes {
   }
 
   private last = [Infinity, Infinity];
-  update(x: number, z: number, night: number) {
+  update(x: number, z: number, night: number, high = 0) {
     HERO_U.uHeroNight.value = night;
     this.at = [x, z];
-    for (const s of this.up.values()) s.fine.visible = this.fineNear(s.h);
+    // (the goods of an inside: his own storey's and the next ones', up and down)
+    const y = high + terrainT(x, z);
+    for (const s of this.up.values()) s.fine.visible = this.fineNear(s.h) && ((s.h.show ?? HERO_SHOW) >= 120 || (y > s.span[0] - 11.5 && y < s.span[1] + 4.5));
     if (!this.busy && Math.hypot(x - this.last[0], z - this.last[1]) > 40) (this.last = [x, z]), void this.work();
   }
 
