@@ -27,5 +27,11 @@
   "gb_trip": {"t": "솔길여행", "f": "extra"},
   "gb_board": {"t": "Vivid 8K", "f": "extra"},
   "gb_lz": {"t": "LZ전자", "f": "extra"},
+  "gb_opt": {"t": "우편·금융", "f": "extra"},
+  "gb_tower": {"t": "찻집 모서리", "f": "extra"},
+  "gb_deli": {"t": "DELI 봄", "f": "semi"},
+  "gb_lounge": {"t": "LOUNGE 가을", "f": "semi"},
+  "gb_dfs": {"t": "동행면세점", "f": "extra"},
+  "gb_mutual": {"t": "푸른들공제", "f": "extra"},
   "gb_board2": {"t": "거실이 밝아집니다", "f": "extra"}
 }

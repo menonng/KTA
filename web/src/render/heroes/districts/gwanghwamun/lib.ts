@@ -277,3 +277,19 @@ export function stoneFloor(f: Face, a: number, b: number, y1: number, wall: Look
     k.detail(() => { f.box('stone', h.u0 - 0.08, h.u1 + 0.08, h.y0 - 0.12, h.y0, d, d + 0.1, dark(1.15), true), f.frame(h, d - r, 0.07, 0.1, L(rgb(66, 68, 70))); });
   }
 }
+
+/** A revolving door: a drum of curved glass r across from its middle (u, d), four leaves in it, a lid with a lamp. */
+export function revolver(f: Face, u: number, y0: number, h: number, d: number, r: number, col: RGB) {
+  const k = f.k, l = L(col), n = 16, P = (a: number, y: number, q = r): V3 => f.at(u + Math.cos(a) * q, y, d + Math.sin(a) * q), c = f.xz(u, d);
+  k.detail(() => {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 6.2832, b = ((i + 1) / n) * 6.2832, m = ((a + b) / 2) % Math.PI;
+      if (m > 1.05 && m < 2.1) continue; // (open to the street and to the hall)
+      for (const [p, q] of [[a, b], [b, a]]) k.quad('pane', P(p, y0), P(q, y0), P(q, y0 + h), P(p, y0 + h), { col: [1, 1, 1], aux: [0.1, 1, 0] });
+      k.bar('metal', P(a, y0 + 0.05), P(b, y0 + 0.05), 0.05, 0.1, l);
+    }
+    for (const a of [-1.05, 1.05, 2.09, 4.19, 0, Math.PI]) k.bar('metal', P(a, y0), P(a, y0 + h), 0.06, 0.06, l);
+    for (const a of [0.5, 2.07, 3.64, 5.21]) { for (const [p, q] of [[0.05, r - 0.06], [r - 0.06, 0.05]]) k.quad('pane', P(a, y0 + 0.1, p), P(a, y0 + 0.1, q), P(a, y0 + h, q), P(a, y0 + h, p), { col: [1, 1, 1], aux: [0.08, 1, 0] }); k.bar('metal', P(a, y0 + 1.05, 0.1), P(a, y0 + 1.05, r - 0.1), 0.04, 0.05, l), k.bar('metal', P(a, y0, r - 0.08), P(a, y0 + h, r - 0.08), 0.04, 0.04, l); }
+    k.tube('metal', c[0], c[1], r + 0.06, y0 + h, y0 + h + 0.35, l, 20), k.tube('metal', c[0], c[1], 0.05, y0, y0 + h, l, 8);
+  });
+}

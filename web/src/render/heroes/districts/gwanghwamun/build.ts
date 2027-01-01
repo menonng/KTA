@@ -3,7 +3,10 @@ import type { Kit } from '../../kit';
 import glyphs from './glyphs.json';
 import names from './names.json';
 import { cornerBlock } from './corner';
-import { dutyFree, hotel, insurer, media, post, press, stacks } from './cross';
+import { insurer, media, stacks } from './cross';
+import { dutyFree } from './dutyfree';
+import { hotel } from './hotel';
+import { post, press } from './halls';
 import { govSlab, govTower, mission, museum, phoneEast, phoneWest } from './plaza';
 
 export { glyphs, names };

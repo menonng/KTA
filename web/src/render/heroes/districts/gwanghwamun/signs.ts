@@ -90,7 +90,7 @@ export function drawSigns(p: SignPage) {
       g.font = `900 ${s}px ${FONT}`;
       s *= Math.min(1, (w * 0.84) / Math.max(...big.map((t) => g.measureText(t).width)));
       g.font = `900 ${s}px ${FONT}`;
-      big.forEach((t, i) => g.fillText(t, w / 2, h * 0.14 + i * s * 1.12));
+      big.forEach((t, i) => g.fillText(t, w / 2, Math.max(h * 0.14, s * 1.08) + i * s * 1.12));
       g.font = `600 ${w * 0.075}px ${FONT}`;
       g.fillText(small, w / 2, h * 0.95);
     });
@@ -104,16 +104,19 @@ export function drawSigns(p: SignPage) {
     for (let i = 0; i < 9; i++) g.strokeRect(w * (0.1 + (i % 3) * 0.28), h * (0.38 + Math.floor(i / 3) * 0.16), w * 0.24, h * 0.13);
   });
   // the art museum's long banner: cut paper in two colours
-  ban('ban_art', 170, 512, '#d9d6cc', '#2d3a38', ['모양', '과', '무늬'], '한빛미술관 겨울 전시', (g, w, h) => {
-    const C = ['#a8443c', '#3f7a60'], r = rng(8);
-    for (let i = 0; i < 16; i++) {
-      g.fillStyle = C[i % 2];
-      const x = w * (0.08 + (i % 2) * 0.44), y = h * (0.42 + Math.floor(i / 2) * 0.062), a = w * (0.2 + r() * 0.2);
-      g.beginPath();
-      if (r() > 0.5) g.roundRect(x, y, a, h * 0.05, 12);
-      else g.arc(x + a / 2, y + h * 0.025, h * 0.027, 0, 7);
-      g.fill();
-    }
+  ban('ban_art', 170, 512, '#2a2c31', '#cfcabb', ['모양과', '무늬'], '한빛미술관 겨울 전시', (g, w, h) => {
+    const C = ['#9c4a40', '#4a6f60', '#c8b894', '#6f7f93'], r = rng(8), s = w * 0.205;
+    for (let j = 0; j < 7; j++)
+      for (let i = 0; i < 4; i++) {
+        const x = w * 0.09 + i * s, y = h * 0.34 + j * s, k = Math.floor(r() * 5);
+        g.fillStyle = C[Math.floor(r() * 4)];
+        g.beginPath();
+        if (k < 2) g.moveTo(x + (k ? s : 0), y), g.arc(x + (k ? s : 0), y, s, k ? Math.PI / 2 : 0, k ? Math.PI : Math.PI / 2);
+        else if (k === 2) g.arc(x + s / 2, y + s / 2, s * 0.46, 0, 7);
+        else if (k === 3) g.rect(x, y, s, s * 0.5);
+        else g.moveTo(x, y + s), g.lineTo(x + s, y + s), g.lineTo(x + s, y);
+        g.fill();
+      }
   });
   ban('ban_shop', 220, 300, '#2f3438', '#e6e0d2', ['빛을', '입다'], '면세 1–5층', (g, w, h) => {
     const q = g.createLinearGradient(0, h * 0.4, w, h * 0.9);
@@ -192,6 +195,26 @@ export function drawSigns(p: SignPage) {
     g.fillText('나란히', w / 2, h * 0.5);
     g.font = `700 15px ${FONT}`;
     g.fillText('함께 걷는 이웃', w / 2, h * 0.6);
+    g.textAlign = 'left';
+  });
+  // the small board beside the post office's long screen
+  p.put('gb_scr2', 128, 190, (g, w, h) => {
+    const q = g.createLinearGradient(0, 0, 0, h);
+    q.addColorStop(0, '#c9bccb');
+    q.addColorStop(1, '#a9a6bd');
+    g.fillStyle = q;
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#7c3444';
+    g.beginPath();
+    g.roundRect(w / 2 - 30, 38, 60, 60, 16);
+    g.fill();
+    g.fillStyle = '#d8d0cf';
+    g.font = `900 34px ${FONT}`;
+    g.textAlign = 'center';
+    g.fillText('LZ', w / 2, 80);
+    g.fillStyle = '#4a4450';
+    g.font = `800 25px ${FONT}`;
+    g.fillText('LZ전자', w / 2, 138);
     g.textAlign = 'left';
   });
   // a ministry's flag: a round badge of our own on white
