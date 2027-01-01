@@ -38,7 +38,7 @@ export function stairHelix(k: Kit) {
   };
 
   /** The glass between two lines: `n` rows of leaning panes, each with its free edge out. */
-  const panes = (f: Face, lo: Path | number, hi: Path | number, n: number, u0: number, u1: number, col = rgb(84, 98, 118)) => {
+  const panes = (f: Face, lo: Path | number, hi: Path | number, n: number, u0: number, u1: number, col = rgb(62, 72, 88)) => {
     const c = Math.round((u1 - u0) / 1.0), w = (u1 - u0) / c, v = (q: Path | number, u: number) => (typeof q === 'number' ? q : y(q, u)), R0 = rng(Math.round(u0 * 7 + n * 13 + f.len * 5));
     f.part(u0, u1, -0.06);
     for (let i = 0; i < c; i++) {
@@ -65,7 +65,9 @@ export function stairHelix(k: Kit) {
       else flight(f, u1, u0, l1, l0, -REC, -0.3, 'conc', L(rgb(84, 84, 86)));
       if (!(o.open !== undefined && u0 < o.open)) k.quad('metal', P(u0, h0, -REC), P(u1, h1, -REC), P(u1, h1, 0), P(u0, h0, 0), L(rgb(34, 34, 37), 1.2, 1.2));
       const c0 = Math.max(u0, a ? a : REC), c1 = Math.min(u1, b < f.len ? b : f.len - REC);
-      if (c1 > c0) f.plate('stone', [[c0, y(lo, c0)], [c1, y(lo, c1)], [c1, y(hi, c1)], [c0, y(hi, c0)]], -REC, -REC, MARBLE);
+      // (the wall is left open at the door: the room behind it is real)
+      const D = o.door && o.door[0] > c0 && o.door[1] < c1 ? o.door : null, wall = (a: number, b: number, up = 0) => f.plate('stone', [[a, y(lo, a) + up], [b, y(lo, b) + up], [b, y(hi, b)], [a, y(hi, a)]], -REC, -REC, MARBLE);
+      if (D) wall(c0, D[0]), wall(D[1], c1), wall(D[0], D[1], 2.4); else if (c1 > c0) wall(c0, c1);
     }
     glassRail(k, f, cutPath(lo, a, b).map(([u, v]) => [u, v, -0.14] as V3), 1.12, L(rgb(128, 142, 142)), 0.2);
     k.detail(() => {
@@ -96,8 +98,8 @@ export function stairHelix(k: Kit) {
 
   // the street front
   panes(F, Fa[0], TOP - 0.05, 4, 0, F.len);
-  panes(F, Fc[0], Fb[1], 3, 0, 11.8, rgb(52, 58, 66));
-  panes(F, 2.45, Fb[1], 1, 11.8, F.len, rgb(52, 58, 66));
+  panes(F, Fc[0], Fb[1], 3, 0, 11.8, rgb(32, 35, 40));
+  panes(F, 2.45, Fb[1], 1, 11.8, F.len, rgb(32, 35, 40));
   band(F, Fa), band(F, Fb), band(F, Fc, 0, 11.6);
   gallery(F, Fb[0], Fa[1], { door: [1.7, 4.2], win: [[10.6, 6.75], [15.3, 4.4], [18.1, 4.4], [18.1, 6.75]] });
   // the side to the lane
@@ -143,7 +145,7 @@ export function stairHelix(k: Kit) {
   E.part(7.7, E.len, -3.2).rect('stone', 0, E.len - 7.7, 0, 3, 0, dark);
   k.quad('stone', E.at(7.7, 0, -3.2), E.at(7.7, 0, -0.1), E.at(7.7, 2.9, -0.1), E.at(7.7, 2.9, -3.2), dark);
   k.quad('metal', E.at(7.7, 3.08, -3.2), E.at(E.len, 3.08, -3.2), E.at(E.len, 3.08, 0), E.at(7.7, 3.08, 0), L(rgb(34, 34, 37), 1.2, 1.2));
-  F.part(0, 9.8, -2.6).rect('stone', 0, 9.8, 0, 3.1, 0, dark);
+  { const g = F.part(0, 9.8, -2.6); g.rect('stone', 0, 0.4, 0, 3.1, 0, dark), g.rect('stone', 5.2, 9.8, 0, 3.1, 0, dark), g.rect('stone', 0.4, 5.2, 2.7, 3.1, 0, dark); }
   k.quad('metal', F.at(0, 3.1, -2.6), F.at(3.4, 3.1, -2.6), F.at(3.4, 3.1, 0), F.at(0, 3.1, 0), L(rgb(34, 34, 37), 1.2, 1.2));
   k.quad('metal', F.at(3.4, 3.1, -2.6), F.at(9.8, 0, -2.6), F.at(9.8, 0, 0), F.at(3.4, 3.1, 0), bk);
   k.detail(() => {

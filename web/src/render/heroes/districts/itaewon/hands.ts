@@ -7,7 +7,7 @@ import { ashtray, bollard, camera, coping, door, easel, grille, notice, number, 
 import { chair, COAT, inside, storeyOf } from './rooms';
 
 const N: V2 = [7008.1, 2148], S: V2 = [7018.55, 2176.1], SE: V2 = [7025.4, 2173.55], NE: V2 = [7016.7, 2144.85];
-const WHITE = L(rgb(198, 198, 196), 0, 3.74), TOP = 19.75, FH = 3.74;
+const WHITE = L(rgb(198, 198, 196)), TOP = 19.75, FH = 3.74;
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -218,12 +218,12 @@ export function whiteWave(k: Kit) {
   number(k, f, 1.2, 1.7, 0.0 + swell(1.2, 1.7) + 0.01), notice(k, f, 11.1, 1.45, 0.34, 0.46, swell(11.1, 1.45) + 0.03), camera(k, e, 1.0, 3.9), camera(k, f, 10.6, 3.6, swell(10.6, 3.6));
   for (const u of [2.1, 10.5]) { const p = f.xz(u, 0.12); bollard(k, p[0], 0, p[1], { h: 0.8, r: 0.06, col: rgb(70, 72, 76), band: rgb(188, 176, 120) }); }
   easel(k, f, 25.3, 0.05), ashtray(k, f.xz(20.0, 0.05)[0], 0, f.xz(20.0, 0.05)[1]);
-  for (const [i, u] of [20.9, 24.9, 25.75, 29.4].entries()) { const p = f.xz(u, -1.0); pot(k, p[0], 0, p[1], 0.24, 0.48, 61 + i, { col: rgb(74, 76, 80), tall: i % 2 ? 1.2 : 0, green: 0.4 }); }
+  for (const [i, u] of [20.9, 24.9, 25.75, 29.4].entries()) { const p = f.xz(u, -1.0); pot(k, p[0], 0, p[1], 0.24, 0.48, 61 + i, { col: rgb(74, 76, 80), tall: 0, green: 0.4 }); }
   k.detail(() => {
     for (let u = 2.4; u < 9.9; u += 1.5) for (const d of [-2.2, -4.4]) { const c = f.at(u, 3.6, d); k.box('lamp', c[0], c[1], c[2], 0.06, 0.02, 0.06, 0, { col: rgb(255, 238, 206) }, true); }
-    const g = k.buf('wash'), v = (u: number, y: number, s: number) => { const q = swell(u, y), p = f.at(u, y, q + 0.02); g.vert([p[0] - k.cx, p[1], p[2] - k.cz], [0, 1, 0], [0, 0], [0.17 * s, 0.15 * s, 0.115 * s], [0, 0, 0]); };
+    const g = k.buf('wash'), v = (u: number, y: number, s: number) => { const q = swell(u, y), p = f.at(u, y, q + 0.02); g.vert([p[0] - k.cx, p[1], p[2] - k.cz], [0, 1, 0], [0, 0], [0.1 * s, 0.085 * s, 0.062 * s], [0, 0, 0]); };
     // (only where the skin is closed: the wall over the stairs and the piece between drive and shop)
-    for (const [a, b, top] of [[0.05, 1.7, 12], [10.4, 20.3, 4.25]] as V3[]) { const us = between(U, a - 0.1, b + 0.1), ys = between(Y, 0, top); for (let i = 0; i + 1 < us.length; i++) for (let j = 0; j + 1 < ys.length; j++) { const s0 = (1 - ys[j] / (top + 1)) ** 2, s1 = (1 - ys[j + 1] / (top + 1)) ** 2; v(us[i], ys[j], s0), v(us[i + 1], ys[j], s0), v(us[i + 1], ys[j + 1], s1), v(us[i], ys[j], s0), v(us[i + 1], ys[j + 1], s1), v(us[i], ys[j + 1], s1); } }
+    for (const [a, b, top] of [[0.05, 1.7, 8], [10.4, 20.3, 4.25]] as V3[]) { const us = between(U, a - 0.1, b + 0.1), ys = between(Y, 0, top); for (let i = 0; i + 1 < us.length; i++) for (let j = 0; j + 1 < ys.length; j++) { const e = (u: number) => Math.sin(Math.PI * Math.min(1, Math.max(0, (u - us[0]) / (us[us.length - 1] - us[0])))) ** 0.7, s0 = Math.max(0, 1 - ys[j] / top) ** 2, s1 = Math.max(0, 1 - ys[j + 1] / top) ** 2, p = e(us[i]), q = e(us[i + 1]); v(us[i], ys[j], s0 * p), v(us[i + 1], ys[j], s0 * q), v(us[i + 1], ys[j + 1], s1 * q), v(us[i], ys[j], s0 * p), v(us[i + 1], ys[j + 1], s1 * q), v(us[i], ys[j + 1], s1 * p); } }
   });
   coping(k, E, TOP, { col: rgb(168, 168, 166) }), coping(k, n, TOP, { col: rgb(168, 168, 166) }), roofKit(k, f, 3, 13, -7.6, -4.6, TOP - 0.05, 51, 4);
 
