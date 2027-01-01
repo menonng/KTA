@@ -2,7 +2,7 @@
 import { rng } from '../../kit';
 import type { SignPage } from '../../mats';
 
-export const PAGE: [number, number] = [2048, 1024];
+export const PAGE: [number, number] = [2048, 1536];
 type G = CanvasRenderingContext2D;
 // (as the halls stand today: repainted some years ago, a little faded by the sun)
 const C = { green: '#1c5f45', deep: '#123f33', mint: '#62a083', moss: '#2f5638', red: '#7c2c20', coral: '#b8613f', orange: '#b9662c', ochre: '#b98b3c', cream: '#d8ccae', blue: '#34498a', sky: '#7c97b4', ink: '#171a18', wood: '#5c231a' };
@@ -126,4 +126,20 @@ export function drawSigns(p: SignPage) {
   p.put('so_green', 256, 128, (g, w, h) => { const r = rng(12); fill(g, '#0c2219', 0, 0, w, h); for (let j = 0; j < 9; j++) for (let i = 0; i < 20; i++) { const q = r(), x = (i * w) / 20, y = (j * h) / 9; fill(g, `rgb(${18 + 20 * q * q},${52 + 52 * q * q},${38 + 34 * q * q})`, x + 1, y + 1, w / 20 - 2, h / 9 - 2), q > 0.8 && fill(g, 'rgba(190,220,200,0.35)', x + 3, y + 3, 5, 2); } });
   p.put('so_seal', 96, 128, (g, w, h) => { fill(g, '#4a4541', 0, 0, w, h), (g.strokeStyle = '#b3a78d'), (g.lineWidth = 6), g.strokeRect(6, 6, w - 12, h - 12); for (const [a, b, c, d] of [[22, 26, 74, 26], [48, 18, 48, 44], [24, 44, 72, 44], [24, 58, 72, 58], [24, 58, 24, 76], [72, 58, 72, 76], [24, 76, 72, 76], [48, 76, 48, 88], [22, 90, 74, 90], [28, 102, 68, 102], [28, 102, 28, 114], [68, 102, 68, 114], [28, 114, 68, 114]]) g.beginPath(), g.moveTo(a, b), g.lineTo(c, d), g.stroke(); });
   p.put('so_meander', 256, 32, (g, w, h) => { fill(g, '#4a4541', 0, 0, w, h), (g.strokeStyle = '#b3a78d'), (g.lineWidth = 4); for (let i = 0; i < 8; i++) { const x = i * 32; g.beginPath(), g.moveTo(x, 28), g.lineTo(x + 4, 28), g.lineTo(x + 4, 4), g.lineTo(x + 28, 4), g.lineTo(x + 28, 22), g.lineTo(x + 14, 22), g.lineTo(x + 14, 13), g.stroke(); } });
+  // ---- the big stores: what hangs on their walls (drawn for the game, no picture of anybody)
+  const sheen = (g: G, w: number, h: number, a: string, b: string) => { const q = g.createLinearGradient(0, 0, w, h); q.addColorStop(0, a), q.addColorStop(1, b), (g.fillStyle = q), g.fillRect(0, 0, w, h); };
+  p.put('so_led', 1024, 440, (g, w, h) => {
+    sheen(g, w, h, '#2b1c38', '#8c5468'); const r = rng(81);
+    for (let j = 0; j < 7; j++) { (g.fillStyle = `rgba(${200 + j * 6},${140 + j * 12},${150 + j * 4},${0.16 + j * 0.03})`), g.beginPath(), g.moveTo(0, h); for (let x = 0; x <= w; x += 16) g.lineTo(x, h * (0.25 + j * 0.1) + 46 * Math.sin(x * 0.006 + j * 1.1) + 18 * Math.sin(x * 0.017 + j)); g.lineTo(w, h), g.fill(); }
+    for (let i = 0; i < 90; i++) { (g.fillStyle = `rgba(255,236,214,${0.15 + 0.5 * r()})`), g.beginPath(), g.arc(r() * w, r() * h * 0.7, 1 + r() * 3, 0, 7), g.fill(); }
+    text(g, 'LATTE', w / 2, h * 0.42, 130, '#f2e6da', 300), text(g, '지금, 소공동에서', w / 2, h * 0.72, 46, '#eadbd0', 500);
+  });
+  p.put('so_ad1', 360, 420, (g, w, h) => { sheen(g, w, h, '#a65a3a', '#6d2f26'), (g.fillStyle = '#3a1712'), g.beginPath(), g.ellipse(w / 2, h * 0.66, 92, 70, 0, 0, 7), g.fill(), (g.strokeStyle = '#d9b27a'), (g.lineWidth = 9), g.beginPath(), g.arc(w / 2, h * 0.5, 56, Math.PI, 0), g.stroke(), fill(g, '#d9b27a', w / 2 - 16, h * 0.6, 32, 18), text(g, 'MAISON HARU', w / 2, h * 0.14, 36, '#f0dcc2', 300); });
+  p.put('so_ad2', 420, 420, (g, w, h) => {
+    const q = g.createLinearGradient(0, 74, 0, h); q.addColorStop(0, '#6f8796'), q.addColorStop(0.5, '#b9a894'), q.addColorStop(1, '#5d5348'), (g.fillStyle = q), g.fillRect(0, 0, w, h);
+    for (const [c, a, b] of [['#8d8378', 0.56, 30], ['#6c645c', 0.66, 44], ['#4a443e', 0.78, 26]] as const) { (g.fillStyle = c), g.beginPath(), g.moveTo(0, h); for (let x = 0; x <= w; x += 6) g.lineTo(x, h * a + b * Math.sin(x * 0.014 + a * 9) * Math.sin(x * 0.006 + 1)); g.lineTo(w, h), g.fill(); }
+    (g.fillStyle = '#7d3a30'), g.beginPath(), g.roundRect(w * 0.6, h * 0.5, 96, 138, 12), g.fill(), (g.strokeStyle = '#3c2420'), (g.lineWidth = 5), g.strokeRect(w * 0.6 + 32, h * 0.5 - 44, 32, 44); for (let i = 1; i < 5; i++) fill(g, 'rgba(40,18,14,0.5)', w * 0.6 + i * 19, h * 0.5 + 8, 3, 122);
+    fill(g, '#5e2424', 0, 0, w, 66), text(g, 'LATTE DUTY FREE', w / 2, 34, 36, '#dcd3c6', 700), text(g, '떠나기 전, 소공동', w * 0.32, h * 0.3, 30, '#ece4d8', 500); age(g, w, h, 500, 91, 0.06);
+  });
+  p.put('so_ad3', 300, 460, (g, w, h) => { sheen(g, w, h, '#b9a78f', '#6f6253'), (g.fillStyle = '#4d4238'), g.beginPath(), g.moveTo(w * 0.36, h * 0.95), g.lineTo(w * 0.4, h * 0.45), g.quadraticCurveTo(w * 0.5, h * 0.36, w * 0.6, h * 0.45), g.lineTo(w * 0.66, h * 0.95), g.fill(), (g.fillStyle = '#8c7a66'), g.beginPath(), g.moveTo(w * 0.44, h * 0.44), g.lineTo(w * 0.5, h * 0.62), g.lineTo(w * 0.56, h * 0.44), g.fill(), text(g, 'ATELIER N', w / 2, h * 0.16, 38, '#f1e9dd', 300); });
 }

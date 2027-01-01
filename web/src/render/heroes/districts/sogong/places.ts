@@ -1,6 +1,6 @@
 // 환구단·소공동: where its hand-built places stand (docs/districts/sogong.md: photographs and measures).
 import { boxAt, type HeroPlace } from '../../places';
-import { BEHIND_ON, BRONZE_ON, CORNER_ON, FRONT, GATE_ON, HOTEL_ON, MID, PLAZA_ON, RAILS, ROUND_ON, SHRINE_ON, SLAB_ON } from './pavements';
+import { ANNEXE_ON, ANNEX_ON, BANK, BANK_ON, BEHIND_ON, BRONZE_ON, CORNER_ON, FRONT, GATE_ON, HERITAGE_ON, HOTEL_ON, HQ_ON, KAL2_ON, KAL_ON, LATTE_ON, LUXE_ON, MAIN_ON, MID, OFFICE_ON, PARK_ON, PLAZA_ON, RAILS, RESIDENT_ON, ROUND_ON, RO_ON, SHRINE_ON, SLAB_ON, STORE_ON, YOUNG_ON } from './pavements';
 
 export const HEROES: HeroPlace[] = [
   { id: 'sogong_shrine', at: [MID], on: SHRINE_ON, show: 700 },
@@ -17,6 +17,31 @@ export const HEROES: HeroPlace[] = [
   { id: 'sogong_round', at: [[4722, -712], [4738, -716], [4700.2, -710.2]], on: ROUND_ON, show: 1000 },
   { id: 'sogong_bronze', at: [[4853, -670]], on: BRONZE_ON, show: 1000 },
   { id: 'sogong_behind', at: [[4742, -893]], on: BEHIND_ON, show: 1000 },
+  // (no outline of the map's: a landmark stood there)
+  { id: 'sogong_bank', at: [[4856.4, -519.4]], on: BANK_ON, show: 1200 },
+  { id: 'sogong_banktop', at: [[4857, -518.6]], on: BANK_ON, show: 1200 },
+  { id: 'sogong_bankfront', at: [[4870.2, -500.9]], on: BANK_ON },
+  { id: 'sogong_bankhq', at: [[4790, -580]], on: HQ_ON, show: 1500 },
+  // (built in 2023: not on the map)
+  { id: 'sogong_bankannex', at: [[4737, -554]], on: ANNEX_ON, show: 1500 },
+  // (the map has one outline for both towers, the hall and the store)
+  { id: 'sogong_lattehotel', at: [[4864, -885]], on: LATTE_ON, show: 1500 },
+  { id: 'sogong_lattestore', at: [[4966, -884]], on: STORE_ON, show: 1500 },
+  { id: 'sogong_storefront', at: [[4978, -921]], on: STORE_ON },
+  { id: 'sogong_latteoffice', at: [[4965, -822]], on: OFFICE_ON, show: 1500 },
+  { id: 'sogong_luxe', at: [[4958, -766]], on: LUXE_ON, show: 1500 },
+  { id: 'sogong_young', at: [[4948, -690]], on: YOUNG_ON, show: 1200 },
+  { id: 'sogong_resident', at: [[4760, -922]], on: RESIDENT_ON, show: 1500 },
+  { id: 'sogong_kal', at: [[4934, -636]], on: KAL_ON, show: 1500 },
+  { id: 'sogong_kalwest', at: [[4893, -648]], on: KAL2_ON, show: 1200 },
+  { id: 'sogong_carpark', at: [[4907.5, -610]], on: PARK_ON },
+  { id: 'sogong_main', at: [[4914, -404]], on: MAIN_ON, show: 1000 },
+  { id: 'sogong_annexe', at: [[4880, -336]], on: ANNEXE_ON, show: 1500 },
+  { id: 'sogong_heritage', at: [[4855, -415]], on: HERITAGE_ON, show: 1000 },
+  { id: 'sogong_row', at: [[4828, -718], [4815, -720]], on: RO_ON },
+  { id: 'sogong_shaft', at: [[4847, -717]], on: RO_ON, show: 1000 },
+  { id: 'sogong_scales', at: [[4879, -716]], on: RO_ON, show: 1000 },
+  { id: 'sogong_studio', at: [[4816, -696], [4802.5, -704.5], [4802, -713]], on: RO_ON },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
@@ -35,9 +60,16 @@ export const OUTSIDE: number[] = [
   // the big hotel's tubs along its drive, those before the brown offices
   ...Array.from({ length: 9 }, (_, i) => boxAt([4670, -830.6], [4618, -831.6], 3 + i * 5.2, 5.4 + i * 5.2, -0.4, 0.3, 0.6)).flat(), ...[[4, 11], [15, 22], [30, 38]].flatMap(([a, b]) => boxAt([4828.6, -681.2], [4854.6, -645.6], a, b, 1.4, 2.3, 0.7)),
   // the hotel: the posts of the roof over its drive, its staffs
+  // the old bank house (no outline of the map's): wings and hall, towers, lodge, porch, beds, the curved walls, posts with chains; its dark neighbour
+  ...[[-26, -14.2, -41.8, 7.5, 14], [14.3, 25.8, -41.8, 7.5, 14], [-14.2, 14.3, -33, 0.3, 14], [25, 31.9, -40.9, -32.9, 15], [-45.5, -25.6, -48.9, -31.2, 12], [-4.65, 4.65, 0.3, 6.9, 1.1], [-3.4, 3.4, 6.9, 9.4, 0.5], [5, 13.9, 0.3, 5, 1], [-13.9, -5, 0.3, 5, 1], [25, 32, -2.9, 4.1, 16], [-32.1, -25.1, -2.9, 4.1, 16], [9.5, 13.9, 5, 6.3, 1], [-13.9, -9.5, 5, 6.3, 1]].flatMap(([a, b, c, d, h]) => bank([a, 0], [b, 0], c, d, h)),
+  ...[1, -1].flatMap((s) => [[[4.9, 9.4], [9.2, 9]], [[9.2, 9], [13.5, 10.8]], [[14.6, 11.3], [20, 11.4]], [[20, 11.4], [25.3, 10.5]], [[25.3, 10.5], [30.2, 8.3]], [[30.2, 8.3], [33.6, 4.2]]].flatMap(([a, b]) => bank([s * a[0], a[1]], [s * b[0], b[1]], -0.2, 0.2, 0.6))), ...boxAt([4746.8, -527], [4746.8, -581], 0, 54, -19.8, 0, 65),
+  // the store's mound and its pines; the beds before the office tower's store and the air company
+  4978, -921, 0, 9, 5.2, 0.8, ...[[4963, -917], [4991, -915], [4994, -924], [4956, -924]].flatMap(([x, z]) => [x, z, 0, 1.4, 1.4, 0.7]), ...[[3, 15], [20, 31], [35, 44]].flatMap(([a, b]) => boxAt([5003, -835.5], [4991.1, -790.4], 46.6 - b, 46.6 - a, -8, -6.4, 0.5)), ...[[3, 15], [39.5, 44]].flatMap(([a, b]) => boxAt([4945.4, -612.1], [4960.2, -654.3], a, b, 5.6, 6.9, 0.5)),
   4769.06, -786.77, 0.1, 0.42, 0.42, 4, 4768.43, -792.73, 0.1, 0.42, 0.42, 4, 4767.8, -798.7, 0.1, 0.42, 0.42, 4, ...[0, 1, 2].flatMap((i) => [4774.6 + i * 0.5, -782.2 + i * 2.2, 0, 0.1, 0.1, 8]),
 ];
 /** A box in the court's own frame (court.ts): `a` east of the hall's middle, `b` towards the gate. */
 function at(a: number, b: number, ha: number, hb: number, h: number) { return [MID[0] + a * FRONT[1] + b * FRONT[0], MID[1] - a * FRONT[0] + b * FRONT[1], Math.atan2(FRONT[0], FRONT[1]), ha, hb, h]; }
 /** A box in the main gate's (gate.ts): `u` along it to the south, `v` out to the square. */
 function gate(u: number, v: number, hu: number, hv: number, h: number) { return [4724.3 - 0.379 * u - 0.925 * v, -861.3 + 0.925 * u - 0.379 * v, Math.atan2(-0.925, -0.379), hu, hv, h]; }
+/** A box in the old bank's frame (bank.ts): on the line a to b (`u` along its front, `v` out to the square), from c to d out of it. */
+function bank(a: number[], b: number[], c: number, d: number, h: number) { const P = (u: number, v: number): [number, number] => [BANK[0] + 0.8012 * u + 0.5983 * v, BANK[1] - 0.5983 * u + 0.8012 * v], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return boxAt(P(a[0], a[1]), P(b[0], b[1]), 0, l, c, d, h); }
