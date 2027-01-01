@@ -59,5 +59,8 @@
   "gongdeok_t1": {"t": "관절", "f": "extra"},
   "gongdeok_t2": {"t": "치료", "f": "extra"},
   "gongdeok_t3": {"t": "통증", "f": "extra"},
-  "gongdeok_gabi": {"t": "GABI COFFEE", "f": "semi"}
+  "gongdeok_gabi": {"t": "GABI COFFEE", "f": "semi"},
+  "gongdeok_led": {"t": "민원실 2층", "f": "extra"},
+  "gongdeok_no174": {"t": "174", "f": "extra"},
+  "gongdeok_civil": {"t": "종합민원실", "f": "extra"}
 }
