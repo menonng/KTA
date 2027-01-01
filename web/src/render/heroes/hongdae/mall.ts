@@ -56,11 +56,11 @@ export function cinemaMall(k: Kit) {
       f.wash(X(30.4), X(13.1), 26.9, 17, 0.68, rgb(74, 58, 48));
       // blue glass goes on between the bill and the cinema's wall
       f.glass(X(31), X(12.4), 27, 29, -0.1, { nu: 9, nv: 1, col: blue, line: 0.03 }), box('metal', 12.4, 31, 28.9, 29.3, D, 0.1, plain, true), f.glass(X(12.4), X(0.7), sf, 17, -0.1, { nu: 8, nv: 4, col: blue, line: 0.03 });
-      k.detail(() => { for (let i = 0; i < 5; i++) k.shrub(...f.at(X(14 + i * 3.4), 29.3, -1.2), 0.7, 300 + i); });
+      k.detail(() => { for (let i = 0; i < 4; i++) k.shrub(...f.at(X(14 + i * 4.2), 29.3, -1.2), 0.7, 300 + i); });
       // ---- the soffit of timber slats, from the front's edge in over the pavement side of the shops
       const IN = -3.2, wood = rgb(122, 84, 58);
       k.quad('metal', f.at(0, sf - 0.04, IN), f.at(f.len, sf - 0.04, IN), f.at(f.len, sf - 0.04, od), f.at(0, sf - 0.04, od), L(rgb(60, 44, 34)));
-      k.detail(() => { for (let d = IN + 0.1; d < od; d += 0.24) f.box('metal', 0, f.len, sf - 0.22, sf - 0.05, d, d + 0.07, L(shade(wood, 0.85 + ((Math.round(d * 41) % 5) + 5) % 5 * 0.07))); for (let i = 0; i < 16; i++) for (const d of [-0.6, -2.2]) disc(k, f.at(1.6 + i * 3.25, sf - 0.23, d), 0.09, I(rgb(255, 236, 206), 0, 2.6), 10); });
+      k.detail(() => { for (let d = IN + 0.1; d < od; d += 0.28) f.box('metal', 0, f.len, sf - 0.22, sf - 0.05, d, d + 0.07, L(shade(wood, 0.85 + ((Math.round(d * 41) % 5) + 5) % 5 * 0.07))); for (let i = 0; i < 16; i++) for (const d of [-0.6, -2.2]) disc(k, f.at(1.6 + i * 3.25, sf - 0.23, d), 0.09, I(rgb(255, 236, 206), 0, 2.6), 10); });
       box('metal', 0, f.len, sf - 0.24, sf + 0.02, od - 0.06, od + 0.06, L(rgb(96, 68, 48)), true), box('metal', 0, e0, sf, sf + 0.35, -0.2, od, plain, true);
       // ---- two shop floors set back under it: a white edge between them, dark stone piers, a stair up through the gap
       const g1 = 4.5, g2 = 5.35, gap = [27.6, 32.4] as const, pier = L(rgb(62, 62, 66), 0.9, 1.2);

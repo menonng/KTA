@@ -6,7 +6,7 @@ import { fitOut } from '../trades';
 import { aBoard, BLACK, cables, camera, condenser, doors, drain, G, gas, L, meters, put, STEEL } from './parts';
 
 /**
- * Measured on two street photographs of 2019 at once (tools/photo/stripe.py, 2 px off on the average): the front 24.7 m wide, its left half
+ * Measured on two street photographs of 2019 at once (2 px off on the average): the front 24.7 m wide, its left half
  * in bands of 2.11 m from 18.8 m up, its right half a veil of slats from 14.3 m hung on fins every 2.05 m; storeys of glass
  * with a frosted strip over each floor, a canopy of dark glass at 4.1 to 5.6 m. The side by the lane is white on pale grey.
  */
