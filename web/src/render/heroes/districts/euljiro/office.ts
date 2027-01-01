@@ -16,7 +16,7 @@ export const BEDS: V2[][] = [[[5449.75, -1091.6], [5449.7, -1106.8], [5452.5, -1
  */
 export function officeTower(k: Kit) {
   const H = landOf('office'), P0 = 0.45, LOWWIN: V2[] = [[2, 9], [11, 21]];
-  const wall = L(rgb(150, 151, 146), 1.3, 0.855), cap = L(rgb(178, 176, 168), 1.7, 0), GL = rgb(66, 84, 98), GREEN = rgb(38, 78, 70), FH = 3.42, SLAB = 6.5, STEP = 40, TOP = 109, base = SLAB + 1.55;
+  const wall = L(rgb(129, 132, 131), 1.3, 0.855), cap = L(rgb(138, 139, 135), 1.7, 0), GL = rgb(66, 84, 98), GREEN = rgb(32, 58, 56), FH = 3.42, SLAB = 6.5, STEP = 40, TOP = 109, base = SLAB + 1.55;
   const floors = (y0: number, y1: number) => Array.from({ length: 26 }, (_, i) => base + i * FH).filter((y) => y >= y0 - 0.2 && y + 2 < y1);
   const ribbon = (f: Face, y0: number, y1: number, kind: 'round' | 'long' | 'edge' | 'low' | 'pair') => {
     const h: Hole[] = [];
@@ -78,11 +78,11 @@ export function officeTower(k: Kit) {
   // the broader foot to the east: windows each in a pale frame, a tall sheet of glass with a round head in the avenue's front, over
   // the steps of the way in; north of them the wall comes down to the ground
   const e: V2[] = [[5441.55, -1069.2], [5444, -1069.15], [5449.7, -1075], [5449.35, -1118.3], [5443.8, -1124.05], [5434.35, -1124.1]], E = along(k, e);
-  const U0 = 17, U1 = 31, UM = 24, AR = 5.7, SPRING = 18.6, HEADY = 24.6, pal = L(rgb(158, 160, 158)), front = E[2];
+  const U0 = 17, U1 = 31, UM = 24, AR = 5.7, SPRING = 18.6, HEADY = 24.6, pal = L(rgb(140, 143, 142)), front = E[2];
   const windows = (f: Face, y0: number, h: Hole[]) => {
     f.wall('stone', 0, f.len, y0, STEP, h, wall);
     for (const q of h) {
-      if (q.u1 - q.u0 > 13.9 && q.y1 === HEADY) continue;
+      if (q.y0 === 0 || q.y1 === HEADY) continue;
       const n = Math.max(1, Math.round((q.u1 - q.u0) / 1.32)), w = (q.u1 - q.u0) / n;
       f.glass(q.u0, q.u1, q.y0, q.y1, -0.16, { nu: n, nv: 1, col: GL, line: 0.02, dark: false });
       k.detail(() => { f.reveal('stone', q, 0.16, pal); for (let i = 1; i < n; i++) f.box('metal', q.u0 + i * w - 0.09, q.u0 + i * w + 0.09, q.y0, q.y1, -0.16, 0.015, pal); f.frame(q, -0.16, 0.055, 0.1, L(rgb(118, 122, 122))); if ((n + Math.round(q.y0)) % 3 === 0) f.box('metal', q.u0 + w * 0.5 - 0.3, q.u0 + w * 0.5 + 0.3, q.y0 + 0.08, q.y0 + 0.5, -0.15, 0.06, L(rgb(60, 72, 80))); });
@@ -130,8 +130,8 @@ export function officeTower(k: Kit) {
     g.box('metal', a, b, P0 + 0.05, 4.9, 0.06, 0.2, L(rgb(160, 164, 168)));
     k.detail(() => {
       const c = a + 0.28 * (b - a);
-      for (const [x, y, r, q] of [[-0.55, 1.5, 0.95, rgb(176, 120, 62)], [0.55, 1.5, 0.95, rgb(92, 126, 150)], [0, 2.5, 0.95, rgb(186, 160, 96)]] as [number, number, number, RGB][]) for (let i = 0; i < 18; i++) { const t = (i * Math.PI) / 9, s = ((i + 1) * Math.PI) / 9, p = (w: number, m: number): V2 => [c + x + Math.cos(w) * m, P0 + y + Math.sin(w) * m]; g.plate('metal', [p(t, r), p(s, r), p(s, r - 0.3), p(t, r - 0.3)], 0.2, 0.206 + x * 0.002, L(q)); }
-      put(g, id, a + 0.72 * (b - a), P0 + 2.3, 0.42, { d: 0.2, t: 0.01, col: rgb(46, 66, 104), day: 0.05, night: 0.15 }), put(g, 'labour', a + 0.72 * (b - a), P0 + 1.6, 0.3, { d: 0.2, t: 0, col: rgb(96, 100, 106), day: 0.05, night: 0.15 });
+      for (const [x, y, r, q] of [[-0.55, 1.5, 0.95, rgb(132, 98, 66)], [0.55, 1.5, 0.95, rgb(84, 104, 120)], [0, 2.5, 0.95, rgb(140, 126, 88)]] as [number, number, number, RGB][]) for (let i = 0; i < 18; i++) { const t = (i * Math.PI) / 9, s = ((i + 1) * Math.PI) / 9, p = (w: number, m: number): V2 => [c + x + Math.cos(w) * m, P0 + y + Math.sin(w) * m]; g.plate('metal', [p(t, r), p(s, r), p(s, r - 0.3), p(t, r - 0.3)], 0.2, 0.206 + x * 0.002, L(q)); }
+      put(g, id, a + 0.72 * (b - a), P0 + 2.3, 0.42, { d: 0.2, t: 0.01, col: rgb(46, 66, 104), day: 0.05, night: 0.15 }), put(g, 'labour', a + 0.72 * (b - a), P0 + 1.6, 0.3, { d: 0.214, t: 0, col: rgb(96, 100, 106), day: 0.05, night: 0.15 });
     });
   };
   panelOf(gIn[2], 8.4, 14.7, 'slogan');
@@ -152,7 +152,7 @@ export function officeTower(k: Kit) {
       k.detail(() => { const u = (a + b) / 2, h = (d: number) => P0 - ((P0 - y) * d) / D; for (const q of [0.62, 0.92]) g.wire('metal', [[u, h(0) + q + 0.12, 0.05], [u, h(D) + q + 0.12, D - 0.1], [u, h(D) + q - 0.12, D + 0.16], [u, h(D) + q - 0.24, D - 0.02]], 0.045, rail); for (let i = 0; i <= 4; i++) { const d = 0.1 + (i * (D - 0.3)) / 4; k.bar('metal', g.at(u, h(d) + 0.1, d), g.at(u, h(d) + 1.02, d), 0.045, 0.045, rail); } });
     } }
   // the counters of the job centre: a long window under the sheet of glass, polished brown stone below and above it
-  { const g = front.part(U0 + 0.1, U1, -0.25), brown = L(rgb(70, 50, 38), 1.4, 0), q = inside(k, g, P0, 0, 31), D = 7;
+  { const g = front.part(U0 + 0.1, U1, -0.25), brown = L(rgb(56, 45, 36), 1.4, 0), q = inside(k, g, P0, 0, 31), D = 7;
     g.rect('stone', 0, g.len, -0.5, 1.45, 0.05, brown), g.rect('stone', 0, g.len, 4.9, SLAB - 0.3, 0.05, brown), g.box('stone', 0, g.len, 1.4, 1.5, -0.1, 0.16, L(rgb(84, 62, 48))), g.box('stone', 0, 0.45, 0, SLAB - 0.3, -0.1, 0.06, brown);
     room(k, g, 0, g.len, P0, 4.95, -0.05, D, { floor: rgb(134, 134, 130), wall: rgb(176, 172, 160), ceil: rgb(206, 206, 200), lamps: 'none' }), g.pane(0.45, g.len, 1.5, 4.9, 0, 0.1, 1.1);
     k.detail(() => {
@@ -168,7 +168,7 @@ export function officeTower(k: Kit) {
       q.who(2.4, 1.3, true, 3.14), q.who(9.4, 1.4, false, 2.6), q.box(9.9, 10.4, 0, 1.3, 1.6, 1.9, rgb(150, 156, 160)), q.box(9.96, 10.34, 0.9, 1.26, 1.58, 1.6, rgb(96, 142, 176), 1);
       q.box(0.3, g.len - 0.3, 2.4, 3.2, D - 0.14, D - 0.06, rgb(54, 84, 122), 0.3);
       // a navy poster on the stone, papers stuck to the glass
-      g.box('metal', 0.1, 3.2, 1.75, 4.7, 0.07, 0.1, L(rgb(38, 48, 84))), put(g, 'jobs', 1.65, 3.7, 0.38, { d: 0.1, t: 0, col: rgb(206, 178, 84), day: 0.1, night: 0.2 }), put(g, 'slogan', 1.65, 3, 0.24, { d: 0.1, t: 0, day: 0.1, night: 0.2 });
+      g.box('metal', 0.1, 3.2, 1.75, 4.7, 0.07, 0.1, L(rgb(34, 42, 66))), put(g, 'jobs', 1.65, 3.7, 0.38, { d: 0.115, t: 0, col: rgb(206, 178, 84), day: 0.1, night: 0.2 }), put(g, 'slogan', 1.65, 3, 0.24, { d: 0.115, t: 0, day: 0.1, night: 0.2 });
       for (const u of [5.3, 7.1, 11.4]) g.rect('face', u, u + 0.3, 1.62, 2.02, 0.01, G(rgb(190, 190, 182), 0.03, 0.1));
     }); }
   for (const [g, u, y] of [[front, 2, SLAB - 0.8], [front, 34.4, 4.6], [E[3], 6, 5]] as [Face, number, number][]) camera(g, u, y, y > 5.5 ? -0.3 : 0.02);
@@ -199,19 +199,20 @@ export function officeTower(k: Kit) {
     const p: V2 = [5443, -1066.6], y = H(...p); ball(k, 'conc', [p[0], y + 0.42, p[1]], 0.62, L(rgb(140, 136, 126)), 10, 0.9), ball(k, 'conc', [p[0] - 0.6, y + 0.36, p[1] - 0.2], 0.55, L(rgb(132, 128, 118)), 10, 0.8);
     { const g = new Face(k, [p[0] - 1, p[1] + 0.58], [p[0] + 0.9, p[1] + 0.58]); g.box('stone', 0.2, 1.7, y + 0.2, y + 0.75, -0.2, 0, L(rgb(150, 146, 136)), true), put(g, 'labour', 0.95, y + 0.4, 0.17, { d: 0, t: 0.01, col: rgb(60, 58, 54), day: 0, night: 0.05 }); }
     // gates of black and yellow slats folded up by the steps and at the north end
-    for (const [x, z, a] of [[5452.1, -1076.6, 0], [5449.6, -1128.4, 0.5]] as const) { const g = new Face(k, [x - Math.cos(a), z + Math.sin(a)], [x + Math.cos(a), z - Math.sin(a)]), q = H(x, z); for (let i = 0; i < 9; i++) { const u = i * 0.24; g.box('metal', u, u + 0.07, q + 0.1, q + 1.35, -0.3, 0.3, L(rgb(34, 34, 35)), true), g.box('metal', u + 0.08, u + 0.16, q + 0.2, q + 1.25, -0.24, 0.24, L(rgb(158, 150, 92)), true), g.box('metal', u, u + 0.07, q, q + 0.1, -0.28, -0.2, L(rgb(120, 76, 44)), true), g.box('metal', u, u + 0.07, q, q + 0.1, 0.2, 0.28, L(rgb(120, 76, 44)), true); } }
+    for (const [x, z, a] of [[5452.1, -1076.6, 0], [5449.6, -1128.4, 0.5]] as const) { const g = new Face(k, [x - Math.cos(a), z + Math.sin(a)], [x + Math.cos(a), z - Math.sin(a)]), q = H(x, z); for (let i = 0; i < 9; i++) { const u = i * 0.24; g.box('metal', u, u + 0.07, q + 0.1, q + 1.35, -0.3, 0.3, L(rgb(34, 34, 35)), true), g.box('metal', u + 0.08, u + 0.16, q + 0.2, q + 1.25, -0.24, 0.24, L(rgb(128, 122, 84)), true), g.box('metal', u, u + 0.07, q, q + 0.1, -0.28, -0.2, L(rgb(120, 76, 44)), true), g.box('metal', u, u + 0.07, q, q + 0.1, 0.2, 0.28, L(rgb(120, 76, 44)), true); } }
   });
   // the office's own post by the pavement: white over blue
-  { const g = new Face(k, [5455.2, -1115.8], [5455.2, -1116.7]), y = H(5455.2, -1116.2); for (const q of [g, new Face(k, g.b, g.a)]) { q.box('metal', 0, 0.9, y - 0.2, y + 4.6, -0.15, 0.14, L(rgb(176, 180, 182))), q.rect('face', 0, 0.9, y + 0.5, y + 1.7, 0.146, G(rgb(44, 92, 150), 0.1, 0.5)); k.detail(() => put(q, 'labour', 0.45, y + 4.05, 0.42, { down: 1.2, d: 0.145, t: 0.01, col: rgb(44, 66, 110), day: 0.02, night: 0.3 })); } }
+  { const g = new Face(k, [5455.2, -1115.8], [5455.2, -1116.7]), y = H(5455.2, -1116.2); for (const q of [g, new Face(k, g.b, g.a)]) { q.box('metal', 0, 0.9, y - 0.2, y + 4.6, -0.15, 0.14, L(rgb(176, 180, 182))), q.rect('face', 0, 0.9, y + 0.5, y + 1.7, 0.146, G(rgb(42, 70, 106), 0.1, 0.5)); k.detail(() => put(q, 'labour', 0.45, y + 4.05, 0.42, { down: 1.2, d: 0.145, t: 0.01, col: rgb(44, 66, 110), day: 0.02, night: 0.3 })); } }
 
   // the lower wing to the west
   const w: V2[] = [[5423.85, -1072.2], [5418.85, -1072.35], [5412.95, -1078.2], [5412.45, -1102.7], [5415.3, -1106], [5424.05, -1105.95]];
   const wing = along(k, [...w]).map((f) => new Face(k, f.b, f.a));
   for (const [i, g] of wing.entries()) {
-    const h: Hole[] = i === 2 ? [...ribbon(g, 6, 34, 'long'), ...LOWWIN.map(([a, c]) => ({ u0: a, u1: c, y0: 0, y1: 4.1 }))] : ribbon(g, 6, 34, i === 2 ? 'long' : i === 1 || i === 3 ? 'low' : 'pair');
+    const h: Hole[] = i === 2 ? ribbon(g, 6, 34, 'long') : ribbon(g, 6, 34, i === 2 ? 'long' : i === 1 || i === 3 ? 'low' : 'pair');
     const n = Math.max(2, Math.round(g.len / 1.5));
     for (let q = 0; q < n; q++) h.push({ u0: (q + 0.18) * (g.len / n), u1: (q + 0.82) * (g.len / n), y0: 35.6, y1: 38.4 });
-    sunk(k, g, 'stone', 0, STEP, h, wall, { col: GL, pw: 1.25, deep: 0.16, u0: 0 });
+    g.wall('stone', 0, g.len, 0, 5.13, i === 2 ? LOWWIN.map(([a, c]) => ({ u0: a, u1: c, y0: 0, y1: 4.1 })) : [], wall);
+    sunk(k, g, 'stone', 5.13, STEP, h, wall, { col: GL, pw: 1.25, deep: 0.16 });
     // (the canteen and the watchmen behind the wing's own windows, a door for goods; units and meters on its northern side)
     if (i === 2) { const b = g.part(0, g.len, -0.02); for (const [a, c] of LOWWIN) g.box('stone', a - 0.12, c + 0.12, 4.1, 4.3, 0, 0.5, cap); quiet(k, b, LOWWIN[0][0], LOWWIN[0][1], 4.1, ['desk'], 401), quiet(k, b, LOWWIN[1][0], LOWWIN[1][1], 4.1, ['eat'], 402); for (const [a, c] of LOWWIN) curtain(k, b, a, c, 4.1, 0, { bay: 1.5, bars: [3.2], col: rgb(70, 72, 74), dark: 0.03, mirror: 0.5, gates: [a + 2.4] }), g.reveal('stone', { u0: a, u1: c, y0: 0, y1: 4.1 }, 0.1, wall); }
     if (i === 1 || i === 3) k.detail(() => { g.box('metal', 1.2, 3.6, 0, 2.6, 0, 0.06, L(rgb(96, 102, 104), 0, 0.1)), g.box('metal', 1.1, 3.7, 2.6, 2.74, 0, 0.5, L(rgb(70, 74, 76))), g.box('metal', g.len - 1.5, g.len - 0.4, 2.4, 3.2, 0, 0.06, L(rgb(84, 88, 88), 0, 0.12)); }), drain(g, 0.5, 0, 6, 0, rgb(150, 152, 148));

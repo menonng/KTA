@@ -15,6 +15,8 @@
   "euljiro_ortho": {"t": "을지바른정형외과", "f": "extra"},
   "euljiro_rehab": {"t": "도수·재활 7F", "f": "semi"},
   "euljiro_hotel": {"t": "라떼 시티호텔", "f": "extra"},
+  "euljiro_carpark": {"t": "주차장 입구", "f": "semi"},
+  "euljiro_limit": {"t": "2.1", "f": "extra"},
   "euljiro_saffron": {"t": "사프란", "f": "black"},
   "euljiro_angel": {"t": "천사네커피", "f": "extra"},
   "euljiro_bone": {"t": "청계두빛타워", "f": "extra"},

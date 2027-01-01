@@ -243,28 +243,28 @@ export function birch(k: Kit, x: number, z: number, h: number, seed: number) {
   k.detail(() => { for (let i = 0; i < 9; i++) { const t = i / 9, b = i * 2.4 + a, r = h * (0.03 + 0.062 * Math.sin(0.5 + t * 2.4)); k.shrub(x + Math.cos(b) * r, h * (0.4 + 0.5 * t), z + Math.sin(b) * r, h * (0.1 - 0.03 * t), seed * 20 + i); } });
 }
 /** Plain rooms behind a side street's glass, one every 8 m or so: a counter and its board, tables, desks or shelves, here and there somebody. */
-export function quiet(k: Kit, g: Face, u0: number, u1: number, H: number, kinds: ('eat' | 'desk' | 'shelf')[], seed: number) {
+export function quiet(k: Kit, g: Face, u0: number, u1: number, H: number, kinds: ('eat' | 'desk' | 'shelf')[], seed: number, y0 = 0.06) {
   const n = Math.max(1, Math.round((u1 - u0) / 8)), w = (u1 - u0) / n, deep = 6.4;
   for (let i = 0; i < n; i++) {
-    const a = u0 + i * w + 0.05, b = a + w - 0.1, t = kinds[i % kinds.length], q = inside(k, g, 0.06, 0, seed + i), wall = { eat: rgb(146, 116, 88), desk: rgb(168, 166, 158), shelf: rgb(176, 172, 162) }[t], wood = rgb(120, 92, 66), R = q.R;
-    room(k, g, a, b, 0.06, H, -0.05, deep, { floor: t === 'eat' ? rgb(112, 96, 82) : rgb(132, 132, 128), wall, ceil: t === 'eat' ? rgb(58, 55, 52) : rgb(198, 198, 192), lamps: 'none' });
+    const a = u0 + i * w + 0.05, b = a + w - 0.1, t = kinds[i % kinds.length], q = inside(k, g, y0, 0, seed + i), wall = { eat: rgb(146, 116, 88), desk: rgb(168, 166, 158), shelf: rgb(176, 172, 162) }[t], wood = rgb(120, 92, 66), R = q.R;
+    room(k, g, a, b, y0, H, -0.05, deep, { floor: t === 'eat' ? rgb(112, 96, 82) : rgb(132, 132, 128), wall, ceil: t === 'eat' ? rgb(58, 55, 52) : rgb(198, 198, 192), lamps: 'none' });
     k.detail(() => {
-      for (const v of [1.2, 3, 4.8]) q.box(a + 0.5, b - 0.5, H - 0.12, H - 0.06, v, v + 0.14, rgb(255, 242, 214), 2.6);
+      for (const v of [1.2, 3, 4.8]) q.box(a + 0.5, b - 0.5, H - y0 - 0.12, H - y0 - 0.06, v, v + 0.14, rgb(255, 242, 214), 2.6);
       q.box(a + 0.1, b - 0.1, 2.5, 3.5, deep - 0.14, deep - 0.06, shade(wall, 0.55), 0.05);
       if (t === 'eat') {
-        q.box(a + w * 0.45, b - 0.3, 0, 1.06, 4.4, 5, wood), q.box(a + w * 0.45 - 0.05, b - 0.25, 1.06, 1.11, 4.34, 5.05, rgb(196, 190, 178)), g.pic('menu', a + w * 0.5, b - 0.5, 2.6, 3.4, -deep + 0.16, 0.9, deep), R() < 0.7 && q.who(a + w * 0.7, 5.5);
+        q.box(a + w * 0.45, b - 0.3, 0, 1.06, 4.4, 5, wood), q.box(a + w * 0.45 - 0.05, b - 0.25, 1.06, 1.11, 4.34, 5.05, rgb(196, 190, 178)), g.pic('menu', a + w * 0.5, b - 0.5, y0 + 2.54, y0 + 3.34, -deep + 0.16, 0.9, deep), R() < 0.7 && q.who(a + w * 0.7, 5.5);
         for (let j = 0; j < Math.floor(w / 2.5); j++) { const u = a + 1.3 + j * 2.5, v = 1.3 + (j % 2) * 1.5; q.box(u - 0.4, u + 0.4, 0.7, 0.74, v - 0.36, v + 0.36, rgb(170, 136, 98)), q.box(u - 0.04, u + 0.04, 0, 0.7, v - 0.04, v + 0.04, DARK); for (const s of [-0.72, 0.72]) q.box(u + s - 0.2, u + s + 0.2, 0.4, 0.45, v - 0.2, v + 0.2, DARK), q.box(u + s * 1.24 - 0.02, u + s * 1.24 + 0.02, 0, 0.84, v - 0.2, v + 0.2, DARK); if (R() < 0.14) q.who(u - 0.72, v, true, -1.57); }
       } else if (t === 'desk') {
         for (const v of [1.5, 4]) for (let u = a + 0.9; u + 1.5 < b; u += 2.3) { q.box(u, u + 1.5, 0.7, 0.74, v, v + 0.7, rgb(176, 170, 158)), q.box(u, u + 1.5, 0.3, 1.15, v + 0.7, v + 0.73, rgb(104, 114, 120)), q.box(u + 0.45, u + 1, 0.88, 1.2, v + 0.45, v + 0.48, DARK), q.box(u + 0.5, u + 0.96, 0.4, 0.95, v - 0.55, v - 0.45, rgb(50, 54, 60)); }
-        if (R() < 0.5) q.who(a + w * 0.3, 1.1, true, 0);
+        if (R() < 0.6) q.who(a + 1.63, 1.1, true, 0), q.box(a + 1.4, a + 1.86, 0.38, 0.44, 0.95, 1.4, rgb(50, 54, 60)), q.box(a + 1.6, a + 1.66, 0, 0.38, 1.1, 1.16, DARK);
         q.box(b - 1.5, b - 0.2, 0, 2, deep - 0.6, deep - 0.15, rgb(150, 152, 150));
       } else {
-        shelves(k, g, a + 0.3, b - 0.3, 0.3, 2.4, -deep + 0.12, 4, 'g_game', seed + i, rgb(170, 168, 160), 0.25, deep), q.box(b - 2.2, b - 0.5, 0, 1, 1.6, 2.2, rgb(150, 146, 138)), R() < 0.6 && q.who(b - 1.3, 2.7);
+        shelves(k, g, a + 0.3, b - 0.3, y0 + 0.24, y0 + 2.34, -deep + 0.12, 4, 'g_game', seed + i, rgb(170, 168, 160), 0.25, deep), q.box(b - 2.2, b - 0.5, 0, 1, 1.6, 2.2, rgb(150, 146, 138)), R() < 0.6 && q.who(b - 1.3, 2.7);
         for (let j = 0; j < 2; j++) { const u = a + 0.6 + j * 2.4; q.box(u, u + 1.9, 0.1, 1.3, 2.9, 3.5, rgb(140, 138, 132)); for (let h = 0; h < 3; h++) for (let m = 0; m < 3; m++) q.box(u + 0.08 + m * 0.6, u + 0.62 + m * 0.6, 0.2 + h * 0.4, 0.42 + h * 0.4, 2.8, 2.9, shade([rgb(150, 66, 50), rgb(70, 96, 120), rgb(170, 140, 80)][(h + m) % 3], 0.7 + R() * 0.4)); }
       }
     });
   }
-  g.pane(u0, u1, 0.06, H, 0, 0.1, 1.15);
+  g.pane(u0, u1, y0, H, 0, 0.1, 1.15);
 }
 /** A small maple: three stems from one foot, a loose low crown in layers; `col` its bark, the leaves are the shrubs'. */
 export function maple(k: Kit, x: number, y: number, z: number, h: number, seed: number, col: RGB) {

@@ -216,7 +216,7 @@ export function boneTowers(k: Kit) {
     for (let i = 0; i < 7; i++) { const x = 5497.6 + i * 1.7, z = -1163.5, y = H(x, z); k.tube('metal', x, z, 0.07, y - 0.1, y + 0.9, L(rgb(36, 37, 38)), 10), k.tube('metal', x, z, 0.075, y + 0.7, y + 0.8, L(rgb(150, 146, 120)), 10); }
     // the tower's own board by the kerb: a dark slab with a round head
     const b = new Face(k, [5498.6, -1119.6], [5498.6, -1118.4]), y = H(5498.6, -1119), o: V2[] = [[0.1, 0], [1.1, 0], [1.18, 1.6], ...Array.from({ length: 9 }, (_, i) => [0.6 + Math.cos((i * Math.PI) / 8) * 0.6, y * 0 + 1.75 + Math.sin((i * Math.PI) / 8) * 0.6] as V2), [0.02, 1.6]];
-    for (const g of [b, new Face(k, b.b, b.a)]) g.plate('metal', o.map(([u, q]) => [u, q + y] as V2), 0, 0.1, L(rgb(34, 34, 35), 0, 0)), put(g, 'bone', 0.6, y + 1.75, 0.15, { d: 0.102, t: 0, day: 0.2 }), g.rect('face', 0.24, 0.96, y + 1.1, y + 1.5, 0.105, G(rgb(150, 154, 156), 0.2, 0.7)), g.rect('face', 0.24, 0.6, y + 0.5, y + 1, 0.105, G(rgb(70, 72, 74), 0.1, 0.3));
+    for (const g of [b, new Face(k, b.b, b.a)]) g.plate('metal', o.map(([u, q]) => [u, q + y] as V2), 0, 0.1, L(rgb(34, 34, 35), 0, 0)), put(g, 'bone', 0.6, y + 1.75, 0.15, { d: 0.112, t: 0, day: 0.2 }), g.rect('face', 0.24, 0.96, y + 1.1, y + 1.5, 0.105, G(rgb(150, 154, 156), 0.2, 0.7)), g.rect('face', 0.24, 0.6, y + 0.5, y + 1, 0.105, G(rgb(70, 72, 74), 0.1, 0.3));
   });
   // the cobbler's box on the kerb: a case of dark steel and glass, posters behind it
   { const [x, z, a, b] = BOOTH, y = H(x, z), ir = L(rgb(46, 46, 47));
