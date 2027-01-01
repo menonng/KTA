@@ -47,7 +47,9 @@ export const OUTSIDE: number[] = [
   ...box(...TWINS, 92.6, 110, -15.3, -14.5, 2.7),
   // church: the steps (they cannot be climbed) with their side walls, the rolls beside the porch
   ...box(...PORCH, -1.4, 20.6, 0, 13, 4.2),
-  // bellTower: two slabs with their lean-tos, the way between them free
-  ...box(...BELLS, 2.6, 6.7, -3.2, 3.2, 32),
-  ...box(...BELLS, -6.7, -2.6, -3.2, 3.2, 32),
+  // bellTower: two slabs with their lean-tos, the way between them free; the kerbs of its beds
+  ...box(...BELLS, 2.45, 5.65, -4.05, 2.75, 32),
+  ...box(...BELLS, -5.65, -2.45, -2.75, 2.75, 32),
+  ...box(...BELLS, 7.6, 13.4, -7.6, -0.6, 0.45),
+  ...box(...BELLS, -11.8, -7.2, 4, 10.2, 0.45),
 ];

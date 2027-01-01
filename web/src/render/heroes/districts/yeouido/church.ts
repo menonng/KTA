@@ -91,38 +91,3 @@ export function church(k: Kit) {
   f.box('face', m - 0.2, m + 0.2, P + 1.4, P + 9.8, -3.6, -3.2, { col: rgb(196, 198, 194), aux: [0, 1.4, 0] });
   f.box('face', m - 1.9, m + 1.9, P + 6.8, P + 7.2, -3.6, -3.2, { col: rgb(196, 198, 194), aux: [0, 1.4, 0] });
 }
-
-/** Two white slabs under one gable, 37 m (from the camera's height over the ground on the same photograph, +-15 %). */
-export function bellTower(k: Kit) {
-  const p = new Plan(k, [-277.6, 2853.1], [-276.664, 2853.45]), w = L(WHITE, 0.55, 0), d = 3.2, out = 4.3, inn = 2.6, E = 32, A = 37, e = E - 0.6, a = A - 2;
-  const q = (u: number, y: number, v: number) => p.p(u, y, v);
-  for (const s of [-1, 1]) {
-    const F = (m: V3[], look = w) => k.quad('metal', ...((s > 0 ? m : [m[1], m[0], m[3], m[2]]) as [V3, V3, V3, V3]), look);
-    // outside, inside, the gable's slopes, the two narrow ends
-    F([q(s * out, 0, d), q(s * out, 0, -d), q(s * out, E, -d), q(s * out, E, d)]);
-    F([q(s * inn, 0, -d), q(s * inn, 0, d), q(s * inn, e, d), q(s * inn, e, -d)], L(shade(WHITE, 0.9), 0.55, 0));
-    F([q(s * out, E, d), q(s * out, E, -d), q(0, A, -d), q(0, A, d)]);
-    F([q(s * inn, e, -d), q(s * inn, e, d), q(0, a, d), q(0, a, -d)], L(shade(WHITE, 0.8), 0.55, 0));
-    for (const v of [d, -d]) {
-      const G = (m: V3[]) => k.quad('metal', ...((s * v > 0 ? m : [m[1], m[0], m[3], m[2]]) as [V3, V3, V3, V3]), L(shade(WHITE, 0.97), 0, 2.4));
-      G([q(s * inn, 0, v), q(s * out, 0, v), q(s * out, E, v), q(s * inn, e, v)]);
-      G([q(s * inn, e, v), q(s * out, E, v), q(0, A, v), q(0, a, v)]);
-    }
-    // the lean-to at its foot
-    const x = s * out, y = s * (out + 2.4), z = d - 0.7;
-    F([q(y, 0, z), q(y, 0, -z), q(y, 4.6, -z), q(y, 4.6, z)]), F([q(y, 4.6, z), q(y, 4.6, -z), q(x, 8.4, -z), q(x, 8.4, z)], L(shade(WHITE, 1.02), 0.55, 0));
-    for (const v of [z, -z]) k.quad('metal', ...((s * v > 0 ? [q(x, 0, v), q(y, 0, v), q(y, 4.6, v), q(x, 8.4, v)] : [q(y, 0, v), q(x, 0, v), q(x, 8.4, v), q(y, 4.6, v)]) as [V3, V3, V3, V3]), L(WHITE, 0, 2.4));
-  }
-  // the ladder and the landing of the bells between the slabs
-  const g = L(rgb(112, 116, 118));
-  k.detail(() => {
-    for (const u of [-0.7, 0.7]) for (const v of [-0.6, 0.6]) k.bar('metal', q(-1.7 + u, 0, v), q(-1.7 + u, 24, v), 0.09, 0.09, g);
-    for (let i = 0; i < 22; i++) k.bar('metal', q(-2.4, 1 + i * 1.05, i % 2 ? 0.6 : -0.6), q(-1, 1 + (i + 1) * 1.05, i % 2 ? 0.6 : -0.6), 0.06, 0.06, g), k.bar('metal', q(-2.4, 1 + i * 1.05, -0.6), q(-2.4, 1 + i * 1.05, 0.6), 0.06, 0.06, g);
-  });
-  k.block('metal', p.rect(-2.6, 2.6, -1.3, 1.3), 22, 22.3, g);
-  k.bar('metal', q(-2.6, 23.4, 0), q(2.6, 23.4, 0), 0.4, 0.4, g);
-  for (const u of [-1.3, 1.3]) {
-    const c = p.xz(u, 0);
-    k.tube('metal', c[0], c[1], 0.6, 21, 22, L(rgb(120, 100, 60)), 14), k.tube('metal', c[0], c[1], 0.8, 20.6, 21, L(rgb(120, 100, 60)), 14);
-  }
-}
