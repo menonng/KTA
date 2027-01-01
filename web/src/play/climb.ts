@@ -336,6 +336,13 @@ export class Climb {
     this.all = this.stat.concat(this.dyn);
     for (const p of this.providers) for (const s of p(x, z)) this.all.push(s);
 
+    if (this.wish) {
+      const w = this.wish;
+      const sup = Math.hypot(w[0] - x, w[1] - z) < 1.5 ? this.support(x, z, w[2] + 0.5, 0) : null;
+      if (sup && sup.top > w[2] - 1) this.settle(x, z, w[2] + 0.5);
+      if (!sup || sup.top > w[2] - 1 || --w[3] < 0) this.wish = null;
+    }
+
     // Carried by the vehicle stood on (or being climbed): moved and turned with it since last frame.
     const carried = this.haul?.target.car ?? this.on?.car ?? null;
     if (carried && this.carPose?.c === carried) {
@@ -446,6 +453,12 @@ export class Climb {
     this.peak = this.floor;
     this.wasAir = false;
   }
+
+  /** Put at (x, z) by a save or a ride, `y` above the pavement: onto the deck or roof that is there (the core knows its own floors only), once it is known. */
+  arrive(x: number, z: number, y: number) {
+    this.wish = y > 1.2 ? [x, z, y, 90] : null;
+  }
+  private wish: [number, number, number, number] | null = null;
 
   /** Stood up again at (x, z) on the top there at most `y` above the pavement (play/tumble.ts: getting up on a roof). */
   settle(x: number, z: number, y: number) {
