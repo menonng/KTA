@@ -26,6 +26,11 @@ export const sheet = (k: Kit, a: V3, b: V3, c: V3, d: V3, l: Look, o: 0 | 1000 |
 export function strip(k: Kit, q: V2[], y: number, l: Look, down = false, m = 1000 as 1000 | 3000) {
   const n = q.length / 2; for (let i = 0; i + 1 < n; i++) { const a = q[i], b = q[i + 1], c = q[q.length - 2 - i], d = q[q.length - 1 - i], V = (p: V2): V3 => [p[0], y, p[1]]; if (down) sheet(k, V(a), V(b), V(c), V(d), l, m); else sheet(k, V(d), V(c), V(b), V(a), l, m); }
 }
+/** The light a lamp throws on the floor under it: strongest in the middle, gone at r (mats.ts `wash`: after dark). */
+export function pool(k: Kit, x: number, y: number, z: number, r: number, c: RGB) {
+  const b = k.buf('wash'), up: V3 = [0, 1, 0], v = (a: number, q: number, s: number) => b.vert([x + Math.cos(a) * r * q - k.cx, y, z + Math.sin(a) * r * q - k.cz], up, [0, 0], shade(c, s * 0.3), [0, 0, 0]), n = 10;
+  for (let i = 0; i < n; i++) { const p = (i / n) * 6.2832, e = ((i + 1) / n) * 6.2832; v(p, 0, 1), v(e, 0.5, 0.5), v(p, 0.5, 0.5), v(p, 0.5, 0.5), v(e, 0.5, 0.5), v(e, 1, 0), v(p, 0.5, 0.5), v(e, 1, 0), v(p, 1, 0); }
+}
 /** A chair (or stool) turned by yaw. */
 export function chair(k: Kit, x: number, y: number, z: number, yaw: number, c: RGB, back = true) {
   const C = Math.cos(yaw), s = Math.sin(yaw), at = (a: number, b: number): V2 => [x + a * C + b * s, z - a * s + b * C];

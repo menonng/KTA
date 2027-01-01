@@ -129,7 +129,10 @@ export function ktx(k: Kit) {
   const bl = L(rgb(58, 84, 132)), pale = L(rgb(198, 200, 198));
   for (let i = 0; i <= N; i++) for (let j = 0; j < 4; j++) k.bar('metal', P(i, j, -1.05), P(i, j + 1, -1.05), 0.2, 0.4, pale);
   k.detail(() => {
-    for (let i = 0; i < N; i++) for (let j = 0; j < 4; j++) for (const t of [0.15, 0.5, 0.85]) { const m = (p: V3, q: V3): V3 => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]; k.bar('metal', m(P(i, j, -0.75), P(i, j + 1, -0.75)), m(P(i + 1, j, -0.75), P(i + 1, j + 1, -0.75)), 0.1, 0.2, bl); }
+    for (let i = 0; i < N; i++) for (let j = 0; j < 4; j++) for (const t of [0.15, 0.5, 0.85]) { const m = (p: V3, q: V3): V3 => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]; k.bar('metal', m(P(i, j, -0.75), P(i, j + 1, -0.75)), m(P(i + 1, j, -0.75), P(i + 1, j + 1, -0.75)), 0.2, 0.36, bl); }
+    // the trusses under every rib: a lower chord that sinks towards the middle, struts and ties between the two
+    const low = [-1.3, -2.7, -3, -2.6, -1.3], Q = (i: number, u: number, a: number, b: number): V3 => { const j = Math.min(3, Math.floor(u)), t = u - j, p = P(i, j, a + (b ? low[j] : 0)), q = P(i, j + 1, a + (b ? low[j + 1] : 0)); return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]; };
+    for (let i = 0; i <= N; i++) { for (let j = 0; j < 4; j++) k.bar('metal', Q(i, j, 0, 1), Q(i, j + 0.999, 0, 1), 0.16, 0.16, pale); for (let n = 0; n < 12; n++) { const u = n / 3; k.bar('metal', Q(i, n % 2 ? u : u + 0.001, n % 2 ? -1.1 : 0, n % 2 ? 0 : 1), Q(i, Math.min(3.999, u + 1 / 3), n % 2 ? 0 : -1.1, n % 2 ? 1 : 0), 0.1, 0.1, pale); } }
     for (let i = 0; i < N; i++) for (const j of [1, 3]) { const a = P(i, j, -1.3), b = P(i + 1, j, -1.3), c: V3 = [(a[0] + b[0]) / 2, a[1] - 0.03, (a[2] + b[2]) / 2]; k.bar('lamp', [c[0] - 0.9, c[1], c[2]], [c[0] + 0.9, c[1], c[2]], 0.3, 0.06, { col: rgb(255, 250, 238) }); }
   });
   // ---- inside it, as far as it is seen from the square too (the rest: hallin.ts, upstairs.ts): a polished floor of granite, the floors

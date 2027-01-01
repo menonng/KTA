@@ -4,7 +4,7 @@ import { Face, rgb, rng, shade, type Kit, type Look, type RGB, type V2, type V3 
 import { bench } from '../itaewon/extras';
 import { trains, wayOver } from './hallin';
 import { BRIDGE, BX0, BX1, DOWN, EDGE, FLOOR, FOOT, LX, ONBRIDGE, PF, PFEND, PFY, STEPW, TRAINS } from './inplan';
-import { BLUE, DARK, INK, STEEL, WHITE, WOOD, g, person, pick, sh, sheet, type Rnd } from './insides';
+import { BLUE, DARK, INK, STEEL, WHITE, WOOD, g, person, pick, pool, sh, sheet, type Rnd } from './insides';
 import { L, every, rail } from './parts';
 import { escalator } from './station';
 
@@ -69,7 +69,7 @@ export function overTracks(k: Kit) {
     for (const [x, z0, z1] of [[BX0, BRIDGE[1][1], EDGE], [BX1, EDGE, BRIDGE[BRIDGE.length - 2][1]]] as const) { const f = new Face(k, [x, z0], [x, z1]), b = new Face(k, f.b, f.a); for (const q of [f, b]) q.pane(0, q.len, y + 0.1, y + 2.6, 0, 0.1, 1), q.box('metal', 0, q.len, y, y + 0.12, -0.05, 0.05, PALE), q.box('metal', 0, q.len, y + 2.55, y + 2.65, -0.05, 0.05, PALE); for (const u of every(0, f.len, Math.round(f.len / 2))) f.box('metal', u - 0.04, u + 0.04, y, y + 2.6, -0.06, 0.06, PALE, true); }
     for (let i = 0; i < 16; i++) { const p = [3943 + R() * 110, y, 393 + R() * 6] as V3; person(k, p, R() * 6.28, R); if (R() < 0.6) k.box('inn', p[0] + 0.45, y + 0.05, p[2], 0.2, 0.62, 0.14, R() * 3, g(pick(R, [rgb(40, 92, 96), rgb(176, 170, 160), rgb(54, 60, 92), rgb(150, 66, 56)]), 0.2)); }
   });
-  k.detail(() => { for (let x = BX0 + 6; x < BX1; x += 12) for (const z of [390, 403, 414]) k.box('lamp', x, 10.5, z, 0.22, 0.12, 0.22, 0, { col: rgb(255, 250, 238) }, true); });
+  k.detail(() => { for (let x = BX0 + 6; x < BX1; x += 12) for (const z of [390, 403, 414]) k.box('lamp', x, 10.5, z, 0.22, 0.12, 0.22, 0, { col: rgb(255, 250, 238) }, true), pool(k, x, y + 0.03, z, 8.5, rgb(150, 146, 134)); });
 }
 
 /** A train that stands: its middle line, from its nose to the far end; livery 0 pale and blue, 1 grey and red. */
@@ -107,6 +107,8 @@ export function platforms(k: Kit) {
     k.quad('conc', [m + W, FLOOR - 1, EDGE], [m - W, FLOOR - 1, EDGE], [m - W, y + 0.1, FOOT - 0.8], [m + W, y + 0.1, FOOT - 0.8], CONC);
     k.detail(() => {
       const end = Math.min(PFEND[n], 545);
+      for (let z = 440; z < end; z += 10.5) pool(k, m, y + 0.03, z, 6.5, rgb(132, 130, 120)); // (from the lamps under the great roof)
+      for (const z of [393, 403, 413]) pool(k, m, y + 0.03, z, 6, rgb(140, 134, 120));
       // names of the station on posts, numbers hung, boards of the next train, seats back to back, machines, a booth on the broad ones
       for (let z = 446; z < end; z += 30) { both(k, m - 1.5, m + 1.5, z + 3, (f, i) => { f.box('face', 0, 3, y + 2.5, y + 3.3, 0, 0.06, sh(WHITE, 0.25, 0.6)), f.rect('face', 0, 3, y + 2.5, y + 2.66, 0.065, sh(rgb(44, 78, 140), 0.3, 0.6)), f.letters('seoulstn_in_seoul', 1.5, y + 2.86, 0.32, { col: INK, d: 0.065, t: 0, day: 0.15, night: 0.3 }), f.letters('seoulstn_in_seoul2', 1.5, y + 2.7, 0.12, { col: INK, d: 0.065, t: 0, day: 0.15, night: 0.3 }); void i; }); for (const e of [-1.3, 1.3]) k.bar('metal', [m + e, y + 3.3, z + 3], [m + e, y + 9.5, z + 3], 0.05, 0.05, L(STEEL)); }
       for (const z of [440, 500]) both(k, m - 1.9, m + 1.9, z, (f, i) => { f.box('face', 0, 3.8, y + 3.6, y + 4.15, 0, 0.06, sh(rgb(40, 62, 116), 0.4, 0.75)), f.letters('seoulstn_in_go', 1.9, y + 3.76, 0.22, { col: rgb(220, 222, 228), d: 0.065, t: 0, day: 0.5, night: 1.1 }), f.letters(num(i ? q : p), 0.5, y + 3.7, 0.34, { col: rgb(220, 222, 228), d: 0.065, t: 0, day: 0.5, night: 1.1 }), f.letters(num(i ? p : q), 3.3, y + 3.7, 0.34, { col: rgb(220, 222, 228), d: 0.065, t: 0, day: 0.5, night: 1.1 }); });
