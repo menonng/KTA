@@ -16,6 +16,14 @@ export const HEROES: HeroPlace[] = [
   { id: 'sinchon_glass', at: [[3575, -730]], on: [3535, -742] },
   { id: 'sinchon_terra', at: [[3327, -268]], on: [3292, -280] },
   { id: 'sinchon_annexe', at: [[977, 60]], on: [975, 30] },
+  // the university hospital: one zero for the main building (hospland.ts HOSP_ON), one for what stands on 성산로 (ROAD_ON)
+  { id: 'sinchon_hosp', at: [[1385, -570]], on: [1429, -507.6], show: 1600 },
+  { id: 'sinchon_hosp_tower', at: [[1358, -530]], on: [1429, -507.6], show: 3200 },
+  // (#685 of the map is a bed of trees)
+  { id: 'sinchon_hosp_court', at: [[1318, -512], [1294.8, -519.8]], on: [1429, -507.6] },
+  { id: 'sinchon_hosp_child', at: [[1348, -450], [1305.3, -453.8], [1344, -479.7], [1376.5, -444.7]], on: [1426, -478], show: 1400 },
+  // (the map has its basement's roof and two lift shafts here)
+  { id: 'sinchon_hosp_cancer', at: [[1160, -410], [1149, -408.2], [1203.5, -426.7], [1120, -390]], on: [1128, -384], show: 2200 },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [

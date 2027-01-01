@@ -9,6 +9,11 @@ import { bankTower } from './bank';
 import { stationMall } from './mall';
 import { oldStation } from './railway';
 import { newStation } from './newstation';
+import { wardTower } from './hosptower';
+import { forecourt } from './hospcourt';
+import { cancer } from './hospcancer';
+import { childrens } from './hospchild';
+import { podium } from './hosppod';
 import glyphs from './glyphs.json';
 import names from './names.json';
 
@@ -28,4 +33,9 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   sinchon_glass: greenGlass,
   sinchon_terra: terracotta,
   sinchon_annexe: annexe,
+  sinchon_hosp: podium,
+  sinchon_hosp_tower: wardTower,
+  sinchon_hosp_court: forecourt,
+  sinchon_hosp_child: childrens,
+  sinchon_hosp_cancer: cancer,
 };
