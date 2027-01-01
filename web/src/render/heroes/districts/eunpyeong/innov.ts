@@ -50,7 +50,7 @@ export function mirae(k: Kit) {
   k.detail(() => { const f = k.faces(M)[0]; for (let i = 0; i < 9; i++) k.box('metal', 772 - i * 3.1, H - 0.9, -5706 - i * 1.5 + 6, 1, 0.9, 2.2, 0.46, L(rgb(46, 54, 70), 0.3, 0.3)); void f; });
   // the stair tower, its street side all dark glass
   const T: V2[] = [[754.05, -5663.95], [745.95, -5668.05], [750.1, -5676.45], [758.4, -5672.5]];
-  for (const f of k.faces(T)) { if (f.n[0] > 0.6) { f.box('metal', 0, 1.1, 0, 29.6, 0, 0.95, rib(CREAM)), f.box('metal', f.len - 1.1, f.len, 0, 29.6, 0, 0.95, rib(CREAM)), f.glass(1.1, f.len - 1.1, 5, 28.4, 0.8, { nu: 6, nv: 13, col: rgb(44, 50, 54), line: 0.06, use: 0 }), f.rect('metal', 1.1, f.len - 1.1, 28.4, 29.6, 0.95, rib(CREAM)), k.quad('metal', f.at(0, 29.6, 0), f.at(f.len, 29.6, 0), f.at(f.len, 29.6, 0.95), f.at(0, 29.6, 0.95), rib(CREAM)); } else f.rect('metal', 0, f.len, H - 1.2, 29.6, 0, rib(CREAM)); }
+  for (const f of k.faces(T)) { if (f.n[0] > 0.6) { f.box('metal', 0, 1.1, 0, 29.6, 0, 1.35, rib(CREAM)), f.box('metal', f.len - 1.1, f.len, 0, 29.6, 0, 1.35, rib(CREAM)), f.glass(1.1, f.len - 1.1, 5, 28.4, 1.2, { nu: 6, nv: 13, col: rgb(44, 50, 54), line: 0.06, use: 0 }), f.rect('metal', 1.1, f.len - 1.1, 28.4, 29.6, 1.35, rib(CREAM)), k.quad('metal', f.at(0, 29.6, 0), f.at(f.len, 29.6, 0), f.at(f.len, 29.6, 1.35), f.at(0, 29.6, 1.35), rib(CREAM)); } else f.rect('metal', 0, f.len, H - 1.2, 29.6, 0, rib(CREAM)); }
   k.cap('metal', T, 29.6, L(CREAM, 1.5, 1.5));
   // the porch: a broad dark roof on posts over the drive, lamps under it, ramp and steps
   const Q = wall(k, [752.6, -5659.9], [760.2, -5675.2]), W = Q.len, dk = L(rgb(56, 50, 48), 0.3, 0);

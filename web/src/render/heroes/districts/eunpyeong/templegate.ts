@@ -27,7 +27,7 @@ export function templeGate(k: Kit) {
   for (const e of [-1, 1]) facing(k, 'metal', [at(-3.3, e * 0.3, 5.6), at(3.3, e * 0.3, 5.6), at(3.3, e * 1.35, 6.95), at(-3.3, e * 1.35, 6.95)], [-ALONG[1] * e, -1, ALONG[0] * e], L(rgb(58, 44, 38)));
   facing(k, 'metal', [at(-3.7, -1.55, 7.02), at(3.7, -1.55, 7.02), at(3.7, 1.55, 7.02), at(-3.7, 1.55, 7.02)], [0, -1, 0], L(rgb(44, 72, 62)));
   const w: Wing = { x: C[0], z: C[1], a: 3.7, b: 1.55, yaw, open: 0 };
-  roof(k, w, 6.75, 1.75, { out: 1.25, lift: 0.6, gable: 0.42, wood: rgb(58, 92, 78), soffit: rgb(44, 72, 62) });
+  roof(k, w, 6.75, 2.15, { out: 1.25, lift: 0.6, gable: 0.42, wood: rgb(58, 92, 78), soffit: rgb(44, 72, 62) });
   // the name in gold on black under the eaves, to the road that comes up
   for (const e of [1]) {
     const a = at(1.75 * e, -1.5 * e, 0), b = at(-1.75 * e, -1.5 * e, 0), f = new Face(k, [a[0], a[2]], [b[0], b[2]]);
