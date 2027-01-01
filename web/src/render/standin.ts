@@ -15,7 +15,8 @@ varying vec3 vSiN;
 varying vec4 vSiA;
 vec3 siLit(vec3 c, vec3 n) {
   vec3 sky = mix(uHorizon, uTop, 0.5 + 0.5 * n.y) * (0.3 + 0.12 * n.y);
-  return c * (sky + vec3(0.8, 0.75, 0.66) * max(dot(n, uSunL), 0.0) * (1.0 - uNight));
+  sky = mix(sky, vec3(dot(sky, vec3(0.333))), 0.7);
+  return c * (sky * 0.7 + vec3(0.8, 0.75, 0.66) * max(dot(n, uSunL), 0.0) * (1.0 - uNight));
 }
 float siHash(float s) { return fract(sin(s * 12.9898) * 43758.5453); }
 `;

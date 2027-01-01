@@ -15,11 +15,32 @@ import * as THREE from 'three';
 import { liftedSphere } from './terrain';
 
 const CELL = 96;
+/** The larger pieces (wires, signals and exits are cut by 512 m) go by cells of this side. */
+const WIDE = 512;
 const SCAN = 30;
 const LIGHTS = 300;
-const STATIC = new Set(['surface:buildings', 'surface:signs', 'surface:props', 'surface:wires', 'surface:signals', 'surface:ground-tiles', 'entrances', 'plinths', 'hanriver', 'surface:docks', 'surface:passages', 'surface:fronts', 'surface:cityfronts', 'streams', 'surface:palace', 'surface:places']);
+const STATIC = new Set(['surface:buildings', 'surface:signs', 'surface:props', 'surface:wires', 'surface:signals', 'surface:ground-tiles', 'entrances', 'plinths', 'hanriver', 'surface:docks', 'surface:passages', 'surface:fronts', 'surface:cityfronts', 'streams', 'surface:palace', 'surface:places', 'heroes', 'surface:cityface', 'surface:alley-dress', 'surface:ground']);
+const isStatic = (name: string) => STATIC.has(name) || name.startsWith('surface:uses ');
 /** Metres kept round a cell's box and the shadow box (bounds that changed since the last scan). */
 const MARGIN = 2;
+
+/**
+ * A layer's group while it is drawn: its children are only those of the cells in the picture and the ones in no
+ * cell, so the draw does not even walk over the others. Whole again after the draw.
+ */
+interface Fold { all: THREE.Object3D[]; n: number; loose: THREE.Object3D[]; on: THREE.Object3D[] }
+const folds = new Map<THREE.Object3D, Fold>();
+/** Something came or went: the group is drawn whole until the next scan. */
+const stale = (e: { target: THREE.Object3D }) => {
+  const f = folds.get(e.target);
+  if (f) f.n = -1;
+};
+const heard = new WeakSet<THREE.Object3D>();
+/** What of `o`'s children the matrix walk (scenewalk.ts) has to look at: the sorted ones never move. */
+export const looseOf = (o: THREE.Object3D) => {
+  const f = folds.size ? folds.get(o) : undefined;
+  return f && f.all === o.children && f.n === o.children.length ? f.loose : o.children;
+};
 
 interface Cell {
   items: THREE.Object3D[];
@@ -29,7 +50,7 @@ interface Cell {
 
 export class CellCull {
   readonly stats = { cells: 0, off: 0, items: 0, itemsOff: 0 };
-  private cells = new Map<string, Cell>();
+  private cells = new Map<number, Cell>();
   private draws = 0;
   private readonly pm = new THREE.Matrix4();
   private readonly lm = new THREE.Matrix4();
@@ -48,8 +69,36 @@ export class CellCull {
     const prev = scene.onBeforeRender;
     scene.onBeforeRender = (...args) => {
       prev.apply(scene, args);
+      this.unfold();
       this.update(args[2] as THREE.Camera);
+      this.fold();
     };
+    const after = scene.onAfterRender;
+    scene.onAfterRender = (...args) => {
+      this.unfold();
+      after.apply(scene, args);
+    };
+  }
+
+  /** Some cell has been switched since the groups' lists were made. */
+  private turned = true;
+  private folded = false;
+  private fold() {
+    if (this.turned) {
+      this.turned = false;
+      for (const f of folds.values()) f.on = f.loose.slice();
+      for (const c of this.cells.values()) if (c.on) for (const o of c.items) folds.get(o.parent!)?.on.push(o);
+    }
+    for (const [g, f] of folds) {
+      if (g.children !== f.all || f.all.length !== f.n) continue; // (something came or went since the last scan: all of them, until the next)
+      g.children = f.on;
+    }
+    this.folded = true;
+  }
+  private unfold() {
+    if (!this.folded) return;
+    this.folded = false;
+    for (const [g, f] of folds) if (g.children === f.on) g.children = f.all;
   }
 
   /** Sort the static meshes into cells afresh (those already sorted keep their state). */
@@ -57,26 +106,37 @@ export class CellCull {
     const old = this.cells;
     const was = new Map<THREE.Object3D, boolean>();
     for (const c of old.values()) if (!c.on) for (const o of c.items) was.set(o, true);
-    const cells = (this.cells = new Map<string, Cell>());
+    const cells = (this.cells = new Map<number, Cell>());
+    folds.clear();
+    const sorted = new Set<THREE.Object3D>();
     const add = (o: THREE.Object3D) => {
       if (!o.visible) return;
       const m = o as THREE.Mesh;
-      if (m.isMesh && !m.matrixAutoUpdate && m.frustumCulled && !m.children.length && !(m as unknown as THREE.SkinnedMesh).isSkinnedMesh && (m.layers.mask === 1 || was.has(m)) && !m.matrixWorldNeedsUpdate) {
+      if ((m.isMesh || (o as THREE.Line).isLine) && !m.matrixAutoUpdate && m.frustumCulled && !m.children.length && !(m as unknown as THREE.SkinnedMesh).isSkinnedMesh && (m.layers.mask === 1 || was.has(m)) && !m.matrixWorldNeedsUpdate) {
         const k = liftedSphere(m);
         const x = k[17], y = k[18], z = k[19], r = k[20];
-        // (a mesh as large as a few cells, or without bounds, is tested by itself)
-        if (!(r >= 0 && r < CELL * 1.5)) return;
-        const key = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
+        // (a mesh as large as a few of the wide cells, or without bounds, is tested by itself)
+        if (!(r >= 0 && r < WIDE)) return;
+        const S = r < CELL * 1.5 ? CELL : WIDE, key = (Math.floor(x / S) + 4096) * 16384 + (Math.floor(z / S) + 4096) * 2 + (S === WIDE ? 1 : 0);
         let c = cells.get(key);
         if (!c) cells.set(key, (c = { items: [], x0: Infinity, y0: Infinity, z0: Infinity, x1: -Infinity, y1: -Infinity, z1: -Infinity, on: true }));
         c.items.push(m);
+        const g = m.parent!;
+        let f = folds.get(g);
+        if (!f) {
+          folds.set(g, (f = { all: g.children, n: g.children.length, loose: [], on: [] }));
+          if (!heard.has(g)) (heard.add(g), g.addEventListener('childadded', stale), g.addEventListener('childremoved', stale));
+        }
+        sorted.add(m);
         c.x0 = Math.min(c.x0, x - r); c.y0 = Math.min(c.y0, y - r); c.z0 = Math.min(c.z0, z - r);
         c.x1 = Math.max(c.x1, x + r); c.y1 = Math.max(c.y1, y + r); c.z1 = Math.max(c.z1, z + r);
         return;
       }
       for (const ch of o.children) add(ch);
     };
-    for (const o of this.scene.children) if (STATIC.has(o.name)) add(o);
+    for (const o of this.scene.children) if (isStatic(o.name)) add(o);
+    for (const f of folds.values()) f.loose = f.all.filter((o) => !sorted.has(o));
+    this.turned = true;
     // All start on the layer again; the test right after takes the unseen cells off.
     for (const o of was.keys()) o.layers.mask = 1;
     this.stats.cells = cells.size;
@@ -126,6 +186,7 @@ export class CellCull {
       for (let i = 0; i < n && !on; i++) on = !CellCull.outside(this.fr[i], c);
       if (on !== c.on) {
         c.on = on;
+        this.turned = true;
         const mask = on ? 1 : 0;
         for (const o of c.items) o.layers.mask = mask;
       }

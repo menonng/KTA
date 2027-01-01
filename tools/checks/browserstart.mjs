@@ -1,0 +1,61 @@
+// The production build started in a real browser (Chromium, software graphics), about a minute:
+//   node tools/checks/browserstart.mjs <web/dist> <out folder> [more of the query]
+// Prints every WebGL error (tools/softgl does not know the browser's own rules: the walls were missing for a
+// day for one it let through), how long the cover stayed, the steps of the start, and saves the first picture, the
+// first frame's and CPU profiles. env: RUNS=first,again (again: files from the browser's cache) · PAR=300 how long the
+// driver takes for a program (ms; the extension that says so is made up here, software graphics lack it; 0: without).
+// Exit code 1: a WebGL error, an exception, or the game did not come up.
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+const { chromium } = createRequire('/usr/lib/node_modules/')('playwright');
+const [dist, out, more = ''] = process.argv.slice(2), PAR = Number(process.env.PAR ?? 300);
+fs.mkdirSync(out, { recursive: true });
+const TYPE = { '.js': 'text/javascript', '.html': 'text/html', '.wasm': 'application/wasm', '.json': 'application/json', '.css': 'text/css' };
+const server = http.createServer((q, r) => {
+  const f = path.join(dist, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html'));
+  fs.stat(f, (e, s) => {
+    if (e || !s.isFile()) return void (r.writeHead(404), r.end());
+    r.writeHead(200, { 'content-type': TYPE[path.extname(f)] ?? 'application/octet-stream', 'content-length': s.size, 'cache-control': f.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache', 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' });
+    fs.createReadStream(f).pipe(r);
+  });
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const home = fs.mkdtempSync(path.join(out, 'browser-'));
+const b = await chromium.launchPersistentContext(home, { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--js-flags=--max-old-space-size=6000'], viewport: { width: 640, height: 360 } });
+const p = b.pages()[0] ?? (await b.newPage());
+const faults = new Map();
+p.on('console', (m) => { const t = m.text(); if (/INVALID_|GL_INVALID|WebGL: too many|Shader Error/.test(t)) faults.set(t.slice(0, 200), (faults.get(t.slice(0, 200)) ?? 0) + 1); });
+p.on('pageerror', (e) => faults.set(`exception ${e.message}`.slice(0, 200), 1));
+if (PAR)
+  await p.addInitScript((ms) => {
+    const G = WebGL2RenderingContext.prototype, ext = G.getExtension, par = G.getProgramParameter, link = G.linkProgram, at = new WeakMap();
+    G.getExtension = function (n) { return n === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 0x91b1 } : ext.call(this, n); };
+    G.linkProgram = function (q) { at.set(q, performance.now()); link.call(this, q); };
+    G.getProgramParameter = function (q, k) { return k === 0x91b1 ? performance.now() - (at.get(q) ?? 0) > ms : par.call(this, q, k); };
+  }, PAR);
+const c = await b.newCDPSession(p);
+await c.send('Profiler.enable');
+await c.send('Profiler.setSamplingInterval', { interval: 1000 });
+let bad = false;
+for (const run of (process.env.RUNS ?? 'first,again').split(',')) {
+  await c.send('Profiler.start');
+  const t = Date.now();
+  await p.goto(`http://127.0.0.1:${server.address().port}/?fresh&nosave&quality=high&time=13&date=11-05&weather=clear&nowarm${more}`, { waitUntil: 'commit' });
+  const off = await p.waitForFunction(() => document.getElementById('loading')?.classList.contains('hidden'), null, { timeout: 90000, polling: 50 }).then(() => Date.now() - t, () => -1);
+  await p.screenshot({ path: `${out}/${run}-first-picture.png` }).catch(() => undefined);
+  const up = await p.waitForFunction(() => globalThis.__kta?.stats?.().firstFrameMs > 0, null, { timeout: 60000, polling: 200 }).then(() => true, () => false);
+  const r = await p.evaluate(() => ({ steps: globalThis.__bootTimes, loadMs: globalThis.__kta?.stats().loadMs, firstFrameMs: globalThis.__kta?.stats().firstFrameMs })).catch((e) => ({ e: String(e) }));
+  console.log(run, up ? 'up' : 'NOT UP', `cover off after ${off} ms`, JSON.stringify(r));
+  const { profile } = await c.send('Profiler.stop');
+  fs.writeFileSync(`${out}/${run}.cpuprofile`, JSON.stringify(profile));
+  await p.screenshot({ path: `${out}/${run}-game.png` }).catch(() => undefined);
+  bad ||= !up || off < 0;
+}
+await b.close();
+server.close();
+fs.rmSync(home, { recursive: true, force: true });
+for (const [t, n] of faults) console.log(`${n} x ${t}`);
+console.log(faults.size ? 'WebGL errors or exceptions' : 'no WebGL errors');
+process.exit(bad || faults.size ? 1 : 0);

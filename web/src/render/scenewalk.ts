@@ -11,6 +11,7 @@
 // asks for it as before (`updateMatrixWorld`, `updateWorldMatrix`, `getWorldPosition`): only the
 // scene's own per-frame walk is changed. ?nowalk keeps three.js's.
 import * as THREE from 'three';
+import { looseOf } from './cellcull';
 
 const base = THREE.Object3D.prototype.updateMatrixWorld;
 
@@ -35,7 +36,7 @@ function walkStill(o: THREE.Object3D, force: boolean) {
     o.matrixWorldNeedsUpdate = false;
     force = true;
   }
-  for (const c of o.children) {
+  for (const c of force ? o.children : looseOf(o)) {
     if (c.visible) walkStill(c, force);
     else {
       c.matrixWorldNeedsUpdate = true;
@@ -60,7 +61,7 @@ function walk(o: THREE.Object3D, force: boolean) {
     o.matrixWorldNeedsUpdate = false;
     force = true;
   }
-  const ch = o.children;
+  const ch = force ? o.children : looseOf(o);
   for (let i = 0, n = ch.length; i < n; i++) {
     const c = ch[i];
     if (c.visible) walk(c, force);

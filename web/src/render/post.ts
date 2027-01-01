@@ -945,15 +945,15 @@ export class Post {
     this.renderer.setRenderTarget(this.scene);
     const p = this.renderer.compileAsync(scene, camera, target ?? null);
     this.renderer.setRenderTarget(null);
-    return this.warmed || !(ULTRA.taa || ULTRA.gtao) ? p : Promise.all([p, this.warmUltra()]);
+    return this.warmed ? p : Promise.all([p, this.warm()]);
   }
 
   /**
-   * 최상: start the top tier's own post programs with the scene's, so they compile on the
+   * Start the post programs ahead of the scene's (main.ts), so they compile on the
    * driver's threads during loading rather than on the first frame. Each is compiled for the
    * target it draws into (the output colour space is part of the program).
    */
-  private warmUltra(): Promise<unknown> {
+  warm(): Promise<unknown> {
     this.warmed = true;
     const r = this.renderer;
     const jobs: Promise<unknown>[] = [];
@@ -967,6 +967,7 @@ export class Post {
     one(this.aoMat, this.ao);
     one(this.aoBlurMat, this.aoBlur);
     one(this.compMat, this.ldr);
+    for (const m of [this.downMat, this.upMat, this.wideMat]) one(m, this.scene);
     one(this.taaMat, this.hist[0] ?? null);
     one(this.filmMat, null);
     if (this.blur) {

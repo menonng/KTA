@@ -111,7 +111,7 @@ export function context(canvas) {
     createBuffer: gen(F.GenBuffers), createFramebuffer: gen(F.GenFramebuffers), createRenderbuffer: gen(F.GenRenderbuffers), createTexture: gen(F.GenTextures), createVertexArray: gen(F.GenVertexArrays), createQuery: gen(F.GenQueries),
     beginQuery: (t, q) => F.BeginQuery(t, id(q)), endQuery: (t) => F.EndQuery(t), getQueryParameter: (q, n) => { const a = new Uint32Array(1); F.GetQueryObjectuiv(id(q), n, a); return a[0]; },
     deleteBuffer: del(F.DeleteBuffers), deleteFramebuffer: del(F.DeleteFramebuffers), deleteRenderbuffer: del(F.DeleteRenderbuffers), deleteTexture: del(F.DeleteTextures), deleteVertexArray: del(F.DeleteVertexArrays),
-    bindBuffer: (t, o) => F.BindBuffer(t, id(o)), bindFramebuffer: (t, o) => F.BindFramebuffer(t, id(o)), bindRenderbuffer: (t, o) => F.BindRenderbuffer(t, id(o)), bindTexture: (t, o) => F.BindTexture(t, id(o)), bindVertexArray: (o) => F.BindVertexArray(id(o)), bindBufferBase: (t, i, o) => F.BindBufferBase(t, i, id(o)), bindSampler: (u, o) => F.BindSampler(u, id(o)),
+    bindBuffer: (t, o) => F.BindBuffer(t, id(o)), bindFramebuffer: (t, o) => F.BindFramebuffer(t, id(o)), bindRenderbuffer: (t, o) => F.BindRenderbuffer(t, id(o)), bindTexture: (t, o) => F.BindTexture(t, id(o)), bindVertexArray: (o) => { g.vao = o ?? null; F.BindVertexArray(id(o)); }, bindBufferBase: (t, i, o) => F.BindBufferBase(t, i, id(o)), bindSampler: (u, o) => F.BindSampler(u, id(o)),
     createProgram: () => ({ id: F.CreateProgram() }), createShader: (t) => ({ id: F.CreateShader(t), t }), deleteProgram: (o) => o && F.DeleteProgram(o.id), deleteShader: (o) => o && F.DeleteShader(o.id),
     attachShader: (p, s) => { F.AttachShader(p.id, s.id); (p.sh ??= []).push(s); }, detachShader: (p, s) => F.DetachShader(p.id, s.id), linkProgram: (p) => { p.due = performance.now() + LAG; F.LinkProgram(p.id); }, useProgram: (p) => F.UseProgram(id(p)), bindAttribLocation: (p, i, n) => F.BindAttribLocation(p.id, i, n),
     shaderSource: (s, src) => { s.src = src; const b = Buffer.from(src + '\0'); const pp = koffi.alloc('void *', 1); koffi.encode(pp, 'void *', b); s.keep = b; F.ShaderSource(s.id, 1, pp, null); }, compileShader: (s) => F.CompileShader(s.id),
@@ -124,6 +124,7 @@ export function context(canvas) {
     getUniformBlockIndex: (p, n) => F.GetUniformBlockIndex(p.id, n), uniformBlockBinding: (p, a, b) => F.UniformBlockBinding(p.id, a, b),
     getShaderPrecisionFormat: () => ({ rangeMin: 127, rangeMax: 127, precision: 23 }),
     getParameter: (p) => {
+      if (p === 0x85b5) return g.vao ?? null; // (the bound vertex array)
       if (p === K.VERSION) return 'WebGL 2.0 (OpenGL ES 3.2)'; if (p === K.SHADING_LANGUAGE_VERSION) return 'WebGL GLSL ES 3.00';
       if (p === K.VENDOR || p === K.RENDERER || p === 0x9245 || p === 0x9246) return String(F.GetString(K.RENDERER));
       if (p === K.SCISSOR_BOX || p === K.VIEWPORT) { const a = new Int32Array(4); F.GetIntegerv(p, a); return a; }

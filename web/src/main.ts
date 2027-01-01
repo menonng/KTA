@@ -283,6 +283,10 @@ async function boot() {
   const env = new Environment(scene, renderer);
   RELIEF.uSunL.value = env.sunDirection; // surface relief: the sun in the pavement joints (render/relief.ts)
 
+  // (the passes over the picture: their programs are made while the map comes in, every frame needs them)
+  const post = new Post(renderer);
+  void post.warm().catch(() => undefined);
+
   // Start the big downloads together, before the map is fetched and set up: the network and the
   // texture decoders (workers) run while the core builds the world. Each is awaited where it is
   // first needed.
@@ -418,7 +422,6 @@ async function boot() {
   world.stream.near = Math.min(700, Math.max(300, Q.far * 0.4));
   world.stream.update(resumeHere ? resumeHere.x : spawnAt.x, resumeHere ? resumeHere.z : spawnAt.z, Infinity);
   await pause('셰이더');
-  const post = new Post(renderer);
   liftDuring(post); // drawn with the camera and the lights lifted by the land (render/terrain.ts)
   post.light = env.sun;
   let hours = Number(params.get('time') ?? resume?.hours ?? (settings.today ? 18.6 : START_HOUR));
@@ -2332,7 +2335,11 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         // ladder used to start at full size and go to half whatever they said)
         .map(([sc, sz, ev, rl]): [number, number, number, number] => [Math.min(Q.scale, Math.max(sc * Q.scale, Q.minScale)), sz, ev, rl])
         .filter((r, i, a) => i === 0 || r.some((v, k) => v !== a[i - 1][k]))
-    : null;
+    : Q.id === 'high' && Q.shadow && Q.minScale < Q.scale
+      ? // 높음 on a laptop's own graphics: the same kind of steps, further down (the picture first, then the shadows)
+        ([[1, 1, 1, 1], [0.9, 1, 1, 0.5], [0.8, 1, 1, 0], [0.72, 1, 1, 0], [0.65, 0.5, 1, 0], [0.6, 0.5, 1.5, 0], [0.54, 0.5, 2, 0]] as [number, number, number, number][])
+          .map(([sc, sz, ev, rl]): [number, number, number, number] => [Math.max(sc * Q.scale, Math.min(Q.minScale, 0.54)), Q.shadow * sz, Math.round(Q.shadowEvery * ev), rl])
+      : null;
   let rung = 0;
   let shadowEvery = Q.shadowEvery;
   let shadowSize = Q.shadow;
@@ -2368,7 +2375,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const g = post.gpu.available && !gpuLoad.fresh && ++gpuLoad.n > 12 ? post.gpu.total : 0;
     const cpuBound = g > 0 && g < gpuLoad.frame * 0.75;
     // (the frame pacer may step to fewer frames a second while the resolution is at its floor)
-    pacer.hold = !dr.fixed && !cpuBound && post.scale > Q.minScale + 0.01;
+    pacer.hold = !dr.fixed && !cpuBound && (LADDER ? rung < LADDER.length - 1 : post.scale > Q.minScale + 0.01);
     if (dr.fixed || now - dr.lastChange < 1500) return;
     // On time: within half a refresh of the paced interval (60 Hz: 16.7 ms; 144 Hz at 72 fps: 13.9).
     const tgt = pacer.targetMs, slack = pacer.refreshMs * 0.5;
@@ -2378,8 +2385,13 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       if (!cpuBound) dr.slow++;
       else if (g * Math.max(up, 1.33) < Math.max(tgt, 16.7) * 0.8) dr.ok++;
     } else if (ms < Math.max(17.6, tgt + slack * 0.5)) dr.ok++;
-    if (dr.slow > 20) {
-      if (LADDER) setRung(rung + 1);
+    if (dr.slow > (g > 0 ? 10 : 20)) {
+      // (where the GPU's time is known: straight to the step that is small enough, not one every second and a half)
+      if (LADDER) {
+        let i = rung + 1;
+        if (g > 0) while (i < LADDER.length - 1 && g * (LADDER[i][0] / post.scale) ** 2 > Math.max(tgt, 16.7) * 0.9) i++;
+        setRung(i);
+      }
       else post.setScale(Math.max(Q.minScale, post.scale - 0.08));
       dr.slow = dr.ok = 0;
       dr.lastChange = now;
@@ -2407,7 +2419,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     if (slow.acc < 10000) return;
     const mean = slow.acc / slow.n;
     slow.acc = slow.n = 0;
-    const floor = dr.fixed || post.scale <= Q.minScale + 0.01;
+    const floor = dr.fixed || (LADDER ? rung === LADDER.length - 1 : post.scale <= Q.minScale + 0.01);
     slow.bad = mean > 45 && floor ? slow.bad + 1 : 0;
     if (slow.bad < 2) return;
     slow.done = true;
