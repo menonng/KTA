@@ -1,7 +1,7 @@
 // 여의도: the page of printed signs, posters and screens (letters alone are cut solid: names.json, Face.letters).
 import type { SignPage } from '../../mats';
 
-export const PAGE: [number, number] = [1024, 1024];
+export const PAGE: [number, number] = [1024, 1408];
 const F = 'Pretendard, "Noto Sans KR", sans-serif';
 /** A screen in a hall: a ground that fades, soft waves over it, a name and a line under it. */
 const screen = (p: SignPage, id: string, a: string, b: string, line: string, name: string, sub: string) =>
@@ -40,4 +40,25 @@ export function drawSigns(p: SignPage) {
     g.fillStyle = '#39475a', g.fillRect(0, 0, w, h); for (let i = 0; i < 7; i++) { g.fillStyle = ['#8fa7b4', '#c9b98e', '#5f7f86', '#a2705c'][i % 4]; g.beginPath(), g.moveTo(0, 20 + i * 22), g.lineTo(w, 4 + i * 22), g.lineTo(w, 13 + i * 22), g.lineTo(0, 29 + i * 22), g.fill(); }
     (g.fillStyle = '#e8e2d4'), (g.textAlign = 'center'), (g.font = `800 15px ${F}`), g.fillText('더흔대', w / 2, h - 12);
   });
+  // the exchange: the board of prices, the ribbon that runs round the hall, the plan of the grounds by the gate
+  const num = (i: number) => (Math.sin(i * 91.7) * 43758.5) % 1;
+  p.put('ysx_board', 300, 168, (g, w, h) => {
+    (g.fillStyle = '#0c1420'), g.fillRect(0, 0, w, h), (g.textBaseline = 'middle'), (g.fillStyle = '#cfd6da'), (g.font = `700 19px ${F}`), (g.textAlign = 'left'), g.fillText('여의종합', 12, 18), (g.fillStyle = '#d0685a'), g.fillText('4,218.36 ▲ 21.07', 110, 18);
+    g.strokeStyle = '#d0685a', (g.lineWidth = 2), g.beginPath(); for (let x = 0; x <= w - 24; x += 6) g.lineTo(12 + x, 92 - x * 0.13 + Math.sin(x * 0.05) * 11 + Math.sin(x * 0.21) * 5); g.stroke();
+    (g.font = `600 13px ${F}`); for (let i = 0; i < 6; i++) { const u = Math.abs(num(i + 3)) > 0.45; (g.fillStyle = '#a9b4ba'), g.fillText(['바다전선', '새솔제약', '한빛조선', '가람화학', '누리해운', '온새통신'][i], 12 + (i % 2) * 146, 118 + (i >> 1) * 18), (g.fillStyle = u ? '#d0685a' : '#6e9ac8'), g.fillText(`${(Math.abs(num(i + 9)) * 90 + 8).toFixed(1)}00 ${u ? '▲' : '▼'}`, 74 + (i % 2) * 146, 118 + (i >> 1) * 18); }
+  });
+  p.put('ysx_ticker', 384, 32, (g, w, h) => {
+    (g.fillStyle = '#131c4a'), g.fillRect(0, 0, w, h), (g.textBaseline = 'middle'), (g.font = `700 17px ${F}`); ['바다전선 177,800', '한빛조선 118,300', '가람화학 94,150'].forEach((t, i) => { (g.fillStyle = '#d8dce4'), g.fillText(t, 6 + i * 128, 11), (g.fillStyle = i % 2 ? '#7eb0e0' : '#e08a7a'), (g.font = `600 11px ${F}`), g.fillText(i % 2 ? '▼ 300  -0.25%' : '▲ 5,700  +3.31%', 6 + i * 128, 25), (g.font = `700 17px ${F}`); });
+  });
+  p.put('ysx_map', 224, 112, (g, w, h) => {
+    (g.fillStyle = '#2c5c92'), g.fillRect(0, 0, w, h), (g.fillStyle = '#e4e6e2'), (g.textBaseline = 'middle'), (g.font = `700 15px ${F}`), g.fillText('여의거래소 안내', 10, 15), (g.font = `600 11px ${F}`); ['본관  시장마당·홍보관', '신관  사무동', '별관  교육장·식당', 'P  지하주차장'].forEach((t, i) => g.fillText('→  ' + t, 12, 40 + i * 19));
+  });
+  // shops by the garden
+  const shop = (id: string, name: string, sub: string, ink: string) => p.put(id, 220, 44, (g, w, h) => { (g.fillStyle = '#2c2a29'), g.fillRect(0, 0, w, h), (g.fillStyle = ink), (g.textAlign = 'center'), (g.textBaseline = 'middle'), (g.font = `800 20px ${F}`), g.fillText(name, w / 2, 16), (g.font = `500 10px ${F}`), g.fillText(sub, w / 2, 34); });
+  shop('bd_shop1', '고요다방', 'COFFEE & LEAF', '#dcd2bc'), shop('bd_shop2', '물푸레 식빵', 'BAKERY', '#d8b98c'), shop('bd_shop3', '버들옷방', 'DAILY WEAR', '#c8d0cc');
+  // the broadcaster's: two posters by its doors, the screen in the new building; the bank's screen
+  const poster = (id: string, a: string, b: string, name: string, sub: string) => p.put(id, 200, 104, (g, w, h) => { const f = g.createLinearGradient(0, 0, w, h); f.addColorStop(0, a), f.addColorStop(1, b), (g.fillStyle = f), g.fillRect(0, 0, w, h); g.globalAlpha = 0.35, (g.fillStyle = '#e8dcc4'); for (let i = 0; i < 5; i++) g.beginPath(), g.arc(w * (0.55 + i * 0.1), h * 0.5, 12 + i * 9, 0, 6.3), g.fill(); (g.globalAlpha = 1), (g.fillStyle = '#ece6d8'), (g.textAlign = 'left'), (g.textBaseline = 'middle'), (g.font = `800 24px ${F}`), g.fillText(name, 12, h * 0.42), (g.font = `500 12px ${F}`), g.fillText(sub, 13, h * 0.7); });
+  poster('tv_poster1', '#2e3a54', '#8a5a6c', '한여름 음악회', '여의도방송 · 매주 토요일 저녁 여섯 시'), poster('tv_poster2', '#3c4a34', '#a8925a', '강 건너 이웃', '새 연속극 · 월화 밤 열 시');
+  screen(p, 'tv_screen', '#14283c', '#3c6484', '#a4c4d4', '여의도방송', '견학은 본관 견학홀에서 신청하십시오');
+  screen(p, 'bank_screen', '#1a2a3c', '#56748c', '#bccdd6', '한강산업은행', '번호표를 뽑고 기다려 주십시오');
 }

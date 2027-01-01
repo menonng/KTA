@@ -2,12 +2,17 @@
 import type { Kit } from '../../kit';
 import glyphs from './glyphs.json';
 import names from './names.json';
+import { bitdeulGarden, dotTower, homesA, homesB, homesC } from './bitdeul';
 import { bellTower } from './belltower';
+import { tvHall, tvMain, tvNew, tvSquare } from './broadcast';
+import { stateBank } from './bankhq';
+import { greenNorth, greenSouth, phoneTower, sailTower } from './southside';
 import { church } from './church';
 import { egg, facets } from './facets';
 import { blackHotel, ifc1, ifc2, ifc3 } from './finance';
 import { gateNorth, gateSouth } from './gates';
 import { twinEast, twinHall, twinWest } from './twins';
+import { pension, postTower, teachers } from './offices';
 import { redA, redB, redHotel } from './redframe';
 import { storeEast, storeFront } from './storefoot';
 import { storeInside } from './storein';
@@ -15,6 +20,7 @@ import { storeLink } from './storelink';
 import { storeRoof } from './storeroof';
 import { storeShell } from './storeshell';
 import { storePlaza, storeYard } from './storeyard';
+import { exchange, exchangeNorth, exchangeTower, exchangeYard } from './exchange';
 import { golden, museum } from './golden';
 
 export { glyphs, names };
@@ -45,4 +51,25 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   yeouido_twin_hall: twinHall,
   yeouido_church: church,
   yeouido_belltower: bellTower,
+  yeouido_anchor: dotTower,
+  yeouido_bitdeul_a: homesA,
+  yeouido_bitdeul_b: homesB,
+  yeouido_bitdeul_c: homesC,
+  yeouido_bitdeul_garden: bitdeulGarden,
+  yeouido_pension: pension,
+  yeouido_post: postTower,
+  yeouido_teachers: teachers,
+  yeouido_tv_main: tvMain,
+  yeouido_tv_new: tvNew,
+  yeouido_tv_hall: tvHall,
+  yeouido_tv_square: tvSquare,
+  yeouido_statebank: stateBank,
+  yeouido_green_n: greenNorth,
+  yeouido_green_s: greenSouth,
+  yeouido_phone: phoneTower,
+  yeouido_sail: sailTower,
+  yeouido_krx: exchange,
+  yeouido_krx_tower: exchangeTower,
+  yeouido_krx_north: exchangeNorth,
+  yeouido_krx_yard: exchangeYard,
 };
