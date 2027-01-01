@@ -2,7 +2,7 @@
 import { build } from '../../web/src/render/heroes/build';
 import { HEROES } from '../../web/src/render/heroes/places';
 const area:any={}, n:any={}, rows:any[]=[];
-const { readFileSync } = await import('node:fs'); const body = readFileSync('web/src/render/heroes/guests.bin');
+const { readFileSync } = (process as any).getBuiltinModule('node:fs'); const body = readFileSync('web/src/render/heroes/guests.bin');
 (globalThis as any).fetch = async () => ({ ok: true, arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.length) }); // the people of the shops
 (async()=>{
 const any=new Proxy(new Map(),{get:(t:any,k)=>k==='get'?()=>({u0:0,v0:0,u1:1,v1:1,w:2}):k==='has'?()=>true:Reflect.get(t,k)});
