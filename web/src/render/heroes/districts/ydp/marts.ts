@@ -7,7 +7,7 @@ import { tree } from '../yeouido/blocks';
 import { DARK, L, STEEL } from './parts';
 import { meters } from './fittings';
 
-const SAND = rgb(176, 166, 152), SEA = rgb(64, 84, 84), TILE = rgb(188, 188, 182), RED = rgb(150, 38, 44), NET = rgb(38, 96, 82);
+const SAND = rgb(176, 166, 152), SEA = rgb(64, 84, 84), TILE = rgb(188, 188, 182), RED = rgb(150, 38, 44), NET = rgb(42, 78, 72);
 
 /** The mart of 양평: a closed box of sand-coloured panels, its corner to the crossing a drum of glass rings under a broad band with the name, slits for the cars in the upper floors. */
 export function drumMart(k: Kit) {
@@ -23,7 +23,7 @@ export function drumMart(k: Kit) {
     if (west) {
       // (its a is the north end) the poster of a forest, the long window of the first two floors, shops at the foot
       const q = l * 0.64; stone(f, 15, H, 0, q), stone(f, 5, H - 1.6, q, l), stone(f, 5, 15, 0, 9); f.glass(9, q, 5.2, 14.8, -0.5, { nu: 14, nv: 4, col: SEA, use: 3 }); f.box('metal', 9, q, 14.8, 15, -0.5, 0.25, L(DARK)); f.box('metal', 9, q, 5, 5.2, -0.5, 0.25, L(DARK)); for (let i = 0; i < 5; i++) f.box('metal', 9 + (i * (q - 9)) / 4 - 0.15, 9 + (i * (q - 9)) / 4 + 0.15, 5, 15, -0.5, 0.1, L(rgb(70, 76, 78))); f.box('stone', q - 0.3, q + 0.3, 5, H, -0.2, 0.16, L(shade(SAND, 0.78)));
-      f.box('metal', 2.4, 14.6, H - 20.5, H - 5.5, 0.05, 0.3, L(rgb(70, 72, 72))); f.pic('y_forest', 2.6, 14.4, H - 20.3, H - 5.7, 0.33, 0.1, 0, 'sign'); k.detail(() => { f.wash(2.6, 14.4, H - 5.2, H - 16, 0.36, rgb(120, 112, 92)); for (const u of [5, 8.5, 12]) f.box('metal', u - 0.05, u + 0.05, H - 5.2, H - 5.05, 0.2, 1.4, L(DARK)); });
+      if (Math.hypot(f.xz(0, 0)[0] - N0[0], f.xz(0, 0)[1] - N0[1]) < 1) { f.box('metal', 2.4, 14.6, H - 20.5, H - 5.5, 0.05, 0.3, L(rgb(70, 72, 72))); f.pic('y_forest', 2.6, 14.4, H - 20.3, H - 5.7, 0.33, 0.1, 0, 'sign'); k.detail(() => { f.wash(2.6, 14.4, H - 5.2, H - 16, 0.36, rgb(120, 112, 92)); for (const u of [5, 8.5, 12]) f.box('metal', u - 0.05, u + 0.05, H - 5.2, H - 5.05, 0.2, 1.4, L(DARK)); }); }
       foot(f, 0, l - 1, 700, ['cafe', 'bakery', 'market'], ['ydp_t1', 'ydp_t3', null]);
     } else if (south) {
       // (its a is the corner by the drum) blank, then three stacks of five slits where the cars are
@@ -42,7 +42,7 @@ export function drumMart(k: Kit) {
   }
   const sg = new Face(k, P(2.28, r + 0.25), P(3.1, r + 0.25)), s2 = sg.n[0] < 0 ? sg : new Face(k, sg.b, sg.a); s2.letters('ydp_lmart', s2.len / 2, 43, 2.3, { col: rgb(226, 220, 208), d: 1.05, t: 0.3, day: 0.15, night: 1.8, fit: 9.6 });
   // the box with the name over the north end; the green field on the roof and the walls round it
-  const top = inset(ring, 1.2); k.cap('conc', top, H - 1.6, L(rgb(72, 104, 60), 0, 0)); const bx: V2[] = [[-3017, 3416], [-3004, 3418.5], [-3005.7, 3427.5], [-3018.9, 3425]]; for (const f of k.faces(bx)) { f.rect('metal', 0, f.len, H, H + 11, 0, L(rgb(166, 128, 98), 1.3, 1.1)); f.box('metal', -0.05, f.len + 0.05, H + 11, H + 11.3, -0.3, 0.12, L(rgb(128, 98, 76))); f.letters('ydp_lmart', f.len / 2, H + 5.6, 2.1, { col: rgb(226, 220, 208), d: 0.05, t: 0.25, day: 0.15, night: 1.8, fit: f.len * 0.72 }); } k.cap('conc', bx, H + 10.6, L(rgb(120, 116, 110)));
+  const top = inset(ring, 1.2); k.cap('conc', top, H - 1.6, L(rgb(78, 92, 68), 0, 0)); const bx: V2[] = [[-3017, 3416], [-3004, 3418.5], [-3005.7, 3427.5], [-3018.9, 3425]]; for (const f of k.faces(bx)) { f.rect('metal', 0, f.len, H, H + 11, 0, L(rgb(166, 128, 98), 1.3, 1.1)); f.box('metal', -0.05, f.len + 0.05, H + 11, H + 11.3, -0.3, 0.12, L(rgb(128, 98, 76))); f.letters('ydp_lmart', f.len / 2, H + 5.6, 2.1, { col: rgb(226, 220, 208), d: 0.05, t: 0.25, day: 0.15, night: 1.8, fit: f.len * 0.72 }); } k.cap('conc', bx, H + 10.6, L(rgb(120, 116, 110)));
   k.detail(() => { const line = L(rgb(190, 194, 184)), b: [V2, V2][] = [[[-3008, 3432], [-2966, 3440]], [[-3013, 3458], [-2971, 3466]], [[-3012, 3460.5], [-2970, 3468.5]], [[-3016, 3479], [-2974, 3487]]]; for (const [p, q] of b) k.bar('conc', [p[0], H - 1.55, p[1]], [q[0], H - 1.55, q[1]], 0.14, 0.02, line); for (const [p, q] of [[b[0][0], b[1][0]], [b[0][1], b[1][1]], [b[2][0], b[3][0]], [b[2][1], b[3][1]]] as [V2, V2][]) k.bar('conc', [p[0], H - 1.55, p[1]], [q[0], H - 1.55, q[1]], 0.14, 0.02, line); for (let i = 0; i < 9; i++) k.bar('metal', [-3006 + i * 5, H - 1.6, 3457 + i * 0.95], [-3006 + i * 5, H + 3.4, 3457 + i * 0.95], 0.1, 0.1, L(rgb(60, 96, 80))); });
   const nt = new Face(k, [-3011, 3456], [-2969, 3464]); for (const f of [nt, new Face(k, nt.b, nt.a)]) f.rect('metal', 0, f.len, H - 1.6, H + 3.4, 0, L(rgb(60, 100, 84), 0.14, 0.14, 1));
   // the pavement at the crossing
@@ -138,7 +138,7 @@ export function loopWorks(k: Kit) {
     k.detail(() => { f.wash(0.6, l - 0.6, 5, 0.6, 0.26, rgb(80, 74, 62)); camera(f, 6, 4.6, 0.26); });
   }
   // the roof: a deck of brown boards, the white core at the north corner
-  k.cap('conc', inset(ring, 0.5), H - 0.4, L(rgb(132, 92, 66), 0.3, 0)); k.box('stone', -3421, H - 0.4, 4519, 11, 6, 7, -0.44, L(WH, 1.5, 1.2)); k.detail(() => { for (let i = 0; i < 6; i++) k.box('metal', -3440 + i * 3.4, H - 0.4, 4512 - i * 1.5 + 8, 1, 1.7, 1, -0.44, L(rgb(186, 188, 186))); for (const [x, z] of [[-3420, 4572], [-3428, 4560], [-3408, 4580]] as V2[]) bed(k, [[x - 3, z - 1], [x + 3, z - 1], [x + 3, z + 1], [x - 3, z + 1]], { seed: 950 + Math.round(-x), h: H + 0.1, dense: 1.3 }); });
+  k.cap('conc', inset(ring, 0.5), H - 0.4, L(rgb(112, 90, 74), 0.3, 0)); k.box('stone', -3421, H - 0.4, 4519, 11, 6, 7, -0.44, L(WH, 1.5, 1.2)); k.detail(() => { for (let i = 0; i < 6; i++) k.box('metal', -3440 + i * 3.4, H - 0.4, 4512 - i * 1.5 + 8, 1, 1.7, 1, -0.44, L(rgb(186, 188, 186))); for (const [x, z] of [[-3420, 4572], [-3428, 4560], [-3408, 4580]] as V2[]) bed(k, [[x - 3, z - 1], [x + 3, z - 1], [x + 3, z + 1], [x - 3, z + 1]], { seed: 950 + Math.round(-x), h: H + 0.1, dense: 1.3 }); });
   // the yard on the side of the street: slabs, trees, bicycles
   const s = k.faces(ring).find((f) => f.n[1] > 0.7)!; paving(k, [s.xz(0, 0.4), s.xz(s.len, 0.4), s.xz(s.len, 4.6), s.xz(0, 4.6)], rgb(144, 142, 138), 0.9); for (let i = 0; i < 5; i++) { const c = s.xz(8 + i * 14, 3.4); tree(k, c[0], c[1], 6, 960 + i); } k.detail(() => { racks(k, s.xz(14, 3.4), s.xz(19, 3.4), 6), bench(k, s.xz(44, 3), s.xz(46.4, 3), { wood: true }); const c = s.xz(57, 3.8); post(k, c[0], c[1], 5, 0.5); });
 }

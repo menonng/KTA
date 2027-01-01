@@ -13,7 +13,7 @@ const GLASS = rgb(40, 56, 66), COPPER = rgb(150, 88, 62);
 
 /** Fifteen floors of pale granite: nine strips of glass up the front, two storeys of flat arches under them with copper doors. */
 export function stripTower(k: Kit) {
-  const A: V2 = [1830.45, 1974.6], B: V2 = [1803.5, 1999.75], C: V2 = [1816.3, 2013.4], D: V2 = [1843.25, 1988.25], H = 51, ST = rgb(176, 166, 160), l = L(ST, 1.15, 0.58), ring = [A, B, C, D];
+  const A: V2 = [1830.45, 1974.6], B: V2 = [1803.5, 1999.75], C: V2 = [1816.3, 2013.4], D: V2 = [1843.25, 1988.25], H = 51, ST = rgb(160, 155, 148), l = L(ST, 1.15, 0.58), ring = [A, B, C, D];
   for (const f of k.faces(ring)) {
     const W = f.len, front = f.n[0] < 0 && f.n[1] < 0, long = W > 25, n = long ? 9 : 4, s0 = (W - (n - 1) * 3.03) / 2, strips = Array.from({ length: n }, (_, i) => ({ u0: s0 + i * 3.03 - 0.8, u1: s0 + i * 3.03 + 0.8, y0: 9.3, y1: H - 4.2 }));
     // arches: at the ends narrow ones, four broad between
@@ -43,7 +43,7 @@ export function stripTower(k: Kit) {
 
 /** One of the pair over the station: bays of green glass in dark frames between corners of beige panels, set-backs at the corners, a dark open crown. */
 function obelisk(k: Kit, ring: V2[], H: number, seed: number) {
-  const BE = rgb(180, 158, 130), GR = rgb(54, 70, 64), FR = rgb(62, 76, 68), FOOT = 23, n = Math.round((H - 8 - FOOT) / 2.95), h = (H - 8 - FOOT) / n; let z = seed;
+  const BE = rgb(168, 154, 134), GR = rgb(58, 68, 64), FR = rgb(58, 68, 62), FOOT = 23, n = Math.round((H - 8 - FOOT) / 2.95), h = (H - 8 - FOOT) / n; let z = seed;
   for (const f of k.faces(ring)) {
     const l = f.len, big = l > 9, p = big ? 0.9 : l > 4 ? 0.5 : l; z++;
     if (!big && l < 4) { f.rect('metal', 0, l, 0, H - 8, 0, L(BE, Math.max(1, l / 2), 1.475)); f.rect('metal', 0, l, H - 8, H, 0, L(rgb(70, 76, 74), 1.5, 2.6)); continue; }
@@ -57,19 +57,30 @@ function obelisk(k: Kit, ring: V2[], H: number, seed: number) {
     // six floors of clinics and schools, shops at the street
     const m = Math.max(1, Math.round(l / 6.4)), w = l / m; f.glass(p, l - p, 5.6, FOOT, -0.3, { nu: Math.max(1, Math.round(l / 1.6)), nv: 10, col: GR }); for (let j = 0; j < 5; j++) f.box('metal', p, l - p, 5.2 + j * 3.6, 6.2 + j * 3.6, -0.3, 0, L(BE, 1.6, 0)); f.box('metal', 0, l, FOOT - 0.5, FOOT + 0.3, -0.3, 0.25, L(BE, 3, 0)); for (let i = 1; i < m; i++) f.box('stone', i * w - 0.4, i * w + 0.4, 0, FOOT, -0.3, 0.1, L(BE, 0.8, 1.2));
     const names = ['gongdeok_dental2', 'gongdeok_ortho', 'gongdeok_hair', 'gongdeok_gg', 'gongdeok_cafe', 'gongdeok_pot'] as const, tr: Trade[] = ['cafe', 'bakery', 'market', 'bank', 'beauty', 'office'];
-    for (let i = 0; i < m; i++) { const a = i * w + (i ? 0.4 : p), b = (i + 1) * w - (i < m - 1 ? 0.4 : p), c = (a + b) / 2, q = z * 3 + i; if (b - a < 2) { f.rect('metal', a, b, 0, 5.2, -0.1, L(BE, 1, 1.2)); continue; } if (l > 16 && i === 0) { hall(f, a, b, 0.05, 4.4, { d: -0.8, deep: 7, doors: [c], people: 2, lifts: 2, gates: 0, desk: NaN, floor: rgb(150, 138, 122), wall: rgb(168, 146, 118), ceil: rgb(206, 196, 182), lights: 'discs', col: rgb(80, 74, 64), seed: 1300 + q }); canopy(f, a, b, 4.4, 2.2, rgb(96, 104, 98), { d: 0.1 }); f.letters('gongdeok_obelisk', c, 4.74, 0.46, { col: rgb(222, 212, 188), d: 2.32, t: 0.06, day: 0.15, night: 1.5 }); continue; } if (q % 13 === 0) fitOut(k, f, a, b, 0.05, 4, -0.35, [tr[q % 6]], 1310 + q); else f.glass(a, b, 0.1, 4, -0.35, { nu: 3, nv: 1, col: GR, use: 2 }); f.box('metal', a, b, 4, 5.2, -0.4, 0.15, L([rgb(64, 74, 70), rgb(120, 66, 48), rgb(54, 62, 84), rgb(166, 156, 136)][q % 4], 3, 0)); k.detail(() => { for (let t = 0; t <= 3; t++) f.box('metal', a + ((b - a) * t) / 3 - 0.03, a + ((b - a) * t) / 3 + 0.03, 0, 4, -0.42, -0.28, L(DARK)); f.letters(names[q % 6], c, 4.3, 0.5, { col: rgb(228, 222, 208), d: 0.17, t: 0.07, day: 0.15, night: 1.5, fit: Math.min(b - a - 0.6, 3.2) }); if (q % 2) f.letters(names[(q + 2) % 6], c, 9.05 + (q % 3) * 3.6, 0.55, { col: rgb(222, 224, 216), d: 0.02, t: 0.06, day: 0.12, night: 1.3, fit: Math.min(b - a - 0.6, 4) }); }); }
+    for (let i = 0; i < m; i++) { const a = i * w + (i ? 0.4 : p), b = (i + 1) * w - (i < m - 1 ? 0.4 : p), c = (a + b) / 2, q = z * 3 + i; if (b - a < 2) { f.rect('metal', a, b, 0, 5.2, -0.1, L(BE, 1, 1.2)); continue; } if (l > 16 && i === 0) { hall(f, a, b, 0.05, 4.4, { d: -0.8, deep: 7, doors: [c], people: 2, lifts: 2, gates: 0, desk: NaN, floor: rgb(150, 138, 122), wall: rgb(168, 146, 118), ceil: rgb(206, 196, 182), lights: 'discs', col: rgb(80, 74, 64), seed: 1300 + q }); canopy(f, a, b, 4.4, 2.2, rgb(96, 104, 98), { d: 0.1 }); f.letters('gongdeok_obelisk', c, 4.74, 0.46, { col: rgb(222, 212, 188), d: 2.32, t: 0.06, day: 0.15, night: 1.5 }); continue; } if (q % 13 === 0) fitOut(k, f, a, b, 0.05, 4, -0.35, [tr[q % 6]], 1310 + q); else f.glass(a, b, 0.1, 4, -0.35, { nu: 3, nv: 1, col: GR, use: 2 }); f.box('metal', a, b, 4, 5.2, -0.4, 0.15, L([rgb(64, 74, 70), rgb(120, 66, 48), rgb(54, 62, 84), rgb(166, 156, 136)][q % 4], 3, 0)); k.detail(() => { for (let t = 0; t <= 3; t++) f.box('metal', a + ((b - a) * t) / 3 - 0.03, a + ((b - a) * t) / 3 + 0.03, 0, 4, -0.42, -0.28, L(DARK)); f.letters(names[q % 6], c, 4.3, 0.5, { col: rgb(228, 222, 208), d: 0.17, t: 0.07, day: 0.15, night: 1.5, fit: Math.min(b - a - 0.6, 3.2) }); if (q % 2) f.letters(names[q % 3], c, 9.05 + (q % 3) * 3.6, 0.55, { col: rgb(222, 224, 216), d: 0.02, t: 0.06, day: 0.12, night: 1.3, fit: Math.min(b - a - 0.6, 4) }); }); }
     k.detail(() => { if (l > 8) f.wash(0.5, l - 0.5, 5, 0.6, 0.12, rgb(96, 82, 60)); });
   }
   k.cap('conc', ring, H - 2, L(rgb(112, 114, 108))); const c = ring.reduce((a, q) => [a[0] + q[0] / ring.length, a[1] + q[1] / ring.length] as V2, [0, 0] as V2); k.box('conc', c[0], H - 2, c[1], 5, 5, 4, 0.75, L(rgb(160, 156, 146), 1.5, 0)), pad(k, c, 4.4, H + 3.4, 0.75);
 }
 const O1: V2[] = [[1810.15, 1899.25], [1799.7, 1909], [1795.8, 1904.8], [1782.6, 1904.2], [1760.9, 1924.15], [1746.95, 1909.05], [1768.65, 1889.1], [1769.4, 1875.75], [1765.4, 1871.45], [1775.65, 1861.85], [1779.75, 1865.95], [1790.1, 1866.45], [1789.5, 1878.55], [1794, 1883.55], [1806.75, 1884.4], [1806.35, 1895.2]];
 const O2: V2[] = [[1757.3, 1946], [1748.55, 1954.4], [1746.6, 1952.15], [1734.7, 1951.5], [1731, 1947.6], [1729, 1949.25], [1719.15, 1938.45], [1721.2, 1936.45], [1717.05, 1932.6], [1717.65, 1921.4], [1716.25, 1918.45], [1724.65, 1910.6], [1726.45, 1912.5], [1739.05, 1913.2], [1738.45, 1923.55], [1745.75, 1931.3], [1756.1, 1932.05], [1755.45, 1944.1]];
-export const obeliskEast = (k: Kit) => obelisk(k, O1, 110, 1);
+export const obeliskEast = (k: Kit) => {
+  obelisk(k, O1, 110, 1);
+  // the two low storeys that stand out before its north-east corner (an outline of its own on the map; its looks are a guess from the foot beside it)
+  const Q: V2[] = [[1813.2, 1902.45], [1803.05, 1911.65], [1800.2, 1908.8], [1810.3, 1899.4]], BE = rgb(168, 154, 134), GR = rgb(58, 68, 64);
+  for (const f of k.faces(Q)) {
+    const n = Math.max(1, Math.round(f.len / 4.5)), w = f.len / n; f.box('metal', 0, f.len, 5.9, 6.7, -0.3, 0.12, L(BE, 1.6, 0)); f.box('metal', 0, f.len, 3.6, 4.3, -0.3, 0.06, L(BE, 1.6, 0));
+    for (let i = 0; i < n; i++) { f.glass(i * w + 0.35, (i + 1) * w - 0.35, 0.15, 3.6, -0.2, { nu: 3, nv: 1, col: GR, use: 2 }); f.glass(i * w + 0.35, (i + 1) * w - 0.35, 4.3, 5.9, -0.2, { nu: 3, nv: 1, col: GR }); }
+    for (let i = 0; i <= n; i++) f.box('stone', Math.max(0, i * w - 0.35), Math.min(f.len, i * w + 0.35), 0, 5.9, -0.3, 0.04, L(BE, 0.8, 1.2));
+    k.detail(() => f.wash(0.3, f.len - 0.3, 1.4, 0, 0.1, rgb(96, 82, 60)));
+  }
+  k.cap('conc', Q, 6.5, L(rgb(112, 114, 108)));
+};
 export const obeliskWest = (k: Kit) => obelisk(k, O2, 104, 40);
 
 /** The house of local finance: rows of square windows in rose granite; at the foot a floor of glass behind round piers over a long black board with gold letters, hedges in troughs of brown stone. */
 export function financeHouse(k: Kit) {
-  const A: V2 = [2452.6, 1185.1], B: V2 = [2431.35, 1220.95], C: V2 = [2446.1, 1229.65], D: V2 = [2467.2, 1193.7], ring = [A, B, C, D], H = 68, RO = rgb(168, 138, 128), BR = rgb(92, 62, 54), F0 = 8.3, n = 16, h = (H - 2.2 - F0) / n;
+  const A: V2 = [2452.6, 1185.1], B: V2 = [2431.35, 1220.95], C: V2 = [2446.1, 1229.65], D: V2 = [2467.2, 1193.7], ring = [A, B, C, D], H = 68, RO = rgb(148, 128, 120), BR = rgb(84, 64, 56), F0 = 8.3, n = 16, h = (H - 2.2 - F0) / n;
   for (const f of k.faces(ring)) {
     const W = f.len, front = f.n[0] < -0.6, m = Math.round((W - 1.6) / 2.6), w = (W - 1.6) / m, holes = Array.from({ length: m * n }, (_, q) => { const i = q % m, j = Math.floor(q / m), u = 0.8 + i * w + (w - 1.65) / 2; return { u0: u, u1: u + 1.65, y0: F0 + j * h + 0.95, y1: F0 + j * h + 2.95 }; });
     // (glass behind the whole wall, piers and bands of stone over it: the same look for a tenth of the cost)

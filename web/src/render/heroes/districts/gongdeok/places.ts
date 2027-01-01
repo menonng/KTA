@@ -21,7 +21,7 @@ export const HEROES: HeroPlace[] = [
   { id: 'gongdeok_yeoul', at: [[1660, 2220], [1641.5, 2243], [1660, 2187]], on: [1630, 2212] },
   { id: 'gongdeok_bluebank', at: [[1865, 1974]], on: [1852, 1955] },
   { id: 'gongdeok_strips', at: [[1823, 1994]], on: [1815, 1985], show: 1100 },
-  { id: 'gongdeok_obel_e', at: [[1780, 1889]], on: [1804, 1910], show: 1800 },
+  { id: 'gongdeok_obel_e', at: [[1780, 1889], [1806.7, 1905.6]], on: [1804, 1910], show: 1800 },
   { id: 'gongdeok_obel_w', at: [[1734, 1934]], on: [1750, 1957], show: 1800 },
   { id: 'gongdeok_finance', at: [[2449, 1207]], on: [2438, 1200], show: 1100 },
   { id: 'gongdeok_chemist', at: [[1761, 1186]], on: [1757, 1193] },
