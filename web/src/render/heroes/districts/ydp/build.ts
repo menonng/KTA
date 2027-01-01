@@ -5,7 +5,9 @@ import { railStore } from './railstore';
 import glyphs from './glyphs.json';
 import names from './names.json';
 import { cinemaBlock, mallHotel, mallPodium, officeNorth, officeSouth } from './mall';
-import { bendingWorks, brickBank, brickBlock, brickCurve, brickRow, cornerShop } from './mullae';
+import { brickBank } from './brickbank';
+import { bendingWorks, brickBlock, brickCurve, brickRow } from './mullae';
+import { cornerShop } from './cornershop';
 import { departmentStore } from './store';
 
 export { glyphs, names };
