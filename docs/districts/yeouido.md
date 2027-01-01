@@ -177,7 +177,7 @@ gooood의 남동쪽 항공 사진(2021 무렵)에서 카메라 자리를 풀어 
 
 ## 9. 금융가와 방송사 (2027-01-01)
 
-건물 열두 곳을 스물두 id로 지었습니다. 부품은 `blocks.ts`, 짓는 코드는 `exchange.ts`·`bitdeul.ts`·`offices.ts`·`broadcast.ts`·`bankhq.ts`·`southside.ts`에 있습니다.
+열한 곳을 스물한 id로 지었습니다. 부품은 `blocks.ts`, 짓는 코드는 `exchange.ts`·`bitdeul.ts`·`offices.ts`·`broadcast.ts`·`bankhq.ts`·`southside.ts`에 있습니다.
 
 **본 자료의 한계.** 이 섬 동쪽에는 Mapillary 사진이 없고(방송사 둘레에만 17장), 위키미디어 공용은 429로 막혀 더 두드리지 않았습니다. 그래서 신문·설계 사무소·서울시 사진과 Esri 위성사진(보기만)을 썼습니다. **한 곳에 사진 열 장이라는 기준은 채우지 못했습니다.** 아래 표의 장수가 실제로 본 장수입니다(위성사진은 따로 셈).
 
