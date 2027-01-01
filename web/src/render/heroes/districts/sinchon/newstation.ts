@@ -1,8 +1,7 @@
 // 신촌기차역, the station of 2006 behind the little old one (docs/districts/sinchon.md).
 import { Face, outward, rgb, rng, shade, type Kit, type RGB, type V2, type V3 } from '../../kit';
-import { fitOut } from '../../trades';
 import { plant } from '../../station';
-import { bicycle, BRIGHT, camera, chamber, condenser, doors, roofUnit, drain, inside, shut } from '../ydp/fittings';
+import { bicycle, BRIGHT, camera, chamber, condenser, doors, roofUnit, shops, drain, inside, shut } from '../ydp/fittings';
 import { DARK, G, L, STEEL } from './parts';
 
 const TEAL = rgb(92, 118, 116), PANEL = rgb(166, 174, 184);
@@ -85,7 +84,7 @@ export function newStation(k: Kit) {
       for (const [u, v] of [[a + 1.2, 2.4], [b - 3.6, 2.4], [b - 3.6, 4.6]]) { q.box(u, u + 2.5, 0.4, 0.46, v, v + 0.5, rgb(150, 156, 160)), q.box(u, u + 2.5, 0.46, 0.85, v + 0.5, v + 0.54, rgb(150, 156, 160)); for (const e of [0.2, 2.25]) q.box(u + e, u + e + 0.06, 0, 0.4, v + 0.1, v + 0.45, dark); q.who(u + 0.5 + q.R() * 1.4, v + 0.25, true, 0); }
       q.who(b - 1.6, 7.2, false, 3.1), q.who(a + 5.2, 3.2, false, 0.5), q.box(a + 5.6, a + 5.95, 0.05, 0.62, 3.1, 3.4, rgb(62, 78, 98)), q.box(a + 0.3, a + 1, 0, 1.9, 1, 1.8, rgb(150, 60, 52)), q.box(a + 1, a + 1.02, 0.8, 1.75, 1.05, 1.75, rgb(214, 214, 206), 0.9);
     });
-    fitOut(k, f, bays[1][0], bays[1][1], sill, hd, d - 0.05, ['market'], 12), fitOut(k, f, bays[2][0], bays[2][1], sill, hd, d - 0.05, ['cafe'], 8);
+    shops(k, f, bays[1][0], bays[1][1], sill, hd, d - 0.05, ['market'], 12, rgb(196, 196, 192)), shops(k, f, bays[2][0], bays[2][1], sill, hd, d - 0.05, ['cafe'], 8, rgb(150, 112, 86));
     // goods: a shutter, a door, meters
     shut(f, 34.5, 38.7, 0.05, hd, d, rgb(138, 144, 148), 15), f.box('conc', 34.4, 38.8, 0, 0.05, -0.4, 0.5, L(rgb(128, 126, 120)));
     k.detail(() => { f.box('metal', 39.05, 39.75, 1, 1.9, 0, 0.16, L(rgb(150, 156, 158)), true), f.box('metal', 33.45, 33.95, 1.3, 1.95, 0, 0.12, L(rgb(130, 52, 46))); });

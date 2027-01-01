@@ -1,8 +1,7 @@
 // The green glass office of 충정로 and its hall of clear glass (docs/districts/sinchon.md).
 import { Face, outward, rgb, rng, type Kit, type V2, type V3 } from '../../kit';
 import { plant } from '../../station';
-import { fitOut } from '../../trades';
-import { bankHall, BRIGHT, camera, doors, roofUnit, drain, shut } from '../ydp/fittings';
+import { bankHall, BRIGHT, camera, doors, roofUnit, shops, drain, shut } from '../ydp/fittings';
 import { along, face, span } from './avenue';
 import { DARK, L, roofGear, STEEL } from './parts';
 import { grid } from './towers';
@@ -72,7 +71,7 @@ export function greenGlass(k: Kit) {
   const F = along(fr, c13), hall = [4.6, 21.2] as const, top = 10.4, [ha, hb] = span(F, ...hall);
   fr.glass(ha, hb, 4.6, top, 0, { nu: 8, nv: 2, col: rgb(112, 128, 122), line: 0.018, dark: false, use: 3 });
   const wd = (hb - ha) / 4;
-  for (let i = 0; i < 4; i++) fitOut(k, fr, ha + i * wd + 0.05, ha + (i + 1) * wd - 0.05, 0.1, 4.6, -0.02, [(['shoes', 'cafe', 'lobby', 'beauty'] as const)[i]], 31 + i, rgb(190, 188, 178));
+  for (let i = 0; i < 4; i++) shops(k, fr, ha + i * wd + 0.05, ha + (i + 1) * wd - 0.05, 0.1, 4.6, -0.02, [(['shoes', 'cafe', 'lobby', 'beauty'] as const)[i]], 31 + i, rgb(190, 188, 178));
   fr.box('metal', ha, hb, top - 0.2, top + 0.15, -3.2, 0.12, mul);
   fr.box('metal', ha, hb, 4.5, 4.75, -0.1, 0.06, mul);
   k.detail(() => { for (let i = 0; i <= 8; i++) { const u = ha + ((hb - ha) * i) / 8; fr.box('metal', u - 0.05, u + 0.05, 0, top, -0.05, 0.1, L(rgb(110, 122, 120))); } });
@@ -108,14 +107,14 @@ export function greenGlass(k: Kit) {
   {
     fr.box('stone', 0, fr.len, 0, 0.05, 0, 7.6, L(rgb(140, 139, 134), 0.9, 0.6));
     k.detail(() => {
-      const red = L(rgb(112, 70, 56), 0.2, 0.08, 1), at = (m: number) => F(m), bed = (m0: number, m1: number, d0: number, d1: number, seed: number) => {
+      const red = L(rgb(112, 70, 56), 0.2, 0.08, 0.5), at = (m: number) => F(m), bed = (m0: number, m1: number, d0: number, d1: number, seed: number) => {
         const [a, b] = span(F, m0, m1); fr.box('brick', a, b, 0, 0.42, d0, d1, red, true), fr.box('stone', a - 0.03, b + 0.03, 0.42, 0.48, d0 - 0.03, d1 + 0.03, L(rgb(140, 138, 132), 1, 0)), fr.box('conc', a + 0.14, b - 0.14, 0.48, 0.5, d0 + 0.14, d1 - 0.14, L(rgb(60, 50, 42)));
         for (let u = a + 0.4, i = 0; u < b - 0.2; u += 0.52, i++) { const p = fr.xz(u, (d0 + d1) / 2 + (i % 2 ? 0.25 : -0.25)); k.shrub(p[0], 0.46, p[1], 0.5, seed + i); }
       };
       bed(4.8, 9.6, 5.2, 6.6, 1200), bed(13.4, 18.4, 5.2, 6.6, 1230), bed(21.6, 27.4, 5.2, 6.6, 1260);
-      for (const [m, t] of [[5.6, 11.5], [8.7, 9.6], [15.8, 12.4], [22.6, 10.8], [26, 13]] as V2[]) { const p = fr.xz(at(m), 5.9); k.pine(p[0], 0.45, p[1], t, Math.round(m * 7)); }
+      for (const [m, t] of [[5.6, 11.5], [9, 9.6], [15.8, 12.4], [26, 13]] as V2[]) { const p = fr.xz(at(m), 5.9); k.pine(p[0], 0.45, p[1], t, Math.round(m * 7)); }
       for (const m of [1.4, 3]) { const u = at(m); fr.box('metal', u - 0.6, u + 0.6, 0, 1.5, 4.6, 5.5, L(rgb(150, 156, 148)), true), fr.box('metal', u - 0.64, u + 0.64, 1.5, 1.56, 4.56, 5.54, L(rgb(120, 126, 120)), true); for (let y = 0.3; y < 1.35; y += 0.13) fr.box('metal', u - 0.48, u + 0.48, y, y + 0.05, 5.5, 5.54, L(rgb(96, 102, 96))); }
-      { const u = at(11.4); fr.box('metal', u - 0.45, u + 0.45, 0, 3.4, 5.7, 5.95, L(rgb(52, 84, 74), 0, 1.1)), fr.letters('sd_bank', u, 2.7, 0.2, { col: rgb(214, 214, 208), d: 5.955, t: 0.02, day: 0.05, night: 0.9 }); for (let i = 0; i < 4; i++) fr.box('metal', u - 0.32, u + 0.3 - (i % 2) * 0.18, 1.1 + i * 0.24, 1.16 + i * 0.24, 5.95, 5.96, L(rgb(168, 176, 170))); }
+      { const u = at(11.4); fr.box('metal', u - 0.45, u + 0.45, 0, 3.4, 5.7, 5.95, L(rgb(42, 62, 57), 0, 1.1)), fr.letters('sd_bank', u, 2.7, 0.2, { col: rgb(214, 214, 208), d: 5.955, t: 0.02, day: 0.05, night: 0.9 }); for (let i = 0; i < 4; i++) fr.box('metal', u - 0.32, u + 0.3 - (i % 2) * 0.18, 1.1 + i * 0.24, 1.16 + i * 0.24, 5.95, 5.96, L(rgb(168, 176, 170))); }
       for (const m of [10, 19]) { const u = at(m); fr.box('stone', u - 0.9, u + 0.9, 0.4, 0.47, 3.6, 4.05, L(rgb(112, 84, 62), 0, 0.12)); for (const e of [-0.7, 0.62]) fr.box('metal', u + e, u + e + 0.08, 0, 0.4, 3.65, 4, L(rgb(60, 64, 66))); }
       for (let m = 0.8; m < fr.len; m += 2.6) { const p = fr.xz(at(m), 7.35); k.tube('stone', p[0], p[1], 0.11, 0, 0.72, L(rgb(128, 128, 124)), 12), k.tube('metal', p[0], p[1], 0.114, 0.55, 0.62, L(rgb(176, 150, 62)), 12); }
       // lamps under both canopies

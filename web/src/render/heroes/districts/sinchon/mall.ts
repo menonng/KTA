@@ -3,8 +3,7 @@ import { Face, rgb, rng, shade, type Hole, type Kit, type RGB, type V2, type V3 
 import { I } from '../../indoors';
 import type { NameId } from '../../letters';
 import { plant } from '../../station';
-import { fitOut } from '../../trades';
-import { chamber, bicycle, camera, chair, roofUnit, doors, drain, inside, meters, roll, shut } from '../ydp/fittings';
+import { chamber, bicycle, camera, chair, roofUnit, shops, doors, drain, inside, meters, roll, shut } from '../ydp/fittings';
 import { DARK, G, L, lightbox, PALE } from './parts';
 
 export const PANEL = rgb(166, 174, 184);
@@ -166,7 +165,7 @@ export function stationMall(k: Kit) {
       const [id, trade, bg, ink] = S[i], m = (o.u0 + o.u1) / 2, fr = L(rgb(70, 74, 78));
       f.reveal('stone', o, 0.5, L(rgb(140, 142, 146)));
       if (!trade) { shut(f, o.u0, m, 0.06, 4.1, -0.3, rgb(140, 144, 146), 8), shut(f, m, o.u1, 0.06, 4.1, -0.3, rgb(140, 144, 146), 9); return; }
-      fitOut(k, f, o.u0, o.u1, 0.06, 3.3, -0.4, [trade], 30 + i), lightbox(f, o.u0 - 0.1, o.u1 + 0.1, 3.3, 4.2, -0.35, 0.16, bg, { rim: rgb(110, 114, 118), day: 0.02, night: 0.5 }), f.letters(N(id), m, 3.52, 0.48, { col: ink, d: 0.17, t: 0.06, day: 0.06, night: 1 });
+      shops(k, f, o.u0, o.u1, 0.06, 3.3, -0.4, [trade], 30 + i, rgb(188, 182, 172)), lightbox(f, o.u0 - 0.1, o.u1 + 0.1, 3.3, 4.2, -0.35, 0.16, bg, { rim: rgb(110, 114, 118), day: 0.02, night: 0.5 }), f.letters(N(id), m, 3.52, 0.48, { col: ink, d: 0.17, t: 0.06, day: 0.06, night: 1 });
       f.frame({ u0: o.u0, u1: o.u1, y0: 0.06, y1: 3.3 }, -0.4, 0.07, 0.1, fr, { u: [m - 2.1, m - 0.9, m + 0.9, m + 2.1], y: [2.5] }), doors(f, m - 0.86, m + 0.86, 0.08, 2.48, -0.37, L(rgb(120, 124, 126)));
       f.box('stone', o.u0, o.u1, 0, 0.06, -0.4, 0.5, L(rgb(150, 149, 144), 1.2, 0.5));
       for (const s of [0.5, 6.3]) conifer(k, ...f.xz(o.u0 + s, 0.75), 900 + i * 9 + s, s > 1);
