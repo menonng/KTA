@@ -29,7 +29,7 @@ export const HELIPADS: Helipad[] = [
   { name: '노들섬 헬기장', x: 3192, z: 4513, r: 12, yaw: 1.9 },
   // (roof pads: the core's list massing.rs ROOF_PADS keeps their plant away)
   // a university hospital's roof, and three office towers with a circle on top
-  { name: '무악대병원 옥상 헬기장', x: 1355, z: -545, r: 11, roof: true, yaw: 0.75, heli: 'fire' },
+  { name: '무악대병원 옥상 헬기장', x: 1353.5, z: -527.5, r: 10, roof: true, yaw: 0.75, heli: 'fire' },
   { name: '시청 앞 빌딩 옥상 헬기장', x: 4366.5, z: -479, r: 11, roof: true, yaw: 1.95, heli: 'light' },
   { name: '용산 빌딩 옥상 헬기장', x: 4182.5, z: 2213.6, r: 9, roof: true, yaw: 0.2, heli: 'light' },
   { name: '소공동 빌딩 옥상 헬기장', x: 4424, z: -564, r: 11, roof: true, yaw: 1.3 },
