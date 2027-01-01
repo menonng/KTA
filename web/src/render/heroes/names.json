@@ -53,5 +53,7 @@
   "nbank": {"t": "너희은행", "f": "black"},
   "pc": {"t": "PC방", "f": "black"},
   "song": {"t": "노래연습장", "f": "black"},
-  "hof": {"t": "호프", "f": "black"}
+  "hof": {"t": "호프", "f": "black"},
+  "park": {"t": "주차", "f": "black"},
+  "h21": {"t": "2.1", "f": "black"}
 }
