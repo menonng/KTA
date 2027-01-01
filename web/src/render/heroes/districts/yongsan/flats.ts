@@ -54,12 +54,13 @@ export function wave(k: Kit) {
         for (let q = 0; q < m; q++) pane(cols[j] + q * w, cols[j] + q * w + w * 0.3, 0.42, 0.9, 'metal', white);
         for (const y of [0.42, 0.56, 0.7, 0.84]) pane(cols[j], cols[j + 1], y, y + 0.045, 'metal', white);
       }
-      k.quad('metal', f.at(f.len, top), f.at(0, top), g.at(0, T), g.at(g.len, T), L(132, 134, 134));
       // floodlit by night
       const w0 = f.at(0, top, 0.12), w1 = f.at(f.len, top, 0.12), w2 = P(1, 0.42), w3 = P(0, 0.42);
       for (const p of [w2, w3]) p[0] += f.n[0] * 0.12, p[2] += f.n[1] * 0.12;
-      k.quad('wash', w0, w1, w2, w3, { col: rgb(104, 116, 126), aux: [0, 0, 0] }, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+      k.quad('wash', w0, w1, w2, w3, { col: rgb(62, 70, 78), aux: [0, 0, 0] }, [[0, 0], [1, 0], [1, 1], [0, 1]]);
     });
+    // what shows through the lattice: a lit room's walls
+    for (const f of k.faces(at(r - 0.4))) f.rect('face', 0, f.len, top, T, 0, { col: rgb(120, 126, 130), aux: [0, 0.55, 0] });
     k.block('metal', at(r + 1.7), T, T + 0.35, L(112, 118, 122), true);
     k.detail(() => { for (const y of [1, 1.7, 2.4, 3.1]) { const c: V2[] = Array.from({ length: 18 }, (_, i) => [x + Math.cos((i / 18) * 6.283) * 6.9, z + Math.sin((i / 18) * 6.283) * 6.9] as V2); for (let i = 0; i < 18; i++) { const a = c[i], b = c[(i + 1) % 18]; if (Math.hypot(a[0] - mid[0], a[1] - mid[1]) > 9) k.bar('metal', [a[0], top + y, a[1]], [b[0], top + y, b[1]], 0.07, 0.07, STEEL); if (y === 1 && i % 3 === 0) k.bar('metal', [a[0], top, a[1]], [a[0], top + 3.1, a[1]], 0.08, 0.08, STEEL); } } });
   }

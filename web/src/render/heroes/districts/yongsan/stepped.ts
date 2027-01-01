@@ -23,7 +23,7 @@ function ribbons(k: Kit, fs: Face[], y0: number, y1: number, n: number, blank: n
       k.quad('metal', f.at(0, g, 0), f.at(f.len, g, 0), f.at(f.len, g, DEEP), f.at(0, g, DEEP), SILL);
       k.quad('metal', f.at(0, y + s, DEEP), f.at(f.len, y + s, DEEP), f.at(f.len, y + s, 0), f.at(0, y + s, 0), SILL);
       // here and there a blind half down behind it
-      if (f.len > 6) for (let j = 0; j < f.len / 1.5 - 1; j++) if ((i * 7 + j * 13 + Math.round(f.a[0])) % 11 === 0) f.rect('inn', j * 1.5 + 0.1, j * 1.5 + 1.4, y + s - 0.3 - ((i + j) % 4) * 0.2, y + s, DEEP + 0.012, { col: rgb(150, 150, 146), aux: [0.3, 0.2, 0] });
+      if (f.len > 6) for (let j = 0; j < f.len / 1.5 - 1; j++) if ((i * 7 + j * 13 + Math.round(f.a[0])) % 31 === 0) f.rect('inn', j * 1.5 + 0.1, j * 1.5 + 1.4, y + s - 0.3 - ((i + j) % 4) * 0.2, y + s, DEEP + 0.012, { col: rgb(150, 150, 146), aux: [0.3, 0.2, 0] });
     }
   }
 }
@@ -101,7 +101,7 @@ export function stepped(k: Kit) {
     for (const u of [a + 0.6, b - 0.6]) { const p = west.xz(u, 1); k.box('metal', p[0], Y - 0.22, p[1], 0.07, 0.14, 0.14, 0.4, L(196, 198, 198)); }
     for (let i = 0; i < 11; i++) { const p = west.xz(a + 2.2 + i * 2.15, 1.9); if (i % 5 !== 2) k.tube('metal', p[0], p[1], 0.085, 0, 0.9, L(150, 152, 153), 10), k.tube('metal', p[0], p[1], 0.09, 0.66, 0.76, L(70, 72, 74), 10); }
     for (const u of [c - 9.4, c + 9.4]) { const p = q.xz(u, 1); k.box('conc', p[0], 0.06, p[1], 1.5, 0.6, 0.5, Math.atan2(-q.t[1], q.t[0]), L(104, 104, 102)); for (const e of [-0.9, 0, 0.9]) { const g = q.xz(u + e, 1); k.shrub(g[0], 0.55, g[1], 0.48, 820 + Math.round(u + e)); } }
-    for (const [u, d, t, sit] of [[a + 7, -1.4, 0.4, 0], [a + 7.9, -1.1, 3.4, 0], [b - 5.4, 0, 1.2, 0], [b - 1.9, -2.8, 0, 0]] as const) { const p = west.xz(u, d); guest(k, p[0], 0.07, p[1], Math.atan2(q.n[0], q.n[1]) + t, !!sit, rgb(58, 64, 76), rgb(26, 22, 20), 0.5); }
+    for (const [u, d, t, sit] of [[a + 7, -1.4, 0.4, 0], [a + 7.9, -1.1, 3.4, 0], [b - 5.4, 0, 1.2, 0]] as const) { const p = west.xz(u, d); guest(k, p[0], 0.07, p[1], Math.atan2(q.n[0], q.n[1]) + t, !!sit, rgb(58, 64, 76), rgb(26, 22, 20), 0.5); }
   });
   west.part(0, west.len, back).wash(a, b, 0.1, Y, 0.03, rgb(150, 132, 104));
   west.wash(a, b, Y, B, 1.52, rgb(96, 100, 106));
@@ -208,7 +208,7 @@ function forecourt(k: Kit) {
     const a: V2 = [3681.4, 3248.6], b: V2 = [3690.2, 3260.4], n = 7;
     for (let i = 0; i <= n; i++) { const x = a[0] + ((b[0] - a[0]) * i) / n, z = a[1] + ((b[1] - a[1]) * i) / n; k.bar('metal', [x, 0, z], [x, 1.9, z], 0.06, 0.06, L(40, 92, 66)); }
     for (const y of [0.12, 0.98, 1.84]) k.bar('metal', [a[0], y, a[1]], [b[0], y, b[1]], 0.04, 0.03, L(40, 92, 66));
-    for (let i = 1; i < 74; i++) { const t = i / 74, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t; k.bar('metal', [x, 0.1, z], [x, 1.86, z], 0.016, 0.016, L(46, 100, 72)); }
+    for (let i = 1; i < 36; i++) { const t = i / 36, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t; k.bar('metal', [x, 0.1, z], [x, 1.86, z], 0.016, 0.016, L(46, 100, 72)); }
     for (const [x, z] of [[3683.6, 3219], [3684.2, 3243]]) k.tube('metal', x, z, 0.06, 0, 4.2, L(120, 124, 124), 8), k.tube('lamp', x, z, 0.2, 4.2, 4.55, { col: rgb(246, 232, 206) }, 10), k.tube('metal', x, z, 0.24, 4.55, 4.62, DARK, 10);
   });
 }

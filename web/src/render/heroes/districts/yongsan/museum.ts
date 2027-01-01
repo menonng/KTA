@@ -101,7 +101,7 @@ export function museum(k: Kit) {
     k.quad('stone', U.at(6.6, y0 + 0.12, 0.05), U.at(8.6, y0 + 0.12, 0.05), U.at(8.6, PY + 0.06, -t * n), U.at(6.6, PY + 0.06, -t * n), L(140, 140, 137, 0, 2.4));
     // people who rest on them
     for (const [u, i, turn] of [[2, 8, 0], [2.8, 8, 0.3], [4.2, 14, -0.2], [11, 5, 0.1], [11.7, 5, 0], [12.4, 6, -0.3], [17.3, 20, 0]]) { const p = U.at(u, y0 + (i + 1) * h, -(i + 0.55) * t); guest(k, p[0], p[1] + 0.02, p[2], turn, true, rgb(70, 76, 90), rgb(26, 22, 20), 1); }
-    for (const [x, z, a] of [[4773, 3693, 0.6], [4774, 3693.4, -2.4], [4786, 3708, 2.8], [4803, 3708, 3], [4804.2, 3708.3, 2.7], [4812, 3705.5, 4]]) guest(k, x, y0, z, a, false, rgb(70, 76, 90), rgb(26, 22, 20), 1);
+    for (const [x, z, a] of [[4773, 3693, 0.6], [4774, 3693.4, -2.4], [4786, 3708, 2.8], [4803, 3708, 3], [4812, 3705.5, 4]]) guest(k, x, y0, z, a, false, rgb(70, 76, 90), rgb(26, 22, 20), 1);
   });
 
   // ---- the drum: a foot of stone with the doors in it, panes leaning out over it, a ring of steel under the lattice
