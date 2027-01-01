@@ -41,12 +41,6 @@ function banded(f: Face, u0: number, u1: number, y0: number, floors: number, fh:
   }
 }
 
-/** Is p inside the ring? */
-const within = (p: V2, r: V2[]) => {
-  let c = false;
-  for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > p[1] !== r[j][1] > p[1] && p[0] < ((r[j][0] - r[i][0]) * (p[1] - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c;
-  return c;
-};
 
 /**
  * 양화로 144: a white frame hung before a dark tower, eight pleated blades in it that swell and shrink by turns
@@ -418,109 +412,6 @@ export function redWrap(k: Kit) {
   front.box('lamp', front.len * 0.3, front.len * 0.74, 7.1, 7.22, -1, -0.9, L(rgb(240, 226, 170)));
   front.sign('dental', front.len * 0.45, base - 0.45, 0.8, 0.62);
   front.sign('eye', front.len * 0.72, base - 0.45, 0.8, 0.62);
-}
-
-/** 양화로 156: blue glass in pale stone bands, round bays at its north end, gardens on the stepped top, a gable with a round window. */
-export function palace156(k: Kit) {
-  const ring: V2[] = [[-167.25, 99.3], [-145.55, 122.65], [-182.5, 158.45], [-195.7, 163.2], [-209.85, 147.95], [-205.8, 133.55], [-174.3, 104.1]];
-  const stone = rgb(206, 190, 176), blue = rgb(70, 118, 158), S = L(stone, 1.3, 0.9), fh = 3.7;
-  const r = outward(ring);
-  // four commercial floors on heavy piers
-  for (const f of k.faces(r)) {
-    const n = Math.max(1, Math.round(f.len / 6)), w = f.len / n;
-    const holes = Array.from({ length: n }, (_, i) => [{ u0: i * w + 0.8, u1: (i + 1) * w - 0.8, y0: 0, y1: 4.6 }, ...[0, 1, 2].map((j) => ({ u0: i * w + 0.8, u1: (i + 1) * w - 0.8, y0: 6 + j * 3.7, y1: 8.5 + j * 3.7 }))]).flat();
-    f.wall('stone', 0, f.len, 0, 17, holes, S);
-    for (const h of holes) {
-      f.reveal('stone', h, 0.5, S);
-      if (h.y0 === 0) fitOut(k, f, h.u0, h.u1, 0.05, h.y1, -0.5, ['cafe', 'beauty', 'market', 'bakery'], Math.round(h.u0));
-      else f.glass(h.u0, h.u1, h.y0, h.y1, -0.5, { nu: 3, nv: 1, col: rgb(74, 96, 116), use: 2 });
-    }
-    f.box('stone', 0, f.len, 16.4, 17.1, 0, 0.5, S);
-  }
-  // the body, storey by storey: each a band of stone and one of glass; the upper ones step back
-  // from both ends of the front and leave gardens
-  const front = [...k.faces(r)].sort((a, b) => b.len - a.len).find((f) => f.n[0] < 0 && f.n[1] < 0)!;
-  const cut = (d0: number, d1: number): V2[] => {
-    // the ring kept between two lines square to the front
-    let p = r;
-    for (const [d, s] of [[d0, 1], [front.len - d1, -1]] as const) {
-      const side = (q: V2) => ((q[0] - front.a[0]) * front.t[0] + (q[1] - front.a[1]) * front.t[1] - d) * s;
-      const o: V2[] = [];
-      for (let i = 0; i < p.length; i++) {
-        const a = p[i], b = p[(i + 1) % p.length], x = side(a), y = side(b);
-        if (x >= 0) o.push(a);
-        if (x >= 0 !== y >= 0) o.push([a[0] + ((b[0] - a[0]) * x) / (x - y), a[1] + ((b[1] - a[1]) * x) / (x - y)]);
-      }
-      p = o;
-    }
-    return p;
-  };
-  const floors = 14;
-  let was = r;
-  for (let i = 0; i < floors; i++) {
-    const y = 17 + i * fh, up = Math.max(0, i - 8);
-    const p = up ? cut(up * 1.6 - 1, -6 + up * 5) : r;
-    if (up) {
-      k.cap('conc', was, y + 0.02, L(rgb(132, 128, 118)));
-      k.detail(() => {
-        const g = new Face(k, front.xz(front.len + 6 - (up - 1) * 5, 0), front.xz(front.len + 6 - up * 5, 0));
-        for (let j = 0; j < 4; j++) {
-          const q = g.xz(1.2 + j * 0.2, -1.6 - j * 4.2);
-          if (within(q, was)) k.shrub(q[0], y, q[1], 1.3 + ((j * 7 + i) % 3) * 0.35, i * 31 + j);
-        }
-      });
-    }
-    was = p;
-    for (const f of k.faces(p)) {
-      const n = Math.max(1, Math.round(f.len / 1.5));
-      f.box('stone', 0, f.len, y, y + 1.55, 0, 0.14, S);
-      f.glass(0, f.len, y + 1.55, y + fh, -0.02, { nu: n, nv: 1, col: blue, line: 0.025, dark: false, use: 1 });
-      // round bays up the north half of the front
-      if (f.n[0] * front.n[0] + f.n[1] * front.n[1] > 0.99 && f.len > 12) {
-        const from = front.len * 0.42 - ((f.a[0] - front.a[0]) * front.t[0] + (f.a[1] - front.a[1]) * front.t[1]);
-        for (let u = Math.max(1, from); u + 5.4 < f.len - 0.5; u += 6.2) {
-          const N = 6, w = 5.4, d = 1.5;
-          const q = Array.from({ length: N + 1 }, (_, j) => f.xz(u + (w * j) / N, Math.sin((Math.PI * j) / N) * d + 0.1));
-          for (let j = 0; j < N; j++) {
-            const b = new Face(k, q[j], q[j + 1]);
-            b.rect('stone', 0, b.len, y, y + 1.55, 0.05, S);
-            b.glass(0, b.len, y + 1.55, y + fh, 0, { nu: 1, nv: 1, col: blue, line: 0.03, dark: false, use: 1 });
-          }
-          k.cap('stone', q, y + 1.55, S);
-          k.cap('stone', q, y, S, true);
-        }
-      }
-    }
-  }
-  const top = 17 + floors * fh;
-  k.ring('stone', was, top, top + 1.1, S);
-  k.roof('stone', was, top + 1.1, 1.0, 0.4, S);
-  // the gable over the south end of the front, a round window in it
-  const g0 = front.len * 0.16, g1 = front.len * 0.46, gm = (g0 + g1) / 2, y0 = 17 + 9 * fh, y1 = top + 6.5;
-  const P = (u: number, y: number, d: number): V3 => front.at(u, y, d);
-  for (const [d, flip] of [[0.5, false], [-1.2, true]] as const) {
-    const q = [P(g0, y0, d), P(g1, y0, d), P(g1, top + 1, d), P(gm, y1, d), P(g0, top + 1, d)];
-    if (flip) q.reverse();
-    for (let i = 1; i + 1 < q.length; i++) k.tri('stone', q[0], q[i], q[i + 1], S);
-  }
-  k.quad('stone', P(g0, y0, -1.2), P(g0, y0, 0.5), P(g0, top + 1, 0.5), P(g0, top + 1, -1.2), S);
-  k.quad('stone', P(g1, y0, 0.5), P(g1, y0, -1.2), P(g1, top + 1, -1.2), P(g1, top + 1, 0.5), S);
-  k.quad('stone', P(g0, top + 1, 0.5), P(gm, y1, 0.5), P(gm, y1, -1.2), P(g0, top + 1, -1.2), S);
-  k.quad('stone', P(gm, y1, 0.5), P(g1, top + 1, 0.5), P(g1, top + 1, -1.2), P(gm, y1, -1.2), S);
-  const cy = top - 1.2, R = 2.3;
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2, b = ((i + 1) / 24) * Math.PI * 2;
-    k.tri('metal', P(gm, cy, 0.53), P(gm + Math.cos(a) * R, cy + Math.sin(a) * R, 0.53), P(gm + Math.cos(b) * R, cy + Math.sin(b) * R, 0.53), L(rgb(38, 44, 52)));
-    const e = (x: number, q: number, d: number) => P(gm + Math.cos(x) * q, cy + Math.sin(x) * q, d);
-    k.quad('stone', e(a, R + 0.45, 0.72), e(b, R + 0.45, 0.72), e(b, R, 0.72), e(a, R, 0.72), L(shade(stone, 1.08)));
-    k.quad('stone', e(b, R + 0.45, 0.5), e(b, R + 0.45, 0.72), e(a, R + 0.45, 0.72), e(a, R + 0.45, 0.5), S);
-  }
-  // blue bands across the gable below the window
-  for (let i = 9; i < 12; i++) front.glass(g0 + 0.8, g1 - 0.8, 17 + i * fh + 1.55, 17 + (i + 1) * fh, 0.52, { nu: 6, nv: 1, col: blue, dark: false, use: 1 });
-  front.sign('lz', gm, 18.4, 1.2, 0.3, [1, 1, 1], 0.3);
-  front.sign('eye', front.len * 0.7, 9.7, 0.8, 0.12);
-  front.sign('oriental', front.len * 0.3, 13.4, 0.8, 0.12);
-  plant(k, inset(was, 5), top + 0.1, 156);
 }
 
 /**
