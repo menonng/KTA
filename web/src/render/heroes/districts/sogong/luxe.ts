@@ -114,6 +114,7 @@ export function young(k: Kit) {
       const y = Y + j * fh;
       // (behind the ribs a bright store: they glow after dark, and by day one sees shelves and posts through them as grey shapes)
       glass(f, p, q, y + 0.12, y + fh, 0, { nu: m, nv: 1, col: shade(G, 0.86 + 0.2 * r()), line: 0.03, dark: false, use: 4 }), f.box('metal', p, q, y - 0.1, y + 0.12, 0, 0.18, STEEL);
+      f.wash(p, q, y + 0.12, y + fh * 2.2, 0.03, shade(rgb(204, 184, 148), 0.08 + 0.09 * r())); // (the lit store behind it, after dark)
       k.detail(() => { const c = Math.round((q - p) / 0.34); for (let u = 0; u <= c; u++) { const e = p + ((q - p) * u) / c; f.rect('metal', e - 0.02, e + 0.02, y + 0.12, y + fh, 0.05, L(shade(G, u % 6 ? 1.05 : 0.6))); } for (let u = 0; u < m; u++) if (r() < 0.45) f.box('metal', p + ((q - p) * (u + 0.2)) / m, p + ((q - p) * (u + 0.75)) / m, y + 0.5, y + 1 + r() * 2, -0.02, 0.012, L(shade(G, 0.55 + 0.3 * r()))); });
     }
     f.box('metal', 0, w, Y - 0.9, Y, -0.9, 0.7, L(rgb(92, 94, 94))), f.box('stone', 0, w, H - 4.2, H - 3.3, 0, 0.6, wh), f.rect('metal', 0, w, H - 3.3, H, 0.3, BR), f.box('metal', 0, w, H - 0.16, H, 0, 0.4, STEEL);
