@@ -162,6 +162,9 @@ export function topAt(s: Surface, x: number, z: number) {
 
 const contains = (s: Surface, x: number, z: number) => x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1 && inPoly(s.pts, x, z);
 
+/** Half a foot to each side. */
+const CRACK = [[0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2]] as const;
+
 type Haul = { t: number; dur: number; from: number; to: number; wall: number; sx: number; sz: number; ex: number; ez: number; hang: boolean; target: Surface };
 
 export class Climb {
@@ -380,7 +383,13 @@ export class Climb {
     const m = this.moves;
     const air = m.act === 'air' || m.act === 'vault' || m.act === 'crouch';
     const feet = this.floor + Math.max(0, m.lift);
-    const sup = this.support(x, z, feet, air ? 0.05 : STEP);
+    let sup = this.support(x, z, feet, air ? 0.05 : STEP);
+    // (a crack between two pieces of an indoor floor is stepped over, not fallen through)
+    if (!air && this.on?.shiny && sup.top < this.floor - STEP)
+      for (const [a, b] of CRACK) {
+        const s = this.support(x + a, z + b, feet, STEP);
+        if (s.top > this.floor - STEP) { sup = s; break; }
+      }
     if (air) {
       if (m.act === 'air') {
         if (!this.wasAir) this.peak = feet;

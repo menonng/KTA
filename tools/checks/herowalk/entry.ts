@@ -37,7 +37,11 @@ export function walk(S: Awaited<ReturnType<typeof open>>, way: [number, number][
       // (somebody may stand in the way a while)
       if (t - since > 12) return { stuck: k, at: [+p[0].toFixed(1), +p[2].toFixed(1)], floor: +(game.underground() ? p[1] : climb.floor).toFixed(2), log };
       heroDoors(game, climb, p);
+      // (the first second still holds the floor of the way before)
+      const was = game.underground() || t < 1 ? NaN : climb.floor;
       climb.pre(dt, p);
+      // (a fall: no flight goes down a metre in a step)
+      if (!game.underground() && was - climb.floor > 1) return { stuck: k, fell: +(was - climb.floor).toFixed(2), at: [+p[0].toFixed(1), +p[2].toFixed(1)], floor: +climb.floor.toFixed(2), log };
       moves.update(dt, p[4], 0, 0, true, p[3]);
       game.step(dt, 1, dx / d, dz / d);
       climb.post(pv());

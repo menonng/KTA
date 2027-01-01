@@ -31,7 +31,12 @@ export async function createRenderer(canvas: HTMLCanvasElement): Promise<THREE.W
   try {
     for (let i = 0; i < TRIES.length; i++) {
       try {
-        return new THREE.WebGLRenderer({ canvas, antialias: false, stencil: false, ...TRIES[i] });
+        const r = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: false, ...TRIES[i] });
+        // three counts a program's vertex and fragment textures together but holds them against the
+        // fragment stage's limit alone: a warning per draw for programs that link and draw rightly
+        const gl = r.getContext();
+        r.capabilities.maxTextures = gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS) as number;
+        return r;
       } catch (e) {
         detail ||= String((e as Error)?.message ?? e);
         // a driver reset or the probe context being released: a short wait, then the next try
