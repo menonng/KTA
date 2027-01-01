@@ -61,61 +61,6 @@ export function hotel(k: Kit) {
   plant(k, [[3630, -867], [3648, -874], [3651, -868], [3633, -861]], H, 21);
 }
 
-/** The bank tower: a skin of blue glass bent in a quarter round over storeys that show their floors, a crown of open bars. */
-export function bankTower(k: Kit) {
-  const R: V2[] = [[3694.45, -969.3], [3705.15, -974.65], [3708.05, -971.1], [3710.1, -972.75], [3713.9, -969.5], [3717.15, -966.35], [3740.15, -937.7], [3727.05, -931.5], [3725.35, -933.6], [3720, -929.3], [3721.2, -927.85], [3709.85, -922.55], [3708.35, -923.9], [3706.9, -925.3], [3705.25, -927.05], [3703.7, -928.9], [3702.7, -930.15], [3701.6, -931.65], [3700.75, -932.95], [3699.6, -934.75], [3698.55, -936.6], [3697.45, -938.85], [3696.7, -940.45], [3696.1, -941.9], [3695.1, -944.75], [3694.45, -946.9], [3694.05, -948.55], [3693.65, -950.25], [3693.45, -951.55], [3693.2, -953.15], [3692.95, -954.95], [3692.85, -956.35], [3692.75, -958.25], [3696.5, -961.25]];
-  const c = mid(R), H = 89.4, n = 20, h = 4.2, foot = H - n * h, col = rgb(96, 114, 128), skin = rgb(108, 128, 146), band = L(rgb(118, 132, 136)), dk = L(rgb(58, 70, 78)), n0 = R.length;
-  // where the smooth skin begins and how high its lower edge hangs: low at the far end, seven storeys up at the seam
-  const S0 = 11, S1 = 29, seam = (i: number) => 13.5 + ((i - S0) / (S1 - S0)) ** 1.15 * 16.5;
-  for (let i = 0; i < n0; i++) {
-    const a = R[i], b = R[(i + 1) % n0], f = face(k, a, b, c), w = f.len, bend = i >= S0 && i < 32, on = i >= S0 && i < S1;
-    if (bend || i >= 32 || i === 0) {
-      // floors with double lines of sunshade, clear glass between
-      const y1 = on ? seam(i + (i < 12 ? 0.5 : 1)) : H, m = on ? Math.ceil((y1 - foot) / h) : n;
-      f.glass(0, w, foot, foot + m * h, on ? -0.7 : 0, { nu: Math.max(1, Math.round(w / 1.6)), nv: m, col, line: 0.02, dark: true, use: 0 });
-      for (let j = 0; j <= m; j++) {
-        const y = foot + j * h;
-        f.rect('metal', 0, w, y, y + 0.75, on ? -0.66 : 0.03, j % 4 === 2 ? L(rgb(132, 142, 138)) : L(rgb(86, 100, 108)));
-        if (j < m || !on) for (const q of [0, 0.75]) f.box('metal', -0.02, w + 0.02, y + q - 0.05, y + q + 0.05, on ? -0.7 : 0, on ? -0.35 : 0.38, dk);
-      }
-      if (on) {
-        // the skin: flat panes in storey-high rows, thin joints, its edge a dark line running down
-        const ya = seam(i), yb = seam(i + 1), hang = Math.max(ya, yb);
-        const rows = Math.round((H - hang) / h), left = f.a === a || (f.a[0] === a[0] && f.a[1] === a[1]), pa = left ? ya : yb, pb = left ? yb : ya;
-        f.glass(0, w, hang, H, 0.12, { nu: 1, nv: rows, col: skin, line: 0.012, dark: false, use: 0 });
-        k.tri('glass', ...((pa < pb ? [f.at(0, pa, 0.12), f.at(w, pb, 0.12), f.at(0, hang, 0.12)] : [f.at(0, pa, 0.12), f.at(w, pb, 0.12), f.at(w, hang, 0.12)]) as [V3, V3, V3]), { col: skin, aux: [-0.02, 0.05, 0] });
-        k.quad('metal', f.at(0, pa, 0.13), f.at(0, pa, -0.7), f.at(w, pb, -0.7), f.at(w, pb, 0.13), dk);
-        k.bar('metal', f.at(0, pa, 0.14), f.at(w, pb, 0.14), 0.3, 0.2, dk);
-        k.detail(() => { for (let j = 1; j < (H - hang) / h; j++) f.rect('metal', 0, w, hang + j * h, hang + j * h + 0.1, 0.135, L(rgb(140, 152, 158))); });
-      }
-      if (i === S1 - 1) f.box('metal', w - 0.12, w, seam(S1), H, -0.7, 0.14, dk), f.box('metal', 0, 0.12, seam(S1), H, -0.7, 0.14, dk);
-      // two storeys of clear glass at the ground behind round columns
-      f.glass(0, w, 0.4, foot, -0.9, { nu: 1, nv: 2, col: rgb(74, 88, 92), line: 0.03, dark: true, use: 3 });
-      f.rect('stone', 0, w, 0, 0.4, -0.9, L(rgb(104, 104, 102)));
-      k.quad('metal', f.at(0, foot, on ? -0.7 : 0.03), f.at(0, foot, -0.9), f.at(w, foot, -0.9), f.at(w, foot, on ? -0.7 : 0.03), dk);
-      if (bend && i % 4 === 0) { const p = f.xz(w / 2, -0.35); k.tube('metal', p[0], p[1], 0.42, 0, on ? seam(i) + 0.3 : foot, L(rgb(150, 154, 154)), 14); }
-    } else {
-      // back and flank: blind blue-grey panels, windows in the long ones
-      curtain(k, f, 0, w, foot, { n, h, pitch: 1.7, col, band: 1.2, bandLook: band });
-      f.rect('stone', 0, w, 0, foot, 0, L(rgb(120, 122, 120), 1.2, 0.8));
-    }
-    f.box('metal', 0, w, H - 0.15, H + 0.35, -0.4, 0.2, band);
-  }
-  k.cap('conc', R, H + 0.1, L(rgb(122, 126, 126)));
-  const bars = L(rgb(170, 182, 184));
-  screen(k, [R[6], R[0], R[33]].map((p) => p), H + 0.3, H + 9.4, 6, 1.9, bars);
-  screen(k, [R[0], R[1], R[5], R[6]], H + 0.3, H + 9.4, 6, 1.9, bars);
-  screen(k, [R[33], ...R.slice(11, 33).reverse()], H + 0.3, H + 5.6, 3, 1.9, bars);
-  k.box('metal', 3714, H, -950, 9, 6, 9, 0.68, L(rgb(120, 134, 142), 1.5, 1));
-  plant(k, [[3706, -940], [3720, -936], [3724, -942], [3708, -946]], H, 23);
-  // the name on the brow of the bend, the banking hall's board at the ground
-  const q = face(k, R[16], R[24], c);
-  q.letters('sd_bank' as never, q.len / 2, H + 1.0, 2.3, { col: rgb(206, 208, 204), side: rgb(110, 116, 118), d: 1.7, t: 0.3, day: 0.03, night: 1.2 });
-  const s = face(k, R[29], R[32], c);
-  s.box('metal', 0, s.len, 3.6, 4.5, -0.8, 0.3, L(rgb(46, 66, 74)));
-  s.letters('sd_bank' as never, s.len / 2, 3.8, 0.45, { col: rgb(222, 220, 212), d: 0.31, t: 0.04, day: 0.05, night: 1 });
-}
-
 /** The stone office: warm granite with square windows, folded blue glass running down two of its seams, glass attics, a timber-dark crown. */
 export function blueSeam(k: Kit) {
   const c0: V2 = [3528.35, -1030.9], c1: V2 = [3549.15, -1004.6], c2: V2 = [3529.5, -989.5], c3: V2 = [3507.85, -1017.25], C = mid([c0, c1, c2, c3]);

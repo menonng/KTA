@@ -2,9 +2,13 @@
 import type { Kit } from '../../kit';
 import { greenHouse } from './chungjeong';
 import { stoneGate } from './gate';
-import { annexe, greenGlass, pensionHouse, terracotta, whiteBlock } from './avenue';
-import { bankTower, blueSeam, hotel, longBrown } from './crossing';
-import { newStation, oldStation, stationMall } from './railway';
+import { annexe, pensionHouse, terracotta, whiteBlock } from './avenue';
+import { greenGlass } from './greenglass';
+import { blueSeam, hotel, longBrown } from './crossing';
+import { bankTower } from './bank';
+import { stationMall } from './mall';
+import { oldStation } from './railway';
+import { newStation } from './newstation';
 import glyphs from './glyphs.json';
 import names from './names.json';
 
