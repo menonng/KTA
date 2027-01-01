@@ -61,5 +61,9 @@
   "spa": {"t": "SHOES 창고형 매장", "f": "semi"},
   "tentop": {"t": "TENTOP 10", "f": "black"},
   "bill": {"t": "1010 DAY 1+1", "f": "black"},
-  "gym": {"t": "GYM 근육운동", "f": "black"}
+  "gym": {"t": "GYM 근육운동", "f": "black"},
+  "book_a": {"t": "골목의 모든", "f": "black"},
+  "book_m": {"t": "책", "f": "black"},
+  "book_b": {"t": "이 모인 곳", "f": "black"},
+  "book_c": {"t": "골목서점 새 책 헌 책", "f": "black"}
 }

@@ -86,7 +86,7 @@ export function cinemaMall(k: Kit) {
       for (const [id, u, w] of [['tien', 37, 3.6], ['steak', 47, 4.2]] as const) k.detail(() => f.letters(id, X(u), g1 + 0.2, 0.46, { col: rgb(188, 150, 88), side: rgb(70, 54, 32), d: IN + 0.52, t: 0.1, day: 0.15, night: 1.1, fit: w }));
       k.detail(() => f.letters('hongdae', X(14), g1 + 0.22, 0.44, { col: rgb(60, 62, 64), d: IN + 0.52, t: 0.08, day: 0.1, night: 0.9 }));
       doors(f, X(38.4), X(36.4), 0.12, 2.6, IN + 0.02, L(rgb(58, 60, 64))), doors(f, X(15), X(13), 0.12, 2.6, IN + 0.02, L(rgb(58, 60, 64))), doors(f, X(24), X(22), 0.12, 2.6, IN + 0.02, L(rgb(58, 60, 64))), camera(f, X(26.9), 4.3, IN + 1.05);
-      for (const u of [5, 20.5, 39.5]) { const p = f.xz(X(u), -0.9); tub(k, p[0], 0, p[1], 0.42, Math.round(u * 7), rgb(92, 92, 92), 0.6); }
+      for (const u of [5, 39.5]) { const p = f.xz(X(u), -0.9); tub(k, p[0], 0, p[1], 0.42, Math.round(u * 7), rgb(92, 92, 92), 0.6); }
       for (const u of [8, 22.8, 36.2, 46.5]) f.wash(X(u) - 2, X(u) + 2, g2, g1 - 1.6, IN + 0.11, rgb(70, 58, 42));
       k.cap('conc', [f.xz(0, IN), f.xz(f.len, IN), f.xz(f.len, 0), f.xz(0, 0)], 0.03, L(rgb(126, 124, 120), 0.6, 0.6));
       // the open frame on the roof by the corner
