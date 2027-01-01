@@ -7,6 +7,7 @@ import names from './names.json';
 import { oldBank } from './oldbank';
 import { cinemaBlock, mallHotel, mallPodium, officeSouth } from './mall';
 import { officeNorth } from './tower';
+import { mallGarden } from './roofgarden';
 import { brickBank } from './brickbank';
 import { bendingWorks, brickBlock, brickCurve, brickRow } from './mullae';
 import { cornerShop } from './cornershop';
@@ -16,6 +17,7 @@ export { glyphs, names };
 export const BUILD: Record<string, (k: Kit) => void> = {
   ydp_dept: departmentStore,
   ydp_mall: mallPodium,
+  ydp_mallGarden: mallGarden,
   ydp_hotel: mallHotel,
   ydp_office: officeNorth,
   ydp_office2: officeSouth,

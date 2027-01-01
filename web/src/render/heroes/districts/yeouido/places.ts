@@ -2,6 +2,9 @@
 import type { HeroPlace } from '../../places';
 import { CRANES, HOTEL_A, HOTEL_B, ubox, uv } from './storeplan';
 
+const BD_ON: [number, number] = [318, 3690];
+const TV_ON: [number, number] = [-728, 3652];
+const EX_ON: [number, number] = [176, 3757];
 const STORE_ON: [number, number] = [180, 3480];
 
 export const HEROES: HeroPlace[] = [
@@ -34,6 +37,30 @@ export const HEROES: HeroPlace[] = [
   { id: 'yeouido_twin_hall', at: [[325, 3238]], on: [308, 3200] },
   { id: 'yeouido_church', at: [[-200.5, 2910.3], [-182.3, 2947.3]], on: [-262, 2885], show: 2500 },
   { id: 'yeouido_belltower', at: [[-280, 2851.8], [-274.6, 2854.3]], on: [-262, 2862], show: 2500 },
+  // three towers of homes, the glass office beside them, their garden
+  { id: 'yeouido_anchor', at: [[336, 3658]], on: BD_ON, show: 5500 },
+  { id: 'yeouido_bitdeul_a', at: [[418, 3688]], on: BD_ON, show: 5500 },
+  { id: 'yeouido_bitdeul_b', at: [[376, 3720]], on: BD_ON, show: 5500 },
+  { id: 'yeouido_bitdeul_c', at: [[377, 3633]], on: BD_ON, show: 5500 },
+  { id: 'yeouido_bitdeul_garden', at: [[374, 3684]], on: BD_ON },
+  { id: 'yeouido_pension', at: [[-235, 3940], [-223.5, 3960.5]], on: [-212, 3926], show: 6000 },
+  { id: 'yeouido_post', at: [[71.5, 3868]], on: [55, 3845], show: 5500 },
+  { id: 'yeouido_teachers', at: [[13, 3921]], on: [-4, 3899], show: 5000 },
+  // the broadcaster's four parts (the map has one outline for all but the main hall)
+  { id: 'yeouido_tv_main', at: [[-770, 3611], [-787.5, 3560], [-787.5, 3548]], on: TV_ON, show: 3500 },
+  { id: 'yeouido_tv_new', at: [[-745, 3487], [-733.5, 3505.5], [-774, 3463]], on: [-722, 3515], show: 3500 },
+  { id: 'yeouido_tv_hall', at: [[-900, 3450], [-859.5, 3466]], on: [-880, 3512], show: 3000 },
+  { id: 'yeouido_tv_square', at: [[-874, 3532]], on: [-880, 3512] },
+  { id: 'yeouido_statebank', at: [[-410, 3330], [-469.5, 3388.5], [-483.5, 3370]], on: [-405, 3392], show: 3500 },
+  { id: 'yeouido_green_n', at: [[-615, 3971]], on: [-594, 3975], show: 5000 },
+  { id: 'yeouido_green_s', at: [[-601, 4018]], on: [-580, 4020], show: 5000 },
+  { id: 'yeouido_phone', at: [[-562, 3942]], on: [-580, 3920], show: 4500 },
+  { id: 'yeouido_sail', at: [[-293, 3900], [-280, 3892], [-257.5, 3874.5]], on: [-262, 3862], show: 4000 },
+  // the exchange (one outline of the map, 104 m all over: a hall, two towers and the garden)
+  { id: 'yeouido_krx', at: [[222.7, 3811.3]], on: EX_ON, show: 2500 },
+  { id: 'yeouido_krx_tower', at: [[174, 3860]], on: EX_ON, show: 5000 },
+  { id: 'yeouido_krx_north', at: [[262, 3738]], on: EX_ON, show: 4000 },
+  { id: 'yeouido_krx_yard', at: [[180, 3762]], on: EX_ON },
 ];
 type P2 = [number, number];
 /** A box in the frame of a building (u from a towards b, v to the right of it). */
@@ -45,6 +72,8 @@ const GOLD: [P2, P2] = [[1216.55, 4144.05], [1288.8, 4237.4]], HOTEL: [P2, P2] =
 const TWINS: [P2, P2] = [[258.35, 3288.4], [303, 3253.6]], PORCH: [P2, P2] = [[-236.35, 2884.85], [-242.85, 2903]], BELLS: [P2, P2] = [[-277.6, 2853.1], [-276.664, 2853.45]];
 const REDA: [P2, P2] = [[109.95, 3374.2], [152.65, 3340.5]], REDB: [P2, P2] = [[165.7, 3330.2], [211.5, 3297]];
 const YFC1: [P2, P2] = [[20.95, 3451.9], [42.9, 3434.9]], YFC2: [P2, P2] = [[-93.57, 3539.83], [-62.25, 3515.6]], YFC3: [P2, P2] = [[-0.25, 3568.75], [51.9, 3527.8]], GATE_N: [P2, P2] = [[-17.55, 3529.95], [2.45, 3475]], GATE_S: [P2, P2] = [[-21, 3636], [8.4, 3641.2]];
+const EXCH: [P2, P2] = [[222.2, 3766.4], [179.8, 3799.5]], FUND: [P2, P2] = [[-200.7, 3950.6], [-237.1, 3904.8]], POST: [P2, P2] = [[42.5, 3869.3], [81, 3839.2]], TEACH: [P2, P2] = [[30.5, 3882.9], [-23.2, 3925.2]], WOVEN: [P2, P2] = [[355, 3682], [386.7, 3686.1]];
+const TV: [P2, P2] = [[-791.5, 3683.7], [-692.3, 3605.5]], TVN: [P2, P2] = [[-763.3, 3515.1], [-713.4, 3476.2]], TVS: [P2, P2] = [[-845, 3512], [-905, 3513]], BANK: [P2, P2] = [[-427.5, 3398.9], [-329.1, 3322.7]], PHONE: [P2, P2] = [[-567, 3975.2], [-528.9, 3945.2]];
 /** A point of a frame, and the kerbs of the beds before the wall from one to another (finance.ts apron). */
 const at = ([a, b]: [P2, P2], u: number, v: number): P2 => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; return [a[0] + t[0] * u - t[1] * v, a[1] + t[1] * u + t[0] * v]; };
 const beds = (a: P2, b: P2, l: P2[]) => l.flatMap(([u, w]) => box(a, b, u, w, 0.75, 2.3, 0.42));
@@ -105,4 +134,15 @@ export const OUTSIDE: number[] = [
   ...box(...BELLS, -5.65, -2.45, -2.75, 2.75, 32),
   ...box(...BELLS, 7.6, 13.4, -7.6, -0.6, 0.45),
   ...box(...BELLS, -11.8, -7.2, 4, 10.2, 0.45),
+  // the exchange's garden: beds, the bronze, walls with their hedges, fences, booth, the board, the tall sign
+  ...[[-16, 3, 5, 24, 0.5], [-16, 3, 27, 41, 0.5], [51, 69, 5, 24, 0.5], [51, 69, 27, 41, 0.5], [34.1, 37.9, 20.5, 23.5, 3.5], [32, 44, 45.7, 49.6, 2.2], [7, 19, 45.7, 49.6, 2.2], [-16, 6, 46.9, 47.1, 1.75], [45, 69, 46.9, 47.1, 1.75], [16.6, 19, 42.6, 45, 2.8], [11.5, 14.5, 41.5, 41.7, 2.5], [54.4, 57.6, 43.6, 46.8, 11]].flatMap(([a, b, c, d, h]) => box(...EXCH, a, b, c, d, h)),
+  // the towers by the station: their beds
+  ...[[3, 17], [41.5, 55.5]].flatMap(([a, b]) => box(...FUND, a, b, 4.6, 8, 0.45)), ...[1, 7.4, 13.8, 32, 38.4, 44.6].flatMap((u) => box(...POST, u, u + 4, -14, -10.6, 0.4)), ...[[3, 23], [45, 65]].flatMap(([a, b]) => box(...TEACH, a, b, 7.4, 11, 0.5)),
+  // the woven towers' garden: pond and beds
+  ...[[18.6, 28.6, -4.8, 1.6, 0.34], [9.8, 18.2, 3.8, 9.4, 0.46], [25.2, 33.8, 6.8, 12, 0.46], [31.3, 35.9, -6.2, 1, 0.46], [13.4, 17.8, -9, -5, 0.46], [-1.2, 4, 4, 11.2, 0.46]].flatMap(([a, b, c, d, h]) => box(...WOVEN, a, b, c, d, h)),
+  // the broadcaster: the terrace and its steps (they cannot be climbed), the posts of the porch, pond and beds of the square
+  ...box(...TV, 2, 47, 0, 15, 2.4), ...box(...TV, 77, 124.3, 0, 15, 2.4), ...box(...TV, 47, 77, 0, 14.8, 2.4), ...[21, 37].flatMap((u) => [11, 20].flatMap((v) => box(...TVN, u - 0.4, u + 0.4, v - 0.4, v + 0.4, 4.6))), ...box(...TVS, 23.4, 32.6, -22.6, -13.4, 0.42), ...[[3, 15], [42, 56]].flatMap(([a, b]) => box(...TVS, a, b, -36.5, -33, 0.5)),
+  // the state bank: rows of pines, the four discs; the drum and the bed of the two by the stream
+  ...[[3.4, 28.4, 7, 11.5], [38.4, 60.4, 6, 10.5], [64.4, 90.4, 6, 10.5], [94.4, 120.4, 6, 10.5]].flatMap(([a, b, c, d]) => box(...BANK, a, b, c, d, 0.35)), ...[0, 1, 2, 3].flatMap((i) => box(...BANK, -9.4 - i * 0.2, -8.2 - i * 0.2, -32.2 + i * 6.2, -27.8 + i * 6.2, 4.4)),
+  ...box(...PHONE, 4, 20, -52.6, -48.6, 0.45), -588.5, 3991, 0, 3.6, 4, 0.45,
 ];
