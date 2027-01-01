@@ -64,13 +64,20 @@ export function hedge(k: Kit, f: Face, u0: number, u1: number, d0: number, d1: n
   });
 }
 
+/** Glass whose frames are only painted on it: for windows so high that nobody sees them stand out. */
+export function paintedPanes(f: Face, h: Hole, d: number, nu: number, nv: number, col: RGB, line: number, use: number) {
+  const w = (h.u1 - h.u0) / nu, t = (h.y1 - h.y0) / nv, o = (Math.floor(Math.abs(f.a[0] * 7.3 + f.a[1] * 3.1 + h.u0 * 1.7)) % 997) * 6, v = Math.round(h.y0 / 2.4);
+  f.k.quad('glass', f.at(h.u0, h.y0, d), f.at(h.u1, h.y0, d), f.at(h.u1, h.y1, d), f.at(h.u0, h.y1, d), { col, aux: [-line / w, line / t, use] }, [[o, v], [o + nu, v], [o + nu, v + nv], [o, v + nv]]);
+}
+
 /** A wall from y0 to y1 with sunk windows in panes about pw wide; their reveals and frames near by only. */
-export function sunk(k: Kit, f: Face, m: 'stone' | 'conc' | 'metal' | 'brick', y0: number, y1: number, holes: Hole[], l: Look, o: { col: RGB; pw?: number; ph?: number; deep?: number; use?: number; frame?: RGB | null; u0?: number; u1?: number; line?: number; d?: number }) {
+export function sunk(k: Kit, f: Face, m: 'stone' | 'conc' | 'metal' | 'brick', y0: number, y1: number, holes: Hole[], l: Look, o: { col: RGB; pw?: number; ph?: number; deep?: number; use?: number; frame?: RGB | null; u0?: number; u1?: number; line?: number; d?: number; /** above this height the frames are only painted */ flat?: number }) {
   const deep = o.deep ?? 0.18, d = o.d ?? 0;
   f.wall(m, o.u0 ?? 0, o.u1 ?? f.len, y0, y1, holes, l, d);
   for (const h of holes) {
     const nu = Math.max(1, Math.round((h.u1 - h.u0) / (o.pw ?? 1.3))), nv = Math.max(1, Math.round((h.y1 - h.y0) / (o.ph ?? 9)));
-    f.glass(h.u0, h.u1, h.y0, h.y1, d - deep, { nu, nv, col: o.col, line: o.line ?? 0.04, use: o.use ?? 0 });
+    if (h.y0 > (o.flat ?? 1e9)) paintedPanes(f, h, d - deep, nu, nv, o.col, o.line ?? 0.04, o.use ?? 0);
+    else f.glass(h.u0, h.u1, h.y0, h.y1, d - deep, { nu, nv, col: o.col, line: o.line ?? 0.04, use: o.use ?? 0 });
     k.detail(() => {
       f.reveal(m, h, deep, l, d);
       if (o.frame) f.frame(h, d - deep, 0.06, 0.06, L(o.frame));
@@ -160,4 +167,15 @@ export function band(k: Kit, f: Face, way: V2[], half: number, d: number, deep: 
 export function cone(k: Kit, x: number, y: number, z: number, h: number, seed: number) {
   k.tube('conc', x, z, h * 0.02, y, y + h * 0.3, L(rgb(70, 54, 42)), 6);
   for (let i = 0, n = Math.round(h * 2.4); i < n; i++) { const t = i / n; k.shrub(x, y + h * 0.04 + t * h * 0.9, z, h * (0.27 * (1 - t) + 0.05), seed + i); }
+}
+
+/** A turning door of glass before (or in) a wall at u, its middle d out: four wings under a drum. */
+export function turning(k: Kit, f: Face, u: number, d: number, l: Look = L(rgb(178, 182, 184)), top: Look = L(rgb(176, 180, 182), 0.6, 0)) {
+  const c = f.xz(u, d), r = 1.55, ring = (i: number, h: number): V3 => [c[0] + Math.cos((i * Math.PI) / 8) * r, h, c[1] + Math.sin((i * Math.PI) / 8) * r];
+  k.tube('metal', c[0], c[1], r + 0.06, 2.45, 2.95, top, 24), k.cap('metal', Array.from({ length: 16 }, (_, i) => [ring(i, 0)[0], ring(i, 0)[2]] as V2), 2.46, L(rgb(120, 122, 124)), true), k.cap('metal', Array.from({ length: 16 }, (_, i) => [ring(i, 0)[0], ring(i, 0)[2]] as V2), 0.07, L(rgb(70, 72, 74), 0.05, 0));
+  k.detail(() => {
+    for (const g of [6, 7, 8, 9, 14, 15, 0, 1]) { k.quad('pane', ring(g + 1, 0.1), ring(g, 0.1), ring(g, 2.45), ring(g + 1, 2.45), { col: [1, 1, 1], aux: [0.05, 0.9, 0] }); for (const i of [g, g + 1]) k.bar('metal', ring(i, 0.06), ring(i, 2.46), 0.04, 0.04, l); }
+    for (let i = 0; i < 4; i++) { const a = 0.4 + (i * Math.PI) / 2, x = c[0] + Math.cos(a) * 1.45, z = c[1] + Math.sin(a) * 1.45; k.quad('pane', [c[0], 0.12, c[1]], [x, 0.12, z], [x, 2.4, z], [c[0], 2.4, c[1]], { col: [1, 1, 1], aux: [0.05, 0.9, 0] }), k.quad('pane', [x, 0.12, z], [c[0], 0.12, c[1]], [c[0], 2.4, c[1]], [x, 2.4, z], { col: [1, 1, 1], aux: [0.05, 0.9, 0] }); for (const h of [0.14, 1.05, 2.38]) k.bar('metal', [c[0], h, c[1]], [x, h, z], 0.05, 0.05, l); k.bar('metal', [x, 0.1, z], [x, 2.42, z], 0.05, 0.05, l); }
+    k.tube('metal', c[0], c[1], 0.05, 0.06, 2.45, l, 8);
+  });
 }

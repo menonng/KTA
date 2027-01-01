@@ -2,7 +2,7 @@
 import { ball, disc, I, room } from '../../indoors';
 import { Face, rgb, rng, shade, type Kit, type Look, type RGB, type V2, type V3 } from '../../kit';
 import { camera, doors, inside } from '../ydp/fittings';
-import { DARK, G, hall, L, put, roofGear } from './parts';
+import { DARK, G, hall, L, put, roofGear, turning } from './parts';
 
 /**
  * A slab of blue glass whose south wall leans in over the avenue and out again near the top, its north edge cut back under the crown; every
@@ -122,16 +122,7 @@ export function tiltTower(k: Kit) {
     for (const u of [27.8, 31, 47.8]) b2.who(u, 7.6, false, 3.14);
   });
   // the turning door by the corner, two plain ones, mats; names and notices on the glass
-  const turning = (f: Face, u: number, d: number) => {
-    const c = f.xz(u, d), r = 1.55, ring = (i: number, h: number): V3 => [c[0] + Math.cos((i * Math.PI) / 8) * r, h, c[1] + Math.sin((i * Math.PI) / 8) * r], l = L(rgb(178, 182, 184));
-    k.tube('metal', c[0], c[1], r + 0.06, 2.45, 2.95, L(rgb(176, 180, 182), 0.6, 0), 24), k.cap('metal', Array.from({ length: 16 }, (_, i) => [ring(i, 0)[0], ring(i, 0)[2]] as V2), 2.46, L(rgb(120, 122, 124)), true), k.cap('metal', Array.from({ length: 16 }, (_, i) => [ring(i, 0)[0], ring(i, 0)[2]] as V2), 0.07, L(rgb(70, 72, 74), 0.05, 0));
-    k.detail(() => {
-      for (const g of [6, 7, 8, 9, 14, 15, 0, 1]) { k.quad('pane', ring(g + 1, 0.1), ring(g, 0.1), ring(g, 2.45), ring(g + 1, 2.45), { col: [1, 1, 1], aux: [0.05, 0.9, 0] }); for (const i of [g, g + 1]) k.bar('metal', ring(i, 0.06), ring(i, 2.46), 0.04, 0.04, l); }
-      for (let i = 0; i < 4; i++) { const a = 0.4 + (i * Math.PI) / 2, x = c[0] + Math.cos(a) * 1.45, z = c[1] + Math.sin(a) * 1.45; k.quad('pane', [c[0], 0.12, c[1]], [x, 0.12, z], [x, 2.4, z], [c[0], 2.4, c[1]], { col: [1, 1, 1], aux: [0.05, 0.9, 0] }), k.quad('pane', [x, 0.12, z], [c[0], 0.12, c[1]], [c[0], 2.4, c[1]], [x, 2.4, z], { col: [1, 1, 1], aux: [0.05, 0.9, 0] }); for (const h of [0.14, 1.05, 2.38]) k.bar('metal', [c[0], h, c[1]], [x, h, z], 0.05, 0.05, l); k.bar('metal', [x, 0.1, z], [x, 2.42, z], 0.05, 0.05, l); }
-      k.tube('metal', c[0], c[1], 0.05, 0.06, 2.45, l, 8);
-    });
-  };
-  turning(s, 5.4, D + 0.2);
+  turning(k, s, 5.4, D + 0.2);
   for (const u of [8.6, 30.6, 45]) doors(s, u - 0.95, u + 0.95, 0.08, 2.45, (u < U0 ? D : back) + 0.02);
   put(s, 'sqt', 11.2, 4.28, 0.36, { d: D + 0.02, t: 0.03, day: 0.1 });
   for (const [f, u] of [[s, 2.6], [w, w.len - 3], [s, 40]] as const) camera(f, u, 4.7, u === 40 ? back : D);

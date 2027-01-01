@@ -166,7 +166,7 @@ export function officeTower(k: Kit) {
       const n = Math.max(2, Math.round((f.len - 0.6) / 1.25)), w = (f.len - 0.6) / n;
       for (let i = 0; i < n; i++) h.push({ u0: 0.3 + i * w + 0.12, u1: 0.3 + (i + 1) * w - 0.12, y0: 99.6, y1: 104.4 });
     }
-    sunk(k, f, 'stone', y0, y1, h, wall, { col: GL, pw: 1.25, deep: 0.16, frame: null });
+    sunk(k, f, 'stone', y0, y1, h, wall, { col: GL, pw: 1.25, deep: 0.16, frame: null, flat: 42 });
   };
   // the two slabs, east and west of the shafts; `S` the end to 을지로 and `N` the one to 청계천 are the same turned round
   const up: V2[] = [[5441.3, -1069.4], [5443.4, -1070.3], [5448, -1075.8], [5447.7, -1117.5], [5443.1, -1122.4], [5434.3, -1122.4], [5433.2, -1119.6], [5431, -1119.6], [5430.9, -1118.15], [5428.3, -1118.2], [5422.75, -1112.25], [5423.3, -1068.75], [5428.9, -1063.15], [5438.2, -1063.5], [5438.3, -1066], [5440, -1068]];
@@ -197,7 +197,7 @@ export function officeTower(k: Kit) {
     k.cap('stone', arc(c, 1.62, 0, Math.PI * 1.98, 16), TOP - 0.6, cap);
     for (const g of along(k, arc(c, 1.6, a0 + 2.75, a0 - 0.3, 10))) g.rect('stone', 0, g.len, TOP - 1, TOP - 0.6, 0, cap), g.rect('stone', 0, g.len, 0, 0.5, 0, cap);
     k.detail(() => {
-      for (const g of along(k, p)) for (let y = 0.5 + 0.855; y < 38; y += 0.855) g.box('metal', 0, g.len, y - 0.05, y + 0.05, 0, 0.06, L(rgb(176, 182, 178)));
+      for (const g of along(k, p)) for (let y = 0.5 + 0.855; y < 38; y += 0.855) g.rect('metal', 0, g.len, y - 0.05, y + 0.05, 0.05, L(rgb(176, 182, 178)));
     });
   }
   // the broader foot to the east, over the pavement on columns; its middle floors set the same windows wider apart

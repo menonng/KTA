@@ -31,4 +31,6 @@ export const OUTSIDE: number[] = [
   5516.5, -917.7, 0, 0.6, 25, 0.8,
   // brickHotel: the part of its low front east of the map's outline, which is the tower's alone
   5318.6, -774.5, 0.237, 4.1, 12, 16,
+  // its two long pots of bamboo by the drive; bandOffice: the board of lit panes by its steps
+  5300.3, -750.1, 0.305, 0.65, 1.3, 0.55, 5325.4, -758, 0.305, 0.65, 1.3, 0.55, 5329.05, -748, 0.42, 0.4, 0.15, 2.5,
 ];

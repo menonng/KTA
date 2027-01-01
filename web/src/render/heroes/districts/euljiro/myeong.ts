@@ -1,8 +1,10 @@
 // The crossing of 명동길 and 명동중앙로: the old theatre and the bank with the round tower (the bank behind the curtain: curtain.ts).
 // Measured on a 360° photograph of a June evening (docs/districts/euljiro.md), levelled by the theatre's own cornice.
 import * as THREE from 'three';
-import { Face, rgb, rng, type Hole, type Kit, type Look, type RGB, type V2, type V3 } from '../../kit';
-import { along, arc, column, G, hall, L, put, sunk } from './parts';
+import { ball, I, room } from '../../indoors';
+import { Face, rgb, rng, shade, type Hole, type Kit, type Look, type RGB, type V2, type V3 } from '../../kit';
+import { bankHall, camera, condenser, doors, drain, inside, meters } from '../ydp/fittings';
+import { along, arc, column, DARK, G, hall, L, nameOf, put, roofGear } from './parts';
 
 /** From a to c round the corner b with radius r, d outside of it (left to right seen from outside). */
 export function round(a: V2, b: V2, c: V2, r: number, n: number, d = 0): V2[] {
@@ -214,7 +216,7 @@ export function drumBank(k: Kit) {
   const W = new Face(k, w, c), S = new Face(k, c, e);
   // glass of the upper storeys, a hand inside the podium, parted at the corner
   for (const [f, u0, u1] of [[W, 0, W.len - 4.6], [S, 4.6, S.len]] as [Face, number, number][]) {
-    f.glass(u0, u1, POD, TOP, -0.35, { nu: Math.round((u1 - u0) / 1.45), nv: 10, col: GL, line: 0.03, use: -1 });
+    f.glass(u0, u1, POD, TOP, -0.35, { nu: Math.round((u1 - u0) / 1.45), nv: 10, col: GL, line: 0.03, use: 0 });
     f.glass(u0, u1, TOP, TOP + 1.5, -0.35, { nu: Math.round((u1 - u0) / 1.45), nv: 1, col: rgb(60, 82, 98), line: 0.05, use: -1 });
     for (let j = 1; j <= 10; j++) if (j % 2) f.box('metal', u0, u1, POD + j * 1.89 - 0.05, POD + j * 1.89 + 0.05, -0.35, -0.22, L(rgb(54, 66, 78)));
     f.box('metal', u0, u1, TOP + 1.45, TOP + 1.6, -0.5, -0.2, L(rgb(92, 106, 116)));
@@ -244,22 +246,23 @@ export function drumBank(k: Kit) {
   }
   k.cap('metal', arc(t, 2.5, 0, Math.PI * 1.93, 28), 32, L(rgb(90, 88, 88)));
   const a = Math.atan2(c[1] - t[1], c[0] - t[0]), N = new Face(k, [t[0] + Math.cos(a + 0.62) * 2.5, t[1] + Math.sin(a + 0.62) * 2.5], [t[0] + Math.cos(a - 0.62) * 2.5, t[1] + Math.sin(a - 0.62) * 2.5]);
+  k.detail(() => { for (const g of [-0.42, 0.42]) N.box('metal', N.len / 2 + g - 0.02, N.len / 2 + g + 0.02, 25.6, 26.9, 0.05, 0.5, L(rgb(70, 68, 68))); });
   put(N, 'sbank', N.len / 2, 26, 1.0, { d: 0.5, t: 0.12, fit: 2.7 });
   // the mark over it: a leaf in a ring
   const disc = (u: number, y: number, r: number, n = 20): V2[] => Array.from({ length: n }, (_, i) => [u + Math.cos((i / n) * Math.PI * 2) * r, y + Math.sin((i / n) * Math.PI * 2) * r]);
   N.plate('face', disc(N.len / 2, 28.5, 0.95), 0.48, 0.6, G(rgb(212, 214, 214), 0.05, 1)), N.plate('metal', [[N.len / 2 - 0.5, 28], [N.len / 2 + 0.1, 28.05], [N.len / 2 + 0.55, 29], [N.len / 2 - 0.15, 28.95]], 0.6, 0.63, L(rgb(58, 66, 74)));
   // podium: pale panels round the corner
-  const path = (d: number, r = 3.2) => along(k, round(w, c, e, r, 8, d)), P = path(0.35), last = P.length - 1;
+  const END = S.len - 6.2, e2 = S.xz(END), path = (d: number, r = 3.2) => along(k, round(w, c, e2, r, 8, d)), P = path(0.35), last = P.length - 1;
   for (const f of P) {
     f.rect('metal', 0, f.len, 3.9, 9.3, 0, white);
     f.rect('stone', 0, f.len, 3.05, 3.9, 0, pale);
   }
   for (const f of path(0.95)) f.box('metal', 0, f.len, 9.35, POD, -1, 0, L(rgb(152, 150, 150))), f.box('face', 0, f.len, 9.5, 10.15, 0, 0.03, G(rgb(214, 214, 214), 0.04, 1.1));
   for (const f of path(0.6)) f.box('metal', 0, f.len, 3.55, 3.95, -0.5, 0, L(rgb(140, 138, 138))), f.box('face', 0, f.len, 3.62, 3.86, 0, 0.03, G(rgb(214, 212, 208), 0.03, 1));
-  k.cap('metal', round(w, c, e, 3.2, 8, 0.95).concat([[5226, -742]]), POD, L(rgb(120, 120, 120)));
+  k.cap('metal', round(w, c, e2, 3.2, 8, 0.95).concat([[5226, -742]]), POD, L(rgb(120, 120, 120)));
   // the shop's pictures on the flat parts, between pilasters
   const fw = P[0], fs = P[last];
-  for (const [f, u0, u1, ids] of [[fw, fw.len - 14.6, fw.len - 0.4, ['pal2', 'pal1', 'pal3']], [fs, 0.4, fs.len - 0.5, ['pal3', 'pal2', 'pal1', 'pal3', 'pal2']]] as [Face, number, number, string[]][]) {
+  for (const [f, u0, u1, ids] of [[fw, fw.len - 14.6, fw.len - 0.4, ['pal2', 'pal1', 'pal3']], [fs, 0.4, fs.len - 0.5, ['pal3', 'pal2', 'pal1']]] as [Face, number, number, string[]][]) {
     const n = ids.length, s = (u1 - u0) / n;
     ids.forEach((id, i) => f.pic('euljiro_' + id, u0 + i * s + 0.55, u0 + (i + 1) * s - 0.55, 4.15, 9.2, 0.03, 0.1, 0, 'sign'));
     for (let i = 0; i <= n; i++) f.box('metal', u0 + i * s - 0.34, u0 + i * s + 0.34, 3.95, 9.35, 0, 0.12, pale);
@@ -281,12 +284,76 @@ export function drumBank(k: Kit) {
   // white boards on the glass beside it
   W.box('face', W.len - 14.6, W.len - 8.2, 12.2, 13.9, -0.35, -0.05, G(rgb(198, 200, 200), 0.05, 0.9));
   S.box('metal', 8, S.len - 1.2, 10.7, 17.4, -0.35, -0.05, L(rgb(166, 160, 157), 0, 0)), S.pic('euljiro_soft', 8.1, S.len - 1.3, 10.8, 17.3, -0.03, 0.08, 0, 'sign');
-  // ground floor: the bank to the west, the toy shop at the corner
-  for (const [i, f] of path(-0.4, 2.8).entries()) hall(k, f, 0, f.len, 0.05, 3.05, 0, i === 0 ? ['bank', 'bank', 'cafe'] : ['clothes', 'shoes', 'books'], 151 + i, rgb(166, 150, 146), { fill: i === 0 || i === last ? 14 : f.len, bay: 1.5, bar: 2.45, col: rgb(150, 146, 144), door: i === last ? 4 : undefined });
-  for (const f of [fw, fs]) for (let u = 0.3; u < f.len; u += 5.6) f.box('stone', u, u + 0.7, 0, 3.1, -0.75, 0, pale, true);
-  k.cap('metal', round(w, c, e, 3.2, 8, 0.35).concat([[5226, -742]]), 3.05, pale, true);
+  // ---- ground floor: the toy shop round the corner, a shop for the face at its far west end; the bank under its blue board at the east end
+  const G0 = path(-0.4, 2.8), gw = G0[0], gs = G0[last], tint = rgb(214, 196, 190), frame = L(rgb(150, 146, 144)), FL = 0.06, HD = 3.05;
+  const q0g = G0[1].a, q1g = G0[last - 1].b, mid0 = new Face(k, q0g, q1g), shop = { floor: rgb(176, 158, 138), wall: tint, ceil: rgb(216, 212, 206), lamps: 'spots' as const };
+  hall(k, gw, 0, 7.4, FL, HD, 0, ['beauty', 'cafe'], 151, rgb(190, 176, 170), { fill: 7.4, bay: 1.5, bar: 2.45, col: rgb(150, 146, 144), door: 1.9 });
+  toys(k, gw, 7.5, gw.len - 0.05, FL, HD, 1), toys(k, mid0, 0.02, mid0.len - 0.02, FL, HD, 2), toys(k, gs, 0.05, gs.len - 0.1, FL, HD, 3);
+  // (between the chord of the corner's room and its bent front)
+  for (const [y, down] of [[FL, false], [HD, true]] as const) k.cap('inn', [q0g, ...G0.slice(1, last).map((f) => f.b)], y, I(down ? shop.ceil : shop.floor, 0.5), down);
+  for (const [f, a, b] of [[gw, 7.5, gw.len], ...G0.slice(1, last).map((f) => [f, 0, f.len] as [Face, number, number]), [gs, 0, gs.len]] as [Face, number, number][]) {
+    f.pane(a, b, FL, HD, 0, 0.06, 1);
+    k.detail(() => { const m = Math.max(1, Math.round((b - a) / 1.5)); for (let i = 0; i <= m; i++) f.box('metal', a + ((b - a) * i) / m - 0.03, a + ((b - a) * i) / m + 0.03, FL, HD, 0, 0.1, frame); for (const y of [FL + 0.05, 2.45, HD - 0.04]) f.box('metal', a, b, y - 0.04, y + 0.04, 0, 0.09, frame); });
+  }
+  doors(gw, 9.8, 11.7, FL, 2.4, 0.02, frame), doors(gs, 3.9, 5.8, FL, 2.4, 0.02, frame);
+  for (const [f, us] of [[fw, [0.3, 7.6, fw.len - 0.9]], [fs, [0.2, 7.2, fs.len - 0.9]]] as [Face, number[]][]) for (const u of us) f.box('stone', u, u + 0.7, 0, HD + 0.05, -0.75, 0, L(rgb(178, 170, 170), 0.9, 1.05), true);
+  k.cap('metal', round(w, c, e2, 3.2, 8, 0.35).concat([[5226, -742]]), HD, pale, true), k.cap('stone', round(w, c, e2, 3.2, 8, 0.5).concat([[5226, -742]]), 0.05, L(rgb(132, 126, 120), 0.6, 0.6));
   const mid = P[Math.round(last / 2)];
   mid.box('metal', -1.6, mid.len + 1.6, 2.5, 3.1, 0.25, 0.4, L(rgb(28, 28, 30)), true), put(mid, 'pals', mid.len / 2, 2.62, 0.36, { d: 0.41, t: 0.05 });
-  fw.box('metal', fw.len - 5.4, fw.len - 4.2, 0.4, 3, 0.05, 0.3, L(rgb(178, 172, 170)), true), fw.box('face', fw.len - 5.25, fw.len - 4.35, 0.8, 2.8, 0.3, 0.32, G(rgb(150, 44, 40), 0.05, 0.9));
-  put(fw, 'sbank', 3.6, 3.12, 0.38, { d: 0.12, t: 0.05, col: rgb(44, 66, 110) });
+  k.detail(() => {
+    // small boards on the pale band, the lamps that wash it, cameras at the ends of the front
+    for (const [f, u] of [[fs, 5.2], [fs, 11.4]] as const) f.box('metal', u, u + 2.5, 3.14, 3.5, 0, 0.12, L(rgb(30, 30, 32)), true), put(f, 'pals', u + 1.25, 3.22, 0.2, { d: 0.12, t: 0.03 });
+    for (const f of P) for (let u = 0.5; u < f.len; u += 1.1) f.box('metal', u - 0.12, u + 0.12, 9.3, 9.36, 0.35, 0.5, L(rgb(70, 70, 72)), true), f.box('metal', u - 0.05, u + 0.05, 3.02, 3.06, 0.1, 0.24, L(rgb(70, 70, 72)), true);
+    for (let u = 1.4; u < fs.len; u += 1.9) { const p = fs.xz(u, -0.35); k.box('lamp', p[0], HD - 0.03, p[1], 0.07, 0.03, 0.07, 0, L(rgb(255, 236, 206)), true); }
+    fw.box('metal', fw.len - 1.5, fw.len - 1.05, 1.2, 1.9, 0, 0.05, L(rgb(44, 46, 50))), fw.box('face', fw.len - 1.47, fw.len - 1.08, 1.23, 1.87, 0.05, 0.055, G(rgb(190, 180, 168), 0.05, 0.6));
+  });
+  camera(fw, 1.2, 3.4), camera(fs, 1.1, 3.4), camera(fs, fs.len - 0.5, 3.4);
+  fw.box('metal', fw.len - 5.4, fw.len - 4.2, 0.4, 3, 0.05, 0.3, L(rgb(178, 172, 170)), true), fw.box('face', fw.len - 5.25, fw.len - 4.35, 0.8, 2.8, 0.3, 0.32, G(rgb(104, 42, 42), 0.02, 0.8)), put(fw, 'glow', fw.len - 4.8, 2.15, 0.3, { d: 0.32, t: 0.02 });
+  for (let i = 0; i < 5; i++) fw.rect('face', fw.len - 5.1, fw.len - 4.5 - (i % 2) * 0.15, 1.8 - i * 0.16, 1.87 - i * 0.16, 0.325, G(rgb(206, 190, 184), 0.05, 0.8));
+  // the bay at the east end, dark glass down to the bank
+  const blue = rgb(44, 66, 116), u0 = END + 0.1, u1 = S.len - 0.05;
+  S.glass(END, S.len, 4.5, POD, -0.35, { nu: 4, nv: 3, col: GL, line: 0.03, use: 0 });
+  for (const y of [6.4, 8.35]) S.box('metal', END, S.len, y - 0.06, y + 0.06, -0.35, -0.2, L(rgb(54, 66, 78)));
+  new Face(k, S.xz(END, 0.95), S.xz(END, -0.6)).rect('metal', 0, 1.55, 0, POD, 0, white);
+  S.box('metal', u0, u1, 3.5, 4.5, -0.4, 0.35, L(blue), true), put(S, 'sbank', (u0 + u1) / 2 + 0.5, 3.74, 0.52, { d: 0.35, t: 0.06 }), S.plate('face', disc(u0 + 1.15, 4, 0.3, 16), 0.35, 0.4, G(rgb(212, 214, 216), 0.08, 1.1));
+  S.box('face', u0, u1, 3.44, 3.5, 0.1, 0.35, G(rgb(212, 214, 212), 0.05, 1.1));
+  bankHall(k, S, u0, u1, FL, 3.45, -0.5, { deep: 6.2, col: blue, name: nameOf('sbank'), atm: 1.9, seed: 15 }), S.pane(u0, u1, FL, 3.45, -0.48, 0.1, 1.1);
+  doors(S, u0 + 2.6, u0 + 4.5, 0.08, 2.5, -0.46);
+  k.detail(() => { for (const u of [u0, u0 + 1.9, u0 + 2.55, u0 + 4.55, u1]) S.box('metal', u - 0.035, u + 0.035, FL, 3.45, -0.5, -0.38, L(rgb(70, 74, 80))); S.box('metal', u0, u1, 2.5, 2.57, -0.5, -0.38, L(rgb(70, 74, 80))); for (let i = 0; i < 4; i++) S.rect('face', u0 + 4.8, u0 + 5.2 - (i % 2) * 0.1, 1.9 - i * 0.09, 1.94 - i * 0.09, -0.47, G(rgb(200, 204, 206), 0.03, 0.3)); });
+  camera(S, u1 - 0.4, 3.3, -0.3);
+  // ---- an open rail of slats round the head of the glass, what stands on the roof, pipes and units on the walls behind
+  k.detail(() => { for (const [f, a, b] of [[W, 0, W.len - 4.6], [S, 4.6, S.len]] as [Face, number, number][]) for (let u = a + 0.7; u < b; u += 0.72) f.box('metal', u - 0.03, u + 0.03, TOP + 0.05, TOP + 1.45, -0.33, -0.24, L(rgb(46, 60, 72))); });
+  const RD = TOP - 0.1;
+  roofGear(k, S, RD, { house: [14, 19, -14, -9], units: [7, -9.4, 5], tank: [23.5, -8], vents: [[21, -4], [22.4, -4], [12, -16]], duct: [6.5, 13, -12.4] });
+  const bf = along(k, back);
+  for (const [f, us] of [[bf[0], [2, 5.4]], [bf[1], [3, 8, 13]], [bf[2], [2.5, 6]], [bf[8], [2, 6]]] as [Face, number[]][]) for (const u of us) if (u + 1.6 < f.len) for (let j = 0; j < 7; j++) {
+    const H: Hole = { u0: u, u1: u + 1.5, y0: 4.9 + j * 3.4, y1: 6.5 + j * 3.4 };
+    f.glass(H.u0, H.u1, H.y0, H.y1, 0.02, { nu: 2, nv: 1, col: rgb(44, 54, 62), line: 0.035 }), k.detail(() => f.frame(H, 0.0, 0.07, 0.08, L(rgb(140, 140, 136)))), j % 3 === 1 && condenser(f, u + 2.1 < f.len ? u + 2.1 : u - 0.6, H.y0 - 0.2);
+  }
+  drain(bf[1], 1.2, 0, TOP, 0, rgb(130, 128, 124)), drain(bf[2], 1.4, 0, TOP, 0, rgb(130, 128, 124)), meters(bf[1], 5, 1.2, 4);
+  k.detail(() => { bf[1].box('metal', 10, 11, 0.04, 2.15, 0, 0.06, L(rgb(92, 98, 100))), bf[1].box('metal', 10.82, 10.87, 1, 1.14, 0.06, 0.12, L(rgb(180, 182, 182))); });
+}
+
+/** A shop of soft toys behind glass: stepped boards along the walls full of them, a tiered table, a big one in the window, a till. */
+function toys(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: number, seed: number) {
+  const D = 6, w = u1 - u0, q = inside(k, f, y0, -0.04, 400 + seed), R = q.R, C: RGB[] = [rgb(196, 176, 150), rgb(150, 166, 178), rgb(190, 160, 96), rgb(172, 128, 126), rgb(206, 202, 192), rgb(136, 152, 116), rgb(150, 118, 88)];
+  room(k, f, u0, u1, y0, y1, -0.04, D, { floor: rgb(176, 158, 138), wall: rgb(206, 184, 180), ceil: rgb(216, 212, 206), lamps: 'spots' });
+  const one = (u: number, h: number, v: number, r: number, c: RGB, n = 6) => {
+    const l = q.l(c, v, 0.03), e = Math.floor(R() * 3);
+    ball(k, 'inn', q.at(u, h + r * 0.9, v), r * 0.9, l, n), ball(k, 'inn', q.at(u, h + r * 2.35, v - r * 0.1), r * 0.82, l, n);
+    for (const s of [-1, 1]) e === 1 ? q.bar([u + s * r * 0.35, h + r * 2.9, v], [u + s * r * 0.5, h + r * 4.1, v], r * 0.4, c, 0.03) : ball(k, 'inn', q.at(u + s * r * 0.66, h + r * (e ? 2.3 : 3.05), v), r * 0.32, l, 4), n > 4 && ball(k, 'inn', q.at(u + s * r * 0.3, h + r * 2.45, v - r * 0.88), r * 0.09, q.l(rgb(40, 34, 34), v), 4);
+  };
+  k.detail(() => {
+    const pale = rgb(214, 196, 176), shelf = rgb(178, 142, 104);
+    for (let j = 0; j < 5; j++) { const h = 0.3 + j * 0.48; q.box(u0 + 0.15, u1 - 0.15, h, h + 0.04, D - 0.45, D - 0.05, shelf); for (let u = u0 + 0.35; u < u1 - 0.3; u += 0.46 + R() * 0.16) one(u, h + 0.04, D - 0.25, 0.085 + R() * 0.03, C[(Math.floor(u * 1.3) + j) % 7], 4); }
+    q.box(u0 + 0.1, u1 - 0.1, 2.68, 2.72, D - 0.5, D - 0.1, rgb(255, 232, 206), 1.5);
+    for (let c = 0; c < Math.max(1, Math.floor(w / 3.4)); c++) {
+      const m = u0 + ((c + 0.5) * w) / Math.max(1, Math.floor(w / 3.4));
+      q.box(m - 0.9, m + 0.9, 0, 0.5, 2.3, 3.7, pale), q.box(m - 0.55, m + 0.55, 0.5, 0.86, 2.6, 3.4, pale);
+      for (let i = 0; i < 9; i++) one(m - 0.75 + (i % 5) * 0.37, i < 5 ? 0.5 : 0.86, i < 5 ? 2.44 : 2.85, 0.1 + R() * 0.03, C[(i + c + seed) % 7]);
+      if (R() < 0.6) q.who(m + 1.15, 2.2, false, -1.3);
+    }
+    one(u0 + 0.75, 0.16, 0.75, 0.34, C[seed % 7], 10), q.box(u0 + 0.25, u0 + 1.25, 0, 0.16, 0.3, 1.2, rgb(206, 196, 188)), one(u1 - 0.7, 0.16, 0.8, 0.28, C[(seed + 3) % 7], 10), q.box(u1 - 1.15, u1 - 0.25, 0, 0.16, 0.35, 1.25, rgb(206, 196, 188));
+    q.box(u1 - 1.9, u1 - 0.5, 0, 1, 4.4, 4.9, rgb(186, 150, 146)), q.box(u1 - 1.95, u1 - 0.45, 1, 1.05, 4.35, 4.95, rgb(224, 216, 208)), q.box(u1 - 1.3, u1 - 1, 1.05, 1.32, 4.6, 4.64, DARK), q.who(u1 - 1.1, 5.25);
+  });
 }

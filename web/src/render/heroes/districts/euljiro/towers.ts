@@ -1,7 +1,7 @@
 // The offices and the hotel round 을지로2가 네거리, on both sides of 삼일대로. Measured with cross.ts, on the same photographs.
 import { fitOut } from '../../trades';
 import { Face, rgb, rng, type Hole, type Kit, type RGB, type V2, type V3 } from '../../kit';
-import { along, column, DARK, glassPlate, hall, hedge, L, oblong, put, ringOf, STEEL, sunk } from './parts';
+import { along, column, DARK, glassPlate, hall, hedge, L, oblong, paintedPanes, put, ringOf, STEEL, sunk } from './parts';
 
 /** To whole millimetres (Face.wall drops a strip whose edge rounds past its own). */
 const mm = (y: number) => Math.round(y * 1000) / 1000;
@@ -239,10 +239,10 @@ export function hotel(k: Kit) {
       }
       f.wall('metal', 0, f.len, y, mm(base + (j + 1) * FH), h, pier);
       for (const q of h) {
-        f.glass(q.u0, q.u1, q.y0, q.y1, -0.16, { nu: q.u1 - q.u0 > 2.6 ? 2 : 1, nv: 1, col: glass, line: 0.022, use: 1, dark: false });
+        q.y0 > 50 ? paintedPanes(f, q, -0.16, q.u1 - q.u0 > 2.6 ? 2 : 1, 1, glass, 0.022, 1) : f.glass(q.u0, q.u1, q.y0, q.y1, -0.16, { nu: q.u1 - q.u0 > 2.6 ? 2 : 1, nv: 1, col: glass, line: 0.022, use: 1, dark: false });
         k.detail(() => {
           f.reveal('metal', q, 0.16, pier);
-          f.box('metal', q.u0 + 0.5, q.u0 + 0.55, q.y0, q.y1, -0.16, -0.1, L(DARK));
+          f.rect('metal', q.u0 + 0.5, q.u0 + 0.55, q.y0, q.y1, -0.11, L(DARK));
         });
       }
     }
@@ -328,10 +328,11 @@ export function boneTowers(k: Kit) {
       g.glass(0, g.len, FOOT, CR, 0, { nu: n, nv: rows, col: green, line: 0.05 });
       for (let j = 0; j < rows; j++) {
         const y = FOOT + j * FH, s = j % 2 ? 0.52 : 0;
-        for (let q = 0; q < n; q++) {
+        // (strips a hand wide: from where only the coarse half of the building is drawn they are finer than a dot)
+        (back ? (f: () => void) => k.detail(f) : (f: () => void) => f())(() => { for (let q = 0; q < n; q++) {
           g.rect('metal', (q + s) * w, Math.min(g.len, (q + s) * w + 0.34), y + 0.3, y + FH, 0.02, dark);
-          if (!back && (q * 5 + j * 3) % 7 < 3) g.rect('metal', (q + s) * w + 0.4, Math.min(g.len, (q + s) * w + 0.72), y + 0.3, y + FH, 0.015, hazy);
-        }
+          if (!back && (q * 5 + j * 3) % 7 < 3) k.detail(() => g.rect('metal', (q + s) * w + 0.4, Math.min(g.len, (q + s) * w + 0.72), y + 0.3, y + FH, 0.015, hazy));
+        } });
         g.box('metal', 0, g.len, y - 0.06, y + 0.2, 0, 0.12, L(rgb(66, 76, 72)));
       }
       for (const u of [0, g.len - 1]) g.box('stone', u, u + 1, FOOT, TOP, 0, 0.2, stone);
