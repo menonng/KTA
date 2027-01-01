@@ -12,7 +12,7 @@ import { BIT, Input } from './platform/input';
 import { SpaceAudio } from './audio/space';
 import { Environment } from './render/environment';
 import { buildWorld, focusGroundHoles, isDowntown, setGroundHoles, setShopPlans } from './render/world';
-import { buildEntrances, updateEntrances } from './render/entrance';
+import { buildEntrances, entranceList, updateEntrances } from './render/entrance';
 import { Turns } from './render/turns';
 import { drawSkip, newFrame, skipEmptyDraws } from './render/drawskip';
 import { installPool, poolStats } from './render/pool';
@@ -287,8 +287,11 @@ async function boot() {
   // texture decoders (workers) run while the core builds the world. Each is awaited where it is
   // first needed.
   let startFilesIn = () => {};
-  const humansP = loadHumans(renderer, new Promise<void>((r) => (startFilesIn = r)));
-  const carModelsP = loadCarModels(renderer, env.night);
+  /** The street is on the screen (or the start goes on without showing it): what is not in that picture is taken up. */
+  let onLook = () => {};
+  const looked = new Promise<void>((r) => (onLook = r));
+  const humansP = loadHumans(renderer, new Promise<void>((r) => (startFilesIn = r)), looked);
+  const carModelsP = loadCarModels(renderer, env.night, looked);
   const texP = loadTextures(renderer);
 
   // What changes buildings after loading (complexes, uses, campuses) and the surveyed facades: the
@@ -335,6 +338,8 @@ async function boot() {
   void Promise.allSettled([texP, carModelsP, terrainP]).then(startFilesIn);
   const memory = wasm.memory as WebAssembly.Memory;
   const yieldNow = () => new Promise<void>((r) => setTimeout(r, 0));
+  /** Until what was drawn is on the screen (in a tab behind others no frame ever comes). */
+  const shownNow = () => new Promise<void>((r) => (requestAnimationFrame(() => setTimeout(r, 0)), setTimeout(r, 120)));
   // The whole map takes seconds to set up: a stage at a time, yielding between them, so the page
   // keeps answering (one long call made browsers report it as unresponsive).
   const setUp = async (): Promise<Game> => {
@@ -404,7 +409,7 @@ async function boot() {
   // Exits of every station in the region; nearest to 홍대입구역 first, so lookups by exit number
   // (spawn, bike docks, missions) find this station's exits.
   const startAt: [number, number] = resumeHere ? [resumeHere.x, resumeHere.z] : [0, 0];
-  const entrances = buildEntrances(game, scene, env.night, startAt).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
+  const entrances = entranceList(game).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
   await pause('건물 링');
   const spawnAt = entrances.find((e) => e.no === 9) ?? entrances[0] ?? { x: 0, z: 0, yaw: 0 };
   const startYaw = (at: { x: number; z: number }) => (resumeHere ? resumeHere.yaw : spawnAt.no === 9 ? vistaYaw(at.x, at.z) : spawnAt.yaw + Math.PI * 0.5);
@@ -486,6 +491,9 @@ async function boot() {
     bootTimes.push(['첫 그림(시작부터)', Math.round(performance.now() - t0)]);
     document.getElementById('loading')?.classList.add('hidden');
   }
+  if (firstLook) await shownNow();
+  onLook();
+  buildEntrances(game, scene, env.night, startAt);
   await pause('지하철역');
   // The stations under the street, drawn from the core's layout and entered by the canopies.
   // Building every hall takes seconds, so it runs a slice at a time once the game is up

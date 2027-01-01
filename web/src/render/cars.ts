@@ -13,6 +13,7 @@
 // Cars face +Z, sit on y = 0 and are centred on x.
 
 import { streetMirror } from './streetmirror';
+import { packed } from '../net';
 import * as THREE from 'three';
 import { detail } from './detail';
 import { snowTop } from './topsnow';
@@ -966,7 +967,9 @@ let MODELS: VehicleModels | null = null;
 const mats = (night: { value: number }) => (MATS ??= materials(night));
 
 /** Loads the model-based vehicles (call before carParts); types without a model stay procedural. */
-export async function loadCarModels(renderer: THREE.WebGLRenderer, night: { value: number }) {
+export async function loadCarModels(renderer: THREE.WebGLRenderer, night: { value: number }, go: Promise<unknown> = Promise.resolve()) {
+  void fetch(packed('models/vehicles.glb')).then((r) => r.arrayBuffer()).catch(() => undefined); // (on its way; the browser keeps it)
+  await go;
   MODELS = await loadVehicleModels(renderer, night, mats(night).glass);
   cache = null;
   return MODELS;

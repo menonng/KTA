@@ -14,8 +14,8 @@ uniform float uNight;
 varying vec3 vSiN;
 varying vec4 vSiA;
 vec3 siLit(vec3 c, vec3 n) {
-  vec3 sky = mix(uHorizon, uTop, 0.5 + 0.5 * n.y) * (0.45 + 0.25 * n.y);
-  return c * (sky + vec3(1.5, 1.4, 1.25) * max(dot(n, uSunL), 0.0) * (1.0 - uNight));
+  vec3 sky = mix(uHorizon, uTop, 0.5 + 0.5 * n.y) * (0.3 + 0.12 * n.y);
+  return c * (sky + vec3(0.8, 0.75, 0.66) * max(dot(n, uSunL), 0.0) * (1.0 - uNight));
 }
 float siHash(float s) { return fract(sin(s * 12.9898) * 43758.5453); }
 `;
@@ -43,4 +43,4 @@ export const wallStandIn = (night: { value: number }, sky: Sky) => plain('wall',
     vec2 f = fract(vSiA.xy / vec2(290.0, 330.0));
     c = mix(c, vec3(0.07, 0.085, 0.1), step(0.22, f.x) * step(f.x, 0.8) * step(0.3, f.y) * step(f.y, 0.78));
   } else c = vec3(0.3, 0.31, 0.3);`, night, sky);
-export const groundStandIn = (night: { value: number }, sky: Sky) => plain('ground', '', 'c = vec3(0.13, 0.13, 0.128);', night, sky);
+export const groundStandIn = (night: { value: number }, sky: Sky) => plain('ground', '', 'c = vec3(0.07, 0.07, 0.069);', night, sky);

@@ -247,12 +247,16 @@ export function updateEntrances(cx: number, cz: number) {
   for (const s of small) s.mesh.visible = Math.hypot(s.x - cx, s.z - cz) < SMALL_FAR + s.r;
 }
 
+/** Every exit of the map, as the core has them. */
+export function entranceList(game: Game): EntranceInfo[] {
+  const e = game.entrances(), halves = game.entrance_halves(), list: EntranceInfo[] = [];
+  for (let i = 0; i < e.length; i += 4) list.push({ x: e[i], z: e[i + 1], yaw: e[i + 2], no: e[i + 3], hw: halves[i / 4] });
+  return list;
+}
+
 // ------------------------------------------------------------------ build
 export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: number }, from: readonly [number, number] = [0, 0]): EntranceInfo[] {
-  const e = game.entrances();
-  const list: EntranceInfo[] = [];
-  const halves = game.entrance_halves();
-  for (let i = 0; i < e.length; i += 4) list.push({ x: e[i], z: e[i + 1], yaw: e[i + 2], no: e[i + 3], hw: halves[i / 4] });
+  const list = entranceList(game);
   built = list;
   if (!list.length) return list;
   const { OPEN, WALL, PARAPET, SOFFIT } = ENT;

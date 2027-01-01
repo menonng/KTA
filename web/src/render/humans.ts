@@ -891,10 +891,11 @@ export interface PeopleKinds {
 }
 
 /** `line`: resolves once the files the start cannot do without are in; the crowd's textures wait for it. */
-export async function loadHumans(renderer: THREE.WebGLRenderer, line: Promise<unknown> = Promise.resolve()): Promise<PeopleKinds> {
+export async function loadHumans(renderer: THREE.WebGLRenderer, line: Promise<unknown> = Promise.resolve(), go: Promise<unknown> = line): Promise<PeopleKinds> {
   const ktx2 = ktx2Loader(renderer);
   const h = await fetch(packed('models/people.json')).then((r) => r.json() as Promise<Header>);
   const [bin, anim] = await Promise.all([fetchBinz(packed('models/people.binz')), fetchBinz(packed('models/' + h.anim))]);
+  await go; // (the street first: half a second of work on the bodies)
   const load = async (file: string) => {
     const t = await ktx2.loadAsync(packed('textures/' + file));
     t.anisotropy = 4;
