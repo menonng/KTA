@@ -36,7 +36,7 @@ export function hallIn(k: Kit) {
   // --- departures over the walk to the trains and on the end wall, clocks, blue ways to the platforms
   for (const [s0, s1, t, back] of [[-33, -21, -26.4, true], [-9, 3, -26.4, true], [-22, -8, 34.5, false]] as [number, number, number, boolean][]) {
     for (const q of back ? [W(k, s0, t, s1, t), W(k, s1, t - 0.5, s0, t - 0.5)] : [W(k, s1, t, s0, t)]) {
-      const y = Y + 4.4; q.box('inn', -0.2, q.len + 0.2, y - 0.15, y + 3.1, -0.24, 0, IN(rgb(30, 32, 36)), true); q.pic('yongsan_board', 0, q.len, y, y + 2.95, 0.02, 1.25, 4);
+      const y = Y + (back ? 4.4 : 5.7); q.box('inn', -0.2, q.len + 0.2, y - 0.15, y + 3.1, -0.24, 0, IN(rgb(30, 32, 36)), true); q.pic('yongsan_board', 0, q.len, y, y + 2.95, 0.02, 1.25, 4);
       k.detail(() => { for (const u of [0.6, q.len - 0.6]) k.bar('inn', q.at(u, y + 3.1, -0.15), q.at(u, y + 9, -0.15), 0.08, 0.08, IN(rgb(150, 154, 156))); });
     }
   }

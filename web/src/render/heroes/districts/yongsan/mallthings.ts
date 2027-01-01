@@ -7,7 +7,7 @@ import type { R4, Thing, Way } from './mallplan';
 
 export const COATS: RGB[] = [rgb(40, 44, 54), rgb(112, 98, 82), rgb(74, 82, 74), rgb(168, 160, 148), rgb(86, 58, 56), rgb(64, 78, 110)], HAIR = rgb(26, 22, 20), DOLL = rgb(214, 208, 200);
 const WEAR: RGB[] = [rgb(34, 36, 42), rgb(206, 202, 194), rgb(150, 132, 108), rgb(72, 84, 104), rgb(118, 122, 110), rgb(150, 66, 58), rgb(190, 172, 148), rgb(92, 104, 88)];
-const WHITE = rgb(194, 193, 188), BLACK = rgb(30, 31, 34), WOOD = rgb(150, 116, 80), STEEL = rgb(150, 153, 155), WARM = rgb(255, 232, 196), CYAN = rgb(70, 196, 210);
+const WHITE = rgb(194, 193, 188), BLACK = rgb(30, 31, 34), WOOD = rgb(146, 122, 96), STEEL = rgb(150, 153, 155), WARM = rgb(255, 232, 196), CYAN = rgb(70, 196, 210);
 const In = (c: RGB, glow = 0) => I(c, 6, glow);
 
 /** The front of a rectangle as a wall, seen from where it looks to: u along it, d below 0 into it. */
@@ -83,7 +83,7 @@ export function thing(k: Kit, q: Thing, y: number, seed: number) {
       for (const u of [0.25, W / 2 + 0.1]) box(u, u + W / 2 - 0.4, h, h + 0.16, D - 0.62, D - 0.16, rgb(200, 198, 190)); break;
     }
     case 'sofa': {
-      const c = [rgb(112, 92, 76), rgb(132, 130, 124), rgb(70, 82, 84), rgb(150, 110, 78)][Math.floor(R() * 4)], n = Math.max(1, Math.round(W / 0.9)); box(0, W, 0.1, 0.34, 0, D, shade(c, 0.8)), box(0, W, 0.34, h, D - 0.25, D, c), box(0, 0.2, 0.34, 0.6, 0, D, c), box(W - 0.2, W, 0.34, 0.6, 0, D, c);
+      const c = [rgb(116, 108, 98), rgb(132, 130, 124), rgb(78, 86, 86), rgb(140, 124, 106)][Math.floor(R() * 4)], n = Math.max(1, Math.round(W / 0.9)); box(0, W, 0.1, 0.34, 0, D, shade(c, 0.8)), box(0, W, 0.34, h, D - 0.25, D, c), box(0, 0.2, 0.34, 0.6, 0, D, c), box(W - 0.2, W, 0.34, 0.6, 0, D, c);
       for (let i = 0; i < n; i++) { const a = 0.22 + ((W - 0.44) * i) / n, b = a + (W - 0.44) / n - 0.03; box(a, b, 0.34, 0.46, 0.02, D - 0.26, shade(c, 1.1)), box(a + 0.06, b - 0.06, 0.48, h + 0.05, D - 0.4, D - 0.26, shade(c, 1.15)); }
       if (R() < 0.5) who(W * 0.35, D * 0.42, 0, true, 0.46); break;
     }

@@ -179,7 +179,7 @@ function doors(k: Kit) {
   W(k, -47.6, 36.8, -20.4, 36.8).rect('metal', 0, 27.2, y + 4.3, 22.6, 0, L(46, 48, 50, 2.4, 1.2));
   for (const q2 of [W(k, -47.6, 47.7, -47.6, 36.8), W(k, -24.6, 36.8, -24.6, 47.7), W(k, -24.6, 42, -20.4, 42)]) q2.rect('stone', 0, q2.len, 0, 22.6, 0, L(150, 148, 140, 2, 1.1));
   // (behind the moving stairs' head: the doors of the joyful station, mallin.ts)
-  const jd = { u0: 1, u1: 4, y0: y + 0.01, y1: y + 2.85 }, jw = W(k, -54, 41.3, -47.6, 41.3); jw.wall('stone', 0, jw.len, 0, 22.6, [jd], L(150, 148, 140, 2, 1.1)), k.detail(() => { jw.frame(jd, 0, 0.12, 0.12, DARK); jw.letters('yongsan_i_joy', 2.5, y + 3.2, 0.42, { col: rgb(222, 220, 214), d: 0.03, t: 0.06, day: 0.3, night: 1.1 }), jw.letters('yongsan_i_joyen', 2.5, y + 2.96, 0.16, { col: rgb(222, 220, 214), d: 0.03, t: 0.04, day: 0.3, night: 1 }); });
+  const jd = { u0: 2.6, u1: 5.6, y0: y + 0.01, y1: y + 2.85 }, jw = W(k, -55.6, 41.3, -47.6, 41.3); jw.wall('stone', 0, jw.len, 0, 22.6, [jd], L(150, 148, 140, 2, 1.1)), k.detail(() => { jw.frame(jd, 0, 0.12, 0.12, DARK); jw.letters('yongsan_i_joy', 4.1, y + 3.2, 0.42, { col: rgb(222, 220, 214), d: 0.03, t: 0.06, day: 0.3, night: 1.1 }), jw.letters('yongsan_i_joyen', 4.1, y + 2.96, 0.16, { col: rgb(222, 220, 214), d: 0.03, t: 0.04, day: 0.3, night: 1 }); });
   f.box('metal', 7.4, 15.4, y + 2.95, y + 4.05, 0.1, 0.42, L(34, 72, 130), true);
   f.letters('yongsan_stn', 10.3, y + 3.36, 0.5, { col: rgb(230, 232, 232), d: 0.43, t: 0.03, day: 0.2, night: 1.1 }), f.letters('yongsan_stn_en', 10.3, y + 3.1, 0.16, { col: rgb(230, 232, 232), d: 0.43, t: 0.02, day: 0.2, night: 1.1 });
   f.letters('yongsan_exit', 13.6, y + 3.42, 0.24, { col: rgb(230, 232, 232), d: 0.43, t: 0.02, day: 0.2, night: 1.1 }), f.letters('yongsan_one', 14.8, y + 3.16, 0.62, { col: rgb(230, 232, 232), d: 0.43, t: 0.03, day: 0.2, night: 1.1 });
@@ -204,6 +204,7 @@ function doors(k: Kit) {
   back.wall('metal', 0, back.len, 22.6, top, [gd], e), k.detail(() => back.frame(gd, 0, 0.14, 0.14, DARK, { u: [64.4, 67] }));
   W(k, 3.1, 46.3, 17.7, 46.3).rect('metal', 0, 14.6, 22.6, top, 0, e), W(k, 17.7, 46.3, 17.7, 38.3).rect('metal', 0, 8, 38.2, top, 0, e), W(k, -54, 38.3, -54, 46.3).rect('metal', 0, 8, 38.2, top, 0, e);
   k.cap('metal', [P(-54, 46.3), P(17.7, 46.3), P(17.7, 38.3), P(-54, 38.3)], top, L(126, 128, 122)), k.cap('metal', [P(-54, 46.3), P(-20.3, 46.3), P(-20.3, 38.3), P(-54, 38.3)], 22.6, low, true);
+  W(k, -53.4, 46.35, -22.6, 46.35).rect('stone', 0, 30.8, D1 - 0.2, 22.6, 0, L(150, 148, 142, 1.5, 1.35));
   // the stair down from the garden's storey to the deck, its walls of glass
   const st = W(k, -41.6, 54.4, -37.4, 54.4), N = 21, rise = (23.5 - D1) / N, go = 6.6 / N; k.block('stone', [P(-41.6, 46.3), P(-37.4, 46.3), P(-37.4, 47.8), P(-41.6, 47.8)], D1, 23.5, L(108, 111, 107, 1.2, 1.2));
   for (let i = 0; i < N; i++) st.box('stone', 0, 4.2, D1 + i * rise, D1 + (i + 1) * rise, -6.65, -i * go, L(112, 114, 110, 1.2, 0));

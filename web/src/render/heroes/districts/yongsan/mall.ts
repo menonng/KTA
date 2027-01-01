@@ -166,7 +166,7 @@ function right(k: Kit) {
   for (const g of k.faces(low)) {
     const near = (p: V2, q: V2) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.1, is = (p: V2, q: V2) => (near(g.a, p) && near(g.b, q)) || (near(g.a, q) && near(g.b, p));
     if (is(r[3], r[2])) continue;
-    const side = is(low[6], r[3]), flip = near(g.a, r[3]), U = (t: number) => (flip ? g.len - (t - 39) : t - 39), hole = (t0: number, t1: number, y: number) => ({ u0: Math.min(U(t0), U(t1)), u1: Math.max(U(t0), U(t1)), y0: y, y1: y + 2.85 });
+    const side = is(low[6], r[3]), flip = near(g.a, r[3]), U = (t: number) => (flip ? g.len - (t - 39) : t - 39), hole = (t0: number, t1: number, y: number, h = y === F3 ? 5.4 : 3.6) => ({ u0: Math.min(U(t0), U(t1)), u1: Math.max(U(t0), U(t1)), y0: y, y1: y + h });
     g.wall('metal', 0, g.len, 0, 33.38, side ? [...[F1, F2, F3].map((y) => hole(44.4, 50.7, y)), ...[F4, F5].map((y) => hole(40.2, 46.1, y))] : [], WARM);
   }
   k.cap('metal', low, 33.38, L(150, 148, 140, 1.2, 1.2));

@@ -85,7 +85,7 @@ function shop(k: Kit, u: Unit, f: Floor, seed: number) {
 }
 /** A wall from a to b with its doorways: both sides, a skirting, a lintel over each gap. */
 function wall(k: Kit, w: Floor['walls'][number], f: Floor) {
-  const q = face(k, w.a, w.b), h = w.h ?? f.h, L = LOOK[f.look], y = f.y, hi = 2.85; let u = 0;
+  const q = face(k, w.a, w.b), h = w.h ?? f.h, L = f.id === 'cine' ? { ...LOOK.dark, wall: rgb(66, 58, 54) } : LOOK[f.look], y = f.y, hi = 2.85; let u = 0;
   if (w.h === 1.1) return k.detail(() => rail(k, w.a, w.b, y));
   for (const [a, b] of [...(w.gaps ?? []), [q.len, q.len]] as Q[]) {
     if (w.glass) {
@@ -107,6 +107,7 @@ function ceiling(k: Kit, f: Floor, parts: Q[][]) {
   k.detail(() => {
     if (f.look === 'white') { for (let t = t0 + 1.5; t < t1; t += 3) for (let s = s0 + 1.5; s < s1; s += 3) if (ok(s, t)) disc(k, V([s, t], y - 0.02), 0.13, In(LAMP, 3, 9), 7); for (let t = t0 + 6; t < t1; t += 9) for (let s = s0 + 3; s < s1; s += 6) if (ok(s, t)) strip(s, t, 4.6, 0.14, 0.03, LAMP, 2.4); }
     else if (f.look === 'wood') { for (let t = t0 + 0.3; t < t1; t += 0.42) for (let s = s0; s < s1; s += 6) if (ok(s + 3, t) && ok(s + 0.2, t) && ok(s + 5.8, t)) strip(s + 3, t, 6, 0.17, 0.25, rgb(136, 108, 80), 0.1); for (let t = t0 + 2; t < t1; t += 4) for (let s = s0 + 2; s < s1; s += 4) if (ok(s, t)) disc(k, V([s, t], y - 0.27), 0.14, In(WARM, 3, 9), 7); }
+    else if (f.id === 'cine') return;
     else if (f.look === 'dark') { for (let t = t0 + 2; t < t1; t += 4) for (let s = s0 + 2.5; s < s1; s += 5) if (ok(s, t)) strip(s, t, 4.4, 0.1, 0.5, LAMP, 3), ok(s + 2, t + 2) && disc(k, V([s + 2, t + 2], y - 0.45), 0.1, In(WARM, 4, 9), 6); }
     else { // pale pipes and ducts under an open slab, tracks of lamps
       for (let t = t0 + 2; t < t1; t += 6) for (let s = s0; s < s1; s += 5) if (ok(s + 0.1, t) && ok(s + 4.9, t)) { const a = V([s, t], y - 0.5), e = V([s + 5, t], y - 0.5); k.bar('inn', a, e, 0.55, 0.45, In(rgb(190, 193, 194), 0.06)); if (ok(s + 0.1, t + 1.3) && ok(s + 4.9, t + 1.3)) k.bar('inn', V([s, t + 1.3], y - 0.3), V([s + 5, t + 1.3], y - 0.3), 0.14, 0.14, In(rgb(172, 176, 178))); }
@@ -197,12 +198,12 @@ const EXTRA: Partial<Record<string, (k: Kit, f: Floor) => void>> = {
   // the cinema: a tall dark hall, slanting screens on both sides, the popcorn bar under the largest, posters, a stair up to the screens
   cine: (k, f) => {
     const [s0, t0, s1, t1] = CINE, y = F6, w = s1 - s0, back = face(k, [s0, t0 + 0.05], [s1, t0 + 0.05]), left = face(k, [s1 - 0.05, t0], [s1 - 0.05, t1]), right = face(k, [s0 + 0.05, t1], [s0 + 0.05, t0]);
-    back.pic('yongsan_i_cine', 1, w - 4, y + 3.3, y + 8.6, 0.5, 1, 6), back.box('inn', 0.8, w - 3.8, y + 3.1, y + 8.8, 0, 0.45, In(BLACK), true), back.box('inn', 0, w, y + 2.6, y + 3, 0, 1.2, In(rgb(92, 62, 44)), true), back.box('inn', 0, w, y + 2.56, y + 2.6, 0, 1.2, In(WARM, 2), true);
+    back.pic('yongsan_i_cine', 1, w - 4, y + 3.3, y + 8.6, 0.5, 0.75, 6), back.box('inn', 0.8, w - 3.8, y + 3.1, y + 8.8, 0, 0.45, In(BLACK), true), back.box('inn', 0, w, y + 2.6, y + 3, 0, 1.2, In(rgb(92, 62, 44)), true), back.box('inn', 0, w, y + 2.56, y + 2.6, 0, 1.2, In(WARM, 2), true);
     k.detail(() => { for (let u = 1.6; u < 23; u += 2.5) back.pic('menu', u, u + 2.2, y + 1.7, y + 2.45, 0.06, 1, 6); back.box('inn', 1, 24, y, y + 1, 0.02, 0.6, In(rgb(120, 124, 126)), true); for (let u = 1.4; u < 23; u += 1.9) back.box('inn', u, u + 1.1, y + 1, y + 1.6, 0.08, 0.5, In(rgb(196, 160, 84), 0.9), true); });
     sign(k, back, 'yongsan_i_popcorn' as never, 12, y + 2.68, 0.26, WARM, 1.22), sign(k, back, 'yongsan_i_soda' as never, 32, y + 2.68, 0.26, rgb(206, 110, 90), 1.22), sign(k, back, 'yongsan_czv' as never, w / 2, y + 9, 0.5, rgb(196, 52, 46), 0.3);
     k.detail(() => { for (let u = 27; u < 38; u += 1.1) back.box('inn', u, u + 0.9, y + 0.5, y + 2, 0, 0.6, In(rgb(60, 62, 66)), true), back.rect('inn', u + 0.12, u + 0.78, y + 1.25, y + 1.85, 0.61, In(rgb(190, 90, 60), 1)); });
     for (const [q, a, b, n] of [[right, 6, 30, 1], [left, 8, 34, 2]] as [Face, number, number, number][]) { // (a screen that leans out over the hall, posters under it)
-      const p = k.page.at('yongsan_i_cine'); k.quad('pic', q.at(a, y + 3.6, 0.3), q.at(b, y + 4.8, 0.3), q.at(b, y + 8.4, 2.2), q.at(a, y + 8.6, 2.2), { col: [1, 1, 1], aux: [1, 6, 1] }, [[p.u0, p.v0], [p.u1, p.v0], [p.u1, p.v1], [p.u0, p.v1]]); k.quad('inn', q.at(b, y + 4.7, 0.2), q.at(a, y + 3.5, 0.2), q.at(a, y + 8.7, 2.1), q.at(b, y + 8.5, 2.1), In(BLACK));
+      const p = k.page.at('yongsan_i_cine'); k.quad('pic', q.at(a, y + 3.6, 0.3), q.at(b, y + 4.8, 0.3), q.at(b, y + 8.4, 1.5), q.at(a, y + 8.6, 1.5), { col: [1, 1, 1], aux: [0.75, 6, 1] }, [[p.u0, p.v0], [p.u1, p.v0], [p.u1, p.v1], [p.u0, p.v1]]); k.quad('inn', q.at(b, y + 4.7, 0.2), q.at(a, y + 3.5, 0.2), q.at(a, y + 8.7, 1.4), q.at(b, y + 8.5, 1.4), In(BLACK));
       const o = k.page.at('yongsan_i_films'); for (let i = 0; i < 6; i++) { const u = a + i * 3.9 + 0.4, e = (i + n) % 4, x = o.u0 + ((o.u1 - o.u0) * e) / 4, z = x + (o.u1 - o.u0) / 4 - 0.001; q.box('inn', u - 0.1, u + 2, y + 0.5, y + 3.3, 0, 0.1, In(BLACK)), k.quad('pic', q.at(u, y + 0.6, 0.12), q.at(u + 1.9, y + 0.6, 0.12), q.at(u + 1.9, y + 3.2, 0.12), q.at(u, y + 3.2, 0.12), { col: [1, 1, 1], aux: [0.8, 6, 1] }, [[x, o.v0], [z, o.v0], [z, o.v1], [x, o.v1]]); }
     }
     k.detail(() => { const R = rng(5); for (let i = 0; i < 90; i++) { const s = s0 + 2 + (i % 10) * 4.2, t = t0 + 2 + Math.floor(i / 10) * 4.5; disc(k, V([s, t], y + f.h - 0.05), 0.07 + R() * 0.03, In(WARM, 5, 9), 6); } for (let t = t0 + 4; t < t1; t += 5) k.bar('inn', V([s0, t], y + f.h - 0.5), V([s1, t], y + f.h - 0.5), 0.3, 0.5, In(rgb(44, 42, 42))); [[30, 12], [31, 12.6], [38, 4], [37, -3], [24, 24], [48, 8], [40, 26]].forEach(([s, t], i) => someone(k, P(s, t), y, i * 1.7, false, i)); });
