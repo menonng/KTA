@@ -12,6 +12,13 @@ import { library } from './library';
 import { mall } from './mall';
 import { museum } from './museum';
 import { village } from './village';
+import { village as hanok } from './hanok';
+import { GROUPS } from './hanokplan';
+import { archive, bridge, gongyu, mirae, sangsang, yeonsu } from './innov';
+import { bigStore, deptStore, yeonseo } from './shopsouth';
+import { templeGate } from './templegate';
+import { hospitalFront, mallFront, twintop } from './foothold';
+import { landFrom } from './land';
 import names from './names.json';
 
 export { glyphs, names };
@@ -30,4 +37,19 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   eunpyeong_library: library,
   eunpyeong_village: village,
   eunpyeong_hill: hillLibrary,
+  eunpyeong_mirae: mirae,
+  eunpyeong_sangsang: sangsang,
+  eunpyeong_yeonsu: yeonsu,
+  eunpyeong_bridge: bridge,
+  eunpyeong_gongyu: gongyu,
+  eunpyeong_archive: archive,
+  eunpyeong_gate: templeGate,
+  eunpyeong_twintop: twintop,
+  eunpyeong_hospfront: hospitalFront,
+  eunpyeong_mallfront: (k) => mallFront(k, landFrom([-620, -9004])),
+  eunpyeong_bigstore: bigStore,
+  eunpyeong_nuri: deptStore,
+  eunpyeong_yeonseo: (k) => yeonseo(k, 0),
+  eunpyeong_yeonseohall: (k) => yeonseo(k, 1),
+  ...Object.fromEntries(GROUPS.map((_, i) => [`eunpyeong_hanok${i}`, hanok(i)])),
 };

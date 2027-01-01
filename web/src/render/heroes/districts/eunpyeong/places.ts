@@ -1,5 +1,10 @@
 // 은평: where its hand-built buildings stand (docs/districts/eunpyeong.md: photographs and measures).
 import type { HeroPlace } from '../../places';
+import { boxAt } from '../../walk';
+import { GROUPS, type House } from './hanokplan';
+
+/** A point inside a house of 한옥마을: the middle of its first wing. */
+const inHouse = (h: House): [number, number] => [h[5][0][0], h[5][0][1]];
 
 export const HEROES: HeroPlace[] = [
   { id: 'eunpyeong_heads', at: [[-566.5, -8864.6]], on: [-580, -8863] },
@@ -16,7 +21,26 @@ export const HEROES: HeroPlace[] = [
   { id: 'eunpyeong_library', at: [[248.9, -6824.8]], on: [226.3, -6815.83] },
   { id: 'eunpyeong_village', at: [[-1096, -5769]], on: [-1113, -5765] },
   { id: 'eunpyeong_hill', at: [[-1538, -3803]], on: [-1547, -3783.5] },
+  { id: 'eunpyeong_gate', at: [[1749.9, -9032.4]], on: [1751, -9037], show: 600 },
+  { id: 'eunpyeong_twintop', at: [[-650, -8680], [-615, -8680]], on: [-601.5, -8672] },
+  { id: 'eunpyeong_hospfront', at: [[-809, -8446]], on: [-786, -8508], show: 700 },
+  { id: 'eunpyeong_mallfront', at: [[-671, -8846]], on: [-620, -9004], show: 700 },
+  { id: 'eunpyeong_bigstore', at: [[-465, -4773]], on: [-464, -4795] },
+  { id: 'eunpyeong_nuri', at: [[300, -5800], [275.9, -5825], [342, -5775]], on: [273, -5830] },
+  { id: 'eunpyeong_yeonseo', at: [[-349, -6841], [-358, -6858]], on: [-366, -6842] },
+  { id: 'eunpyeong_yeonseohall', at: [[-314, -6862], [-324, -6876.3], [-329.4, -6843.7]], on: [-318, -6840] },
+  // 혁신파크
+  { id: 'eunpyeong_mirae', at: [[735, -5668], [752.1, -5670.2], [762, -5695]], on: [763, -5662] },
+  { id: 'eunpyeong_sangsang', at: [[846, -5680], [832.7, -5708]], on: [828, -5689] },
+  { id: 'eunpyeong_yeonsu', at: [[820, -5700.5]], on: [815, -5689] },
+  { id: 'eunpyeong_bridge', at: [[806, -5660], [798, -5632]], on: [793, -5650] },
+  { id: 'eunpyeong_gongyu', at: [[830, -5606], [821.3, -5629.9]], on: [806, -5618] },
+  { id: 'eunpyeong_archive', at: [[834, -5545], [815.5, -5532.5], [820.5, -5520.5], [818, -5578.3]], on: [787, -5574] },
+  ...GROUPS.map((g, i): HeroPlace => ({ id: `eunpyeong_hanok${i}`, at: g.h.map(inHouse), on: g.on, show: 700 })),
 ];
+/** Boxes on the wall from a to b (seen from outside, a on the left): u0, u1, d0, d1, height each. */
+const on = (a: [number, number], b: [number, number], l: number[][]) => l.flatMap(([u0, u1, d0, d1, h]) => boxAt(a, b, u0, u1, d0, d1, h));
+const posts = (at: number[][], r: number, h: number) => at.map(([u, d]) => [u - r, u + r, d - r, d + r, h]);
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
   // hill: the long leg of the children's room, west of the map's outline
@@ -97,4 +121,27 @@ export const OUTSIDE: number[] = [
   390.106, -4995.047, -0.166, 2.4, 0.9, 0.6,
   377.81, -4997.304, -0.166, 0.2, 0.2, 4,
   390.106, -4995.047, -0.166, 0.2, 0.2, 4,
+  // hanok: the walls before the courts
+  ...GROUPS.flatMap((g) => g.h.flatMap((h) => h[6].flatMap(([a, b, c, d]) => boxAt([a, b], [c, d], 0, Math.hypot(c - a, d - b), -0.17, 0.17, 2)))),
+  // mirae: the posts of its porch, hedges and pines; the lights of the court; gongyu's trees
+  ...on([752.6, -5659.9], [760.2, -5675.2], [[0.38, 0.82, 3.18, 3.62, 3.7], [0.38, 0.82, 7.58, 8.02, 3.7], [16.26, 16.7, 3.18, 3.62, 3.7], [16.26, 16.7, 7.58, 8.02, 3.7], [-11, -3.4, 0.5, 2.6, 0.8], [18, 25, 0.5, 2.6, 0.8], ...posts([[-7, 4.5], [24.6, 5], [29.1, 3]], 0.2, 4)]),
+  ...on([848.4, -5710.25], [827.4, -5668.65], posts([[14, 7], [20, 9], [26, 7.5], [35, 8], [39, 10]], 0.14, 3.7)),
+  ...on([802.75, -5667.5], [792.1, -5629.4], posts([[6, 4.5], [14, 6], [22, 4.5], [30, 6]], 0.14, 3.7)),
+  ...on([816.15, -5624.4], [806.75, -5605.9], posts([[4, 3], [9.5, 3], [15, 3]], 0.2, 3)),
+  // archive: the dark box of its door, the bed before the glass, the poster, two benches
+  ...on([793.79, -5575.34], [786.83, -5561.38], [[9, 9.3, 0, 2.2, 3.1], [14.7, 15, 0, 2.2, 3.1], [-1, 8, 0.5, 2.2, 1], [18, 20, 2, 2.5, 0.5], [21, 23, 2, 2.5, 0.5], [-6.2, -5.8, 6.9, 9.8, 3.6]]),
+  // gate: its two posts, lamps and pines along the road
+  ...on([1753.28, -9038.06], [1749.12, -9034.94], [[-0.45, 0.45, -0.75, 0.75, 4.5], [4.75, 5.65, -0.75, 0.75, 4.5]]),
+  // twintop: tubs of trees and benches in its two courts
+  ...[[-641.8, -626.2, -8716], [-640.3, -625.9, -8669.9]].flatMap(([x0, x1, z0]) => [0, 1, 2, 3].flatMap((i) => [x0 + 3.4 + (i % 2) * (x1 - x0 - 6.8), z0 + 6 + Math.floor(i / 2) * 11, 0, 1.3, 1.3, 0.9])),
+  // hospfront: the wall with the name in three stretches, pines and trees, the posts along the drive
+  ...on([-775, -8508.6], [-793, -8508.6], [[0, 18, -2, 0.35, 2.9]]), ...on([-768.3, -8503.4], [-775, -8508.6], [[0, 8.5, -2, 0.35, 2.9]]), ...on([-767.4, -8488], [-768.3, -8503.4], [[0, 15.4, -2, 0.35, 1.6]]),
+  ...[0, 1, 2, 3, 4, 5].flatMap((i) => [-809 - i * 8.4, -8504, 0, 3.4, 0.7, 0.8]), ...Array.from({ length: 12 }, (_, i) => [-866, -8495 + i * 2.9, 0, 0.1, 0.1, 0.8]).flat(),
+  // mallfront: the beds of the square, the plinth, the planters along the front, the pylon
+  ...[0, 1].flatMap((i) => [-629.1 + i * 8.3, -9028 + (i % 2) * 5, 0, 2.7, 2.3, 0.9]), ...[0, 1, 2, 3, 4].flatMap((i) => [-683.6 + i * 8.3, -9027 + (i % 2) * 5, 0, 2.7, 2.3, 0.9]), -621.5, -9018, 0, 1.9, 1.9, 0.6,
+  ...Array.from({ length: 9 }, (_, i) => [-633.5 + (i > 6 ? 4 : i > 3 ? 1.5 : -2.5), -8895 + i * 17.5, 0, 0.85, 2.2, 0.6]).flat(), -618.6, -9000.75, 0, 1.1, 0.25, 7,
+  // bigstore: the garden along its western side, the pylon, scooters and bicycles; nuri: the piers and the glass lobby under its porch; the two trees of the market
+  ...on([-482.45, -4783.25], [-510.2, -4759.05], [[0, 35.5, 0.3, 2.6, 1]]), ...on([-457.15, -4791.3], [-471.6, -4787.45], [[-7.4, -0.6, 1, 3, 1.1], [15.5, 20, 1.1, 2.1, 1.1], [21.8, 22.2, 1.4, 1.8, 7]]),
+  ...on([294.2, -5846.6], [259.95, -5802.55], [...[0, 1, 2, 3, 4].map((i) => [7.45 + i * 9.7, 8.55 + i * 9.7, 1.3, 2.3, 6.3]), [22.9, 31.9, 0, 3.5, 3.7]]),
+  ...on([-356.55, -6833.05], [-334, -6842.7], posts([[5, 2.9], [16, 2.9]], 0.18, 3)),
 ];

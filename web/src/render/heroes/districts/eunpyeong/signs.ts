@@ -3,7 +3,7 @@
 import { rng } from '../../kit';
 import type { SignPage } from '../../mats';
 
-export const PAGE: [number, number] = [1024, 1024];
+export const PAGE: [number, number] = [1024, 1400];
 type G = CanvasRenderingContext2D;
 const say = (g: G, t: string, x: number, y: number, px: number, fill: string, al: CanvasTextAlign = 'left', w = 800) => {
   g.font = `${w} ${px}px Pretendard, "Noto Sans KR", sans-serif`;
@@ -112,4 +112,64 @@ if (r() < 0.45) g.fillStyle = 'rgba(244,240,228,0.45)', g.fillRect(x + q / 2 - 0
     ['7 기획재정', '6 도시건설', '5 구청장실', '4 복지교육', '3 행정안전', '2 세무과', '1 민원여권', 'B1 식당'].forEach((t, i) => ((g.fillStyle = i === 6 ? '#5e8a70' : '#4a565b'), g.fillRect(10, 40 + i * 19, w - 20, 16), say(g, t, 16, 48.5 + i * 19, 11, '#e2e4dc', 'left', 600)));
   });
   sheet('eunpyeong_ban', 512, 54, '#dfe0d8', (g, w) => ((g.fillStyle = '#3d7060'), g.fillRect(0, 0, 10, 54), g.fillRect(w - 10, 0, 10, 54), say(g, '북한산 큰숲, 사람의 마을 은평', w / 2, 28, 30, '#2f5548', 'center')));
+  // 은평한옥마을: a pair of paper doors in fine lattice; a window of bars crossed by three bands; grey brick laid in white mortar
+  const wood = (g: G, x: number, y: number, w: number, h: number, c = '#8a5a36') => ((g.fillStyle = c), g.fillRect(x, y, w, h));
+  p.put('eunpyeong_chang', 128, 176, (g, w, h) => {
+    wood(g, 0, 0, w, h, '#7c4f2f');
+    for (const x0 of [3, w / 2 + 1]) {
+      const q = w / 2 - 4;
+      (g.fillStyle = '#d9d3c0'), g.fillRect(x0 + 5, 5, q - 10, h - 44);
+      for (let i = 1; i < 6; i++) wood(g, x0 + 5 + ((q - 10) * i) / 6 - 0.8, 5, 1.6, h - 44);
+      for (let i = 1; i < 15; i++) if (i % 5 < 3 || i > 11) wood(g, x0 + 5, 5 + ((h - 44) * i) / 15 - 0.8, q - 10, 1.6);
+      wood(g, x0 + 5, h - 34, q - 10, 28, '#9a683f'), wood(g, x0 + 10, h - 29, q - 20, 18, '#8a5a36');
+    }
+    wood(g, w / 2 - 1, 0, 2, h, '#4e3220');
+  });
+  p.put('eunpyeong_salchang', 128, 112, (g, w, h) => {
+    wood(g, 0, 0, w, h, '#7c4f2f'), (g.fillStyle = '#c9c7bb'), g.fillRect(6, 6, w - 12, h - 12);
+    (g.fillStyle = 'rgba(96,112,120,0.55)'), g.fillRect(6, 6, w - 12, h - 12);
+    for (let i = 1; i < 12; i++) wood(g, 6 + ((w - 12) * i) / 12 - 1, 6, 2, h - 12);
+    for (const y of [0.14, 0.2, 0.47, 0.53, 0.8, 0.86]) wood(g, 6, h * y, w - 12, 2);
+    wood(g, w / 2 - 3, 0, 6, h);
+  });
+  p.put('eunpyeong_hwabang', 168, 120, (g, w, h) => {
+    const r = rng(77);
+    (g.fillStyle = '#c4c1b6'), g.fillRect(0, 0, w, h);
+    for (let j = 0; j < 11; j++) for (let i = -1; i < 4; i++) { const t = 62 + r() * 26; (g.fillStyle = `rgb(${t},${t + 2},${t + 4})`), g.fillRect(i * 44 + (j % 2) * 22 + 2, 3 + j * 10.7, 40, 6.4); }
+  });
+  // 혁신파크: boards between the windows, half a board set off every other row; a banner; the archive's poster
+  p.put('eunpyeong_coral', 256, 64, (g, w, h) => {
+    const r = rng(31), C = ['#a8624c', '#b47b64', '#b69a72', '#b69a72', '#a05a46', '#be9078'];
+    for (let j = 0; j < 2; j++) for (let i = 0; i < 16; i++) (g.fillStyle = C[(i * 2 + j * 3 + (r() < 0.25 ? 1 : 0)) % 6]), g.fillRect(i * 16, j * 32, 16, 32), (g.fillStyle = 'rgba(50,34,26,0.35)'), g.fillRect(i * 16, j * 32, 0.8, 32), g.fillRect(i * 16, j * 32, 16, 0.8);
+  });
+  p.put('eunpyeong_banner', 160, 160, (g, w, h) => {
+    const r = rng(13), C = ['#2f4f86', '#b2553c', '#3c74a0', '#26304e', '#c9b9a0'];
+    (g.fillStyle = '#26304e'), g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 26; i++) (g.fillStyle = C[Math.floor(r() * 5)]), g.fillRect(Math.floor(r() * 8) * 20, Math.floor(r() * 8) * 20, 20 + 20 * Math.floor(r() * 3), 18);
+    say(g, '같이', w * 0.5, h * 0.36, 44, '#e9e2d2', 'center', 900), say(g, '만드는 동네', w * 0.5, h * 0.68, 24, '#e9e2d2', 'center', 900);
+  });
+  p.put('eunpyeong_archposter', 130, 160, (g, w, h) => {
+    const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, '#5d86b4'), q.addColorStop(0.7, '#b9c6c4'), q.addColorStop(1, '#4d6a4a'), (g.fillStyle = q), g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 9; i++) (g.fillStyle = 'rgba(52,84,52,0.8)'), g.beginPath(), g.arc(10 + i * 14, h - 18 - (i % 3) * 7, 15, 0, 7), g.fill();
+    say(g, '기록으로', 12, 34, 20, '#f2f0e6'), say(g, '걷는 공원', 12, 60, 20, '#f2f0e6'), say(g, '서울의 공원 이야기', 12, 84, 10, '#f2f0e6', 'left', 600);
+  });
+  // the gate of 진관사: painted timber, lotus ends and waves between; its board of notices; the market's round sign; fashion windows; a guide to the mall
+  p.put('eunpyeong_dancheong', 160, 44, (g, w, h) => {
+    (g.fillStyle = '#2f5a4c'), g.fillRect(0, 0, w, h);
+    for (const [a, c] of [[0, '#7c2c24'], [5, '#c9bf9c'], [8, '#33628a'], [14, '#c9bf9c'], [17, '#8c4a2c'], [24, '#c9bf9c']] as const) (g.fillStyle = c), g.beginPath(), g.ellipse(a * 0.4, h / 2, 34 - a, h * 0.62 - a * 0.5, 0, 0, 7), g.fill(), g.beginPath(), g.ellipse(w - a * 0.4, h / 2, 34 - a, h * 0.62 - a * 0.5, 0, 0, 7), g.fill();
+    g.lineWidth = 2; for (let i = 0; i < 7; i++) (g.strokeStyle = ['#b9ad84', '#6d8f7c', '#8a3a2e'][i % 3]), g.beginPath(), g.arc(50 + i * 10, h / 2 + (i % 2 ? 6 : -6), 7, i % 2 ? 0 : Math.PI, i % 2 ? Math.PI : 6.283), g.stroke();
+    (g.fillStyle = 'rgba(20,30,26,0.6)'), g.fillRect(0, 0, w, 1.5), g.fillRect(0, h - 1.5, w, 1.5);
+  });
+  sheet('eunpyeong_templeboard', 90, 140, '#d9d4c4', (g, w, h) => { (g.fillStyle = '#b98a3c'), g.fillRect(0, h * 0.42, w, h * 0.34), say(g, '산사 가는 길', w / 2, 20, 13, '#3a4a40', 'center'), say(g, '조용히 걸어 주세요', w / 2, 40, 9, '#5a5f58', 'center', 600), say(g, '마음의 정원', w / 2, h * 0.52, 12, '#f0ead8', 'center'), say(g, '템플스테이 안내', w / 2, h * 0.64, 9, '#f0ead8', 'center', 600), say(g, '진관사', w / 2, h * 0.88, 13, '#3a4a40', 'center'); });
+  p.put('eunpyeong_yeonseo', 176, 140, (g, w, h) => {
+    (g.fillStyle = '#b0503c'), g.fillRect(0, 0, w, h), (g.fillStyle = '#e6e0d2'), g.beginPath(), g.ellipse(w / 2, h / 2, 62, 56, 0, 0, 7), g.fill(), (g.fillStyle = '#35587e'), g.beginPath(), g.ellipse(w / 2, h / 2, 57, 51, 0, 0, 7), g.fill();
+    g.strokeStyle = '#e6e0d2', g.lineWidth = 4; for (const y of [-31, 31]) g.beginPath(), g.ellipse(w / 2, h / 2 + y * 1.6, 60, 34, 0, y < 0 ? 0.35 : Math.PI + 0.35, y < 0 ? Math.PI - 0.35 : 6.283 - 0.35), g.stroke();
+    say(g, '연서시장', w / 2, h / 2 + 1, 29, '#f0ebdd', 'center', 900), say(g, 'YEONSEO MARKET', w / 2, h / 2 - 27, 8, '#e6e0d2', 'center', 700), say(g, '은평의 부엌', w / 2, h / 2 + 27, 9, '#e6e0d2', 'center', 700);
+  });
+  p.put('eunpyeong_fashion', 110, 150, (g, w, h) => {
+    const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, '#8d8a86'), q.addColorStop(1, '#5f5c5a'), (g.fillStyle = q), g.fillRect(0, 0, w, h);
+    (g.fillStyle = '#2c2e36'), g.beginPath(), g.moveTo(34, h), g.quadraticCurveTo(28, 74, 46, 60), g.lineTo(68, 60), g.quadraticCurveTo(88, 78, 80, h), g.fill(), (g.fillStyle = '#b08a70'), g.beginPath(), g.ellipse(57, 42, 12, 16, 0, 0, 7), g.fill(), (g.fillStyle = '#2a2220'), g.beginPath(), g.ellipse(57, 34, 15, 14, 0, Math.PI, 6.283), g.fill();
+    (g.fillStyle = '#8a4440'), g.fillRect(50, 62, 14, 40), say(g, '가을 신상', w / 2, h - 20, 15, '#efe9dc', 'center'), say(g, 'NEW SEASON', w / 2, h - 7, 8, '#efe9dc', 'center', 600);
+  });
+  sheet('eunpyeong_mallguide', 110, 190, '#3a3e42', (g, w) => { say(g, '층별 안내', w / 2, 16, 14, '#e8e6de', 'center'); ['R 하늘정원·풋살장', '9 영화관', '7 식당가', '5 어린이 놀이', '4 서점·생활', '3 남성·스포츠', '2 여성 패션', '1 뷰티·카페', 'B1 지하철·식품', 'B2 마트', 'B3 주차'].forEach((t, i) => ((g.fillStyle = i === 8 ? '#8a5a2e' : i % 2 ? '#474c50' : '#41464a'), g.fillRect(6, 30 + i * 14.2, w - 12, 13), say(g, t, 11, 37 + i * 14.2, 8.5, '#dedcd2', 'left', 600))); });
 }
