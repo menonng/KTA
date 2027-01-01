@@ -1,5 +1,5 @@
-// The east side of 한강대로 facing the station: the red-brown office block, the police station beside it, the blue tower
-// of the university's hospital foundation, and the two towers south of them. (docs/districts/seoulstn.md: photographs, measures.)
+// The east side of 한강대로 facing the station: the red-brown office block, the blue tower of the university's hospital
+// foundation, the folded tower south of them. (docs/districts/seoulstn.md: photographs, measures.)
 import { Face, inset, outward, rgb, type Kit, type Look, type RGB, type V2, type V3 } from '../../kit';
 import { inside } from '../ydp/fittings';
 import { storeyOf } from '../itaewon/rooms';
@@ -24,12 +24,12 @@ export function square(k: Kit) {
       for (let i = 1; i < 19; i += 4) sconce(k, f, i * p, 4.2, { w: 0.1, h: 0.34, up: true });
       for (const i of [3, 9, 15]) { const m = (i + 0.5) * p; f.box('metal', m - 2, m + 2, 3.2, 3.45, -1, 1.6, L(rgb(120, 124, 126), 1.3, 0), true), k.detail(() => { for (const u of [-1.2, 0, 1.2]) f.box('lamp', m + u - 0.1, m + u + 0.1, 3.17, 3.2, 0.6, 0.8, { col: rgb(255, 234, 200) }, true); }); }
       f.letters('seoulstn_square', 9.5 * p, 3.52, 0.5, { col: rgb(206, 206, 200), d: 1.35, t: 0.08, day: 0.08, night: 1.1 });
-      for (const u of [1, 34, 66, 99]) camera(k, f, u, 7, 0.1);
+      for (const u of [1, 50, 99]) camera(k, f, u, 7, 0.1);
       // the row of dense pines along the kerb in their beds, posts at the doors
       kerb(k, f, 0, f.len, 31, { beds: [[6, 12.5], [24, 30.5], [38, 44.5], [70, 76.5], [88, 94.5]], d: 3.6, l: gran });
       k.detail(() => { for (const [i, u] of [9, 27, 41, 57, 73, 91].entries()) { const q = f.xz(u, 3.9); k.pine(q[0], 0.35, q[1], 7.4 + ((i * 7) % 5) * 0.4, 50 + i); } });
       for (const c of [18.5, 50.5, 82.4]) for (const u of [-2.4, -0.8, 0.8, 2.4]) { const q = f.xz(c + u, 4.2); bollard(k, q[0], 0, q[1]); }
-      bench(k, f, 63, 65.2, 3.9), racks(k, f, 79, 3.6, 3), ashtray(k, ...f.at(47, 0, 3.9));
+      bench(k, f, 63, 65.2, 3.9), racks(k, f, 79, 3.6, 1), ashtray(k, ...f.at(47, 0, 3.9));
       const holes = [];
       for (let i = 0; i < 38; i++) for (const y of [10.9, 17.35]) holes.push({ u0: (i + 0.5) * (p / 2) - 0.32, u1: (i + 0.5) * (p / 2) + 0.32, y0: y, y1: y + 3.7 });
       f.wall('brick', 0, f.len, S, T, holes, brick);

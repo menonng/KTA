@@ -1,5 +1,4 @@
-// Between the station and 숭례문: the insurer's gold and blue tower, the twin offices on 후암로, the dark frame tower behind
-// 서울로, then the chamber of commerce, the bank's head office, the white-piered tower, a white bowed block, the market's corner.
+// Between the station and 숭례문: the insurer's gold and blue tower, the bank's head office, the white-piered tower.
 import { Face, inset, outward, rgb, type Hole, type Kit, type Look, type RGB, type V2 } from '../../kit';
 import { fitOut } from '../../trades';
 import { bankHall } from '../ydp/fittings';
