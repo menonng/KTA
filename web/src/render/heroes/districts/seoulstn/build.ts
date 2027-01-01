@@ -2,8 +2,15 @@
 import type { Kit } from '../../kit';
 import glyphs from './glyphs.json';
 import names from './names.json';
-import { chamber, frames, gold, headOffice, marketCorner, piers, twinOffices, whiteBow } from './gate';
-import { cityTower, folded, hospitalTower, police, square } from './plaza';
+import { twinOffices } from './offices';
+import { frames } from './frames';
+import { chamber } from './chamber';
+import { gold, headOffice, piers } from './gate';
+import { marketCorner } from './market';
+import { whiteBow } from './bow';
+import { cityTower } from './city';
+import { folded, hospitalTower, square } from './plaza';
+import { police } from './police';
 import { shell, twin } from './south';
 
 export { glyphs, names };

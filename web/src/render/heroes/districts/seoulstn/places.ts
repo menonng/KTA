@@ -25,12 +25,13 @@ export const HEROES: HeroPlace[] = [
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
-  // the police station: the low end of its stair tower
-  ...boxAt([4251.9, 304.6], [4251.9, 296], 0, 8.6, 0, 3.5, 12.2),
-  ...boxAt([4247.6, 302.4], [4255.4, 302.4], 0, 7.8, 0, 2.2, 12.2),
+  // the police station: the second glass box, east of the map's outlines
+  ...boxAt([4249.5, 296.6], [4258, 296.6], 0, 8.5, -28.5, 0, 8),
   // the shell: its two round posts before the entrance
   ...boxAt([4164.05, 641.05], [4173.7, 646.8], -0.15, 1.35, -0.55, 0.95, 12.2),
   ...boxAt([4164.05, 641.05], [4173.7, 646.8], 7.85, 9.35, -0.15, 1.35, 12.2),
+  // the hospital foundation's tower: the steel wall of the arcade's terrace
+  ...boxAt([4219.7, 15.15], [4251.05, 53.05], 3, 19, 5.1, 7.1, 1.5),
   // the twin offices: the map has only slivers of them
   ...boxAt([4278.6, -62.5], [4334.7, -22.4], -0.5, 68, -44, 0, 13.4),
 ];

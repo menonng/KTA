@@ -23,10 +23,6 @@
   "t": "안전한 서울역",
   "f": "extra"
  },
- "seoulstn_police_ban": {
-  "t": "마약 신고",
-  "f": "black"
- },
  "seoulstn_police_ban2": {
   "t": "국번 없이 112",
   "f": "extra"
@@ -122,5 +118,105 @@
  "seoulstn_mk_job": {
   "t": "직업소개소 4F",
   "f": "black"
+ },
+ "seoulstn_police_led": {
+  "t": "의심되면 끊자",
+  "f": "black"
+ },
+ "seoulstn_mk_6": {
+  "t": "남문디지털",
+  "f": "extra"
+ },
+ "seoulstn_mk_7": {
+  "t": "중고 매입",
+  "f": "extra"
+ },
+ "seoulstn_mk_8": {
+  "t": "남문분식",
+  "f": "black"
+ },
+ "seoulstn_mk_9": {
+  "t": "갓구운호떡",
+  "f": "extra"
+ },
+ "seoulstn_mk_cue": {
+  "t": "당구클럽 CUE",
+  "f": "extra"
+ },
+ "seoulstn_mk_beef": {
+  "t": "한우 생고기 전문",
+  "f": "extra"
+ },
+ "seoulstn_mk_cold": {
+  "t": "함흥냉면",
+  "f": "extra"
+ },
+ "seoulstn_mk_bbq": {
+  "t": "KOREAN BARBECUE RESTAURANT",
+  "f": "jost"
+ },
+ "seoulstn_mk_down": {
+  "t": "온담정",
+  "f": "black"
+ },
+ "seoulstn_mk_lot": {
+  "t": "스포츠 · 연금 · 즉석",
+  "f": "extra"
+ },
+ "seoulstn_mk_10": {
+  "t": "시장열쇠",
+  "f": "extra"
+ },
+ "seoulstn_city_no": {
+  "t": "후암로 110",
+  "f": "extra"
+ },
+ "seoulstn_city_bay": {
+  "t": "HANMARU TOWER",
+  "f": "jost"
+ },
+ "seoulstn_city_cafe": {
+  "t": "HOLLOS COFFEE",
+  "f": "jost"
+ },
+ "seoulstn_bow_tel": {
+  "t": "전국 당일 배송",
+  "f": "extra"
+ },
+ "seoulstn_bow_p": {
+  "t": "P 주차장 입구",
+  "f": "extra"
+ },
+ "seoulstn_fr_no": {
+  "t": "퇴계로 6",
+  "f": "extra"
+ },
+ "seoulstn_fr_let": {
+  "t": "임대문의",
+  "f": "black"
+ },
+ "seoulstn_of_a": {
+  "t": "역전그랜드 A",
+  "f": "extra"
+ },
+ "seoulstn_of_b": {
+  "t": "역전그랜드 B",
+  "f": "extra"
+ },
+ "seoulstn_of_c": {
+  "t": "밀밭베이커리",
+  "f": "extra"
+ },
+ "seoulstn_of_d": {
+  "t": "도원다방",
+  "f": "extra"
+ },
+ "seoulstn_bank_cafe": {
+  "t": "CAFE 1층",
+  "f": "extra"
+ },
+ "seoulstn_arcade": {
+  "t": "무악아케이드",
+  "f": "extra"
  }
 }

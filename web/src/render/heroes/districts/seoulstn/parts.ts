@@ -1,7 +1,10 @@
 // What the buildings of this district share: looks, rounded and toothed outlines, storeys of glass between bands,
 // standing fins, and a street front of piers with rooms behind.
+import { room } from '../../indoors';
 import { fitOut, type Trade } from '../../trades';
-import { inset, outward, rgb, rng, type Face, type Kit, type Look, type Mat, type RGB, type V2 } from '../../kit';
+import { inset, outward, rgb, rng, type Face, type Hole, type Kit, type Look, type Mat, type RGB, type V2 } from '../../kit';
+import { condenser } from '../ydp/fittings';
+import { bollard, camera, coping, door, grille, notice, pipe, planter, roofKit, win } from '../itaewon/extras';
 
 export const L = (col: RGB, x = 0, y = 0, z = 0): Look => ({ col, aux: [x, y, z] });
 export const DARK = rgb(44, 46, 50), STEEL = rgb(178, 182, 184), WHITE = rgb(214, 214, 210), DECK = rgb(122, 122, 118);
@@ -87,33 +90,68 @@ export function belt(k: Kit, m: Mat, ring: V2[], y0: number, y1: number, out: nu
 }
 
 /** A street front: piers every so often, a beam, rooms behind clear glass, doors in the middle bay. */
-export function front(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: number, n: number, pier: number, l: Look, trades: Trade[], seed: number, o: { d?: number; m?: Mat; plinth?: number; pl?: Look; tint?: RGB; door?: number[]; frame?: RGB } = {}) {
+export function front(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: number, n: number, pier: number, l: Look, trades: Trade[], seed: number, o: { d?: number; m?: Mat; plinth?: number; pl?: Look; tint?: RGB; door?: number[]; frame?: RGB; bare?: number[] } = {}) {
   const w = (u1 - u0) / n, d = o.d ?? -0.6, p0 = y0 + (o.plinth ?? 0), fr = L(o.frame ?? DARK);
   for (let i = 0; i <= n; i++) f.box(o.m ?? 'stone', Math.max(u0, u0 + i * w - pier / 2), Math.min(u1, u0 + i * w + pier / 2), y0, y1, d - 0.2, 0, l);
   for (let i = 0; i < n; i++) {
     const a = u0 + i * w + (i ? pier / 2 : pier / 2), b = u0 + (i + 1) * w - pier / 2, open = o.door?.includes(i);
     if (o.plinth && !open) f.box(o.m ?? 'stone', a, b, y0, p0, d - 0.1, d + 0.12, o.pl ?? l);
     const s = open ? y0 + 0.02 : p0;
-    fitOut(k, f, a, b, s, y1 - 0.02, d, [trades[(seed + i) % trades.length]], seed + i * 3, o.tint);
+    if (o.bare?.includes(i)) room(k, f, a, b, s, y1 - 0.02, d - 0.06, 5, { floor: rgb(150, 148, 142), wall: rgb(196, 194, 188), ceil: rgb(216, 216, 210), lamps: 'lines' }), f.pane(a, b, s, y1 - 0.02, d, 0.1, 1.15); // (its panes are covered, or nobody is in)
+    else fitOut(k, f, a, b, s, y1 - 0.02, d, [trades[(seed + i) % trades.length]], seed + i * 3, o.tint);
     k.detail(() => {
-      const H = { u0: a, u1: b, y0: s, y1 }, m = Math.max(1, Math.round((b - a) / 1.5)), us = every(a, b, m).slice(1, -1), t = Math.min(y0 + 2.7, y1 - 0.6);
-      f.frame(H, d, 0.07, 0.09, fr, { u: us, y: y1 - y0 > 3.4 ? [t] : [] });
-      if (open) {
-        const c = (a + b) / 2;
-        for (const q of [-0.9, 0, 0.9]) f.box('metal', c + q - 0.035, c + q + 0.035, y0, y0 + 2.45, d, d + 0.12, fr);
-        f.box('metal', c - 0.93, c + 0.93, y0 + 2.38, y0 + 2.5, d, d + 0.14, fr);
-        for (const q of [-0.1, 0.1]) f.box('metal', c + q - 0.015, c + q + 0.015, y0 + 0.8, y0 + 1.6, d + 0.12, d + 0.17, L(STEEL));
-        f.box('conc', c - 1.3, c + 1.3, y0, y0 + 0.02, d, 0.6, L(rgb(96, 94, 90)));
+      const H = { u0: a, u1: b, y0: s, y1 }, m = Math.max(1, Math.round((b - a) / 1.5)), us = every(a, b, m).slice(1, -1), t = Math.min(y0 + 2.7, y1 - 0.6), c = (a + b) / 2;
+      const gap = open ? us.filter((u) => Math.abs(u - c) > 1.02) : us; // (the door stands between its own posts)
+      f.frame(H, d, 0.07, 0.09, fr, { u: gap, y: y1 - y0 > 3.4 ? [t] : [] });
+      if (open) door(k, f, c - 0.9, c + 0.9, y0, Math.min(y0 + 2.45, t), d, { leaves: 2, col: o.frame ?? DARK }), notice(k, f, c + 1.12, y0 + 1.25, 0.22, 0.32, d + 0.02);
+      else if (!o.plinth) f.box(o.m === 'metal' ? 'metal' : 'stone', a, b, y0, y0 + 0.14, d, d + 0.14, l, true);
+      // what one stands on and under in the recess: its paving, lamps in its ceiling and their light on the piers
+      if (d < -0.45) {
+        k.quad('conc', f.at(a, y0 + 0.012, 0), f.at(b, y0 + 0.012, 0), f.at(b, y0 + 0.012, d), f.at(a, y0 + 0.012, d), L(rgb(128, 126, 120), 0.6, 0.6));
+        for (const u of every(a, b, Math.max(1, Math.round((b - a) / 2.2)), true)) f.box('lamp', u - 0.09, u + 0.09, y1 - 0.035, y1 - 0.015, d * 0.5 - 0.09, d * 0.5 + 0.09, { col: rgb(255, 232, 194) }, true);
       }
+      if (pier > 0.3 && i % 2 === seed % 2) f.wash(Math.max(u0, u0 + i * w - pier * 0.5), u0 + i * w + pier * 0.5, y1 - 0.2, y0 + 0.5, 0.015, rgb(112, 92, 66));
     });
   }
 }
 
-/** The same towards yards and lanes: piers and lit rooms, no fittings. */
+/** The same towards yards and lanes: piers, windows sunk between them over a plain foot, a steel door, a pipe, grilles and coolers. */
 export function backs(f: Face, u0: number, u1: number, y0: number, y1: number, n: number, pier: number, l: Look, m: Mat = 'stone') {
-  f.room(u0, u1, y0 + 0.6, y1, -0.3, 6, y1 - y0 - 0.6, 0);
-  f.box(m, u0, u1, y0, y0 + 0.6, -0.4, 0, l);
-  for (const u of every(u0, u1, n)) f.box(m, Math.max(u0, u - pier / 2), Math.min(u1, u + pier / 2), y0, y1, -0.4, 0.02, l);
+  const k = f.k, w = (u1 - u0) / n, mid = Math.floor(n / 2);
+  for (let i = 0; i < n; i++) {
+    const a = u0 + i * w, b = a + w, p = a + pier / 2, q = b - pier / 2, h: Hole = { u0: p, u1: q, y0: y0 + 1.1, y1: Math.min(y1 - 0.45, y0 + 3.2) };
+    if (q - p < 0.9) { f.rect(m, a, b, y0, y1, -0.02, l, a); continue; }
+    if (i === mid) {
+      f.rect(m, a, b, y0, y1, -0.02, l, a);
+      k.detail(() => {
+        f.box('metal', (p + q) / 2 - 0.75, (p + q) / 2 + 0.75, y0, y0 + 2.2, -0.02, 0.04, L(rgb(96, 100, 102), 0.75, 0)), f.box('metal', (p + q) / 2 + 0.06, (p + q) / 2 + 0.1, y0 + 0.95, y0 + 1.15, 0.04, 0.1, L(STEEL));
+        f.box('metal', (p + q) / 2 - 1, (p + q) / 2 + 1, y0 + 2.4, y0 + 2.48, -0.02, 0.8, L(DARK), true), f.box('lamp', (p + q) / 2 - 0.15, (p + q) / 2 + 0.15, y0 + 2.36, y0 + 2.4, 0.2, 0.3, { col: rgb(255, 232, 194) }, true);
+      });
+      camera(k, f, (p + q) / 2 + 1.1, y0 + 2.9), condenser(f, p + 0.35, y0 + 0.1, 0);
+      continue;
+    }
+    f.wall(m, a, b, y0, y1, [h], l, -0.02);
+    win(k, f, h, { deep: 0.2, m, wall: l, use: 0, col: rgb(74, 84, 90), d: -0.02, sill: null });
+    if (i % 3 === 1) grille(k, f, p + 0.2, Math.min(q, p + 1.5), y0 + 0.3, y0 + 0.8, 0);
+    if (i % 3 === 2) condenser(f, q - 0.5, y0 + 0.1, 0);
+  }
+  for (const u of every(u0, u1, n)) f.box(m, Math.max(u0, u - pier / 2), Math.min(u1, u + pier / 2), y0, y1, -0.3, 0.06, l);
+  pipe(k, f, u0 + Math.min(0.5, pier), y0, y1, { d: 0.06 });
+}
+
+/** Before a street front: low hedges in stone troughs where there is no door, steel posts along the kerb side. */
+export function kerb(k: Kit, f: Face, u0: number, u1: number, seed: number, o: { beds?: [number, number][]; d?: number; post?: number; gap?: number; l?: Look } = {}) {
+  const d = o.d ?? 0.35;
+  (o.beds ?? []).forEach(([a, b], i) => planter(k, f, a, b, d, d + 0.6, 0, 0.45, o.l ?? L(rgb(150, 148, 142), 1.2, 0), seed * 50 + i * 9, { r: 0.38 }));
+  if (o.post) for (const u of every(u0, u1, Math.max(1, Math.round((u1 - u0) / (o.gap ?? 2.4))))) { const p = f.xz(u, o.post); bollard(k, p[0], 0, p[1], { r: 0.06 }); }
+}
+
+/** A flat roof made whole: a cap of sheet on the parapet, and on the deck behind it a rail, coolers, ducts, a hatch. */
+export function roofTop(k: Kit, ring: V2[], top: number, deck: number, seed: number, o: { col?: RGB; out?: number; gear?: number; rail?: boolean } = {}) {
+  const F = k.faces(ring), long = [...F].sort((a, b) => b.len - a.len)[0];
+  for (const f of F) if (f.len > 1.2) k.detail(() => coping(k, f, top, { in: 0.34, out: o.out ?? 0.05, col: o.col }));
+  if (o.gear !== 0) roofKit(k, long, long.len * 0.12, long.len * 0.12 + (o.gear ?? 5) * 1.2, -2.4, -Math.min(9, long.len * 0.25), deck, seed, o.gear ?? 5);
+  if (o.rail) for (const f of F) if (f.len > 4) rail(f, 1.2, f.len - 1.2, deck, -1.1, 1.1, L(STEEL), 2.4);
 }
 
 /** Roof plant: a louvred house, fans, tanks. */
