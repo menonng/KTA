@@ -207,8 +207,44 @@
   "t": "구산동도서관마을",
   "f": "extra"
  },
- "eunpyeong_hill": {
-  "t": "신사동 책마루도서관",
+ "eunpyeong_hill_a": {
+  "t": "신사동",
   "f": "extra"
+ },
+ "eunpyeong_hill_b": {
+  "t": "책마루도서관",
+  "f": "extra"
+ },
+ "eunpyeong_kids": {
+  "t": "어린이실",
+  "f": "semi"
+ },
+ "eunpyeong_lib_en": {
+  "t": "EUNPYEONG PUBLIC LIBRARY",
+  "f": "semi"
+ },
+ "eunpyeong_study": {
+  "t": "체험실 출입구",
+  "f": "semi"
+ },
+ "eunpyeong_cloth": {
+  "t": "기와, 물길을 그리다",
+  "f": "extra"
+ },
+ "eunpyeong_civil": {
+  "t": "종합민원실",
+  "f": "semi"
+ },
+ "eunpyeong_council": {
+  "t": "은평구의회",
+  "f": "extra"
+ },
+ "eunpyeong_lounge": {
+  "t": "어울림라운지",
+  "f": "extra"
+ },
+ "eunpyeong_rest": {
+  "t": "쉼마루",
+  "f": "semi"
  }
 }
