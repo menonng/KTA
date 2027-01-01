@@ -9,6 +9,7 @@ import * as gwanghwamun from './gwanghwamun/places';
 import * as jongno from './jongno/places';
 import * as euljiro from './euljiro/places';
 import * as seoulstn from './seoulstn/places';
+import * as sogong from './sogong/places';
 import * as yongsan from './yongsan/places';
 import * as itaewon from './itaewon/places';
 import * as yeouido from './yeouido/places';
@@ -24,6 +25,7 @@ export const PLACES: { id: string; heroes: HeroPlace[]; outside: number[] }[] = 
   { id: 'jongno', heroes: jongno.HEROES, outside: jongno.OUTSIDE }, // 종로·인사동·익선동
   { id: 'euljiro', heroes: euljiro.HEROES, outside: euljiro.OUTSIDE }, // 을지로·명동·시청
   { id: 'seoulstn', heroes: seoulstn.HEROES, outside: seoulstn.OUTSIDE }, // 서울역·숭례문·남대문시장·회현
+  { id: 'sogong', heroes: sogong.HEROES, outside: sogong.OUTSIDE }, // 환구단·소공동
   { id: 'yongsan', heroes: yongsan.HEROES, outside: yongsan.OUTSIDE }, // 용산·삼각지·남영
   { id: 'itaewon', heroes: itaewon.HEROES, outside: itaewon.OUTSIDE }, // 이태원·한남·녹사평
   { id: 'yeouido', heroes: yeouido.HEROES, outside: yeouido.OUTSIDE }, // 여의도
