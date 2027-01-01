@@ -351,6 +351,7 @@ pub fn median_gap(m: &MapData, i: usize, near: Option<&[u32]>) -> MedianGap {
 /// Returns the number of lanes renamed. The streets of `CAR_FREE` become walks first.
 pub fn settle(m: &mut MapData) -> usize {
     close_to_cars(m);
+    transfer_centre(m);
     crate::skywalk::widen(m);
     // Map z of a latitude (kta-datatool's projection: 110,574 m a degree).
     let z_of = |lat: f64| (-(lat - m.origin_lat) * 110_574.0) as f32;
@@ -405,6 +406,46 @@ pub fn settle(m: &mut MapData) -> usize {
         }
     }
     renamed.len()
+}
+
+/// The bus-only lanes of 서울역버스환승센터, which the tile builder left out (OSM highway=busway 331994920,
+/// -925, -926, -927, 332004252, 333972426, 773066531, 1206220505; looked up 2027-01-01), each in its
+/// direction of travel. Their middles are set by the platforms the hand-built station has there
+/// (web/src/render/heroes/districts/seoulstn/square.ts): a bus stands half a metre from the kerb.
+const TRANSFER: &[&[P2]] = &[
+    // in from 통일로, as far as the fork
+    &[[4141.6, 55.0], [4148.0, 79.0], [4153.5, 100.8]],
+    // past platform 4, and on to 한강대로's median lanes
+    &[[4153.5, 100.8], [4154.9, 125.0], [4155.9, 145.0], [4156.1, 160.0], [4156.8, 243.0], [4157.4, 266.0], [4158.0, 288.8], [4157.9, 315.6], [4159.6, 350.1], [4162.6, 380.0], [4166.0, 400.0]],
+    // past platform 5, round to the north
+    &[[4153.5, 100.8], [4160.6, 125.1], [4162.3, 142.0], [4162.9, 160.0], [4163.8, 243.0], [4163.9, 265.5], [4163.7, 298.6], [4164.3, 303.8], [4166.3, 308.9], [4169.5, 312.5], [4175.5, 315.3], [4182.2, 316.4], [4189.5, 315.2], [4194.5, 310.5], [4196.8, 303.0]],
+    // past platform 6, round to the north
+    &[[4144.4, 58.5], [4155.0, 82.0], [4163.3, 101.9], [4168.6, 125.0], [4171.2, 145.0], [4171.9, 160.0], [4172.9, 243.0], [4173.3, 262.0], [4172.8, 280.0], [4172.0, 290.0], [4172.6, 296.5], [4175.4, 301.0], [4180.0, 303.4], [4185.5, 303.2], [4190.5, 300.0], [4193.6, 294.0], [4195.4, 285.0]],
+    // the other way, past platform 7, to 세종대로
+    &[[4199.6, 297.0], [4191.5, 291.0], [4187.6, 285.6], [4186.4, 277.0], [4186.1, 258.0], [4185.4, 202.7], [4184.3, 172.0], [4182.3, 150.5], [4180.8, 140.2], [4177.4, 119.0], [4173.3, 102.6], [4166.9, 81.4], [4165.4, 72.0]],
+    // past platform 3
+    &[[4140.6, 133.4], [4134.5, 139.6], [4129.6, 147.5], [4128.9, 174.2], [4128.2, 232.0], [4128.1, 275.5], [4132.0, 303.0], [4136.5, 309.7], [4141.8, 315.0], [4147.0, 319.8]],
+];
+/// Where its buses stop, by platform (`stop::DRAWN`: the platforms and their roofs are hand-built).
+const TRANSFER_STOPS: &[(P2, f32)] = &[([4153.3, 212.0], HALF_PI), ([4160.3, 205.0], HALF_PI), ([4168.9, 205.0], HALF_PI), ([4188.9, 214.0], -HALF_PI), ([4125.3, 255.0], HALF_PI)];
+const HALF_PI: f32 = std::f32::consts::FRAC_PI_2;
+
+/// Puts the transfer centre's lanes and stops on a map that has its streets. Returns how many lanes.
+fn transfer_centre(m: &mut MapData) -> usize {
+    let on = |m: &MapData, p: P2| m.roads.iter().any(|r| r.kind & !ONEWAY == road::PRIMARY && r.pts.iter().any(|q| dist2(p, *q) < 9.0));
+    if !on(m, [4201.0, 298.0]) || m.roads.iter().any(|r| r.kind & !ONEWAY == road::BUS && r.pts.iter().any(|q| dist2(*q, [4185.0, 220.0]) < 30.0 * 30.0)) {
+        return 0;
+    }
+    for l in TRANSFER {
+        m.roads.push(crate::data::Road { pts: l.to_vec(), kind: road::BUS | ONEWAY, width: 3.5, name: 0 });
+        if !m.road_ext.is_empty() {
+            m.road_ext.push(Default::default());
+        }
+    }
+    let name = m.names.len() as u16;
+    m.names.push("서울역버스환승센터".into());
+    m.stops.extend(TRANSFER_STOPS.iter().map(|&([x, z], yaw)| crate::data::Stop { x, z, yaw, kind: stop::DRAWN, name }));
+    TRANSFER.len()
 }
 
 /// Is road `i` a median bus lane that `settle` gave back to its street's general traffic?

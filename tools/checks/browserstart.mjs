@@ -4,6 +4,8 @@
 // day for one it let through), how long the cover stayed, the steps of the start, and saves the first picture, the
 // first frame's and CPU profiles. env: RUNS=first,again (again: files from the browser's cache) · Q=high|ultra · PAR=300 how long the
 // driver takes for a program (ms; the extension that says so is made up here, software graphics lack it; 0: without).
+// DRAW=0: what is drawn is left out (programs are still made): the time of the start without software graphics in it,
+// the nearest to a real graphics card here.
 // Exit code 1: a WebGL error, an exception, or the game did not come up.
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -30,11 +32,35 @@ p.on('console', (m) => { const t = m.text(); if (/INVALID_|GL_INVALID|WebGL: too
 p.on('pageerror', (e) => faults.set(`exception ${e.message}`.slice(0, 200), 1));
 if (PAR)
   await p.addInitScript((ms) => {
-    const G = WebGL2RenderingContext.prototype, ext = G.getExtension, par = G.getProgramParameter, link = G.linkProgram, at = new WeakMap();
+    const G = WebGL2RenderingContext.prototype, ext = G.getExtension, par = G.getProgramParameter, link = G.linkProgram, src = G.shaderSource, att = G.attachShader, at = new WeakMap(), name = new WeakMap();
+    globalThis.__waited = [];
+    globalThis.__nameOf = (q) => name.get(q);
+    G.shaderSource = function (s, t) { name.set(s, `${/#define SHADER_NAME (.*)/.exec(t)?.[1] ?? ''}/${/#define SHADER_TYPE (.*)/.exec(t)?.[1] ?? ''} ${[...t.matchAll(/^uniform \w+ (\w+)/gm)].slice(-5).map((m) => m[1]).join()} ${t.length}`); src.call(this, s, t); };
+    G.attachShader = function (q, s) { name.set(q, name.get(s)); att.call(this, q, s); };
     G.getExtension = function (n) { return n === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 0x91b1 } : ext.call(this, n); };
     G.linkProgram = function (q) { at.set(q, performance.now()); link.call(this, q); };
-    G.getProgramParameter = function (q, k) { return k === 0x91b1 ? performance.now() - (at.get(q) ?? 0) > ms : par.call(this, q, k); };
+    G.getProgramParameter = function (q, k) {
+      const a = performance.now(), age = a - (at.get(q) ?? 0);
+      if (k === 0x91b1) return age > ms;
+      // (a driver not done with it makes the page wait)
+      if (age < ms) { while (performance.now() - (at.get(q) ?? 0) < ms); globalThis.__waited.push([name.get(q), Math.round(a), Math.round(ms - age)]); }
+      return par.call(this, q, k);
+    };
   }, PAR);
+if (process.env.DRAW === '0')
+  await p.addInitScript(() => {
+    const G = WebGL2RenderingContext.prototype;
+    for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements', 'clear', 'clearBufferfv', 'blitFramebuffer', 'generateMipmap', 'finish', 'flush', 'readPixels']) G[k] = () => undefined;
+  });
+// (which calls the page waited in: all of WebGL is timed)
+await p.addInitScript(() => {
+  const G = WebGL2RenderingContext.prototype, out = (globalThis.__slow = []);
+  for (const k of Object.getOwnPropertyNames(G)) {
+    const f = Object.getOwnPropertyDescriptor(G, k)?.value;
+    if (typeof f !== 'function') continue;
+    G[k] = function (...a) { const t = performance.now(), r = f.apply(this, a), d = performance.now() - t; if (d > 12) out.push([k + (k === 'getProgramParameter' ? ' ' + globalThis.__nameOf?.(a[0]) : ''), Math.round(t), Math.round(d), (new Error().stack ?? '').split('\n').slice(2, 7).map((l) => /at (\S+)/.exec(l)?.[1]).join('<')]); return r; };
+  }
+});
 const c = await b.newCDPSession(p);
 await c.send('Profiler.enable');
 await c.send('Profiler.setSamplingInterval', { interval: 1000 });
@@ -47,6 +73,10 @@ for (const run of (process.env.RUNS ?? 'first,again').split(',')) {
   await p.screenshot({ path: `${out}/${run}-first-picture.png` }).catch(() => undefined);
   const up = await p.waitForFunction(() => globalThis.__kta?.stats?.().firstFrameMs > 0, null, { timeout: 60000, polling: 200 }).then(() => true, () => false);
   const r = await p.evaluate(() => ({ steps: globalThis.__bootTimes, loadMs: globalThis.__kta?.stats().loadMs, firstFrameMs: globalThis.__kta?.stats().firstFrameMs })).catch((e) => ({ e: String(e) }));
+  const waited = await p.evaluate(() => globalThis.__waited ?? []).catch(() => []);
+  console.log(run, 'waited for programs:', waited.reduce((n, w) => n + w[2], 0), 'ms', JSON.stringify(waited.slice(0, 60)));
+  const slow = await p.evaluate(() => globalThis.__slow ?? []).catch(() => []);
+  console.log(run, 'calls over 12 ms:', slow.reduce((n, w) => n + w[2], 0), 'ms', JSON.stringify(slow.slice(0, 40)));
   console.log(run, up ? 'up' : 'NOT UP', `cover off after ${off} ms`, JSON.stringify(r));
   const { profile } = await c.send('Profiler.stop');
   fs.writeFileSync(`${out}/${run}.cpuprofile`, JSON.stringify(profile));

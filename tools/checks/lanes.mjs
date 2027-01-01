@@ -1,8 +1,9 @@
 // The traffic's lanes against the map's roads, and the traffic itself, without a browser:
-//   node tools/checks/lanes.mjs [links|drive|fast|cost|all] [minutes] [x,z ...]
+//   node tools/checks/lanes.mjs [links|drive|fast|cost|buses|all] [minutes] [x,z ...]
 // links: dead ends, height jumps, signals on decks, turns from the wrong lane, tunnels (10 s).
 // drive: cars taken away or put down in view, overlaps, speeds at Seoul Station, Jongno, Hongdae and,
 //   without signals, on the expressway at (1100, 2100) (fast: only that). cost: Traffic.update per step (fastest of 5).
+// buses: the busways round a point (the transfer centre at Seoul Station): who leads in and out, buses in, stops made.
 // KTA_TRAFFIC=<file>: measure another version of render/traffic.ts (before and after).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -28,7 +29,7 @@ globalThis.window ??= globalThis;
 globalThis.location ??= { search: '?quality=high', href: 'http://localhost/', hostname: 'localhost' };
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 globalThis.sessionStorage ??= globalThis.localStorage;
-const { open, check, drive } = await import(pathToFileURL(path.join(out, 'lanes.mjs')).href);
+const { open, check, drive, buses } = await import(pathToFileURL(path.join(out, 'lanes.mjs')).href);
 fs.rmSync(out, { recursive: true });
 const [what = 'all', min = '2', ...at] = process.argv.slice(2);
 const dir = path.join(web, 'public/data/tiles');
@@ -46,6 +47,7 @@ if (what === 'drive' || what === 'all') {
   if (!at.length) fast();
 }
 if (what === 'fast') fast();
+if (what === 'buses') for (const p of at.length ? at : ['4160,203']) for (const b of buses(S, ...p.split(',').map(Number), +min)) console.log(JSON.stringify(b));
 if (what === 'cost') for (const [x, z] of town) {
   const t = Array.from({ length: 5 }, () => drive(S, x, z, 0.5).usPerStep).sort((a, b) => a - b);
   console.log(`cost ${x},${z}: ${t[0]} us a step (median ${t[2]})`);

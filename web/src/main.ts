@@ -14,6 +14,8 @@ import { Environment } from './render/environment';
 import { buildWorld, focusGroundHoles, isDowntown, setGroundHoles, setShopPlans } from './render/world';
 import { buildEntrances, entranceList, updateEntrances } from './render/entrance';
 import { Turns } from './render/turns';
+import { lineUp } from './render/programline';
+import { standInProbes } from './render/standin';
 import { drawSkip, newFrame, skipEmptyDraws } from './render/drawskip';
 import { installPool, poolStats } from './render/pool';
 import { installFarCells } from './render/farcells';
@@ -263,6 +265,7 @@ async function boot() {
   // The shadow map is redrawn every other frame, or at once after a jump (see frame()).
   renderer.shadowMap.autoUpdate = false;
   installTextureDetail(renderer);
+  lineUp(renderer.getContext() as WebGL2RenderingContext);
   skipEmptyDraws(renderer);
   // (asking the driver for each program's log makes the page wait for it: only when looking for a fault)
   renderer.debug.checkShaderErrors = import.meta.env.DEV || params.has('debug');
@@ -283,9 +286,9 @@ async function boot() {
   const env = new Environment(scene, renderer);
   RELIEF.uSunL.value = env.sunDirection; // surface relief: the sun in the pavement joints (render/relief.ts)
 
-  // (the passes over the picture: their programs are made while the map comes in, every frame needs them)
+  // (its heavy passes are asked for once the first picture is out: until they are in it makes do, Post.plain)
   const post = new Post(renderer);
-  void post.warm().catch(() => undefined);
+  if (!drawSkip.gated || BENCH) void post.warm().catch(() => undefined);
 
   // Start the big downloads together, before the map is fetched and set up: the network and the
   // texture decoders (workers) run while the core builds the world. Each is awaited where it is
@@ -461,7 +464,13 @@ async function boot() {
   env.prime(hours);
   fill.visible = env.night.value > 0.01;
   if (world.spill) world.spill.visible = fill.visible;
-  void post.compileAsync(scene, camera).catch(() => undefined);
+  // (the first picture's few short ones go first: whatever stands in line before them it would wait for)
+  const early = !BENCH && drawSkip.gated && !resume?.down && !resume?.car;
+  const heavy = () => void post.compileAsync(scene, camera).then(() => undefined, () => undefined);
+  if (early) {
+    post.plainly = true;
+    void post.compileAsync(standInProbes(), camera, scene).catch(() => undefined);
+  } else heavy();
   // The street as the first frame will have it, as soon as it stands (walls, ground, sky): the cover goes, and the
   // rest of the start goes on behind this picture, drawn again at every step. Not from a station or a car.
   let lookMs = 0;
@@ -473,7 +482,7 @@ async function boot() {
     post.render(scene, camera, env.grade);
     lookMs = performance.now() - a;
   };
-  if (!BENCH && drawSkip.gated && !resume?.down && !resume?.car) {
+  if (early) {
     const at = resumeHere ?? (spawnAt.no === 9 ? { x: spawnAt.x + VISTA_START[0], z: spawnAt.z + VISTA_START[1] } : { x: spawnAt.x + Math.cos(spawnAt.yaw) * 4, z: spawnAt.z - Math.sin(spawnAt.yaw) * 4 });
     const y = Math.max(resumeHere?.y ?? 0, game.ground_y(at.x, at.z)), yaw = startYaw(at), P = START_PITCH, want = 5.2;
     const o = [Math.sin(yaw) * Math.cos(P), Math.sin(P), Math.cos(yaw) * Math.cos(P)];
@@ -492,6 +501,7 @@ async function boot() {
     document.getElementById('loading')?.classList.add('hidden');
   }
   if (firstLook) await shownNow();
+  if (early) (heavy(), void post.warm().catch(() => undefined));
   onLook();
   afterStart(buildEntrances(game, scene, env.night, startAt));
   await pause('지하철역');
@@ -718,8 +728,8 @@ async function boot() {
   {
     // Buses on the median busways dwell at the median platforms.
     const st = game.stops();
-    const med: [number, number][] = [];
-    for (let i = 0; i < st.length; i += 4) if (st[i + 3] === 3 || st[i + 3] === 4) med.push([st[i], st[i + 1]]);
+    const med: [number, number, boolean][] = [];
+    for (let i = 0; i < st.length; i += 4) if (st[i + 3] === 3 || st[i + 3] === 4 || st[i + 3] === 6) med.push([st[i], st[i + 1], st[i + 3] === 6]);
     traffic.setBusStops(med);
     // Kerb stops (pole, shelter, smart shelter): kerb buses stop there on request (sim/busride.ts).
     const kerb: [number, number][] = [];

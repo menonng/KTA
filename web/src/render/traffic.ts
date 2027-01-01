@@ -20,6 +20,9 @@ import { curveTo, EASE, laneAt, layCurve, linkCurve, type Curve, type Lane, type
 
 export { buildLanes, laneAt, type Lane } from './lanenet';
 
+/** How many times more buses start on a transfer centre's lanes than on another busway. */
+const HUB = 5;
+
 /** Footprint half-extents (width, length); same as CAR_HALF in props.rs. */
 export const CAR_HALF: [number, number][] = [
   [0.93, 2.42],
@@ -562,8 +565,9 @@ export class Traffic {
     return Math.abs(this.tmp.y) < STREET;
   }
 
-  /** Median platforms (x, z) beside the busways: buses dwell there. */
-  setBusStops(stops: [number, number][]) {
+  /** Median platforms (x, z) beside the busways: buses dwell there. `hub`: at a transfer centre, where bus follows bus. */
+  setBusStops(stops: [number, number, boolean?][]) {
+    const hub = new Set<number>();
     // Each platform serves the nearest busway (one direction): distance and lane position.
     const near = (L: Lane, x: number, z: number) => {
       let best = 1e9;
@@ -582,7 +586,7 @@ export class Traffic {
       return [best, bs];
     };
     const ways = lanesBy(this.lanes, 7.1, true);
-    for (const [x, z] of stops) {
+    for (const [x, z, big] of stops) {
       let bd = 7;
       let bl: Lane | null = null;
       let bs = 0;
@@ -594,7 +598,12 @@ export class Traffic {
       if (!bl || bs < 8 || bs > bl.len - 8 || !this.atStreet(bl, bs)) continue;
       (bl.halts ??= []).push(bs);
       bl.halts.sort((a, b) => a - b);
+      if (big) hub.add(this.lanes.indexOf(bl));
     }
+    if (!hub.size) return;
+    // (and on the busways that lead there)
+    for (let k = 0; k < 2; k++) this.lanes.forEach((L, i) => void (L.busOnly && L.next.some((b) => hub.has(b)) && hub.add(i)));
+    for (let i = 0; i < this.pieceLane.length; i++) if (hub.has(this.pieceLane[i])) this.pieceW[i] *= HUB;
   }
 
   /**

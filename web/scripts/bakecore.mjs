@@ -5,8 +5,10 @@
 // once in Node with the same wasm file and keeps the memory it leaves: the game copies it into its own
 // fresh instance (src/corestate.ts). Only valid for exactly this wasm binary and these data files.
 //
-// What is kept: the memory as pieces of PIECE bytes, each split into its four byte planes (numbers of
-// the same kind lie next to each other then) and gzipped; pieces of nothing but zeros are left out.
+// What is kept: the memory as pieces of PIECE bytes, gzipped; pieces of nothing but zeros are left out. Before that,
+// in every BLOCK of words each word is replaced by its difference from the one `step` before it (the points of an
+// outline, the fields of a record repeat at a fixed step; the step that packs best is kept, one byte a block, 0: as
+// it is), and the piece is split into its four byte planes. About a fifth smaller than the planes alone.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -36,6 +38,45 @@ function land(file) {
     t[n + i * 2 + 1] = dv.getInt16(at + 12 + i * 6, true) * unit;
   }
   return [head, t];
+}
+
+/** Words a step is chosen for (scripts/coreworker.js knows it too). */
+const BLOCK = 16384;
+const STEPS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 20, 24];
+
+/** The step for each block: the fewest bits by how often each byte comes in each plane. */
+function stepsOf(words) {
+  const n = new Uint32Array(1024), out = new Uint8Array(Math.ceil(words.length / BLOCK));
+  for (let b = 0; b < out.length; b++) {
+    const a = b * BLOCK, e = Math.min(words.length, a + BLOCK);
+    let best = Infinity;
+    for (const d of STEPS) {
+      n.fill(0);
+      for (let i = a; i < e; i++) {
+        const w = d && i - a >= d ? words[i] - words[i - d] : words[i];
+        n[w & 255]++, n[256 + ((w >>> 8) & 255)]++, n[512 + ((w >>> 16) & 255)]++, n[768 + (w >>> 24)]++;
+      }
+      let bits = 0;
+      for (let i = 0; i < 1024; i++) if (n[i]) bits -= n[i] * Math.log2(n[i] / (e - a));
+      if (!d) bits *= 0.97; // (repeats, which this does not see, are lost in the differences)
+      if (bits < best) (best = bits), (out[b] = d);
+    }
+  }
+  return out;
+}
+
+/** The steps (one byte a block), then the four byte planes. */
+function planes(words, steps) {
+  const q = words.length, h = Math.ceil(q / BLOCK), to = new Uint8Array(h + q * 4);
+  if (steps) to.set(steps);
+  for (let b = 0; b < h; b++) {
+    const a = b * BLOCK, e = Math.min(q, a + BLOCK), d = to[b];
+    for (let i = a; i < e; i++) {
+      const w = d && i - a >= d ? words[i] - words[i - d] : words[i];
+      to[h + i] = w, to[h + q + i] = w >>> 8, to[h + 2 * q + i] = w >>> 16, to[h + 3 * q + i] = w >>> 24;
+    }
+  }
+  return to;
 }
 
 /** What the heap holds free is full of what was there before: zeros pack to nothing. */
@@ -78,15 +119,8 @@ export async function bakeCore({ web, id, map, plans }) {
     const from = mem.subarray(at, Math.min(mem.length, at + PIECE)), q = from.length >> 2;
     const words = new Uint32Array(from.buffer, from.byteOffset, q);
     if (words.every((w) => w === 0)) continue;
-    const to = new Uint8Array(from.length);
-    for (let i = 0; i < q; i++) {
-      const w = words[i];
-      to[i] = w;
-      to[q + i] = w >>> 8;
-      to[2 * q + i] = w >>> 16;
-      to[3 * q + i] = w >>> 24;
-    }
-    jobs.push(squeeze(to, { level: 7 }).then((z) => [at / PIECE, z]));
+    const plain = planes(words, null), steps = stepsOf(words);
+    jobs.push(Promise.all([squeeze(plain, { level: 9 }), squeeze(planes(words, steps), { level: 9 })]).then(([p, z]) => [at / PIECE, p.length < z.length ? p : z]));
   }
   return { ptr: game.__wbg_ptr >>> 0, bytes: mem.length, people: PEOPLE, pieces: await Promise.all(jobs) };
 }

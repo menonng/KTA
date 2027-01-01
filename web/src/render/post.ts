@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { GpuTimer } from './gputimer';
 import { FAR_ON, farMatrix } from './farshadow';
 import { bakeSky, SKY_ON, SKY_U, skyOpenGlsl } from './skyopen';
+import { drawSkip } from './drawskip';
 import { SAVING } from './savings';
 import { Q } from '../settings';
 import { ULTRA, JITTER, BAD, taaFs, filmFs, gtaoFs, aoBlurDepthFs, volGlsl, VOL_LAMPS } from './post-ultra';
@@ -14,7 +15,7 @@ import { frameNoise } from './ultramat';
 import { lampStrength, nearestLamps } from './lampgrid';
 import { mirror, MIRROR_GLSL, MIRROR_ON, MIRROR_U } from './mirror';
 import { BLUR_ON, MotionBlur } from './motionblur';
-import { TONE_ON, meterGlsl, toneGlsl, wideFs } from './tonecurve';
+import { TONE, TONE_ON, meterGlsl, toneGlsl, wideFs } from './tonecurve';
 
 export interface Grade {
   exposure: number;
@@ -475,6 +476,36 @@ void main() {
 }`;
 
 // Average log luminance of the HDR scene, 4x4 taps per texel of a small target.
+/** The whole of the passes in one short one, for the first pictures (`Post.plain`): metered, rolled off, graded. */
+const plainVs = /* glsl */ `
+varying vec2 vUv;
+varying float vEv;
+uniform sampler2D tScene;
+uniform float uExposure, uTone;
+void main() {
+  vUv = uv;
+  float s = 0.0;
+  for (int y = 0; y < 6; y++) for (int x = 0; x < 8; x++)
+    s += log2(clamp(dot(textureLod(tScene, vec2(float(x) + 0.5, float(y) * 0.8 + 0.4) / vec2(8.0, 6.0), 0.0).rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-3, 30.0));
+  s /= 48.0;
+  vEv = mix(uExposure * clamp(pow(0.18 / exp2(s), 0.5), 0.75, 1.2) / 0.6, exp2(clamp(${TONE.follow} * (log2(${TONE.target}) - s), ${TONE.evMin.toFixed(1)}, ${TONE.evMax})), uTone);
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}`;
+const plainFs = /* glsl */ `
+varying vec2 vUv;
+varying float vEv;
+uniform sampler2D tScene;
+uniform vec3 uTint;
+uniform float uSat;
+void main() {
+  vec3 c = max(texture2D(tScene, vUv).rgb, vec3(0.0)) * vEv * uTint;
+  c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, uSat);
+  c = max(c, vec3(0.0));
+  vec3 over = max(c - 0.25, vec3(0.0)) / 0.75;
+  c = min(c, vec3(0.25)) + 0.75 * over * (1.0 + over / 9.0) / (1.0 + over);
+  c = clamp(c, 0.0, 1.0);
+  gl_FragColor = vec4(mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)), 1.0);
+}`;
 const lumFs = /* glsl */ `
 ${BAD}
 varying vec2 vUv;
@@ -679,7 +710,6 @@ export class Post {
   private projInvSave = new THREE.Matrix4();
   private tmpV = new THREE.Vector3();
   private tmpM = new THREE.Matrix4();
-  private warmed = false;
   private volLamps = new Float32Array(VOL_LAMPS * 4);
   private volLampsAt = new THREE.Vector3(Infinity, 0, 0);
 
@@ -945,7 +975,7 @@ export class Post {
     this.renderer.setRenderTarget(this.scene);
     const p = this.renderer.compileAsync(scene, camera, target ?? null);
     this.renderer.setRenderTarget(null);
-    return this.warmed ? p : Promise.all([p, this.warm()]);
+    return this.warmed || this.plainly ? p : Promise.all([p, this.warm()]);
   }
 
   /**
@@ -954,7 +984,23 @@ export class Post {
    * target it draws into (the output colour space is part of the program).
    */
   warm(): Promise<unknown> {
-    this.warmed = true;
+    return (this.warmed ??= this.warmAll().finally(() => (this.plainly = false)));
+  }
+  private warmed: Promise<unknown> | null = null;
+  /** The passes' own programs are not in yet: the picture is finished by `plain` (drawskip.ts: only where programs may be waited for). */
+  plainly = false;
+  private plainMat: THREE.ShaderMaterial | null = null;
+  private plain(g: Grade) {
+    const m = (this.plainMat ??= new THREE.ShaderMaterial({ vertexShader: plainVs, fragmentShader: plainFs, uniforms: { tScene: { value: null }, uExposure: { value: 1 }, uTone: { value: 0 }, uTint: { value: new THREE.Color() }, uSat: { value: 1 } }, depthTest: false, depthWrite: false }));
+    m.uniforms.tScene.value = this.scene.texture;
+    m.uniforms.uExposure.value = g.exposure;
+    m.uniforms.uTone.value = TONE_ON ? g.tone : 0;
+    m.uniforms.uTint.value.copy(g.tint).lerp(g.day.tint, TONE_ON ? g.tone : 0);
+    m.uniforms.uSat.value = TONE_ON ? g.saturation + (g.day.saturation - g.saturation) * g.tone : g.saturation;
+    this.pass(m, null);
+  }
+
+  private warmAll(): Promise<unknown> {
     const r = this.renderer;
     const jobs: Promise<unknown>[] = [];
     const one = (mat: THREE.ShaderMaterial | null, target: THREE.WebGLRenderTarget | null) => {
@@ -968,6 +1014,7 @@ export class Post {
     one(this.aoBlurMat, this.aoBlur);
     one(this.compMat, this.ldr);
     for (const m of [this.downMat, this.upMat, this.wideMat]) one(m, this.scene);
+    one(this.lumMat, this.lum), one(this.adaptMat, this.adapt[0]);
     one(this.taaMat, this.hist[0] ?? null);
     one(this.filmMat, null);
     if (this.blur) {
@@ -1021,6 +1068,15 @@ export class Post {
     r.setRenderTarget(this.scene);
     r.render(scene, camera);
     T.end();
+    if (this.plainly && drawSkip.live) {
+      this.plain(g);
+      this.histValid = false;
+      if (taa) {
+        cam.projectionMatrix.copy(this.projSave);
+        cam.projectionMatrixInverse.copy(this.projInvSave);
+      }
+      return;
+    }
     T.begin('ao');
     // Ambient occlusion (half res; full res on the top tier) + blur. Skipped on the retro tiers.
     const sun = this.light;

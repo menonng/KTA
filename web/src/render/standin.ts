@@ -33,7 +33,17 @@ function plain(key: string, attr: string, body: string, night: { value: number }
       .replace('#include <color_fragment>', `#include <color_fragment>\n{ vec3 n = normalize(vSiN), c; ${body} diffuseColor.rgb = siLit(c, n); }`);
   };
   m.customProgramCacheKey = () => `kta-standin-${key}`;
+  made.push(m);
   return m;
+}
+
+const made: THREE.Material[] = [];
+/** One small thing for each stand-in, to have their programs made before the first picture asks for them. */
+export function standInProbes(): THREE.Object3D {
+  const g = new THREE.Group(), box = new THREE.BufferGeometry();
+  box.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+  for (const m of made) g.add(new THREE.Mesh(box, m));
+  return g;
 }
 
 /** aFacade (render/world.ts): centimetres along the wall and up it, seed, kind. */

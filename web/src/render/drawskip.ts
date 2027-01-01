@@ -15,6 +15,7 @@
 // text, their textures' upload) are taken a few milliseconds' worth a frame. A material that is
 // already on screen and needs another program (dusk) is waited for as before: it must not vanish.
 import * as THREE from 'three';
+import { programLine } from './programline';
 import { SAVING } from './savings';
 
 export const drawSkip = {
@@ -55,7 +56,7 @@ export function newFrame() {
 /** Thrown out of three's own program lookup by a program that is not done yet. */
 const WAIT = { wait: true };
 let mayWait = false;
-interface Prog { isReady(): boolean; getUniforms(): unknown }
+interface Prog { isReady(): boolean; getUniforms(): unknown; getAttributes(): unknown; program: WebGLProgram }
 
 /** What of an object makes another program of the same material: a bit per combination. */
 const formOf = (o: THREE.InstancedMesh & THREE.SkinnedMesh) => 1 << ((o.isInstancedMesh ? (o.instanceColor ? 2 : 1) : 0) + (o.isSkinnedMesh ? 3 : 0));
@@ -73,13 +74,22 @@ export function skipEmptyDraws(renderer: THREE.WebGLRenderer) {
   const programs = renderer.info.programs as unknown as Prog[] | null;
   const gated = !!programs && !!renderer.extensions.get('KHR_parallel_shader_compile') && !new URLSearchParams(location.search).has('nogate');
   drawSkip.gated = gated;
+  const made = new WeakMap<WebGLProgram, Prog>();
+  programLine.settle = (q) => {
+    const p = made.get(q);
+    if (p?.program === q && p.isReady()) (p.getUniforms(), p.getAttributes());
+  };
   if (gated)
     // (every program three makes is put on this list as it is made)
     programs.push = function (this: Prog[], ...ps: Prog[]) {
       for (const p of ps) {
         const get = p.getUniforms;
+        made.set(p.program, p);
         p.getUniforms = function (this: Prog) {
-          if (mayWait && !this.isReady()) throw WAIT;
+          if (mayWait && !this.isReady()) {
+            programLine.want(this.program);
+            throw WAIT;
+          }
           this.getUniforms = get;
           return get.call(this);
         };

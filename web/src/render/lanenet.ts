@@ -794,6 +794,25 @@ export function buildLanes(roads: Float32Array, plan?: Float32Array, ext?: Uint8
     }
   }
   for (let i = ways0; i < lanes.length; i++) lanes[i].out = lanes[i].next.map((to) => ({ to, turn: 0 }));
+  // One nothing leads into is entered from the general lane that ends where it begins (only `out`, and so
+  // only buses: they take a busway wherever their lane offers one).
+  const fed = new Set<number>();
+  for (const L of lanes) for (const b of L.next) fed.add(b);
+  const open = new Map<number, number[]>(), best = new Map<number, [number, number]>();
+  for (let i = ways0; i < lanes.length; i++) if (!fed.has(i)) {
+    const c = cellKey(Math.floor(lanes[i].pts[0] / SC), Math.floor(lanes[i].pts[1] / SC)), v = open.get(c);
+    if (v) v.push(i);
+    else open.set(c, [i]);
+  }
+  for (let l = 0; l < ways0 && open.size; l++) {
+    const p = lanes[l].pts, ci = Math.floor(p[p.length - 2] / SC), cj = Math.floor(p[p.length - 1] / SC);
+    for (let q = ci - 1; q <= ci + 1; q++) for (let r = cj - 1; r <= cj + 1; r++) for (const i of open.get(cellKey(q, r)) ?? []) {
+      const [sx, sz, dx, dz] = head(lanes[i], false), [ex, ez, bx, bz] = head(lanes[l], true), d = Math.hypot(ex - sx, ez - sz);
+      if (d > 16 || d >= (best.get(i)?.[1] ?? 99) || dx * bx + dz * bz < 0.3 || (sx - ex) * bx + (sz - ez) * bz < -4) continue;
+      if (Math.abs(heightAt(lanes[l], true) - heightAt(lanes[i], false)) <= STEP) best.set(i, [l, d]);
+    }
+  }
+  for (const [i, [l]] of best) lanes[l].out.push({ to: i, turn: 0 });
   // General lanes alongside a busway (same heading, within the carriageway).
   // (busway points by 32 m cell: a point within 16 m is in the 3 x 3 cells round the lane's middle)
   // (x, z and the step to the next point, four numbers a point)

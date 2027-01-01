@@ -3051,7 +3051,7 @@ impl Props {
             let mut c = [s.x, s.z];
             // A kerb stop surveyed out in the lanes (or a road's width drawn over its pavement)
             // stands on the pavement beside them.
-            if !matches!(s.kind, stop::MEDIAN | stop::MEDIAN_SMART | stop::ISLAND) {
+            if !matches!(s.kind, stop::MEDIAN | stop::MEDIAN_SMART | stop::ISLAND | stop::DRAWN) {
                 let margin = if matches!(s.kind, stop::SHELTER | stop::SMART) { 1.1 } else { 0.35 };
                 for _ in 0..2 {
                     if ctx.in_traffic_lane(c, margin) {
@@ -3132,6 +3132,7 @@ impl Props {
                     self.platforms.push(([corner(-1.0, -1.0), corner(1.0, -1.0), corner(1.0, 1.0), corner(-1.0, 1.0)], ph));
                     self.bx([c[0], 0.0, c[1]], yaw_of(along), [hw * 2.0, ph, hl * 2.0], rgb(0x9a9890));
                 }
+                stop::DRAWN => {}
                 stop::SHELTER | stop::SMART => {
                     // (its 7.8 m back wall out in the lanes at a bend or a junction mouth: none)
                     let back = [c[0] - face[0] * 0.75, c[1] - face[1] * 0.75];

@@ -17,7 +17,7 @@ export function open(wasm: BufferSource, tiles: Uint8Array, crowd: number, parks
   const signals = new Signals(new Float32Array(game.signal_sites()), new Float32Array(game.signal_points()), new Float32Array(0), new Float32Array(0), () => 0);
   traffic.setSignals(signals);
   const st = game.stops(), med: [number, number][] = [];
-  for (let i = 0; i < st.length; i += 4) if (st[i + 3] === 3 || st[i + 3] === 4) med.push([st[i], st[i + 1]]);
+  for (let i = 0; i < st.length; i += 4) if (st[i + 3] === 3 || st[i + 3] === 4 || st[i + 3] === 6) med.push([st[i], st[i + 1]]);
   traffic.setBusStops(med);
   const crossings = new Crossings(game, ex.memory, signals, traffic, { car: null, police: [], wrecks: [] });
   // benches of the parks (as sim/seats.ts), and every sixteenth person a child out with somebody

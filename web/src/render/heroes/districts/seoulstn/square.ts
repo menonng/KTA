@@ -176,9 +176,8 @@ export function busStation(k: Kit) {
   for (const [a, b, w] of [[[4157.1, 262], [4156.2, 150], 3.9], [[4164.9, 262], [4164, 150], 5.4], [[4179.5, 262], [4178.6, 150], 16.4]] as [V2, V2, number][]) lay(k, T, a, b, w, 0.03, TAR, 'conc', 10);
   lay(k, T, [4172.5, 277], [4172.5, 262], 41, 0.03, TAR, 'conc', 10), lay(k, T, [4172.3, 150], [4170, 138], 36, 0.03, TAR, 'conc', 10);
   const line = (a: V2, b: V2, w: number, dash = 0, l = WHITE) => k.detail(() => { const f = new Face(k, a, b); if (!dash) return lay(k, T, a, b, w, 0.042, l, 'conc', 10); for (let u = 0; u + dash < f.len; u += dash * 2.6) lay(k, T, f.xz(u), f.xz(u + dash), w, 0.042, l, 'conc', 10); });
-  const blue = L(rgb(66, 92, 140));
-  for (const [a, b] of [[[4175.6, 262], [4174.7, 150]], [[4182.4, 262], [4181.5, 150]]] as [V2, V2][]) line(a, b, 0.14, 0, blue), line([a[0] + 0.3, a[1]], [b[0] + 0.3, b[1]], 0.14, 3);
-  for (const x of [4155.7, 4166.3, 4163]) line([x + 0.2, 258], [x - 0.6, 152], 0.1, 0, blue);
+  // (the map's own bus lanes, kta-core streets.rs TRANSFER, paint theirs; here only the line down the passing lane's middle)
+  line([4179.6, 258], [4178.2, 152], 0.12, 3);
   for (const [no, a, b, w, roofs, side] of PL) {
     island(k, T, a, b, w, 0.18, GRAN, side);
     const f = new Face(k, a, b);

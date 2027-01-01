@@ -254,6 +254,8 @@ pub mod stop {
     pub const MEDIAN_SMART: u8 = 4;
     /// A median platform left without its stop (kta_core::streets::settle): a bare refuge island.
     pub const ISLAND: u8 = 5;
+    /// A platform of a hand-built station (the client draws it): only where the buses stop.
+    pub const DRAWN: u8 = 6;
 }
 
 /// Line number of a rail way: its own kind, else by the Korail line names OSM gives

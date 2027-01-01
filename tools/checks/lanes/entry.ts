@@ -65,8 +65,8 @@ export function open(wasm: BufferSource, tiles: Uint8Array) {
   const traffic = new Traffic(lanes);
   const signals = new Signals(new Float32Array(game.signal_sites()), new Float32Array(game.signal_points()), new Float32Array(0), new Float32Array(0), () => 0);
   traffic.setSignals(signals);
-  const st = game.stops(), med: [number, number][] = [], kerb: [number, number][] = [];
-  for (let i = 0; i < st.length; i += 4) (st[i + 3] === 3 || st[i + 3] === 4 ? med : st[i + 3] <= 2 ? kerb : []).push([st[i], st[i + 1]]);
+  const st = game.stops(), med: [number, number, boolean?][] = [], kerb: [number, number][] = [];
+  for (let i = 0; i < st.length; i += 4) (st[i + 3] === 3 || st[i + 3] === 4 || st[i + 3] === 6 ? med : st[i + 3] <= 2 ? kerb : []).push([st[i], st[i + 1], st[i + 3] === 6] as never);
   traffic.setBusStops(med);
   traffic.setKerbStops(kerb);
   (traffic as unknown as { setCrossings?: (d: Float32Array) => void }).setCrossings?.(new Float32Array(game.crossings()));
@@ -400,14 +400,38 @@ export function drive(S: Sim, x: number, z: number, minutes: number, signals = t
   return { at: [x, z], minutes, signals, ...r, meanKmh: +((3.6 * v) / Math.max(1, n)).toFixed(1), expresswayKmh: +((3.6 * xv) / Math.max(1, xn)).toFixed(1), onExpressway: pc(xn), standing: pc(still), inTunnel: pc(tunnel), raised: pc(raised), wrongHeight: pc(off), cars: +(n / frames).toFixed(1), usPerStep: +((1000 * ms) / frames).toFixed(1), where };
 }
 
+/** The buses on the busways within 130 m of (x, z): how many passed each lane, stopped at its platforms, stood still for how long. */
+export function buses(S: Sim, x: number, z: number, minutes: number) {
+  const { traffic, lanes } = S, dt = 1 / 60, by = new Map<number, { in: number; dwells: number; still: number }>(), was = new Map<Car, { lane: number; dwell: boolean; still: number }>();
+  const mine = lanes.map((L, i) => i).filter((i) => lanes[i].busOnly && Math.hypot(lanes[i].pts[lanes[i].pts.length >> 2 << 1] - x, lanes[i].pts[(lanes[i].pts.length >> 2 << 1) + 1] - z) < 130);
+  for (const i of mine) by.set(i, { in: 0, dwells: 0, still: 0 });
+  const stood = new Map<number, string>();
+  traffic.cars.length = 0;
+  traffic.target = 72;
+  for (let f = 0; f < (minutes * 60) / dt; f++) {
+    S.signals.update(dt);
+    traffic.update(dt, x, z, null);
+    for (const c of traffic.cars as (Car & { dwell?: number })[]) {
+      const q = was.get(c) ?? { lane: -1, dwell: false, still: 0 }, b = by.get(c.lane), d = (c.dwell ?? 0) > 0;
+      if (b && c.lane !== q.lane) b.in++;
+      if (b && d && !q.dwell) b.dwells++;
+      const still = b && !d && c.v < 0.2 ? q.still + dt : 0;
+      if (b && still > b.still) (b.still = still), stood.set(c.lane, `${Math.round(c.x)},${Math.round(c.z)} at ${Math.round(c.s)} ${JSON.stringify({ held: (c as never as { held: unknown }).held, by: (c as never as { blockedBy: number }).blockedBy, other: ((o) => o && [Math.round(o.x), Math.round(o.z), o.lane, o.nextLane, +o.v.toFixed(1)])((traffic.cars as Car[])[(c as never as { blockedBy: number }).blockedBy]) })}`);
+      was.set(c, { lane: c.lane, dwell: d, still });
+    }
+  }
+  if (process.env.ENDS) { const [a, b] = process.env.ENDS.split(',').map(Number); lanes.forEach((L, i) => { const h = heading(L, true); if (Math.hypot(h[0] - a, h[1] - b) < 16) console.log('ends', i, h.map((v) => +v.toFixed(2)).join(' '), 'kind', L.kind, 'len', Math.round(L.len), 'out', L.out.map((o) => o.to)); }); }
+  return mine.map((i) => { const L = lanes[i], p = L.pts, into = lanes.flatMap((q, j) => (q.out.some((o) => o.to === i) ? [j] : [])); return { lane: i, from: [Math.round(p[0]), Math.round(p[1])], to: [Math.round(p[p.length - 2]), Math.round(p[p.length - 1])], halts: L.halts?.map(Math.round), next: L.out.map((o) => `${o.to}${lanes[o.to].busOnly ? 'b' : ''}`), into, ...by.get(i)!, still: Math.round(by.get(i)!.still), where: by.get(i)!.still > 20 ? stood.get(i) : undefined }; });
+}
+
 export { buildLanes };
 /** For ../lanesame.mjs: what the map gives the traffic, once for both versions. */
 export function inputs(wasm: BufferSource, tiles: Uint8Array) {
   initSync({ module: wasm });
   const g = new Game(tiles, 20261127, 8);
   g.release_boot?.();
-  const st = g.stops(), med: [number, number][] = [], kerb: [number, number][] = [];
-  for (let i = 0; i < st.length; i += 4) (st[i + 3] === 3 || st[i + 3] === 4 ? med : st[i + 3] <= 2 ? kerb : []).push([st[i], st[i + 1]]);
+  const st = g.stops(), med: [number, number, boolean?][] = [], kerb: [number, number][] = [];
+  for (let i = 0; i < st.length; i += 4) (st[i + 3] === 3 || st[i + 3] === 4 || st[i + 3] === 6 ? med : st[i + 3] <= 2 ? kerb : []).push([st[i], st[i + 1], st[i + 3] === 6] as never);
   const f = (a: ArrayLike<number>) => new Float32Array(a);
   return { roads: f(g.minimap_roads()), plan: f(g.lane_plan()), ext: new Uint8Array(g.road_ext()), levels: f(g.road_levels()), tunnels: f(g.tunnels()), sites: f(g.signal_sites()), points: f(g.signal_points()), lines: f(g.stop_lines()), crossings: f(g.crossings()), med, kerb };
 }

@@ -5,9 +5,15 @@ self.onmessage = async ({ data: [list, piece] }) => {
     const r = await fetch(url);
     if (!r.ok) throw new Error(`${url}: ${r.status}`);
     const from = new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-    if (from.length !== length) throw new Error(`${url}: ${from.length} bytes of ${length}`);
-    const q = length >> 2, words = new Uint32Array(q), b = from.subarray(q), c = from.subarray(2 * q), d = from.subarray(3 * q);
-    for (let i = 0; i < q; i++) words[i] = from[i] | (b[i] << 8) | (c[i] << 16) | (d[i] << 24);
+    const q = length >> 2, h = Math.ceil(q / 16384);
+    if (from.length !== h + length) throw new Error(`${url}: ${from.length} bytes of ${h + length}`);
+    // (the steps of its blocks, then the four byte planes: scripts/bakecore.mjs `planes`)
+    const words = new Uint32Array(q), a = from.subarray(h), b = a.subarray(q), c = a.subarray(2 * q), d = a.subarray(3 * q);
+    for (let k = 0; k < h; k++) {
+      const s = from[k], i0 = k * 16384, i1 = Math.min(q, i0 + 16384), is = s ? i0 + s : i1;
+      for (let i = i0; i < is; i++) words[i] = a[i] | (b[i] << 8) | (c[i] << 16) | (d[i] << 24);
+      for (let i = is; i < i1; i++) words[i] = (a[i] | (b[i] << 8) | (c[i] << 16) | (d[i] << 24)) + words[i - s];
+    }
     postMessage([index * piece, words.buffer], [words.buffer]);
   };
   try {
