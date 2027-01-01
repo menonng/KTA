@@ -78,44 +78,6 @@ export function library(k: Kit) {
   });
 }
 
-export function vinyl(k: Kit) {
-  const f = new Face(k, [6652.1, 2248.45], [6638.25, 2266.7]), W = f.len, F = (a: V2, b: V2) => new Face(k, f.xz(...a), f.xz(...b)), ST = L(rgb(44, 58, 68)), H = 7.8;
-  const CR = L(rgb(178, 168, 140), 1.6, 3), RED = L(rgb(136, 38, 50), 1.6, 3);
-  foot(k, ([[0, 0], [W, 0], [W, -21.9], [0, -9.8]] as V2[]).map((p) => f.xz(...p)), 2.4);
-  // the old house behind: a painted wall two metres back, cream above and red below along a stepped line
-  const steps: V2[] = [[2.4, 2.6], [3.9, 2.6], [3.9, 4], [6.2, 4], [6.2, 5.5], [8.8, 5.5], [8.8, 5.1], [10.4, 5.1], [10.4, 5.5], [14.2, 5.5], [14.2, 6.6], [20.6, 6.6]], wins: V2[][] = [[7.2, 11.4], [11.8, 15.8], [16.2, 20.2]].map(([a, b]) => [[a, 2.95], [b, 2.95], [b, 4.5], [a, 4.5]]);
-  f.wall('conc', 1.6, W - 1.2, 2.5, 7.4, wins.map((h) => ({ u0: h[0][0], u1: h[1][0], y0: 2.95, y1: 4.5 })), CR, -2.05);
-  sheet(k, f, 'conc', [[3.9, 2.6], [20.6, 2.6], ...steps.slice(2).reverse()], wins, RED, { d: -2, deep: 0.35 });
-  for (const h of wins) f.room(h[0][0], h[1][0], 2.95, 4.5, -2.2, 4.2, 1.55, 2, rgb(150, 126, 100)), k.detail(() => glassRail(k, f, [[h[0][0], 2.95, -2.1], [h[1][0], 2.95, -2.1]], 0.7, L(DARK)));
-  k.detail(() => { for (let i = 1; i < steps.length; i++) f.wire('metal', [[...steps[i - 1], -1.94], [...steps[i], -1.94]], 0.09, L(DARK)); });
-  // glass box in front of it on dark steel, thick fins
-  f.pane(0, W, 2.7, H - 0.15, -0.05, 0.1, 1.3);
-  for (const s of [F([0, -2.1], [0, 0]), F([W, 0], [W, -2.1])]) s.pane(0, 2.1, 0.1, H - 0.15, 0, 0.16, 1.2), s.box('metal', -0.05, 2.15, H - 0.2, H, -0.12, 0.05, ST, true), s.box('metal', 0, 2.1, 2.45, 2.7, -0.1, 0.1, ST, true);
-  f.box('metal', -0.1, W + 0.1, H - 0.2, H, -0.15, 0.08, ST, true), f.box('metal', -0.1, W + 0.25, 2.42, 2.68, -0.5, 0.55, ST, true);
-  for (let i = 0; i <= 20; i++) { const u = (i * W) / 20; f.box('metal', u - 0.035, u + 0.035, 2.6, H - 0.1, -0.02, 0.26, ST, true); }
-  for (const u of [0.35, 1.3, 6, 11.4, 17, 22]) f.box('metal', u - 0.1, u + 0.1, 0, H - 0.1, -0.5, -0.3, ST, true);
-  k.quad('pane', f.at(0, H - 0.1, 0), f.at(W, H - 0.1, 0), f.at(W, H - 0.1, -2.1), f.at(0, H - 0.1, -2.1), { col: [1, 1, 1], aux: [0.14, 1, 0] });
-  k.detail(() => {
-    for (let u = 1; u < W; u += 1.9) k.bar('metal', f.at(u, H - 0.25, -0.1), f.at(u + 0.4, H - 0.25, -2), 0.08, 0.14, L(rgb(120, 112, 90)));
-    for (let i = 0; i + 1 < steps.length; i += 2) { const [q, y] = steps[i], r = steps[i + 1][0]; if (i) f.wash(q, r, 2.6, y + 2, -1.9, rgb(96, 14, 24)); f.wash(q, r, 7.4, y - 0.6, -1.88, rgb(66, 56, 44)); }
-    f.letters('itaewon_wax', 19.4, 2.72, 0.52, { col: rgb(206, 208, 208), d: 0.5, t: 0.1, day: 0.15, night: 1.3 });
-  });
-  // at the pavement: the shop behind clear glass, then ribbed dark metal
-  fitOut(k, f, 0.4, 13.8, 0.05, 2.42, -0.6, ['music'], 4);
-  k.detail(() => f.frame({ u0: 0.4, u1: 13.8, y0: 0.05, y1: 2.42 }, -0.55, 0.06, 0.08, ST, { u: Array.from({ length: 11 }, (_, i) => 1.5 + i * 1.12) }));
-  f.box('metal', 13.8, W, 0, 2.42, -1.2, -0.62, L(rgb(52, 72, 78), 0.16, 0), true);
-  k.detail(() => { for (let u = 13.9; u < W; u += 0.18) f.box('metal', u, u + 0.07, 0.05, 2.4, -0.62, -0.57, L(rgb(64, 86, 92)), true); f.wash(17, W, 2.4, 0.1, -0.55, rgb(20, 44, 44)); f.frame({ u0: 14.6, u1: 16.4, y0: 0, y1: 2.2 }, -0.6, 0.07, 0.1, ST, { u: [15.5] }); });
-  // the rest of the house, down the hill behind (its back is in no photograph)
-  const HW = L(rgb(142, 138, 128), 1.6, 3), R: V2[] = [[0.3, -9.8], [W - 0.1, -9.8], [W, -21.9], [0, -21.9]];
-  k.block('conc', R.map((p) => f.xz(...p)), -10, 7.4, HW, false);
-  k.cap('conc', ([[0.3, -2.1], [W - 0.1, -2.1], [W, -21.9], [0, -21.9]] as V2[]).map((p) => f.xz(...p)), 7.4, L(rgb(140, 138, 130), 1.2, 1.2));
-  F([0.3, -9.8], [0.3, -2.1]).rect('conc', 0, 7.7, -3, 7.4, 0, HW), F([W - 0.1, -2.1], [W - 0.1, -9.8]).rect('conc', 0, 7.7, -3, 7.4, 0, HW);
-  f.rect('conc', 0.3, 1.6, 2.5, 7.4, -2.05, HW), f.rect('conc', W - 1.2, W - 0.1, 2.5, 7.4, -2.05, HW);
-  const b = F([W, -21.9], [0, -21.9]);
-  for (const y of [-7.6, -4.4, -1.2, 2, 4.8]) for (let u = 2.4; u < W - 1; u += 3.6) b.glass(u - 1.1, u + 1.1, y, y + 1.5, 0.03, { nu: 2, nv: 1, col: rgb(84, 96, 104), line: 0.05, use: 0 });
-  roofGear(k, f, 8, -13, 7.4, 21);
-}
-
 export function dots(k: Kit) {
   const f = new Face(k, [6682.5, 2136.2], [6698.2, 2100.15]), W = f.len, H = 16.4, F = (a: V2, b: V2) => new Face(k, f.xz(...a), f.xz(...b)), SL = L(rgb(116, 118, 118), 1.5, 0.75), WT = rgb(206, 207, 204);
   const ring: V2[] = [[0, 0], [W, 0], [W, -11.2], [2.4, -12.4], [0, -9]];

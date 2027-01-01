@@ -3,6 +3,8 @@
 import { Face, rgb, rng, shade, type Kit, type V2, type V3 } from '../../kit';
 import { DARK, fitOut, flight, foot, glassRail, L, sheet } from './parts';
 import { plant } from '../../station';
+import { ashtray, bench, bollard, camera, door, easel, grille as vent, notice, number, pipe, planter, pot, roofKit, sconce } from './extras';
+import { coffee, gallery as art, inside, storeyOf } from './rooms';
 
 // front line along the street, then round: south-west and north-east corners of the front, the narrower back
 const T: V2 = [0.698, -0.716], N: V2 = [0.716, 0.698], A: V2 = [6506.7, 2367.9];
@@ -36,7 +38,7 @@ export function stairHelix(k: Kit) {
   };
 
   /** The glass between two lines: `n` rows of leaning panes, each with its free edge out. */
-  const panes = (f: Face, lo: Path | number, hi: Path | number, n: number, u0: number, u1: number, col = rgb(84, 98, 118)) => {
+  const panes = (f: Face, lo: Path | number, hi: Path | number, n: number, u0: number, u1: number, col = rgb(62, 72, 88)) => {
     const c = Math.round((u1 - u0) / 1.0), w = (u1 - u0) / c, v = (q: Path | number, u: number) => (typeof q === 'number' ? q : y(q, u)), R0 = rng(Math.round(u0 * 7 + n * 13 + f.len * 5));
     f.part(u0, u1, -0.06);
     for (let i = 0; i < c; i++) {
@@ -63,7 +65,9 @@ export function stairHelix(k: Kit) {
       else flight(f, u1, u0, l1, l0, -REC, -0.3, 'conc', L(rgb(84, 84, 86)));
       if (!(o.open !== undefined && u0 < o.open)) k.quad('metal', P(u0, h0, -REC), P(u1, h1, -REC), P(u1, h1, 0), P(u0, h0, 0), L(rgb(34, 34, 37), 1.2, 1.2));
       const c0 = Math.max(u0, a ? a : REC), c1 = Math.min(u1, b < f.len ? b : f.len - REC);
-      if (c1 > c0) f.plate('stone', [[c0, y(lo, c0)], [c1, y(lo, c1)], [c1, y(hi, c1)], [c0, y(hi, c0)]], -REC, -REC, MARBLE);
+      // (the wall is left open at the door: the room behind it is real)
+      const D = o.door && o.door[0] > c0 && o.door[1] < c1 ? o.door : null, wall = (a: number, b: number, up = 0) => f.plate('stone', [[a, y(lo, a) + up], [b, y(lo, b) + up], [b, y(hi, b)], [a, y(hi, a)]], -REC, -REC, MARBLE);
+      if (D) wall(c0, D[0]), wall(D[1], c1), wall(D[0], D[1], 2.4); else if (c1 > c0) wall(c0, c1);
     }
     glassRail(k, f, cutPath(lo, a, b).map(([u, v]) => [u, v, -0.14] as V3), 1.12, L(rgb(128, 142, 142)), 0.2);
     k.detail(() => {
@@ -74,8 +78,10 @@ export function stairHelix(k: Kit) {
       }
       if (o.door) {
         const [d0, d1] = o.door, v = y(lo, d0 + 0.1);
-        f.room(d0, d1, v, v + 2.4, -REC + 0.02, 4, 3, 0);
-        f.pane(d0, d1, v, v + 2.4, -REC + 0.04, 0.6, 1.2);
+        art(k, f, [d0, d1, v, v + 2.4], -REC + 0.02, Math.round(d0 * 10 + f.len), { deep: 4.2, people: 2, plinths: true, lit: 1.3 });
+        f.pane(d0, d1, v, v + 2.4, -REC + 0.04, 0.14, 1);
+        f.box('metal', d0 + (d1 - d0) * 0.36 + 0.06, d0 + (d1 - d0) * 0.36 + 0.09, v + 0.8, v + 1.6, -REC + 0.1, -REC + 0.13, L(rgb(160, 162, 164)), true), f.box('conc', d0 + 0.9, d1 - 0.7, v, v + 0.02, -REC + 0.2, -REC + 0.9, L(rgb(48, 46, 46)));
+        sconce(k, f, d0 - 0.3, v + 1.9, { d: -REC + 0.02 });
         f.frame({ u0: d0, u1: d1, y0: v, y1: v + 2.4 }, -REC + 0.02, 0.07, 0.1, L(DARK), { u: [d0 + (d1 - d0) * 0.36, d0 + (d1 - d0) * 0.72] });
       }
     });
@@ -92,8 +98,8 @@ export function stairHelix(k: Kit) {
 
   // the street front
   panes(F, Fa[0], TOP - 0.05, 4, 0, F.len);
-  panes(F, Fc[0], Fb[1], 3, 0, 11.8, rgb(52, 58, 66));
-  panes(F, 2.45, Fb[1], 1, 11.8, F.len, rgb(52, 58, 66));
+  panes(F, Fc[0], Fb[1], 3, 0, 11.8, rgb(32, 35, 40));
+  panes(F, 2.45, Fb[1], 1, 11.8, F.len, rgb(32, 35, 40));
   band(F, Fa), band(F, Fb), band(F, Fc, 0, 11.6);
   gallery(F, Fb[0], Fa[1], { door: [1.7, 4.2], win: [[10.6, 6.75], [15.3, 4.4], [18.1, 4.4], [18.1, 6.75]] });
   // the side to the lane
@@ -116,30 +122,47 @@ export function stairHelix(k: Kit) {
 
   // the ground floor: the shop in the corner, the door under the stair, dark stone and louvres round the back
   const bk = L(rgb(38, 39, 42));
-  F.glass(19.2, 21.4, 0.05, 2.4, -0.1, { nu: 2, nv: 1, col: rgb(58, 60, 62), line: 0, use: 2 });
+  // (the corner is one window round two streets: three dressed figures on a low stage, a rail behind them)
+  storeyOf(k, [F.xz(19.25, -0.14), F.xz(21.4, -0.14), E.xz(2.95, -0.14), F.xz(19.25, -3.2)], 0.05, 2.5, [0, 1], { floor: rgb(120, 108, 94), wall: rgb(150, 142, 130), ceil: rgb(112, 108, 102), lit: 1.4, t: 0.02 });
+  F.pane(19.2, 21.45, 0.05, 2.4, -0.1, 0.08, 1), E.pane(0.05, 2.95, 0.05, 2.9, -0.1, 0.08, 1);
+  k.detail(() => {
+    const q = inside(k, F, 0.05, -0.14), body = (u: number, v: number, top: [number, number, number], leg: [number, number, number]) => {
+      q.box(u - 0.16, u - 0.02, 0.16, 0.95, v - 0.07, v + 0.07, leg), q.box(u + 0.02, u + 0.16, 0.16, 0.95, v - 0.07, v + 0.07, leg), q.box(u - 0.21, u + 0.21, 0.88, 1.48, v - 0.11, v + 0.11, top), q.box(u - 0.29, u - 0.21, 0.92, 1.44, v - 0.06, v + 0.06, top), q.box(u + 0.21, u + 0.29, 0.92, 1.44, v - 0.06, v + 0.06, top), q.box(u - 0.04, u + 0.04, 1.48, 1.56, v - 0.04, v + 0.04, rgb(176, 168, 156)), q.box(u - 0.08, u + 0.08, 1.56, 1.8, v - 0.1, v + 0.1, rgb(176, 168, 156));
+    };
+    q.box(19.35, 20.95, 0, 0.16, 0.25, 2.1, rgb(160, 150, 134));
+    body(19.8, 0.7, rgb(72, 78, 88), rgb(44, 46, 50)), body(20.5, 0.95, rgb(160, 146, 122), rgb(70, 64, 58)), body(19.9, 1.7, rgb(112, 62, 54), rgb(50, 54, 62));
+    for (let i = 0; i < 4; i++) q.box(19.6 + i * 0.35, 19.66 + i * 0.35, 2.38, 2.45, 0.5 + i * 0.3, 0.56 + i * 0.3, rgb(255, 238, 208), 4);
+  });
   fitOut(k, F, 11.9, 19.2, 0.05, 2.4, -0.12, ['clothes', 'cafe'], 3, rgb(112, 100, 88));
   k.detail(() => {
     F.frame({ u0: 11.8, u1: 21.45, y0: 0, y1: 2.45 }, -0.12, 0.09, 0.16, bk, { u: [12.75, 13.75, 15.2, 16.2, 17.2, 18.2, 19.2, 20.3] });
     F.box('conc', 11.8, 15.3, 0, 0.14, 0, 0.9, L(rgb(70, 60, 52)));
-    for (const u of [12.68, 12.82]) F.box('metal', u - 0.015, u + 0.015, 0.9, 1.5, 0.05, 0.1, L(rgb(190, 192, 194)));
     F.letters('itaewon_morrow', 17.7, 2.62, 0.26, { col: rgb(206, 198, 180), d: 0.22, day: 0.1, night: 1 });
   });
-  E.glass(0.1, 2.9, 0.05, 2.9, -0.1, { nu: 1, nv: 1, col: rgb(58, 60, 62), line: 0, use: 2 });
   k.detail(() => E.frame({ u0: 0, u1: 3, y0: 0, y1: 3 }, -0.1, 0.09, 0.14, bk, { u: [1, 2] }));
   sheet(k, E, 'metal', [[3, 0], [7.6, 0], [3, 2.2]], [], bk, { d: -0.1 });
   const dark = L(rgb(56, 57, 60), 1.1, 1.5);
   E.part(7.7, E.len, -3.2).rect('stone', 0, E.len - 7.7, 0, 3, 0, dark);
   k.quad('stone', E.at(7.7, 0, -3.2), E.at(7.7, 0, -0.1), E.at(7.7, 2.9, -0.1), E.at(7.7, 2.9, -3.2), dark);
   k.quad('metal', E.at(7.7, 3.08, -3.2), E.at(E.len, 3.08, -3.2), E.at(E.len, 3.08, 0), E.at(7.7, 3.08, 0), L(rgb(34, 34, 37), 1.2, 1.2));
-  F.part(0, 9.8, -2.6).rect('stone', 0, 9.8, 0, 3.1, 0, dark);
+  { const g = F.part(0, 9.8, -2.6); g.rect('stone', 0, 0.4, 0, 3.1, 0, dark), g.rect('stone', 5.2, 9.8, 0, 3.1, 0, dark), g.rect('stone', 0.4, 5.2, 2.7, 3.1, 0, dark); }
   k.quad('metal', F.at(0, 3.1, -2.6), F.at(3.4, 3.1, -2.6), F.at(3.4, 3.1, 0), F.at(0, 3.1, 0), L(rgb(34, 34, 37), 1.2, 1.2));
   k.quad('metal', F.at(3.4, 3.1, -2.6), F.at(9.8, 0, -2.6), F.at(9.8, 0, 0), F.at(3.4, 3.1, 0), bk);
   k.detail(() => {
-    F.room(0.4, 5.2, 0, 2.7, -2.56, 5, 3, 0);
-    F.pane(0.4, 5.2, 0, 2.7, -2.54, 0.72, 1.2);
+    F.pane(0.4, 5.2, 0, 2.7, -2.54, 0.1, 1);
     F.frame({ u0: 0.4, u1: 5.2, y0: 0, y1: 2.7 }, -2.55, 0.08, 0.1, bk, { u: [1.5, 2.6, 3.4, 4.3] });
     for (const u of [1.6, 3.6]) { const c = F.at(u, 3.05, -1.2); k.box('lamp', c[0], c[1], c[2], 0.08, 0.03, 0.08, 0, { col: rgb(255, 236, 206) }, true); }
   });
+  // under the stair a small coffee bar; doors, number, lamps, planting along the street and the lane
+  coffee(k, F, [0.4, 5.2, 0.02, 2.7], -2.58, 46, { deep: 4.6, people: 0.6, bar: [2.0, 5.0], wall: rgb(96, 92, 90), floor: rgb(112, 108, 102), ceil: rgb(60, 58, 58), lamp: 3.4 });
+  door(k, F, 1.56, 2.54, 0.03, 2.3, -2.5, { leaves: 1, col: rgb(38, 39, 42) }), door(k, F, 12.8, 13.7, 0.14, 2.38, -0.06, { leaves: 1, col: rgb(38, 39, 42) });
+  F.letters('itaewon_morrow', 16.7, 1.35, 0.12, { col: rgb(206, 198, 180), d: -0.06, t: 0.005, day: 0.08, night: 0.6, fit: 0.86 });
+  number(k, F, 5.6, 1.7, -2.58), camera(k, F, 6.6, 2.5, -2.58), notice(k, F, 6.3, 1.5, 0.3, 0.42, -2.58), sconce(k, F, 7.4, 1.9, { d: -2.58 }), ashtray(k, F.xz(5.9, -2.2)[0], 0, F.xz(5.9, -2.2)[1]);
+  bench(k, F, 2.9, 4.9, -2.05, 0, rgb(110, 80, 58)), easel(k, F, 2.0, -0.6);
+  for (const [i, u] of [0.35, 5.45, 16.2, 18.3].entries()) { const p = F.xz(u, i < 2 ? -1.9 : 0.42); pot(k, p[0], 0, p[1], 0.22, 0.46, 91 + i, { col: rgb(62, 64, 68), tall: i % 2 ? 0 : 1.2, green: 0.4 }); }
+  planter(k, E, 8.2, 14.6, -3.1, -2.5, 0, 0.45, dark, 93), vent(k, E.part(7.7, E.len, -3.2), 2, 3, 2.2, 2.7), pipe(k, E, 7.9, 0, 3.0, { d: -3.2, col: rgb(70, 71, 74) });
+  for (const u of [9.5, 12.5, 15.5]) { const p = E.xz(u, -0.3); bollard(k, p[0], 0, p[1], { h: 0.75, r: 0.05, col: rgb(66, 68, 72), lit: true }); }
+  for (const u of [9, 11.5, 14]) k.detail(() => { const c = E.at(u, 3.05, -1.7); k.box('lamp', c[0], c[1], c[2], 0.07, 0.03, 0.07, 0, { col: rgb(255, 236, 206) }, true); E.wash(u - 0.9, u + 0.9, 3.0, 0.4, -3.18, rgb(40, 32, 22)); });
   R.wall('stone', 0, R.len, 0, 3.1, [{ u0: 0, u1: 7.7, y0: 0, y1: 3.1 }], dark, -0.3);
   R.part(0, 7.7, -2.4).rect('stone', 0, 7.7, 0, 3.1, 0, dark);
   W.rect('stone', 0, W.len - 1.8, 0, 3.1, -0.3, dark);
@@ -163,5 +186,6 @@ export function stairHelix(k: Kit) {
     }
     for (const [u, d] of [[12, -13], [13.4, -12.6], [6, -3], [8.6, -2.4]] as const) { const c = at(u, d); k.shrub(c[0], TOP - 0.2, c[1], 0.7, Math.round(u * 11)); }
   });
+  roofKit(k, F, 9.5, 15, -14, -9, TOP - 0.3, 47, 4), bench(k, F, 9.5, 12, -2.2, TOP - 0.3, rgb(128, 92, 62)), bench(k, F, 13, 15.5, -2.2, TOP - 0.3, rgb(128, 92, 62));
   plant(k, [at(1, -5), at(8, -5), at(8, -12), at(1, -12)], TOP - 0.3, 41, rgb(120, 122, 122));
 }
