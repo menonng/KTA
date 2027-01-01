@@ -1,13 +1,15 @@
 // 용산·삼각지·남영: its hand-built buildings (docs/districts/yongsan.md).
 import type { Kit } from '../../kit';
 import { cube } from './cube';
+import { beige, wave } from './flats';
+import { blue, darkglass } from './glass';
 import glyphs from './glyphs.json';
 import { memorial } from './halls';
 import { hotels } from './hotels';
 import { mall } from './mall';
 import { museum } from './museum';
 import names from './names.json';
-import { beige, blue, darkglass, hotel, music, wave } from './row';
+import { hotel, music } from './row';
 import { spa } from './spa';
 import { stepped } from './stepped';
 import { pair } from './towers';

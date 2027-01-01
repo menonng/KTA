@@ -34,5 +34,17 @@
   "yongsan_ion_n": {"t": "N", "f": "black"},
   "yongsan_ion_ko": {"t": "아이온플라자", "f": "extra"},
   "yongsan_flat1": {"t": "이든뷰", "f": "extra"},
-  "yongsan_flat2": {"t": "이든뷰 용산", "f": "extra"}
+  "yongsan_flat2": {"t": "이든뷰 용산", "f": "extra"},
+  "yongsan_w0": {"t": "테라스윈 용산", "f": "extra"},
+  "yongsan_w1": {"t": "물결커피", "f": "extra"},
+  "yongsan_w2": {"t": "동네장터", "f": "extra"},
+  "yongsan_w3": {"t": "결미용실", "f": "extra"},
+  "yongsan_b0": {"t": "오르펠 용산", "f": "extra"},
+  "yongsan_b1": {"t": "너른은행", "f": "extra"},
+  "yongsan_b2": {"t": "글숲서점", "f": "extra"},
+  "yongsan_b3": {"t": "맑은의원", "f": "extra"},
+  "yongsan_b4": {"t": "한터부동산", "f": "extra"},
+  "yongsan_g1": {"t": "푸르누리 타워", "f": "extra"},
+  "yongsan_g2": {"t": "밤물결 타워", "f": "extra"},
+  "yongsan_g3": {"t": "결옷집", "f": "extra"}
 }
