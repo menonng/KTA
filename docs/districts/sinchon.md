@@ -128,7 +128,7 @@ GG24, 빡다방, 농업은행(7·12번)은 `docs/brand-bible.md`에 이미 있�
 | `sinchon_rib_north`·`_south` | 농업생명 빌딩, 미근센터 | (3800, -607), (3806, -561) | 좁은 면 일곱 칸 짙은 유리 홈, 넓은 면 작은 창, 높은 1층, 앞 낮은 벽 | 남쪽 동의 남서쪽 면 |
 | `sinchon_bent` | 서소문아파트 | (3765, -620) | 굽은 7층, 제각각인 창과 실외기, 끝벽의 긴 창과 세로 글자, 1층 가게 줄 | 가게 업종, 골목 쪽 |
 
-삼각형(늘 / 가까이): `hosp` 8.6k / 49.9k, `hosp_tower` 6.2k / 39.9k, `hosp_court` 8.2k / 33.8k, `hosp_child` 3.8k / 43.5k, `hosp_cancer` 11.0k / 55.6k, `hosp_medical` 2.5k / 11.8k, `hosp_round` 1.7k / 13.7k, `hosp_dental` 5.4k / 17.3k, `hosp_alumni` 4.2k / 36.7k, `police` 6.4k / 28.4k, `police_annexe` 1.6k / 10.0k, `rib_north` 7.9k / 56.9k, `rib_south` 7.2k / 61.8k, `bent` 9.7k / 66.6k, `store` 13.1k / 55.1k, `store_hall` 2.1k / 59.9k, `pipe` 2.2k / 11.0k.
+삼각형(늘 / 가까이): `hosp` 8.6k / 49.9k, `hosp_tower` 6.2k / 39.9k, `hosp_court` 8.2k / 33.8k, `hosp_child` 3.8k / 43.5k, `hosp_cancer` 11.0k / 55.6k, `hosp_medical` 2.5k / 11.8k, `hosp_round` 1.7k / 13.7k, `hosp_dental` 5.4k / 17.3k, `hosp_alumni` 4.2k / 36.7k, `police` 6.4k / 28.4k, `police_annexe` 1.6k / 10.0k, `rib_north` 7.7k / 49.5k, `rib_south` 7.0k / 54.2k, `bent` 9.5k / 54.5k, `store` 13.1k / 55.1k, `store_hall` 2.1k / 59.9k, `pipe` 2.2k / 11.0k.
 
 ### 현실과 견준 것
 
