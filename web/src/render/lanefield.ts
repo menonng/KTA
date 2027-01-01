@@ -33,6 +33,17 @@ float kLaneAt(vec2 p) {
   vec2 t = textureLod(tLane, uv, 0.0).rg * 255.0;
   return smoothstep(-0.7, 0.7, t.r * 0.25 - 32.0) * (1.0 - smoothstep(10.0, 13.0, t.g * 0.1));
 }
+// A square-cut patch, at most one in each size m cell, in a share some of them: distance to its edge (m, under 0
+// inside), and two chances of its own.
+vec3 kCutPatch(vec2 p, float size, float some, float seed) {
+  vec2 i = floor(p / size), f = (fract(p / size) - 0.5) * size;
+  float h = kH2(i + seed), a = kH2(i + seed + 3.7), b = kH2(i + seed + 9.1), d = kH2(i + seed + 15.3);
+  if (h > some) return vec3(9.0, 0.0, 0.0);
+  float an = (a - 0.5) * 0.9 + (d > 0.5 ? 1.5708 : 0.0);
+  f = mat2(cos(an), sin(an), -sin(an), cos(an)) * (f - (vec2(b, a) - 0.5) * size * 0.12);
+  vec2 e = abs(f) - size * vec2(0.16 + 0.17 * b, 0.07 + 0.13 * d);
+  return vec3(max(e.x, e.y), fract(h * 91.7), a);
+}
 // Old lane asphalt in world metres, the same on the carriageway and on the ground beside it: dark
 // neutral grey, ragged overlays of other ages with a sealed edge, spills, dust. pf: pixel (m).
 vec3 kLaneRoad(vec2 p, float pf, bool mid, out vec3 n) {
@@ -45,18 +56,20 @@ vec3 kLaneRoad(vec2 p, float pf, bool mid, out vec3 n) {
     kCracks(c, n, mean, smoothstep(0.58, 0.68, kN(p * 0.06 + 31.0)));
     l = clamp(dot(c, vec3(0.333)) / max(dot(mean, vec3(0.333)), 0.01), 0.25, 1.8);
   }
-  vec3 c = vec3(0.088, 0.087, 0.085) * mix(1.0, l, 0.85) * (0.78 + 0.44 * kN(p * 0.09 + 13.0)) * (0.9 + 0.2 * kN(p * 0.7 + 5.0));
-  // overlays: islands of a noise with a wandering rim; two ages
-  float w = 0.03 * (kN(p * 6.0) - 0.5);
-  float a = kN(p * 0.21 + 47.0) + w, b = kN(p * 0.33 + 91.0) + w;
-  float ea = 0.0025 + pf * 0.25;
-  c *= mix(1.0, 0.68, smoothstep(0.68 - ea, 0.68 + ea, a));
-  c = mix(c, c * 1.28 + 0.008, smoothstep(0.74 - ea, 0.74 + ea, b));
-  c *= 1.0 - 0.45 * (exp(-pow((a - 0.68) / (0.006 + ea), 2.0)) + exp(-pow((b - 0.74) / (0.006 + ea), 2.0))) * 0.8;
+  vec3 c = vec3(0.088, 0.087, 0.085) * mix(1.0, l, 0.85) * (0.86 + 0.28 * kN(p * 0.09 + 13.0)) * (0.93 + 0.14 * kN(p * 0.7 + 5.0));
+  // overlays cut square and laid at different times (trenches and squares in the photographs, not islands): the
+  // large ones darker or paler, the small ones darker, each with its sealed edge
+  float ea = 0.015 + pf * 0.6;
+  for (int i = 0; i < 2; i++) {
+    vec3 t = kCutPatch(p, i == 0 ? 11.0 : 5.5, i == 0 ? 0.42 : 0.3, i == 0 ? 17.0 : 61.0);
+    float on = 1.0 - smoothstep(-ea, ea, t.x);
+    c *= mix(1.0, t.y < 0.68 ? 0.74 + 0.16 * t.z : 1.12 + 0.1 * t.z, on);
+    c *= 1.0 - 0.38 * (1.0 - smoothstep(0.02, 0.05 + pf, abs(t.x))) * min(1.0, 0.06 / max(pf, 0.001));
+  }
   // spills and drips, and the pale dust that gathers between
-  float sp = smoothstep(0.72, 0.94, kN(p * 0.95 + 53.0)) * 0.45 + smoothstep(0.86, 0.94, kN(p * 4.7 + 13.0)) * 0.4 * (1.0 - smoothstep(0.05, 0.14, pf));
+  float sp = smoothstep(0.76, 0.94, kN(p * 0.95 + 53.0)) * 0.2 + smoothstep(0.86, 0.94, kN(p * 4.7 + 13.0)) * 0.35 * (1.0 - smoothstep(0.05, 0.14, pf));
   c *= 1.0 - sp;
-  c += vec3(0.018, 0.0165, 0.014) * smoothstep(0.5, 0.85, kN(p * 0.4 + 71.0)) * (0.6 + 0.8 * kN(p * 3.1));
+  c += vec3(0.010, 0.0092, 0.008) * smoothstep(0.5, 0.85, kN(p * 0.4 + 71.0)) * (0.6 + 0.8 * kN(p * 3.1));
   return c;
 }
 `;
