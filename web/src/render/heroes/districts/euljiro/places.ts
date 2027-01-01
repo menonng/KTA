@@ -4,7 +4,7 @@ import type { HeroPlace } from '../../places';
 export const HEROES: HeroPlace[] = [
   { id: 'euljiro_bankHead', at: [[5391, -1018]], on: [5395, -996], show: 1500 },
   { id: 'euljiro_office', at: [[5436, -1094], [5418, -1088]], on: [5452, -1090], show: 1500 },
-  { id: 'euljiro_silver', at: [[5445, -934]], on: [5466, -935], show: 1500 },
+  { id: 'euljiro_silver', at: [[5445, -934], [5432, -917], [5443, -902]], on: [5466, -935], show: 1500 },
   { id: 'euljiro_net', at: [[5430, -859.5]], on: [5463, -861], show: 1500 },
   { id: 'euljiro_lines', at: [[5536, -920], [5584, -935]], on: [5514, -920], show: 1500 },
   { id: 'euljiro_fold', at: [[5520, -1018]], on: [5492, -1015], show: 1500 },
