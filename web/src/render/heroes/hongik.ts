@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { fitOut } from './trades';
 import { Face, inset, Kit, outward, rgb, rng, shade, type Hole, type Look, type RGB, type V2, type V3 } from './kit';
 import { plant } from './station';
-import { flat } from './hongdae/parts';
+import { aBoard, cables, camera, doors, drain, flat, gas, meters, put, roofUnit } from './hongdae/parts';
+import { I } from './indoors';
 
 const L = (col: RGB, x = 0, y = 0, z = 0): Look => ({ col, aux: [x, y, z] });
 const WHITE = rgb(222, 222, 218), DARK = rgb(44, 46, 50), BLACK = rgb(26, 27, 29);
@@ -344,18 +345,31 @@ export function brickHotel(k: Kit) {
   floor(0.1, drive[1] - 1.5, back, 0.3, L(rgb(104, 104, 104), 0.3, 0.6));
   floor(drive[1] - 1.5, W - 0.1, back, 0.3, L(rgb(150, 146, 138), 0.6, 0.6));
   k.quad('metal', f.at(0, ceil, back), f.at(W, ceil, back), f.at(W, ceil, 0), f.at(0, ceil, 0), L(rgb(30, 30, 33), 1.2, 1.2));
-  f.rect('brick', 0.1, W - 0.1, 0.04, ceil, back, L(shade(br, 0.6)));
+  f.wall('brick', 0.1, W - 0.1, 0.04, ceil, [{ u0: 5.2, u1: 9.6, y0: 0.05, y1: 3.0 }], L(shade(br, 0.6)), back);
   k.quad('brick', f.at(0.12, 0, 0), f.at(0.12, 0, back), f.at(0.12, ceil, back), f.at(0.12, ceil, 0), L(shade(br, 0.8)));
   // the wall between the drive and the steak house, on both its sides
   f.box('brick', 10.9, 11.2, 0, ceil, back, -0.7, L(shade(br, 0.85)), true);
   // the lobby at the end of the drive: glass doors, light behind them, a line of lamps over the desk
-  f.box('inn', 5.2, 9.6, 0.05, 3.0, back + 0.02, back + 0.06, { col: rgb(222, 178, 120), aux: [0.5, 1, 0] });
+  // (a barrel vault of old brick, arched niches down its left, chandeliers, the desk on the right)
+  {
+    const a = 5.2, b = 9.6, z0 = back + 0.15, D = 6.5, m = (a + b) / 2, hw = (b - a) / 2, sp = 1.55, N = 12, tan = rgb(150, 104, 72), q = put(k, f, 0.05, z0 - 0.06), P = (u: number, y: number, v: number): V3 => f.at(u, y, z0 - v), T = (o: number, r: V2[]) => r.map(([x, y]) => [x + o, y] as V2) as [V2, V2, V2, V2];
+    k.quad('inn', P(a, 0.05, 0), P(b, 0.05, 0), P(b, 0.05, D), P(a, 0.05, D), I(rgb(82, 62, 48), 2.4), T(1000, [[a, 0], [b, 0], [b, D], [a, D]]));
+    for (const [u, v0, v1] of [[a, 0, D], [b, D, 0]]) k.quad('inn', P(u, 0.05, v0), P(u, 0.05, v1), P(u, sp, v1), P(u, sp, v0), I(tan, 2.5, 0.05, -1), T(2000, [[v0, 0], [v1, 0], [v1, sp], [v0, sp]]));
+    const V = (t: number, v: number): V3 => P(m - Math.cos(t) * hw, sp + Math.sin(t) * 1.4, v);
+    for (let i = 0; i < N; i++) { const t0 = (Math.PI * i) / N, t1 = (Math.PI * (i + 1)) / N; for (const [v0, v1, g] of [[0, 2.2, 0.1], [2.2, 4.4, 0.16], [4.4, D, 0.08]]) k.quad('inn', V(t0, v0), V(t0, v1), V(t1, v1), V(t1, v0), I(shade(tan, 0.75 + 0.3 * Math.sin((t0 + t1) / 2)), 2 + v0 / 2, g, -1), T(2000, [[v0, i * 0.45], [v1, i * 0.45], [v1, i * 0.45 + 0.45], [v0, i * 0.45 + 0.45]])); }
+    f.rect('inn', a, b, 0.05, 3.0, z0 - D, I(shade(tan, 0.8), D, 0.05)), f.rect('inn', m - 0.6, m + 0.6, 0.05, 2.1, z0 - D + 0.02, I(rgb(34, 28, 26), D));
+    k.detail(() => {
+      for (let i = 0; i < 4; i++) { const v = 0.9 + i * 1.5; for (let j = 0; j < 8; j++) { const t0 = (Math.PI * j) / 8, t1 = (Math.PI * (j + 1)) / 8; k.quad('inn', P(a + 0.01, 1.5, v + 0.5), P(a + 0.01, 1.5 + Math.sin(t0) * 0.5, v + 0.5 - Math.cos(t0) * 0.5 - 0), P(a + 0.01, 1.5 + Math.sin(t1) * 0.5, v + 0.5 - Math.cos(t1) * 0.5), P(a + 0.01, 1.5, v + 0.5), I(rgb(44, 34, 28), v)); } q.box(a, a + 0.03, 0.2, 1.45, v, v + 1, rgb(40, 32, 28)); q.box(a + 0.03, a + 0.09, 1.3, 1.42, v + 1.2, v + 1.26, rgb(255, 214, 150), 3); }
+      for (const v of [1.5, 4.0]) { for (const [n, r, h] of [[12, 0.42, 2.2], [8, 0.24, 2.38]]) for (let i = 0; i < n; i++) { const t = (i / n) * 6.2832, p = q.at(m + Math.cos(t) * r, h, v + Math.sin(t) * r); k.box('inn', p[0], p[1], p[2], 0.018, 0.09, 0.018, 0, I(rgb(255, 210, 140), v, 3.4)); const o = q.at(m + Math.cos(t + 6.2832 / n) * r, h - 0.03, v + Math.sin(t + 6.2832 / n) * r); k.bar('inn', [p[0], p[1] - 0.03, p[2]], o, 0.025, 0.03, I(rgb(96, 72, 44), v)); } q.bar([m, 2.4, v], [m, 2.9, v], 0.03, rgb(70, 54, 36)); }
+      q.box(b - 1.5, b - 0.9, 0, 1.05, 2.0, 5.0, rgb(58, 42, 34)), q.box(b - 1.55, b - 0.85, 1.05, 1.1, 1.95, 5.05, rgb(120, 92, 66)), q.box(b - 1.4, b - 1.0, 1.15, 1.45, 2.5, 2.54, rgb(90, 150, 170), 1.2), q.who(b - 0.55, 3.4, -1.57), q.who(b - 1.95, 3.0, 1.57, false, 0, 2), q.who(a + 1.1, 1.6, 2.6, false, 0, 4);
+      q.box(a + 0.2, a + 0.9, 0, 0.42, 3.2, 4.6, rgb(74, 44, 34)), q.box(a + 0.2, a + 0.4, 0.42, 0.85, 3.2, 4.6, rgb(74, 44, 34));
+    });
+    f.pane(a + 0.05, b - 0.05, 0.05, 3.0, back + 0.16, 0.1);
+  }
   k.detail(() => {
     for (const u of [5.2, 6.65, 8.1, 9.55]) f.box('metal', u - 0.05, u + 0.05, 0.05, 3.05, back + 0.06, back + 0.2, IRON);
     f.box('metal', 5.15, 9.6, 2.3, 2.4, back + 0.06, back + 0.2, IRON);
     f.box('metal', 5.15, 9.6, 3.0, 3.12, back + 0.06, back + 0.24, IRON);
-    f.pane(5.25, 9.55, 0.05, 3.0, back + 0.16, 0.1);
-    f.box('inn', 6.0, 9.1, 0.05, 1.05, back + 0.07, back + 0.1, { col: rgb(120, 84, 56), aux: [0.2, 1, 0] });
     for (const [u, c] of [[5.0, rgb(255, 92, 40)], [7.35, rgb(80, 230, 130)], [9.7, rgb(255, 92, 40)]] as const) f.box('lamp', u - 0.42, u + 0.42, 3.2, 3.38, back + 0.05, back + 0.12, L(c));
     for (let d = -1.6; d > back + 1; d -= 2.2)
       for (const u of [1.9, 5.6, 9.2]) {
@@ -389,6 +403,13 @@ export function brickHotel(k: Kit) {
     f.wire('metal', [[15.7, 1.0, 1.2], [15.7, 1.45, -1.2]], 0.045, L(rgb(120, 122, 126)));
     for (const [d, y] of [[1.2, 1.0], [0, 1.22], [-1.2, 1.45]]) f.box('metal', 15.68, 15.72, 0, y, d - 0.02, d + 0.02, L(rgb(120, 122, 126)));
   });
+  doors(f, 6.72, 8.02, 0.05, 2.3, back + 0.2, L(rgb(176, 144, 84)));
+  // the steak house's window beside its door, its tables behind it; lamps, a menu stand, cameras; light down the piers and up the arches
+  fitOut(k, f, 11.35, 12.95, 0.95, 2.35, -2.38, ['cafe'], 7), k.detail(() => f.frame({ u0: 11.35, u1: 12.95, y0: 0.95, y1: 2.35 }, -2.38, 0.07, 0.1, IRON, { u: [12.15] }));
+  aBoard(f, 11.9, 0.55, 0, 'menu'), camera(f, 4.15, 3.3, 0.14), camera(f, 11, 3.3, 0.14);
+  for (const u of [0.36, 4.13, 11.02, 16.4]) f.wash(u - 0.32, u + 0.32, 2.9, 0.6, 0.21, rgb(120, 92, 56));
+  for (let i = 0; i <= 5; i++) f.wash(0.7 + 3.125 * i - 0.3, 0.7 + 3.125 * i + 0.3, 8.62, 10.0, 0.14, rgb(110, 78, 44)), f.wash(0.7 + 3.125 * i - 0.3, 0.7 + 3.125 * i + 0.3, 8.34, 6.4, 0.14, rgb(110, 78, 44));
+  f.wash(4.5, 11, 4.0, 5.1, 0.07, rgb(64, 50, 30));
   // the arcade: black panelled piers, ribbed metal aprons between them
   const piers: V2[] = [[0, 0.72], [3.84, 4.42], [10.55, 11.5], [16.0, W]];
   for (const [a, b] of piers) {
@@ -493,7 +514,11 @@ export function brickHotel(k: Kit) {
   f.box('metal', 1.3, W - 1.3, H + 0.9, H + 1.05, T0 + 0.7, T0 + 0.9, IRON);
   k.cap('conc', low, H - 0.15, L(rgb(116, 112, 106)));
   // the other sides of the house
-  for (const g of k.faces(low)) if (g.n[0] * f.n[0] + g.n[1] * f.n[1] < 0.9) g.rect('brick', 0, g.len, 0, H, 0, B);
+  for (const g of k.faces(low)) if (g.n[0] * f.n[0] + g.n[1] * f.n[1] < 0.9) {
+    g.rect('brick', 0, g.len, 0, H, 0, B);
+    const E = g.len; drain(g, 0.4, 0, H, 0, rgb(84, 86, 90)), drain(g, E - 0.4, 0, H, 0, rgb(84, 86, 90)), meters(g, E * 0.5, 1.2, 5), gas(g, E * 0.5 + 2.2, 1, 3.8), cables(g, 1, E - 1, 3.3, 0, 3, 8), camera(g, E * 0.3, 3);
+    k.detail(() => { for (let i = 0; i < 4; i++) roofUnit(g, 1.4 + i * 1.3, 0, 0.08); for (const y of [4.4, 7.6]) for (const q of [0.25, 0.7]) g.box('metal', E * q, E * q + 1.6, y, y + 0.9, 0, 0.1, L(rgb(80, 84, 88), 0, 0.12)); g.box('metal', E * 0.42, E * 0.42 + 1, 0, 2.1, 0, 0.05, L(rgb(76, 80, 84))), g.box('metal', E * 0.42 + 0.84, E * 0.42 + 0.89, 0.95, 1.15, 0.05, 0.12, L(rgb(150, 152, 152))); });
+  }
   // the tower: windows of three widths in the brick, the same on every floor, pipes between them
   const T: V2[] = [f.xz(0, T0), f.xz(W, T0), f.xz(W, DEEP), f.xz(0, DEEP)], ROOF = 55.2, fh = 3.2, y0 = 14.8;
   for (const g of k.faces(T)) {
@@ -516,6 +541,8 @@ export function brickHotel(k: Kit) {
   }
   k.roof('brick', T, ROOF, 1.0, 0.3, B);
   plant(k, inset(T, 4), ROOF - 0.9, 32);
+  for (let i = 0; i < 5; i++) roofUnit(f, 2.5 + i * 1.4, ROOF - 1, T0 - 3);
+  f.letters('ninebrick', W / 2, 53.2, 1.3, { col: rgb(188, 156, 98), side: rgb(96, 74, 40), d: T0 + 0.1, t: 0.2, day: 0.06, night: 1 });
   // planters before the arcade, wire-mesh posts and arches with creepers, small steel butterflies
   k.detail(() => {
     const pot = (a: number, b: number, d: number, seed: number, tall: number) => {
