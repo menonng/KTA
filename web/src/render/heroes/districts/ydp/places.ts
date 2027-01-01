@@ -13,11 +13,14 @@ const MALL: [number, number][] = [[-1788, 4380], [-1890, 4400], [-1892, 4391], [
   // (small things of the forecourt the map draws two storeys high: stair heads, the hotel's canopy, glass tents)
   [-1922.8, 4377], [-1913, 4378.5], [-1917.3, 4377.9], [-1909, 4378.9], [-1911.3, 4368.2], [-1882, 4371], [-2026.5, 4377.8], [-2026.2, 4374.4], [-2025.6, 4367.3], [-2025.9, 4370.8], [-2024.5, 4362.3], [-2025.3, 4357.5],
   // (the canopy over the drive before the higher office tower)
-  [-2034.5, 4412]];
+  [-2034.5, 4412],
+  // (the garden on its roof)
+  [-1871, 4440]];
 const part = (i: number): [number, number][] => [MALL[i], ...MALL.filter((_, j) => j !== i)];
 export const HEROES: HeroPlace[] = [
   { id: 'ydp_dept', at: part(0), on: [-1757, 4368], show: 1500 },
   { id: 'ydp_mall', at: part(1), on: [-1888, 4368], show: 1500 },
+  { id: 'ydp_mallGarden', at: part(MALL.length - 1), on: [-1888, 4368], show: 900 },
   { id: 'ydp_hotel', at: part(2), on: [-1888, 4368], show: 1500 },
   { id: 'ydp_office', at: part(3), on: [-1888, 4368], show: 1500 },
   { id: 'ydp_office2', at: part(4), on: [-1888, 4368], show: 1500 },
