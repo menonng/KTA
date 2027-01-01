@@ -6,7 +6,8 @@ import { brickChurch, slabHall } from './cheondo';
 import { ribbonSlab, youthHall } from './blocks';
 import { letterHall, mastTower } from './mids';
 import { arcade } from './nakwon';
-import { bosingak, pagodaCase, palgak, samilmun } from './old';
+import { bosingak, palgak, samilmun } from './old';
+import { pagodaCase } from './pagoda';
 import { rampCourt } from './ssamji';
 import { louvreTower, samil } from './towers';
 

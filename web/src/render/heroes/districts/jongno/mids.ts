@@ -1,5 +1,6 @@
 // The red brick memorial on the canal and the hotel tower west of the arcade (docs/districts/jongno.md).
-import { Face, inset, rgb, rng, shade, type Hole, type Kit, type V2, type V3 } from '../../kit';
+import { Face, inset, rgb, rng, shade, type Hole, type Kit, type RGB, type V2, type V3 } from '../../kit';
+import { ball, guest, room } from '../../indoors';
 import { plant } from '../../station';
 import { fitOut } from '../../trades';
 import { L } from './parts';
@@ -11,7 +12,7 @@ import { L } from './parts';
  */
 export function letterHall(k: Kit) {
   const R: V2[] = [[5621.3, -1224.65], [5641.65, -1226.2], [5646, -1231.35], [5645.4, -1236.8], [5639.5, -1236.5], [5637.45, -1246.9], [5635.2, -1249.2], [5621.25, -1248.15], [5620, -1242.6]], H = 21;
-  const BR = L(rgb(116, 74, 62)), DK = L(rgb(46, 48, 52)), GL = rgb(58, 66, 74), WH = L(rgb(202, 204, 204));
+  const BR = L(rgb(122, 66, 54)), DK = L(rgb(46, 48, 52)), GL = rgb(58, 66, 74), WH = L(rgb(202, 204, 204));
   for (const f of k.faces(R)) {
     const front = f.n[1] > 0.9 && f.len > 15, cut = f.n[0] > 0.5 && f.n[1] > 0.3 && f.len > 5;
     if (front) {
@@ -45,16 +46,53 @@ export function letterHall(k: Kit) {
       }
       k.detail(() => { for (let u = h.u0 + 1.2; u < h.u1 - 0.5; u += 1.42) f.box('metal', u - 0.012, u + 0.012, 3.4, h.y1 - 0.4, -0.5, -0.47, DK); });
       // the ground floor: clear glass, a café and the hall, planters before it
-      fitOut(k, f, g.u0 + 0.35, g.u1 - 0.35, 0.05, 2.95, -0.6, ['books', 'lobby'], 19);
+      const FR = L(rgb(112, 120, 108)), I = (c: RGB, v: number, e = 0) => ({ col: c, aux: [v, e, 0] as V3 }), a = g.u0 + 0.35, b = g.u1 - 0.35, z = -0.66;
       k.detail(() => {
-        for (let i = 1; i < 10; i++) f.box('metal', g.u0 + i * 1.5 - 0.025, g.u0 + i * 1.5 + 0.025, 0.05, 2.95, -0.62, -0.52, DK);
-        for (let i = 0; i < 5; i++) {
-          f.box('conc', 9.8 + i * 1.35, 11 + i * 1.35, 0, 0.42, 0.05, 0.45, L(rgb(104, 66, 50), 0.3, 0.14));
-          const p = f.xz(10.4 + i * 1.35, 0.25);
-          k.shrub(p[0], 0.36, p[1], 0.3, 40 + i);
+        fitOut(k, f, b - 5.2, b, 0.05, 2.95, -0.6, ['books'], 19);
+        // the hall as pictured: oak floor, a stepped bench of pale wood with green boxes and straw cushions, a woven lantern
+        room(k, f, a, b - 5.26, 0.05, 2.95, z, 6.5, { floor: rgb(168, 140, 108), wall: rgb(206, 200, 178), ceil: rgb(120, 122, 114), lamps: 'discs' });
+        const it = (u0: number, u1: number, y0: number, y1: number, v0: number, v1: number, c: RGB, e = 0) => f.box('inn', u0, u1, y0, y1, z - v1, z - v0, I(c, v0, e));
+        it(a + 2.6, b - 6, 0.05, 0.42, 3.3, 4.3, rgb(206, 172, 116)), it(a + 2.6, b - 6, 0.42, 0.8, 4.3, 5.1, rgb(200, 164, 108));
+        for (let i = 0; i < 4; i++) it(a + 2.8 + i * 1.5, a + 3.4 + i * 1.5, 0.42, 0.78, 3.4, 4, rgb(104, 134, 62)), it(a + 3.6 + i * 1.5, a + 4.1 + i * 1.5, 0.42, 0.48, 3.5, 4, rgb(150, 116, 78));
+        for (let i = 0; i < 9; i++) it(a + 0.1, b - 5.4, 2.6 + 0.12 * Math.sin(i * 1.3), 2.64 + 0.12 * Math.sin(i * 1.3), 0.4 + i * 0.66, 0.9 + i * 0.66, [rgb(118, 128, 112), rgb(150, 128, 116), rgb(128, 134, 136)][i % 3]);
+        const q = f.xz(b - 6, z - 2.2); k.tube('face', q[0], q[1], 0.42, 0.1, 2.1, { col: rgb(206, 152, 92), aux: [0.5, 0.9, 0] }, 14);
+        // a wide sheet on the back wall: lines of brushed writing, no likeness
+        it(a + 2.8, b - 6.2, 0.95, 2.4, 6.3, 6.42, rgb(150, 148, 142));
+        for (let i = 0; i < 5; i++) it(a + 4.4, a + 6.4 + ((i * 3) % 4) * 0.25, 2.1 - i * 0.22, 2.16 - i * 0.22, 6.26, 6.3, rgb(52, 52, 54));
+        for (const [u, v, t, s] of [[a + 3.85, 3.7, 0.2, 1], [a + 6.9, 3.7, -0.4, 1], [a + 2, 2, 2.4, 0], [b - 6.9, 1.4, -2, 0]]) { const p = f.xz(u, z - v); guest(k, p[0], s ? 0.48 : 0.05, p[1], Math.atan2(f.n[0], f.n[1]) + t, !!s, rgb(92, 84, 76), rgb(28, 24, 22), v); }
+        f.pane(a, b - 5.26, 0.05, 2.95, -0.6, 0.1, 1);
+        for (let i = 0; i <= 10; i++) f.box('metal', g.u0 + 0.35 + i * 1.425 - 0.03, g.u0 + 0.35 + i * 1.425 + 0.03, 0.05, 2.95, -0.62, -0.5, FR);
+        // the door at the west end: pulls, mat, a bell plate
+        f.box('metal', a + 0.1, a + 1.45, 2.25, 2.35, -0.62, -0.48, FR), f.box('metal', a + 0.72, a + 0.8, 0.05, 2.25, -0.62, -0.48, FR);
+        for (const u of [a + 0.64, a + 0.88]) f.box('metal', u - 0.016, u + 0.016, 0.8, 1.7, -0.47, -0.43, L(rgb(190, 190, 186)), true);
+        f.box('conc', a, a + 1.6, 0, 0.03, -0.3, 0.7, L(rgb(52, 84, 84)));
+        // printed sheets behind the glass: pale blue, a row of bold strokes, small print; and a strip like a station's name board
+        const Q = (c: RGB) => ({ col: c, aux: [0.02, 0.22, 0] as V3 });
+        for (const [u0, u1, y0, y1] of [[a + 1.75, a + 3.9, 0.95, 2.35], [b - 6.3, b - 3.1, 0.75, 2.75]]) {
+          f.rect('face', u0, u1, y0, y1, -0.48, Q(rgb(168, 188, 192)));
+          const w = u1 - u0, r = rng(Math.round(u0 * 9));
+          for (let i = 0; i < 3; i++) for (let u = u0 + w * (0.36 + i * 0.04), y = y1 - 0.42 - i * 0.27; u < u1 - w * (0.12 + i * 0.06); u += 0.2) for (let j = 0; j < 3; j++) { const v = u + r() * 0.13, q = y + r() * 0.14, l = 0.04 + r() * 0.1; if (j % 2) f.rect('face', v, v + 0.022, q - l / 2, q + l / 2, -0.474, Q(i ? rgb(44, 48, 56) : rgb(52, 92, 132))); else f.rect('face', v, v + l, q, q + 0.022, -0.474, Q(i ? rgb(44, 48, 56) : rgb(52, 92, 132))); }
+          for (let i = 0; i < 6; i++) f.rect('face', u0 + w * 0.08, u0 + w * (0.5 + ((i * 3) % 5) * 0.08), y0 + 0.1 + i * 0.07, y0 + 0.12 + i * 0.07, -0.474, Q(rgb(84, 104, 122)));
         }
+        f.rect('face', a + 3.95, b - 6.4, 2.02, 2.22, -0.46, Q(rgb(164, 82, 48))), f.rect('face', a + 4.6, a + 5.5, 1.93, 2.31, -0.44, Q(rgb(196, 196, 190)));
+        // wooden boxes of flowers, a long trough, a tall dark pot by the brick
+        for (let i = 0; i < 5; i++) {
+          f.box('conc', a + 1.9 + i * 0.66, a + 2.5 + i * 0.66, 0, 0.36, 0.06, 0.42, L(rgb(96, 60, 46), 0.3, 0.12));
+          const p = f.xz(a + 2.2 + i * 0.66, 0.24); k.shrub(p[0], 0.32, p[1], 0.24, 40 + i);
+          ball(k, 'metal', f.at(a + 2.1 + i * 0.66, 0.52, 0.34), 0.05, L([rgb(134, 96, 150), rgb(186, 168, 92)][i % 2]));
+        }
+        f.box('conc', a + 5.5, a + 8.6, 0, 0.3, 0.06, 0.5, L(rgb(134, 130, 124)));
+        for (let i = 0; i < 7; i++) { const p = f.xz(a + 5.8 + i * 0.42, 0.28); k.shrub(p[0], 0.26, p[1], 0.17, 50 + i); }
+        const t = f.xz(b - 0.1, 0.36); k.box('conc', t[0], 0, t[1], 0.27, 0.95, 0.27, 0.07, L(rgb(62, 64, 68))), k.shrub(t[0], 0.92, t[1], 0.33, 60);
+        // drain, tufts in the joints, a camera and lamps under the beam
+        for (let i = 0; i < 9; i++) { const p = f.xz(b - 5 + i * 0.5, 0.14); k.shrub(p[0], 0, p[1], 0.09 + (i % 3) * 0.04, 70 + i); }
+        for (let u = a + 1; u < b; u += 2.2) f.box('lamp', u - 0.08, u + 0.08, 2.9, 2.95, -0.4, -0.24, { col: rgb(255, 234, 204) });
+        const m = f.xz(1.4, 1.5), n = f.xz(a + 0.9, 1.9);
+        guest(k, m[0], 0.02, m[1], 1, false, rgb(70, 76, 88), rgb(28, 24, 22), 0.4), guest(k, n[0], 0.02, n[1], 2.9, false, rgb(128, 108, 86), rgb(28, 24, 22), 0.4);
       });
-      f.letters('jongno_jeon', 9.2, 2.98, 0.6, { col: rgb(214, 216, 216), d: 0.14, t: 0.08, day: 0.06, night: 1 });
+      f.letters('jongno_jeon0', 6.05, 2.98, 0.52, { col: rgb(52, 112, 158), d: 0.14, t: 0.1, day: 0.08, night: 1 });
+      f.letters('jongno_jeon', 9.35, 2.98, 0.58, { col: rgb(204, 206, 206), d: 0.14, t: 0.1, day: 0.06, night: 1 });
+      f.wash(h.u0 + 0.3, h.u1 - 0.3, 3.5, 15, -0.9, rgb(30, 35, 42));
     } else if (cut) {
       const h: Hole = { u0: f.len / 2 - 1.15, u1: f.len / 2 + 1.15, y0: 0.05, y1: 17.6 };
       f.wall('brick', 0, f.len, 0, H, [h], BR);
@@ -85,6 +123,13 @@ export function letterHall(k: Kit) {
   // on the roof: a screen of blue glass to the west, a dark metal stair head to the east
   const b: V2[] = [[5622.2, -1226.4], [5629.6, -1227], [5629.1, -1233], [5621.8, -1232.4]];
   for (const f of k.faces(b)) f.glass(0, f.len, H - 0.9, H + 1.7, 0, { nu: Math.round(f.len / 0.9), nv: 3, col: rgb(56, 86, 110), line: 0.05, dark: false, use: -1 }), f.box('metal', 0, f.len, H + 2.3, H + 2.36, 0, 0.05, L(rgb(170, 172, 174)));
+  // rails along the edge, whip aerials, condensers by the stair head
+  k.detail(() => {
+    const e = inset(R, 0.6);
+    for (const f of k.faces(e)) { for (const y of [0.5, 1]) f.box('metal', 0, f.len, H + y - 0.02, H + y + 0.02, -0.02, 0.02, L(rgb(150, 152, 152)), true); for (let u = 0; u < f.len; u += 1.6) f.box('metal', u - 0.02, u + 0.02, H - 0.9, H + 1, -0.02, 0.02, L(rgb(150, 152, 152)), true); }
+    for (const [x, z, h] of [[5641.6, -1230.6, 4.6], [5634.4, -1232, 3.4]]) k.tube('metal', x, z, 0.03, H - 0.9, H + h, L(rgb(170, 172, 172)), 6);
+    for (let i = 0; i < 4; i++) k.box('metal', 5626 + i * 1.7, H - 0.9, -1239.5, 0.55, 1.1, 0.3, 0.07, L(rgb(164, 164, 158))), k.box('metal', 5626 + i * 1.7, H - 0.75, -1239.18, 0.4, 0.8, 0.02, 0.07, L(rgb(68, 70, 70), 0, 0.05));
+  });
   k.block('metal', [[5636, -1229.5], [5640.5, -1229.9], [5640, -1236], [5635.6, -1235.6]], H - 0.9, H + 2.3, L(rgb(74, 78, 82), 0.6, 0));
 }
 

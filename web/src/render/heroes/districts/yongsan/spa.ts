@@ -1,8 +1,7 @@
 // The bath house beside the station (한강대로21나길 40): a cream wedding-cake block with low tiled-roof houses at its feet
-// and a painted gate; and the flats on a white podium that every train passes north of 용산역 (한강대로 서쪽, 선로 옆).
+// and a painted gate.
 import { Face, type Kit, type V2, type V3 } from '../../kit';
-import { DARK, dir, hedge, L, louvres, off, plant, rgb, shops } from './parts';
-import { punched } from './row';
+import { DARK, L, plant, rgb, shops } from './parts';
 
 type Lk = ReturnType<typeof L>;
 /** A hipped tile roof with lifted corners over a four-cornered ring; the slope steepens towards the ridge. */
@@ -121,40 +120,4 @@ export function spa(k: Kit) {
   const s = f.part(0, l, 1.3);
   s.letters('yongsan_spa1', l / 2, 8.5, 1.75, { col: rgb(206, 208, 200), side: rgb(46, 84, 120), t: 0.25, day: 0.12, night: 1.2 });
   s.letters('yongsan_spa24', l / 2, 11.9, 0.95, { col: rgb(172, 44, 42), t: 0.2, day: 0.12, night: 1.2 });
-}
-
-const PLOT: V2[] = [[3719.75, 2621.7], [3720.7, 2625.95], [3734, 2623.25], [3734.45, 2624.3], [3741.5, 2623.15], [3742.65, 2630.2], [3736.15, 2631.85], [3736.55, 2634.25], [3727, 2636.9], [3727.85, 2642.75], [3719.75, 2644.35], [3683.3, 2672.1], [3682.85, 2668.4], [3678.75, 2672.05], [3669.95, 2659.5], [3676, 2654.1], [3674.85, 2646.1], [3667.8, 2647.3], [3666.05, 2636.1], [3672, 2634.7], [3671.3, 2631.1]];
-export function trackside(k: Kit) {
-  const white = L(192, 194, 194, 1.5, 1.5), dark = L(84, 87, 91, 1.2, 0.6), y0 = 23, top = 59.4, glass = rgb(120, 148, 146);
-  for (const f of k.faces(PLOT)) {
-    const west = f.b[0] < 3684 && f.a[0] < 3684, long = f.len > 30;
-    f.rect('metal', 0, f.len, 0, y0, 0, west ? dark : white);
-    f.box('metal', 0, f.len, y0 - 0.4, y0 + 0.5, -0.4, 0.12, DARK, true);
-    if (west && f.len > 8) for (const y of [6, 11, 16]) louvres(f, 1, f.len - 1, y, y + 2.6, 0.05, 0.5, L(120, 123, 126), 3);
-    if (long) for (const [u, y] of [[6, 17.5], [6, 13], [15, 17.5], [15, 13], [26, 17.5], [26, 13]]) f.glass(u, u + 6, y, y + 1.8, 0.04, { nu: 5, nv: 1, col: glass, line: 0.05, use: 0 });
-    if (long) f.glass(f.len - 5, f.len - 3.6, 1, y0 - 1, 0.04, { nu: 1, nv: 8, col: rgb(74, 92, 98), line: 0.06, use: 3 });
-    if (!west && !long && f.len > 6) f.glass(1, f.len - 1, 0.3, 4, 0.04, { nu: Math.round(f.len / 1.8), nv: 1, col: rgb(54, 62, 66), line: 0.05, use: 2 });
-  }
-  k.cap('conc', PLOT, y0, L(150, 150, 144));
-  hedge(k, [3679, 2664], [3716, 2642.5], y0, 1.5, 720, 2.2);
-  // --- the flats: a long slab over the podium's north side, split near its western end by a slot of balconies
-  const o: V2 = [3666.4, 2637.2], t = dir([3666.05, 2636.1], [3741.5, 2623.15]), at = (s: number, v: number) => off(o, t, s, v);
-  const slab = (s0: number, s1: number, h: number) => {
-    const r = [at(s0, 0), at(s1, 0), at(s1, 9.6), at(s0, 9.6)];
-    for (const f of k.faces(r)) {
-      if (f.len < 11) { f.rect('metal', 0, f.len, y0, h, 0, white); f.glass(f.len / 2 - 0.6, f.len / 2 + 0.6, y0 + 1, h - 2, 0.04, { nu: 1, nv: 12, col: rgb(74, 92, 98), line: 0.06, use: 3 }); continue; }
-      punched(f, y0, h, 2.8, 3.6, L(196, 198, 197), glass, { win: 0.58, pier: 0.2, mat: 'metal' });
-      f.box('metal', 0, f.len, h - 0.2, h + 0.9, -0.3, 0.1, white, true);
-    }
-    k.cap('conc', r, h, L(150, 150, 146));
-    k.block('metal', [at(s0 + 4, 3), at(s0 + 11, 3), at(s0 + 11, 7.5), at(s0 + 4, 7.5)], h, h + 3.6, white);
-  };
-  slab(0, 15, top - 5.6);
-  slab(19, 74, top);
-  const r = [at(15, 2.5), at(19, 2.5), at(19, 7), at(15, 7)];
-  k.block('metal', r, y0, top - 5.6, dark);
-  k.detail(() => { for (let y = y0 + 2.8; y < top - 6; y += 2.8) k.block('metal', [at(15, 0.4), at(19, 0.4), at(19, 9.2), at(15, 9.2)], y, y + 0.9, white, true); });
-  // (an open storey under the tall end)
-  const e = k.faces([at(19, 0), at(74, 0), at(74, 9.6), at(19, 9.6)]);
-  for (const f of e) if (f.len > 40) f.rect('metal', f.b[0] > f.a[0] ? f.len - 14 : 1, f.b[0] > f.a[0] ? f.len - 1 : 14, y0 + 0.4, y0 + 4, 0.05, L(34, 37, 40));
 }

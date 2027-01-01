@@ -29,6 +29,8 @@ export const OUTSIDE: number[] = [
   ...boxAt([5421.6, -1242.3], [5461.3, -1241.6], 33.8, 39.3, 0, 2.4, 1.3),
   // the church's pylons, steps and lantern stands
   ...boxAt([5312.3, -1960.95], [5332.85, -1964.3], 5.9, 14.9, 0, 3, 1.2),
+  // the slab hall: its steps and the two beds
+  ...boxAt([5342, -1982.7], [5371.9, -1989.5], 11.3, 19.3, 0, 2.6, 0.3), ...boxAt([5342, -1982.7], [5371.9, -1989.5], 1.2, 5.4, 1.5, 3, 1.2), ...boxAt([5342, -1982.7], [5371.9, -1989.5], 25, 29.4, 1.5, 3, 1.2),
   // bosingak: the steps of its terrace
   ...boxAt([5119.5, -1377.7], [5135.3, -1397.75], 10.2, 15.3, 0, 1.9, 0.8),
   // the arcade's west stairs: the posts under the landing, the lower half of each flight
