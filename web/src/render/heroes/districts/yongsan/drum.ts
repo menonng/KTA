@@ -4,6 +4,7 @@
 import { Face, type Kit, type V2, type V3 } from '../../kit';
 import { P, land } from './land';
 import { LEGS } from './lines';
+import { F1, F2, F3 } from './mallplan';
 import { DARK, L, poster, rgb, SOOT, STEEL } from './parts';
 
 /** Its middle (the station's frame), the yard's level under it. */
@@ -86,7 +87,8 @@ function entrance(k: Kit) {
   }
   // the block it opens out of, up to the belly and behind it to the long hall
   const X = L(168, 167, 160, 2, 1.2);
-  for (const [a, b, c, d, lo] of [[-20.3, 38.3, -20.3, 58.2, 0], [15.2, 58.2, 15.2, 38.3, 0], [0.2, 58.2, 15.2, 58.2, 0], [-20.3, 58.2, 0.2, 58.2, 9.9], [15.2, 38.3, -20.3, 38.3, 13.9]]) new Face(k, P(a, b), P(c, d)).rect('stone', 0, Math.hypot(c - a, d - b), lo, 22.7, 0, X);
+  for (const [a, b, c, d, lo] of [[-20.3, 38.3, -20.3, 58.2, 0], [0.2, 58.2, 15.2, 58.2, 0], [-20.3, 58.2, 0.2, 58.2, 9.9], [15.2, 38.3, -20.3, 38.3, 13.9]]) new Face(k, P(a, b), P(c, d)).rect('stone', 0, Math.hypot(c - a, d - b), lo, 22.7, 0, X);
+  { const q = new Face(k, P(15.2, 58.2), P(15.2, 38.3)); q.wall('stone', 0, q.len, 0, 22.7, [F1, F2, F3].map((v) => ({ u0: 7.5, u1: 13.9, y0: v, y1: v + 2.85 })), X); }
   // the dark roof over the doors, its name along the edge
   const cap = [...Array.from({ length: 13 }, (_, i) => round(-60 + i * 10, r + 2.6)), ...Array.from({ length: 13 }, (_, i) => round(60 - i * 10, r - 0.05))];
   k.cap('metal', cap, y + 3.85, L(34, 35, 37, 1.5, 1.5), true), k.cap('metal', cap, y + 5.05, L(60, 62, 64, 1.5, 1.5));

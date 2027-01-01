@@ -23,7 +23,7 @@ export const HEROES: HeroPlace[] = [
   { id: 'yongsan_west', at: [[3377.7, 3061]], on: [3478, 3160], show: 1200 },
   { id: 'yongsan_hall', at: [[3451.8, 3041.8]], on: [3478, 3160], show: 420 },
   // (its inside: each storey of the drum, the eastern and the western block by itself, and the cinema's hall; drawn from near only)
-  ...[['c1', 'c2', 'c3', 'c4', 'c5', 'c6'], ['e1', 'e2', 'e3', 'e4', 'e5', 'e6'], ['w3', 'w4', 'w5', 'w6'], ['cine']].flatMap((l, i) => l.map((f): HeroPlace => ({ id: `yongsan_in_${f}`, at: ([[[-10, 52], [-36, 42]], [[42, 58], [28, 50], [56, 66]], [[-86, 48], [-66, 48]], [[39, 12]]][i] as V2[]).map(([s, t]) => P(s, t)), on: [3478, 3160], show: i === 3 ? 60 : 48 }))),
+  ...[['c1', 'c2', 'c3', 'c4', 'c5', 'c6'], ['e1', 'e2', 'e3', 'e4', 'e5', 'e6'], ['w3', 'w4', 'w5', 'w6'], ['cine']].flatMap((l, i) => l.map((f): HeroPlace => ({ id: `yongsan_in_${f}`, at: ([[[-10, 52], [-36, 42]], [[42, 58], [56, 66]], [[-86, 48], [-66, 48]], [[39, 12]]][i] as V2[]).map(([s, t]) => P(s, t)), on: [3478, 3160], show: i === 3 ? 60 : 48 }))),
   { id: 'yongsan_square', at: [[3508, 3166], [3540.9, 3134.2], [3556.6, 3104.8], [3474, 3196], [3426.1, 3174.3], [3419.1, 3176.1]], on: [3478, 3160], show: 900 },
   // the old depot's ground west of the tracks, in four pieces (several points each: the weeds are drawn near any of them), and the lot east of them
   { id: 'yongsan_yardnorth', at: [[3040, 3010], [3160, 2900], [2950, 2880], [3290, 2872], [3130, 3060]], on: [3040, 3010], show: 1200 },

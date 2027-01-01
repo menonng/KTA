@@ -7,7 +7,7 @@ import type { R4, Thing, Way } from './mallplan';
 
 export const COATS: RGB[] = [rgb(40, 44, 54), rgb(112, 98, 82), rgb(74, 82, 74), rgb(168, 160, 148), rgb(86, 58, 56), rgb(64, 78, 110)], HAIR = rgb(26, 22, 20), DOLL = rgb(214, 208, 200);
 const WEAR: RGB[] = [rgb(34, 36, 42), rgb(206, 202, 194), rgb(150, 132, 108), rgb(72, 84, 104), rgb(118, 122, 110), rgb(150, 66, 58), rgb(190, 172, 148), rgb(92, 104, 88)];
-const WHITE = rgb(208, 208, 203), BLACK = rgb(30, 31, 34), WOOD = rgb(150, 116, 80), STEEL = rgb(150, 153, 155), WARM = rgb(255, 232, 196), CYAN = rgb(70, 196, 210);
+const WHITE = rgb(194, 193, 188), BLACK = rgb(30, 31, 34), WOOD = rgb(150, 116, 80), STEEL = rgb(150, 153, 155), WARM = rgb(255, 232, 196), CYAN = rgb(70, 196, 210);
 const In = (c: RGB, glow = 0) => I(c, 6, glow);
 
 /** The front of a rectangle as a wall, seen from where it looks to: u along it, d below 0 into it. */
@@ -67,7 +67,7 @@ export function thing(k: Kit, q: Thing, y: number, seed: number) {
       box(0, W, h, h + 0.025, 0, D, q.g ? rgb(120, 170, 176) : rgb(150, 152, 150));
       if (q.g) for (let u = 0.45; u < W - 0.3; u += 0.8) robot(k, f.at(u, y + lo + 0.02, -D / 2), yawOf(f) + (R() - 0.5), 0.72 + R() * 0.12, [[rgb(190, 192, 194), rgb(48, 78, 140)], [rgb(150, 44, 42), rgb(60, 60, 64)], [rgb(60, 74, 104), rgb(190, 156, 70)]][Math.floor(R() * 3)] as [RGB, RGB]);
       else for (let u = 0.15; u < W - 0.1; u += 0.21) box(u, u + 0.07, lo + 0.02, lo + 0.1 + R() * 0.13, D * 0.3, D * 0.3 + 0.07, [rgb(206, 176, 160), rgb(160, 60, 70), rgb(200, 196, 190), rgb(90, 110, 130)][Math.floor(R() * 4)], 0.15, false);
-      if (!q.g && R() < 0.6) who(W * (0.3 + R() * 0.4), D + 0.45, 0);
+      if (!q.g && R() < 0.35) who(W * (0.3 + R() * 0.4), D + 0.45, 0);
       break;
     }
     case 'counter': {
@@ -101,7 +101,7 @@ export function thing(k: Kit, q: Thing, y: number, seed: number) {
       const nu = Math.max(1, Math.floor(W / 2)), nv = Math.max(1, Math.floor(D / 1.45));
       for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
         const u = ((i + 0.5) * W) / nu, v = ((j + 0.5) * D) / nv; box(u - 0.36, u + 0.36, h - 0.04, h, v - 0.33, v + 0.33, rgb(188, 156, 116)), box(u - 0.03, u + 0.03, 0, h - 0.04, v - 0.03, v + 0.03, BLACK), box(u - 0.22, u + 0.22, 0, 0.03, v - 0.22, v + 0.22, BLACK);
-        for (const e of [-1, 1]) { const a = u + e * 0.68, c = (i + j) % 3 ? rgb(52, 48, 46) : rgb(96, 112, 96); box(a - 0.2, a + 0.2, 0.42, 0.46, v - 0.2, v + 0.2, c), box(a + e * 0.17, a + e * 0.17 + e * 0.03, 0.46, 0.86, v - 0.2, v + 0.2, c); for (const g of [-0.16, 0.16]) for (const m of [-0.16, 0.16]) box(a + g - 0.012, a + g + 0.012, 0, 0.42, v + m - 0.012, v + m + 0.012, BLACK, 0, false); if (R() < 0.24) who(a, v, e * -1.57, true, 0.46); }
+        for (const e of [-1, 1]) { const a = u + e * 0.68, c = (i + j) % 3 ? rgb(52, 48, 46) : rgb(96, 112, 96); box(a - 0.2, a + 0.2, 0.42, 0.46, v - 0.2, v + 0.2, c), box(a + e * 0.17, a + e * 0.17 + e * 0.03, 0.46, 0.86, v - 0.2, v + 0.2, c); for (const g of [-0.16, 0.16]) for (const m of [-0.16, 0.16]) box(a + g - 0.012, a + g + 0.012, 0, 0.42, v + m - 0.012, v + m + 0.012, BLACK, 0, false); if (R() < 0.16) who(a, v, e * -1.57, true, 0.46); }
         if (R() < 0.6) box(u - 0.05, u + 0.03, h, h + 0.13, v - 0.04, v + 0.04, WHITE);
       }
       break;
@@ -115,11 +115,11 @@ export function thing(k: Kit, q: Thing, y: number, seed: number) {
       box(0, W, h, h + 0.04, 0, D, c); break;
     }
     case 'ring': {
-      const c = f.xz(W / 2, -D / 2), r = W / 2, n = 28, at = (a: number, e: number, v: number): V3 => [c[0] + Math.cos((a / n) * 6.2832) * e, y + v, c[1] + Math.sin((a / n) * 6.2832) * e];
+      const c = f.xz(W / 2, -D / 2), r = W / 2, n = 28, glow = q.g ? CYAN : WARM, g1 = q.g ? 1.5 : 1, at = (a: number, e: number, v: number): V3 => [c[0] + Math.cos((a / n) * 6.2832) * e, y + v, c[1] + Math.sin((a / n) * 6.2832) * e];
       const turn = (r0: number, y0: number, r1: number, y1: number, co: RGB, g = 0) => { for (let i = 0; i < n; i++) k.quad('inn', at(i + 1, r0, y0), at(i, r0, y0), at(i, r1, y1), at(i + 1, r1, y1), In(co, g)); };
-      turn(r - 0.12, 0.05, r, 0.5, WHITE), turn(r, 0.5, r, h - 0.1, WHITE), turn(r + 0.01, h - 0.16, r + 0.01, h - 0.08, CYAN, 2), turn(r - 0.1, 0.02, r - 0.1, 0.07, CYAN, 2), turn(r, h, r - 0.6, h, rgb(196, 198, 198)), turn(r - 0.6, h, r - 0.6, 0, rgb(120, 124, 128)), turn(r, h - 0.08, r, h, WHITE);
-      turn(0.5, 0, 0.5, 2.9, rgb(70, 100, 130), 0.25); // the post within, the lit crown over it
-      turn(1.1, 2.3, 1.1, 2.5, CYAN, 1.6), turn(1.1, 2.5, 1.3, 2.9, rgb(90, 110, 130)), turn(1.4, 2.62, 1.4, 2.72, CYAN, 1.6);
+      turn(r - 0.12, 0.05, r, 0.5, WHITE), turn(r, 0.5, r, h - 0.1, WHITE), turn(r + 0.01, h - 0.16, r + 0.01, h - 0.08, glow, g1), turn(r - 0.1, 0.02, r - 0.1, 0.07, glow, g1), turn(r, h, r - 0.6, h, rgb(196, 198, 198)), turn(r - 0.6, h, r - 0.6, 0, rgb(120, 124, 128)), turn(r, h - 0.08, r, h, WHITE);
+      turn(0.5, 0, 0.5, 2.9, q.g ? rgb(70, 100, 130) : rgb(140, 138, 132), 0.1); // the post within, the lit crown over it
+      turn(1.1, 2.3, 1.1, 2.5, glow, g1), turn(1.1, 2.5, 1.3, 2.9, q.g ? rgb(90, 110, 130) : rgb(186, 184, 178)), turn(1.4, 2.62, 1.4, 2.72, glow, g1);
       for (let i = 0; i < 5; i++) { const p = at(i * 5.6 + 1, r - 0.35, h); k.box('inn', p[0], p[1], p[2], 0.17, 0.3, 0.02, (-i * 5.6 - 1) * 0.2244 + 1.57, In(BLACK)); }
       for (const a of [4, 13, 22]) { const p = at(a, r - 1, 0); someone(k, [p[0], p[2]], y, Math.atan2(Math.cos((a / n) * 6.2832), Math.sin((a / n) * 6.2832)), false, 5); } break;
     }
