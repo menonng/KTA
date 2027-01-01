@@ -264,3 +264,36 @@ export function flag(k: Kit, x: number, z: number, h: number, col: RGB, mark: RG
     for (let i = 0; i < n; i++) for (const [v0, v1, c] of i > 2 && i < 6 ? [[0, 0.3, col], [0.3, 0.7, mark], [0.7, 1, col]] as const : [[0, 1, col]] as const) { const l = L(shade(c as RGB, 0.86 + 0.14 * Math.cos(i * 1.4))); k.quad('metal', P(i, v1), P(i + 1, v1), P(i + 1, v0), P(i, v0), l); }
   });
 }
+/** Creepers trailing over the head of a wall (top at y): strands that hang before it, sprays that stand up. */
+export function hanging(k: Kit, f: Face, u0: number, u1: number, y: number, full: number, seed: number) {
+  const R = rng(seed), s = k.page.at('eunpyeong_vine');
+  const dens = (u: number) => 0.55 + 0.45 * Math.sin(u * 0.9 + seed) + 0.25 * Math.sin(u * 2.3);
+  for (let u = u0; u < u1; u += 0.34) {
+    if (R() > full * (0.55 + 0.6 * dens(u))) continue;
+    const w = 0.9 + 0.6 * R(), h = (0.5 + 0.75 * R()) * (0.5 + 0.6 * dens(u)), t = 0.46 + 0.3 * R(), l: Look = { col: [t * 0.96, t, t], aux: [0, -2, 0] }, d = 0.05 + 0.14 * R(), e = R() < 0.5, a = e ? s.u0 : s.u1, b = e ? s.u1 : s.u0, n: V3 = [f.n[0] * 0.7, 0.7, f.n[1] * 0.7];
+    const q: V3[] = [f.at(u - w / 2, y - h + 0.16, d + 0.1), f.at(u + w / 2, y - h + 0.16, d + 0.06), f.at(u + w / 2, y + 0.16, d - 0.2), f.at(u - w / 2, y + 0.16, d - 0.2)];
+    k.tri('sign', q[0], q[1], q[2], l, [[a, s.v0], [b, s.v0], [b, s.v1]], [n, n, n]), k.tri('sign', q[0], q[2], q[3], l, [[a, s.v0], [b, s.v1], [a, s.v1]], [n, n, n]);
+    // (and its mat on the frame behind)
+    const v: V3[] = [f.at(u - w, y + 0.2, -0.1), f.at(u + w, y + 0.2, -0.1), f.at(u + w, y + 0.55, -2.6 - R()), f.at(u - w, y + 0.55, -2.6 - R())];
+    k.tri('sign', v[0], v[1], v[2], l, [[a, s.v0], [b, s.v0], [b, s.v1]], [[0, 1, 0], [0, 1, 0], [0, 1, 0]]), k.tri('sign', v[0], v[2], v[3], l, [[a, s.v0], [b, s.v1], [a, s.v1]], [[0, 1, 0], [0, 1, 0], [0, 1, 0]]);
+    const c = f.at(u, y - 2, -1);
+    if (R() < 0.6) card(k, 'eunpyeong_twig', f.at(u + R() * 0.3, y, -0.25 - R() * 0.8), R() * 3, 0.45 + 0.2 * R(), 0.55 + 0.45 * R(), (R() - 0.5) * 1.1, 0.6 + 0.3 * R(), c);
+  }
+}
+/** A post grown over with ivy: a ragged round of leaves with tufts standing out of it. */
+export function ivyPost(k: Kit, x: number, z: number, y: number, h: number, r: number, seed: number) {
+  const R = rng(seed), n = 10, m = 5, s = k.page.at('eunpyeong_ivy'), rad = (i: number, j: number) => r * (0.88 + 0.1 * Math.sin(i * 2.1 + seed) + 0.04 * Math.sin(j * 1.7 + i) + (j === m ? -0.3 : 0)), P = (i: number, j: number): V3 => { const a = ((i % n) / n) * 6.2832; return [x + Math.cos(a) * rad(i % n, j), y + (h * j) / m, z + Math.sin(a) * rad(i % n, j)]; }, N = (i: number, j: number): V3 => unit3([Math.cos((i / n) * 6.2832), j === m ? 0.9 : 0.25, Math.sin((i / n) * 6.2832)]);
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
+    const t = 0.5, l: Look = { col: [t * 0.96, t, t], aux: [0, -2, 0] }, a = s.u0 + (s.u1 - s.u0) * (((i + j) % 2) / 2), b = a + (s.u1 - s.u0) / 2;
+    k.tri('sign', P(i + 1, j), P(i, j), P(i, j + 1), l, [[a, s.v0], [b, s.v0], [b, s.v1]], [N(i + 1, j), N(i, j), N(i, j + 1)]), k.tri('sign', P(i + 1, j), P(i, j + 1), P(i + 1, j + 1), l, [[a, s.v0], [b, s.v1], [a, s.v1]], [N(i + 1, j), N(i, j + 1), N(i + 1, j + 1)]);
+  }
+  for (let i = 0; i < n; i++) k.tri('sign', P(i + 1, m), P(i, m), [x, y + h + 0.2, z], { col: [0.5, 0.5, 0.5], aux: [0, -2, 0] }, [[s.u0, s.v0], [s.u1, s.v0], [s.u1, s.v1]], [[0, 1, 0], [0, 1, 0], [0, 1, 0]]);
+  k.detail(() => {
+    const v = k.page.at('eunpyeong_vine');
+    for (let i = 0; i < 120; i++) {
+      const a = R() * 6.283, yy = y + 0.3 + R() * (h - 0.2), w = 0.35 + 0.25 * R(), q = 0.45 + 0.35 * R(), t = 0.42 + 0.3 * R(), c = Math.cos(a), g = Math.sin(a), d0 = r * 1.0 + 0.14 * R(), d1 = r * 0.92, L1: Look = { col: [t, t, t], aux: [0, -2, 0] }, nn: V3 = unit3([c, 0.4, g]), at = (e: number, hh: number, d: number): V3 => [x + c * d + g * w * e, yy + hh, z + g * d - c * w * e];
+      const A = at(-1, -q, d0 + 0.1), B = at(1, -q, d0 + 0.1), C = at(1, 0, d1), D = at(-1, 0, d1);
+      k.tri('sign', A, B, C, L1, [[v.u0, v.v0], [v.u1, v.v0], [v.u1, v.v1]], [nn, nn, nn]), k.tri('sign', A, C, D, L1, [[v.u0, v.v0], [v.u1, v.v1], [v.u0, v.v1]], [nn, nn, nn]);
+    }
+  });
+}

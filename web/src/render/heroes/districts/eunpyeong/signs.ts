@@ -37,6 +37,21 @@ export function drawSigns(p: SignPage) {
       }
     }
   });
+  // a strand of creeper hanging from its top: thick there, ragged at the foot; and a wall of ivy
+  const leaf = (g: G, x: number, y: number, s: number, a: number, c: string) => (g.save(), g.translate(x, y), g.rotate(a), (g.fillStyle = c), g.beginPath(), g.moveTo(0, s), g.quadraticCurveTo(-s * 0.95, s * 0.1, -s * 0.5, -s * 0.55), g.quadraticCurveTo(0, -s * 0.2, s * 0.5, -s * 0.55), g.quadraticCurveTo(s * 0.95, s * 0.1, 0, s), g.fill(), g.restore());
+  const green = (r: () => number, up: number) => { const t = Math.min(1, Math.max(0, up * 0.5 + r() * 0.6)); return `rgb(${Math.round(36 + 66 * t)},${Math.round(56 + 62 * t)},${Math.round(26 + 26 * t)})`; };
+  p.put('eunpyeong_vine', 220, 180, (g, w, h) => {
+    const r = rng(53);
+    for (let i = 0; i < 26; i++) {
+      const x0 = 14 + r() * (w - 28), l = h * (0.35 + 0.62 * r()) * (1 - 0.5 * Math.abs(x0 / w - 0.5)), b = (r() - 0.5) * 30;
+      for (let y = 2; y < l; y += 5) { const t = y / h, x = x0 + b * t * t + (r() - 0.5) * (22 - 14 * t); leaf(g, Math.max(7, Math.min(w - 7, x)), y + 4, 5.5 + 3.5 * r(), (r() - 0.5) * 1.6, green(r, 1 - t)); }
+    }
+  });
+  p.put('eunpyeong_ivy', 200, 200, (g, w, h) => {
+    const r = rng(59);
+    (g.fillStyle = 'rgb(30,44,24)'), g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 620; i++) leaf(g, r() * w, r() * h, 6 + 4 * r(), (r() - 0.5) * 1.8, green(r, 0.25 + (0.6 * i) / 620));
+  });
   // books on four shelves of 2.4 m, spines outward, some faces
   p.put('eunpyeong_books', 512, 240, (g, w, h) => {
     const r = rng(41), C = ['#95493f', '#465e7c', '#cfc8b6', '#4f6a5a', '#35363c', '#b0935a', '#8c8478', '#dcd5c5', '#62485a', '#a5705a', '#7d929c', '#b9b2a2', '#5d4b40'];
