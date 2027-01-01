@@ -6,7 +6,7 @@ import { crane, hall, bed, bench, paving, post, racks, canopy, camera } from '..
 import { curtain, pad, tree } from '../yeouido/blocks';
 import { DARK, L, STEEL } from './parts';
 
-const GREEN = rgb(50, 66, 66), PANEL = rgb(150, 154, 152), GRAN = rgb(104, 104, 102);
+const GREEN = rgb(56, 65, 69), PANEL = rgb(150, 154, 152), GRAN = rgb(104, 104, 102);
 
 /** A row of shops between piers of granite, `h` high, a lit name over each. */
 function shops(k: Kit, f: Face, h: number, trades: readonly Trade[], seed: number, names: (string | null)[], col: RGB = GRAN, glass: RGB = GREEN) {

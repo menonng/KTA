@@ -64,7 +64,7 @@ export function graves(k: Kit) {
 
 /** The chapel: slabs of brown stone side by side, each a step higher and a hand further out than its neighbour up to the middle, where a slit of coloured glass runs the whole height under a cross. */
 export function chapel(k: Kit) {
-  const C: V2 = [-1246.17, 1194.05], ST = rgb(150, 130, 114), SD = rgb(132, 116, 102), N = 7, D0 = 8.2, H0 = 8.4, step = 0.78, W = 0.95, half = 0.62;
+  const C: V2 = [-1246.17, 1194.05], ST = rgb(144, 131, 120), SD = rgb(126, 115, 106), N = 7, D0 = 8.2, H0 = 8.4, step = 0.78, W = 0.95, half = 0.62;
   // (on each side of the slit seven slabs; the building is the same at both ends)
   for (let i = 0; i < N; i++) for (const s of [-1, 1]) {
     const u0 = half + i * W, u1 = half + (i + 1) * W, d = D0 + 3.3 - i * 0.5, h = H0 + (N - 1 - i) * step, x = (u: number) => C[0] + s * u, ring: V2[] = [[x(u0), C[1] - d], [x(u1), C[1] - d], [x(u1), C[1] + d], [x(u0), C[1] + d]];
