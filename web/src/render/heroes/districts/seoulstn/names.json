@@ -418,5 +418,297 @@
  "seoulstn_wg_lift": {
   "t": "엘리베이터",
   "f": "extra"
+ },
+ "seoulstn_in_gift": {
+  "t": "서울기념품",
+  "f": "extra"
+ },
+ "seoulstn_in_toys": {
+  "t": "둥실친구들",
+  "f": "extra"
+ },
+ "seoulstn_in_pharm": {
+  "t": "서울역온약국",
+  "f": "extra"
+ },
+ "seoulstn_in_books": {
+  "t": "종착역책방",
+  "f": "extra"
+ },
+ "seoulstn_in_forces": {
+  "t": "국군장병라운지",
+  "f": "extra"
+ },
+ "seoulstn_in_forces2": {
+  "t": "Armed Forces Lounge",
+  "f": "jost"
+ },
+ "seoulstn_in_goods": {
+  "t": "솜씨마루",
+  "f": "extra"
+ },
+ "seoulstn_in_travel": {
+  "t": "철도 여행센터",
+  "f": "extra"
+ },
+ "seoulstn_in_travel2": {
+  "t": "Travel Center",
+  "f": "jost"
+ },
+ "seoulstn_in_ticket": {
+  "t": "승차권 변경 · 반환   Tickets",
+  "f": "extra"
+ },
+ "seoulstn_in_buy": {
+  "t": "승차권 사는 곳   Tickets",
+  "f": "extra"
+ },
+ "seoulstn_in_buy2": {
+  "t": "승차권 구입은 자동발매기가 빠르고 편리합니다",
+  "f": "extra"
+ },
+ "seoulstn_in_buy3": {
+  "t": "Please use a ticket machine for a quick purchase",
+  "f": "jost"
+ },
+ "seoulstn_in_wc": {
+  "t": "화장실   Toilet",
+  "f": "extra"
+ },
+ "seoulstn_in_police": {
+  "t": "철도경찰",
+  "f": "extra"
+ },
+ "seoulstn_in_lost": {
+  "t": "유실물센터",
+  "f": "extra"
+ },
+ "seoulstn_in_wait": {
+  "t": "쉼표 라운지",
+  "f": "extra"
+ },
+ "seoulstn_in_bread": {
+  "t": "한결당",
+  "f": "extra"
+ },
+ "seoulstn_in_hollos": {
+  "t": "HOLLOS COFFEE",
+  "f": "jost"
+ },
+ "seoulstn_in_queen": {
+  "t": "BURGER QUEEN",
+  "f": "black"
+ },
+ "seoulstn_in_court": {
+  "t": "맛마당 푸드코트",
+  "f": "extra"
+ },
+ "seoulstn_in_mill": {
+  "t": "밀방앗간",
+  "f": "extra"
+ },
+ "seoulstn_in_naeng": {
+  "t": "함흥루",
+  "f": "extra"
+ },
+ "seoulstn_in_sushi": {
+  "t": "후지산보",
+  "f": "extra"
+ },
+ "seoulstn_in_beef": {
+  "t": "한와당",
+  "f": "extra"
+ },
+ "seoulstn_in_peach": {
+  "t": "복숭아뜰",
+  "f": "extra"
+ },
+ "seoulstn_in_middle": {
+  "t": "MIDDLE COFFEE",
+  "f": "jost"
+ },
+ "seoulstn_in_member": {
+  "t": "철도멤버십 라운지",
+  "f": "extra"
+ },
+ "seoulstn_in_out": {
+  "t": "나오는 곳",
+  "f": "extra"
+ },
+ "seoulstn_in_out2": {
+  "t": "Exit",
+  "f": "jost"
+ },
+ "seoulstn_in_go": {
+  "t": "타는 곳",
+  "f": "extra"
+ },
+ "seoulstn_in_go2": {
+  "t": "Platforms",
+  "f": "jost"
+ },
+ "seoulstn_in_dep": {
+  "t": "열차 출발 안내",
+  "f": "extra"
+ },
+ "seoulstn_in_dep2": {
+  "t": "DEPARTURES",
+  "f": "jost"
+ },
+ "seoulstn_in_info": {
+  "t": "타는 곳 안내",
+  "f": "extra"
+ },
+ "seoulstn_in_i": {
+  "t": "i",
+  "f": "extra"
+ },
+ "seoulstn_in_lock": {
+  "t": "물품보관함",
+  "f": "extra"
+ },
+ "seoulstn_in_meal": {
+  "t": "기차 한끼",
+  "f": "extra"
+ },
+ "seoulstn_in_hodu": {
+  "t": "부창호두",
+  "f": "extra"
+ },
+ "seoulstn_in_fish": {
+  "t": "바다어묵",
+  "f": "extra"
+ },
+ "seoulstn_in_kim": {
+  "t": "칙칙김밥",
+  "f": "extra"
+ },
+ "seoulstn_in_ad1": {
+  "t": "가을 기차여행",
+  "f": "extra"
+ },
+ "seoulstn_in_ad2": {
+  "t": "새벽커피 시즌 한정",
+  "f": "extra"
+ },
+ "seoulstn_in_ad3": {
+  "t": "무악대학교",
+  "f": "extra"
+ },
+ "seoulstn_in_ad4": {
+  "t": "PHONE 27 PRO",
+  "f": "jost"
+ },
+ "seoulstn_in_ad5": {
+  "t": "남도 한 바퀴",
+  "f": "extra"
+ },
+ "seoulstn_in_ad6": {
+  "t": "라떼아울렛 세일",
+  "f": "extra"
+ },
+ "seoulstn_in_t13": {
+  "t": "13",
+  "f": "black"
+ },
+ "seoulstn_in_t14": {
+  "t": "14",
+  "f": "black"
+ },
+ "seoulstn_in_t11": {
+  "t": "11",
+  "f": "black"
+ },
+ "seoulstn_in_t12": {
+  "t": "12",
+  "f": "black"
+ },
+ "seoulstn_in_t9": {
+  "t": "9",
+  "f": "black"
+ },
+ "seoulstn_in_t10": {
+  "t": "10",
+  "f": "black"
+ },
+ "seoulstn_in_t7": {
+  "t": "7",
+  "f": "black"
+ },
+ "seoulstn_in_t8": {
+  "t": "8",
+  "f": "black"
+ },
+ "seoulstn_in_t5": {
+  "t": "5",
+  "f": "black"
+ },
+ "seoulstn_in_t6": {
+  "t": "6",
+  "f": "black"
+ },
+ "seoulstn_in_t3": {
+  "t": "3",
+  "f": "black"
+ },
+ "seoulstn_in_t4": {
+  "t": "4",
+  "f": "black"
+ },
+ "seoulstn_in_c1": {
+  "t": "한식",
+  "f": "extra"
+ },
+ "seoulstn_in_c2": {
+  "t": "분식",
+  "f": "extra"
+ },
+ "seoulstn_in_c3": {
+  "t": "중식",
+  "f": "extra"
+ },
+ "seoulstn_in_c4": {
+  "t": "돈까스",
+  "f": "extra"
+ },
+ "seoulstn_in_c5": {
+  "t": "마라탕",
+  "f": "extra"
+ },
+ "seoulstn_in_exit1": {
+  "t": "1  서울역광장 · 지하철",
+  "f": "extra"
+ },
+ "seoulstn_in_exit3": {
+  "t": "3  서부 · 공항철도",
+  "f": "extra"
+ },
+ "seoulstn_in_seoul": {
+  "t": "서울",
+  "f": "extra"
+ },
+ "seoulstn_in_seoul2": {
+  "t": "Seoul",
+  "f": "jost"
+ },
+ "seoulstn_in_w1": {
+  "t": "SALE",
+  "f": "black"
+ },
+ "seoulstn_in_w2": {
+  "t": "숲길옷장",
+  "f": "extra"
+ },
+ "seoulstn_in_w3": {
+  "t": "늘봄",
+  "f": "extra"
+ },
+ "seoulstn_in_w4": {
+  "t": "MORNING",
+  "f": "jost"
+ },
+ "seoulstn_in_deck": {
+  "t": "커피 · 도시락",
+  "f": "extra"
  }
 }

@@ -38,6 +38,14 @@ export const HEROES: HeroPlace[] = [
   { id: 'seoulstn_railoffice', at: [[3886, 300]], on: [3864, 290], show: 800 },
   { id: 'seoulstn_busisland', at: [[4161, 205]], on: BUS_ON },
   { id: 'seoulstn_taxiisland', at: [[4135.4, 258], [4135.3, 219.7], [4133.7, 204.2], [4133.7, 194.3]], on: TAXI_ON },
+  // the inside of 서울역, drawn from near only (inplan.ts): the hall's two sides, the outlet, the gallery, the restaurants, the floor over the tracks, the platforms
+  { id: 'seoulstn_in_south', at: [[3996, 362], [3930, 352], [3960, 362], [4030, 356], [4062, 338]], on: KTX_ON, show: 62 },
+  { id: 'seoulstn_in_north', at: [[3992, 338], [3940, 330], [3966, 338], [4020, 334], [4048, 322]], on: KTX_ON, show: 62 },
+  { id: 'seoulstn_in_outlet', at: [[4018, 292], [4014, 325], [4050, 269]], on: KTX_ON, show: 40 },
+  { id: 'seoulstn_in_gallery', at: [[3994, 341], [3942, 333], [3968, 340], [4022, 337], [4048, 325]], on: KTX_ON, show: 62 },
+  { id: 'seoulstn_in_food', at: [[3990, 333], [3944, 326], [4024, 330], [4044, 320]], on: KTX_ON, show: 50 },
+  { id: 'seoulstn_in_bridge', at: [[4000, 402], [3950, 402], [4050, 402]], on: KTX_ON, show: 75 },
+  { id: 'seoulstn_in_platforms', at: [[4000, 470], [3950, 440], [4050, 440], [3950, 530], [4050, 530], [4000, 600]], on: KTX_ON, show: 90 },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [

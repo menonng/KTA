@@ -144,3 +144,8 @@ export const INHALL: [number, number, number, number, number, number][] = [
   ...[6, 7.2, 8.4, 9.6].flatMap((i): [number, number, number, number, number, number][] => [[i, 0.26, 1.9, 0.32, 0.85, 0], [i, 0.285, 1.9, 0.32, 0.85, 0]]), ...[5.7, 11.2, 2.4, 14.2].map((i): [number, number, number, number, number, number] => [i, 0.27, 0.75, 0.75, 1, 1]),
   ...[7.6, 8.2, 8.8].map((i): [number, number, number, number, number, number] => [i, 0.755, 0.45, 0.16, 1.9, 2]), [4.75, 0.795, 1.6, 0.35, 1, 3], [12.15, 0.79, 1.6, 0.35, 1, 3], [11.8, 0.31, 1.5, 1.5, 1.1, 4],
 ];
+/** On the upper floors, by the grid: bay, share, half sizes, height, kind (0 a table of the terrace, 1 a trough of green, 2 a sofa). */
+export const UP: [number, number, number, number, number, number, number][] = [
+  ...[1.8, 2.7, 3.6, 4.5, 5.4, 6.3, 7.2, 8.1, 11.7, 12.6, 13.5, 14.4].map((i): [number, number, number, number, number, number, number] => [i, -0.065, 0.45, 0.35, 0.74, 0, F4]), ...[2.25, 4.05, 5.85, 7.65, 12.15, 13.95].map((i): [number, number, number, number, number, number, number] => [i, -0.105, 1.3, 0.32, 0.9, 1, F4]),
+  ...[8.9, 9.5, 10.1].flatMap((i): [number, number, number, number, number, number, number][] => [[i, -0.18, 0.9, 0.42, 0.72, 2, F3], [i, -0.25, 0.9, 0.42, 0.72, 2, F3]]), [8.55, -0.2, 0.4, 1.2, 0.9, 1, F3],
+];

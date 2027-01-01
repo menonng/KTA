@@ -59,6 +59,7 @@ for (const r of I.ROOMS) for (const [, u0, u1, v0, v1, h] of I.fit(r)) { const m
 // (the walls beside the two doorways, between the rooms' front and the glass)
 for (const i of [5, 6, 11, 12]) part(G(i, I.SOUTH), G(i, 0.99), FLOOR, FLOOR + 3.5, 0.1);
 for (const [i, t, hx, hz, h] of I.INHALL) { const a = G(i - 0.05, t), b = G(i + 0.05, t), m = len(a, b) / 2; upper.push(...levelBox(a, b, m - hx, m + hx, -hz, hz, FLOOR, FLOOR + h)); }
+for (const [i, t, hx, hz, h, , y] of I.UP) { const a = G(i - 0.05, t), b = G(i + 0.05, t), m = len(a, b) / 2; upper.push(...levelBox(a, b, m - hx, m + hx, -hz, hz, y, y + h)); }
 // the gallery, the landings of its moving stairs, the street of restaurants and the well in it
 plans.push({ poly: quad(1, 15, -0.3, 0.13), y: F3 }, { poly: quad(4.58, 5.4, 0.13, 0.216), y: F3 }, { poly: quad(11.4, 12.22, 0.13, 0.216), y: F3 });
 plans.push({ poly: quad(1, 15, -0.37, -0.13), y: F4 }, { poly: quad(1, 8.7, -0.13, -0.02), y: F4 }, { poly: quad(10.1, 15, -0.13, -0.02), y: F4 }, { poly: quad(1, 15, -0.37, 0.02), y: 20.6, roof: true });
@@ -115,4 +116,7 @@ plans.push({ poly: west, y: FLOOR });
 wall(west[0], west[1], FLOOR + 1.1 - FOOT, [[0.4, 9.5], [10.4, 13.6]]);
 for (const i of [1, 2, 3, 4, 6, 7, 8, 9]) { const a = west[i], b = west[(i + 1) % west.length], m = mix(a, b, 0.5); wall(a, b, up(m[0], m[1], FLOOR + 1.1)); }
 
+// A doorway to the core's station below (HeroWalk `doors`, when it is there) would go at the foot of the pair of moving stairs by exit 1,
+// between the line (4079.6, 249.0) - (4078.2, 252.0) here (the square, height about 0) and the head of the metro's own exit 1 stairs at
+// (4084.5, 244.9); a second one under the western wing (3891, 392) for the airport railway's hall. None is made yet.
 export const WALK: HeroWalk = { box: [3850, 170, 4130, 640], open: [[4034, 313], [3999, 466]], base: KTX_ON, plans, walls, upper };
