@@ -9,6 +9,7 @@ import { drape, terraceWall } from '../sookdae/parts';
 import { glassRail } from '../yeouido/storeparts';
 import { bench, bed, bollards, canopy, hall, post, turning } from '../yeouido/street';
 import { door } from '../yeouido/parts';
+import { fitOut, type Trade } from '../../trades';
 
 export { bed, bench, bollards, cable, camera, canopy, door, drape, glassRail, hall, liner, notice, pipe, post, sheet, slab, terraceWall, tree, turning, unit };
 export const C = (col: RGB, x = 0, y = 0, z = 0): Look => ({ col, aux: [x, y, z] });
@@ -127,3 +128,5 @@ export function stand(k: Kit, x: number, y: number, z: number, yaw: number, w: n
   f.box('metal', 0, w, y, y + h, -0.14, 0, C(c), true);
   if (put) k.detail(() => put(f));
 }
+/** Shops behind one stretch of glass (trades.ts). */
+export const fitHall = (k: Kit, f: Face, u0: number, u1: number, y0: number, y1: number, d: number, t: Trade[], seed: number) => { fitOut(k, f, u0, u1, y0, y1, d, t, seed); k.detail(() => { const n = Math.max(1, Math.round((u1 - u0) / 1.7)); for (let i = 0; i <= n; i++) { const u = u0 + ((u1 - u0) * i) / n; f.box('metal', u - 0.035, u + 0.035, y0, y1, d - 0.06, d + 0.07, C(INK)); } for (const y of [y0, y1 - 0.08]) f.box('metal', u0, u1, y, y + 0.08, d - 0.06, d + 0.07, C(INK)); }); };

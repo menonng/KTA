@@ -18,6 +18,13 @@ export const HEROES: HeroPlace[] = [
   { id: 'itaewon_wax', at: [[6649, 2264]], on: [6643.2, 2256.2] },
   { id: 'itaewon_punkt', at: [[6684.5, 2118]], on: [6692.7, 2119.2] },
   { id: 'itaewon_ward', at: [[5735, 2739]], on: [5669.6, 2747.7], show: 900 },
+  { id: 'itaewon_craft', at: [[6757.6, 2022.1]], on: [6738, 2022], show: 800 },
+  { id: 'itaewon_pastry', at: [[6758.8, 2053.7]], on: [6737, 2052], show: 900 },
+  { id: 'itaewon_works', at: [[6664, 2242], [6668.9, 2228.5], [6675, 2234.3]], on: [6653, 2231], show: 800 },
+  { id: 'itaewon_net', at: [[7062, 2228]], on: [7042, 2236], show: 1200 },
+  { id: 'itaewon_hill', at: [[6328.5, 1985.4]], on: [6345, 1926], show: 2600 },
+  { id: 'itaewon_hillcourt', at: [[6331, 1893]], on: [6345, 1926], show: 700 },
+  { id: 'itaewon_hillpool', at: [[6401, 2008], [6388.8, 1995], [6419.3, 1985.4], [6416.4, 2033.9], [6421.1, 2030.9], [6424.2, 2035.3]], on: [6345, 1926], show: 900 },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [

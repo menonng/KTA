@@ -102,5 +102,53 @@
  "itaewon_waxk": {
   "t": "밀랍과 소매",
   "f": "black"
+ },
+ "itaewon_hillname": {
+  "t": "GRAND NURIM",
+  "f": "jost"
+ },
+ "itaewon_hillclub": {
+  "t": "JJ LANTERN",
+  "f": "jost"
+ },
+ "itaewon_craft": {
+  "t": "용산공예관",
+  "f": "black"
+ },
+ "itaewon_craft_en": {
+  "t": "YONGSAN ART & CRAFT CENTER",
+  "f": "jost"
+ },
+ "itaewon_tea": {
+  "t": "다반사",
+  "f": "extra"
+ },
+ "itaewon_five": {
+  "t": "5",
+  "f": "jost"
+ },
+ "itaewon_ferv": {
+  "t": "FERVOR",
+  "f": "jost"
+ },
+ "itaewon_roast": {
+  "t": "Roast",
+  "f": "black"
+ },
+ "itaewon_plant": {
+  "t": "PLANT",
+  "f": "jost"
+ },
+ "itaewon_net": {
+  "t": "ILSOON HALL",
+  "f": "jost"
+ },
+ "itaewon_mark": {
+  "t": "U",
+  "f": "jost"
+ },
+ "itaewon_park": {
+  "t": "PARKING",
+  "f": "jost"
  }
 }

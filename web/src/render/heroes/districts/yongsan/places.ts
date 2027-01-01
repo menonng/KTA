@@ -41,6 +41,14 @@ export const HEROES: HeroPlace[] = [
   { id: 'yongsan_museum', at: [[4850, 3690]], on: [4850, 3724], show: 1500 },
   { id: 'yongsan_spa', at: [[3405, 3303], [3409.5, 3316.5], [3405, 3335], [3417.5, 3344]], on: [3419, 3345], show: 700 },
   { id: 'yongsan_hangeul', at: [[4897.9, 4015]], on: [4862, 3952], show: 900 },
+  { id: 'yongsan_clinic', at: [[3553, 3491], [3528, 3486], [3587, 3518], [3535, 3482]], on: [3545, 3471.5], show: 700 },
+  { id: 'yongsan_sunin', at: [[3475, 2735], [3488, 2716], [3530.1, 2730.5], [3543.7, 2717.6], [3542.8, 2721.1], [3600, 2640], [3530, 2760], [3434.5, 2713.9]], on: [3466, 2745], show: 1000 },
+  { id: 'yongsan_sunin22', at: [[3580, 2733], [3602, 2727.5], [3543, 2766]], on: [3466, 2745], show: 1000 },
+  { id: 'yongsan_longhall', at: [[3520, 2592]], on: [3520, 2607], show: 900 },
+  { id: 'yongsan_maru', at: [[3060, 2700], [2915, 2730], [3137, 2707]], on: [3090, 2669], show: 1200 },
+  { id: 'yongsan_pavilion', at: [[4766.3, 3849.2]], on: [4772, 3866], show: 700 },
+  { id: 'yongsan_gate', at: [[4718, 3940]], on: [4718, 3990], show: 900 },
+  { id: 'yongsan_tea', at: [[4845, 3786], [4830.5, 3791.5], [4843, 3783], [4846, 3790]], on: [4822, 3806], show: 600 },
   { id: 'yongsan_trackside', at: [[3700, 2640]], on: [3701, 2658.5], show: 900 },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
