@@ -44,3 +44,7 @@
 - 차로와 겹치지 않게 생활도로는 max(폭/2, 2.2)+0.1 m를 마당에서 비우고, 디딤판이나 마당 위에 세워진 주차 차량은 불러올 때 치웁니다(`Hillside.unpark`). `lanecheck`·`drivecheck`에 `HILL=web/public/data/seoul.hillside.json`을 붙이면 시범 구역을 넣고 검사합니다(넣기 전과 drivecheck 0.080회/km 같음, lanecheck 막힌 표본 +5)
 - 같은 자리 비교: `node tools/compare/compare.mjs <config.json> --port <p> --out <dir>`(예시 `tools/compare/example.json`). 참고 사진·영상 프레임은 스크래치패드에만 둡니다
 - 남은 것: 영상의 정확한 촬영 지점은 찾지 못했고 비교는 '비슷한 자리'입니다. 녹청 기와 모임지붕(지붕 색은 셰이더 무작위라 녹색은 약 10 %), 옥상 증축, 변압기 전주는 하지 못했습니다. 집 받침이 들리면 벽에 붙은 간판·근경 키트가 조금 어긋날 수 있습니다. 실제 GPU 프레임 시간은 재지 못했습니다
+
+### 멀리 있는 들과 숲 (2027-01-01, `render/wildground.ts`, `tools/world/wildground.py`)
+- 공원과 빈터는 380 m 안에서만 지으므로 그 밖의 산과 들은 도시의 포장 무늬로 보였습니다. 지도 전체의 땅 종류를 12 m 칸으로 줄인 `seoul.wild.binz`(62 KB)를 첫 화면 뒤에 읽어 땅 셰이더가 풀·숲·흙·물을 칠합니다. 숲 옆 260 m 안에서 집과 길에서 먼 땅은 '들'로 칩니다
+- `parks.json`·`plains.json`이나 지도 타일을 바꾸면 `python tools/world/wildground.py <mapdump> web/public/data/seoul`을 다시 돌립니다

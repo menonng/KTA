@@ -14,6 +14,7 @@ import { SURFACE } from './surface';
 import { STREET, STREET_LIB, setStreetStyles } from './streetstyle';
 import { RIVER, RIVER_LIB } from './riverground';
 import { LANE, LANE_LIB, LaneField } from './lanefield';
+import { WILD, WILD_LIB } from './wildground';
 import * as THREE from 'three';
 import type { Game } from '../wasm/kta_wasm.js';
 import type { TextureSet } from './textures';
@@ -2713,7 +2714,7 @@ if (vGP.y > KTA_CUT && vGP.y < 0.6 && kChannel(vGP.xz)) discard;`;
 
 function groundShader(tex: TextureSet, body: string, extraVert: string) {
   return (s: THREE.WebGLProgramParametersWithUniforms) => {
-    Object.assign(s.uniforms, HOLES, DOWNTOWN, STREET, RIVER, TRACKS, LANE);
+    Object.assign(s.uniforms, HOLES, DOWNTOWN, STREET, RIVER, TRACKS, LANE, WILD);
     if (Q.relief) Object.assign(s.uniforms, RELIEF); // surface relief (render/relief.ts)
     s.uniforms.tGroundA = tex.u.tGroundA; // shared: the HD set swaps in later (render/textures.ts)
     s.uniforms.tGroundN = tex.u.tGroundN;
@@ -2730,7 +2731,7 @@ function groundShader(tex: TextureSet, body: string, extraVert: string) {
       // the land's slope (render/terrain.ts): the shading normal leans with the drawn ground
       .replace('#include <project_vertex>', '#include <project_vertex>\nvGN = ktaShear(vGN, vGP);');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_CUT ${extraVert ? '0.028' : '-0.1'}\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nuniform float uSnowRoad;\nuniform float uPuddle;\nuniform float uRain;\nuniform float uTime;\nuniform vec4 uHole[${MAX_HOLES}];\nuniform vec2 uHoleH[${MAX_HOLES}];\nuniform int uHoleN;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}\n${DOWNTOWN_LIB}\n${STREET_LIB}\n${RIVER_LIB}\n${TRACKS_LIB}\n${LANE_LIB}\n${reliefHead(true)}`)
+      .replace('#include <common>', `#include <common>\n#define KTA_Q ${Q.shader}\n#define KTA_CUT ${extraVert ? '0.028' : '-0.1'}\nprecision highp sampler2DArray;\nuniform sampler2DArray tGroundA;\nuniform sampler2DArray tGroundN;\nuniform sampler2D tBusText;\nuniform float uWet;\nuniform float uSnow;\nuniform float uSnowRoad;\nuniform float uPuddle;\nuniform float uRain;\nuniform float uTime;\nuniform vec4 uHole[${MAX_HOLES}];\nuniform vec2 uHoleH[${MAX_HOLES}];\nuniform int uHoleN;\nvarying vec3 vGP;\nvarying vec3 vGN;\n${HASH}\n${GROUND_LIB}\n${DOWNTOWN_LIB}\n${STREET_LIB}\n${RIVER_LIB}\n${TRACKS_LIB}\n${LANE_LIB}\n${extraVert ? '' : WILD_LIB}\n${reliefHead(true)}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${HOLE_DISCARD}\nfloat snowMask = 1.0, trodK = 0.25, laneT = 0.0;\nvec2 trodQ = vGP.xz;\n${Q.relief ? 'float rH = 0.0, rJoint = 0.0;' : ''}\n${body}\n${SURFACE_WEATHER}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, mix(0.3, 0.03, puddle), uWet);\nroughnessFactor = mix(roughnessFactor, 0.84, snowC);\nroughnessFactor = mix(roughnessFactor, 0.34, trackWet * 0.7);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\ngNt = mix(gNt, vec3(0.0, 0.0, 1.0), max(puddle, snowC));\ngNt.xy += ripN * 0.9;\n${GROUND_NORMAL}\n#if KTA_Q >= 1\n${TRACKS_NORMAL}\n#endif`);
@@ -2841,6 +2842,17 @@ export function createGroundMaterial(tex: TextureSet) {
        rH *= 1.0 - gDt;
 #endif
      }
+     // open ground nobody paved (render/wildground.ts)
+     vec3 gWc;
+     float gWi = gBk > 0 ? 0.0 : kWild(vGP.xz, gpW, gWc) * (1.0 - gDt) * (1.0 - gLn) * (1.0 - gAv.x) * (1.0 - smoothstep(0.02, 0.6, gRv.y));
+     if (gWi > 0.0) {
+       gc = mix(gc, gWc, gWi);
+       gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), gWi * 0.9));
+#if KTA_RELIEF >= 1
+       rJoint *= 1.0 - gWi;
+       rH *= 1.0 - gWi;
+#endif
+     }
      // The wooded hills round the city (북악산, 인왕산 and the ranges behind them), which had the pavement's
      // blocks to their tops: pine and oak in clumps with the light on one side, pale granite where it is steep.
      vec3 gWp = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz;
@@ -2873,7 +2885,7 @@ export function createGroundMaterial(tex: TextureSet) {
      diffuseColor.rgb = gc;`,
     '',
   );
-  m.customProgramCacheKey = () => 'kta-ground-tex-15-q' + Q.shader + reliefKey();
+  m.customProgramCacheKey = () => 'kta-ground-tex-16-q' + Q.shader + reliefKey();
   return m;
 }
 

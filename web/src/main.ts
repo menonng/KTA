@@ -14,6 +14,7 @@ import { Environment } from './render/environment';
 import { buildWorld, focusGroundHoles, isDowntown, setGroundHoles, setShopPlans } from './render/world';
 import { buildEntrances, entranceList, updateEntrances } from './render/entrance';
 import { Turns } from './render/turns';
+import { loadWild } from './render/wildground';
 import { heroClear, openHeroes, walkHeroes } from './play/herowalk';
 import { loadPuffs } from './render/skypano';
 import { lineUp, programLine } from './render/programline';
@@ -3557,6 +3558,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     if (parks) mapLayers.setParks(parks.blocks);
     // The open areas the map left empty: construction sites, car parks, verges, yards (render/plains.ts; ?noplains: off).
     const { Plains } = await import('./render/plains');
+    void loadWild(here.id);
     if (!params.has('noplains')) plains = await Plains.load(here.id, { game, scene, cars: carLayer, compile: lms.onModel });
     Object.assign(api, { plains });
     if (plains) mapLayers.setPlains(plains.blocks);
