@@ -62,5 +62,10 @@
   "gongdeok_gabi": {"t": "GABI COFFEE", "f": "semi"},
   "gongdeok_led": {"t": "민원실 2층", "f": "extra"},
   "gongdeok_no174": {"t": "174", "f": "extra"},
-  "gongdeok_civil": {"t": "종합민원실", "f": "extra"}
+  "gongdeok_civil": {"t": "종합민원실", "f": "extra"},
+  "gongdeok_air": {"t": "마루항공", "f": "black"},
+  "gongdeok_sea": {"t": "바다잔치 뷔페", "f": "black"},
+  "gongdeok_dining": {"t": "MULMARU DINING", "f": "semi"},
+  "gongdeok_insure": {"t": "MMR", "f": "black"},
+  "gongdeok_guide": {"t": "층별 안내", "f": "extra"}
 }

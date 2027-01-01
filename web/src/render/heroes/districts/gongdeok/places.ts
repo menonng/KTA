@@ -33,9 +33,9 @@ export const OUTSIDE: number[] = [
   // gongdeok_pros: gate piers, fence, beds, the public office's porch, the canopy's piers
   ...[[46, 50.3, 26.1, 27.6, 4.3], [42.4, 44.3, 26.6, 27.6, 3.1], [2, 42.4, 26.9, 27.3, 2.1], [7.5, 16.8, 5.2, 7.9, 1.2], [34.6, 43.2, 5.2, 7.9, 1.2], [44.6, 47.8, 0, 3, 3.2], [19, 20, 3.5, 4.6, 5.3], [31.5, 32.5, 3.5, 4.6, 5.3]].flatMap(([a, b, c, d, h]) => boxAt([2658.95, 814.25], [2640.15, 862.15], a, b, c, d, h)),
   // gongdeok_mirror: the stairs in the plaza (seen, not climbed)
-  ...boxAt([2274.75, 1573.03], [2259.95, 1597.8], 3.4, 11.6, 0.2, 12, 5.6),
-  // gongdeok_bands: the bed beside its canopy
-  ...boxAt([2218.9, 1593.85], [2192.4, 1634.55], 12.6, 17.4, 1.6, 2.9, 0.5),
+...boxAt([2276.8, 1569.6], [2259.95, 1597.8], 16.4, 25.6, 0.2, 12.4, 5.6),
+  // gongdeok_bands: the bed before its café
+  ...boxAt([2218.9, 1593.85], [2192.4, 1634.55], 1, 14.6, 3.4, 4.5, 1.1),
   // gongdeok_hub: the box of its door, the beds
   ...boxAt([2393.05, 1285.85], [2365.25, 1333.1], 8.6, 28.4, 0, 2.6, 4.5),
   ...boxAt([2393.05, 1285.85], [2365.25, 1333.1], 30, 52, 3.2, 5, 0.95),

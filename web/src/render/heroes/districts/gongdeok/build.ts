@@ -2,11 +2,13 @@
 import type { Kit } from '../../kit';
 import { archClinics } from './arches';
 import { blueBank } from './bluebank';
-import { bands, mirror, soil } from './crossing';
+import { bands } from './bands';
+import { soil } from './crossing';
 import { court, prosecutors } from './courts';
 import { blackBlock, clinics, gardenHotel } from './east';
 import glyphs from './glyphs.json';
 import names from './names.json';
+import { mirror } from './mirror';
 import { hub, whitePost } from './north';
 import { riverHotel } from './river';
 import { dawnStay, greenHub, noeul } from './west';
