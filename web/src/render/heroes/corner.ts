@@ -4,6 +4,7 @@
 import { Face, inset, rgb, rng, shade, type Hole, type Kit, type Look, type RGB, type V2, type V3 } from './kit';
 import { ball, deckOf, disc, guest, I, room, shelves, table } from './indoors';
 import { plant } from './station';
+import { aBoard, cables, camera, condenser, doors, drain, gas, meters, roofUnit, sash, tub } from './hongdae/parts';
 import { fitOut } from './trades';
 
 const L = (col: RGB, x = 0, y = 0, z = 0): Look => ({ col, aux: [x, y, z] });
@@ -126,16 +127,16 @@ export function pierTower(k: Kit) {
 }
 
 /**
- * 양화로 151: the coffee shop's own building, eight storeys between two stone piers, its glass hidden by one great bill from the
- * fourth floor up, a red band and a screen on the roof. The foot was measured close by (tools/photo/hollys.py), the whole front
- * from a picture across the road (ukdo.py): 17.8 m wide, the glass 1.5 to 15.9 m along it, the bill 9.2 to 30.1 m up, the
- * screen 32.3 to 43 m.
+ * 양화로 151: the coffee shop's own building, eight storeys between two stone piers, teal mirror glass in seven columns with a
+ * loggia under its top floor, a screen in a red case on the roof; glass again down the lane. The foot was measured close by
+ * (tools/photo/hollys.py), the width and the screen from a picture across the road (ukdo.py), the front above the signs read off
+ * street photographs of 2019 and 2024 (the great bill of the leaflet hangs in neither).
  */
 export function coffeeHall(k: Kit) {
   const ring: V2[] = [[-262.0, 116.4], [-273.8, 127.15], [-286.8, 113.1], [-280.9, 108.0], [-284.3, 104.1], [-278.1, 98.7]];
   const map = new Face(k, [-273.8, 127.15], [-262.0, 116.4]), over = (17.8 - map.len) / 2, main = map.part(-over, map.len + over);
-  const H = 30.1, base = 12.4, st = rgb(172, 158, 148), S = L(st, 1.35, 0.9), WB = main.len;
-  const plaster = rgb(188, 183, 188), dark = rgb(98, 95, 102), tile = rgb(226, 223, 220);
+  const H = 30.1, base = 12.4, st = rgb(152, 140, 130), S = L(st, 1.35, 0.9), WB = main.len;
+  const plaster = rgb(160, 155, 158), dark = rgb(98, 95, 102), tile = rgb(198, 194, 190);
   // the two piers, the glass set back between them
   for (const [a, b, i] of [[0, 1.52, 1], [15.92, WB, -1]] as const) {
     main.box('stone', a, b, 0, H, -4, 0, S);
@@ -143,28 +144,58 @@ export function coffeeHall(k: Kit) {
     k.detail(() => { for (let j = 1; j < 9; j++) main.box('stone', a, b, 5.3 + j * 3.1, 5.36 + j * 3.1, 0, 0.012, L(shade(st, 0.7))); });
     main.box('stone', Math.min(e, e + i * 0.5), Math.max(e, e + i * 0.5), 5.3, H, -0.5, -0.02, S);
   }
-  main.glass(1.5, 15.94, base, H - 0.4, -0.3, { nu: 10, nv: 12, col: rgb(58, 84, 100), line: 0.03, use: 1 });
+  // the glass: seven columns; two thirds of the front in one sheet, a band of stone, the loggia, a band, the top floor
+  const teal0 = rgb(62, 98, 108), A = 1.5, B = 15.94, CW = (B - A) / 7;
+  const sheet = (y0: number, y1: number, nv: number) => { main.glass(A, B, y0, y1, -0.3, { nu: 7, nv, col: teal0, line: 0.022, use: 0 }); };
+  for (const [a, b] of [[base, 16.2], [16.2, 19.9], [19.9, 23.6], [26.4, H - 0.75]] as V2[]) sheet(a, b, 2);
+  for (const [a, b] of [[23.6, 24.2], [25.7, 26.4], [H - 0.75, H]] as V2[]) main.box('stone', A, B, a, b, -0.5, -0.04, S);
+  main.glass(A + 0.5, B - 0.5, 24.2, 25.7, -1.3, { nu: 7, nv: 1, col: rgb(58, 86, 96), line: 0.03, use: 0 }), k.quad('stone', main.at(A, 24.2, -0.3), main.at(B, 24.2, -0.3), main.at(B, 24.2, -1.3), main.at(A, 24.2, -1.3), S), k.quad('conc', main.at(A, 25.7, -1.3), main.at(B, 25.7, -1.3), main.at(B, 25.7, -0.3), main.at(A, 25.7, -0.3), L(rgb(52, 50, 50)));
+  k.detail(() => {
+    for (const [u, y] of [[0, 21.9], [6, 18.2], [5, 14.5]] as V2[]) { // lights standing open from their heads
+      const P = (q: number, h: number, d: number) => main.at(A + (u + q) * CW, h, d), y1 = y + 1.1, fr = L(rgb(52, 58, 62)); k.quad('glass', P(0.04, y, 0.15), P(0.96, y, 0.15), P(0.96, y1, -0.24), P(0.04, y1, -0.24), { col: rgb(48, 76, 86), aux: [0.02, 0.02, -1] }, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+      k.bar('metal', P(0.04, y, 0.15), P(0.96, y, 0.15), 0.05, 0.05, fr), k.bar('metal', P(0.04, y, 0.15), P(0.04, y1, -0.24), 0.05, 0.05, fr), k.bar('metal', P(0.96, y, 0.15), P(0.96, y1, -0.24), 0.05, 0.05, fr);
+    }
+    main.wire('metal', [[A + 0.1, 25.1, -0.36], [B - 0.1, 25.1, -0.36]], 0.05, L(STEEL));
+  });
+  // pale letters stuck on the glass from within, floor by floor
+  const film = { col: rgb(140, 156, 160), d: -0.27, t: 0, day: 0.04, night: 0.3 };
+  k.detail(() => { main.letters('edu', 8.9, 20.6, 0.85, { ...film, fit: 7.4 }), main.letters('dental', 8.9, 16.9, 0.85, { ...film, fit: 8.6 }), main.letters('pilates', 9.2, 13.1, 0.85, { ...film, fit: 6.6 }), main.letters('clinic', 5.2, 28.1, 0.62, { col: rgb(196, 130, 160), d: -0.05, t: 0.1, day: 0.15, night: 1.2, fit: 4.6 }); });
   for (const f of k.faces(ring)) {
     if (f.n[0] * main.n[0] + f.n[1] * main.n[1] > 0.99) continue;
+    const lane = f.a[0] > -263 && f.b[0] < -270, bands = Array.from({ length: 7 }, (_, i) => 8.55 + i * 3.1), cs = L(shade(st, 0.94), 1.35, 0.9);
+    if (lane) {
+      // the lane's side: stone by the corner with pale lines at the floors, then mirror glass to the back, a stone end
+      const E = f.len, g0 = 5.6, g1 = E - 2.6, low: Hole[] = [{ u0: E - 5.2, u1: E - 3.2, y0: 0.1, y1: 2.6 }, { u0: E - 11.4, u1: E - 7, y0: 0.8, y1: 3.1 }, { u0: E - 17, u1: E - 12.6, y0: 0.8, y1: 3.1 }];
+      f.wall('stone', 0, E, 0, H, [{ u0: g0, u1: g1, y0: 5.45, y1: H - 1.2 }, ...low], cs), f.reveal('stone', { u0: g0, u1: g1, y0: 5.45, y1: H - 1.2 }, 0.2, L(shade(st, 0.75)));
+      f.glass(g0, g1, 5.45, 8.55, -0.2, { nu: 8, nv: 2, col: teal0, line: 0.022, use: 0 }); for (const y of bands) if (y + 3.1 <= H - 1.1) f.glass(g0, g1, y, Math.min(H - 1.2, y + 3.1), -0.2, { nu: 8, nv: 2, col: teal0, line: 0.022, use: 0 }); f.glass(g0, g1, 27.15, H - 1.2, -0.2, { nu: 8, nv: 1, col: teal0, line: 0.022, use: 0 });
+      k.detail(() => { for (const y of bands) for (const [a, b] of [[g1 + 0.05, E], [0, g0 - 0.05]]) f.box('stone', a, b, y - 0.07, y + 0.07, 0, 0.03, L(rgb(186, 180, 172))); });
+      fitOut(k, f, low[1].u0, low[1].u1, 0.8, 3.1, -0.3, ['cafe'], 12), fitOut(k, f, low[2].u0, low[2].u1, 0.8, 3.1, -0.3, ['office'], 5), fitOut(k, f, E - 5.2, E - 3.2, 0.1, 2.6, -0.5, ['lobby'], 2), doors(f, E - 5.1, E - 3.3, 0.1, 2.3, -0.48);
+      for (const h of low) f.reveal('stone', h, 0.4, L(shade(st, 0.75))), k.detail(() => f.frame(h, -0.34, 0.06, 0.09, L(rgb(58, 60, 64)), { u: h.y0 > 0.5 ? [h.u0 + 1.47, h.u0 + 2.93] : [], y: h.y0 > 0.5 ? [2.5] : [2.3] }));
+      f.box('metal', E - 5.5, E - 2.9, 2.8, 2.95, -0.1, 0.95, L(rgb(70, 72, 76)), true), f.wash(E - 5.4, E - 3, 2.8, 0.4, 0.01, rgb(60, 50, 36));
+      // the doctors' names again, one over the other by the corner; the bank's small box
+      ([['clinic', 11.9, rgb(230, 222, 226)], ['dental', 10.9, rgb(224, 220, 206)], ['edu', 9.9, rgb(200, 220, 200)], ['oriental', 8.9, rgb(190, 212, 186)]] as const).forEach(([id, y, c]) => { f.box('metal', 0.6, 4.9, y - 0.1, y - 0.03, 0.2, 0.28, L(BLACK)), k.detail(() => { for (const u of [1, 4.5]) f.box('metal', u - 0.03, u + 0.03, y - 0.09, y - 0.04, 0, 0.2, L(BLACK)); }), k.detail(() => f.letters(id, 0.8, y, 0.46, { col: c, side: rgb(34, 34, 36), d: 0.2, t: 0.1, day: 0.2, night: 1.2, align: 'left', fit: 3.6 })); });
+      lightbox(f, 0.7, 4.6, 6.9, 7.6, 0.12, 0.4, rgb(206, 208, 208), { rim: rgb(120, 122, 124), day: 0.1, night: 0.7 }), f.letters('bank_ko', 2.65, 7.02, 0.44, { col: rgb(24, 112, 104), d: 0.4, t: 0.01, day: 0.05, night: 0.3 });
+      for (let i = 0; i < 4; i++) { const q = f.xz(6.2 + i * 3.4, 0.75); tub(k, q[0], 0, q[1], 0.3, 150 + i, rgb(46, 48, 52), 0.5); }
+      camera(f, E - 2.6, 3.3), meters(f, E - 2.2, 1.2, 4, 0), cables(f, E - 7, E - 0.3, 4.2, 0, 3, 8), drain(f, E - 0.3, 0, H - 0.3, 0, rgb(128, 120, 114));
+      continue;
+    }
     const n = Math.max(1, Math.floor(f.len / 4.4)), w = f.len / n, holes: Hole[] = [];
     for (let i = 1; i < 8; i++) for (let j = 0; j < n; j++) holes.push({ u0: j * w + w * 0.24, u1: j * w + w * 0.76, y0: 5.5 + (i - 1) * 3.45, y1: 7.3 + (i - 1) * 3.45 });
-    f.wall('stone', 0, f.len, 0, H, holes, L(shade(st, 0.94), 1.35, 0.9));
-    for (const h of holes) {
-      f.reveal('stone', h, 0.2, L(shade(st, 0.8)));
-      f.glass(h.u0, h.u1, h.y0, h.y1, -0.2, { nu: 3, nv: 1, col: rgb(60, 78, 88), line: 0.035, use: 1 });
-    }
+    f.wall('stone', 0, f.len, 0, H, holes, cs);
+    for (const [i, h] of holes.entries()) sash(f, h, { wall: cs, r: 0.2, nu: 3, col: rgb(74, 92, 98), frame: rgb(96, 100, 102), sill: L(shade(st, 0.8)), open: i % 7 === 3 ? 1 : undefined });
+    for (let i = 0; i < n * 2; i++) condenser(f, w * 0.5 * (i + 0.5), 1.5 + (i % 3) * 1.1, 0, i % 3 === 0);
+    drain(f, 0.3, 0, H - 0.3, 0, rgb(128, 120, 114)), f.len > 8 && (gas(f, f.len * 0.6, 1, 3.6), cables(f, 0.6, f.len - 0.6, 3.9, 0, 4, 2));
   }
   k.roof('stone', [...ring.slice(2), main.xz(WB, 0), main.xz(0, 0)], H, 0.9, 0.3, S);
-  // the bill on its frame, the red band over it with a block at each end, the screen between
-  main.box('metal', 0.42, WB - 0.42, 9.6, H, -0.1, 0.62, L(rgb(70, 72, 76), 2.8, 2.1));
-  main.pic('film_wall', 0.46, WB - 0.46, 9.66, H, 0.64, 0.06, 0, 'sign');
-  const RB = L(rgb(204, 32, 58));
+  // the red band over the front with a block at each end, the screen between in its red case
+  const RB = L(rgb(146, 34, 42), 1.9, 0);
   main.box('metal', 0.42, WB - 0.42, H, 31.7, -1.2, 0.72, RB, true);
   for (const a of [0.42, WB - 2.3]) main.box('metal', a, a + 1.88, H, 32.35, -1.2, 0.9, RB, true);
-  main.box('metal', 1.13, 16.45, 31.7, 42.7, -1.1, -0.05, L(rgb(22, 24, 34), 1.92, 1.1), true);
-  main.box('metal', 0.95, 16.63, 42.7, 43, -1.3, 0.5, L(rgb(34, 34, 40)), true);
+  main.box('metal', 1.13, 16.45, 31.7, 42.7, -1.1, -0.05, L(rgb(26, 28, 36), 1.92, 1.1), true), main.box('metal', 16.45, 17.1, 31.7, 43, -1.5, 0.5, RB, true), main.box('metal', 0.48, 1.13, 31.7, 43, -1.5, 0.5, RB, true);
+  main.box('metal', 0.95, 16.63, 42.7, 43, -1.3, 0.5, RB, true);
   main.box('metal', 16.33, 16.45, 31.7, 42.7, -0.1, 0.3, L(rgb(120, 122, 140)), true);
-  main.pic('film_sea', 2.6, 15, 32.45, 42.5, -0.03, 1.1, 0, 'sign');
+  main.pic('film_sea', 1.2, 16.4, 31.9, 42.65, -0.03, 1.1, 0, 'sign');
+  main.wash(0.42, WB - 0.42, H, H - 5, 0.02, rgb(26, 32, 40));
   k.detail(() => {
     // the steel that holds it from behind
     for (const u of [2.2, 6.6, 11, 15.4]) {
@@ -173,6 +204,8 @@ export function coffeeHall(k: Kit) {
     }
   });
   plant(k, inset(ring, 3), H - 0.9, 151);
+  for (let i = 0; i < 4; i++) roofUnit(main, 3 + i * 1.5, H - 0.9, -9.5);
+  k.detail(() => { for (let i = 0; i < 9; i++) main.box('metal', 2 + i * 1.7, 2.06 + i * 1.7, 32.2, 41.5, -1.6, -1.5, L(rgb(96, 100, 104)), true); main.box('metal', 1.2, 16.4, 36.9, 36.96, -2.1, -1.1, L(rgb(96, 100, 104)), true); });
 
   // ---- the front, up to the third floor. d = 0 is the face of the plaster frame
   // (measured from a point 4.58 m before its left edge)
@@ -220,7 +253,7 @@ export function coffeeHall(k: Kit) {
   const gran = L(rgb(104, 104, 108), 0.9, 0);
   f.box('stone', D0 - 1.2, E1 - 0.02, 0, 0.18, gd, 1.25, gran);
   f.box('stone', D0 - 0.35, E1 - 0.02, 0.18, 0.36, gd, 0.8, gran);
-  const red = L(rgb(196, 30, 40)), rd = L(rgb(170, 24, 34));
+  const red = L(rgb(152, 36, 40)), rd = L(rgb(134, 30, 36));
   f.box('metal', D0, D0 + 0.34, 0.36, 3.2, gd - 0.1, gd + 0.42, red);
   f.box('metal', D1 - 0.34, D1, 0.36, 3.2, gd - 0.1, gd + 0.42, red);
   f.box('metal', D0 + 0.34, D1 - 0.34, 2.9, 3.2, gd - 0.1, gd + 0.42, red);
@@ -294,8 +327,13 @@ export function coffeeHall(k: Kit) {
   f.plate('face', [[c0 + 0.6, 4.38], [c0 + 0.76, 4.38], [c0 + 0.7, 4.2], [c0 + 0.56, 4.2]], 0.57, 0.68, G(cup, 0.2, 1), cs);
   for (let i = 0; i < 3; i++) f.plate('face', [[c0 + 0.1 + i * 0.17, 4.5], [c0 + 0.18 + i * 0.17, 4.5], [c0 + 0.22 + i * 0.17, 4.64], [c0 + 0.16 + i * 0.17, 4.78], [c0 + 0.1 + i * 0.17, 4.78], [c0 + 0.14 + i * 0.17, 4.64]], 0.57, 0.68, G(cup, 0.2, 1), cs);
 
+  // tubs by the door, a board, a mat, a post for the bins; the spill of the door's lamps
+  for (const [u, s] of [[U + 9.4, 1], [E1 + 0.5, 2]]) { const q = f.xz(u, 1.0); tub(k, q[0], 0, q[1], 0.27, 160 + s, rgb(52, 50, 52), 0.5); }
+  aBoard(f, U + 8.6, 1.0, 0, 'menu'), camera(f, D0 - 0.5, 3.6, 0.0), f.wash(D0 - 0.4, D1 + 0.4, 3.3, 0.5, gd + 0.17, rgb(70, 52, 32));
+  k.detail(() => f.box('conc', D0 + 0.2, D1 - 0.2, 0.36, 0.375, gd + 0.25, gd + 1.1, L(rgb(56, 54, 54), 0.1, 0)));
+
   // ---- the bank's light box: white, a teal middle, on three posts
-  const b0 = U + 1.92, b1 = U + 13.25, yb = 6.38, yt = 7.25, bd = 0.84, teal = rgb(14, 142, 132);
+  const b0 = U + 1.92, b1 = U + 13.25, yb = 6.38, yt = 7.25, bd = 0.84, teal = rgb(36, 114, 108);
   lightbox(f, b0, b1, yb, yt, 0.5, bd, rgb(236, 238, 240), { rim: rgb(214, 216, 218), day: 0.16, night: 0.75 });
   f.rect('face', b0 + 2.25, b1 - 1.4, yb + 0.035, yt - 0.035, bd - 0.006, G(teal, 0.2, 0.9));
   f.rect('metal', b1 - 2.86, b1 - 2.83, yb + 0.035, yt - 0.035, bd - 0.002, L(WHITE));
