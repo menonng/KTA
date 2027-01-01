@@ -134,7 +134,7 @@ export function stationMall(k: Kit) {
     f.box('metal', e(12.9), e(5.4), 14, 33.4, 0, 0.3, L(rgb(70, 72, 76))), f.sign('sc_poster', e(9.15), 23.7, 19, 0.31, [0.62, 0.62, 0.62], 0.35), f.frame({ u0: e(12.9), u1: e(5.4), y0: 14, y1: 33.4 }, 0.3, 0.14, 0.08, L(rgb(120, 122, 126)));
     k.detail(() => { for (let i = 0; i < 4; i++) { const u = e(12) + i * 1.95; f.wire('metal', [[u, 33.5, 0], [u, 34, 0.9]], 0.05, L(DARK)), f.box('metal', u - 0.2, u + 0.2, 33.9, 34.05, 0.8, 1.1, L(DARK), true), f.box('lamp', u - 0.16, u + 0.16, 33.88, 33.9, 0.83, 1.07, L(rgb(255, 244, 224)), true); } });
     f.wash(e(12.7), e(5.6), 33.3, 20, 0.32, rgb(60, 56, 48));
-    f.letters(N('sc_seum1'), e(21.4), 36.2, 2.6, { col: rgb(126, 46, 44), side: rgb(84, 40, 40), d: 0.25, t: 0.6, day: 0.02, night: 0.8, align: 'left' }), f.letters(N('sc_seum2'), e(13.1), 36.2, 2.6, { col: rgb(70, 74, 80), side: rgb(120, 124, 128), d: 0.25, t: 0.6, day: 0.02, night: 0.8, align: 'left' });
+    f.letters(N('sc_seum1'), e(23), 36.2, 2.6, { col: rgb(126, 46, 44), side: rgb(84, 40, 40), d: 0.25, t: 0.6, day: 0.02, night: 0.8, align: 'left' }), f.letters(N('sc_seum2'), e(13.1), 36.2, 2.6, { col: rgb(70, 74, 80), side: rgb(120, 124, 128), d: 0.25, t: 0.6, day: 0.02, night: 0.8, align: 'left' });
     k.detail(() => { for (const u of [e(48), e(30), e(12)]) for (let i = 0; i < 5; i++) f.rect('metal', u + i * 2.2, u + i * 2.2 + 0.05, H - 3 - R() * 3, H - 0.4, 0.006, L(shade(PANEL, 0.88))); });
     drain(f, e(14.2), 0, base - 0.2, 0, rgb(150, 154, 160));
     square(f, e);
