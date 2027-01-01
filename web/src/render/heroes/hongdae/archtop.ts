@@ -192,12 +192,12 @@ export function archTop(k: Kit) {
   // the timber deck before it in two halves, the steps between them, rails, tables, plants
   const WD = L(rgb(126, 86, 58), 0, 0.14), RAIL = L(rgb(58, 46, 40)), dk = 0.42, s0 = 2.0, s1 = 3.5;
   const block = (a: number, b: number, d0: number, d1: number, y = dk) => { f.box('metal', a, b, -0.4, y - 0.03, d0, d1, WD); k.detail(() => { const n = Math.round((d1 - d0) / 0.145), t = (d1 - d0) / n; for (let i = 0; i < n; i++) f.box('conc', a - 0.02, b + 0.02, y - 0.03, y, d0 + i * t + 0.004, d0 + (i + 1) * t - 0.004, L(shade(rgb(140, 98, 66), 0.86 + ((i * 7) % 5) * 0.06))); }); };
-  block(0.1, s0, 0, 5.4), block(s1, 8.6, 0, 5.4), block(s0, s1, 0, 4.7), block(s0, s1, 4.7, 5.05, 0.28), block(s0, s1, 5.05, 5.4, 0.14), block(8.6, 9.6, 0.1, 3.6, 0.22);
+  block(0.1, s0, 0, 5.4), block(s1, 8.6, 0, 5.4), block(s0, s1, 0, 4.7), block(s0, s1, 4.7, 5.05, 0.28), block(s0, s1, 5.05, 5.4, 0.14), block(s0, s1, 5.4, 5.75, -0.02), block(8.6, 9.6, 0.1, 3.6, 0.22);
   rail(k, f, [[0.2, dk, 0.5], [0.2, dk, 5.3], [s0 - 0.06, dk, 5.3], [s0 - 0.06, dk, 4.0]], 1.0, RAIL, 4, 1.35);
   rail(k, f, [[s1 + 0.06, dk, 4.0], [s1 + 0.06, dk, 5.3], [8.5, dk, 5.3], [8.5, dk, 3.7]], 1.0, RAIL, 4, 1.35);
   for (const [u, d, n, t] of [[5.0, 3.6, 4, 0.5], [7.1, 3.5, 4, 0.2], [1.15, 3.1, 2, 1.57], [8.0, 1.6, 2, 1.57], [2.6, 1.3, 2, 0.1]] as [number, number, 2 | 4, number][]) outTable(f, u, d, dk, n, rgb(150, 112, 78), rgb(74, 64, 58), t);
   for (const [u, d] of [[0.65, 0.5], [3.95, 4.95], [8.15, 4.95], [1.55, 4.95], [4.1, 0.1]]) tub(k, ...([f.xz(u, d)[0], dk, f.xz(u, d)[1]] as V3), 0.24, 80 + Math.round(u * 9));
-  aBoard(f, 9.1, 4.6, 0), aBoard(f, 4.25, 1.0, dk);
+  aBoard(f, 9.1, 4.6, -0.05), aBoard(f, 4.25, 1.0, dk);
   k.detail(() => { // lamps strung over the deck from the awning's rail
     const p: V3[] = []; for (let i = 0; i <= 24; i++) { const t = i / 24, s = (t * 3) % 1; p.push([0.4 + t * 8, 3.3 - g - 4 * s * (1 - s) * 0.18, 1.9]); } f.wire('metal', p, 0.014, L(BLACK)); for (let i = 1; i < 24; i += 2) ball(k, 'lamp', f.at(p[i][0], p[i][1] - 0.05, 1.9), 0.035, L(rgb(255, 222, 160)), 6);
   });

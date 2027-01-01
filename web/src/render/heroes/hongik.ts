@@ -1,6 +1,7 @@
 // The buildings on the way from the station to the university and round it, one by one after
 // photographs of them (docs/implementation-plan.md (136); looked at only, never used as images).
 import * as THREE from 'three';
+import { landOf } from './hongdae/land';
 import { fitOut } from './trades';
 import { Face, inset, Kit, outward, rgb, rng, shade, type Hole, type Look, type RGB, type V2, type V3 } from './kit';
 import { plant } from './station';
@@ -23,7 +24,7 @@ export function coralBank(k: Kit) {
   // (its foot goes down the slope of 홍익로 in the same render as its walls)
   k.ring('conc', inset(ring, OUT - 0.42), -4, 0.04, P);
   k.cap('conc', inset(ring, OUT - 0.42), 0.04, P);
-  const south = (f: Face) => f.n[1] > 0.6;
+  const south = (f: Face) => f.n[1] > 0.6, land = landOf('coralBank');
   for (const f of k.faces(body)) {
     // glazed: the front, the cut corners and the side on 홍익로
     const front = f.n[0] > 0.2 && south(f) && f.len > 8, side = f.n[0] < -0.6 && f.n[1] > 0.5, cut = f.len < 3.4 && (south(f) || f.n[0] < -0.9);
@@ -67,7 +68,7 @@ export function coralBank(k: Kit) {
     }
     // spots let into the brow over every pier, their light down the coral; the barrier of straps along the shop's queue
     for (let i = 0; i <= n; i++) { const u = Math.min(f.len - 0.3, Math.max(0.3, i * w)); f.wash(u - 0.5, u + 0.5, 7.8, 4.6, 0.17, rgb(104, 66, 54)), k.detail(() => disc(k, f.at(u, 7.79, 0.55), 0.08, I(rgb(255, 232, 210), 0, 3), 10)); }
-    if (front || side) k.detail(() => { for (let u = 0.8; u < f.len - 1; u += 1.9) { const q = f.xz(u, 1.0); k.tube('metal', q[0], q[1], 0.16, 0, 0.03, L(BLACK), 12), k.tube('metal', q[0], q[1], 0.028, 0, 0.95, L(BLACK), 8); if (u + 1.9 < f.len - 1 && Math.round(u / 1.9) % 4 !== 2) f.box('metal', u, u + 1.9, 0.84, 0.89, 0.99, 1.01, L(rgb(36, 34, 36)), true); } });
+    if (front || side) k.detail(() => { for (let u = 0.8; u < f.len - 1; u += 1.9) { const q = f.xz(u, 1.0), y = land(...q); k.tube('metal', q[0], q[1], 0.16, y, y + 0.03, L(BLACK), 12), k.tube('metal', q[0], q[1], 0.028, y, y + 0.95, L(BLACK), 8); if (u + 1.9 < f.len - 1 && Math.round(u / 1.9) % 4 !== 2) k.bar('metal', f.at(u, y + 0.865, 1), f.at(u + 1.9, land(...f.xz(u + 1.9, 1)) + 0.865, 1), 0.02, 0.05, L(rgb(36, 34, 36))); } });
     for (let i = 0; i <= n; i++) f.box('conc', Math.max(0, i * w - pw / 2), Math.min(f.len, i * w + pw / 2), 0, 7.9, g - 0.1, 0.16, P);
     if (cut && south(f))
       k.detail(() => {
@@ -129,13 +130,15 @@ export function gate(k: Kit) {
   const g = new Face(k, [-24.5, 483.1], [-97.9, 557.9]), len = g.len, st = rgb(178, 177, 172), S = L(st, 1.25, 0.85), teal = rgb(92, 142, 146);
   // (measured from a photograph, tools/photo/gate.py: the bar's underside 18.2 m up and its top 37.9, storeys of 3.7 m)
   const p0 = 57, p1 = 95.8, w1 = 51.7, w0 = 32, s1 = 98.5, soffit = 18.2, glass0 = 19.8, fh = 3.7, top = 37.92, deep = 20;
+  // (it stands level with the ground before its near wing; the land falls 2 m to the far pier, rises behind)
+  const land = landOf('gate'), lay = (u: number, d: number) => land(...g.xz(u, d));
   const at = (u0: number, u1: number, d0: number, d1: number): V2[] => [g.xz(u0, d1), g.xz(u1, d1), g.xz(u1, d0), g.xz(u0, d0)];
   // the far pier, its stair tower higher than the glass
-  k.block('stone', at(p1, len, -deep, 0), 0, soffit + 2, S);
-  k.block('stone', at(95.2, 101.2, -12, 0.9), 0, 41.3, S);
-  k.block('stone', at(101, 103.9, -11, 0.3), 0, 40, S);
+  k.block('stone', at(p1, len, -deep, 0), -4.5, soffit + 2, S);
+  k.block('stone', at(95.2, 101.2, -12, 0.9), -4,  41.3, S);
+  k.block('stone', at(101, 103.9, -11, 0.3), -4, 40, S);
   // the near pier with the name down it
-  k.block('stone', at(w1, p0, -deep, 0), 0, soffit + 2, S);
+  k.block('stone', at(w1, p0, -deep, 0), -1.5, soffit + 2, S);
   // 弘藝大學校: bronze characters one under the other, stood off the stone (the photograph spaces them 1.6 of their height)
   g.letters('univ', w1 + 3.6, 14.9, 0.92, { col: rgb(62, 54, 44), side: rgb(38, 33, 27), d: 0.07, t: 0.09, day: 0, night: 0, down: 1.6, m: 'metal' });
   // the wing: four floors of stone and windows between red bands
@@ -152,12 +155,12 @@ export function gate(k: Kit) {
     }
   }
   // its ground floors: a lit hall behind columns
-  fitOut(k, w, 0, w.len, 0.1, 5.2, -3.2, ['lobby', 'cafe', 'lobby'], 1);
+  fitOut(k, w, 0, w.len, 0.5, 5.2, -3.2, ['lobby', 'cafe', 'lobby'], 1), w.box('stone', 0, w.len, -0.8, 0.5, -3.3, -3.05, L(rgb(122, 120, 114), 1.2, 0));
   k.quad('metal', w.at(0, 5.2, -3.2), w.at(w.len, 5.2, -3.2), w.at(w.len, 5.2, 0.2), w.at(0, 5.2, 0.2), L(rgb(170, 168, 160)));
   w.rect('stone', 0, w.len, 5.2, b0, 0, S);
   for (let i = 0; i <= 4; i++) {
     const p = w.xz(0.6 + ((w.len - 1.2) * i) / 4, -0.4);
-    k.tube('conc', p[0], p[1], 0.5, 0, 5.2, L(st));
+    k.tube('conc', p[0], p[1], 0.5, -0.8, 5.2, L(st));
   }
   k.block('stone', at(w0, w1, -deep, -2.8), 0, b0 + 3 * bh, S);
   k.block('stone', at(w0, w1, -deep, 0.4), b0 + 3 * bh + 0.95, b0 + 3 * bh + 1.2, S, true);
@@ -167,32 +170,37 @@ export function gate(k: Kit) {
     for (const x of [-HW, HW]) k.bar('metal', Q(x, out(x), 0.08), Q(x, 0.2, 0.08), 0.24, 0.24, L(rgb(182, 184, 184)));
     k.detail(() => { const rd = L(rgb(132, 40, 46)); for (const x of [-4, -1.4, 1.4, 4]) k.bar('metal', w.at(u0 + x * 0.55, 8.9, 0.25), Q(x, out(x) - 0.5, 0.2), 0.12, 0.12, rd), w.box('metal', u0 + x * 0.55 - 0.16, u0 + x * 0.55 + 0.16, 8.7, 9.1, 0.2, 0.32, rd, true); for (const x of [-3, -1, 1, 3]) disc(k, Q(x, 2.6, -0.02), 0.11, I(rgb(255, 244, 224), 0, 2.4), 10); });
     const a = u0 - 3.7, b = u0 + 3.7, d = 1.2, wh = L(rgb(178, 179, 176), 1.5, 0);
-    w.box('metal', a, b, 2.75, 3.85, -0.6, d, wh, true); for (const q of [a, b - 0.32]) w.box('metal', q, q + 0.32, 0, 2.75, -0.6, d, wh, true);
+    w.box('metal', a, b, 2.75, 3.85, -0.6, d, wh, true); for (const q of [a, b - 0.32]) w.box('metal', q, q + 0.32, -0.8, 2.75, -0.6, d, wh, true);
+    // (its paving comes down to the forecourt in a shallow slope)
+    { const e = d + 2.4, P = (u: number, y: number, o: number): V3 => w.at(u, y, o), y = Math.min(lay(w0 + a, e), lay(w0 + b, e)) - 0.06, pv = L(rgb(132, 130, 124), 0.6, 0.6); k.quad('stone', P(a, y, e), P(b, y, e), P(b, 0.06, d), P(a, 0.06, d), pv), k.quad('stone', P(a, 0.06, d), P(b, 0.06, d), P(b, 0.06, -0.6), P(a, 0.06, -0.6), pv); for (const [u, s] of [[a, 1], [b, -1]]) s > 0 ? k.tri('stone', P(u, y - 0.4, d), P(u, y, e), P(u, 0.06, d), pv) : k.tri('stone', P(u, y, e), P(u, y - 0.4, d), P(u, 0.06, d), pv); }
     fitOut(k, w, a + 0.32, b - 0.32, 0.06, 2.75, d - 0.1, ['lobby'], 4);
     k.detail(() => { for (const q of [a + 1.1, a + 3.1, a + 4.3, a + 6.3]) w.box('metal', q - 0.05, q + 0.05, 0.06, 2.75, d - 0.12, d, wh); w.letters('hongye', u0, 3.0, 0.62, { col: rgb(176, 142, 66), side: rgb(98, 76, 32), d: d + 0.02, t: 0.1, day: 0.06, night: 0.7, track: 0.12 });
       w.box('metal', a - 1.1, a - 0.35, 1.0, 1.75, 0.3, 0.36, L(rgb(70, 92, 116))), w.box('metal', b + 0.5, b + 1.3, 0.2, 2.1, 0.5, 0.6, L(rgb(120, 124, 126)), true), w.pic('film2', b + 0.55, b + 1.25, 0.9, 2.05, 0.605, 0.2, 0, 'sign'); });
-    doors(w, a + 1.15, a + 3.05, 0.06, 2.55, d - 0.08, wh), doors(w, a + 4.35, a + 6.25, 0.06, 2.55, d - 0.08, wh), camera(w, a + 0.2, 3.55, d), cone(k, ...w.xz(a - 0.7, 1.6));
+    doors(w, a + 1.15, a + 3.05, 0.06, 2.55, d - 0.08, wh), doors(w, a + 4.35, a + 6.25, 0.06, 2.55, d - 0.08, wh), camera(w, a + 0.2, 3.55, d);
     w.wash(a - 0.4, b + 0.4, 3.9, 1.0, d + 0.02, rgb(70, 62, 48));
   }
   // red pines on both sides of it, in beds edged with stone, hedges at their feet; the college's stone by the far bed
   for (const [a, b, n, sd] of [[24, 41.5, 9, 1], [97.5, 105, 6, 30]] as const) {
-    g.box('stone', a, b, -2, 0.42, 1.3, 3.9, L(rgb(122, 118, 110), 0.9, 0), true), k.cap('conc', outward([g.xz(a + 0.15, 1.45), g.xz(b - 0.15, 1.45), g.xz(b - 0.15, 3.75), g.xz(a + 0.15, 3.75)]), 0.43, L(rgb(66, 58, 46)));
-    for (let i = 0; i < n; i++) { const q = g.xz(a + 0.9 + ((b - a - 1.8) * i) / (n - 1), 2.1 + ((i * 7) % 3) * 0.55); const tree = () => k.pine(q[0], 0.35, q[1], 8.5 + ((i * 5) % 4) * 1.3, sd + i); if (i % 2) k.detail(tree); else tree(); }
-    k.detail(() => { for (let i = 0; i < (b - a) / 1.15; i++) { const q = g.xz(a + 0.7 + i * 1.15, 3.2 + (i % 2) * 0.15); k.shrub(q[0], 0.36, q[1], 0.66, 500 + sd * 40 + i); } });
+    // (in lengths, each level a little over the land at its high end)
+    const m = Math.round((b - a) / 2.9), s = (b - a) / m, bed = (u: number) => { const i = Math.max(0, Math.min(m - 1, Math.floor((u - a) / s))), p = a + i * s; return Math.max(lay(p, 1.3), lay(p + s, 1.3)) + 0.3; };
+    for (let i = 0; i < m; i++) { const p = a + i * s, y = bed(p + 0.1); g.box('stone', p, p + s, Math.min(lay(p, 3.9), lay(p + s, 3.9)) - 0.5, y, 1.3, 3.9, L(rgb(122, 118, 110), 0.9, 0), true), k.cap('conc', outward([g.xz(p + 0.08, 1.45), g.xz(p + s - 0.08, 1.45), g.xz(p + s - 0.08, 3.75), g.xz(p + 0.08, 3.75)]), y + 0.01, L(rgb(66, 58, 46))); }
+    for (let i = 0; i < n; i++) { const u = a + 0.9 + ((b - a - 1.8) * i) / (n - 1), q = g.xz(u, 2.1 + ((i * 7) % 3) * 0.55); const tree = () => k.pine(q[0], bed(u) - 0.07, q[1], 8.5 + ((i * 5) % 4) * 1.3, sd + i); if (i % 2) k.detail(tree); else tree(); }
+    k.detail(() => { for (let i = 0; i < (b - a) / 1.15; i++) { const u = a + 0.7 + i * 1.15, q = g.xz(u, 3.2 + (i % 2) * 0.15); k.shrub(q[0], bed(u) - 0.06, q[1], 0.66, 500 + sd * 40 + i); } });
   }
-  g.box('stone', 99, 102.6, 0.4, 1.5, 3.95, 4.25, L(rgb(70, 66, 62), 0, 0), true), k.detail(() => g.letters('univ', 100.8, 0.72, 0.42, { col: rgb(170, 140, 78), d: 4.26, t: 0.03, day: 0.05, night: 0.3, track: 0.1, m: 'metal' }));
+  const ny = lay(100.8, 4.2);
+  g.box('stone', 99, 102.6, ny - 0.6, ny + 1.5, 3.95, 4.25, L(rgb(70, 66, 62), 0, 0), true), k.detail(() => g.letters('univ', 100.8, ny + 0.72, 0.42, { col: rgb(170, 140, 78), d: 4.26, t: 0.03, day: 0.05, night: 0.3, track: 0.1, m: 'metal' }));
   // the keeper's hut by the near pier under the bridge, posts along both piers, lamps that climb the stone
-  { const h = at(p0 + 1.2, p0 + 3.4, -8.4, -6), hs = k.faces(h); k.cap('metal', outward(inset(h, -0.35)), 2.75, L(rgb(150, 152, 150)), true), k.block('metal', outward(inset(h, -0.35)), 2.75, 2.95, L(rgb(150, 152, 150)));
-    for (const f of hs) f.rect('metal', 0, f.len, 0, 0.95, 0, L(rgb(168, 170, 166), 0.9, 0)), f.glass(0, f.len, 0.95, 2.45, 0, { nu: 2, nv: 1, col: rgb(104, 128, 134), line: 0.04, use: 3 }), f.rect('metal', 0, f.len, 2.45, 2.75, 0, L(rgb(168, 170, 166))); }
-  k.detail(() => { for (const u of [p0 + 0.7, p1 - 0.7]) for (let i = 0; i < 7; i++) { const q = g.xz(u, -1 - i * 2.8); k.tube('metal', q[0], q[1], 0.07, 0, 0.9, L(rgb(70, 72, 76)), 10), k.tube('metal', q[0], q[1], 0.073, 0.66, 0.76, L(rgb(170, 138, 62)), 10); } });
+  { const h = at(p0 + 1.2, p0 + 3.4, -8.4, -6), hs = k.faces(h), y = lay(p0 + 2.3, -7.2); k.cap('metal', outward(inset(h, -0.35)), y + 2.75, L(rgb(150, 152, 150)), true), k.block('metal', outward(inset(h, -0.35)), y + 2.75, y + 2.95, L(rgb(150, 152, 150)));
+    for (const f of hs) f.rect('metal', 0, f.len, y - 0.5, y + 0.95, 0, L(rgb(168, 170, 166), 0.9, 0)), f.glass(0, f.len, y + 0.95, y + 2.45, 0, { nu: 2, nv: 1, col: rgb(104, 128, 134), line: 0.04, use: 3 }), f.rect('metal', 0, f.len, y + 2.45, y + 2.75, 0, L(rgb(168, 170, 166))); }
+  k.detail(() => { for (const u of [p0 + 0.7, p1 - 0.7]) for (let i = 0; i < 7; i++) { const q = g.xz(u, -1 - i * 2.8), y = land(...q); k.tube('metal', q[0], q[1], 0.07, y - 0.1, y + 0.9, L(rgb(70, 72, 76)), 10), k.tube('metal', q[0], q[1], 0.073, y + 0.66, y + 0.76, L(rgb(170, 138, 62)), 10); } });
   for (const u of [w1 + 1.2, w1 + 4.2, p1 + 1.6, p1 + 5.4]) g.wash(u - 1.3, u + 1.3, 0.2, 14, 0.03, rgb(74, 62, 44));
   w.wash(0.5, w.len - 0.5, 5.3, 8.2, 0.03, rgb(40, 34, 26));
   // (joints catch the rain: pipes and machines behind the piers, a door in each)
-  for (const f of [new Face(k, g.xz(p0, 0), g.xz(p0, -deep)), new Face(k, g.xz(p1, -deep), g.xz(p1, 0))]) { f.box('metal', 8, 9.1, 0, 2.15, 0, 0.05, L(rgb(112, 114, 114))), k.detail(() => f.box('metal', 8.92, 8.97, 0.95, 1.15, 0.05, 0.12, L(rgb(150, 152, 152)))), drain(f, 0.5, 0, soffit - 0.5, 0, rgb(150, 150, 146)), camera(f, 7.4, 4, 0), f.box('lamp', 8.2, 8.9, 2.4, 2.48, 0, 0.2, L(rgb(255, 240, 214))); }
+  for (const f of [new Face(k, g.xz(p0, 0), g.xz(p0, -deep)), new Face(k, g.xz(p1, -deep), g.xz(p1, 0))]) { const y = land(...f.xz(8.5, 0.4)); f.box('metal', 8, 9.1, y, y + 2.15, 0, 0.05, L(rgb(112, 114, 114))), k.detail(() => f.box('metal', 8.92, 8.97, y + 0.95, y + 1.15, 0.05, 0.12, L(rgb(150, 152, 152)))), drain(f, 0.5, -2, soffit - 0.5, 0, rgb(150, 150, 146)), camera(f, 7.4, y + 4, 0), f.box('lamp', 8.2, 8.9, y + 2.4, y + 2.48, 0, 0.2, L(rgb(255, 240, 214))); }
   // the low part to its left, and the campus side behind
-  k.block('stone', at(0.4, w0, -deep, -0.6), 0, 11.6, S);
+  k.block('stone', at(0.4, w0, -deep, -0.6), -0.5, 11.6, S);
   for (let i = 0; i < 2; i++) for (let q = 0; q < 6; q++) g.glass(1.4 + q * 4.4, 4.6 + q * 4.4, 1.6 + i * 5, 4.8 + i * 5, -0.55, { nu: 2, nv: 2, col: rgb(104, 150, 156), dark: false });
-  k.block('stone', at(6, 54, -46, -deep), 0, 27, S);
+  k.block('stone', at(6, 54, -46, -deep), -2, 27, S);
   // the underside of the bridge: a deep coffer with splayed ends
   const tan = L(rgb(168, 154, 134), 1.5, 1.5), P = (u: number, y: number, d: number): V3 => g.at(u, y, d), hi = soffit + 1.5;
   k.quad('metal', P(p0 + 2.4, hi, -deep), P(p1 - 2.4, hi, -deep), P(p1 - 2.4, hi, 0), P(p0 + 2.4, hi, 0), tan);
@@ -231,7 +239,7 @@ export function gate(k: Kit) {
   for (const f of k.faces(T)) {
     const n = Math.round(f.len / 2.8), cw = f.len / n, holes: Hole[] = [];
     for (let i = 0; i < 14; i++) for (let q = 0; q < n; q++) holes.push({ u0: q * cw + 0.45, u1: (q + 1) * cw - 0.45, y0: 6.6 + i * 3.4, y1: 8.6 + i * 3.4 });
-    f.wall('metal', 0, f.len, 0, TH, holes, L(rgb(178, 180, 176), 1.4, 1.03));
+    f.wall('metal', 0, f.len, -6, TH, holes, L(rgb(178, 180, 176), 1.4, 1.03));
     for (const h of holes) {
       f.reveal('metal', h, 0.2, L(rgb(188, 190, 188)));
       f.glass(h.u0, h.u1, h.y0, h.y1, -0.2, { nu: 1, nv: 1, col: rgb(86, 130, 146) });
@@ -858,7 +866,7 @@ export function foldedNet(k: Kit) {
   });
   // a low wall of rubble with a hedge toward the neighbour
   const gx = new Face(k, south.xz(0.4, 0.05), south.xz(6.6, 0.05));
-  gx.box('stone', 0, gx.len, -0.5, 0.95, -0.35, 0, L(rgb(142, 136, 128), 0.45, 0.28), true);
+  gx.box('stone', 0, gx.len, -0.9, 0.95, -0.35, 0, L(rgb(142, 136, 128), 0.45, 0.28), true);
   k.detail(() => {
     for (let i = 0; i < 9; i++) {
       const p = gx.at(0.4 + i * 0.68, 1.15 + (i % 3) * 0.14, -0.5);

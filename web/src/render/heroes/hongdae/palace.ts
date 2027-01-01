@@ -2,6 +2,7 @@
 import { Face, inset, outward, rgb, shade, type Hole, type Kit, type V2, type V3 } from '../kit';
 import { plant } from '../station';
 import { fitOut } from '../trades';
+import { landOf } from './land';
 import { cables, camera, doors, drain, gas, L, meters, roofUnit, sash, STEEL, tub } from './parts';
 
 /** Is p inside the ring? */
@@ -17,7 +18,7 @@ export function palace156(k: Kit) {
   const stone = rgb(166, 152, 140), blue = rgb(74, 104, 130), S = L(stone, 1.3, 0.9), fh = 3.7;
   const r = outward(ring);
   // four commercial floors on heavy piers
-  const IR = L(rgb(58, 60, 64)), SL = L(shade(stone, 0.78)), street = (f: Face) => f.n[0] < 0 && f.n[1] < 0.35;
+  const land = landOf('palace156'), IR = L(rgb(58, 60, 64)), SL = L(shade(stone, 0.78)), street = (f: Face) => f.n[0] < 0 && f.n[1] < 0.35;
   for (const f of k.faces(r)) {
     const n = Math.max(1, Math.round(f.len / 6)), w = f.len / n, open = street(f), long = f.len > 30;
     const shops: Hole[] = Array.from({ length: n }, (_, i) => ({ u0: i * w + 0.8, u1: (i + 1) * w - 0.8, y0: 0, y1: 4.6 })), upper: Hole[] = shops.flatMap((h) => [0, 1, 2].map((q) => ({ ...h, y0: 6 + q * 3.7, y1: 8.5 + q * 3.7 })));
@@ -27,23 +28,26 @@ export function palace156(k: Kit) {
       else f.reveal('stone', h, 0.4, SL), f.glass(h.u0, h.u1, h.y0, h.y1, -0.4, { nu: 3, nv: 1, col: rgb(74, 96, 116), use: 2 });
     });
     if (open) shops.forEach((h, i) => {
-      f.reveal('stone', h, 0.5, SL), f.box('stone', h.u0, h.u1, -0.5, 0.08, -0.55, 0.02, L(rgb(96, 90, 86), 0.9, 0));
-      fitOut(k, f, h.u0, h.u1, 0.08, 3.5, -0.5, [(['beauty', 'cafe', 'lobby', 'clothes', 'office', 'shoes', 'bank', 'market'] as const)[i % 8]], i + 3);
+      // (up the side street every shop has its floor at its own pavement)
+      const y = Math.max(0.08, land(...f.xz(h.u0, 0.2)) + 0.05, land(...f.xz(h.u1, 0.2)) + 0.05);
+      f.reveal('stone', h, 0.5, SL), f.box('stone', h.u0, h.u1, -0.5, y, -0.55, 0.02, L(rgb(96, 90, 86), 0.9, 0));
+      fitOut(k, f, h.u0, h.u1, y, 3.5, -0.5, [(['beauty', 'cafe', 'lobby', 'clothes', 'office', 'shoes', 'bank', 'market'] as const)[i % 8]], i + 3);
       // a dark fascia with the shop's name over the glass, its frame, its door, a light for each sign
       f.box('metal', h.u0, h.u1, 3.5, 4.6, -0.5, -0.12, L([rgb(50, 52, 56), rgb(66, 56, 50), rgb(54, 66, 62)][i % 3], 1.5, 0), true);
       k.detail(() => {
-        const c = (h.u0 + h.u1) / 2, q = (h.u1 - h.u0) / 4; for (let m = 0; m <= 4; m++) if (m !== 2) f.box('metal', h.u0 + q * m - 0.035, h.u0 + q * m + 0.035, 0.08, 3.5, -0.52, -0.38, IR); for (const y of [0.12, 2.5, 3.46]) f.box('metal', h.u0, h.u1, y - 0.035, y + 0.035, -0.52, -0.4, IR);
+        const c = (h.u0 + h.u1) / 2, q = (h.u1 - h.u0) / 4; for (let m = 0; m <= 4; m++) if (m !== 2) f.box('metal', h.u0 + q * m - 0.035, h.u0 + q * m + 0.035, y, 3.5, -0.52, -0.38, IR); for (const b of [y + 0.04, y + 2.42, 3.46]) f.box('metal', h.u0, h.u1, b - 0.035, b + 0.035, -0.52, -0.4, IR);
         if (long || i) f.letters((['mwo', 'black', 'lz', 'sport', 'edu', 'shoes', 'bank_ko', 'hongdae'] as const)[i % 8], c, 3.84, 0.42, { col: rgb(206, 204, 196), side: rgb(70, 70, 70), d: -0.1, t: 0.08, day: 0.14, night: 1.2, fit: Math.min(3.6, h.u1 - h.u0 - 0.6) });
         f.box('lamp', c - 1.2, c + 1.2, 3.46, 3.49, -0.3, -0.24, L(rgb(255, 240, 214)));
       });
-      doors(f, (h.u0 + h.u1) / 2 - 0.95, (h.u0 + h.u1) / 2 + 0.95, 0.08, 2.46, -0.48);
+      doors(f, (h.u0 + h.u1) / 2 - 0.95, (h.u0 + h.u1) / 2 + 0.95, y, y + 2.38, -0.48);
       if (i % 2 === 0) { f.wash(h.u0 - 0.7, h.u0 - 0.05, 4.9, 1.6, 0.02, rgb(74, 60, 42)); k.detail(() => f.box('metal', h.u0 - 0.5, h.u0 - 0.26, 4.9, 5.3, 0, 0.18, IR, true)); }
-      if (long && i % 3 === 1) { const p = f.xz(h.u0 - 0.4, 0.6); tub(k, p[0], 0, p[1], 0.34, 190 + i, rgb(112, 104, 96), 0.55); }
+      if (long && i % 3 === 1) { const p = f.xz(h.u0 - 0.4, 0.6); tub(k, p[0], land(...p) - 0.02, p[1], 0.34, 190 + i, rgb(112, 104, 96), 0.55); }
     });
     else {
       // the sides behind: goods' gate, doors, louvres, pipes, the shops' machines
-      f.box('stone', 0, f.len, 0, 1.2, 0, 0.06, L(rgb(96, 90, 86), 1.3, 0));
-      if (f.len > 12) { f.rect('metal', 2, 7.4, 0, 3.8, 0.07, L(rgb(118, 122, 124), 0, 0.12)), meters(f, 10, 1.4, 6, 0.06), gas(f, 13.6, 1, 4.6, 0.06), cables(f, 1, f.len - 1, 4.9, 0, 4, 3), camera(f, 8.2, 4.2), f.wash(1.8, 7.6, 4.4, 0.8, 0.09, rgb(52, 46, 36)); k.detail(() => { f.frame({ u0: 2, u1: 7.4, y0: 0, y1: 3.8 }, 0.07, 0.14, 0.08, IR); for (let q = 0; q < 7; q++) roofUnit(f, f.len - 12 + q * 1.3, 0, 0.15); f.box('metal', 8.4, 9.5, 0, 2.15, 0.06, 0.1, L(rgb(92, 96, 98))), f.box('metal', 9.3, 9.35, 0.95, 1.15, 0.1, 0.17, L(STEEL)); }); }
+      const y = Math.max(0, land(...f.xz(2, 0.3)), land(...f.xz(9.5, 0.3))), e = Math.max(0, land(...f.xz(f.len - 12, 0.3)), land(...f.xz(f.len - 3, 0.3)));
+      f.box('stone', 0, f.len, 0, 1.2 + y, 0, 0.06, L(rgb(96, 90, 86), 1.3, 0));
+      if (f.len > 12) { f.rect('metal', 2, 7.4, y, y + 3.8, 0.07, L(rgb(118, 122, 124), 0, 0.12)), meters(f, 10, y + 1.4, 6, 0.06), gas(f, 13.6, 1, 4.6, 0.06), cables(f, 1, f.len - 1, 4.9, 0, 4, 3), camera(f, 8.2, 4.2), f.wash(1.8, 7.6, 4.4, 0.8, 0.09, rgb(52, 46, 36)); k.detail(() => { f.frame({ u0: 2, u1: 7.4, y0: y, y1: y + 3.8 }, 0.07, 0.14, 0.08, IR); for (let q = 0; q < 7; q++) roofUnit(f, f.len - 12 + q * 1.3, e, 0.15); f.box('metal', 8.4, 9.5, y, y + 2.15, 0.06, 0.1, L(rgb(92, 96, 98))), f.box('metal', 9.3, 9.35, y + 0.95, y + 1.15, 0.1, 0.17, L(STEEL)); }); }
       drain(f, 0.5, 0, 68, 0.02, rgb(128, 120, 112));
     }
     f.box('stone', 0, f.len, 16.4, 17.1, 0, 0.5, S);

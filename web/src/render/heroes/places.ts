@@ -28,7 +28,7 @@ const HONGDAE: HeroPlace[] = [
   { id: 'cinemaMall', at: [[-42, 6]], on: [-60, -8] },
   { id: 'squareGrid', at: [[-81, 29]], on: [-87, 23] },
   { id: 'coralBank', at: [[-220, 341]], on: [-214, 354] },
-  { id: 'gate', at: [[-40, 520], [-88, 557]] },
+  { id: 'gate', on: [-38.15, 497.72], at: [[-40, 520], [-88, 557]] },
   { id: 'beigeHotel', at: [[-599, 15]], on: [-585, 11] },
   { id: 'brickHotel', at: [[-436, 387]], on: [-427, 397.5] },
   { id: 'foldedNet', at: [[-199, 592]], on: [-183.28, 595.56] },
