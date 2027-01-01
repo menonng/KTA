@@ -40,6 +40,7 @@ export const HEROES: HeroPlace[] = [
   { id: 'yongsan_memorial', at: [[4557, 2250]], on: [4557, 2304], show: 1000 },
   { id: 'yongsan_museum', at: [[4850, 3690]], on: [4850, 3724], show: 1500 },
   { id: 'yongsan_spa', at: [[3405, 3303], [3409.5, 3316.5], [3405, 3335], [3417.5, 3344]], on: [3419, 3345], show: 700 },
+  { id: 'yongsan_hangeul', at: [[4897.9, 4015]], on: [4862, 3952], show: 900 },
   { id: 'yongsan_trackside', at: [[3700, 2640]], on: [3701, 2658.5], show: 900 },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
@@ -83,6 +84,8 @@ export const OUTSIDE: number[] = [
   ...boxAt([3606.05, 3342.45], [3603.95, 3377.55], 11, 15.6, 2.2, 3.9, 1.3), ...boxAt([3606.05, 3342.45], [3603.95, 3377.55], 16.6, 20.4, 2.2, 3.9, 1.3),
   ...[17.9, 25.3].flatMap((u) => boxAt([3546.75, 3300.95], [3511.85, 3275.4], u - 0.15, u + 0.15, 2.95, 3.25, 3.9)),
   ...boxAt([3546.75, 3300.95], [3511.85, 3275.4], 10, 16.4, 2, 3.4, 1.2), ...boxAt([3546.75, 3300.95], [3511.85, 3275.4], 26.8, 32, 2, 3.4, 1.2),
+  // yongsan_hangeul: the steps with the columns and the moving stair (outside the map's wall), the old post, the name wall
+  ...boxAt([4876.6, 3959.2], [4857.1, 3956.2], -3.5, 20.2, -24, 0.4, 5), 4834, 3938, 0.3, 1.25, 1.05, 11, ...boxAt([4848, 3979], [4845.4, 3993], 0, 14, -0.2, 0.2, 0.6),
   // yongsan_memorial: the two piers of the porch
   ...boxAt([4495.25, 2294.75], [4620.65, 2288.6], 47, 51.8, 0, 9.6, 19),
   ...boxAt([4495.25, 2294.75], [4620.65, 2288.6], 73.8, 78.6, 0, 9.6, 19),

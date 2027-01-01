@@ -6,6 +6,7 @@ import { beige, wave } from './flats';
 import { blue, darkglass } from './glass';
 import glyphs from './glyphs.json';
 import { memorial } from './halls';
+import { hangeul } from './hangeul';
 import { hotels } from './hotels';
 import { mall } from './mall';
 import { museum } from './museum';
@@ -51,4 +52,5 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   yongsan_museum: museum,
   yongsan_spa: spa,
   yongsan_trackside: trackside,
+  yongsan_hangeul: hangeul,
 };

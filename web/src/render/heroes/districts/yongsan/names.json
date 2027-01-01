@@ -55,5 +55,9 @@
   "yongsan_one": {"t": "1", "f": "extra"},
   "yongsan_info": {"t": "안내 INFORMATION", "f": "extra"},
   "yongsan_way": {"t": "타는 곳", "f": "extra"},
-  "yongsan_gate": {"t": "공사 차량 출입문", "f": "extra"}
+  "yongsan_gate": {"t": "공사 차량 출입문", "f": "extra"},
+  "yongsan_hg": {"t": "국립한글박물관", "f": "black"},
+  "yongsan_mcst": {"t": "문화체육관광부", "f": "black"},
+  "yongsan_hg_hours": {"t": "관람 시간 10:00 - 18:00", "f": "black"},
+  "yongsan_hg_open": {"t": "상설전시", "f": "black"}
 }
