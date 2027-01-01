@@ -110,3 +110,5 @@ cd web && npx tsc --noEmit                                                     #
 - 실내 행인: 코어 `sim/aloft.rs` `PLACES`에 한 줄(기준점, 지도 길의 확인점, 걷는 선). 선의 한끝은 지도의 보도에 닿아야 합니다
 - 확인: 구역 폴더 `ways.json`에 거리에서 시작하는 길과 막혀야 하는 길을 적고 `node --max-old-space-size=6000 tools/checks/herowalk.mjs <구역>`
 - `doors`: 역이 자기 바닥(코어의 대합실·승강장)을 가진 곳과 잇는 문입니다. 문 선(`a`, `b`: 역 쪽에서 볼 때 왼쪽과 오른쪽), 역 바닥 높이 `y0`, 이쪽 바닥 높이 `y`를 적습니다. 선을 0.3 m 지나면 옮겨 갑니다. 역 벽에는 구멍이 없으므로 선은 벽에서 0.6 m 넘게 앞에 두고, 이쪽 `plans`를 선의 0.4 m 앞부터 깝니다. 보기: 용산역 `yongsan/walk.ts`
+- 윤나는 실내 바닥은 `plans`에 `shiny: true`를 적습니다. 플레이어가 그 위에 서면 그 높이의 바닥이 화면 공간 반사로 비치고(`render/post.ts` `uPolish`), 비가 들이치지 않고, 실내 빛으로 조금 어두워집니다(`HERO_IN`)
+- 게임 카메라로 찍기: `GV='이름,x,z,높이,볼x,볼z,기울기,거리' TC=… tools/softgl/run.sh act <dist> tools/softgl/acts/inside.mjs <출력>`

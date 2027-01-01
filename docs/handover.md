@@ -53,7 +53,8 @@ python3 -m venv $S/py && $S/py/bin/pip install fonttools brotli skia-pathops
 - [됨] 상암 DMC(새 구역 `sangam`, 열한 동과 광장). 지도가 끝나던 곳이라 길과 집 508채를 타일 하나(`seoul_x_sangam.bin`)로 더했습니다. 방법은 `docs/districts/README.md` '지도 밖에 지을 때'
 - [됨] 한국은행 옛 본관·본관, 롯데·신세계 자리, 소공로(`sogong_*`, 기록 `docs/districts/sogong.md` 6절). 옛 모델 `lm_bok`은 뺐습니다
 - [됨] 여의도 금융가와 방송사(`yeouido_{krx*,bitdeul*,pension,post,teachers,tv_*,statebank,green_*,phone,sail}`), 신촌 대학병원·백화점·통일로(`sinchon_{hosp*,store*,pipe,police*,rib_*,bent}`), 은평한옥마을과 혁신파크(`eunpyeong_{hanok*,gate,twintop,…}`)
-- [하는 중] 종각·신문로·순화동(`up/jonggak`), 용산 박물관·한남동(`up/hannam`), 합정·마포역·당산(`up/hapjeong`). 작업 폴더는 스크래치패드의 `wt/`라 세션이 끝나면 사라지니, 이어받을 때 원격에 그 병합이 없으면 다시 시작합니다
+- [됨] 종각·신문로·을지로입구·회현·통일로(25 id), 용산 박물관 둘레·전자상가·한남동(16 id), 합정·공덕·당산(25 id). 사진이 없어 못 지은 곳은 각 구역 기록의 '남은 것'
+- [됨] **걸어 들어가는 실내**(사용자 2027-01-01 "백화점, 용산 아이파크몰, 서울역 내부도 구현해줘"): 파크원 백화점 1~6층, 용산역 몰 1~6층과 옥상 정원, 서울역 대합실·3·4층·아울렛·승강장. 틀과 규칙은 `docs/districts/README.md` '걸어 들어가는 실내'. 남은 것: 물건과 사람을 사진만큼 채우기(밀도), 지하층(코어 바닥이 땅보다 낮을 수 없음), 다른 백화점
 - 그다음: `docs/districts/gaps.md`의 순서대로(⑨ 안양천 건너·보라매·구로디지털단지)
 
 ## 그다음 할 일

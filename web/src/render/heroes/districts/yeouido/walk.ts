@@ -9,7 +9,7 @@ const len = (a: P2, b: P2) => Math.hypot(b[0] - a[0], b[1] - a[1]), dir = (o: nu
 /** A wall of one storey from a to b (o, v) between two heights. */
 const wall = (a: P2, b: P2, y0: number, y1: number, t = 0.1) => { const p = ov(...a), q = ov(...b), l = len(p, q); if (l > 0.05) upper.push(...levelBox(p, q, 0, l, -t, t, y0, y1)); };
 const rails = (r: P2[], y: number, skip: (m: P2, a: P2, b: P2) => boolean = () => false, closed = true) => { for (let i = 0; i + (closed ? 0 : 1) < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; if (!skip([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], a, b)) wall(a, b, y - 0.3, y + 1.12, 0.07); } };
-const flat = (p: P2[], y: number) => plans.push({ poly: M(p), y });
+const flat = (p: P2[], y: number) => plans.push({ poly: M(p), y, shiny: true });
 /** A box (o0, o1, v0, v1) of one storey. */
 const block = (o0: number, o1: number, v0: number, v1: number, y0: number, y1: number) => wall([o0, (v0 + v1) / 2], [o1, (v0 + v1) / 2], y0, y1, (v1 - v0) / 2);
 

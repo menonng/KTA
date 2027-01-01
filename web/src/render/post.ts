@@ -164,6 +164,8 @@ uniform vec3 uCamPos;
 uniform float uFogDensity;
 uniform float uFogFalloff;
 uniform float uWet;
+// A polished floor indoors, the one the player stands on: its height in the scene, how much it mirrors (0 none).
+uniform vec2 uPolish;
 uniform float uTime;
 uniform float uLens;
 uniform float uLensPhase;
@@ -339,23 +341,25 @@ void main() {
     // round the loop, and dry streets paid for the whole march: 9 of 13 ms on an integrated GPU.)
 #if SSR_STEPS > 0
     // (heights over the street: the land under it rises and falls with the map, render/terrain.ts)
-    if (uWet > 0.0 && dist < 90.0 && abs(ktaLocal(wp).y - 0.1) < 0.2) {
+    bool inl = uPolish.y > 0.0 && dist < 60.0 && abs(wp.y - uPolish.x) < 0.035 + dist * 0.0025 && uCamPos.y > uPolish.x;
+    if (inl || (uWet > 0.0 && dist < 90.0 && abs(ktaLocal(wp).y - 0.1) < 0.2)) {
       vec3 R = reflect(dir, vec3(0.0, 1.0, 0.0));
       float pud = smoothstep(0.5, 0.72, nV(wp.xz * 0.11) * 0.7 + nV(wp.xz * 0.6) * 0.3);
       float fres = 0.08 + 0.92 * pow(1.0 - max(-dir.y, 0.0), 5.0);
-      float strength = uWet * mix(0.2, 0.8, pud) * fres;
-      vec3 far = skyAt(R, 3.0);
+      // (indoors: a stone floor's shine, and what the screen does not hold is the room's own light, not the sky)
+      float strength = inl ? uPolish.y * (0.1 + 0.9 * pow(1.0 - max(-dir.y, 0.0), 3.5)) : uWet * mix(0.2, 0.8, pud) * fres;
+      vec3 far = inl ? c * 0.92 : skyAt(R, 3.0);
 #ifdef PLANAR
       // What the screen does not hold comes from the mirrored eye's picture (render/mirror.ts), as far
       // as the street lies in its plane.
-      if (uKtaMir.y > 0.0) {
+      if (uKtaMir.y > 0.0 && !inl) {
         float off = abs(dot(uKtaMirN.xyz, wp) + uKtaMirN.w);
         vec4 m = kMirror(wp, ripP(wp.xz) * uWet * 0.012, 1.0 + dist * 0.02);
         far = mix(far, m.rgb, m.a * uKtaMir.y * (1.0 - smoothstep(0.35, 1.2, off)));
       }
 #endif
       vec3 refl = far;
-      float t = 0.6;
+      float t = inl ? 0.12 : 0.6;
       for (int i = 0; i < SSR_STEPS; i++) {
         vec3 p = wp + R * t;
         vec4 cp = uProjC * (uView * vec4(p, 1.0));
@@ -380,7 +384,7 @@ void main() {
 #endif
           // Rough wet asphalt: blur the hit and fade it with distance travelled.
           vec2 bl = vec2(0.004, 0.012) * (0.5 + t * 0.06);
-          suv += ripP(wp.xz) * uWet * 0.012;
+          if (!inl) suv += ripP(wp.xz) * uWet * 0.012;
           refl = (textureLod(tScene, suv, 0.0).rgb * 2.0 + textureLod(tScene, suv + bl, 0.0).rgb + textureLod(tScene, suv - bl, 0.0).rgb + textureLod(tScene, suv + vec2(-bl.x, bl.y), 0.0).rgb) / 5.0;
           refl = mix(refl, far, smoothstep(8.0, 40.0, t) * 0.5);
           break;
@@ -614,6 +618,8 @@ export class Post {
   private sunP = new THREE.Vector3();
   private sunV = new THREE.Vector3();
   private sunW = new THREE.Vector3();
+  /** The polished floor the player stands on indoors: its height in the scene, its shine. */
+  readonly polish = new THREE.Vector2();
   atmo: { lut: THREE.Texture | null; density: number; falloff: number; wet: number; fogScale: number; glow: THREE.Color; blue: number } = { blue: 0, lut: null, density: 0.002, falloff: 0.01, wet: 0, fogScale: 1, glow: new THREE.Color(0, 0, 0) };
   bytes = 0;
   private bpp = 4;
@@ -830,6 +836,7 @@ export class Post {
     cu.uFogDensity = { value: 0.002 };
     cu.uFogFalloff = { value: 0.01 };
     cu.uWet = { value: 0 };
+    cu.uPolish = { value: new THREE.Vector2() };
     cu.uTime = { value: 0 };
     cu.uLens = { value: 0 };
     cu.uLensPhase = { value: 0 };
@@ -1188,6 +1195,7 @@ export class Post {
     u.uFogDensity.value = this.atmo.lut ? this.atmo.density : 0;
     u.uFogFalloff.value = this.atmo.falloff;
     u.uWet.value = this.atmo.wet;
+    u.uPolish.value.copy(this.polish);
     u.uTime.value = (performance.now() / 1000) % 1000;
     u.uLens.value = Q.lensDrops ? this.lens.wet : 0;
     u.uLensPhase.value = this.lens.phase;

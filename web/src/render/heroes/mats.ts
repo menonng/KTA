@@ -8,6 +8,7 @@ import { SURFACE } from '../surface';
 import type { TextureSet } from '../textures';
 import { snowTop } from '../topsnow';
 import type { Arrays, Mat, SignRect } from './kit';
+import { HERO_IN } from './walk';
 
 export function geometryOf(a: Arrays) {
   const g = new THREE.BufferGeometry();
@@ -128,11 +129,12 @@ vAuxF = aux;
 vHkT = uv;
 vHkP = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vHkN = normalize(mat3(modelMatrix) * objectNormal);`;
-const FRAG_DECL = `#include <common>\nvarying vec3 vAux;\nflat varying vec3 vAuxF;\nvarying vec3 vHkP;\nvarying vec3 vHkN;\nvarying vec2 vHkT;\nuniform float uHeroNight;\nuniform vec4 uNightMix;\n${NOISE}`;
+const FRAG_DECL = `#include <common>\nvarying vec3 vAux;\nflat varying vec3 vAuxF;\nvarying vec3 vHkP;\nvarying vec3 vHkN;\nvarying vec2 vHkT;\nuniform float uHeroNight;\nuniform float uHeroIn;\nuniform vec4 uNightMix;\n${NOISE}`;
 
 function patch(m: THREE.MeshStandardMaterial, key: string, edit: (f: string) => string, more: Record<string, THREE.IUniform> = {}) {
   m.onBeforeCompile = (s) => {
     s.uniforms.uHeroNight = HERO_U.uHeroNight;
+    s.uniforms.uHeroIn = HERO_IN;
     s.uniforms.uNightMix = NIGHT_MIX;
     Object.assign(s.uniforms, more);
     s.vertexShader = s.vertexShader.replace('#include <common>', VERT_DECL).replace('#include <worldpos_vertex>', VERT_BODY);
@@ -299,7 +301,8 @@ const surface = (q: Stuff, key: string) => /* glsl */ `
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.66, 0.62, 0.57), 0.6 * foot);
   hkRough += 0.12 * run * vert + 0.15 * foot;
   // rain: level tops hold a film of it, walls take it in from the top down in streaks
-  hkDamp = uWet * mix(0.35 * run + 0.4 * foot, 1.0, smoothstep(0.4, 0.8, N.y));
+  diffuseColor.rgb *= 1.0 - uHeroIn * (0.14 + 0.34 * smoothstep(0.4, 0.8, N.y));
+  hkDamp = (1.0 - uHeroIn) * uWet * mix(0.35 * run + 0.4 * foot, 1.0, smoothstep(0.4, 0.8, N.y));
   diffuseColor.rgb *= 1.0 - 0.42 * hkDamp;
 }`;
 

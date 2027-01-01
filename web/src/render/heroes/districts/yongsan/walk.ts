@@ -24,7 +24,7 @@ function slope(a: Q, b: Q, half: number, ya: number, yb: number, f0: number, f1:
   }
 }
 for (const f of FLOORS) {
-  for (const p of pieces(f)) plans.push({ poly: poly(p), y: f.y });
+  for (const p of pieces(f)) plans.push({ poly: poly(p), y: f.y, shiny: !f.open });
   for (const w of f.walls) wall(w.a, w.b, f.y, f.y + (w.h ?? f.h), w.gaps);
   for (const h of f.holes) for (const [a, b] of rails(f, h)) wall(a, b, f.y, f.y + 1.1, [], 0.08);
   for (const [s, t] of f.pillars) solid([s - 0.38, t - 0.38, s + 0.38, t + 0.38], f.y, f.y + f.h);

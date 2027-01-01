@@ -67,6 +67,8 @@ export interface Surface {
   rails?: boolean[];
   /** Walls up to this much above the feet are passed while on it (a parapet under a stair's top landing). */
   gate?: number;
+  /** A polished floor indoors (render/heroes/walk.ts). */
+  shiny?: boolean;
   /** A moving stair: metres a second along `slope`'s u. */
   move?: number;
   /** Who made it (a building's index, a debug label). */

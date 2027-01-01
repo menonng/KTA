@@ -15,6 +15,7 @@ import { buildWorld, focusGroundHoles, isDowntown, setGroundHoles, setShopPlans 
 import { buildEntrances, entranceList, updateEntrances } from './render/entrance';
 import { Turns } from './render/turns';
 import { loadWild } from './render/wildground';
+import { HERO_IN } from './render/heroes/walk';
 import { heroClear, heroDoors, openHeroes, walkHeroes } from './play/herowalk';
 import { loadPuffs } from './render/skypano';
 import { lineUp, programLine } from './render/programline';
@@ -1889,7 +1890,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   /** The station he was in before the page was loaded anew, until it is built or he walks off. */
   let backDown = resumeHere?.down ? { ...resumeHere.down, fx: resumeHere.x, fz: resumeHere.z } : null;
   const space = new SpaceAudio(audio); // echoes, wind and tyres (made, not recorded)
-  let roofed = false, roofedT = 0;
+  let roofed = false, roofedT = 0, heroIn = 0;
   const saveNow = () => {
     if (BENCH || params.has('nosave')) return;
     const quiet = pv[1] > -0.3 && play.stars === 0 && play.state === 'play' && !bm.inside && !game.underground();
@@ -4048,7 +4049,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     precip.setAir(climate.air.rate, climate.air.snowShare, climate.air.wind, climate.air.windTo);
     updateTopSnow(under);
     // (under a deck or a viaduct station: out of the rain, still hearing it)
-    if ((roofedT -= dt) < 0) (roofedT = 0.25), (roofed = level.covered);
+    if ((roofedT -= dt) < 0) (roofedT = 0.25), (roofed = level.covered || !!free.climb.on?.shiny);
     weatherLife.update(dt, hours, { cover: game.underground() || ride.inside || bm.inside ? 1 : roofed ? 0.5 : 0, car: !!play.car || !!busRide.bus, walk: play.car ? 0 : pv[4], night: env.night.value > 0.5 });
     // Street crowd and traffic follow the hour (living population and traffic survey data).
     // A benchmark keeps them full so frame times stay comparable.
@@ -4316,7 +4317,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     if (!game.underground()) insiders?.update(pv[0], pv[2]);
     mark('traffic');
     const carsNow = people.pushers.length ? [...drawn, ...life.pushed()] : drawn;
-    carsShown = () => (carLayer.update(px, pz, carsNow, env.night.value, camera), people.addWalkers(0, walkersNow, camera), ridersOf(0));
+    carsShown = () => (carLayer.update(px, pz, carsNow, env.night.value, camera), people.addWalkers(0, walkersNow, camera), ridersOf(0), carried.update(), extras?.update());
     carLayer.update(px, pz, carsNow, env.night.value, camera);
     jolt.restore();
     // Headlamp beams and tail glow on the road by night (made after the first frames: no new first-frame program).
@@ -4527,6 +4528,14 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     skyOpen?.update(camera.position.x, camera.position.z);
     han?.detail(camera.position.x, camera.position.z);
     post.skyOpen = skyOpen ? (1 - env.night.value) * (1 - underK) : 0;
+    // on a polished floor indoors (a hand-built place one walks into)
+    {
+      const on = !game.underground() && !play.car && free.climb.on?.shiny ? 1 : 0;
+      heroIn += (on - heroIn) * Math.min(1, dt * 3);
+      if (heroIn < 0.003) heroIn = 0;
+      HERO_IN.value = heroIn;
+      { const fy = wpy - Math.max(0, moves.lift); post.polish.set(fy + terrainW(wpx, fy, wpz), heroIn * 0.6); }
+    }
     post.atmo.lut = env.lut.texture;
     post.atmo.density = env.fog.density * (1 - underK);
     post.atmo.falloff = env.fog.falloff;

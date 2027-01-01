@@ -12,6 +12,8 @@ export interface Plan {
   thin?: boolean;
   /** Only a ceiling or roof: nobody walks on it, the camera stays under it. */
   roof?: boolean;
+  /** A polished floor indoors: it mirrors what stands on it (render/post.ts uPolish), no rain falls there. */
+  shiny?: boolean;
 }
 export interface HeroWalk {
   /** Nowhere else (x0, z0, x1, z1). */
@@ -50,3 +52,5 @@ export function boxAt(a: [number, number], b: [number, number], u0: number, u1: 
 }
 /** A wall of `HeroWalk.upper`: boxAt's box, standing from y0 to y1. */
 export const levelBox = (a: [number, number], b: [number, number], u0: number, u1: number, d0: number, d1: number, y0: number, y1: number) => [...boxAt(a, b, u0, u1, d0, d1, 0).slice(0, 5), y0, y1];
+/** The player is indoors in such a place (0..1; render/heroes/mats.ts): no rain on its floors, and they get a room's light, not the open sky's. */
+export const HERO_IN = { value: 0 };

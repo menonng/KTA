@@ -45,7 +45,7 @@ for (let i = 0; i < 20; i++) { const a = deck[i], b = deck[i + 1], m = mix(a, b,
 
 // ---- the hall: its floor, its glass with the ways in, the two doorways to the tracks
 const HIGH = 30;
-plans.push({ poly: [...gO, ...[...gI].reverse()], y: FLOOR }, { poly: quad(1, 15, -0.26, 0), y: FLOOR });
+plans.push({ poly: [...gO, ...[...gI].reverse()], y: FLOOR, shiny: true }, { poly: quad(1, 15, -0.26, 0), y: FLOOR, shiny: true });
 for (let i = 0; i < N; i++) wall(gO[i], gO[i + 1], HIGH, i === 5 || i === 11 ? [[0.9, 5.3], [6.3, len(gO[i], gO[i + 1]) - 0.9]] : []);
 for (const i of [0, N - 1]) wall(gI[i], gI[i + 1], HIGH, [], 0.35);
 wall(gO[N], gI[N], HIGH, [[14.6, 21.4], [22.6, 29.4]]), wall(gI[0], gO[0], HIGH, [[24.2, 32.8]]);
@@ -61,8 +61,8 @@ for (const i of [5, 6, 11, 12]) part(G(i, I.SOUTH), G(i, 0.99), FLOOR, FLOOR + 3
 for (const [i, t, hx, hz, h] of I.INHALL) { const a = G(i - 0.05, t), b = G(i + 0.05, t), m = len(a, b) / 2; upper.push(...levelBox(a, b, m - hx, m + hx, -hz, hz, FLOOR, FLOOR + h)); }
 for (const [i, t, hx, hz, h, , y] of I.UP) { const a = G(i - 0.05, t), b = G(i + 0.05, t), m = len(a, b) / 2; upper.push(...levelBox(a, b, m - hx, m + hx, -hz, hz, y, y + h)); }
 // the gallery, the landings of its moving stairs, the street of restaurants and the well in it
-plans.push({ poly: quad(1, 15, -0.3, 0.13), y: F3 }, { poly: quad(4.58, 5.4, 0.13, 0.216), y: F3 }, { poly: quad(11.4, 12.22, 0.13, 0.216), y: F3 });
-plans.push({ poly: quad(1, 15, -0.37, -0.13), y: F4 }, { poly: quad(1, 8.7, -0.13, -0.02), y: F4 }, { poly: quad(10.1, 15, -0.13, -0.02), y: F4 }, { poly: quad(1, 15, -0.37, 0.02), y: 20.6, roof: true });
+plans.push({ poly: quad(1, 15, -0.3, 0.13), y: F3, shiny: true }, { poly: quad(4.58, 5.4, 0.13, 0.216), y: F3, shiny: true }, { poly: quad(11.4, 12.22, 0.13, 0.216), y: F3, shiny: true });
+plans.push({ poly: quad(1, 15, -0.37, -0.13), y: F4, shiny: true }, { poly: quad(1, 8.7, -0.13, -0.02), y: F4, shiny: true }, { poly: quad(10.1, 15, -0.13, -0.02), y: F4, shiny: true }, { poly: quad(1, 15, -0.37, 0.02), y: 20.6, roof: true });
 /** A rail (or wall) along the curve. */
 const along = (i0: number, i1: number, t: number, y: number, h = 1.1) => { const q = quad(i0, i1, t, t), n = q.length / 2; for (let j = 0; j + 1 < n; j++) part(q[j], q[j + 1], y, y + h); };
 along(1, 4.58, 0.13, F3), along(4.58, 5.4, 0.216, F3), part(G(5.4, 0.13), G(5.4, 0.216), F3, F3 + 1.1), along(5.4, 11.4, 0.13, F3), along(11.4, 12.22, 0.216, F3), part(G(11.4, 0.13), G(11.4, 0.216), F3, F3 + 1.1), along(12.22, 15, 0.13, F3);
@@ -74,13 +74,13 @@ for (const l of I.LANES) mover(l.p, l.yp, l.q, l.yq, l.move, l.yp);
 // the outlet: the passage to it, its floor, the way out under the round corner
 {
   const o = I.OUTLET, [i0, i1] = o.way, a = G(i0, -0.26), b = G(i1, -0.26), w0: V = [4006.5, o.z1], w1: V = [4023, o.z1], f = [FLOOR, FLOOR + 3.6] as const;
-  plans.push({ poly: [a, b, w1, w0], y: FLOOR }, { poly: [[o.x0, o.z0], [o.x1, o.z0], [o.x1, o.z1], [o.x0, o.z1]], y: FLOOR }, { poly: [[o.x1 - 0.1, o.out[0]], [4054.6, o.out[0]], [4054.6, o.out[1]], [o.x1 - 0.1, o.out[1]]], y: FLOOR }, { poly: [[4054.5, o.out[0]], [4055.2, o.out[0]], [4055.2, o.out[1]], [4054.5, o.out[1]]], y: FLOOR - 0.3 });
+  plans.push({ poly: [a, b, w1, w0], y: FLOOR, shiny: true }, { poly: [[o.x0, o.z0], [o.x1, o.z0], [o.x1, o.z1], [o.x0, o.z1]], y: FLOOR, shiny: true }, { poly: [[o.x1 - 0.1, o.out[0]], [4054.6, o.out[0]], [4054.6, o.out[1]], [o.x1 - 0.1, o.out[1]]], y: FLOOR }, { poly: [[4054.5, o.out[0]], [4055.2, o.out[0]], [4055.2, o.out[1]], [4054.5, o.out[1]]], y: FLOOR - 0.3 });
   for (const [p, q] of [[a, w0], [b, w1], [w0, [o.x0, o.z1]], [w1, [o.x1, o.z1]], [[o.x0, o.z1], [o.x0, o.z0]], [[o.x0, o.z0], [o.x1, o.z0]], [[o.x1, o.z0], [o.x1, o.out[0]]], [[o.x1, o.out[1]], [o.x1, o.z1]], [[o.x1, o.out[0]], [4055.9, o.out[0]]], [[o.x1, o.out[1]], [4055.5, o.out[1]]]] as [V, V][]) part(p, q, ...f);
   for (const [x, z, hx, hz, k] of I.RACKS) upper.push(...levelBox([x - hx, z], [x + hx, z], 0, hx * 2, -hz, hz, FLOOR, FLOOR + [1.5, 0.85, 3.6, 1.1][k]));
 }
 
 // ---- the floor over the tracks, six stairs, the platforms
-plans.push({ poly: I.BRIDGE, y: FLOOR });
+plans.push({ poly: I.BRIDGE, y: FLOOR, shiny: true });
 for (const [x, z, hx, hz, h] of I.ONBRIDGE) upper.push(...levelBox([x - hx, z], [x + hx, z], 0, hx * 2, -hz, hz, FLOOR, FLOOR + h));
 {
   const b = I.BRIDGE, e = I.EDGE - 0.25;

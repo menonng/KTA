@@ -2,16 +2,16 @@ land: web/public/data/seoul.terrain.bin
 station plans: 21
 entrances moved, added, taken away: (124, 8, 4)
 streams: [348, 743, 76] taken out
-park obstacles: +1145
-parked cars 30134 and 4098 under covers
+park obstacles: +1610
+parked cars 30135 and 4098 under covers
 road kind 1: 164330 samples, 14 blocked (0.01%), 1 blocked runs >= 4 m
 road kind 2: 135203 samples, 34 blocked (0.03%), 3 blocked runs >= 4 m
 road kind 3: 81526 samples, 0 blocked (0.00%), 0 blocked runs >= 4 m
-road kind 4: 988589 samples, 205055 blocked (20.74%), 33867 blocked runs >= 4 m
+road kind 4: 988589 samples, 205060 blocked (20.74%), 33868 blocked runs >= 4 m
 road kind 8: 58408 samples, 19 blocked (0.03%), 0 blocked runs >= 4 m
 within 3 km of the origin: blocked by parked 26630 / props 4652 / kit props 123 / walls or other 23174; residential centre line 3590 of 278057 blocked (1.29%)
-beyond: blocked by parked 69394 / props 12415 / kit props 304 / walls or other 68430; residential centre line 9611 of 710532 blocked (1.35%)
-residential centre line blocked by: parked 13054 / props 144 / kit props 0 / walls or other 3; a 0.6 m circle passes 13125 and is blocked 76
+beyond: blocked by parked 69397 / props 12418 / kit props 304 / walls or other 68429; residential centre line 9614 of 710532 blocked (1.35%)
+residential centre line blocked by: parked 13054 / props 147 / kit props 0 / walls or other 3; a 0.6 m circle passes 13126 and is blocked 78
 residential cross-sections shut right across (2 m apart): old 3 (wall on centre 0), new 13 (wall on centre 1)
   shut at (-948, 5826)
   shut at (-1205, 1272)
@@ -29,7 +29,7 @@ residential cross-sections shut right across (2 m apart): old 3 (wall on centre 
   shut at (5203, -746)
   shut at (6562, 2505)
   shut at (6574, 2512)
-33871 runs, 9130 within 3 km of the origin
+33872 runs, 9130 within 3 km of the origin
   (844, 199) 181 m kind 4 width 6.0
   (3863, 1705) 106 m kind 4 width 6.0
   (3061, 2329) 96 m kind 4 width 6.0
@@ -42,5 +42,5 @@ residential cross-sections shut right across (2 m apart): old 3 (wall on centre 
   (-2763, 1877) 77 m kind 4 width 6.0
   (3177, -1451) 76 m kind 4 width 6.0
   (2437, 1832) 75 m kind 4 width 6.0
-service ways: 239436 samples on the centre line, 339 against a building, 630 by something else at street level (542 on the way's own level); shut by a building right across: 0
+service ways: 239436 samples on the centre line, 339 against a building, 631 by something else at street level (543 on the way's own level); shut by a building right across: 0
 passages under buildings: 39

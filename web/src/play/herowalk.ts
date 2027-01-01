@@ -27,7 +27,7 @@ export function walkHeroes(climb: Climb) {
       if (!all) {
         // (made once the land is in: a floor is level, whatever the pavement under it)
         const pad = terrainT(...(w.base as [number, number]));
-        all = w.plans.filter((p) => !p.roof).map((p) => polySurface(p.slope ? 'stair' : 'roof', new Float32Array(p.poly.flat()), p.y, { pad, move: p.move, slope: p.slope && { ox: p.slope.o[0], oz: p.slope.o[1], ux: p.slope.u[0], uz: p.slope.u[1], len: p.slope.len, rise: p.slope.rise } }));
+        all = w.plans.filter((p) => !p.roof).map((p) => polySurface(p.slope ? 'stair' : 'roof', new Float32Array(p.poly.flat()), p.y, { pad, move: p.move, shiny: p.shiny, slope: p.slope && { ox: p.slope.o[0], oz: p.slope.o[1], ux: p.slope.u[0], uz: p.slope.u[1], len: p.slope.len, rise: p.slope.rise } }));
         const u = w.upper ?? [];
         for (let i = 0; i < u.length; i += 7) all.push(polySurface('prop', corners(u, i), u[i + 6], { pad, solid: u[i + 6] - u[i + 5] }));
       }
