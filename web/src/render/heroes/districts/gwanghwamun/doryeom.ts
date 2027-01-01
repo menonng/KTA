@@ -57,7 +57,7 @@ export function doryeomHouse(k: Kit) {
       bankHall(k, g, q0, q1, 0.15, F - 0.55, 0, { deep: 9, col: red, atm: 3.2, seed: 81, name: 'bank' });
       for (let i = 0; i < n; i++) g.pane(U[i], U[i] + w, 0.15, F - 0.5, 0, 0.14, 1.1), front(g, U[i], U[i] + w, 0.15, F - 0.5, 0, { step: w, transom: 2.6, doors: i === 1 ? [U[1] + 0.05] : [], dw: w - 0.1, col: rgb(74, 76, 78) });
       f.box('metal', U[1] - 0.2, U[4] + w + 0.2, 3.5, 4.35, 0.02, 0.2, L(rgb(34, 62, 84)), true), f.letters('bank', (U[1] + U[4] + w) / 2, 3.68, 0.48, { col: rgb(196, 200, 200), d: 0.2, t: 0.05, day: 0.1, night: 1.1 });
-      hedge(k, f, 2, W - 0.5, 2.6, 900, { h: 1.2, T: T0 });
+      hedge(k, f, 2, W - 0.5, 2.6, 900, { h: 1.05, T: T0 });
     } else {
       // from the south: tea and cakes, the way in, offices, a shop, rooms to let
       const R: [number, number, 'cakes' | 'lobby' | 'desk' | 'soap' | 'choc'][] = [[0, 2, 'cakes'], [2, 5, 'desk'], [5, 9, 'lobby'], [9, 12, 'desk'], [12, 14, 'lobby'], [14, 17, 'desk']];
@@ -113,7 +113,7 @@ export function doryeomHouse(k: Kit) {
  */
 export function pointTower(k: Kit) {
   const T0 = landFrom(POINT_ON), ring: V2[] = [[4287.5, -1764.6], [4287.5, -1757.5], [4313.5, -1711.5], [4327.9, -1716.8], [4321.8, -1766.2]];
-  const blue = rgb(50, 82, 116), sky = rgb(62, 98, 130), band = L(rgb(52, 58, 66), 3, 0), fin = L(rgb(88, 94, 102)), belts = [16.8, 24.7, 36.9, 53.1, 73.2], T = 88.7, B = 5.2;
+  const blue = rgb(50, 82, 116), sky = rgb(62, 98, 130), band = L(rgb(52, 58, 66), 3, 0), fin = L(rgb(134, 138, 142)), belts = [16.8, 24.7, 36.9, 53.1, 73.2], T = 88.7, B = 5.2;
   for (const f of k.faces(ring)) {
     const W = f.len, east = f.n[0] > 0.9, n = Math.max(1, Math.round(W / 1.5)), p = W / n;
     const s0 = east ? Math.round(29.5 / p) * p : -9, s1 = east ? s0 + 3 * p : -9;
