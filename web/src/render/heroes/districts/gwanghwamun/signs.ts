@@ -274,6 +274,30 @@ export function drawSigns(p: SignPage) {
     g.font = `600 11px ${FONT}`;
     g.fillText('일요일 저녁 7시 50분', w - 150, 64);
   });
+  // the telephone company's north screen: painted walls, fat strokes that cross and run
+  p.put('gb_spray', 400, 260, (g, w, h) => {
+    const r = rng(41), C = ['#a65a3c', '#c49a4c', '#5f8a6a', '#7a4f78', '#4a7c8c', '#b5646c'];
+    g.fillStyle = '#5a4038';
+    g.fillRect(0, 0, w, h);
+    for (let j = 0; j < 13; j++) for (let i = -1; i < 9; i++) (g.fillStyle = C[Math.floor(r() * 6)]), (g.globalAlpha = 0.16 + r() * 0.22), g.fillRect(i * 50 + (j % 2) * 25, j * 20, 48, 18);
+    g.lineCap = 'round';
+    for (let i = 0; i < 16; i++) {
+      const x = 20 + i * 25, y = h * (0.3 + 0.35 * r());
+      for (const [lw, c, a] of [[26, '#2c2426', 0.8], [19, C[i % 6], 0.95], [5, '#d8ccb4', 0.7]] as const) {
+        g.globalAlpha = a;
+        g.strokeStyle = c;
+        g.lineWidth = lw;
+        g.beginPath();
+        g.moveTo(x, y - 46);
+        g.bezierCurveTo(x + 52, y - 60, x - 34, y + 34, x + 26 + (i % 3) * 8, y + 50);
+        g.stroke();
+      }
+      g.globalAlpha = 0.6;
+      g.fillStyle = C[i % 6];
+      g.fillRect(x + 20, y + 50, 4, 20 + r() * 46);
+    }
+    g.globalAlpha = 1;
+  });
   // a ministry's flag: a round badge of our own on white
   p.put('gb_gov', 180, 120, (g, w, h) => {
     g.fillStyle = '#dedcd6';

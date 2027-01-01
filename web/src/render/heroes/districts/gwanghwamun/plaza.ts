@@ -1,11 +1,12 @@
 // Both sides of 광화문광장: the government's old slab and its tower, the museum with the long screen, the
 // embassy, the telephone company's two buildings. Every front was laid flat from a panorama taken on the
 // square on 2023-12-03 (docs/districts/gwanghwamun.md): lengths are the map's, all else was read off in metres.
+import type { NameId } from '../../letters';
 import { Face, rgb, rng, shade, type Hole, type Kit, type RGB, type V2 } from '../../kit';
 import { ball, guest } from '../../indoors';
 import { fitOut } from '../../trades';
 import { rail } from '../itaewon/parts';
-import { gallery, jars } from '../itaewon/rooms';
+import { coffee, gallery, jars } from '../itaewon/rooms';
 import { bicycle, camera, condenser, drain } from '../ydp/fittings';
 import { back, bench, BLACK, bed, bollards, bowl, cheek, cones, DARK, DECK, doors, facing, fins, flat, front, front as frontOf, G, L, lathe, notice, parlour, punched, revolver, roofPlant, soffit, STEEL, stoneFloor, storeys, strip } from './lib';
 
@@ -474,21 +475,22 @@ export function mission(k: Kit) {
 }
 
 /** A curtain wall as the telephone company's old building wears since 2025: rows of glass, a pale panel at each column. */
-function clad(k: Kit, f: Face, rows: [number, number][], cols: number[], seed: number, o: { from?: number; to?: number; skip?: (u: number, y: number) => boolean; dark?: boolean } = {}) {
-  const R = rng(seed), a0 = o.from ?? 0, b0 = o.to ?? f.len, teal = rgb(134, 172, 168), navy = rgb(52, 74, 94), mid = rgb(92, 128, 138), sp = o.dark ? L(rgb(92, 106, 106), 1.2, 0) : L(rgb(150, 162, 160), 1.2, 0);
+function clad(k: Kit, f: Face, rows: [number, number][], cols: number[], seed: number, o: { from?: number; to?: number; skip?: (u: number, y: number) => boolean; dark?: boolean; plain?: boolean } = {}) {
+  const R = rng(seed), a0 = o.from ?? 0, b0 = o.to ?? f.len, teal = rgb(92, 124, 122), navy = rgb(32, 46, 60), mid = rgb(62, 90, 98), sp = o.dark ? L(rgb(74, 86, 86), 1.2, 0) : L(rgb(104, 116, 114), 1.2, 0);
   const C = [a0, ...cols.filter((c) => c > a0 + 0.6 && c < b0 - 0.6), b0];
   rows.forEach(([y0, y1], j) => {
+    const ln = o.plain || y0 > 34 ? 0.011 : 0.03; // (higher up the blades stand for the bars)
     const up = rows[j + 1]?.[0] ?? y1 + 1.3;
     for (let i = 0; i + 1 < C.length; i++) {
       const a = C[i], b = C[i + 1];
       if (o.skip?.((a + b) / 2, (y0 + y1) / 2)) continue;
       const g = i ? 0.95 : 0, m = R();
-      if (g) f.glass(a, a + g, y0, y1, 0, { nu: 1, nv: 1, col: rgb(196, 208, 200), line: 0.03, use: 4 });
+      if (g) f.glass(a, a + g, y0, y1, 0, { nu: 1, nv: 1, col: rgb(112, 126, 121), line: 0.011, use: 4 });
       // clear, half drawn, or the blinds down, storey by storey much alike
       const c = o.dark ? (m > 0.7 ? mid : rgb(44, 60, 66)) : m > 0.66 ? teal : m > 0.36 ? mid : navy, n = Math.max(1, Math.round((b - a - g) / 1.2));
       const cut = m > 0.36 && m < 0.8 && !o.dark ? y0 + (y1 - y0) * 0.3 : y0;
-      if (cut > y0) f.glass(a + g, b, y0, cut, 0, { nu: n, nv: 1, col: navy, line: 0.03, use: 0 });
-      f.glass(a + g, b, cut, y1, 0, { nu: n, nv: 1, col: c, line: 0.03, dark: false, use: 0 });
+      if (cut > y0) f.glass(a + g, b, y0, cut, 0, { nu: n, nv: 1, col: navy, line: ln, use: 0 });
+      f.glass(a + g, b, cut, y1, 0, { nu: n, nv: 1, col: c, line: ln, dark: false, use: 0 });
     }
     for (let i = 0; i + 1 < C.length; i++) if (!o.skip?.((C[i] + C[i + 1]) / 2, (y0 + y1) / 2)) f.box('metal', C[i], C[i + 1], y1, up, 0, 0.07, sp);
   });
@@ -508,9 +510,9 @@ export function phoneWest(k: Kit) {
   const main = strip(f, 0, W, D1, 0), rows = [...low, ...up], Sa = 29.2 * sc, Sb = 52 * sc;
   clad(k, f, rows, cols, 178, { skip: (u, y) => y < 33 && (u < Sa || u > Sb) });
   f.rect('metal', 0, W, 14.9, 16.4, 0, L(rgb(110, 122, 120), 1.2, 0));
-  f.glass(0, W, 12.0, 14.9, -0.3, { nu: 72, nv: 1, col: rgb(56, 80, 80), line: 0.03, use: 0 });
+  f.glass(0, W, 12.0, 14.9, -0.3, { nu: 72, nv: 1, col: rgb(44, 62, 64), line: 0.03, use: 0 });
   // thin white blades down the upper storeys, a railing of the same over the roof
-  k.detail(() => fins(f, 'metal', 0.05, 73, (W - 0.12) / 72, 0.06, 34.4, 65.4, 0, 0.32, L(rgb(214, 217, 214))));
+  k.detail(() => fins(f, 'metal', 0.05, 73, (W - 0.12) / 72, 0.05, 34.4, 65.4, 0, 0.26, L(rgb(132, 140, 138))));
   const crown = (g: Face, y: number) => {
     g.box('metal', 0, g.len, y - 0.25, y, -0.9, 0.3, L(rgb(214, 216, 212)), true);
     k.detail(() => { for (let u = 0.3; u < g.len; u += 1.2) g.box('metal', u, u + 0.16, y - 1.6, y - 0.2, -0.4, 0.28, L(rgb(206, 208, 204))); });
@@ -521,9 +523,9 @@ export function phoneWest(k: Kit) {
   const s = new Face(k, f.xz(W, 0), f.xz(W, D1)), n0 = new Face(k, f.xz(0, D1), f.xz(0, 0));
   for (const g of [s, n0]) {
     const o = g === n0;
-    if (o) clad(k, g, rows, [5.9, 11.8], 12, { dark: false });
+    if (o) clad(k, g, rows, [5.9, 11.8], 12, { plain: true });
     else {
-      g.glass(0, g.len, 14.9, 65.5, 0, { nu: 13, nv: 27, col: rgb(44, 48, 50), line: 0.05, use: 0 });
+      g.glass(0, g.len, 14.9, 65.5, 0, { nu: 13, nv: 27, col: rgb(44, 48, 50), line: 0.011, use: 0 });
       k.detail(() => { for (let y = 34.4; y < 65; y += 0.95) g.box('metal', 0, g.len, y, y + 0.1, 0, 0.16, L(rgb(70, 66, 60))); });
     }
     if (o) g.rect('metal', 0, g.len, 12, 16.4, 0, L(rgb(110, 122, 120), 1.2, 0));
@@ -535,8 +537,8 @@ export function phoneWest(k: Kit) {
   k.cap('conc', slot, 68.6, DECK);
   for (const g of k.faces(rear)) {
     const c = Array.from({ length: Math.floor(g.len / 5.9) }, (_, i) => (i + 1) * 5.9);
-    clad(k, g, [[4, 6.6] as [number, number], [8.2, 10.6], [12, 14.6], ...rows.filter((r) => r[0] < 57)], c, 90 + Math.round(g.len), { dark: true });
-    g.rect('metal', 0, g.len, 0, 4, 0, L(rgb(108, 116, 114), 1.2, 0));
+    clad(k, g, [[4, 6.6] as [number, number], [8.2, 10.6], [12, 14.6], ...rows.filter((r) => r[0] < 57)], c, 90 + Math.round(g.len), { dark: true, plain: true });
+    stoneFloor(g, 0, g.len, 4, L(rgb(112, 114, 110), 1.2, 0.8), { step: 4.6, w: 2.8, sill: 1, head: 3.3, not: (i) => i % 4 === 2 }), camera(g, g.len / 2, 3.7, 0);
     if (g.len < 20) g.box('metal', g.n[1] > 0 ? 0 : g.len - 1.1, g.n[1] > 0 ? 1.1 : g.len, 0, 59.5, 0, 0.35, L(rgb(178, 190, 184), 0, 3.8), true);
     crown(g, 59.6);
   }
@@ -549,7 +551,7 @@ export function phoneWest(k: Kit) {
   };
   const BX = L(rgb(40, 42, 48));
   f.box('metal', 0, Sa, 14.9, 34, 0, 0.95, BX, true);
-  scr(f, 0.05, Sa - 0.2, 'scr_wave');
+  scr(f, 0.05, Sa - 0.2, 'gb_spray');
   f.box('metal', Sb, W + 0.95, 14.9, 34, 0, 0.95, BX, true);
   s.box('metal', -0.95, 5.2, 14.9, 34, 0, 0.95, BX, true);
   scr(f, Sb + 0.05, W + 0.95, 'scr_city');
@@ -557,38 +559,51 @@ export function phoneWest(k: Kit) {
   s.letters('qt_say', 2.4, 27.6, 1.1, { col: rgb(52, 54, 60), d: 0.98, t: 0.03, day: 0, night: 0.2 });
   s.letters('qt_say2', 2.4, 25.6, 1.1, { col: rgb(52, 54, 60), d: 0.98, t: 0.03, day: 0, night: 0.2 });
   // ---- the plinth: two bands of ribbed glass, a floor of wide windows between them, brick and glass at the pavement
-  const PO = 1.05, rib = L(rgb(138, 150, 146), 0.42, 0);
+  const PO = 1.05, rib = L(rgb(102, 112, 109), 0.42, 0);
   const plinth = (g: Face, a: number, b: number) => {
     for (const [y0, y1] of [[4.95, 7.35], [10.1, 12.0]]) g.box('metal', a, b, y0, y1, -0.5, PO, rib, true);
-    fitOut(k, g.part(a, b, PO - 0.4), 0, b - a, 7.35, 10.1, 0, ['cafe', 'office', 'lobby'], 22);
-    fins(g, 'metal', a + 0.2, Math.floor((b - a) / 1.2), 1.2, 0.07, 7.35, 10.1, PO - 0.4, PO - 0.05, L(rgb(166, 174, 170)));
+    // (the storey between: wide panes, warm behind, a rail across them)
+    g.glass(a, b, 7.35, 10.1, PO - 0.4, { nu: Math.round((b - a) / 1.2), nv: 1, col: rgb(50, 60, 60), line: 0.011, use: 2 }), k.detail(() => g.box('metal', a, b, 8.35, 8.41, PO - 0.38, PO - 0.3, L(rgb(150, 156, 152))));
+    k.detail(() => { for (const [y0, y1] of [[4.95, 7.35], [10.1, 12.0]]) for (let u = a + 0.6; u < b; u += 2.4) g.box('metal', u, u + 0.05, y0 + 0.02, y1 - 0.02, PO, PO + 0.05, L(rgb(128, 137, 133))); });
+    soffit(g, a + 1, b - 1, 4.95, PO - 0.45, Math.round((b - a) / 3.4), { wall: PO - 1.55, fall: 3.6 });
+    fins(g, 'metal', a + 0.2, Math.floor((b - a) / 1.2), 1.2, 0.07, 7.35, 10.1, PO - 0.4, PO - 0.05, L(rgb(132, 140, 136)));
   };
   plinth(f, 0, W);
   plinth(s, -PO + 0.02, 13.5);
   k.cap('conc', strip(f, 0, W, -0.6, PO), 12.02, DECK);
   const g = f.part(0, W, PO - 1.6), white = L(rgb(204, 204, 196)), brick = L(rgb(112, 76, 60), 0.21, 0.07, 2);
-  const shop = (a: number, b: number, t: ('cafe' | 'lobby' | 'office' | 'beauty')[], seed: number) => fitOut(k, g, a, b, 0.12, 4.6, 0, t, seed);
-  g.box('metal', 0, W, 4.6, 4.95, -0.2, 0.2, L(DARK));
-  shop(0, 14, ['lobby'], 1);
+  const F = 0.13, c1 = 4.6, q0 = 20 * sc, q1 = q0 + 34.5, dk = rgb(62, 66, 66);
+  g.box('metal', 0, W, c1, 4.95, -0.2, 0.2, L(DARK, 1.2, 0));
+  // ---- from the north: the hall of the offices, a tea bar, six bays of brick with a shop door each, coffee, the company's own shop, the corner hall
+  const room1 = (w: Face, a: number, b: number, kind: Parameters<typeof parlour>[5] | 'coffee', seed: number, doors: number[], sill?: number) => {
+    if (kind === 'coffee') coffee(k, w, [a, b, F, c1], -0.05, seed, { deep: 6, people: 0.4, wall: rgb(140, 126, 108) });
+    else parlour(k, w, [a, b, F, c1], -0.05, 6, kind, seed);
+    w.pane(a, b, F, c1, -0.05, 0.1, 1.15), front(w, a, b, F, c1, -0.05, { doors, transom: 2.7, step: 1.5, col: dk, sill });
+    w.box('conc', a - 0.3, a + 0.02, 0, c1, -0.4, 0.14, white, true), notice(w, a + 0.2, 1.3, 0.34, 0.5, -0.03);
+  };
+  room1(g, 0.35, 13.8, 'lobby', 181, [4.2, 6.2, 8.2]), room1(g, 14.2, q0 - 0.1, 'cakes', 182, [15.6], 0.4);
   for (let i = 0; i < 6; i++) {
-    const a = 20 * sc + i * 5.75, b = a + 5.75;
-    g.box('brick', a + 0.6, b, 0, 4.6, -0.3, 0, brick);
-    g.box('conc', a, a + 0.6, 0, 4.6, -0.3, 0.12, white);
-    const h = { u0: a + 2, u1: a + 4.2, y0: 0.12, y1: 3.1 };
-    g.rect('metal', h.u0, h.u1, h.y0, h.y1, 0.01, L(BLACK));
-    g.glass(h.u0 + 0.1, h.u1 - 0.1, 0.2, 3, 0.03, { nu: 2, nv: 1, col: rgb(92, 96, 92), line: 0.05, use: 2 });
-    k.detail(() => g.frame(h, 0.02, 0.08, 0.08, L(DARK)));
+    const a = q0 + i * 5.75, b = a + 5.75, h = { u0: a + 1.5, u1: a + 4.7, y0: F, y1: 3.2 };
+    g.wall('brick', a + 0.6, b, 0, c1, [h], brick), g.box('conc', a, a + 0.6, 0, c1, -0.3, 0.14, white, true), g.reveal('brick', h, 0.3, brick);
+    parlour(k, g, [h.u0 - 0.6, h.u1 + 0.6, F, 3.3], -0.32, 3.2, 'desk', 190 + i), g.pane(h.u0, h.u1, h.y0, h.y1, -0.3, 0.12, 1.15), front(g, h.u0, h.u1, h.y0, h.y1, -0.3, { doors: [h.u0 + 0.05], dw: 1.5, transom: 2.3, step: 1.6, col: rgb(44, 46, 48) });
+    k.detail(() => { g.box('metal', h.u0 - 0.1, h.u1 + 0.1, 3.25, 3.75, 0, 0.14, L([rgb(52, 64, 60), rgb(66, 54, 48), rgb(52, 58, 72)][i % 3]), true), g.box('metal', b - 0.55, b - 0.15, 1.9, 2.3, 0.02, 0.3, L(DARK), true); });
+    g.wash(a + 0.05, a + 0.55, 0.2, 4, 0.16, rgb(48, 44, 34));
   }
-  shop(14, 20 * sc, ['cafe'], 2);
-  shop(20 * sc + 34.5, W - 14, ['cafe', 'beauty', 'lobby'], 3);
-  shop(W - 14, W - 0.4, ['lobby'], 4);
-  doors(k, g, 40 * sc + 14, 3, 0.12, 0.03);
-  g.letters('qt', 72 * sc, 5.65, 0.9, { col: rgb(236, 238, 238), d: PO - 0.55 + 1.12, t: 0.08, day: 0.05, night: 1 });
+  for (const [i, id] of (['gb_trip', 'gb_tea', 'pharm', 'gb_tax', 'gb_cacao', 'gb_soap'] as const).entries()) k.detail(() => g.letters(id as NameId, q0 + i * 5.75 + 3.1, 3.38, 0.24, { col: rgb(206, 202, 190), d: 0.15, t: 0.03, day: 0.05, night: 1, ...(i === 5 ? { fit: 2.6 } : {}) }));
+  const m0 = q1 + 9;
+  room1(g, q1 + 0.3, m0 - 0.1, 'coffee', 183, [q1 + 4], 0.4), room1(g, m0 + 0.3, W - 14.2, 'soap', 184, [m0 + 2.4]), room1(g, W - 13.8, W - 0.4, 'lobby', 185, [W - 9, W - 7, W - 5]);
+  k.detail(() => g.letters('books', q1 + 4.6, 4.66, 0.26, { col: rgb(206, 202, 190), d: 0.21, t: 0.04, day: 0.05, night: 1 })), g.letters('qt', m0 + 4, 4.66, 0.26, { col: rgb(206, 206, 202), d: 0.21, t: 0.04, day: 0.05, night: 1.1 });
+  g.letters('qt', 72 * sc, 5.65, 0.9, { col: rgb(206, 208, 206), d: PO - 0.55 + 1.12, t: 0.08, day: 0.05, night: 1 });
   const sg = s.part(0, 13.5, PO - 1.4);
-  fitOut(k, sg, 0, 13.5, 0.12, 4.6, 0, ['lobby', 'cafe'], 9);
+  room1(sg, 0.35, 6.4, 'desk', 186, [2.6]), room1(sg, 6.8, 13.2, 'cakes', 187, [9]);
+  camera(g, 14, 4.2, 0.14), camera(g, W - 14, 4.2, 0.14), camera(sg, 6.6, 4.2, 0.14);
   k.cap('stone', strip(f, 0, W, -26, PO), 0.11, L(rgb(168, 166, 160), 0.9, 0.9));
   bed(k, f, 46 * sc, 53 * sc, 2.2, 3.2, 3);
   bed(k, f, 58 * sc, 70 * sc, 2.2, 3.2, 4);
+  bench(f, 24, 26.2, 3), bench(f, 31, 33.2, 3), bench(f, 38, 40.2, 3), bollards(f, [3.5, 5.3, 7.1, 8.9, 10.7, W - 11, W - 9.2, W - 7.4, W - 5.6], 3.2);
+  for (const u of [15, 18, q1 + 1, q1 + 8]) { const p = f.xz(u, PO + 0.5); k.detail(() => { k.tube('conc', p[0], p[1], 0.3, 0, 0.5, L(rgb(132, 128, 120)), 12), k.shrub(p[0], 0.42, p[1], 0.44, 1500 + Math.round(u)); }); }
+  // (the garden on its roof shows over the edge)
+  k.detail(() => { const G = rng(1789); for (let u = 6; u < W - 4; u += 2.1) if (G() < 0.7) { const p = f.xz(u, -1.6 - G()); k.shrub(p[0], 65.5, p[1], 1 + G() * 0.7, 1600 + Math.round(u)); } });
   // its name at the top right corner, and on the end
   f.box('metal', W - 11.5, W - 2.2, 60.9, 64.9, 0.02, 0.36, L(rgb(58, 70, 84), 1.2, 0));
   f.letters('qt', W - 5.2, 61.5, 2.5, { col: rgb(226, 228, 228), side: rgb(120, 124, 126), d: 0.38, t: 0.2, day: 0.1, night: 1.2 });
@@ -632,7 +647,7 @@ export function phoneEast(k: Kit) {
       for (const u of [0, f.len - 0.5]) f.box('metal', u, u + 0.5, y0, T, 0, 0.12, L(rgb(180, 184, 182), 0, fh));
     }
   }
-  k.cap('metal', ring, y0, L(rgb(120, 122, 120), 1.5, 1.5), true);
+  k.cap('conc', ring, y0, L(rgb(150, 148, 140), 4.2, 4.2), true);
   k.cap('conc', ring, T - 1.2, DECK);
   // the garden and its slab
   const hut = back(ring, 5);
@@ -678,10 +693,11 @@ export function phoneEast(k: Kit) {
   for (const [n, [u, d, q]] of ([[3.2, 1.6, 1.3], [6.6, 3.4, 1.05], [9.6, 1.4, 1.2], [33.6, 2.0, 1.25], [37, 3.6, 1.0], [45.5, 2.4, 1.3]] as [number, number, number][]).entries()) bowl(k, west.xz(u, d), q, 1100 + n * 7);
   for (const [n, u] of [11.6, 14, 40, 42.4].entries()) cones(west, u, 4.6, 1200 + n * 31);
   k.detail(() => {
-    west.box('conc', 0.5, 15.8, 0, 0.06, 5.8, 8.4, L(rgb(122, 104, 82))), west.box('conc', 34.5, 49, 0, 0.06, 5.8, 8.4, L(rgb(122, 104, 82)));
+    west.box('conc', 0.5, 15.8, 0, 0.06, 5.8, 8.4, L(rgb(88, 76, 62))), west.box('conc', 34.5, 49, 0, 0.06, 5.8, 8.4, L(rgb(88, 76, 62)));
     const G = rng(333);
-    for (let i = 0; i < 34; i++) { const u = (i % 2 ? 34.8 : 0.8) + G() * 13.8, d = 6.2 + G() * 1.9, p = west.xz(u, d), q = 0.16 + G() * 0.34; lathe(k, 'stone', p[0], p[1], [[q, 0], [q * 1.05, q * 0.35], [q * 0.7, q * 0.72], [0.01, q * 0.82]], L(shade(rgb(150, 142, 130), 0.8 + G() * 0.35)), 7); }
-    for (let i = 0; i < 20; i++) { const u = (i % 2 ? 34.8 : 0.8) + G() * 13.8, p = west.xz(u, 8.0 + G() * 0.5); k.shrub(p[0], 0, p[1], 0.35 + G() * 0.3, 1300 + i); }
+    for (let i = 0; i < 60; i++) { const u = (i % 2 ? 34.8 : 0.8) + G() * 13.8, d = 6.2 + G() * 1.9, p = west.xz(u, d), q = 0.16 + G() * 0.34; lathe(k, 'stone', p[0], p[1], [[q, 0], [q * 1.05, q * 0.35], [q * 0.7, q * 0.72], [0.01, q * 0.82]], L(shade(rgb(150, 142, 130), 0.8 + G() * 0.35)), 7); }
+    for (let i = 0; i < 44; i++) { const u = (i % 2 ? 34.8 : 0.8) + G() * 13.8, p = west.xz(u, (i % 3 ? 7.9 : 5.9) + G() * 0.5); k.shrub(p[0], 0, p[1], 0.3 + G() * 0.32, 1300 + i); }
+    for (let i = 0; i < 12; i++) { const p = west.xz(-3.4 + (i % 6) * 1.1, 2.6 + Math.floor(i / 6) * 1.5 + (i % 2) * 0.5); k.shrub(p[0], 0, p[1], 0.95 + (i % 4) * 0.1, 1400 + i); }
     for (const [u, d, a] of [[22, 2.4, 0.3], [18.6, 3.2, 3.4], [28.4, 1.4, 1.7]]) { const p = west.at(u, 0.1, d); guest(k, p[0], p[1], p[2], a, false, rgb(66, 70, 82), rgb(26, 23, 22), 0.4); }
   });
   bench(west, 16.4, 18.4, 5.4), bench(west, 31, 33, 5.4), bollards(west, [19.5, 21.2, 22.9, 24.6, 26.3, 28], 6.4);
