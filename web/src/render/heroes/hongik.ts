@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { fitOut } from './trades';
 import { Face, inset, Kit, outward, rgb, rng, shade, type Hole, type Look, type RGB, type V2, type V3 } from './kit';
 import { plant } from './station';
-import { aBoard, cables, camera, coffee, cone, doors, drain, flat, gas, meters, put, roofUnit } from './hongdae/parts';
-import { disc, I, room } from './indoors';
+import { aBoard, cables, camera, coffee, cone, doors, drain, flat, gas, meters, outTable, put, roofUnit, tub } from './hongdae/parts';
+import { ball, disc, I, room } from './indoors';
 
 const L = (col: RGB, x = 0, y = 0, z = 0): Look => ({ col, aux: [x, y, z] });
 const WHITE = rgb(222, 222, 218), DARK = rgb(44, 46, 50), BLACK = rgb(26, 27, 29);
@@ -18,7 +18,7 @@ const WHITE = rgb(222, 222, 218), DARK = rgb(44, 46, 50), BLACK = rgb(26, 27, 29
  */
 export function coralBank(k: Kit) {
   const ring: V2[] = [[-202.31, 349.63], [-218.79, 355.49], [-222.3, 354.93], [-237.03, 339.1], [-237.17, 337.02], [-231.86, 331.87], [-225.1, 323.5], [-208.74, 340.49], [-205.5, 341.47]];
-  const c = rgb(226, 176, 160), P = L(c), in_ = shade(c, 0.86), OUT = 1.25, H = 9.7, deck = 9.3, WOOD: Look = { col: rgb(116, 74, 60) };
+  const c = rgb(172, 112, 100), P = L(c, 3, 0), in_ = shade(c, 0.86), OUT = 1.25, H = 9.7, deck = 9.3, WOOD: Look = { col: rgb(116, 74, 60) };
   const body = inset(ring, OUT), g = -0.5;
   // (its foot goes down the slope of 홍익로 in the same render as its walls)
   k.ring('conc', inset(ring, OUT - 0.42), -4, 0.04, P);
@@ -29,6 +29,9 @@ export function coralBank(k: Kit) {
     const front = f.n[0] > 0.2 && south(f) && f.len > 8, side = f.n[0] < -0.6 && f.n[1] > 0.5, cut = f.len < 3.4 && (south(f) || f.n[0] < -0.9);
     if (!front && !side && !cut) {
       f.rect('conc', 0, f.len, 0, 7.9, 0, P);
+      // towards the neighbours: a door for goods, louvres, pipes, meters, the machines in a row
+      drain(f, 0.4, 0, 7.8, 0, rgb(132, 88, 80)), camera(f, f.len * 0.5, 4.4);
+      if (f.len > 9) { meters(f, 1.4, 1.2, 5), gas(f, 4, 1, 3.6), cables(f, 1, f.len - 1, 3.9, 0, 3, 4), k.detail(() => { for (let q = 0; q < 4; q++) roofUnit(f, f.len - 7 + q * 1.3, 0, 0.1); f.box('metal', 5, 6.1, 0, 2.15, 0, 0.05, L(rgb(120, 82, 74))), f.box('metal', 5.9, 5.95, 0.95, 1.15, 0.05, 0.12, L(rgb(150, 152, 152))), f.box('metal', 7, 9.2, 4.8, 6.4, 0, 0.1, L(rgb(118, 80, 72), 0, 0.14)); }); }
       continue;
     }
     const n = Math.max(1, Math.round(f.len / 3)), w = f.len / n, pw = 0.55;
@@ -39,10 +42,10 @@ export function coralBank(k: Kit) {
         f.rect('conc', a, b, 0, 3.76, g + 0.12, P);
         k.detail(() => f.sign('ad_face2', (a + b) / 2, 2.05, 2.3, g + 0.16, [1, 1, 1], 0.55));
       } else {
-        fitOut(k, f, a + 0.08, b - 0.08, lo.y0, 3.76, g, ['beauty'], Math.round(a) + 3, rgb(238, 186, 172));
-        if (!door) f.box('conc', a, b, 0, 0.4, g - 0.1, g + 0.12, P);
+        fitOut(k, f, a + 0.08, b - 0.08, lo.y0, 3.76, g, ['beauty'], Math.round(a) + 3, rgb(196, 142, 128));
+        if (door) doors(f, a + 0.2, b - 0.2, 0.04, 2.46, g + 0.02, L(DARK)); else f.box('conc', a, b, 0, 0.4, g - 0.1, g + 0.12, P);
       }
-      fitOut(k, f, a + 0.08, b - 0.08, 5.3, 7.3, g, ['beauty', 'cafe'], Math.round(a), rgb(238, 186, 172));
+      fitOut(k, f, a + 0.08, b - 0.08, 5.3, 7.3, g, ['beauty', 'cafe'], Math.round(a), rgb(196, 142, 128));
       for (const h of poster ? [hi] : [lo, hi]) {
         f.reveal('conc', h, -g, L(in_));
         k.detail(() => {
@@ -62,6 +65,9 @@ export function coralBank(k: Kit) {
           f.box('lamp', a + 0.1, a + 0.34, 0.5, 3.66, g - 0.16, g - 0.12, L(rgb(255, 150, 150)));
         });
     }
+    // spots let into the brow over every pier, their light down the coral; the barrier of straps along the shop's queue
+    for (let i = 0; i <= n; i++) { const u = Math.min(f.len - 0.3, Math.max(0.3, i * w)); f.wash(u - 0.5, u + 0.5, 7.8, 4.6, 0.17, rgb(104, 66, 54)), k.detail(() => disc(k, f.at(u, 7.79, 0.55), 0.08, I(rgb(255, 232, 210), 0, 3), 10)); }
+    if (front || side) k.detail(() => { for (let u = 0.8; u < f.len - 1; u += 1.9) { const q = f.xz(u, 1.0); k.tube('metal', q[0], q[1], 0.16, 0, 0.03, L(BLACK), 12), k.tube('metal', q[0], q[1], 0.028, 0, 0.95, L(BLACK), 8); if (u + 1.9 < f.len - 1 && Math.round(u / 1.9) % 4 !== 2) f.box('metal', u, u + 1.9, 0.84, 0.89, 0.99, 1.01, L(rgb(36, 34, 36)), true); } });
     for (let i = 0; i <= n; i++) f.box('conc', Math.max(0, i * w - pw / 2), Math.min(f.len, i * w + pw / 2), 0, 7.9, g - 0.1, 0.16, P);
     if (cut && south(f))
       k.detail(() => {
@@ -80,6 +86,8 @@ export function coralBank(k: Kit) {
     k.quad('conc', q(wall[i], 7.85), q(wall[j], 7.85), q(under[j], 7.8), q(under[i], 7.8), P);
     k.quad('conc', q(under[i], 7.8), q(under[j], 7.8), q(R[j], 8.6), q(R[i], 8.6), P);
     k.quad('conc', q(R[i], 8.6), q(R[j], 8.6), q(R[j], H), q(R[i], H), P);
+    // (the brow is of sheets a bay long: their joints, a bead along its lower edge)
+    k.detail(() => { const b = new Face(k, R[i], R[j]), n = Math.max(1, Math.round(b.len / 3)); for (let m = 1; m < n; m++) b.box('metal', (m * b.len) / n - 0.012, (m * b.len) / n + 0.012, 8.6, H, 0, 0.006, L(rgb(92, 58, 52))); b.box('metal', 0, b.len, 8.57, 8.63, -0.02, 0.02, L(rgb(132, 84, 76))); });
   }
   k.roof('conc', ring, H, H - deck, 0.35, P, WOOD);
   k.detail(() => {
@@ -97,7 +105,11 @@ export function coralBank(k: Kit) {
   s.box('conc', 7.2, 13.2, deck, deck + 0.35, -10.4, -6.4, P);
   k.quad('glass', s.at(7.5, deck + 0.37, -6.7), s.at(12.9, deck + 0.37, -6.7), s.at(12.9, deck + 0.37, -10.1), s.at(7.5, deck + 0.37, -10.1), { col: rgb(52, 70, 80), aux: [0.03, 0.03, 0] }, [[0, 0], [4, 0], [4, 2], [0, 2]]);
   k.detail(() => {
-    s.box('conc', 1.5, 5.6, deck, deck + 0.75, -4.6, -3.8, L(WHITE));
+    s.box('conc', 1.5, 5.6, deck, deck + 0.75, -4.6, -3.8, L(rgb(168, 166, 160)));
+    // the roof garden: tables out on the boards, chairs, tubs, a string of lamps to the top storey
+    for (const [u, d] of [[3, -7.6], [6.2, -2.6], [9.6, -3.4], [13.4, -3], [17, -3.2], [20.4, -2.8]]) outTable(s, u, d, deck, 4, rgb(166, 164, 158), rgb(150, 148, 144), u);
+    for (const [u, d] of [[1, -6], [8, -1.8], [15.3, -1.8], [22.6, -2], [24, -5.2]]) tub(k, s.xz(u, d)[0], deck, s.xz(u, d)[1], 0.34, 300 + Math.round(u), rgb(150, 96, 86), 0.5);
+    for (const q of [3, 11, 19]) for (let i = 0; i < 9; i++) { const t = i / 8, y = H + 2.9 + (TOP - H - 2.9) * t - 4 * t * (1 - t) * 0.5, p = s.at(q, y, -0.6 - t * 9.8); ball(k, 'lamp', p, 0.045, L(rgb(255, 226, 180)), 6); if (i) { const u = (i - 1) / 8, a = s.at(q, H + 2.9 + (TOP - H - 2.9) * u - 4 * u * (1 - u) * 0.5, -0.6 - u * 9.8); k.bar('metal', a, p, 0.014, 0.014, L(BLACK)); } }
     for (const f of k.faces(inset(pent, 0.1))) if (f.len > 10 && f.n[1] > 0) f.pane(8, f.len - 0.4, TOP + 0.35, TOP + 1.2, 0, 0.03, 0.5);
     // banners on the brow's edge: one at each side of the corner, then one a bay
     const F = new Face(k, R[R.findIndex((p) => p[0] === -218.79)], [-202.31, 349.63]), A = new Face(k, [-222.3, 354.93], [-218.79, 355.49]);
@@ -106,7 +118,7 @@ export function coralBank(k: Kit) {
       k.tube('metal', p[0], p[1], 0.035, H - 0.4, H + 3.0, L(rgb(200, 200, 198)), 6);
       // (they all hang square to the corner)
       const b = new Face(k, p, [p[0] + A.t[0] * 0.6, p[1] + A.t[1] * 0.6]);
-      b.sign('mwo_v', 0.34, H + 1.72, 2.4, 0.01, [1, 1, 1], 0.35);
+      b.box('metal', 0.04, 0.72, H + 0.35, H + 3.0, -0.012, 0.0, L(rgb(168, 62, 62)), true), b.sign('mwo_v', 0.38, H + 1.68, 2.5, 0.008, [0.92, 0.55, 0.55], 0.35), k.bar('metal', b.at(0, H + 3.0, 0), b.at(0.74, H + 3.0, 0), 0.03, 0.03, L(rgb(190, 190, 188)));
     }
   });
 }

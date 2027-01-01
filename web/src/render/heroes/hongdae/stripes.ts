@@ -12,7 +12,7 @@ import { aBoard, BLACK, cables, camera, condenser, doors, drain, G, gas, L, mete
  */
 export function stripeTower(k: Kit) {
   const ring: V2[] = [[-235, 91.5], [-253.6, 107.8], [-270.1, 89.9], [-269.4, 89.2], [-270.7, 87.4], [-251, 67.8], [-248.2, 65.3], [-235.3, 79.1], [-240.9, 85]];
-  const Y0 = 18.83, P = 2.11, N = 18, H = 57.5, J = 12.24, LO = 14.32, LT = 46.6, M = 2.06;
+  const Y0 = 18.83, P = 2.11, H = 57.5, J = 12.24, LO = 14.32, LT = 46.6, M = 2.06;
   const white = L(rgb(178, 175, 186), M, 0), purple = L(rgb(62, 52, 82), M, 0), pale = L(rgb(158, 158, 166), M, 0), grey = L(rgb(112, 113, 118), 1.5, 1.5), stone = L(rgb(128, 128, 130), 1.2, 0.6), K = L(BLACK), IRON = L(rgb(146, 150, 154));
   const clear = rgb(70, 90, 94), frost = rgb(116, 138, 130);
   const front = new Face(k, [-253.6, 107.8], [-235, 91.5]);

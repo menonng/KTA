@@ -13,7 +13,7 @@ import { BLACK, cables, camera, doors, drain, G, gas, L, meters, put, roofUnit, 
  */
 export function cinemaMall(k: Kit) {
   const ring: V2[] = [[-14.75, -2.05], [-7.95, 4.45], [-46.45, 41.15], [-76.25, 8.65], [-38.7, -27.85]];
-  const H = 63.7, DECK = 57.6, white = L(rgb(186, 189, 190), 2.42, 1.33), plain = L(rgb(190, 193, 194)), grey = L(rgb(148, 152, 156), 0, 0.42), post = L(rgb(150, 154, 158)), blue = rgb(76, 106, 134);
+  const H = 63.7, DECK = 57.6, white = L(rgb(186, 189, 190), 2.42, 1.33), plain = L(rgb(190, 193, 194)), post = L(rgb(150, 154, 158)), blue = rgb(76, 106, 134);
   const front = new Face(k, [-38.7, -27.85], [-76.25, 8.65]), sw = new Face(k, [-76.25, 8.65], [-46.45, 41.15]);
   const same = (f: Face, g: Face) => f.n[0] * g.n[0] + f.n[1] * g.n[1] > 0.98;
   for (const f of k.faces(ring)) {

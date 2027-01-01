@@ -3,8 +3,6 @@ import { ball, deckOf, disc, I, shelves } from '../indoors';
 import { Face, inset, outward, rgb, rng, type Kit, type RGB, type V2, type V3 } from '../kit';
 import { plant } from '../station';
 import { BLACK, cables, camera, condenser, doors, drain, G, L, meters, put, roofUnit, STEEL } from './parts';
-
-const WHITE = rgb(206, 207, 204);
 /** The glass corner of the beauty store: a white cap round clear glass in 1.8 m panes, green rooms behind it, a dark band with the name. */
 export function oliveCorner(k: Kit) {
   // the map cuts the corner off too deeply: 2.74 m in the photograph

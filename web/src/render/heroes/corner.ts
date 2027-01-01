@@ -2,7 +2,7 @@
 // the building's own lines (tools/photo/README.md), and every height, bay and depth below was read off
 // the photograph with it, in metres. People in the pictures come out at 1.65-1.7 m.
 import { Face, inset, rgb, rng, shade, type Hole, type Kit, type Look, type RGB, type V2, type V3 } from './kit';
-import { ball, deckOf, disc, guest, I, room, shelves, table } from './indoors';
+import { ball, disc, guest, I, room, shelves, table } from './indoors';
 import { plant } from './station';
 import { aBoard, bicycle, cables, camera, condenser, doors, drain, gas, meters, roofUnit, sash, tub } from './hongdae/parts';
 import { fitOut } from './trades';

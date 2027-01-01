@@ -3,9 +3,8 @@
 // the mass, the bands and panes of each front, the lower floors, the roof and where the signs are.
 // Outlines are the map's; heights inside them were counted in storeys on the pictures.
 import { fitOut } from './trades';
-import { shelves } from './indoors';
-import { lampHall, oakStore } from './halls';
-import { Face, inset, Kit, outward, rgb, rng, shade, type Hole, type Look, type RGB, type V2, type V3 } from './kit';
+import { oakStore } from './halls';
+import { Face, inset, Kit, rgb, rng, shade, type Look, type RGB, type V2, type V3 } from './kit';
 
 const PALE = rgb(206, 207, 204), WHITE = rgb(224, 225, 222), DARK = rgb(44, 47, 50), BLACK = rgb(24, 25, 27);
 const L = (col: RGB, x = 0, y = 0, z = 0): Look => ({ col, aux: [x, y, z] });
@@ -30,17 +29,6 @@ export function plant(k: Kit, ring: V2[], y: number, seed: number, col: RGB = rg
     k.tube('metal', m[0], m[1], 0.06, y + 3.4, y + 9, L(rgb(190, 60, 50)), 6);
   });
 }
-
-/** A glass front in storeys: a band of panel at each floor, panes over it. */
-function banded(f: Face, u0: number, u1: number, y0: number, floors: number, fh: number, band: number, glass: RGB, wall: Look, o: { pane?: number; out?: number; use?: 0 | 1 | 2; m?: 'stone' | 'metal' } = {}) {
-  const n = Math.max(1, Math.round((u1 - u0) / (o.pane ?? 1.5)));
-  for (let i = 0; i < floors; i++) {
-    const y = y0 + i * fh;
-    f.box(o.m ?? 'metal', u0, u1, y, y + band, 0, o.out ?? 0.12, wall);
-    f.glass(u0, u1, y + band, y + fh, 0, { nu: n, nv: 1, col: glass, line: 0.03, use: o.use ?? 0 });
-  }
-}
-
 
 /**
  * 양화로 144: a white frame hung before a dark tower, eight pleated blades in it that swell and shrink by turns

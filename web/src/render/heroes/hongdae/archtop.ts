@@ -1,7 +1,7 @@
 // 와우산로 81: the stone building under a round vault, its wing beside it.
 import * as THREE from 'three';
 import { ball, I, room } from '../indoors';
-import { Face, rgb, shade, type Hole, type Kit, type Look, type RGB, type V2, type V3 } from '../kit';
+import { Face, rgb, shade, type Hole, type Kit, type RGB, type V2, type V3 } from '../kit';
 import { fitOut } from '../trades';
 import { aBoard, awning, BLACK, boardLamp, cables, camera, coffee, condenser, doors, drain, flat, G, gas, inside, L, meters, outTable, rail, sash, spots, STEEL, tub } from './parts';
 
@@ -99,7 +99,7 @@ export function archTop(k: Kit) {
     for (let i = 0, o: V3 | null = null; i <= 18; i++) { const t = i / 18, u = 1.2 + t * 8.4, d = -deep + 0.5 + 4.6 * t * t, p = f.at(u, spring + Math.sqrt(r * r - (u - c) ** 2) + 0.06, d); if (o) k.bar('metal', o, p, 0.16, 0.14, L(rgb(132, 78, 58))); o = p; }
   });
   // the shops: a black ribbed band, a glazed second floor, a brown band, an awning over the deck
-  const sr = 10.73, y2 = 6.94 - g, y3 = 4.77 - g, y4 = 3.8 - g, IR = L(rgb(66, 64, 64)), WOOD = rgb(122, 84, 58);
+  const sr = 10.73, y2 = 6.94 - g, y3 = 4.77 - g, y4 = 3.8 - g, IR = L(rgb(66, 64, 64));
   f.box('stone', -0.1, len, base - 0.06, base + 0.2, -0.05, 0.22, W, true);
   f.rect('metal', 0, sr, y2, base - 0.06, 0.1, L(rgb(34, 35, 38)));
   k.detail(() => { for (let u = 0.02; u < sr; u += 0.16) f.box('metal', u, u + 0.085, y2, base - 0.07, 0.1, 0.145, L(rgb(40, 41, 45))); });
