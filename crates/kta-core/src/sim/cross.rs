@@ -147,8 +147,8 @@ impl Crowd {
         let (mut gone, mut free, mut first) = (0.0f32, 0.0f32, None::<Spot>);
         for _hop in 0..4 {
             let w = self.widths[path];
-            let lat = if self.sided(path) { side * dir * w } else { (lane * dir).clamp(-w, w) };
-            if self.right_only[path] != 0 && self.sided(path) && lat.signum() != self.right_only[path] as f32 {
+            let lat = if w > 3.0 { side * dir * w } else { (lane * dir).clamp(-w, w) };
+            if self.right_only[path] != 0 && w > 3.0 && lat.signum() != self.right_only[path] as f32 {
                 return None;
             }
             let pts = &self.paths[path];
@@ -280,7 +280,7 @@ impl Crowd {
     pub(super) fn plan(&mut self, a: &mut Agent, i: usize, pos: P2, vs: &[usize], on: bool) -> bool {
         let Some(st) = self.streets.clone() else { return false };
         let h = self.heading(a.path, a.seg, a.dir);
-        let main = self.sided(a.path);
+        let main = self.widths[a.path] > 3.0;
         // which side of their direction of travel they walk on
         let side = if main { (a.lateral * a.dir).signum() } else { 0.0 };
         #[derive(Clone, Copy)]
@@ -316,7 +316,7 @@ impl Crowd {
                     let Some(s) = self.seg_from(q, qv, dir) else { continue };
                     let along = dot(self.heading(q, s, dir), h);
                     let w = if along > 0.8 { 3.0 } else if along < -0.6 { 0.1 } else { 1.0 };
-                    if self.sided(q) {
+                    if self.widths[q] > 3.0 {
                         for sd in [1.0f32, -1.0] {
                             // straight on, people keep to their side
                             add(Cand { path: q, v: qv, dir, side: sd, w: if along > 0.8 && main && sd != side { w * 0.1 } else { w } });
@@ -431,9 +431,9 @@ impl Crowd {
     fn spot(&mut self, st: &Streets, i: usize, x: i32, e: P2, h: P2, hl: f32) -> P2 {
         let mut best = (e, -1.0f32);
         // (company stands beside them: room for them too)
-        let mut gaps = [0.0f32; 4];
+        let mut gaps = [0.0f32; 3];
         let mut n = 1;
-        for b in self.agents.iter().filter(|b| b.lead == i as u32 && b.lead != NO_LEAD).take(3) {
+        for b in self.agents.iter().filter(|b| b.lead == i as u32 && b.lead != NO_LEAD).take(2) {
             gaps[n] = -b.gap * self.trips[i].goal.dir;
             n += 1;
         }
@@ -745,10 +745,6 @@ impl Crowd {
                     back = -0.75;
                 }
             }
-        }
-        // (the fourth of a party behind the others)
-        if !a.child && i == l + 3 {
-            back -= 0.95;
         }
         let to = off(lt.pos, h, g, back);
         let d = sub(to, me);
