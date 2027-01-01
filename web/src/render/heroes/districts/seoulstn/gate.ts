@@ -96,33 +96,6 @@ export function twinOffices(k: Kit) {
   for (const u of [31.5]) f0.box('metal', u - 2, u + 2, 0, base + 3, -40, -5, L(rgb(90, 94, 96), 1.5, 1.5));
 }
 
-/** 퇴계로 6: dark bronze frames before blue glass, tall storeys, a wide flat roof on slim posts. */
-export function frames(k: Kit) {
-  const ring: V2[] = outward([[4324.65, 40.45], [4339.95, 32.75], [4330.9, 14.75], [4315.6, 22.2]]), bronze = L(rgb(58, 54, 53)), glass = rgb(92, 106, 112), base = 10.2, FH = 4.5, N = 11, top = base + N * FH, roof = 66.6;
-  for (const f of k.faces(ring)) {
-    const n = Math.round(f.len / 3.05), s = f.len / n;
-    f.glass(0, f.len, base, top, 0, { nu: n * 2, nv: N * 2, col: glass, line: 0.03, use: 0 });
-    fins('metal', f, every(0, f.len, n), 0.42, base, top, 0, 0.6, bronze);
-    for (let i = 0; i <= N; i++) f.box('metal', 0, f.len, base + i * FH - 0.24, base + i * FH + 0.24, 0, 0.45, bronze);
-    k.detail(() => {
-      for (let j = 0; j < n; j++) f.box('metal', (j + 0.5) * s - 0.07, (j + 0.5) * s + 0.07, base, top, 0, 0.2, L(rgb(84, 80, 78)));
-      for (let i = 0; i < N; i++) f.box('metal', 0, f.len, base + i * FH + 1.25, base + i * FH + 1.35, 0, 0.12, L(rgb(84, 80, 78)));
-    });
-    // the open storey under the roof
-    for (const u of every(0.3, f.len - 0.3, n * 2)) f.box('metal', u - 0.12, u + 0.12, top, roof, -0.5, -0.1, bronze, true);
-    // two storeys of green glass at the foot
-    f.glass(0, f.len, 4.8, base, 0, { nu: n * 2, nv: 2, col: rgb(60, 82, 78), line: 0.04, use: 2 });
-    front(k, f, 0, f.len, 0, 4.6, Math.max(2, Math.round(f.len / 6)), 0.6, bronze, ['lobby', 'office', 'cafe'], 1, { d: -0.5, m: 'metal', door: [1] });
-    f.box('metal', 0, f.len, 4.5, 4.9, -0.5, 0.5, bronze);
-  }
-  k.cap('conc', ring, top + 0.4, L(DECK));
-  k.block('metal', inset(ring, 5), top, roof, L(rgb(84, 82, 80), 1.2, 0));
-  k.block('metal', inset(ring, -2.1), roof, roof + 0.9, L(rgb(92, 84, 80), 1.5, 0), true, L(DECK));
-  const w = new Face(k, [4315.6, 22.2], [4324.65, 40.45]), s = new Face(k, [4324.65, 40.45], [4339.95, 32.75]);
-  w.letters('seoulstn_frames', w.len / 2, top + 1.1, 1.35, { col: rgb(212, 214, 212), d: 0.35, t: 0.2, night: 1.2 });
-  s.letters('seoulstn_frames', s.len - 5.5, top + 1.1, 1.35, { col: rgb(212, 214, 212), d: 0.35, t: 0.2, night: 1.2 });
-}
-
 /** 세종대로 39: a glass front bowed to the gate under a loggia of stone posts, terraces behind it, a tower at the back. */
 export function chamber(k: Kit) {
   const stone = L(rgb(172, 166, 156), 0, 1.4), pale = L(rgb(186, 182, 172), 1.2, 0.8), glass = rgb(160, 170, 172), A: V2 = [4272.5, -345.15], B: V2 = [4299.55, -383.35], ax = new Face(k, A, B);

@@ -186,5 +186,13 @@
  "seoulstn_bow_p": {
   "t": "P 주차장 입구",
   "f": "extra"
+ },
+ "seoulstn_fr_no": {
+  "t": "퇴계로 6",
+  "f": "extra"
+ },
+ "seoulstn_fr_let": {
+  "t": "임대문의",
+  "f": "black"
  }
 }
