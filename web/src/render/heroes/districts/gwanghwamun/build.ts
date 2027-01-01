@@ -8,6 +8,7 @@ import { dutyFree } from './dutyfree';
 import { concord } from './concord';
 import { hammer, hammerSquare } from './hammer';
 import { historyCourt, historyMuseum } from './history';
+import { heunghwamun } from './heunghwa';
 import { hotel } from './hotel';
 import { post, press } from './halls';
 import { insurer } from './insurer';
@@ -43,5 +44,6 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   gwanghwamun_hammeryard: hammerSquare,
   gwanghwamun_concord: concord,
   gwanghwamun_history: historyMuseum,
+  gwanghwamun_heunghwa: heunghwamun,
   gwanghwamun_historycourt: historyCourt,
 };

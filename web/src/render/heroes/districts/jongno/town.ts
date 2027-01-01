@@ -22,7 +22,7 @@ export function jongnoTown(k: Kit) {
     // the crown
     const m = Math.round(f.len / 1.3), q = f.len / m; f.glass(0, f.len, CR + 0.2, H, -0.06, { nu: m, nv: 3, col: rgb(58, 76, 74), line: 0.05, dark: false, use: 0 });
     for (let i = 0; i < m; i++) { const c = [AMBER, 0, PALEJ, AMBER, 0, 0][i % 6]; if (c) f.rect('metal', i * q + 0.05, (i + 1) * q - 0.05, CR + 0.3, H - 0.1, 0, L(c as never, 0, 3.4)); }
-    k.detail(() => { rows(f, 0, f.len, seq(CR + 0.2, 4, 3.45), 0.1, 0, 0.1, L(rgb(150, 142, 120))), slats(f, 0, m + 1, q, 0.05, CR + 0.2, H, 0, 0.1, L(rgb(140, 138, 124))); for (let i = 1; i < n; i += 2) for (let j = 0; j < 15; j += 5) f.box('metal', i * w - 0.12, i * w + 0.12, P1 + j * fh + 1.5, P1 + j * fh + 2.5, 0.01, 0.12, L(rgb(70, 74, 72))); });
+    k.detail(() => { rows(f, 0, f.len, seq(CR + 0.2, 4, 3.45), 0.1, 0, 0.1, L(rgb(150, 142, 120))), slats(f, 0, m + 1, q, 0.05, CR + 0.2, H, 0, 0.1, L(rgb(140, 138, 124))); for (let i = 1; i < n; i += 2) for (let j = 0; j < 15; j += 7) f.box('metal', i * w - 0.12, i * w + 0.12, P1 + j * fh + 1.5, P1 + j * fh + 2.5, 0.01, 0.12, L(rgb(70, 74, 72))); });
   }
   top(k, ring, H, 2.4, rgb(150, 146, 134)), roofKit(p, U0 + 6, U1 - 8, V0 + 6, V1 - 6, H - 2.4, 12), pad(k, p.xz(24, -42), 6, H + 0.3, p.yaw);
   // ---- the grey block: bands of glass and metal, louvres at its head. The map's outline is stepped in at the north-west
@@ -41,7 +41,7 @@ export function jongnoTown(k: Kit) {
   // ---- the street: shops, the way up to the flats, signs on a dark band
   const s = p.face(0, 0, 60.3, 0), e = p.face(60.3, 0, 60.5, -65.4), w = p.face(0, -49, 0, 0), nn = p.face(60.5, -65.4, 10.6, -65.8);
   for (const f of [s, e, w, nn, p.face(10.6, -65.8, 11, -49), p.face(11, -49, 0, -49)]) f.rect('stone', 0, f.len, -1, 0.02, 0.05, L(rgb(90, 90, 88), 1.2, 0.5)), f.len < 20 && f.rect('stone', 0, f.len, 0.02, 4.8, 0, L(GREY, 1.2, 0.6));
-  shopFront(s, 0.3, 26, 0.02, 4.1, -0.25, ['cafe', 'market', 'bakery', 'bank'], 11, { doors: [4, 11, 18.4], col: DARK }), hall(s, 26, 36, 0.02, 4.5, { d: -0.25, deep: 8, doors: [28.5, 33.5], turn: [31], seed: 2, wall: rgb(170, 158, 138), lights: 'discs', lifts: 2, desk: 28.4, people: 3 }), shopFront(s, 36, 53, 0.02, 4.1, -0.25, ['bank', 'cafe'], 15, { doors: [39, 47], col: DARK });
+  shopFront(s, 0.3, 26, 0.02, 4.1, -0.25, ['cafe', 'market', 'bakery', 'bank'], 11, { doors: [4, 11, 18.4], col: DARK }), hall(s, 26, 36, 0.02, 4.5, { d: -0.25, deep: 8, doors: [28.5, 33.5], turn: [31], seed: 2, wall: rgb(170, 158, 138), lights: 'discs', lifts: 2, desk: 28.4, people: 1 }), shopFront(s, 36, 53, 0.02, 4.1, -0.25, ['bank', 'cafe'], 15, { doors: [39, 47], col: DARK });
   shopFront(e, 0.3, 14, 0.02, 4.1, -0.25, ['cafe', 'bakery', 'books'], 21, { doors: [4, 11], col: DARK }), shopFront(w, 34, 48.7, 0.02, 4.1, -0.25, ['market', 'office'], 25, { doors: [37, 44], col: DARK });
   for (const [f, a, b] of [[s, 53, 60.3], [e, 14, 65.4], [w, 0, 34], [nn, 0, 49.9]] as const) { f.rect('stone', a, b, 0.02, 4.1, 0, L(GREY, 1.2, 0.6)); k.detail(() => { for (let u = a + 2; u < b - 5; u += 8) f.box('metal', u, u + 4.6, 0.1, 3.3, 0, 0.07, L(rgb(132, 136, 136), 0, 0.11), true); }); }
   for (const f of [s, e, w, nn]) f.box('metal', 0, f.len, 4.1, 4.8, -0.2, 0.25, L(rgb(44, 47, 50), 3.1, 0)), k.detail(() => { downlights(f, 1, f.len - 1, -0.1, 0.2, 4.1, Math.round(f.len / 2.4), 1, 0.07), camera(f, 1, 3.9, 0.25), f.wash(1, f.len - 1, 4, 1, 0, rgb(70, 62, 46)); });

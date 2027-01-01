@@ -226,5 +226,9 @@
  "gwanghwamun_seodae": {
   "t": "서대문",
   "f": "black"
+ },
+ "gwanghwamun_heung": {
+  "t": "門化興",
+  "f": "serif"
  }
 }

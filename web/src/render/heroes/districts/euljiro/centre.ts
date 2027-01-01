@@ -9,7 +9,7 @@ import { downlights, drape, rows, seq, shopFront, slats, yard } from '../jongno/
 import { landOf } from '../jongno/downland';
 import { CENTRE_ON } from './pavements';
 
-const SEA = rgb(44, 82, 112), LIGHT = rgb(78, 114, 136), GREENY = rgb(34, 60, 66), ALU = rgb(168, 172, 170), FH = 4.3;
+const SEA = rgb(40, 66, 86), LIGHT = rgb(70, 96, 112), GREENY = rgb(34, 60, 66), ALU = rgb(168, 172, 170), FH = 4.3;
 const glassy = (k: Kit, f: Face, y0: number, y1: number, col: RGB, d = 0, a = 0, b = f.len) => { const n = Math.max(1, Math.round((y1 - y0) / FH)), h = (y1 - y0) / n; curtain(f, a, b, y0, y1, d, { w: 1.5, h: h / 2, col, line: 0.022, fin: [0.05, 0.14], finCol: rgb(140, 156, 162) }); rows(f, a, b, seq(y0, n, h), 0.2, d, d + 0.2, L(ALU, 1.5, 0)); void k; };
 const box = (k: Kit, ring: V2[], y0: number, y1: number, col: RGB, lid = true, skip?: (f: Face) => boolean) => { for (const f of k.faces(ring)) if (f.len > 0.3 && !skip?.(f)) glassy(k, f, y0, y1, col); if (lid) { k.cap('metal', ring, y1, L(rgb(126, 132, 132), 1.5, 1.5)); k.detail(() => { for (const f of k.faces(ring)) f.box('metal', 0, f.len, y1 - 0.1, y1 + 0.35, -0.2, 0.2, L(ALU), true); }); } k.cap('metal', ring, y0, L(rgb(96, 102, 104), 1.5, 1.5), true); };
 

@@ -1,6 +1,6 @@
 // 광화문·세종대로·서촌·북촌: where its hand-built buildings stand (docs/districts/gwanghwamun.md: photographs and measures).
 import { boxAt, type HeroPlace } from '../../places';
-import { ANNEX_ON, BRIDGE_ON, CHURCH_ON, CONCORD_ON, COURT_ON, DORY_ON, HAMMER_ON, HISTORY_ON, POINT_ON, WALL_ON } from './pavements';
+import { ANNEX_ON, BRIDGE_ON, CHURCH_ON, CONCORD_ON, COURT_ON, DORY_ON, GATE_ON, HAMMER_ON, HISTORY_ON, POINT_ON, WALL_ON } from './pavements';
 
 export const HEROES: HeroPlace[] = [
   { id: 'gwanghwamun_gov', at: [[4383, -1950]], on: [4404, -1950], show: 1600 },
@@ -32,12 +32,15 @@ export const HEROES: HeroPlace[] = [
   { id: 'gwanghwamun_hammeryard', at: [[4106, -1394]], on: HAMMER_ON, show: 900 },
   { id: 'gwanghwamun_concord', at: [[4203, -1380]], on: CONCORD_ON, show: 1800 },
   { id: 'gwanghwamun_history', at: [[3980, -1460]], on: HISTORY_ON, show: 1000 },
+  { id: 'gwanghwamun_heunghwa', at: [[3896, -1352]], on: GATE_ON, show: 800 },
   { id: 'gwanghwamun_historycourt', at: [[4022, -1450]], on: HISTORY_ON },
 ];
 /** The wall round the annex's corner, from 사직로8길 down 새문안로5길. */
 const RAIL: [number, number][] = [[4358, -1850.1], [4346.5, -1849.6], [4343.5, -1848.6], [4341.8, -1846.6], [4341.3, -1844], [4343, -1808], [4344.6, -1773]];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
+  // heunghwa: the closed side bays and the end walls (x, z, turn 0.608); one walks through the middle
+  ...[[-4.7, 0, 2.2, 0.2], [4.7, 0, 2.2, 0.2], [-6.9, 0, 0.3, 3.3], [6.9, 0, 0.3, 3.3], [-2.5, 3.1, 0.35, 0.35], [2.5, 3.1, 0.35, 0.35], [-2.5, -3.1, 0.35, 0.35], [2.5, -3.1, 0.35, 0.35]].flatMap(([a, b, c, d]) => [3895 + a * 0.8208 + b * 0.5712, -1351.9 - a * 0.5712 + b * 0.8208, 0.608, c, d, 6]),
   // hammer's square: the tall figure's boots, the glass pyramid, three beds, the cinema's drum, trees in boxes
   ...[[-6, -1.4, 4, 6.6, 20], [8.4, 14.1, 1.1, 5.7, 0.9], [15.4, 25.6, 0.8, 4.6, 1.2], [46, 51, 1, 5.4, 1.2], [55.2, 62.2, 4, 10, 1.2], [56.1, 61.3, -1.2, 4, 7], [-7.9, -5.7, 12.7, 14.5, 1], [12.9, 15.1, 12.5, 14.3, 1], [25.9, 28.1, 12.1, 13.9, 1], [42.9, 45.1, 10.9, 12.7, 1]].flatMap(([a, b, c, d, h]) => boxAt([4129.8, -1394.3], [4083.4, -1372.6], a, b, c, d, h)),
   // concord: the louvred stair, the glass porch, the long hedges, the name stone

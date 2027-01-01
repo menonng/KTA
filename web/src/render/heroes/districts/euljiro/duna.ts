@@ -9,7 +9,7 @@ import { downlights, drape, shopFront, slats, yard } from '../jongno/downtown';
 import { landOf } from '../jongno/downland';
 import { DUNA_ON } from './pavements';
 
-const BLUE = rgb(34, 78, 112), DEEP = rgb(20, 42, 66), PALE = rgb(128, 148, 146), GREYL = rgb(84, 88, 90), GREEN = rgb(48, 128, 108);
+const BLUE = rgb(32, 62, 86), DEEP = rgb(20, 42, 66), PALE = rgb(128, 148, 146), GREYL = rgb(84, 88, 90), GREEN = rgb(48, 128, 108);
 /** The head of the front at u metres from its west end: 110 m at the corner, down in an S to 97 at the crossing. */
 const head = (u: number) => { const t = Math.min(1, Math.max(0, (u - 3) / 33)); return 110 - 13 * (t * t * (3 - 2 * t)); };
 

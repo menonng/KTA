@@ -8,7 +8,7 @@ import { downlights, drape, shopFront, slats, yard } from './downtown';
 import { landOf } from './downland';
 import { EIGHT_ON } from './pavements';
 
-const WHITE = rgb(204, 206, 206), SEA = rgb(44, 86, 112), DEEP = rgb(20, 44, 62), LOW = rgb(20, 40, 50), GR = rgb(166, 162, 152);
+const WHITE = rgb(204, 206, 206), SEA = rgb(40, 68, 86), DEEP = rgb(20, 44, 62), LOW = rgb(20, 40, 50), GR = rgb(166, 162, 152);
 
 export function towerEight(k: Kit) {
   const p = new Plan(k, [4831.9, -1451.3], [4880.8, -1451.3]), H = 105, PT = 17.6, FH = 3.9, land = landOf('eight', EIGHT_ON), R = rng(8);

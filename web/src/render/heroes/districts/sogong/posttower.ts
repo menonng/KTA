@@ -9,7 +9,7 @@ import { Plan } from '../yeouido/parts';
 import { landOf } from '../jongno/downland';
 import { POST_ON } from './pavements';
 
-const WHITE = rgb(198, 196, 190), W: Look = L(WHITE, 1.5, 0.75), BLUE = rgb(44, 84, 128), DEEP = rgb(26, 42, 62), PALE = rgb(118, 150, 158), FH = 3.72, Y0 = 15.4, H = 90;
+const WHITE = rgb(198, 196, 190), W: Look = L(WHITE, 1.5, 0.75), BLUE = rgb(40, 66, 92), DEEP = rgb(26, 42, 62), PALE = rgb(118, 150, 158), FH = 3.72, Y0 = 15.4, H = 90;
 const RING: V2[] = [[4990.9, -515], [5014.2, -515.5], [5019.4, -495.6], [5020.6, -490.6], [5021.9, -464.9], [5017.9, -440.1], [4994.8, -438.9], [4985.9, -473.2], [4985.8, -479.5]];
 
 /** One of the white slabs on the wall `f`; `s` 1: the middle of the house is at its far end, -1: at its near one. Its inner edge leans away in a curve. */
@@ -29,7 +29,7 @@ function plate(k: Kit, f: Face, s: 1 | -1, t = 1) {
     const a = Y0 + j * FH, b = a + FH, m = a + 2.35, l0 = O(a) + B, r0 = I(a) - B, l1 = O(m) + B, r1 = I(m) - B, l2 = O(b) + B, r2 = I(b) - B, nu = Math.round((r0 - l0) / 1.3), tall = j === 8 || j === 9;
     quad('glass', l0, a, r0, a, r1, m, l1, m, t - 0.5, { col: BLUE, aux: [-0.035, 0.03, 0] }, [[j * 40, 0], [j * 40 + nu, 0], [j * 40 + nu, 1], [j * 40, 1]]);
     quad('stone', l1, m, tall ? l1 + (r1 - l1) * 0.45 : r1, m, tall ? l2 + (r2 - l2) * 0.45 : r2, b, l2, b, t - 0.1, W);
-    if (tall) { const c = l1 + (r1 - l1) * 0.45, e = l2 + (r2 - l2) * 0.45; quad('glass', c, m - 0.1, r1, m - 0.1, r2, b + 0.1, e, b + 0.1, t - 0.46, { col: rgb(56, 100, 142), aux: [-0.05, 0.02, 0] }, [[0, 0], [nu * 0.5, 0], [nu * 0.5, 1], [0, 1]]); }
+    if (tall) { const c = l1 + (r1 - l1) * 0.45, e = l2 + (r2 - l2) * 0.45; quad('glass', c, m - 0.1, r1, m - 0.1, r2, b + 0.1, e, b + 0.1, t - 0.46, { col: rgb(50, 80, 106), aux: [-0.05, 0.02, 0] }, [[0, 0], [nu * 0.5, 0], [nu * 0.5, 1], [0, 1]]); }
     k.detail(() => { const g = s > 0 ? [l1, tall ? l1 + (r1 - l1) * 0.45 : r1] : [f.len - (tall ? l1 + (r1 - l1) * 0.45 : r1), f.len - l1]; f.box('metal', g[0], g[1], m + 0.1, m + 0.18, t - 0.1, t + 0.55, L(rgb(190, 190, 184)), true), slats(f, g[0], Math.floor((g[1] - g[0]) / 1.3) + 1, 1.3, 0.12, m - 0.1, m + 0.45, t - 0.3, t + 0.5, L(rgb(184, 184, 178))); });
   }
   // a row of slits under them, the sky's window under the head
@@ -63,7 +63,7 @@ export function postTower(k: Kit) {
   for (const f of [en, new Face(k, [5021.9, -464.9], [5020.6, -490.6]), es]) f.rect('stone', 0, f.len, -3, 11, 0.6, W), k.detail(() => { for (let u = 2; u < f.len - 4; u += 6.5) f.box('metal', u, u + 3.6, 2, 5.4, 0.6, 0.7, L(rgb(120, 124, 126), 0, 0.12), true); });
   // ---- the vault of glass before the joint: nine ribs in a low bow, panes between, glass walls that lean out
   const v = new Plan(k, [4984.6, -503], [4984.6, -449.5]), VL = 53.5, N = 16, arch = (u: number) => 5.4 + 5 * Math.sin((Math.PI * u) / VL), out = (u: number) => -(1.4 + 5.6 * Math.sin((Math.PI * u) / VL) ** 0.7), R0 = (u: number) => v.p(u, arch(u) + 1.1, 0.4), R1 = (u: number) => v.p(u, arch(u), -out(u));
-  for (let i = 0; i < N; i++) { const a = (i * VL) / N, b = ((i + 1) * VL) / N; for (const t of [0, 1]) { const q: [V3, V3, V3, V3] = [R1(a), R1(b), R0(b), R0(a)]; t ? k.quad('pane', q[1], q[0], q[3], q[2], { col: [1, 1, 1], aux: [0.35, 1.2, 0] }) : k.quad('pane', ...q, { col: [1, 1, 1], aux: [0.35, 1.2, 0] }); } k.bar('metal', R1(a), R1(b), 0.3, 0.5, L(WHITE)), k.bar('metal', R0(a), R0(b), 0.16, 0.16, L(WHITE)), k.bar('metal', R0(a), R1(a), 0.14, 0.34, L(WHITE)); }
+  for (let i = 0; i < N; i++) { const a = (i * VL) / N, b = ((i + 1) * VL) / N; for (const t of [0, 1]) { const q: [V3, V3, V3, V3] = [R1(a), R1(b), R0(b), R0(a)]; t ? k.quad('pane', q[1], q[0], q[3], q[2], { col: [1, 1, 1], aux: [0.35, 1.2, 0] }) : k.quad('pane', ...q, { col: [1, 1, 1], aux: [0.35, 1.2, 0] }); } k.bar('metal', R1(a), R1(b), 0.8, 0.9, L(WHITE)), k.bar('metal', R0(a), R0(b), 0.16, 0.16, L(WHITE)), k.bar('metal', R0(a), R1(a), 0.22, 0.6, L(WHITE)); }
   k.detail(() => { for (let i = 2; i < N - 1; i++) { const a = (i * VL) / N, t = v.p(a, 0, -out(a) - 1.2), h = R1(a); if (i === 7 || i === 9) continue; k.bar('metal', t, [h[0], h[1] - 0.1, h[2]], 0.09, 0.12, L(rgb(170, 174, 174))); if (i < N - 2 && i !== 6 && i !== 8) { const b = ((i + 1) * VL) / N, t2 = v.p(b, 0, -out(b) - 1.2), h2 = R1(b); k.quad('pane', t2, t, [h[0], h[1], h[2]], [h2[0], h2[1], h2[2]], { col: [1, 1, 1], aux: [0.16, 1.1, 0] }), k.quad('pane', t, t2, [h2[0], h2[1], h2[2]], [h[0], h[1], h[2]], { col: [1, 1, 1], aux: [0.16, 1.1, 0] }); } } });
   const sg = new Face(k, v.xz(18, 7.1), v.xz(36, 7.1)); sg.letters('sogong_post', 8.8, 9.3, 0.95, { col: rgb(170, 50, 44), d: 0, t: 0.12, night: 1.3 });
   fs.letters('sogong_posten', fs.len - 13.5, 84.6, 1.6, { col: rgb(176, 52, 46), d: 0.55, t: 0.2, night: 1.4 });

@@ -6,7 +6,7 @@ import { cheek, facing, gabled, L, steps, tent, tiled, turned } from './parts';
 const RED = rgb(112, 56, 46), GREEN = rgb(70, 94, 85), OCHRE = rgb(142, 112, 80), TILE = rgb(74, 78, 82), GRANITE = rgb(172, 166, 154);
 
 /** Painted timber: a beam in bands of green, ochre and dark blue between two posts. */
-function painted(f: Face, u0: number, u1: number, y: number, h: number, d: number, t = 0.24) {
+export function painted(f: Face, u0: number, u1: number, y: number, h: number, d: number, t = 0.24) {
   f.box('conc', u0, u1, y, y + h, d - t, d, L(GREEN));
   f.k.detail(() => {
     const w = u1 - u0;
@@ -15,7 +15,7 @@ function painted(f: Face, u0: number, u1: number, y: number, h: number, d: numbe
   });
 }
 /** A cluster of brackets on a post's head, stepping out to carry the eaves. */
-function brackets(f: Face, u: number, y: number, h: number, d: number, reach: number, big: boolean) {
+export function brackets(f: Face, u: number, y: number, h: number, d: number, reach: number, big: boolean) {
   const n = 3, C: RGB[] = [GREEN, OCHRE, rgb(74, 122, 104)];
   for (let i = 0; i < n; i++) {
     const e = ((i + 1) / n) * reach, w = (big ? 0.42 : 0.3) + i * 0.16, a = y + (i / n) * h;

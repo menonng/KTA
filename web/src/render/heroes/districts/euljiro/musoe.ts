@@ -8,7 +8,7 @@ import { downlights, drape, rows, seq, shopFront, slats, yard } from '../jongno/
 import { landOf } from '../jongno/downland';
 import { MUSOE_ON } from './pavements';
 
-const TEAL = rgb(36, 76, 88), DARK = rgb(22, 38, 48), LINE = rgb(74, 104, 112), RUST = rgb(108, 66, 46), EAVE = rgb(92, 62, 46), STONE = rgb(140, 136, 128);
+const TEAL = rgb(34, 62, 72), DARK = rgb(22, 38, 48), LINE = rgb(74, 104, 112), RUST = rgb(108, 66, 46), EAVE = rgb(92, 62, 46), STONE = rgb(140, 136, 128);
 
 export function musoe(k: Kit) {
   const FH = 4.2, Y0 = 9.4, H = 128, land = landOf('musoe', MUSOE_ON), rnd = rng(37);
@@ -33,7 +33,7 @@ export function musoe(k: Kit) {
   cap3(k, 'metal', S.map(([x, z]) => [x, yAt(z) - 0.1, z] as V3), [0, 1, 0.4], L(rgb(62, 92, 100), 1.45, 2)); k.box('metal', 5154, 99, -1070.4, 14, 11.6, 3.6, 0, L(rgb(54, 62, 68), 1.5, 0.3));
   // ---- the foot: stone piers and a hall on the south and west; the low house to the north-east under its brown eave
   const DK = L(STONE, 1.3, 0.8), sf = new Face(k, S[0], S[3]), wf = new Face(k, S[1], S[0]), wn = new Face(k, N[0], N[3]), nn = nf;
-  for (const [f, doors, turn, seed] of [[sf, [16, 27, 46], [21.5], 101], [wf, [12], [], 102]] as const) { hall(f, 0.2, f.len - 0.2, 0.04, Y0 - 0.7, { d: -0.8, deep: f === sf ? 10 : 7, doors: [...doors], turn: [...turn], seed, wall: rgb(160, 148, 130), ceil: rgb(150, 112, 82), lights: 'lines', bars: [4.8], lifts: f === sf ? 4 : 0, desk: f === sf ? 32 : NaN, gates: f === sf ? 5 : 0, people: f === sf ? 4 : 1, seats: [], open: f === sf ? [true, false] : [false, true] }); for (let i = 0, n = Math.round(f.len / 7.2); i <= n; i++) f.box('stone', Math.max(0, (i * f.len) / n - 0.5), Math.min(f.len, (i * f.len) / n + 0.5), -1, Y0, -1, 0.05, DK); f.rect('stone', 0, f.len, -1, 0.04, 0.05, DK), f.rect('metal', 0, f.len, Y0 - 0.7, Y0, 0, L(rgb(70, 76, 80), 1.45, 0)), downlights(f, 1, f.len - 1, -0.7, -0.1, Y0 - 0.7, Math.round(f.len / 3), 1); }
+  for (const [f, doors, turn, seed] of [[sf, [16, 27, 46], [21.5], 101], [wf, [12], [], 102]] as const) { hall(f, 0.2, f.len - 0.2, 0.04, Y0 - 0.7, { d: -0.8, deep: f === sf ? 10 : 7, doors: [...doors], turn: [...turn], seed, wall: rgb(160, 148, 130), ceil: rgb(150, 112, 82), lights: 'lines', bars: [4.8], lifts: f === sf ? 4 : 0, desk: f === sf ? 32 : NaN, gates: f === sf ? 5 : 0, people: f === sf ? 2 : 0, seats: [], open: f === sf ? [true, false] : [false, true] }); for (let i = 0, n = Math.round(f.len / 7.2); i <= n; i++) f.box('stone', Math.max(0, (i * f.len) / n - 0.5), Math.min(f.len, (i * f.len) / n + 0.5), -1, Y0, -1, 0.05, DK); f.rect('stone', 0, f.len, -1, 0.04, 0.05, DK), f.rect('metal', 0, f.len, Y0 - 0.7, Y0, 0, L(rgb(70, 76, 80), 1.45, 0)), downlights(f, 1, f.len - 1, -0.7, -0.1, Y0 - 0.7, Math.round(f.len / 3), 1); }
   canopy(sf, 13.5, 29.5, 4.4, 2.2, rgb(78, 82, 86), { ties: 4 }), sf.letters('euljiro_musoeko', 38, 5.6, 0.85, { col: rgb(206, 202, 194), d: 0.1, t: 0.1, night: 1.3 });
   for (const f of [wn, nn.part(29, nn.len), new Face(k, [5138, -1078.3], [5129.6, -1075.4])]) f.rect('stone', 0, f.len, -1, Y0, 0, DK), k.detail(() => { for (let u = 1.4; u < f.len - 3; u += 4.6) f.box('metal', u, u + 2.8, 0.5, 3.2, 0, 0.08, L(rgb(96, 102, 106), 0, 0.12), true); });
   const low: V2[] = [[5190.4, -1059.4], [5180.6, -1059.6], [5181.4, -1094], [5152, -1094.2], [5152, -1102.2], [5158, -1102.6], [5162.9, -1112.6], [5190.2, -1107.2], [5189.6, -1101.4]], LH = 9.2;
