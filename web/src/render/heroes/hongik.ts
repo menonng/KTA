@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { fitOut } from './trades';
 import { Face, inset, Kit, outward, rgb, rng, shade, type Hole, type Look, type RGB, type V2, type V3 } from './kit';
 import { plant } from './station';
-import { aBoard, cables, camera, doors, drain, flat, gas, meters, put, roofUnit } from './hongdae/parts';
-import { I } from './indoors';
+import { aBoard, cables, camera, coffee, doors, drain, flat, gas, meters, put, roofUnit } from './hongdae/parts';
+import { I, room } from './indoors';
 
 const L = (col: RGB, x = 0, y = 0, z = 0): Look => ({ col, aux: [x, y, z] });
 const WHITE = rgb(222, 222, 218), DARK = rgb(44, 46, 50), BLACK = rgb(26, 27, 29);
@@ -666,6 +666,19 @@ function mirror(s: THREE.Shape, len: number) {
   return o;
 }
 
+/** A floor as it was let, seen behind its glass: bare concrete, tubes of light in rows, an air conditioner, red and grey pipes, a desk or two with somebody at them. */
+function bare(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: number, seed: number, people = 1) {
+  const R = rng(seed * 7 + 5), H = y1 - y0, deep = 5, q = put(k, f, y0, 0), w = u1 - u0, grey = rgb(150, 147, 138);
+  room(k, f, u0, u1, y0, y1, -0.05, deep, { floor: rgb(142, 139, 130), wall: grey, ceil: rgb(128, 126, 118), lamps: 'none' });
+  f.pane(u0, u1, y0, y1, 0, 0.1, 1.1);
+  k.detail(() => {
+    for (let v = 0.9; v < deep; v += 1.5) q.box(u0 + 0.3, u1 - 0.3, H - 0.34, H - 0.29, v, v + 0.06, rgb(255, 244, 222), 2.8);
+    for (const v of [0.45, 2.1]) q.box(u0, u1, H - 0.16, H - 0.1, v, v + 0.06, v < 1 ? rgb(124, 48, 42) : rgb(150, 152, 150));
+    if (w > 3) q.box(u0 + w * 0.5 - 0.42, u0 + w * 0.5 + 0.42, H - 0.3, H - 0.24, 2.6, 3.4, rgb(190, 192, 188)), q.box(u0 + 0.5 + R() * 0.4, u0 + 2.3, 0.7, 0.75, 1.3, 2.0, rgb(150, 116, 82)), q.box(u0 + 1.1, u0 + 1.6, 0.85, 1.15, 1.6, 1.63, rgb(34, 36, 40)), q.box(u0 + 0.7, u0 + 0.75, 0, 0.7, 1.35, 1.95, rgb(44, 44, 46)), q.box(u0 + 2.1, u0 + 2.15, 0, 0.7, 1.35, 1.95, rgb(44, 44, 46));
+    if (people && w > 3) q.who(u0 + 1.4, 2.35, 0, true), R() < 0.5 && q.who(u1 - 1.3, 1.1 + R(), 2.6 + R(), false, 0, seed);
+  });
+}
+
 /**
  * 와우산로 83, the concrete net by the playground. Measured on three photographs at once
  * (tools/photo/folded.py): 13.7 m wide and 30.7 m high, seven storeys of 4.25 m; a flat net 0.5 m deep
@@ -674,7 +687,7 @@ function mirror(s: THREE.Shape, len: number) {
  */
 export function foldedNet(k: Kit) {
   const E0: V2 = [-187.5, 602.7], E1: V2 = [-183.9, 589.45], N: V2 = [-202.9, 585.8], SW: V2 = [-206.0, 597.45], S: V2 = [-195.4, 600.55];
-  const C = L(rgb(194, 194, 189)), IN = L(rgb(172, 172, 167)), { st, top } = NET, lv = (j: number) => NET.y1 + (j - 1) * st;
+  const C = L(rgb(166, 166, 160)), IN = L(rgb(146, 146, 140)), { st, top } = NET, lv = (j: number) => NET.y1 + (j - 1) * st;
   const front = new Face(k, E0, E1), north = new Face(k, E1, N), south = new Face(k, S, E0), west = new Face(k, N, SW), blank = new Face(k, SW, S);
   // the front: the leg runs from the second knot on the right down to the left; nothing under the right corner
   netWall(k, front, 4, 0, ({ du, hx, hy, y, run }) => {
@@ -724,18 +737,18 @@ export function foldedNet(k: Kit) {
     });
   for (let j = 1; j <= 6; j++) {
     const y0 = lv(j) + 0.35, y1 = lv(j + 1) - (j === 6 ? 0.2 : 0.4), [fr, no, so] = j === 1 ? walls(0.62, 0.62, 0.62, 17.6) : walls(2.05, 2.05, 0.7, 14.2);
-    fitOut(k, fr, 0, fr.len, y0, y1, 0, j === 1 ? ['clothes'] : j === 2 ? ['cafe'] : j === 6 ? ['beauty'] : ['office'], j + 2);
+    if (j === 1) fitOut(k, fr, 0, fr.len, y0, y1, 0, ['clothes'], 3); else if (j === 2) coffee(k, fr, [0, fr.len, y0, y1], 0, 8, { deep: 5.5, wall: rgb(150, 147, 138), ceil: rgb(128, 126, 118) }), fr.pane(0, fr.len, y0, y1, 0, 0.1, 1.1); else bare(k, fr, 0, fr.len, y0, y1, j);
     bars(fr, y0, y1, 5);
-    fitOut(k, no, 0, no.len, y0, y1, 0, j === 1 ? ['clothes'] : j === 2 ? ['cafe'] : ['office'], j + 5);
+    bare(k, no, 0, no.len, y0, y1, j + 20, j % 2);
     bars(no, y0, y1, 7);
     const sg = so.len - 7.2;
-    fitOut(k, so, sg, so.len - (j === 1 ? 0 : 0.9), y0, y1, 0, ['office'], j + 9);
+    bare(k, so, sg, so.len - (j === 1 ? 0 : 0.9), y0, y1, j + 40, 0);
     if (j > 1) so.rect('conc', so.len - 0.9, so.len, y0, y1, 0.02, IN);
     bars(so, y0, y1, 4, sg, so.len - 0.9);
     // round the back of the glass, a terrace in the open net
     if (j > 1) {
       const back = new Face(k, no.xz(no.len, 0), P(2.9, 14.2));
-      fitOut(k, back, 0, back.len, y0, y1, 0, ['office'], j);
+      bare(k, back, 0, back.len, y0, y1, j + 60, 0);
       bars(back, y0, y1, 4);
     }
     // columns of concrete behind the net
@@ -757,6 +770,25 @@ export function foldedNet(k: Kit) {
         rail(new Face(k, south.xz(south.len - 2.2, -0.6), south.xz(south.len - 0.6, -0.6)));
       });
   }
+  // lines of light in the underside of each slab, as at dusk; they wash the inside of the net
+  for (let j = 2; j <= 7; j++) for (const [f, a, b] of [[front, 0.9, front.len - 0.9], [north, 0.9, 11]] as const) {
+    const y = j === 7 ? NET.band : lv(j) - 0.42; k.detail(() => f.box('lamp', a, b, y - 0.04, y, -1.3, -1.24, L(rgb(255, 224, 170)), true));
+    const r = new Face(k, f.xz(b, -0.52), f.xz(a, -0.52)); r.wash(0, r.len, y, y - 2.6, 0.02, rgb(92, 72, 42));
+  }
+  // the roof: turf in two beds, glass rails on the parapet, machines in a row by the stair, a hatch
+  k.detail(() => {
+    const G0 = L(rgb(82, 92, 56)), bed = (a: number, b: number, c: number, d: number, seed: number) => { front.box('conc', a, b, top - 1, top - 0.72, c, d, L(rgb(128, 126, 118)), true); k.cap('conc', outward([front.xz(a + 0.1, c + 0.1), front.xz(b - 0.1, c + 0.1), front.xz(b - 0.1, d - 0.1), front.xz(a + 0.1, d - 0.1)]), top - 0.7, G0); for (let i = 0; i < 9; i++) k.shrub(...front.at(a + 0.4 + ((b - a - 0.8) * ((i * 5) % 9)) / 9, top - 0.75, c + 0.4 + ((d - c - 0.8) * i) / 9), 0.4, seed + i); };
+    bed(3.4, 6.4, -4.4, -1.4, 400), bed(3.2, 11.6, -11.4, -9, 420);
+    for (let i = 0; i < 5; i++) roofUnit(front, 4 + i * 1.5, top - 1, -13.6);
+    for (const f of [front, north]) f.pane(0.4, f.len - 0.4, top, top + 0.75, -0.25, 0.1, 0.9), new Face(k, f.xz(f.len - 0.4, -0.25), f.xz(0.4, -0.25)).pane(0, f.len - 0.8, top, top + 0.75, 0, 0.1, 0.9), f.box('metal', 0.4, f.len - 0.4, top + 0.74, top + 0.78, -0.27, -0.23, L(rgb(150, 152, 152)), true);
+  });
+  // the lot behind: painted bays, two conifers by the ramp, bollards, a drain, pipes and meters on the plain wall
+  k.detail(() => {
+    for (let i = 0; i < 4; i++) { const a = P(9.7, 6.4 + i * 3), b = P(12.7, 6.4 + i * 3), ln = new Face(k, a, b); k.cap('conc', outward([ln.xz(0, 0), ln.xz(ln.len, 0), ln.xz(ln.len, 0.1), ln.xz(0, 0.1)]), 0.036, L(rgb(190, 190, 184))); }
+    for (let i = 0; i < 3; i++) { const q = front.xz(1.2 + i * 5.3, 0.25); k.tube('metal', q[0], q[1], 0.06, -0.3, 0.85, L(rgb(60, 62, 66)), 10), k.tube('metal', q[0], q[1], 0.063, 0.6, 0.72, L(rgb(176, 142, 62)), 10); }
+  });
+  for (const [u, s] of [[9.9, 1], [10.9, 2]]) { const q = north.xz(u, -1.1); k.detail(() => { for (let i = 0; i < 6; i++) k.shrub(q[0], i * 0.42, q[1], 0.62 - i * 0.085, 440 + s * 10 + i); }); }
+  drain(blank, blank.len - 0.6, 0, top, -0.45, rgb(140, 140, 136)), drain(blank, 0.5, 0, top, -0.45, rgb(140, 140, 136)), meters(blank, 3, 1.2, 6, -0.45), gas(blank, 6, 1, 4, -0.45), cables(blank, 1, blank.len - 1, 3.2, -0.45, 3, 7), camera(front, 9.6, 3.1, -1.6), camera(north, 11.6, 3.2, -0.5);
   // the ground floor: shops 1.5 m back, a pier at the lane's corner, the car park's ramp behind it
   const g = new Face(k, P(0.6, 1.55), P(12.0, 1.55)), y1 = lv(1) - 0.4;
   fitOut(k, g, 0, 6.6, 0.05, y1, 0, ['cafe'], 4);
@@ -774,6 +806,7 @@ export function foldedNet(k: Kit) {
       k.box('lamp', p[0], y1 - 0.02, p[1], 0.07, 0.015, 0.07, 0, L(rgb(255, 238, 208)), true);
     }
   });
+  doors(g, 6.72, 8.63, 0.05, 2.28, 0.02, L(rgb(186, 186, 182))), aBoard(g, 5.6, 0.9, 0, 'menu'), g.wash(0.2, 10.8, y1, 1.4, 0.11, rgb(60, 50, 34));
   const ret = new Face(k, P(12.0, 1.55), P(12.0, 4.9)), bay = new Face(k, P(12.0, 4.9), P(12.6, 19.0));
   fitOut(k, ret, 0.15, 1.9, 0.05, 2.4, 0, ['cafe'], 5);
   ret.rect('conc', 0.15, 1.9, 2.4, y1, 0, C);
