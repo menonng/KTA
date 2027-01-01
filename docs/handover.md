@@ -1,0 +1,54 @@
+# 인수인계 (2027-01-01)
+
+새 세션은 이 문서와 `docs/districts/README.md`를 읽고 바로 이어 갑니다. 사용자는 작업을 중간에 묻지 말고 스스로 판단해 이어 가기를 바랍니다.
+
+## 지금 하는 일
+
+사용자 지시(2026-12-31): **"홍대입구식 건물 디테일화 작업을 현재 구현된 장소 전범위로 확장"**, 이어서(2027-01-01) **"지금 결과물은 좀 애매애매함. 이제까지 고퀄리티를 위해 할애한 요소들을 앞으로의 작업에서는 총동원"**. 그래서 손으로 지은 건물을 구역마다 에이전트 하나씩 붙여 `docs/districts/README.md`의 '빠짐없이 쓰는 것' 목록을 다 채울 때까지 다시 짓습니다.
+
+| 구역 | 상태 |
+|---|---|
+| 용산구청, 합정, 영등포, 신촌, 이태원, 연남, 여의도 | 끝나고 배포됨 |
+| 은평, 용산, 종로 | 이전 세션이 마무리해 올립니다. **새 세션은 이 세 구역 폴더를 고치지 않습니다**(올라온 뒤에는 괜찮습니다) |
+| **홍대입구(hongdae), 광화문, 서울역(seoulstn), 을지로, 공덕** | **새 세션이 할 일** |
+
+- 홍대입구가 가장 먼저입니다. 사용자가 가장 잘 알고 자주 보는 곳인데 지금 기준이 생기기 전에 지었습니다. 건물 코드는 구역 폴더가 아니라 `web/src/render/heroes/{hongdae,hongik,corner,halls}.ts`에 있습니다. 약한 순서: archTop, leaningSpa, oliveCorner, stripeTower, dottedBox, coffeeHall, cinemaMall
+- 나머지 구역의 약한 순서는 `tools/heroes/check.sh`가 남기는 `count.txt`(가까이에서 그리는 삼각형이 적은 순)로 봅니다. 을지로는 curtain·tilt·silver, 광화문은 corner·gov·museum, 공덕은 bluebank·arches부터입니다
+- 다시 지은 구역에서 남은 것: 합정 아파트 네 동(`hapjeong_flats_*`)의 창틀·난간·창 깊이, 여의도 나무(잎 지는 나무 부품이 없어 소나무로 대신함)
+
+## 하는 방법
+
+1. 작업 사본: `git worktree add -b up/<구역> <스크래치>/wt/up-<구역> HEAD`, `web/node_modules`와 `tools/softgl/node_modules`는 링크합니다. 에이전트는 한 번에 3~4개가 알맞습니다(CPU 4개, 6개를 돌리면 게임 화면 찍기가 시간 제한에 걸렸습니다)
+2. 에이전트에게는 `docs/districts/agent-brief.md`를 읽히고 작업 사본, 스크래치 폴더, 구역, 약한 건물 목록, 커밋 끝줄만 알려 줍니다. 에이전트는 자기 구역 파일만 고치고, 공용 파일은 메인 세션이 고칩니다
+3. 끝나면 사진과 나란히 둔 그림을 직접 보고 병합한 뒤 `bash tools/heroes/check.sh <폴더>`, 게임 안 화면, 커밋, `bash tools/heroes/deploy.sh`, Cloudflare 결과 확인, 작업 사본 삭제 순서입니다
+4. 게임 안 화면(기본이 높음이니 `Q=ultra`를 꼭 붙입니다): `Q=ultra SIZE=1200x800 GV='이름,ex,ey,ez,tx,ty,tz,fov;…' TC=ix,iz timeout 560 tools/softgl/run.sh act <폴더>/dist tools/softgl/acts/place.mjs <출력>`. `TC`는 약 1.1 km 타일 번호입니다(홍대입구 0,0 · 합정 -1,0 · 여의도 0,3 · 영등포 -3,4 · 용산구청 5,2)
+
+새 컨테이너에서 한 번 준비할 것(`$S`는 스크래치 폴더):
+
+```sh
+(cd web && npm ci); (cd tools/softgl && npm install --no-audit --no-fund)
+cargo run --release -q -p kta-core --example mapdump -- web/public/data/tiles seoul > $S/map.jsonl     # 이웃 건물 윤곽
+# 간판 글자 윤곽(names.json을 고칠 때만)
+mkdir -p $S/fonts && (cd $S/fonts && npm init -y >/dev/null && npm i pretendard @fontsource/barlow-condensed @fontsource/graduate @fontsource/jost @fontsource/noto-serif-tc)
+python3 -m venv $S/py && $S/py/bin/pip install fonttools brotli skia-pathops
+```
+
+글꼴 묶음이 더 필요하다고 나오면 `tools/letters/glyphs.py` 머리의 목록을 봅니다. 참고 사진은 옮기지 못했습니다. 구역 기록에 적힌 사진 번호와 주소로 다시 받습니다(Mapillary는 `tools/heroes/mapillary.py`).
+
+## 지킬 것 (CLAUDE.md에 없는 것)
+
+- 사용자 기기: 9600X + RX 9070 XT. 홍대입구 최상에서 느리다고 했습니다(로딩 초기에는 더). 두 번 줄여 배포했고 새 F3 화면을 기다립니다. 새 작업이 그리기 호출을 늘리지 않게 합니다(공용 재질만 씁니다). 이 컨테이너의 속도를 실제 속도처럼 말하지 않습니다
+- 사용자가 보낸 사진·영상은 보기만 하고 커밋·텍스처로 쓰지 않으며, 찍힌 사람을 재현하지 않습니다
+- **자유롭게 쓸 수 없는 역 평면은 저장소 이력에 남기지 않습니다.** 이전 세션 가지 `claude/local-session-gpu-setup-0092b0-mv92nz`에 끝나지 않은 `fin/*` 백업이 있습니다. 그대로 병합하지 말고, 필요한 파일만 가져온 뒤 `withdrawn.py`를 돌립니다
+- 거리 사진으로 잰 높이 보정(CC BY-SA)은 사용자가 정하기 전에는 게임에 넣지 않습니다
+- 다시 시도하지 않을 곳: rideseoul 서버의 스크립트, Wikimedia 사진(429), hi-eut.com(429), gadoarchitecture.com(403), V-World 3D 모델. 소리는 Freesound·BigSoundBank·OpenGameArt·Kenney·Wikimedia에서 받지 않습니다
+- 사용자에게 오래 소식이 없으면 몇 단어로 짧게 알리고 이어 갑니다. 결과는 실제 사진 옆에 게임 화면을 두고 보입니다
+
+## 그다음 할 일
+
+1. 구역마다 아직 손대지 않은 건물(사진 있음): 당인동 발전소 공원 탱크, 창천 공원 옆 색 판 건물, 충정로 붉은 판 사무실, 한남동 흰 임대 건물과 유리블록 가게. 각 구역 기록 4절의 지도 오류
+2. 공용 부품: 잎 지는 나무, `pane`에 색, 밤에 켜진 방이 조금 하얗게 탐, 소나무·깃대·볼라드에 충돌 없음, 용산구청 삼각형이 6만을 조금 넘음
+3. 성능: 사람 층 그리기, 먼 상자, 간판, 메모리 정리(GC)
+4. 눈에 보이는 것 목록 `docs/visual-elements.md`의 남은 줄, 종로 가로수 철제 덮개와 조업 주차 칸, 명동 수레 옆 행인, 횡단보도 (-1225, -890)
+5. 대림역 주변: 사용자가 고증 오류로 꼽았지만 사진을 찾지 못했습니다. 망원시장 타일이 없습니다
+6. 계획서: Claude Doc 'KTA 비주얼 기반 개편 계획' https://claude.ai/artifact/CZskySZaLWn1Z2CybhJy58

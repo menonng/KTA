@@ -1,3 +1,5 @@
+> 2026-12-30의 기록입니다. 지금 할 일은 `docs/handover.md`를 봅니다.
+
 # 이어서 하는 사람에게: 건물·간판·거리 디테일 (2026-12-30)
 
 브랜치는 `claude/visual-light-density`입니다. 배포 브랜치에는 합치지 않습니다. 하늘·후처리·랜드마크의 흰 광원은 `claude/visual-quality-perf`가 맡습니다.

@@ -60,12 +60,12 @@
 ## 도구
 
 ```sh
-S=/tmp/claude-0/s/478559880081/scratchpad; PY=$S/tools-py/venv/bin/python      # numpy scipy pillow shapely fonttools
+S=<스크래치 폴더>; PY=$S/py/bin/python      # 준비는 docs/handover.md
 $PY -I tools/heroes/near.py $S/map.jsonl <x> <z> <반지름> [가장 낮은 높이]        # 둘레의 건물 (지도 m, 동 x+, 남 z+)
 $PY -I tools/heroes/near.py ll <위도> <경도>                                     # → x z
 $PY -I tools/heroes/mapillary.py list <x> <z> <반지름> <목록.json>               # see, get도 있음 (--help 대신 파일 머리글)
 $PY -I tools/heroes/pano.py …                                                   # 360° 사진에서 평평한 그림을 떼고 지도 벽을 겹쳐 치수를 읽음 (파일 머리글)
-$PY -I tools/letters/glyphs.py $S/fonts-npm/node_modules - <구역>                # names.json → glyphs.json
+$PY -I tools/letters/glyphs.py $S/fonts/node_modules - <구역>                # names.json → glyphs.json
 MAP=$S/map.jsonl tools/heroes/hero.sh <구역 | id,id> <views.json> <폴더>          # 10~40초. 한 번에 셋까지, 나머지는 기다림
 $PY tools/softgl/sheet.py <나온.jpg> <열> <폭> <사진…>                           # 사진과 그림을 한 장에
 cd web && npx tsc --noEmit                                                     # 타입 검사
