@@ -203,9 +203,7 @@ export function* siteSearch(game: Game, buildings: Float32Array, lanes: Lane[], 
       if (b.gf.on) {
         for (let i = 0; i < n; i++) (b.pts[i * 2] = d[o + BLD_HEAD + i * 3]), (b.pts[i * 2 + 1] = d[o + BLD_HEAD + i * 3 + 1]), (b.shop[i] = d[o + BLD_HEAD + i * 3 + 2]);
         const lk = look(b);
-        // (no back door into a public building, a station, a flat or a school: kinds 3-5, zones 5-7)
-        const barred = (b.kind >= 3 && b.kind <= 5) || b.zone >= 5;
-        for (const w of walls(b)) if (w.len >= 4 && w.len <= 16 && (barred || !groundClear(b, lk, w, (w.u0 + w.u1) / 2, 0.8))) shopWalls.add(wallKey((w.ax + w.bx) / 2, (w.az + w.bz) / 2));
+        for (const w of walls(b)) if (w.len >= 4 && w.len <= 16 && !groundClear(b, lk, w, (w.u0 + w.u1) / 2, 0.8)) shopWalls.add(wallKey((w.ax + w.bx) / 2, (w.az + w.bz) / 2));
       }
       o += BLD_HEAD;
       for (let i = 0; i < n; i++) {

@@ -5,8 +5,7 @@
 // of citizens who step in: grab, press, guard). The game adds them to each body's animation
 // texture when they arrive (render/humans.ts loadMoreClips).
 //
-//   node people/build_more.mjs <models dir>          the first set (people.json)
-//   SET=b node people/build_more.mjs <models dir>    the second (people_b.json -> people_b_more.*)
+//   node people/build_more.mjs <models dir>
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -15,10 +14,9 @@ import { designedUse } from '../humans/use.mjs';
 
 const [OUT] = process.argv.slice(2);
 if (!OUT) throw new Error('usage: node people/build_more.mjs <models dir>');
-const SET = process.env.SET ? `_${process.env.SET}` : '';
-const header = JSON.parse(readFileSync(join(OUT, `people${SET}.json`), 'utf8'));
+const header = JSON.parse(readFileSync(join(OUT, 'people.json'), 'utf8'));
 const names = Object.keys(header.variants);
-const hero = names.includes('hero') ? 'hero' : '';
+const hero = names.includes('hero') ? 'hero' : names[0];
 
 // clip: [seconds, fps, once, who]
 const SPECS = {
@@ -31,9 +29,6 @@ const SPECS = {
   swig: [3, 10, false, 'hero'],
   open: [1, 10, true, 'hero'],
   toss: [0.9, 10, true, 'hero'],
-  // Dragging a driver out of the seat (web/src/play/oust.ts): low as in a car, high as off a motorbike.
-  yank: [1.35, 20, true, 'hero'],
-  yankh: [1.35, 20, true, 'hero'],
   wipe: [3, 10, false, 'crowd'],
   shelf: [4, 10, false, 'crowd'],
   bow: [1.6, 10, true, 'crowd'],
@@ -55,16 +50,6 @@ const SPECS = {
   guard: [0.8, 10, false, 'crowd'],
   box: [2, 4, false, 'crowd'],
   packs: [3, 3, false, 'crowd'],
-  pockets: [4, 3, false, 'crowd'],
-  fold: [5, 3, false, 'crowd'],
-  behind: [5, 3, false, 'crowd'],
-  lean: [8, 3, false, 'crowd'],
-  push: [3, 3, false, 'crowd'],
-  // One turn of a bicycle's cranks (the game sets the phase from the wheels: render/traffic.ts).
-  cycle: [1.2, 10, false, 'all'],
-  // A street performance: the singer, and applause among those who stopped to listen.
-  sing: [6, 5, false, 'crowd'],
-  clap: [2, 14, false, 'crowd'],
 };
 
 const variants = {};
@@ -78,10 +63,9 @@ const chunks = [];
 let at = 0;
 const clips = {};
 for (const [cn, [seconds, fps, once, who]] of Object.entries(SPECS)) {
-  if (who === 'hero' && !hero) continue;
   const c = { fps, variants: {} };
   for (const [name, b] of Object.entries(variants)) {
-    if (who !== 'all' && (who === 'hero' ? name !== hero : name === hero)) continue;
+    if (who === 'hero' ? name !== hero : name === hero) continue;
     const r = designedUse(b, cn, fps, seconds, once);
     const arr = new Int16Array(r.data.length);
     for (let i = 0; i < r.data.length; i++) arr[i] = Math.max(-32767, Math.min(32767, Math.round(r.data[i] * (i % stride < 3 ? 8192 : 32767))));
@@ -94,8 +78,8 @@ for (const [cn, [seconds, fps, once, who]] of Object.entries(SPECS)) {
   clips[cn] = c;
 }
 const buffer = Buffer.concat(chunks);
-writeFileSync(join(OUT, `people${SET}_more.binz`), gzipSync(buffer, { level: 9 }));
-writeFileSync(join(OUT, `people${SET}_more.json`), JSON.stringify({ animFormat: 'i16', anim: `people${SET}_more.binz`, clips }));
+writeFileSync(join(OUT, 'people_more.binz'), gzipSync(buffer, { level: 9 }));
+writeFileSync(join(OUT, 'people_more.json'), JSON.stringify({ animFormat: 'i16', anim: 'people_more.binz', clips }));
 
 
-console.log(`wrote people${SET}_more.binz ${(buffer.length / 1024).toFixed(0)} KB raw, ${Object.keys(clips).length} clips`);
+console.log(`wrote people_more.binz ${(buffer.length / 1024).toFixed(0)} KB raw, ${Object.keys(clips).length} clips`);
