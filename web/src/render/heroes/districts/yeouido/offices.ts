@@ -34,7 +34,7 @@ export function pension(k: Kit) {
   }
   k.cap('metal', skinRing, GL - 3.1, L(rgb(120, 122, 118), 1.2, 1.2));
   // the crown: four leaning fields of louvres, mitred, and their inside
-  const B = p.rect(5, U - 5, -V + 5, -5), T = p.rect(-3.2, U + 3.2, -V - 3.2, 3.2), y0 = GL - 3.1, fb = k.faces(B), ft = k.faces(T);
+  const B = p.rect(6.5, U - 6.5, -V + 6.5, -6.5), T = p.rect(-0.4, U + 0.4, -V - 0.4, 0.4), y0 = GL - 3.1, fb = k.faces(B), ft = k.faces(T);
   fb.forEach((f, i) => { const g = ft[i], a = f.at(0, y0 + 2.2), b = f.at(f.len, y0 + 2.2), c = g.at(g.len, H), d = g.at(0, H); k.quad('metal', a, b, c, d, L(UMBER, 0, 0.42)), k.quad('metal', [b[0], b[1] + 0.3, b[2]], [a[0], a[1] + 0.3, a[2]], [d[0], H - 0.1, d[2]], [c[0], H - 0.1, c[2]], L(rgb(60, 56, 50), 0, 0.42)); k.bar('metal', b, c, 0.3, 0.3, L(BRONZE)), k.bar('metal', d, c, 0.35, 0.35, L(BRONZE)); f.rect('metal', 0, f.len, y0, y0 + 2.2, 0, L(rgb(44, 42, 40), 1.5, 0)); k.detail(() => { const t = 26; for (let j = 1; j < t; j++) { const q = j / t, e = (x: V3, y: V3): V3 => [x[0] + (y[0] - x[0]) * q + f.n[0] * 0.08, x[1] + (y[1] - x[1]) * q, x[2] + (y[2] - x[2]) * q + f.n[1] * 0.08]; k.bar('metal', e(a, d), e(b, c), 0.16, 0.1, L(shade(UMBER, 1.15))); } }); });
   k.cap('conc', B, y0 + 2.4, L(rgb(110, 112, 108))), roofKit(p, 9, 50, -32, -9, y0 + 2.4, 19), pad(k, p.xz(44, -20), 6.4, H - 2.4, p.yaw); k.detail(() => { for (const f of fb) f.wash(0.2, f.len - 0.2, y0 + 0.2, y0 + 2.4, 0.05, rgb(170, 130, 78)); });
   // the foot: bronze pilasters two storeys high, glass and halls between them, a lower band of louvres over it

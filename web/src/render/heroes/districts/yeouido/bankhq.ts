@@ -55,11 +55,11 @@ export function stateBank(k: Kit) {
     f.rect('stone', 0, f.len, 0, HS, 0, L(STONE, 1.5, 0.75));
     if (back) for (let i = 0; i < n; i++) for (let j = 0; j < 8; j++) { const y = 2.4 + j * 4.5, u = i * w + 1; f.glass(u, u + w - 2, y, y + 2, 0.05, { nu: 4, nv: 1, col: rgb(50, 64, 72) }); k.detail(() => { f.box('stone', u - 0.1, u + w - 1.9, y - 0.16, y, 0, 0.22, L(shade(STONE, 1.05), 1.5, 0)), f.box('metal', u - 0.06, u + w - 1.94, y + 2, y + 2.12, 0, 0.26, L(rgb(150, 154, 154))); }); }
     else if (long) for (let j = 0; j < 8; j++) f.glass(f.len - 22, f.len - 2.5, 2.6 + j * 4.5, 4.7 + j * 4.5, 0.05, { nu: 12, nv: 1, col: rgb(50, 64, 72) });
-    else { f.rect('metal', f.len / 2 - 2, f.len / 2 + 2, 0, 3.4, 0.06, L(rgb(96, 100, 100), 0, 0.3)); for (let j = 1; j < 8; j++) f.glass(f.len * 0.3, f.len * 0.7, 2.6 + j * 4.5, 4.7 + j * 4.5, 0.05, { nu: 5, nv: 1, col: rgb(50, 64, 72) }); }
+    else { f.rect('metal', f.len * 0.2 - 2, f.len * 0.2 + 2, 0, 3.4, 0.06, L(rgb(96, 100, 100), 0, 0.3)); for (let j = 1; j < 8; j++) f.glass(f.n[0] < 0 ? f.len * 0.42 : 1.5, f.n[0] < 0 ? f.len - 1.5 : f.len * 0.58, 2.6 + j * 4.5, 4.7 + j * 4.5, 0.05, { nu: 7, nv: 1, col: rgb(50, 64, 72) }); }
     k.detail(() => f.wash(0.4, f.len - 0.4, 0.2, 12, 0.06, rgb(96, 80, 88)));
   }
   top(k, s, HS + 0.5, 1, STONE, rgb(168, 170, 166)); const bp = new Plan(k, [-470.9, 3375.7], [-352.9, 3284.1]); roofKit(bp, 44, 84, -17, -4, HS - 0.5, 31); pad(k, bp.xz(112, -10), 6.4, HS + 1, bp.yaw, true, rgb(176, 178, 174));
-  const sf = k.faces(s).find((f) => f.len < 30 && f.n[0] < 0); sf?.letters('yeouido_bank', sf.len / 2, HS - 5, 2, { col: rgb(60, 84, 112), d: 0.05, t: 0.2, night: 1.4, day: 0.05 });
+  const sf = k.faces(s).find((f) => f.len < 30 && f.n[0] < 0); sf?.letters('yeouido_bank', sf.len / 2, HS - 3.4, 2, { col: rgb(60, 84, 112), d: 0.05, t: 0.2, night: 1.4, day: 0.05 });
   facing(k.faces(roof), 0.6, 0.8, 40).letters('yeouido_bank', 13, H - 1.5, 1.3, { col: rgb(60, 84, 112), d: 0.52, t: 0.14, night: 1.4, day: 0.05 });
   // the forecourt: paving under the roof, a lawn, two rows of low pines on props, four discs of steel on a line
   paving(k, p.rect(IN - 2, U + 6, -D, 4), rgb(150, 147, 140), 0.9);

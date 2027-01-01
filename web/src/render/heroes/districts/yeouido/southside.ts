@@ -15,7 +15,7 @@ function green(k: Kit, ring: V2[], sign: boolean, seed: number, yard: V2) {
     const n = Math.round((CR - FOOT) / 3.3), h = (CR - FOOT) / n;
     curtain(f, 0, f.len, FOOT, CR, 0, { w: 1.55, h: h / 2, col: GR, use: 1, fin: [0.06, 0.1], rail: [0.07, 0.08], finCol: PALE, rows: 2 });
     // every floor a pale line, every eighth a darker storey
-    for (let j = 0; j <= n; j += 1) f.rect('metal', 0, f.len, FOOT + j * h - 0.24, FOOT + j * h + 0.24, 0.07, L(j % 9 === 0 ? rgb(50, 80, 76) : rgb(70, 108, 102)));
+    for (let j = 0; j <= n; j += 1) f.rect('metal', 0, f.len, FOOT + j * h - 0.13, FOOT + j * h + 0.13, 0.07, L(j % 9 === 0 ? rgb(50, 80, 76) : rgb(70, 108, 102)));
     // the crown
     f.rect('metal', 0, f.len, CR, H, 0.05, L(rgb(150, 156, 156), 0.5, 2.8)), f.box('metal', 0, f.len, CR - 0.3, CR + 0.3, -0.1, 0.35, L(rgb(168, 174, 172))), f.box('metal', 0, f.len, H - 0.4, H, -0.5, 0.35, L(rgb(168, 174, 172)), true);
     k.detail(() => { for (let u = 0.3; u < f.len; u += 0.62) f.box('metal', u - 0.05, u + 0.05, CR + 0.3, H - 0.4, 0.05, 0.3, L(rgb(170, 176, 176))); });

@@ -7,7 +7,7 @@ import { bed, bench, bollards, camera, crane, hall, paving, post } from './stree
 import { curtain, facing, top, tree } from './blocks';
 import { DARK, L, Plan, roofKit, STEEL } from './parts';
 
-const WHITE = rgb(176, 175, 169), PANE = rgb(40, 50, 54), BROWN = rgb(52, 46, 44), AQUA = rgb(26, 62, 70);
+const WHITE = rgb(160, 159, 153), PANE = rgb(18, 24, 26), BROWN = rgb(52, 46, 44), AQUA = rgb(26, 62, 70);
 
 /** The weave: lying bars two bays long, three to a block, beside standing ones three storeys high, every block shifted over the one below. */
 function weave(f: Face, y0: number, y1: number, seed: number, out: boolean) {
