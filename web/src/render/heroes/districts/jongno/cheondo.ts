@@ -1,7 +1,8 @@
 // The red brick church of 1921 on 삼일대로 and the slab of 1970 behind it (docs/districts/jongno.md).
-import { ball } from '../../indoors';
+import { ball, guest } from '../../indoors';
 import { Face, inset, rgb, shade, type Hole, type Kit, type V2, type V3 } from '../../kit';
 import { plant } from '../../station';
+import { fitOut } from '../../trades';
 import { archBand, archHead, archWall, L, steps, type Arch } from './parts';
 
 const BR = L(rgb(118, 78, 68)), ST = L(rgb(190, 181, 164), 1.1, 0.5), CREAM = L(rgb(194, 184, 164)), WHITE = L(rgb(206, 205, 200)), GL = rgb(52, 58, 62);
@@ -246,7 +247,7 @@ export function brickChurch(k: Kit) {
 export function slabHall(k: Kit) {
   const SW: V2 = [5341.45, -1981.85], SE: V2 = [5372.6, -1988.9], NE: V2 = [5367.75, -2011.3], NW: V2 = [5336.3, -2004.65], ring = [SW, SE, NE, NW];
   const P = L(rgb(188, 184, 172), 2.4, 0), PD = L(rgb(170, 166, 154)), G1 = rgb(48, 58, 60), GR = L(rgb(48, 100, 84), 0.9, 0), y1 = 9.3, n = 13, H = 54.0, fh = (H - y1) / n;
-  const core = inset(ring, 1.25);
+  const core = inset(ring, 1.25), DKM = L(rgb(52, 54, 56));
   const F = [new Face(k, SW, SE), new Face(k, SE, NE), new Face(k, NE, NW), new Face(k, NW, SW)], I = [0, 1, 2, 3].map((i) => new Face(k, core[i], core[(i + 1) % 4]));
   for (let s = 0; s < n; s++) {
     const y = y1 + s * fh;
@@ -258,9 +259,19 @@ export function slabHall(k: Kit) {
     for (const g of I) g.glass(0, g.len, y + 0.1, y + fh - 0.45, 0, { nu: Math.round(g.len / 1.3), nv: 1, col: G1, line: 0.05, use: 0 });
     k.detail(() => {
       for (const g of F) g.box('conc', 0, g.len, y + 0.28, y + 0.33, 0, 0.012, L(rgb(150, 146, 136)));
-      for (const g of I) g.box('metal', 0, g.len, y + 1.75, y + 1.81, 0, 0.05, L(rgb(190, 192, 192)));
+      I.forEach((g, i) => {
+        g.box('metal', 0, g.len, y + 1.75, y + 1.81, 0, 0.05, L(rgb(190, 192, 192)));
+        // blinds let down to different heights; here and there a cooler's box on the ledge, its pipe into the sash
+        const m = Math.round(g.len / 1.3), w = g.len / m;
+        for (let j = 0; j < m; j++) if ((j * 7 + s * 5 + i * 3) % 4 === 0) g.rect('inn', j * w + 0.06, (j + 1) * w - 0.06, y + fh - 0.6 - ((j * 3 + s) % 4) * 0.42, y + fh - 0.45, 0.012, { col: rgb(138, 136, 128), aux: [0.1, 0.25, 0] });
+        for (let j = 1; j < m - 1; j++) if ((j * 11 + s * 7 + i) % 17 === 0) g.box('metal', j * w, j * w + 0.85, y + 1.12, y + 1.7, 0.32, 0.64, L(rgb(168, 168, 162)), true), g.rect('metal', j * w + 0.12, j * w + 0.56, y + 1.2, y + 1.62, 0.65, L(rgb(70, 72, 72), 0, 0.04)), g.box('metal', j * w + 0.7, j * w + 0.74, y + 1.5, y + 1.55, 0, 0.34, L(rgb(150, 148, 142)));
+      });
+      // drips below the parapet's edge
+      for (const g of F) for (let u = 2.1 + (s % 3); u < g.len; u += 5.3) g.rect('conc', u, u + 0.05, y - 0.42, y + 0.1, 0.006, L(rgb(140, 134, 122)));
     });
   }
+  // piers of the frame behind the parapets: at the corners and every other bay
+  for (const g of I) { const m = Math.max(2, Math.round(g.len / 7.4)); for (let i = 0; i <= m; i++) { const u = (g.len * i) / m; g.box('conc', Math.max(-0.1, u - 0.4), Math.min(g.len + 0.1, u + 0.4), y1, H - 0.4, -0.1, 0.34, L(rgb(178, 174, 162), 0, 3.4)); } }
   // the head: a plain band, over the middle of the front a bowed box with letters
   for (const g of F) g.rect('conc', 0, g.len, H - 0.45, H + 1.1, 0, P);
   k.cap('conc', ring, H - 0.45, PD, true, [core]);
@@ -293,21 +304,60 @@ export function slabHall(k: Kit) {
   const lower = inset(ring, 0.7);
   for (const g of k.faces(lower)) {
     const front = g.n[1] > 0.7;
-    g.glass(0, g.len, 5.1, y1 - 0.45, 0, { nu: Math.round(g.len / 1.1), nv: 1, col: rgb(92, 102, 104), line: 0.06, use: 0 });
-    g.box('stone', -0.4, g.len + 0.4, 4.5, 5.1, -0.4, 0.5, L(rgb(96, 92, 86), 1.2, 0));
-    const c = g.len / 2, hs: Hole[] = front ? [{ u0: c - 3.4, u1: c + 3.4, y0: 0.35, y1: 3.8 }, { u0: 2, u1: 5.6, y0: 1, y1: 3.4 }, { u0: g.len - 5.6, u1: g.len - 2, y0: 1, y1: 3.4 }] : Array.from({ length: Math.floor(g.len / 5) }, (_, j) => ({ u0: 1.4 + j * 5, u1: 4.2 + j * 5, y0: 1.3, y1: 3.3 }));
+    g.glass(0, g.len, 5.1, y1 - 0.45, 0, { nu: Math.round(g.len / 1.6), nv: 1, col: rgb(92, 102, 104), line: 0.06, use: 0 });
+    // pale blinds let down behind most of the tall panes
+    k.detail(() => { const m = Math.round(g.len / 1.6), w = g.len / m; for (let j = 0; j < m; j++) if (j % 5 !== 3) g.rect('inn', j * w + 0.08, (j + 1) * w - 0.08, 5.9 + ((j * 7) % 4) * 0.35, y1 - 0.5, 0.012, { col: rgb(150, 150, 142), aux: [0.1, 0.25, 0] }); });
+    g.box('stone', -0.4, g.len + 0.4, 4.2, 5.1, -0.4, 0.5, L(rgb(88, 84, 78), 0.5, 0.22, 2));
+    const c = g.len / 2, hs: Hole[] = front ? [{ u0: c - 3.4, u1: c + 3.4, y0: 0.35, y1: 3.8 }, ...[2, 3.15, 4.3, g.len - 4.9, g.len - 3.75, g.len - 2.6].map((u) => ({ u0: u, u1: u + 0.6, y0: 1.5, y1: 3.3 }))] : Array.from({ length: Math.floor(g.len / 5) }, (_, j) => ({ u0: 1.4 + j * 5, u1: 4.2 + j * 5, y0: 1.3, y1: 3.3 }));
     g.wall('stone', 0, g.len, 0, 4.5, hs, L(rgb(140, 134, 122), 0.9, 0.42, 2));
     for (const [j, h] of hs.entries()) {
       g.reveal('stone', h, 0.4, PD);
-      if (front && !j) g.room(h.u0, h.u1, h.y0, h.y1, -0.4, 6.8, 3.5), g.pane(h.u0, h.u1, h.y0, h.y1, -0.38, 0.3);
-      else g.glass(h.u0, h.u1, h.y0, h.y1, -0.4, { nu: 3, nv: 1, col: G1, line: 0.03, use: 0 });
-      g.frame(h, -0.38, 0.07, 0.06, L(rgb(70, 72, 72)), { u: [0.25, 0.5, 0.75].map((t) => h.u0 + (h.u1 - h.u0) * t), y: front && !j ? [2.7] : [] });
+      if (front && !j) k.detail(() => fitOut(k, g, h.u0, h.u1, h.y0, h.y1, -0.4, ['lobby'], 310));
+      else g.glass(h.u0, h.u1, h.y0, h.y1, -0.4, { nu: front ? 1 : 3, nv: 1, col: G1, line: 0.03, use: 0 });
+      g.frame(h, -0.38, 0.07, 0.06, L(rgb(70, 72, 72)), { u: (front && j ? [] : [0.25, 0.5, 0.75]).map((t) => h.u0 + (h.u1 - h.u0) * t), y: front && !j ? [2.7] : [] });
     }
     if (front) {
       g.box('stone', c - 4, c + 4, 0, 0.35, 0, 2.2, L(rgb(150, 144, 132), 1.2, 0));
       g.box('stone', c - 4, c + 4, 0, 0.17, 2.2, 2.6, L(rgb(150, 144, 132), 1.2, 0));
+      // the way in: two pairs of steel doors, a flat roof of concrete between the columns, rails, mats
+      g.box('conc', c - 3.9, c + 3.9, 3.85, 4.2, 0, 2.5, L(rgb(168, 163, 150), 2.4, 0), true);
+      const S = L(rgb(150, 152, 152));
+      k.detail(() => {
+        for (const e of [c - 1.1, c + 1.1]) {
+          for (const u of [e - 0.9, e, e + 0.9]) g.box('metal', u - 0.045, u + 0.045, 0.35, 2.7, -0.4, -0.26, S);
+          for (const u of [e - 0.13, e + 0.13]) g.box('metal', u - 0.018, u + 0.018, 1.1, 2.1, -0.24, -0.2, L(rgb(196, 198, 196)), true);
+          g.box('metal', e - 0.9, e + 0.9, 0.35, 0.5, -0.4, -0.25, S), g.box('inn', e - 0.8, e + 0.8, 0.35, 0.37, 0.1, 1, { col: rgb(58, 62, 60), aux: [0, 0.1, 0] });
+        }
+        for (const u of [c - 2.6, c, c + 2.6]) g.box('lamp', u - 0.16, u + 0.16, 3.81, 3.86, 1, 1.32, { col: rgb(255, 236, 206) });
+        for (const u of [c - 3.9, c + 3.9]) for (const [y0, h, d0, d1] of [[0.35, 0.9, 0.3, 0.34], [0, 0.9, 2.56, 2.6]]) g.box('metal', u - 0.02, u + 0.02, y0, y0 + h, d0, d1, S, true);
+        for (const u of [c - 3.9, c + 3.9]) k.bar('metal', g.at(u, 1.25, 0.3), g.at(u, 0.9, 2.6), 0.05, 0.05, S);
+        // navy boards on the stone to the right of it, a board of the floors to the left; what they say is not read
+        for (let i = 0; i < 3; i++) g.box('metal', c + 4.3 + i * 1.05, c + 5.25 + i * 1.05, 3.55, 4.15, 0, 0.1, L(rgb(44, 54, 92)), true), g.rect('inn', c + 4.45 + i * 1.05, c + 5.1 + i * 1.05, 3.8, 3.88, 0.105, { col: rgb(176, 178, 180), aux: [0.1, 0.4, 0] });
+        g.box('metal', c - 4.9, c - 4.1, 1.3, 3, 0, 0.06, L(rgb(70, 62, 52)));
+        for (let i = 0; i < 13; i++) g.rect('metal', c - 4.8, c - 4.45 + ((i * 5) % 4) * 0.06, 1.42 + i * 0.115, 1.46 + i * 0.115, 0.066, L(rgb(186, 180, 164)));
+        // wall lamps of round glass, a hydrant's two heads, coolers under the tall glass
+        for (const u of [1.1, g.len - 1.1]) g.box('metal', u - 0.03, u + 0.03, 2.5, 2.56, 0, 0.3, DKM), ball(k, 'lamp', g.at(u, 2.72, 0.3), 0.17, { col: rgb(244, 236, 216) });
+        for (const u of [6.6, 7]) { const p = g.xz(u, 0.16); k.tube('metal', p[0], p[1], 0.06, 0.2, 0.75, L(rgb(146, 56, 46)), 8), k.tube('metal', p[0], p[1], 0.085, 0.75, 0.9, L(rgb(156, 130, 72)), 8); }
+        for (const [x, z, t] of [[c - 1.8, 3.2, 0.4], [c - 1, 3.5, -2.2], [c + 5, 2.4, 1.6]]) { const p = g.xz(x, z); guest(k, p[0], 0.02, p[1], t, false, rgb(70, 74, 82), rgb(28, 24, 22), 0.4); }
+      });
+      // a bed with a pine and clipped bushes to either side
+      for (const [a, b, e] of [[1.2, 5.4, 320], [g.len - 5.6, g.len - 1.2, 330]] as const) {
+        const q = [g.xz(a, 1.5), g.xz(b, 1.5), g.xz(b, 3), g.xz(a, 3)];
+        k.block('stone', q, 0, 0.36, L(rgb(128, 124, 114), 0.9, 0), false, L(rgb(128, 124, 114)));
+        k.cap('pic', inset(q, 0.15), 0.37, L(rgb(70, 62, 48)));
+        const t = g.xz(a + 1, 2.2);
+        k.pine(t[0], 0.3, t[1], 4.6 + (e % 3), e);
+        k.detail(() => { for (let i = 0; i < 4; i++) { const p = g.xz(a + 1.7 + i * 0.75, 2.25 + (i % 2) * 0.2); k.shrub(p[0], 0.32, p[1], 0.42, e + i); } });
+      }
+      g.wash(0, g.len, 0.1, 4.4, 0.03, rgb(74, 64, 48));
     }
   }
   k.cap('conc', ring, y1 - 0.44, PD, true, [inset(ring, 0.7)]);
   plant(k, inset(ring, 5.5), H + 0.2, 61);
+  k.detail(() => {
+    for (const [x, z, h] of [[5346, -1999, 5.5], [5350, -2002.5, 4]]) k.tube('metal', x, z, 0.05, H + 0.2, H + h, L(rgb(170, 172, 172)), 6), k.box('metal', x, H + h - 1.4, z, 0.16, 1.1, 0.1, 0.5, L(rgb(188, 188, 184)));
+    // condensers of the coolers in a row along the back
+    const g = new Face(k, NE, NW);
+    for (let i = 0; i < 9; i++) g.box('metal', 4 + i * 2.4, 5.1 + i * 2.4, H + 0.3, H + 1.5, -2.1, -1.5, L(rgb(160, 160, 154)), true), g.rect('metal', 4.15 + i * 2.4, 4.95 + i * 2.4, H + 0.5, H + 1.35, -1.49, L(rgb(66, 68, 68), 0, 0.05));
+  });
 }
