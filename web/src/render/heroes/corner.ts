@@ -385,13 +385,20 @@ export function coffeeHall(k: Kit) {
 /** The mirror-glass tower over a dark hall: the cinema's doors, the way down to the game floor, a pier hung with light boxes; beyond it a shop two floors high. */
 export function ilex(k: Kit) {
   const ring: V2[] = [[-316.0, 137.75], [-302.15, 125.95], [-292.65, 120.7], [-279.9, 138.4], [-298.35, 152.15], [-306.7, 150.9]];
-  const H = 69.4, mirror = rgb(150, 178, 204), SOF = 5.24, SHOP = 13.0;
+  const H = 69.4, mirror = rgb(112, 136, 158), SOF = 5.24, SHOP = 13.0;
   const f = new Face(k, [-298.35, 152.15], [-279.9, 138.4]), len = f.len;
   const lines = [6.9, 9.86];
   while (lines[lines.length - 1] < H - 3.4) lines.push(lines[lines.length - 1] + 1.85);
   for (const g of k.faces(ring)) {
     const c = g.n[0] * f.n[0] + g.n[1] * f.n[1], front = c > 0.95 && g.len > 15;
-    if (c < -0.1) g.rect('metal', 0, g.len, 0, H, 0, L(rgb(128, 132, 134), 1.5, 3.9));
+    if (c < -0.1) {
+      // the walls behind: sheet metal, a column of stair windows, louvres at the machine floors, pipes, doors, the units of the shops
+      g.rect('metal', 0, g.len, 0, H, 0, L(rgb(118, 122, 124), 1.5, 3.9));
+      for (let i = 0; i < 14; i++) { const h: Hole = { u0: g.len * 0.3, u1: g.len * 0.3 + 1.4, y0: 7 + i * 4.3, y1: 8.7 + i * 4.3 }; g.glass(h.u0, h.u1, h.y0, h.y1, 0.02, { nu: 1, nv: 2, col: rgb(74, 88, 98), line: 0.02 }), k.detail(() => (g.frame(h, 0.02, 0.06, 0.08, L(rgb(88, 92, 96))), g.box('metal', h.u0 - 0.1, h.u1 + 0.1, h.y0 - 0.08, h.y0, 0, 0.14, L(rgb(88, 92, 96))))); }
+      for (const y of [3.4, 24, 46]) if (g.len > 9) g.box('metal', g.len * 0.55, g.len * 0.55 + 3.6, y, y + 2.2, 0, 0.1, L(rgb(86, 90, 94), 0, 0.14));
+      if (g.len > 9) { k.detail(() => { for (let i = 0; i < 4; i++) roofUnit(g, 0.8 + i * 1.3, 0, 0.1); g.rect('metal', g.len * 0.3, g.len * 0.3 + 1.1, 0, 2.2, 0.015, L(rgb(84, 90, 94))), g.box('metal', g.len * 0.3 + 0.92, g.len * 0.3 + 0.97, 0.95, 1.15, 0.02, 0.1, L(STEEL)); }); meters(g, g.len * 0.3 + 1.6, 1.2, 5), gas(g, g.len * 0.9, 1, 3.2), cables(g, 0.6, g.len - 0.6, 3, 0, 3, 4), camera(g, g.len * 0.3 - 0.5, 2.9); }
+      drain(g, 0.4, 0, H - 1, 0, rgb(132, 136, 138)), drain(g, g.len - 0.4, 0, H - 1, 0, rgb(132, 136, 138));
+    }
     else {
       const nu = Math.max(1, Math.round(g.len / 1.75)), y0 = front ? SOF : 0;
       const ys = [y0, ...lines, H - 1.6];
@@ -411,7 +418,7 @@ export function ilex(k: Kit) {
   // ---- from 35 m up the glass gives way to sheets of pale metal, folded into flat bands that cross one another on the slant,
   // a dark joint along each edge (tools/photo/ilex2.py; u here runs from the corner toward the shop's neighbour)
   const side = k.faces(ring).find((q) => Math.hypot(q.a[0] + 279.9, q.a[1] - 138.4) < 0.1 || Math.hypot(q.b[0] + 279.9, q.b[1] - 138.4) < 0.1 ? Math.abs(q.n[0] * f.n[0] + q.n[1] * f.n[1]) < 0.5 : false)!;
-  const FOOT = 35, sheet = L(rgb(182, 189, 198), 3.5, 1.75), joint = L(rgb(84, 92, 104)), band = L(rgb(194, 200, 208));
+  const FOOT = 35, sheet = L(rgb(150, 155, 162), 3.5, 1.75), joint = L(rgb(84, 92, 104)), band = L(rgb(164, 168, 174));
   const skin = (g: Face, X: (u: number) => number, foot: V2[], bands: [V2, V2, number][], joints: V2[][], dark: V2[][]) => {
     g.plate('metal', [...foot, [g.len, H - 0.4], [0, H - 0.4]].map(([u, y]) => [X(u), y] as V2), 0.02, 0.22, sheet);
     for (const [a, b, w] of bands) {
@@ -420,7 +427,11 @@ export function ilex(k: Kit) {
       g.plate('metal', q.map(([u, y]) => [Math.min(Math.max(u, 0), g.len), Math.min(y, H - 0.4)] as V2), 0.2, 0.34, band, L(rgb(120, 128, 140)));
     }
     for (const q of dark) g.plate('stone', q.map(([u, y]) => [X(u), y] as V2), 0.2, 0.245, L(rgb(20, 26, 40)));
-    for (const q of joints) for (let i = 0; i + 1 < q.length; i++) k.bar('metal', g.at(X(q[i][0]), q[i][1], 0.24), g.at(X(q[i + 1][0]), q[i + 1][1], 0.24), 0.16, 0.05, joint, [g.n[0], 0, g.n[1]]);
+    for (const q of joints) for (let i = 0; i + 1 < q.length; i++) {
+      k.bar('metal', g.at(X(q[i][0]), q[i][1], 0.24), g.at(X(q[i + 1][0]), q[i + 1][1], 0.24), 0.16, 0.05, joint, [g.n[0], 0, g.n[1]]);
+      // (on the avenue's side a warm tube lies in each: lit after dark, 2024)
+      if (g === f) k.bar('face', g.at(X(q[i][0]), q[i][1], 0.36), g.at(X(q[i + 1][0]), q[i + 1][1], 0.36), 0.24, 0.05, { col: rgb(214, 176, 120), aux: [0.05, 2.8, 0] }, [g.n[0], 0, g.n[1]]);
+    }
   };
   const XF = (u: number) => len - u, atA = Math.hypot(side.a[0] + 279.9, side.a[1] - 138.4) < 0.1, XS = (u: number) => (atA ? u : side.len - u);
   skin(f, XF, [[0, FOOT], [len, FOOT]], [[[15.2, 69], [1.0, 45], 2.0], [[9.8, 35.05], [11.0, 45.6], 1.5]], [
@@ -435,6 +446,15 @@ export function ilex(k: Kit) {
   ], [[[1.8, 64.6], [12.1, 64.6], [13.1, 66.3], [2.8, 66.3]], [[13.9, 64.6], [16.2, 64.6], [16.6, 66.3], [14.2, 66.3]]]);
   side.letters('ilex', XS(atA ? 1.4 : 9), 67.0, 1.2, { col: rgb(44, 74, 150), side: rgb(24, 38, 84), d: 0.24, t: 0.25, day: 0.15, night: 1.1, align: 'left', fit: 7 });
 
+  // a screen behind the fourth floor's glass by the corner, a lit sign of the offices' beside it
+  f.pic('film_sea', len - 8.4, len - 1.6, 11.3, 16.6, 0.03, 0.5, 0, 'sign'), k.detail(() => f.frame({ u0: len - 8.5, u1: len - 1.5, y0: 11.2, y1: 16.7 }, 0.0, 0.1, 0.06, L(rgb(40, 44, 50))));
+  for (let i = 0; i < 3; i++) roofUnit(f, 6 + i * 1.5, H - 1.3, -9);
+  // small things on the pavement: tubs by the hall, a board, the mats
+  for (const u of [8.6, 12.3, len - 0.6]) { const q = f.xz(u, 0.55); tub(k, q[0], 0, q[1], 0.28, 170 + Math.round(u), rgb(70, 66, 66), 0.55); }
+  aBoard(f, 2.45, 0.7, 0), camera(f, 5.2, SOF - 0.5, 0.05), camera(f, len - 0.5, 4.2, 0.09);
+  k.detail(() => { f.box('conc', 9.4, 12.4, 0.03, 0.045, -2.0, -1.0, L(rgb(58, 56, 58), 0.1, 0)), f.box('conc', SHOP + 4.9, SHOP + 7.5, 0, 0.02, 0.4, 1.3, L(rgb(58, 56, 58), 0.1, 0)); });
+  f.wash(SHOP + 0.3, len - 0.2, 9.9, 12.4, 0.04, rgb(52, 36, 42)), f.wash(0.8, 2.0, SOF, 2.6, 0.08, rgb(70, 52, 36));
+
   // ---- the hall under the glass: its ceiling of dark slats 5.24 m up
   const P = (u: number, y: number, d: number): V3 => f.at(u, y, d), plum = rgb(40, 35, 36), soot = rgb(30, 28, 32);
   const HD = -2.2, DEEP = -5.4;
@@ -447,7 +467,7 @@ export function ilex(k: Kit) {
   // paving goes on under it
   k.quad('stone', P(5.6, 0.03, 0), P(SHOP, 0.03, 0), P(SHOP + 0.75, 0.03, HD), P(5.6, 0.03, HD), L(rgb(128, 126, 122), 0.6, 0.3));
   k.quad('stone', P(2.1, 0.03, 0), P(5.6, 0.03, 0), P(5.6, 0.03, -0.9), P(2.1, 0.03, -0.9), L(rgb(128, 126, 122), 0.6, 0.3));
-  for (let i = 0; i < 9; i++) f.box('conc', 2.9 + i * 0.3, 3.18 + i * 0.3, 0.03, 0.045, -0.75, -0.46, L(rgb(214, 168, 52)));
+  for (let i = 0; i < 9; i++) f.box('conc', 2.9 + i * 0.3, 3.18 + i * 0.3, 0.03, 0.045, -0.75, -0.46, L(rgb(160, 130, 62)));
   // the wall between it and the shop, plum-coloured sheet, splayed
   k.quad('metal', P(SHOP + 0.75, 0, HD), P(SHOP, 0, 0), P(SHOP, SOF, 0), P(SHOP + 0.75, SOF, HD), L(plum, 1.1, 0));
   f.box('metal', SHOP, SHOP + 0.12, 0, SOF, -0.1, 0.02, L(plum));
@@ -460,7 +480,7 @@ export function ilex(k: Kit) {
     f.box('metal', u0, u1, y0, y1, pd, pd + 0.3, G(rim));
     f.box('face', u0 + 0.01, u1 - 0.01, y0 + 0.01, y1 - 0.01, pd + 0.28, pd + 0.33, G(face, 0.35, 1.1));
   };
-  box(0.38, 1.83, 3.6, 4.93, rgb(226, 34, 40), rgb(150, 18, 26));
+  box(0.38, 1.83, 3.6, 4.93, rgb(170, 46, 46), rgb(150, 18, 26));
   // (a game controller, drawn by hand)
   const wh = G(rgb(250, 248, 244), 0.5, 1.6), e = pd + 0.332, cu = 1.1;
   const pad: V2[] = [[-0.36, 4.5], [-0.28, 4.62], [0.28, 4.62], [0.36, 4.5], [0.42, 4.2], [0.3, 4.14], [0.18, 4.28], [-0.18, 4.28], [-0.3, 4.14], [-0.42, 4.2]].map(([u, y]) => [cu + u, y]);
@@ -469,8 +489,8 @@ export function ilex(k: Kit) {
   f.box('face', cu - 0.21, cu - 0.17, 4.37, 4.51, e, e + 0.018, G(rgb(200, 30, 36), 0.3, 1));
   for (const [u, y] of [[0.14, 4.4], [0.22, 4.48]]) f.box('face', cu + u, cu + u + 0.06, y, y + 0.06, e, e + 0.018, G(rgb(200, 30, 36), 0.3, 1));
   f.letters('game', cu, 3.72, 0.28, { col: rgb(250, 248, 244), d: e, t: 0.012, day: 0.5, night: 1.6 });
-  box(0.44, 1.13, 2.72, 3.42, rgb(20, 146, 208), rgb(20, 60, 140));
-  box(1.15, 1.85, 2.72, 3.42, rgb(150, 204, 40), rgb(90, 130, 30));
+  box(0.44, 1.13, 2.72, 3.42, rgb(44, 108, 142), rgb(20, 60, 140));
+  box(1.15, 1.85, 2.72, 3.42, rgb(122, 150, 62), rgb(90, 130, 30));
   f.letters('play', 0.79, 2.98, 0.18, { col: WHITE, d: e, t: 0.01, day: 0.4, night: 1.5 });
   f.plate('face', Array.from({ length: 14 }, (_, i) => [1.5 + 0.15 * Math.cos(i * 0.4488), 3.07 + 0.15 * Math.sin(i * 0.4488)] as V2), e, e + 0.01, wh);
   k.detail(() => {
@@ -492,14 +512,14 @@ export function ilex(k: Kit) {
     k.tri('pit', P(s0, 0.035, sd), P(s1, 0.035, sd), P(s1, 0.035, DEEP), look, [[0, 0], [w, 0], [w, l]], [n, n, n]);
     k.tri('pit', P(s0, 0.035, sd), P(s1, 0.035, DEEP), P(s0, 0.035, DEEP), look, [[0, 0], [w, l], [0, l]], [n, n, n]);
   }
-  const redF = G(rgb(226, 30, 34), 0.45, 1.5), redS = rgb(110, 12, 16);
+  const redF = G(rgb(172, 44, 44), 0.45, 1.5), redS = rgb(110, 12, 16);
   // on the back wall: the club's own mark
   const mark = (u: number, y: number, h: number, d: number, t: number) => {
     for (let i = 0; i < 3; i++) {
       const y0 = y + h * (0.12 + i * 0.3), a = u + h * (0.3 - i * 0.28), b = u + h * 1.16 + h * 0.2 * (0.12 + i * 0.3);
       f.plate('face', [[a, y0], [b, y0], [b + h * 0.035, y0 + h * 0.17], [a - h * 0.12, y0 + h * 0.17]], d, d + t, redF, L(redS));
     }
-    return f.letters('camp_id', u + h * 1.36, y, h, { col: rgb(226, 30, 34), side: redS, d, t, day: 0.45, night: 1.5, align: 'left', lean: 0.1 });
+    return f.letters('camp_id', u + h * 1.36, y, h, { col: rgb(172, 44, 44), side: redS, d, t, day: 0.45, night: 1.5, align: 'left', lean: 0.1 });
   };
   mark(s0 + 0.5, 3.15, 0.95, DEEP + 0.04, 0.12);
   f.pic('ticker', s0 + 0.02, s1 - 0.02, 2.36, 2.54, DEEP + 0.05, 1.2, 0, 'sign');
@@ -565,8 +585,8 @@ export function ilex(k: Kit) {
   // the game floor's sign, hung from the slats on rods
   const zd = -0.86, zt = 0.12;
   const z = mark(3.2, 3.98, 0.62, zd, zt);
-  const lt = f.letters('camp', z.left + z.w + 0.16, 4.2, 0.4, { col: rgb(232, 36, 36), side: redS, d: zd, t: zt, day: 0.5, night: 1.6, align: 'left' });
-  lightbox(f, lt.left - 0.06, lt.left + lt.w + 0.06, 3.94, 4.13, zd - 0.02, zd + zt, rgb(214, 30, 34), { rim: rgb(110, 12, 16), day: 0.4, night: 1.2, w: 0.015 });
+  const lt = f.letters('camp', z.left + z.w + 0.16, 4.2, 0.4, { col: rgb(176, 48, 46), side: redS, d: zd, t: zt, day: 0.5, night: 1.6, align: 'left' });
+  lightbox(f, lt.left - 0.06, lt.left + lt.w + 0.06, 3.94, 4.13, zd - 0.02, zd + zt, rgb(160, 42, 42), { rim: rgb(110, 12, 16), day: 0.4, night: 1.2, w: 0.015 });
   f.pic('camp_sub', lt.left, lt.left + lt.w, 3.96, 4.11, zd + zt + 0.002, 0.8, 0, 'sign');
   k.detail(() => {
     f.box('metal', 3.3, lt.left + lt.w, 4.3, 4.36, zd - 0.08, zd - 0.02, L(BLACK));
@@ -575,7 +595,7 @@ export function ilex(k: Kit) {
 
   // ---- letters on black cases before the glass, and those stuck behind it higher up
   f.box('metal', 3.05, 7.95, 5.66, 5.94, 0.06, 0.32, L(BLACK));
-  const pc = f.letters('pccafe', 3.45, 5.7, 0.36, { col: rgb(232, 40, 44), side: redS, d: 0.32, t: 0.08, day: 0.5, night: 1.5, align: 'left' });
+  const pc = f.letters('pccafe', 3.45, 5.7, 0.36, { col: rgb(176, 50, 48), side: redS, d: 0.32, t: 0.08, day: 0.5, night: 1.5, align: 'left' });
   f.letters('console', pc.left + pc.w + 0.16, 5.7, 0.34, { col: rgb(240, 240, 238), side: rgb(60, 60, 64), d: 0.32, t: 0.08, day: 0.35, night: 1.3, align: 'left' });
   f.box('metal', 8.1, 11.2, 5.62, 5.88, 0.06, 0.32, L(rgb(52, 52, 58)));
   f.letters('ilex', 8.95, 5.72, 0.52, { col: rgb(206, 208, 212), side: rgb(90, 92, 98), d: 0.3, t: 0.1, day: 0.15, night: 1, align: 'left' });
@@ -596,13 +616,14 @@ export function ilex(k: Kit) {
       const u = c0 + 0.4 + ((len - c0 - 0.8) * i) / (m - 1), x = Math.abs(i / (m - 1) - 0.5) * 2, y1 = 7.0 + 0.5 * Math.cos(i * 0.5), y0 = 5.4 - 3.2 * x * x + 0.2 * Math.sin(i * 1.7), d = -0.7 - 0.5 * ((i * 7) % 3);
       for (let j = 0; j < 3; j++) f.box('inn', u - 0.035, u + 0.035, y1 - ((y1 - y0) * (j + 1)) / 3, y1 - ((y1 - y0) * j) / 3, d - 0.07, d, I(x > 0.55 && j ? col[1] : col[j], 1, 1.6));
     }
+    for (const [u, d, t] of [[c0 + 2.2, -2.2, 2.9], [c0 + 4.4, -4.2, 0.4], [c0 + 7.9, -1.9, 3.5], [c0 + 8.6, -4.6, 0.1]]) { const p = P(u, 0.06, d); guest(k, p[0], p[1], p[2], Math.atan2(f.n[0], f.n[1]) + t, false, rgb(66, 62, 70), rgb(28, 24, 22), -d); }
     // upright panels of light at the front, cubes with goods
-    for (const [i, c] of [rgb(250, 236, 226), rgb(210, 40, 110), rgb(70, 200, 190), rgb(240, 190, 90)].entries()) f.box('inn', c0 + 0.5 + i * 0.75, c0 + 0.8 + i * 0.75, 0.1, 2.5, -1.1, -1.0, I(c, 1, 1.1));
+    for (const [i, c] of [rgb(250, 236, 226), rgb(160, 60, 98), rgb(84, 150, 144), rgb(240, 190, 90)].entries()) f.box('inn', c0 + 0.5 + i * 0.75, c0 + 0.8 + i * 0.75, 0.1, 2.5, -1.1, -1.0, I(c, 1, 1.1));
     for (let i = 0; i < 6; i++) f.box('inn', c0 + 0.6 + i * 1.5, c0 + 1.3 + i * 1.5, 0.06, 0.8 + (i % 2) * 0.25, -3.4, -2.7, I(rgb(230, 224, 222), 3, 0.2));
     shelves(k, f, c0 + 0.4, len - 0.6, 0.3, 2.7, -6.9, 5, 'g_beauty', 19, rgb(250, 226, 220), 0.9, 6);
   });
   // its doorway: a rose box with round corners standing in the glass
-  const dc = c0 + 6.1, rose = G(rgb(226, 62, 122), 0.25, 0.8);
+  const dc = c0 + 6.1, rose = G(rgb(168, 76, 108), 0.25, 0.8);
   const arch = (r: number, h: number): V2[] => [[dc - r, 0], ...Array.from({ length: 7 }, (_, i) => [dc - r + 0.6 - 0.6 * Math.cos(i * 0.2618), h - 0.6 + 0.6 * Math.sin(i * 0.2618)] as V2), ...Array.from({ length: 7 }, (_, i) => [dc + r - 0.6 + 0.6 * Math.sin(i * 0.2618), h - 0.6 + 0.6 * Math.cos(i * 0.2618)] as V2), [dc + r, 0]];
   const A = arch(1.55, 3.3), Bq = arch(1.25, 3.0);
   for (let i = 0; i + 1 < A.length; i++) {
