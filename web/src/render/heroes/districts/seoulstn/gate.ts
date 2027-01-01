@@ -1,50 +1,81 @@
 // Between the station and 숭례문: the insurer's gold and blue tower, the twin offices on 후암로, the dark frame tower behind
 // 서울로, then the chamber of commerce, the bank's head office, the white-piered tower, a white bowed block, the market's corner.
-import { Face, inset, outward, rgb, type Hole, type Kit, type RGB, type V2 } from '../../kit';
+import { Face, inset, outward, rgb, type Hole, type Kit, type Look, type RGB, type V2 } from '../../kit';
 import { fitOut } from '../../trades';
 import { bankHall } from '../ydp/fittings';
-import { ashtray, bench, bollard, camera, door, mast, notice, racks, sconce } from './bits';
+import { ashtray, bench, bollard, camera, door, grille, mast, notice, pipe, racks, sconce, win } from './bits';
 import { backs, DARK, DECK, L, STEEL, every, fins, front, kerb, rail, roofPlant, roofTop, rounded, storeys } from './parts';
 
-/** 세종대로 14: blue glass beside a slab of gold stone, a flared deck over the lifts. */
+/** 세종대로 14: blue glass beside a slab of pale gold stone, a flared deck over the lifts. */
 export function gold(k: Kit) {
   const A: V2 = [4197.8, -137.25], B: V2 = [4220.4, -121.3], C: V2 = [4244.55, -154.45], D: V2 = [4222.4, -170.4];
-  const ring: V2[] = outward([A, B, C, D]), sand = L(rgb(170, 160, 130), 1.35, 0.9), blue = rgb(84, 96, 102), rim = L(rgb(112, 126, 136)), FH = 3.72, base = 5.4, N = 19, top = base + N * FH;
+  const ring: V2[] = outward([A, B, C, D]), sand = L(rgb(156, 149, 124), 2.7, 0.93), sandV = L(rgb(146, 139, 115), 0, 0.93), blue = rgb(74, 98, 122), rim = L(rgb(128, 142, 146)), thin = L(rgb(96, 112, 122)), FH = 3.72, base = 5.4, N = 19, top = base + N * FH;
   const f = new Face(k, A, B), e = new Face(k, B, C), w = new Face(k, D, A), n = new Face(k, C, D);
-  // the gold slab: the left third of the front and all the west side, with its stepped edge
-  f.rect('stone', 0, 8.4, 0, 79.4, 0.3, sand);
-  w.rect('stone', 0, w.len, 0, 79.4, 0, sand);
-  f.box('stone', 7.3, 8.4, 0, 81, -4, 0.75, sand);
-  k.quad('stone', f.at(0, 0, 0), f.at(0, 0, 0.3), f.at(0, 79.4, 0.3), f.at(0, 79.4, 0), sand);
-  for (let i = 0; i < 19; i++) for (const u of [9, 19, 29]) w.glass(u, u + 1.6, base + i * FH + 1, base + i * FH + 2.7, 0.03, { nu: 1, nv: 1, col: blue, line: 0.05 });
-  f.rect('metal', 2, 7.2, 72.6, 76.2, 0.32, L(rgb(70, 68, 60), 0, 0.3));
+  // the gold slab: the left third of the front and the west side, where a strip of glass runs up between two leaves of stone
+  const HI = 79.4;
+  f.rect('stone', 0, 8.4, 0, HI, 0.3, sand), k.quad('stone', f.at(0, 0, 0), f.at(0, 0, 0.3), f.at(0, HI, 0.3), f.at(0, HI, 0), sand);
+  // (the west side: a strip of glass near the slab, then a leaf of stone standing out; the map's outline goes on nine metres, a low wing)
+  const SL = w.len - 11.5, WU = w.len - 1, LOW = 16.4, wing: V2[] = [w.xz(0.3), w.xz(WU), w.xz(WU, 9.1), w.xz(0.3, 9.1)], W2 = new Face(k, w.xz(0, 1.6), w.xz(SL, 1.6)), W1 = new Face(k, w.xz(SL, 1.6), w.xz(SL));
+  W2.rect('stone', 0, SL, LOW - 1, HI, 0, sand), W1.rect('stone', 0, 1.6, LOW - 1, HI, 0, sandV), new Face(k, w.xz(0), w.xz(0, 1.6)).rect('stone', 0, 1.6, LOW - 1, HI, 0, sandV), k.cap('stone', [w.xz(0), w.xz(SL), w.xz(SL, 1.6), w.xz(0, 1.6)], HI, sand);
+  w.rect('stone', w.len - 1.2, w.len, 0, HI, 0, sand), w.rect('stone', SL, w.len - 1.2, top + 0.6, HI, 0, sand), w.glass(SL, w.len - 1.2, LOW - 1, top + 0.6, -0.3, { nu: 7, nv: 34, col: rgb(58, 74, 90), line: 0.03, use: 0 });
+  k.detail(() => { for (let i = 3; i <= N; i++) w.box('metal', SL, w.len - 1.2, base + i * FH - 0.05, base + i * FH + 0.05, -0.3, -0.1, rim); });
+  for (const g of k.faces(wing)) {
+    const m = Math.max(2, Math.round(g.len / 8)), hs: Hole[] = [6.2, 9.8, 13].flatMap((y) => every(0, g.len, m, true).map((u) => ({ u0: u - 0.9, u1: u + 0.9, y0: y, y1: y + 1.7 })));
+    backs(g, 0, g.len, 0, base, m, 0.8, sand), g.wall('stone', 0, g.len, base, LOW, hs, sand);
+    for (const h of hs) win(k, g, h, { deep: 0.22, wall: sandV, col: rgb(58, 74, 90), nu: 2, use: 0 });
+  }
+  k.cap('conc', wing, LOW - 0.8, L(DECK)), roofTop(k, wing, LOW, LOW - 0.8, 25, { gear: 4, out: 0.06, rail: true, col: rgb(150, 144, 122) });
+  // (the edge between stone and glass: two ribs, one before the other)
+  f.box('stone', 7.3, 8.4, 0, 81, -4, 0.75, sandV), f.box('stone', 6.7, 7.3, 0, HI + 0.8, 0.3, 0.55, sandV);
+  for (let i = 0; i < 19; i++) for (const u of [5, 13, 21]) { const h: Hole = { u0: u, u1: u + 1.5, y0: base + i * FH + 1, y1: base + i * FH + 2.6 }; if (h.y0 < LOW) continue; W2.glass(h.u0, h.u1, h.y0, h.y1, 0.03, { nu: 1, nv: 1, col: rgb(58, 74, 90), line: 0.05 }), k.detail(() => W2.frame(h, 0.02, 0.08, 0.09, L(rgb(108, 102, 86)))); }
+  // the louvred opening near its head
+  { const h: Hole = { u0: 1.7, u1: 6.5, y0: 72.6, y1: 76.2 }; f.rect('metal', h.u0, h.u1, h.y0, h.y1, 0.31, L(rgb(40, 40, 38))), k.detail(() => { for (let y = h.y0 + 0.15; y < h.y1; y += 0.3) f.box('metal', h.u0, h.u1, y, y + 0.06, 0.31, 0.5, L(rgb(104, 98, 82)), true); f.frame(h, 0.3, 0.16, 0.26, L(rgb(128, 122, 102)), { u: [3.3, 4.9] }); }); }
   for (const [g, a] of [[f, 8.4], [e, 0], [n, 0]] as const) {
-    storeys(g, a, g.len, base, N, FH, { band: 0.34, out: 0.16, l: rim, col: blue, pane: 1.35, nv: 2, line: 0.03 });
-    fins('metal', g, every(a, g.len, Math.round((g.len - a) / 2.7)), 0.14, base, top, 0, 0.22, rim);
-    g.box('metal', a, g.len, top, top + 1.4, -0.2, 0.1, L(blue));
-    g.box('metal', a - 0.2, g.len + 0.5, top + 2.6, top + 3.2, -1.4, 0.6, L(rgb(150, 150, 138)));
-    for (const u of every(a + 0.5, g.len - 0.5, Math.round((g.len - a) / 3))) g.box('metal', u - 0.08, u + 0.08, top + 1.4, top + 2.6, -0.3, -0.1, L(DARK), true);
-    if (g === n) backs(g, a, g.len, 0, 4.7, 5, 0.8, sand);
-    else front(k, g, a, g.len, 0, 4.7, Math.round((g.len - a) / 5), 0.8, sand, ['lobby', 'bank', 'cafe'], 1, { d: -0.7, door: [1] });
+    const nu = Math.round((g.len - a) / 1.35);
+    g.glass(a, g.len, base, top, 0, { nu, nv: N * 2, col: blue, line: 0.02, use: 0 });
+    for (let i = 0; i <= N; i++) g.box('metal', a, g.len, base + i * FH - 0.07, base + i * FH + 0.11, 0, 0.2, rim);
+    fins('metal', g, every(a, g.len, Math.round((g.len - a) / 2.7)), 0.12, base, top, 0, 0.24, rim);
+    k.detail(() => {
+      // each storey: a sill rail, a low row of lights that open, some of them open and dark
+      for (let i = 0; i < N; i++) { const y = base + i * FH; g.box('metal', a, g.len, y + 0.85, y + 0.9, 0, 0.1, thin), g.box('metal', a, g.len, y + 2.9, y + 2.95, 0, 0.1, thin); for (let j = 0; j < nu; j++) if ((i * 41 + j * 13) % 47 === 5) { const u = a + ((j + 0.1) * (g.len - a)) / nu; g.rect('metal', u, u + 1.1, y + 2.97, y + 3.42, 0.02, L(rgb(24, 27, 31))), k.quad('metal', g.at(u, y + 2.97, 0.32), g.at(u + 1.1, y + 2.97, 0.32), g.at(u + 1.1, y + 3.42, 0.05), g.at(u, y + 3.42, 0.05), L(rgb(84, 104, 122))); } }
+    });
+    // over it an open frame: posts, a deep edge, plant behind
+    g.box('metal', a, g.len, top, top + 1.1, -0.2, 0.1, L(rgb(84, 104, 122), 1.35, 0)), g.box('metal', a - 0.2, g.len + 0.5, top + 2.6, top + 3.2, -1.4, 0.6, L(rgb(140, 138, 124), 2.7, 0), true);
+    for (const u of every(a + 0.5, g.len - 0.5, Math.round((g.len - a) / 3))) g.box('metal', u - 0.08, u + 0.08, top + 1.1, top + 2.6, -0.3, -0.1, L(DARK), true);
     g.box('stone', a, g.len, 4.7, base, -0.8, 0.2, sand);
+    if (g === n) backs(g, a, g.len, 0, 4.7, 5, 0.8, sand);
+    else front(k, g, a, g.len, 0, 4.7, Math.round((g.len - a) / 5), 0.8, sand, g === e ? ['cafe', 'bank', 'lobby', 'lobby', 'office', 'cafe', 'lobby'] : ['lobby', 'office', 'lobby', 'lobby'], 0, { d: -0.7, door: g === e ? [0, 3] : [1], frame: rgb(92, 88, 78) });
   }
   // the setback corner at the far end of the long side
-  e.box('metal', e.len - 9, e.len + 0.3, base, top - 5, 0, 0.9, L(rgb(64, 82, 104), 1.35, FH / 2));
+  e.box('metal', e.len - 9, e.len + 0.3, base, top - 5, 0, 0.9, L(rgb(64, 78, 96), 1.35, FH / 2)), k.detail(() => { const q = e.part(e.len - 9, e.len + 0.3, 0.9); for (let i = 0; i <= N - 2; i++) q.box('metal', 0, q.len, base + i * FH - 0.05, base + i * FH + 0.07, 0, 0.1, rim); });
+  e.glass(e.len - 8.9, e.len + 0.2, base + 0.1, top - 5.1, 0.92, { nu: 7, nv: 36, col: rgb(62, 82, 104), line: 0.02, use: 0 });
   k.cap('conc', ring, top + 0.4, L(DECK));
-  // the lifts' house and its deck, flaring out
+  // the lifts' house: a slot of dark louvres round it, its deck flaring out on brackets
   const c: V2 = [4217, -147], core = ([[-7, -6], [7, -6], [7, 6], [-7, 6]] as V2[]).map(([u, v]) => [c[0] + f.t[0] * u + f.n[0] * v, c[1] + f.t[1] * u + f.n[1] * v] as V2);
-  k.block('stone', core, top, 83.4, sand);
-  k.block('metal', inset(core, -0.1), 80.4, 82, L(rgb(66, 64, 58), 0.8, 0));
+  k.block('stone', core, top, 83.4, sand), k.block('metal', inset(core, -0.1), 80.4, 82.2, L(rgb(50, 49, 46), 0, 0.2));
   const lo = inset(core, 1), hi = inset(core, -4.4);
   k.faces(lo).forEach((g, i) => {
-    const h = k.faces(hi)[i];
-    k.quad('stone', [g.a[0], 82.6, g.a[1]], [g.b[0], 82.6, g.b[1]], [h.b[0], 87, h.b[1]], [h.a[0], 87, h.a[1]], sand);
-    h.box('stone', 0, h.len, 87, 88, -0.3, 0, sand);
-    rail(h, 0, h.len, 88, -0.2, 1, L(rgb(206, 206, 196)));
+    const h = k.faces(hi)[i], D2 = L(rgb(104, 99, 84), 1.2, 0);
+    k.quad('stone', [g.a[0], 82.6, g.a[1]], [g.b[0], 82.6, g.b[1]], [h.b[0], 87, h.b[1]], [h.a[0], 87, h.a[1]], D2), h.box('stone', 0, h.len, 87, 88, -0.3, 0, sand);
+    k.detail(() => { for (let j = 1; j < 9; j++) { const t = j / 9, p = g.at(g.len * t, 82.5, 0), q = h.at(h.len * t, 86.9, -0.1); k.bar('stone', p, q, 0.22, 0.5, sandV); } });
+    rail(h, 0, h.len, 88, -0.2, 1, L(rgb(190, 190, 182)));
   });
-  k.cap('conc', hi, 87.9, L(DECK));
-  f.letters('seoulstn_gold', 20, top - 2.4, 2.3, { col: rgb(214, 216, 216), side: rgb(120, 126, 132), d: 0.3, t: 0.25, night: 1.1 });
-  e.letters('seoulstn_gold', 9.5, top - 2.4, 2.3, { col: rgb(214, 216, 216), side: rgb(120, 126, 132), d: 0.3, t: 0.25, night: 1.1 });
+  k.cap('conc', hi, 87.9, L(DECK)), roofTop(k, hi, 88, 87.9, 15, { gear: 3, out: 0.06, col: rgb(150, 144, 122) }), mast(k, [4203.5, -141], HI, 7), mast(k, [4215, -150], 88, 4.4, true);
+  roofTop(k, ring, top + 0.45, top + 0.4, 17, { gear: 6 });
+  // the name after its round mark, on the front and round the corner
+  for (const [g, u, h] of [[f, 20.6, 2.1], [e, 10.2, 2.1]] as const) {
+    g.letters('seoulstn_gold', u, top - 2.3, h, { col: rgb(212, 214, 214), side: rgb(120, 126, 132), d: 0.3, t: 0.25, night: 1.1, day: 0.08 });
+    const x = u - 6.3, y = top - 1.25, C = (r: number, s = 24): V2[] => Array.from({ length: s }, (_, i) => [x + Math.cos((i * 6.2832) / s) * r, y + Math.sin((i * 6.2832) / s) * r]), lit = (q: RGB): Look => ({ col: q, aux: [0.08, 1.1, 0] });
+    g.plate('face', C(1.25), 0.3, 0.55, lit(rgb(212, 214, 214)), L(rgb(120, 126, 132))), g.plate('face', [[x - 0.45, y - 0.8], [x + 0.5, y - 0.55], [x + 0.62, y - 0.05], [x - 0.1, y + 0.25], [x - 0.2, y + 0.5], [x + 0.6, y + 0.6], [x + 0.3, y + 0.85], [x - 0.5, y + 0.7], [x - 0.62, y + 0.2], [x + 0.15, y - 0.15], [x + 0.2, y - 0.4]], 0.55, 0.57, lit(rgb(66, 88, 120)));
+  }
+  // the street side to 세종대로: a canopy, the name by the door, hedges, two pines, seats, posts
+  const D0 = (3.5 * e.len) / 8;
+  e.box('metal', D0 - 2.8, D0 + 2.8, 3.3, 3.55, 0, 2.4, L(rgb(104, 100, 88), 1.4, 0), true), e.letters('seoulstn_gold', D0, 3.62, 0.5, { col: rgb(206, 206, 198), d: 2.1, t: 0.08, day: 0.08, night: 1.1 });
+  k.detail(() => { for (const u of [-1.8, 0, 1.8]) e.box('lamp', D0 + u - 0.12, D0 + u + 0.12, 3.27, 3.3, 1.1, 1.34, { col: rgb(255, 232, 196) }, true); });
+  kerb(k, e, 0, e.len, 81, { beds: [[5.6, 9.6], [10.6, 14.4], [21, 25], [26, 30.4], [31.4, 35.6]], d: 0.4, post: 3, gap: 3.2, l: L(rgb(132, 126, 108), 1.2, 0) }), kerb(k, f, 9, f.len, 85, { beds: [[9, 12.6], [19, 23], [23.6, 27]], d: 0.3, l: L(rgb(132, 126, 108), 1.2, 0) });
+  k.detail(() => { for (const [u, h, q] of [[7.6, 6, 91], [28, 6.4, 94], [34, 5.8, 97]]) { const p = e.xz(u, 0.7); k.pine(p[0], 0.3, p[1], h, q); } });
+  bench(k, e, 20.9, 22.9, 1.9), ashtray(k, ...e.at(20.2, 0, 1)), racks(k, e, 36.4, 1, 3);
+  for (const [g, us] of [[e, [0.4, 5.1, 15.4, 20.6, 35.9]], [f, [8.8, 18.2, 27.2]], ] as const) for (const u of us) sconce(k, g, u, 3, { w: 0.07, up: true, d: 0.02 }); camera(k, e, 1.2, 4.3), camera(k, f, 4, 4.3, 0.3), grille(k, f, 1.4, 4.6, 0.5, 1.3, 0.3), pipe(k, f, 0.5, 0, base + 20, { d: 0.3, col: rgb(128, 122, 102) });
 }
 
 /** 세종대로9길 20: the bank's head office, travertine and glass in level bands, every edge rounded. */
