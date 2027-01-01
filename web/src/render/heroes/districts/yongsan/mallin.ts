@@ -85,7 +85,7 @@ function shop(k: Kit, u: Unit, f: Floor, seed: number) {
 }
 /** A wall from a to b with its doorways: both sides, a skirting, a lintel over each gap. */
 function wall(k: Kit, w: Floor['walls'][number], f: Floor) {
-  const q = face(k, w.a, w.b), h = w.h ?? f.h, L = f.id === 'cine' ? { ...LOOK.dark, wall: rgb(66, 58, 54) } : LOOK[f.look], y = f.y, hi = 2.85; let u = 0;
+  const q = face(k, w.a, w.b), h = w.h ?? f.h, L = f.id === 'cine' ? { ...LOOK.dark, wall: rgb(50, 43, 40) } : LOOK[f.look], y = f.y, hi = 2.85; let u = 0;
   if (w.h === 1.1) return k.detail(() => rail(k, w.a, w.b, y));
   for (const [a, b] of [...(w.gaps ?? []), [q.len, q.len]] as Q[]) {
     if (w.glass) {
@@ -119,7 +119,7 @@ function ceiling(k: Kit, f: Floor, parts: Q[][]) {
 /** One storey of one block. */
 export const inside = (id: string) => (k: Kit) => {
   const f = FLOORS.find((q) => q.id === id)!, L = LOOK[f.look], n = FLOORS.indexOf(f) * 40 + 11;
-  for (const p of pieces(f)) level(k, p, f.y, In(id === 'cine' ? rgb(92, 72, 58) : L.floor), 1);
+  for (const p of pieces(f)) level(k, p, f.y, In(id === 'cine' ? rgb(62, 52, 46) : L.floor), 1);
   const open = f.open ?? [], parts = pieces(f, open);
   for (const p of parts) level(k, p, f.y + f.h, In(L.ceil, f.look === 'dark' ? 0 : 0.06), f.look === 'white' ? 3 : 0, true);
   ceiling(k, f, parts);
@@ -220,8 +220,8 @@ export function arch(k: Kit, a: Q, b: Q, y: number, lit = true) {
 }
 /** Three rows of lit shelves in a ring hung from the ceiling, books and bottles on them, a rim of wood. */
 function lantern(k: Kit, c: V3, r: number) {
-  const n = 24, h = 1, at = (i: number, e: number, y: number): V3 => [c[0] + Math.cos((i / n) * 6.2832) * e * 1.25, c[1] + y, c[2] + Math.sin((i / n) * 6.2832) * e], br = rgb(150, 108, 54), R = rng(Math.round(c[0]));
-  for (let i = 0; i < n; i++) { k.quad('inn', at(i + 1, r - 0.3, 0), at(i, r - 0.3, 0), at(i, r - 0.3, h), at(i + 1, r - 0.3, h), In(rgb(214, 160, 70), 1)); for (const y of [0, 0.34, 0.67, 1]) k.quad('inn', at(i, r - 0.3, y), at(i + 1, r - 0.3, y), at(i + 1, r, y), at(i, r, y), In(br, 0.3)), k.quad('inn', at(i + 1, r, y - 0.03), at(i, r, y - 0.03), at(i, r, y + 0.03), at(i + 1, r, y + 0.03), In(br, 0.3)); if (i % 3 === 0) k.bar('inn', at(i, r - 0.05, 0), at(i, r - 0.05, h), 0.06, 0.06, In(br, 0.2)); k.detail(() => { for (const y of [0.03, 0.37, 0.7]) if (R() < 0.7) { const a = i + 0.2, b = i + 0.4 + R() * 0.4; k.quad('inn', at(b, r - 0.12, y), at(a, r - 0.12, y), at(a, r - 0.12, y + 0.22), at(b, r - 0.12, y + 0.22), In([rgb(66, 82, 64), rgb(128, 52, 44), rgb(190, 168, 126), rgb(50, 54, 62)][Math.floor(R() * 4)], 0.15)); } }); }
+  const n = 24, h = 1, at = (i: number, e: number, y: number): V3 => [c[0] + Math.cos((i / n) * 6.2832) * e * 1.25, c[1] + y, c[2] + Math.sin((i / n) * 6.2832) * e], br = rgb(116, 90, 62), R = rng(Math.round(c[0]));
+  for (let i = 0; i < n; i++) { k.quad('inn', at(i + 1, r - 0.3, 0), at(i, r - 0.3, 0), at(i, r - 0.3, h), at(i + 1, r - 0.3, h), In(rgb(196, 152, 96), 0.5)); for (const y of [0, 0.34, 0.67, 1]) k.quad('inn', at(i, r - 0.3, y), at(i + 1, r - 0.3, y), at(i + 1, r, y), at(i, r, y), In(br, 0.08)), k.quad('inn', at(i + 1, r, y - 0.03), at(i, r, y - 0.03), at(i, r, y + 0.03), at(i + 1, r, y + 0.03), In(br, 0.08)); if (i % 3 === 0) k.bar('inn', at(i, r - 0.05, 0), at(i, r - 0.05, h), 0.06, 0.06, In(br, 0.2)); k.detail(() => { for (const y of [0.03, 0.37, 0.7]) if (R() < 0.7) { const a = i + 0.2, b = i + 0.4 + R() * 0.4; k.quad('inn', at(b, r - 0.12, y), at(a, r - 0.12, y), at(a, r - 0.12, y + 0.22), at(b, r - 0.12, y + 0.22), In([rgb(66, 82, 64), rgb(128, 52, 44), rgb(190, 168, 126), rgb(50, 54, 62)][Math.floor(R() * 4)], 0.15)); } }); }
 }
 /** In the station's own hall: the mall's two doors as one sees them from there (their rooms painted: the wall behind is the station's). */
 export function hallDoors(k: Kit, y: number) {
