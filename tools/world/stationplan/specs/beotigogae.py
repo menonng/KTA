@@ -1,6 +1,6 @@
 # 버티고개, line 6 (map 2633 of the operator's site)
 {
-"name": "버티고개", "lines": [6], "map": "data.go.kr 15004974 23.-6호선-버티고개역.jpg", "img": "2633.jpg", "photos": 15,
+"name": "버티고개", "lines": [6], "map": "2633", "img": "2633.jpg", "photos": 15,
 "frames": {
  # s to the south-west (한강진) between the two tracks, bent with them, 0 at the platforms' middle; t to the north-west (towards the reader)
  "P": {"px": [(620,2530),(865,2501),(1600,2462),(2580,2430)], "cross": (.4,1), "world": [(7247.5,854),(7220.2,916),(7198.8,955),(7180.5,978.1),(7161.2,998.2),(7135,1018.6),(7111.7,1034.2),(7085.7,1049),(7060.5,1061.9),(7018,1083.5)], "s0": -211.18, "S": [(620,-82),(2580,82)], "T": [(-31,-10),(0,0),(31,10)]},

@@ -1,6 +1,6 @@
 # 양평, line 5 (the operator's map, dl/maps/m131.jpg)
 {
-"name": "양평", "lines": [5], "map": "OA-11984 5호선/522 양평(2차수정).jpg", "img": "m131.jpg", "photos": 7,
+"name": "양평", "lines": [5], "map": "m131", "img": "m131.jpg", "photos": 7,
 "frames": {
  # s to the east between the two tracks, 0 at the platforms' middle; t to the south (towards the reader). px is the southern platform's outer edge.
  # The halls lie exactly over the platforms' wide middle parts, each `dv` higher on the page.
