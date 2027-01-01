@@ -35,6 +35,10 @@ export const OUTSIDE: number[] = [
   // golden: its foot spreads 8 m beyond the outline on both broad sides
   ...box(...GOLD, 61.5, 69.6, -95.6, -41, 30),
   ...box(...GOLD, 28.4, 36.5, -95.6, -41, 30),
+  // and its beds, the posts and the pierced screen of both canopies
+  ...([[70.9, 74, 1], [24, 27.1, -1]] as const).flatMap(([a, b, s]) => [[0.6, 11.7], [44.9, 54]].flatMap(([e, h]) => (s > 0 ? box(...GOLD, a, b, -41 - h, -41 - e, 0.45) : box(...GOLD, a, b, -95.6 + e, -95.6 + h, 0.45)))),
+  ...[...box(...GOLD, 71.9, 75.3, -76.7, -76.5, 4), ...box(...GOLD, 22.7, 26.1, -60.1, -59.9, 4)],
+  ...([[75.7, -59.6], [75.7, -77], [22.3, -77], [22.3, -59.6]] as P2[]).flatMap(([u, v]) => box(...GOLD, u - 0.17, u + 0.17, v - 0.17, v + 0.17, 4)),
   // store: the hall between the map's two halves, the arms its ropes pull on, the posts of the yellow roof
   ...box(...STORE, 1, 108.4, 40, 66, 39),
   ...[2, 38, 73, 108].flatMap((v) => [...box(...STORE, -3.4, 1, v - 1.6, v + 1.6, 7), ...box(...STORE, 108.4, 112.8, v - 1.6, v + 1.6, 7)]),
