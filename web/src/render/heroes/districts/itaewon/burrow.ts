@@ -116,6 +116,7 @@ export function burrow(k: Kit) {
   const w = new Face(k, f.xz(0.07, 0.75), f.xz(0.07, -3.2));
   w.box('conc', 0, w.len, 0.13, 1.2, -0.12, 0, L(rgb(158, 154, 143), 1.1, 0.53), true);
   w.wire('metal', [[0, 1.55, -0.06], [w.len, 1.55, -0.06]], 0.045, L(rgb(70, 74, 80)));
+  k.detail(() => { for (let u = 0.1; u <= w.len; u += (w.len - 0.2) / 3) w.box('metal', u - 0.02, u + 0.02, 1.2, 1.55, -0.08, -0.04, L(rgb(70, 74, 80))); });
   k.detail(() => {
     // the nosings of the black stair, small lamps in its cheeks, somebody on the first step, pots in the lee of the wall
     for (let i = 0; i < 9; i++) f.box('metal', 3.82, 4.84, 0.53 + i * 0.18, 0.56 + i * 0.18, -1.47 - i * 0.26, -1.43 - i * 0.26, L(rgb(120, 112, 100)), true);

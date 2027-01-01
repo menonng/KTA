@@ -30,21 +30,21 @@ export function vinyl(k: Kit) {
   k.quad('pane', f.at(0, H - 0.1, 0), f.at(W, H - 0.1, 0), f.at(W, H - 0.1, -2.1), f.at(0, H - 0.1, -2.1), { col: [1, 1, 1], aux: [0.14, 1, 0] });
   k.detail(() => {
     for (let u = 1; u < W; u += 1.9) k.bar('metal', f.at(u, H - 0.25, -0.1), f.at(u + 0.4, H - 0.25, -2), 0.08, 0.14, L(rgb(120, 112, 90)));
-    for (let i = 0; i + 1 < steps.length; i += 2) { const [q, y] = steps[i], r = steps[i + 1][0]; if (i) f.wash(q, r, 2.6, y + 2, -1.9, rgb(96, 14, 24)); f.wash(q, r, 7.4, y - 0.6, -1.88, rgb(66, 56, 44)); }
+    for (let i = 0; i + 1 < steps.length; i += 2) { const [q, y] = steps[i], r = steps[i + 1][0]; if (i) f.wash(q, r, 2.6, y + 2, -1.9, rgb(200, 30, 52)); f.wash(q, r, 7.4, y - 0.6, -1.88, rgb(136, 112, 78)); }
     f.letters('itaewon_wax', 19.4, 2.72, 0.52, { col: rgb(206, 208, 208), d: 0.5, t: 0.1, day: 0.15, night: 1.3 });
   });
   // at the pavement: the shop behind clear glass, then ribbed dark metal
-  records(k, f, [0.4, 13.8, 0.05, 2.42], -0.6, 4, { deep: 9, people: 3, lit: 1.3 });
+  records(k, f, [0.4, 13.8, 0.05, 2.42], -0.6, 4, { deep: 9, people: 3, lit: 1.0, wall: rgb(86, 82, 76), floor: rgb(84, 84, 84), ceil: rgb(50, 52, 54) });
   f.pane(0.4, 5.98, 0.05, 2.42, -0.6, 0.06, 1.1), f.pane(8.22, 13.8, 0.05, 2.42, -0.6, 0.06, 1.1), f.pane(5.98, 8.22, 2.15, 2.42, -0.6, 0.06, 1.1);
   door(k, f, 6.02, 8.18, 0.06, 2.13, -0.58, { leaves: 2, col: rgb(40, 50, 58), w: 0.06, bar: 'long' });
   // the forecourt's paving comes up to it: stone slabs, a drain, a bench, an easel, bicycles
   k.quad('stone', f.at(0, 0.03, 0.55), f.at(W, 0.03, 0.55), f.at(W, 0.03, -1.2), f.at(0, 0.03, -1.2), L(rgb(122, 124, 126), 1.2, 0.6));
-  f.box('metal', 0.1, W - 0.1, 0.03, 0.036, 0.34, 0.48, L(rgb(54, 56, 60), 0.05, 0.14), true), bench(k, f, 1.6, 3.6, 0.12, 0.03, rgb(140, 100, 66)), easel(k, f, 9.3, 0.15, 0.1, 0.03);
+  f.box('metal', 0.1, W - 0.1, 0.03, 0.036, 0.34, 0.48, L(rgb(54, 56, 60), 0.05, 0.14), true), bench(k, f, 1.6, 3.6, 0.12, 0.03, rgb(140, 100, 66)), easel(k, f, 9.3, 0.15, 0.1, 0.03, { pic: false });
   for (const [u, s] of [[0.9, 1], [4.4, 2], [12.9, 3], [13.5, 4]]) { const p = f.xz(u, 0.1); pot(k, p[0], 0.03, p[1], 0.22, 0.45, s * 31, { col: rgb(66, 72, 78), tall: s % 2 ? 1.1 : 0, green: 0.4 }); }
   racks(k, f, 18.2, 0.05, 3, 0.03, 0.7); { const p = f.xz(18.9, 0.1); bike(k, p[0], 0.03, p[1], Math.atan2(f.n[0], f.n[1]), rgb(96, 52, 46)); }
   k.detail(() => {
     f.letters('itaewon_waxk', 4.9, 1.5, 0.15, { col: rgb(206, 206, 200), d: -0.57, t: 0.006, day: 0.08, night: 0.6 }), f.letters('itaewon_wax', 10.6, 1.5, 0.16, { col: rgb(206, 206, 200), d: -0.57, t: 0.006, day: 0.08, night: 0.6 });
-    for (const u of [1.3, 3.5, 5.1, 9.0, 10.9, 12.8]) f.box('lamp', u - 0.06, u + 0.06, 2.405, 2.42, -0.25, -0.13, { col: rgb(255, 226, 180) }, true), f.wash(u - 0.4, u + 0.4, 2.4, 0.4, -0.56, rgb(26, 20, 12));
+    for (const u of [1.3, 3.5, 5.1, 9.0, 10.9, 12.8]) f.box('lamp', u - 0.06, u + 0.06, 2.405, 2.42, -0.25, -0.13, { col: rgb(255, 226, 180) }, true), f.wash(u - 0.4, u + 0.4, 2.4, 0.4, -0.56, rgb(60, 46, 26));
     f.box('metal', 0.4, 13.8, 0.03, 0.14, -0.64, -0.5, ST, true);
   });
   k.detail(() => f.frame({ u0: 0.4, u1: 13.8, y0: 0.05, y1: 2.42 }, -0.55, 0.06, 0.08, ST, { u: Array.from({ length: 11 }, (_, i) => 1.5 + i * 1.12).filter((u) => u < 5.95 || u > 8.25) }));

@@ -11,7 +11,7 @@ const run = (k: Kit, r: V2[], fn: (f: Face, i: number) => void) => r.forEach((p,
 /** Two folded white decks over a glass hall with a black concrete box hanging in it. */
 export function fold(k: Kit) {
   const SW: V2 = [6428.3, 2133], SE: V2 = [6481.7, 2130.3], NE: V2 = [6485.5, 2102];
-  const M = L(rgb(124, 131, 140)), WH = L(rgb(178, 177, 172), 2.4, 2.4);
+  const M = L(rgb(124, 131, 140)), WH = L(rgb(204, 202, 194), 4.8, 2.4);
   const e = new Face(k, SE, NE);
   // the street side bends in; `a` east, `s` street side: how far back of the deck's edge
   const ring = (a: number, s: number): V2[] => {
@@ -89,6 +89,23 @@ export function fold(k: Kit) {
     // downlights in the white underside of the deck, the light they leave on the terrace
     for (let u = 1.6; u < e.len - 1; u += 3) for (const d of [-1.2, -3.6]) e.box('lamp', u - 0.07, u + 0.07, 5.37, 5.39, d - 0.07, d + 0.07, { col: rgb(255, 244, 222) }, true);
     e.wash(0, e.len, 5.45, 6.7, 0.02, rgb(22, 24, 28));
+    // the warm light of the hall on the white undersides: strongest at the glass, gone at the edge
+    const g = k.buf('wash'), glow = (f: Face, y: number, d0: number, d1: number, c: V3) => { for (let u = 0; u < f.len; u += 2) for (const [a, b, s, t] of [[0, 0.4, 1, 0.55], [0.4, 1, 0.55, 0.12]]) {
+      const w = Math.min(f.len, u + 2), v = (x: number, z: number, q: number) => { const r = f.at(x, y, d0 + (d1 - d0) * z); g.vert([r[0] - k.cx, r[1], r[2] - k.cz], [0, -1, 0], [0, 0], [c[0] * q, c[1] * q, c[2] * q], [0, 0, 0]); };
+      v(u, a, s), v(w, b, t), v(w, a, s), v(u, a, s), v(u, b, t), v(w, b, t), v(u, a, s), v(w, a, s), v(w, b, t), v(u, a, s), v(w, b, t), v(u, b, t);
+    } };
+    glow(h, 5.385, 0.05, 5.1, [0.42, 0.31, 0.15]), glow(new Face(k, g1[10], g1[11]), 9.335, 0.05, 2.8, [0.3, 0.27, 0.2]);
+    for (let i = 0; i < 10; i++) glow(new Face(k, g0[i], g0[i + 1]), 5.385, 0.05, 1.5, [0.3, 0.23, 0.12]), glow(new Face(k, g1[i], g1[i + 1]), 9.335, 0.05, 0.95, [0.25, 0.22, 0.16]);
+    // along the street side: white screens with drawings (our own), benches, a case or two, people going round
+    const ink = [rgb(150, 76, 58), rgb(70, 92, 110), rgb(190, 156, 84), rgb(96, 118, 92), rgb(52, 54, 60)];
+    for (let i = 1; i < 9; i++) {
+      const t = new Face(k, g0[i], g0[i + 1]), p = inside(k, t, 0.06, 0), m = t.len / 2;
+      p.box(m - 1.9, m + 1.9, 0, 3.4, 3.4, 3.6, rgb(190, 188, 180));
+      for (let j = 0; j < 3; j++) { const u = m - 1.25 + j * 1.25, a = 0.34 + ((i * 3 + j) % 3) * 0.07; p.box(u - a, u + a, 1.15, 2.2 - (j % 2) * 0.2, 3.35, 3.4, rgb(60, 56, 52)), p.box(u - a + 0.05, u + a - 0.05, 1.2, 2.15 - (j % 2) * 0.2, 3.34, 3.36, ink[(i + j) % 5], 0.15), p.box(u - a * 0.5, u + a * 0.2, 1.4, 1.75, 3.33, 3.345, ink[(i * 2 + j + 1) % 5], 0.2), p.box(u - 0.06, u + 0.06, 3.5, 3.6, 3.1, 3.2, rgb(255, 240, 212), 3); }
+      if (i % 3 === 0) p.box(m - 0.8, m + 0.8, 0.38, 0.45, 1.5, 1.95, rgb(132, 92, 64)), p.box(m - 0.7, m - 0.62, 0, 0.38, 1.55, 1.9, rgb(50, 46, 44)), p.box(m + 0.62, m + 0.7, 0, 0.38, 1.55, 1.9, rgb(50, 46, 44)), p.who(m - 0.3, 1.72, Math.PI, true, 0.45, i);
+      else p.who(m - 1 + (i % 3) * 0.8, 2.3, Math.PI + (i % 2) * 0.5, false, 0, i);
+      for (let u = 0.8; u < t.len; u += 2.1) ball(k, 'inn', p.at(u, 5.27, 2.4), 0.1, I(rgb(255, 244, 222), 2.4, 3), 8, 0.35);
+    }
   });
   for (const u of [6.5, 16.5]) { const q = e.xz(u, -2.4); k.tube('conc', q[0], q[1], 0.42, 0, 5.4, L(rgb(140, 138, 132), 1.2, 2.4), 18); }
   k.quad('stone', e.at(0.4, 0.045, -0.2), e.at(e.len - 0.6, 0.045, -0.2), e.at(e.len - 0.6, 0.045, -5.3), e.at(0.4, 0.045, -5.3), L(rgb(104, 76, 60), 3, 0.15));
@@ -111,6 +128,6 @@ export function fold(k: Kit) {
   for (const u of [13.2, 16.2]) bench(k, e, u, u + 1.8, -1.2, 0.05, rgb(112, 68, 50), 0.44);
   for (const u of [1.2, 4.6, 12.2]) { const p = e.xz(u, -0.25); bollard(k, p[0], 0.04, p[1], { h: 0.7, r: 0.05, col: rgb(104, 106, 110), lit: true }); }
   k.cap('stone', ring(0.9, 0.9), 10.765, L(rgb(122, 122, 118), 1, 1));
-  for (let i = 0; i < 9; i++) { const q = e.xz(6, -9 - i * 3.4), y = Math.atan2(e.n[0], e.n[1]); k.box('metal', q[0], 10.95, q[1], 7, 0.4, 2.2, y, L(rgb(104, 108, 112)), true); k.cap('glass', [[-3.3, -0.95], [3.3, -0.95], [3.3, 0.95], [-3.3, 0.95]].map(([a, b]) => e.xz(6 + a, -9 - i * 3.4 + b)), 11.17, { col: rgb(104, 118, 124), aux: [0.05, 1.2, 0] }); }
+  for (let i = 0; i < 9; i++) { const q = e.xz(6, -9 - i * 3.4), y = Math.atan2(e.n[0], e.n[1]); k.box('metal', q[0], 10.76, q[1], 3.5, 0.4, 1.1, y, L(rgb(104, 108, 112)), true); k.cap('glass', [[-3.3, -0.95], [3.3, -0.95], [3.3, 0.95], [-3.3, 0.95]].map(([a, b]) => e.xz(6 + a, -9 - i * 3.4 + b)), 11.17, { col: rgb(104, 118, 124), aux: [0.05, 1.2, 0] }); }
   roofKit(k, e, 14, 24, -40, -22, 10.75, 77, 6);
 }

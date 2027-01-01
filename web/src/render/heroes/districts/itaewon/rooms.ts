@@ -93,9 +93,9 @@ export function gallery(k: Kit, f: Face, [u0, u1, y0, y1]: R4, d: number, seed: 
 }
 
 /** A coffee bar seen close: a long counter with its machine, cups and cakes, shelves and a board behind it, tables, lamps on wires. */
-export function coffee(k: Kit, f: Face, [u0, u1, y0, y1]: R4, d: number, seed: number, o: { deep?: number; wall?: RGB; floor?: RGB; ceil?: RGB; wood?: RGB; top?: RGB; bar?: [number, number]; lamp?: number; people?: number; shelves?: boolean } = {}) {
+export function coffee(k: Kit, f: Face, [u0, u1, y0, y1]: R4, d: number, seed: number, o: { deep?: number; wall?: RGB; floor?: RGB; ceil?: RGB; wood?: RGB; top?: RGB; bar?: [number, number]; lamp?: number; people?: number; shelves?: boolean; bare?: boolean } = {}) {
   const R = rng(seed), deep = o.deep ?? 6, q = inside(k, f, y0, d), H = y1 - y0, w = u1 - u0, wood = o.wood ?? rgb(128, 92, 64), top = o.top ?? rgb(198, 192, 182), [b0, b1] = o.bar ?? [u0 + w * 0.42, u1 - 0.3], V = deep - 1.9, wall = o.wall ?? rgb(176, 166, 152);
-  room(k, f, u0, u1, y0, y1, d - 0.06, deep, { floor: o.floor ?? rgb(124, 110, 96), wall, ceil: o.ceil ?? rgb(96, 92, 88), lamps: 'spots' });
+  if (!o.bare) room(k, f, u0, u1, y0, y1, d - 0.06, deep, { floor: o.floor ?? rgb(124, 110, 96), wall, ceil: o.ceil ?? rgb(96, 92, 88), lamps: 'spots' });
   k.detail(() => {
     q.box(b0, b1, 0, 1.0, V, V + 0.62, wood), q.box(b0 - 0.05, b1 + 0.05, 1.0, 1.06, V - 0.06, V + 0.66, top);
     for (let u = b0 + 0.05; u < b1; u += 0.16) q.box(u, u + 0.1, 0.08, 0.98, V - 0.02, V, shade(wood, 0.85 + R() * 0.3));
@@ -177,7 +177,7 @@ export function jars(k: Kit, f: Face, [u0, u1, y0, y1]: R4, d: number, seed: num
 /** A record shop: bins of sleeves one can walk between, a stack of pallets with the week's best, shelves to the ceiling, enamel lamps, listeners. */
 export function records(k: Kit, f: Face, [u0, u1, y0, y1]: R4, d: number, seed: number, o: { deep?: number; wall?: RGB; floor?: RGB; ceil?: RGB; people?: number; lit?: number; pallet?: boolean } = {}) {
   const R = rng(seed), deep = o.deep ?? 8, q = inside(k, f, y0, d), H = y1 - y0, w = u1 - u0, iron = rgb(40, 42, 46), ply = rgb(168, 128, 84);
-  const S = [rgb(168, 70, 52), rgb(54, 74, 96), rgb(196, 184, 158), rgb(196, 146, 66), rgb(44, 44, 48), rgb(96, 118, 96), rgb(140, 62, 80), rgb(186, 190, 186)];
+  const S = [rgb(122, 66, 54), rgb(56, 68, 82), rgb(168, 158, 138), rgb(150, 120, 72), rgb(40, 40, 44), rgb(84, 96, 84), rgb(104, 62, 72), rgb(150, 152, 148)];
   const pick = () => S[Math.floor(R() * 8)];
   room(k, f, u0, u1, y0, y1, d - 0.06, deep, { floor: o.floor ?? rgb(104, 102, 98), wall: o.wall ?? rgb(112, 106, 98), ceil: o.ceil ?? rgb(72, 72, 72), lamps: 'none', lit: o.lit ?? 1.15 });
   k.detail(() => {

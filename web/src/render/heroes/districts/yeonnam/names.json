@@ -38,5 +38,8 @@
   "y_deco": {"t": "고운장식 커튼", "f": "black"},
   "y_deco2": {"t": "벽지·장판·블라인드", "f": "extra"},
   "y_deco3": {"t": "소파 천갈이  의자 맞춤  방석", "f": "extra"},
-  "y_salon": {"t": "모란미용실", "f": "extra"}
+  "y_salon": {"t": "모란미용실", "f": "extra"},
+ "y_open": {"t": "영업중", "f": "extra"},
+ "y_soonb": {"t": "그루터기 공방", "f": "extra"},
+ "y_nopark": {"t": "주차금지", "f": "black"}
 }

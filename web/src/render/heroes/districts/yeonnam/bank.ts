@@ -99,7 +99,7 @@ export function slantBank(k: Kit) {
   }
   f.letters('y_bank', 14.6, 4.68, 0.7, { ...lit, fit: 3.4 });
   k.detail(() => {
-    f.letters('y_bank_br', 16.55, 4.75, 0.2, { ...lit, t: 0.03, fit: 0.5 });
+    f.letters('y_bank_br', 16.68, 4.42, 0.14, { ...lit, t: 0.03, fit: 0.4 });
     for (let u = c0 + 0.9; u < c1; u += 1.45) f.box('metal', u - 0.17, u + 0.17, 4.27, 4.29, 0.97, 1.31, L(rgb(170, 170, 166)), true), f.box('lamp', u - 0.14, u + 0.14, 4.255, 4.27, 1.0, 1.28, L(rgb(255, 240, 214)), true);
     f.box('lamp', c0, c1, 5.95, 5.97, 0.05, 0.09, { col: rgb(255, 196, 110) }, true), f.wash(c0, c1, 5.97, 7.6, 0.06, rgb(70, 44, 16));
     f.wash(11.6, 15.6, 4.25, 1.2, 0.03, rgb(54, 46, 34));
