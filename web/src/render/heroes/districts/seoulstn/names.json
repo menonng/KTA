@@ -214,5 +214,9 @@
  "seoulstn_bank_cafe": {
   "t": "CAFE 1층",
   "f": "extra"
+ },
+ "seoulstn_arcade": {
+  "t": "무악아케이드",
+  "f": "extra"
  }
 }

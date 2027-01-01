@@ -30,6 +30,8 @@ export const OUTSIDE: number[] = [
   // the shell: its two round posts before the entrance
   ...boxAt([4164.05, 641.05], [4173.7, 646.8], -0.15, 1.35, -0.55, 0.95, 12.2),
   ...boxAt([4164.05, 641.05], [4173.7, 646.8], 7.85, 9.35, -0.15, 1.35, 12.2),
+  // the hospital foundation's tower: the steel wall of the arcade's terrace
+  ...boxAt([4219.7, 15.15], [4251.05, 53.05], 3, 19, 5.1, 7.1, 1.5),
   // the twin offices: the map has only slivers of them
   ...boxAt([4278.6, -62.5], [4334.7, -22.4], -0.5, 68, -44, 0, 13.4),
 ];

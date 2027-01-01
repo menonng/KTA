@@ -167,10 +167,16 @@ export function piers(k: Kit) {
     f.box('metal', -0.55, f.len + 0.55, top, H, -0.6, 0.55, L(rgb(202, 204, 202), 2.42, 0));
     f.box('metal', 0, f.len, base - 0.6, base, 0, 0.2, pan);
     if (f.n[0] > 0.8) backs(f, 0, f.len, 0, base - 0.6, Math.round(n / 3), 0.98, white, 'metal');
-    else front(k, f, 0, f.len, 0, base - 0.6, Math.round(n / 3), 0.98, white, ['lobby', 'bank', 'cafe', 'office'], 1, { d: -0.7, m: 'metal', door: [1, 4] });
+    else front(k, f, 0, f.len, 0, base - 0.6, Math.round(n / 3), 0.98, white, ['lobby', 'cafe', 'lobby', 'bank', 'lobby', 'office'], 0, { d: -0.7, m: 'metal', door: [2, 6], bare: [4, 5, 7] });
   }
   k.roof('metal', inset(ring, -0.54), H, 1.8, 0.5, white, L(DECK));
-  roofPlant(k, 4477, -228, H - 1.8, 12, 22, 3.2, 0, 17);
+  roofPlant(k, 4477, -228, H - 1.8, 12, 22, 3.2, 0, 17), roofTop(k, ring, H, H - 1.8, 61, { gear: 5, rail: true, out: 0.58, col: rgb(150, 153, 152) }), mast(k, [4475, -212], H - 1.8, 8), mast(k, [4481, -246], H - 1.8, 6, true);
+  // the avenue side: a flat canopy over the doors, the name, beds with pines between the piers' feet, posts, a bench
+  { const g = k.faces(ring).find((q) => q.n[0] < -0.9)!, c = g.len * 0.3125;
+    g.box('metal', c - 3, c + 3, 3.5, 3.8, 0, 2.8, L(rgb(150, 154, 154), 1.5, 0), true), g.letters('seoulstn_piers', c, 3.87, 0.5, { col: rgb(206, 208, 206), d: 2.5, t: 0.08, day: 0.08, night: 1.1 });
+    k.detail(() => { for (const u of [-2, 0, 2]) g.box('lamp', c + u - 0.13, c + u + 0.13, 3.47, 3.5, 1.5, 1.76, { col: rgb(255, 234, 200) }, true); for (const u of [-2.8, 2.8]) k.bar('metal', g.at(c + u, 5, 0.5), g.at(c + u, 3.8, 2.6), 0.06, 0.06, L(STEEL)); for (const [u, h, q] of [[5, 6.6, 81], [34, 7, 84], [47, 6.4, 87]]) { const p = g.xz(u, 1.5); k.pine(p[0], 0.3, p[1], h, q); } });
+    kerb(k, g, 0, g.len, 77, { beds: [[1, 8], [30, 37], [43, 50]], d: 1.2, post: 4, gap: 4, l: L(rgb(146, 148, 146), 1.2, 0) }), bench(k, g, 24, 26, 2), racks(k, g, 52.5, 1.8, 4), ashtray(k, ...g.at(23, 0, 1.4));
+    for (const q of k.faces(ring)) if (q.n[0] < 0.8) for (const i of [1, 4, 7, 10, 16, 22]) if (i * 2.42 < q.len - 1) sconce(k, q, (i * q.len) / Math.round(q.len / 2.42), 3.3, { d: 0.55, w: 0.07, up: true }); camera(k, g, 0.4, 4.3, 0.55); }
   const n = new Face(k, [4490.4, -259], [4465.1, -259.7]);
   n.letters('seoulstn_piers', n.len / 2, top + 1.3, 1.9, { col: rgb(178, 62, 54), d: 0.6, t: 0.2, night: 1.1 });
 }
