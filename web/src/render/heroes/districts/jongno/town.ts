@@ -44,7 +44,7 @@ export function jongnoTown(k: Kit) {
   shopFront(s, 0.3, 26, 0.02, 4.1, -0.25, ['cafe', 'market', 'bakery', 'bank'], 11, { doors: [4, 11, 18.4], col: DARK }), hall(s, 26, 36, 0.02, 4.5, { d: -0.25, deep: 8, doors: [28.5, 33.5], turn: [31], seed: 2, wall: rgb(170, 158, 138), lights: 'discs', lifts: 2, desk: 28.4, people: 1 }), shopFront(s, 36, 53, 0.02, 4.1, -0.25, ['bank', 'cafe'], 15, { doors: [39, 47], col: DARK });
   shopFront(e, 0.3, 14, 0.02, 4.1, -0.25, ['cafe', 'bakery', 'books'], 21, { doors: [4, 11], col: DARK }), shopFront(w, 34, 48.7, 0.02, 4.1, -0.25, ['market', 'office'], 25, { doors: [37, 44], col: DARK });
   for (const [f, a, b] of [[s, 53, 60.3], [e, 14, 65.4], [w, 0, 34], [nn, 0, 49.9]] as const) { f.rect('stone', a, b, 0.02, 4.1, 0, L(GREY, 1.2, 0.6)); k.detail(() => { for (let u = a + 2; u < b - 5; u += 8) f.box('metal', u, u + 4.6, 0.1, 3.3, 0, 0.07, L(rgb(132, 136, 136), 0, 0.11), true); }); }
-  for (const f of [s, e, w, nn]) f.box('metal', 0, f.len, 4.1, 4.8, -0.2, 0.25, L(rgb(44, 47, 50), 3.1, 0)), k.detail(() => { downlights(f, 1, f.len - 1, -0.1, 0.2, 4.1, Math.round(f.len / 2.4), 1, 0.07), camera(f, 1, 3.9, 0.25), f.wash(1, f.len - 1, 4, 1, 0, rgb(70, 62, 46)); });
+  for (const f of [s, e, w, nn]) f.box('metal', 0, f.len, 4.1, 4.8, -0.2, 0.25, L(rgb(44, 47, 50), 3.1, 0)), k.detail(() => { downlights(f, 1, f.len - 1, -0.1, 0.2, 4.1, Math.round(f.len / 3), 1, 0.07), camera(f, 1, 3.9, 0.25), f.wash(1, f.len - 1, 4, 1, 0, rgb(70, 62, 46)); });
   canopy(s, 26.4, 35.6, 4.2, 2.1, rgb(150, 152, 150), { ties: 3, d: 0.1 });
   s.letters('jongno_town', 31, 5.1, 0.75, { col: rgb(206, 190, 150), d: 0.3, t: 0.12, night: 1.3 }), s.letters('jongno_due', 47.5, 4.22, 0.5, { col: rgb(206, 210, 208), side: rgb(40, 110, 92), d: 0.26, t: 0.08, night: 1.3 });
   s.letters('jongno_gukbap', 7.4, 4.22, 0.46, { col: rgb(214, 196, 160), d: 0.26, t: 0.08, night: 1.3 }), s.letters('jongno_dabang', 20.5, 4.22, 0.46, { col: rgb(206, 204, 198), d: 0.26, t: 0.08, night: 1.3 }), s.letters('jongno_clinic', 12, LOW - 1.7, 0.95, { col: rgb(206, 206, 200), d: 0.12, t: 0.1, night: 1.2 });
@@ -52,6 +52,6 @@ export function jongnoTown(k: Kit) {
   T[0].letters('jongno_townbig', T[0].len / 2, H - 5.4, 1.9, { col: rgb(208, 204, 192), d: 0.12, t: 0.16, night: 1.3 });
   // ---- before it
   yard(p, -3, 64, 0, 12.6, land, rgb(154, 150, 142), { slab: 0.6, band: 7 });
-  drape(k, land, () => { for (const [i, u] of [4, 15, 25, 38, 50, 60].entries()) boxTree(k, ...p.xz(u, 9.2), 8 + (i % 2), 44 + i, { w: 2, d: 1.6 }); k.detail(() => { racks(k, p.xz(43, 7), p.xz(46.5, 7), 5), bollards(k, p.xz(-2.5, 1), p.xz(-2.5, 11.5), 6); for (const u of [8, 20, 31, 55]) bench(k, p.xz(u, 7), p.xz(u + 2, 7), { wood: true }); }); });
+  drape(k, land, () => { for (const [i, u] of [4, 15, 25, 38, 50, 60].entries()) boxTree(k, ...p.xz(u, 9.2), 8 + (i % 2), 44 + i, { w: 2, d: 1.6 }); k.detail(() => { racks(k, p.xz(43, 7), p.xz(46.5, 7), 5), bollards(k, p.xz(-2.5, 1), p.xz(-2.5, 11.5), 6); for (const u of [8, 20, 55]) bench(k, p.xz(u, 7), p.xz(u + 2, 7), { wood: true }); }); });
   void STEEL;
 }

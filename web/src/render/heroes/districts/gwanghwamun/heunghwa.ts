@@ -40,7 +40,7 @@ export function heunghwamun(k: Kit) {
   k.detail(() => { const C = Math.cos(yaw), Q = Math.sin(yaw), W = (a: number, y: number, b: number): V3 => [x + a * C + b * Q, y, z - a * Q + b * C]; for (const a of [-1, 1]) for (const b of [-1, 1]) for (let i = 0; i < 5; i++) { const t = 0.1 + i * 0.06, v = 1 - t, q = v * v, h = y1 + 1.55 + 4 * (0.62 * t + 0.38 * t * t) + 0.95 * q; k.box('stone', ...W(a * (9.9 - 5 * t + 0.7 * q), h + 0.3, b * (6.5 * v + 0.7 * q)), 0.09, 0.42, 0.13, yaw + (a * b > 0 ? 0.6 : -0.6), L(rgb(96, 92, 86))); } });
   // ---- the board with its name, right to left
   const P = new Face(k, S.xz(S.len / 2 - 1.6, 1.5), S.xz(S.len / 2 + 1.6, 1.5)); P.box('conc', -0.12, 3.32, y1 + 0.02, y1 + 1.24, -0.12, -0.02, L(rgb(70, 92, 82)), true), P.box('conc', 0, 3.2, y1 + 0.13, y1 + 1.13, -0.04, 0, L(rgb(26, 26, 28)), true), P.letters('gwanghwamun_heung', 1.6, y1 + 0.26, 0.74, { col: rgb(206, 204, 196), d: 0.005, t: 0.03, day: 0.02, night: 0.2, fit: 2.6 });
-  S.wash(0.4, S.len - 0.4, Y + 0.1, y1 + 1.2, 0.4, rgb(110, 92, 58)), N.wash(0.4, S.len - 0.4, Y + 0.1, y1 + 1.2, 0.4, rgb(80, 68, 44));
+  S.wash(0.4, S.len - 0.4, Y + 0.1, y1 + 1.2, 0.4, rgb(46, 38, 26)), N.wash(0.4, S.len - 0.4, Y + 0.1, y1 + 1.2, 0.4, rgb(34, 28, 20));
   // ---- before it: slabs, five bowls of green on feet, the keeper's box, trees on both sides
   const p = new Plan(k, S.xz(-3.5, 1.3), S.xz(S.len + 3.5, 1.3)); yard(p, 0, 20.8, 0, 4.6, land, rgb(150, 144, 132), { slab: 0.9 });
   drape(k, land, () => {

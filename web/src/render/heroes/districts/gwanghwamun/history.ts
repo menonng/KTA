@@ -70,8 +70,8 @@ function frontOf(k: Kit, f: Face, H: number, M: number) {
 /** The court. Everything stands on the slope down to the street; the bridge lies over its pit's rim, for the land cannot be dug. */
 export function historyCourt(k: Kit) {
   const land = landOf('history', HISTORY_ON), p = new Plan(k, [4003.2, -1478], [4003.2, -1408]), R = rng(23); // u south along the front, v to the west (out to the east is below 0)
-  yard(p, 0, 52, -36, 0, land, GREY, { slab: 0.9, band: 7.2, bandCol: rgb(140, 108, 96), w: 0.5 }), green(p, 52, 70, -33, -1, land, 5, { shrubs: 14, col: rgb(112, 100, 62) }), green(p, -12, 0, -26, 0, land, 6, { shrubs: 26 });
-  yard(p, 46, 49.4, -36, -6, land, rgb(146, 92, 76), { slab: 0.24, y: 0.07, m: 'brick' });
+  yard(p, 0, 52, -36, 0, land, GREY, { slab: 0.9, band: 7.2, bandCol: rgb(124, 104, 96), w: 0.5 }), green(p, 52, 70, -33, -1, land, 5, { shrubs: 14, col: rgb(112, 100, 62) }), green(p, -12, 0, -26, 0, land, 6, { shrubs: 26 });
+  yard(p, 46, 49.4, -36, -6, land, rgb(120, 84, 74), { slab: 0.24, y: 0.07, m: 'brick' });
   const at = (u: number, v: number) => p.xz(u, v), G = L(rgb(178, 172, 160), 0.9, 0.45);
   drape(k, land, () => {
     // ---- the clock pillar: black stone with the name down both faces, a white cube of four clocks, in a bed of clipped yew
