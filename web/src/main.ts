@@ -15,7 +15,7 @@ import { buildWorld, focusGroundHoles, isDowntown, setGroundHoles, setShopPlans 
 import { buildEntrances, entranceList, updateEntrances } from './render/entrance';
 import { Turns } from './render/turns';
 import { loadPuffs } from './render/skypano';
-import { lineUp } from './render/programline';
+import { lineUp, programLine } from './render/programline';
 import { standInProbes } from './render/standin';
 import { drawSkip, newFrame, skipEmptyDraws } from './render/drawskip';
 import { installPool, poolStats } from './render/pool';
@@ -3594,6 +3594,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     return {
       coverMs: bootTimes.find((b) => b[0] === '첫 그림(시작부터)')?.[1] ?? 0, // (the street on the screen, from the start)
       loadMs: Math.round(loadMs),
+      /** Shader programs in line, with the driver, asked for so far; whether the picture still makes do without its own passes. */
+      programs: [programLine.waiting, programLine.out, programLine.asked, post.plainly],
       firstFrameMs,
       loadPrograms,
       stationMs,

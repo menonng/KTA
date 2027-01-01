@@ -496,7 +496,7 @@ varying vec2 vUv;
 varying float vEv;
 uniform sampler2D tScene;
 uniform vec3 uTint;
-uniform float uSat;
+uniform float uSat, uTone, uContrast;
 void main() {
   vec3 c = max(texture2D(tScene, vUv).rgb, vec3(0.0)) * vEv * uTint;
   c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, uSat);
@@ -504,7 +504,10 @@ void main() {
   vec3 over = max(c - 0.25, vec3(0.0)) / 0.75;
   c = min(c, vec3(0.25)) + 0.75 * over * (1.0 + over / 9.0) / (1.0 + over);
   c = clamp(c, 0.0, 1.0);
-  gl_FragColor = vec4(mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)), 1.0);
+  c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+  const float P = ${TONE.pivot};
+  c = mix(c, mix(P * pow(c / P, vec3(uContrast)), 1.0 - (1.0 - P) * pow((1.0 - c) / (1.0 - P), vec3(uContrast)), step(P, c)), uTone);
+  gl_FragColor = vec4(c, 1.0);
 }`;
 const lumFs = /* glsl */ `
 ${BAD}
@@ -984,14 +987,16 @@ export class Post {
    * target it draws into (the output colour space is part of the program).
    */
   warm(): Promise<unknown> {
-    return (this.warmed ??= this.warmAll().finally(() => (this.plainly = false)));
+    // (not for ever: a driver that never says it is done is waited for after all)
+    return (this.warmed ??= Promise.race([this.warmAll(), new Promise((r) => setTimeout(r, 40000))]).finally(() => (this.plainly = false)));
   }
   private warmed: Promise<unknown> | null = null;
   /** The passes' own programs are not in yet: the picture is finished by `plain` (drawskip.ts: only where programs may be waited for). */
   plainly = false;
   private plainMat: THREE.ShaderMaterial | null = null;
   private plain(g: Grade) {
-    const m = (this.plainMat ??= new THREE.ShaderMaterial({ vertexShader: plainVs, fragmentShader: plainFs, uniforms: { tScene: { value: null }, uExposure: { value: 1 }, uTone: { value: 0 }, uTint: { value: new THREE.Color() }, uSat: { value: 1 } }, depthTest: false, depthWrite: false }));
+    const m = (this.plainMat ??= new THREE.ShaderMaterial({ vertexShader: plainVs, fragmentShader: plainFs, uniforms: { tScene: { value: null }, uExposure: { value: 1 }, uTone: { value: 0 }, uTint: { value: new THREE.Color() }, uSat: { value: 1 }, uContrast: { value: 1 } }, depthTest: false, depthWrite: false }));
+    m.uniforms.uContrast.value = g.day.contrast;
     m.uniforms.tScene.value = this.scene.texture;
     m.uniforms.uExposure.value = g.exposure;
     m.uniforms.uTone.value = TONE_ON ? g.tone : 0;

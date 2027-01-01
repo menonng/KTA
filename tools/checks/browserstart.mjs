@@ -82,7 +82,7 @@ for (const run of (process.env.RUNS ?? 'first,again').split(',')) {
   const { profile } = await c.send('Profiler.stop');
   fs.writeFileSync(`${out}/${run}.cpuprofile`, JSON.stringify(profile));
   await p.screenshot({ path: `${out}/${run}-game.png` }).catch(() => undefined);
-  if (process.env.LATER) (await p.waitForTimeout(1000 * +process.env.LATER), await p.screenshot({ path: `${out}/${run}-later.png`, timeout: 90000 }).catch(() => undefined));
+  if (process.env.LATER) (await p.waitForTimeout(1000 * +process.env.LATER), await p.screenshot({ path: `${out}/${run}-later.png`, timeout: 90000 }).catch(() => undefined), console.log(run, 'later: programs', JSON.stringify(await p.evaluate(() => globalThis.__kta.stats().programs))));
   bad ||= !up || off < 0;
 }
 await b.close();

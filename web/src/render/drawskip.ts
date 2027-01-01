@@ -51,6 +51,7 @@ export function newFrame() {
   drawSkip.waiting = 0;
   drawSkip.firstMs = 0;
   drawSkip.live = true;
+  programLine.pump();
 }
 
 /** Thrown out of three's own program lookup by a program that is not done yet. */
