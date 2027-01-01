@@ -84,58 +84,6 @@ export function media(k: Kit) {
 }
 
 /**
- * The insurer's tower (세종대로 163): sixteen bays of blue-grey glass between deep stone fins that step sideways from storey to
- * storey, a ledge at each floor, close louvres over the plant floors, tall open fins for a crown. 56.6 m (the map says 57.9).
- */
-export function insurer(k: Kit) {
-  const ring: V2[] = [[4491.55, -1494.45], [4462.55, -1493.55], [4451.75, -1512.0], [4450.95, -1528.9], [4490.1, -1530.25]];
-  const st = rgb(122, 126, 122), F = L(st, 0, 3.3), glass = rgb(98, 118, 132), T = 56.6, y0 = 7.4, fh = 3.3, n = 11, D = 0.62;
-  const core = back(ring, D);
-  for (const f of k.faces(core)) {
-    const W = f.len, m = Math.max(4, Math.round(W / 2.24)), p = W / m;
-    for (let j = 0; j < n; j++) {
-      const y = y0 + j * fh, s = j % 2 ? 0.42 : -0.02;
-      f.glass(0, W, y + 0.12, y + 0.85, 0, { nu: m, nv: 1, col: rgb(70, 88, 100), line: 0.04, use: 4 });
-      f.glass(0, W, y + 0.85, y + fh, 0, { nu: m * 2, nv: 1, col: glass, line: 0.03, use: 0 });
-      fins(f, 'stone', 0.05 + s, m, p * ((W - 0.52) / W), 0.42, y, y + fh, 0, D, F);
-      f.box('stone', 0, W, y - 0.1, y + 0.12, 0, D + 0.1, L(shade(st, 0.94)), true);
-    }
-    // the plant floors: ledges close together
-    const a = y0 + n * fh, b = T - 4.4;
-    f.rect('metal', 0, W, a, b, 0, L(rgb(70, 78, 84), 1.2, 0.3));
-    for (let y = a, i = 0; y < b - 0.2; y += 1.18, i++) {
-      f.box('stone', 0, W, y - 0.1, y + 0.12, 0, D + 0.1, L(shade(st, 0.94)), true);
-      fins(f, 'stone', 0.05 + (i % 2 ? 0.42 : 0), m, p * ((W - 0.52) / W), 0.42, y, y + 1.18, 0, D, F);
-    }
-    // the crown
-    f.box('stone', 0, W, b - 0.1, b + 0.9, -0.2, D + 0.1, L(rgb(142, 145, 140)), true);
-    fins(f, 'stone', 0.05, m + 1, (W - 0.2) / m, 0.14, b + 0.9, T - 0.25, -1.2, D, F);
-    f.box('stone', 0, W, T - 0.25, T, -1.4, D + 0.16, L(shade(st, 1.05)), true);
-    const g = new Face(k, f.xz(W, -1.3), f.xz(0, -1.3));
-    f.rect('metal', 0, W, b + 0.9, T - 0.25, -1.4, L(rgb(120, 124, 122), 0.5, 0));
-    g.rect('metal', 0, W, b, T - 0.25, 0.12, L(rgb(120, 124, 122), 0.5, 0));
-  }
-  k.cap('conc', back(core, 1.4), b0(T), DECK);
-  k.cap('stone', ring, y0 - 0.1, L(rgb(120, 118, 112), 1.4, 1.4), true);
-  // the hall stands back behind dark granite piers, under a thin roof
-  const hall = back(ring, 3.4), dark = L(rgb(82, 80, 76), 1.1, 1.4);
-  for (const f of k.faces(hall)) {
-    f.glass(0, f.len, 4.7, y0, 0, { nu: Math.round(f.len / 1.6), nv: 1, col: rgb(62, 78, 84), line: 0.05, use: 2 });
-    f.box('metal', 0, f.len, 4.4, 4.7, -0.1, 0.06, L(BLACK));
-    if (f.n[0] > 0.9 || f.n[1] < -0.9) { fitOut(k, f, 0, f.len, 0.12, 4.4, 0, ['lobby', 'cafe', 'lobby'], 163); doors(k, f, f.len * 0.5 - 2, 3, 0.12, 0.03); }
-    else storeys(f, 0, f.len, 0, 1, 4.4, 1, rgb(60, 72, 78), dark, { m: 'stone', pane: 2 });
-  }
-  for (const f of k.faces(ring)) for (let u = 1; u < f.len; u += 6.72) f.box('stone', Math.min(u, f.len - 1.1), Math.min(u + 1.1, f.len), 0, y0, -1.2, -0.1, dark);
-  const n2 = facing(k, ring, 0, -1);
-  n2.box('metal', 5, 16, 4.3, 4.62, 0, 3.4, L(rgb(140, 138, 130), 1.3, 0), true);
-  k.cap('stone', ring, 0.1, L(rgb(150, 148, 142), 0.9, 0.9));
-  const f = facing(k, ring, 1, 0);
-  roofPlant(k, f, 6, 30, -30, -6, b0(T), 163, 2.8);
-  f.letters('sea', f.len - 6.2, T - 6.1, 1.15, { col: rgb(206, 208, 204), side: rgb(120, 122, 122), d: 0.1, t: 0.16, day: 0.03, night: 1.1 });
-}
-const b0 = (T: number) => T - 3.2;
-
-/**
  * The stacked tower (종로3길 17): boxes set a little out of line, dark lattice over a glass foot of five storeys, a tan one whose lower
  * half is pierced with square holes, blue glass on top; a second stack behind it to the north, pierced gold from the foot up. 107 m
  * (the map has the north stack and a block of 16 m). The south stack is measured on its west and south walls; the north stack's height is the map's,

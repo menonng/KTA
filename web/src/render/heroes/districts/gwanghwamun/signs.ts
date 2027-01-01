@@ -124,7 +124,7 @@ export function drawSigns(p: SignPage) {
     q.addColorStop(1, '#c9b08c');
     g.fillStyle = q;
     g.beginPath();
-    g.ellipse(w / 2, h * 0.66, w * 0.26, h * 0.2, 0.3, 0, 7);
+    g.ellipse(w / 2, h * 0.73, w * 0.2, h * 0.145, 0, 0, 7);
     g.fill();
   });
   // stood out on the pavement before the corner block's shops
