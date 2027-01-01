@@ -217,6 +217,29 @@ export function drawSigns(p: SignPage) {
     g.fillText('LZ전자', w / 2, 138);
     g.textAlign = 'left';
   });
+  // the cloth down the ministry's tower
+  p.put('gb_forum', 118, 440, (g, w, h) => {
+    const q = g.createLinearGradient(0, 0, 0, h);
+    q.addColorStop(0, '#34506c');
+    q.addColorStop(1, '#2c4058');
+    g.fillStyle = q;
+    g.fillRect(0, 0, w, h);
+    const r = rng(77);
+    for (let i = 0; i < 26; i++) {
+      g.fillStyle = ['#4c7a6e', '#3e5f8a', '#5f8f78'][i % 3];
+      g.globalAlpha = 0.5;
+      const x = r() < 0.5 ? r() * 20 : w - 10 - r() * 34;
+      g.fillRect(x, r() * h * 0.5, 5 + r() * 9, 20 + r() * 50);
+    }
+    g.globalAlpha = 1;
+    g.fillStyle = '#cfd2d2';
+    g.font = `900 25px ${FONT}`;
+    ['바다와', '하늘을', '잇는', '대화'].forEach((t, i) => g.fillText(t, 12, 62 + i * 29));
+    g.font = `600 11px ${FONT}`;
+    ['열린 외교 이야기 마당', '별관 국제회의장', '누구나 들을 수 있습니다'].forEach((t, i) => g.fillText(t, 12, 205 + i * 20));
+    g.fillStyle = '#a5563f';
+    g.fillRect(12, 300, 38, 15);
+  });
   // a ministry's flag: a round badge of our own on white
   p.put('gb_gov', 180, 120, (g, w, h) => {
     g.fillStyle = '#dedcd6';

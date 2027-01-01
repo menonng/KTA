@@ -35,6 +35,8 @@ export interface Punch {
   nu?: number;
   nv?: number;
   frame?: RGB;
+  /** Half width of the frames' lines (under 0.012: painted only). */
+  line?: number;
   /** Leave these windows out (the wall runs on over them). */
   not?: (i: number, j: number) => boolean;
 }
@@ -52,7 +54,7 @@ export function punched(k: Kit, f: Face, u0: number, u1: number, y0: number, y1:
       f.rect(m, u, c, a, b, 0, p.wall);
       u = e;
       f.reveal(m, h, p.depth, side);
-      f.glass(c, e, a, b, -p.depth, { nu: p.nu ?? 1, nv: p.nv ?? 1, col: p.glass, line: 0.035, use: p.use ?? 0 });
+      f.glass(c, e, a, b, -p.depth, { nu: p.nu ?? 1, nv: p.nv ?? 1, col: p.glass, line: p.line ?? 0.035, use: p.use ?? 0 });
       if (p.frame) k.detail(() => f.frame(h, -p.depth, 0.07, 0.06, L(p.frame!)));
     }
     f.rect(m, u, u1, a, b, 0, p.wall);

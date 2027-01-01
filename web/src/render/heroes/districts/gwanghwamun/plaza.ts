@@ -132,13 +132,13 @@ export function govSlab(k: Kit) {
  */
 export function govTower(k: Kit) {
   const ring: V2[] = [[4391.0, -1775.15], [4348.15, -1774.05], [4347.15, -1816.6], [4389.5, -1816.95]];
-  const st = rgb(174, 169, 156), S = L(st, 1.61, 1.36), blue = rgb(82, 112, 130), win = rgb(82, 98, 106), fh = 4.07, T = 90.5;
+  const st = rgb(176, 173, 163), S = L(st, 1.61, 1.36), blue = rgb(58, 88, 106), win = rgb(54, 68, 76), fh = 4.07, T = 90.5;
   const C = 2.55, y0 = 23.4 - 4 * fh;
   for (const f of k.faces(ring)) {
-    const W = f.len, p = (W - 2 * C - 2.2) / 10, u = C + 1.1 - 1.03, east = f.n[0] > 0.9;
+    const W = f.len, p = (W - 2 * C - 2.2) / 10, u = C + 1.1 - 1.03, east = f.n[0] > 0.9, seen = east || f.n[1] < -0.9, ln = seen ? 0.035 : 0.011;
     // the strips of glass at both ends, a hand behind the stone
     for (const [a, b] of [[0, C], [W - C, W]]) {
-      f.glass(a, b, 8, 74.3, -0.35, { nu: 2, nv: 33, col: blue, line: 0.03, use: 0 });
+      f.glass(a, b, 8, 74.3, -0.35, { nu: 2, nv: 33, col: blue, line: seen ? 0.03 : 0.011, use: 0 });
       f.rect('stone', a, b, 0, 8, -0.35, S);
       f.rect('stone', a, b, 74.3, 76.2, 0, S);
     }
@@ -148,27 +148,44 @@ export function govTower(k: Kit) {
     const a = u + 4 * p - 0.5, b = u + 6 * p + 2.55, low = y0 + 5 * fh - 0.7;
     punched(k, f, C, W - C, 5.6, y0, { n: 0, u: 0, pitch: 1, w: 0, rows: 0, y: 0, fh: 1, h: 0, depth: 0, wall: S, glass: win });
     for (const [q0, q1, i0, i1] of [[C, a, 0, 4], [b, W - C, 7, 11]]) {
-      punched(k, f, q0, q1, y0, low, { n: i1 - i0, u: u + i0 * p, pitch: p, w: 2.06, rows: 5, y: y0 + 0.1, fh, h: 2.32, depth: 0.42, wall: S, glass: win });
+      punched(k, f, q0, q1, y0, low, { n: i1 - i0, u: u + i0 * p, pitch: p, w: 2.06, rows: 5, y: y0 + 0.1, fh, h: 2.32, depth: 0.42, wall: S, glass: win, line: ln });
     }
     f.glass(a, b, y0, low, -0.5, { nu: 6, nv: 15, col: rgb(82, 112, 124), line: 0.035, use: 0 });
     for (const [q, s] of [[a, 1], [b, -1]] as const) cheek(f, 'stone', q, y0, low, -0.5, 0, s === 1 ? -1 : 1, S);
-    punched(k, f, C, W - C, low, 76.2, { n: 11, u, pitch: p, w: 2.06, rows: 12, y: y0 + 5 * fh + 0.1, fh, h: 2.32, depth: 0.42, wall: S, glass: win });
+    punched(k, f, C, W - C, low, 76.2, { n: 11, u, pitch: p, w: 2.06, rows: 12, y: y0 + 5 * fh + 0.1, fh, h: 2.32, depth: 0.42, wall: S, glass: win, line: ln });
     // the pale sash in each window that opens, and a rail
-    k.detail(() => {
-      for (let j = 0; j < 12; j++) for (let i = 0; i < 11; i++) {
+    if (seen) k.detail(() => {
+      for (let j = -5; j < 12; j++) for (let i = 0; i < 11; i++) {
+        if (j < 0 && i > 3 && i < 7) continue;
         const c = u + i * p + 0.62, y = y0 + (5 + j) * fh + 0.35;
         f.frame({ u0: c, u1: c + 0.85, y0: y, y1: y + 1.5 }, -0.42, 0.06, 0.05, L(rgb(196, 198, 196)));
       }
     });
-    // the foot: granite, a glazed hall in the middle under a flat roof
-    const g = L(rgb(146, 140, 130), 1.5, 0.9);
-    f.wall('stone', C, W - C, 0, 5.6, [{ u0: a - 3, u1: b + 3, y0: 0.15, y1: 4.8 }], g, 0.06);
-    if (east || f.n[1] < -0.9) {
-      fitOut(k, f, a - 3, b + 3, 0.15, 4.8, -0.6, ['lobby'], 60);
-      doors(k, f, (a + b) / 2 - 4.2, 4, 0.15, -0.56);
-      f.box('metal', a - 4, b + 4, 4.9, 5.4, 0, 4.2, L(rgb(170, 172, 170), 1.4, 0), true);
-      for (const c of [a - 3.4, b + 3.4]) { const q = f.xz(c, 3.8); k.tube('stone', q[0], q[1], 0.28, 0, 4.9, g, 14); }
-    } else storeys(f, a - 3, b + 3, 0.15, 1, 4.65, 0.4, win, g, { d: -0.4, m: 'stone' });
+    // the foot: granite; to the square and the lane north of it a hall behind glass under a flat roof, elsewhere windows
+    const g = L(rgb(146, 140, 130), 1.5, 0.9), h0 = a - 3, h1 = b + 3, F = 0.45;
+    if (!seen) { stoneFloor(f, C, W - C, 5.6, g, { d: 0.06, step: 4.4, w: 2.7, sill: 1, head: 4.3, not: (i) => i % 4 === 1 }), drain(f, C + 0.5, 0, 5.6, 0.06, rgb(140, 136, 126), 0.07), camera(f, W - C - 1, 4.8, 0.06); continue; }
+    f.wall('stone', C, h0, 0, 5.6, [{ u0: C + 1.6, u1: h0 - 1.6, y0: 1.1, y1: 4.5 }], g, 0.06), f.wall('stone', h1, W - C, 0, 5.6, [{ u0: h1 + 1.6, u1: W - C - 1.6, y0: 1.1, y1: 4.5 }], g, 0.06), f.rect('stone', h0, h1, 4.8, 5.6, 0.06, g), f.rect('stone', h0, h1, 0, F, 0.06, g);
+    for (const [q0, q1] of [[C + 1.6, h0 - 1.6], [h1 + 1.6, W - C - 1.6]]) { const o = { u0: q0, u1: q1, y0: 1.1, y1: 4.5 }; f.reveal('stone', o, 0.5, L(rgb(108, 104, 96)), 0.06), f.glass(q0, q1, 1.1, 4.5, -0.44, { nu: Math.round((q1 - q0) / 1.3), nv: 2, col: win, line: 0.04, use: 0 }), k.detail(() => { f.frame(o, -0.44, 0.08, 0.1, L(rgb(80, 82, 82))), f.box('stone', q0 - 0.1, q1 + 0.1, 0.96, 1.1, 0, 0.18, L(rgb(160, 156, 146)), true); }); }
+    f.box('stone', C, h0, 0, 0.6, 0.06, 0.18, L(rgb(104, 100, 92), 1.5, 0)), f.box('stone', h1, W - C, 0, 0.6, 0.06, 0.18, L(rgb(104, 100, 92), 1.5, 0));
+    const c1 = h0 + (h1 - h0) * 0.32, c2 = h0 + (h1 - h0) * 0.68, mid = (c1 + c2) / 2, sd = east ? 60 : 64;
+    parlour(k, f, [h0 + 0.1, c1 - 0.1, F, 4.8], -0.6, 6.5, east ? 'desk' : 'cakes', sd), parlour(k, f, [c1 + 0.1, c2 - 0.1, F, 4.8], -0.6, 7.5, 'lobby', sd + 1), parlour(k, f, [c2 + 0.1, h1 - 0.1, F, 4.8], -0.6, 6.5, east ? 'cakes' : 'desk', sd + 2);
+    for (const [p0, p1, m] of [[h0, c1, 0], [c1, c2, 1], [c2, h1, 0]]) f.pane(p0 + 0.1, p1 - 0.1, F, 4.8, -0.6, 0.12, 1.15), front(f, p0 + 0.1, p1 - 0.1, F, 4.8, -0.6, { doors: m ? [mid - 2.95, mid - 0.95, mid + 1.05] : [], transom: 2.6, step: 1.45, sill: m ? undefined : 0.45, col: rgb(110, 112, 110) });
+    for (const u of [c1, c2]) f.box('stone', u - 0.25, u + 0.25, 0, 4.8, -0.8, 0.1, g, true);
+    f.reveal('stone', { u0: h0, u1: h1, y0: F, y1: 4.8 }, 0.66, g, 0.06);
+    for (let j = 0; j < 3; j++) f.box('stone', h0 + 0.6, h1 - 0.6, 0, F - j * 0.15, 0, 0.9 + j * 0.34, L(rgb(154, 150, 140), 1.5, 0), true);
+    f.box('metal', h0 - 1, h1 + 1, 4.9, 5.4, 0, 4.2, L(rgb(166, 168, 164), 1.4, 0), true), f.box('metal', h0 - 1.05, h1 + 1.05, 5.4, 5.47, 0, 4.25, L(rgb(100, 104, 104)), true);
+    for (const c of [h0 - 0.4, h1 + 0.4]) { const q = f.xz(c, 3.8); k.tube('stone', q[0], q[1], 0.28, 0, 4.9, g, 14), k.tube('stone', q[0], q[1], 0.36, 0, 0.3, L(rgb(110, 106, 98)), 14); }
+    soffit(f, h0, h1, 4.9, 1.2, 8, { wall: -0.5, fall: 3.8 }), soffit(f, h0, h1, 4.9, 3.1, 8, { wall: -60 });
+    for (const u of [C + 1, h0 - 0.8, h1 + 0.8, W - C - 1]) f.wash(u - 0.7, u + 0.7, 0.3, 5, 0.08, rgb(52, 48, 38));
+    camera(f, h0 - 1.6, 4.9, 0.06), camera(f, h1 + 1.6, 4.9, 0.06), notice(f, c1 - 1, 1.5, 0.5, 0.7, -0.58);
+    for (const [u, v] of [[C + 0.4, h0 - 1.6], [h1 + 1.6, W - C - 0.4]]) { bed(k, f, u, v, 0.9, 2, 600 + Math.round(u)); for (let p = u + 1.5; p < v - 1; p += 4.3) { const q = f.xz(p, 1.5); k.detail(() => k.pine(q[0], 0.3, q[1], 5.6 + (Math.round(p) % 3) * 0.8, 620 + Math.round(p))); } }
+    bollards(f, Array.from({ length: 8 }, (_, i) => h0 + 0.4 + (i * (h1 - h0 - 0.8)) / 7), 5.4);
+    // a cloth four storeys of windows wide and eight high, down the middle of the upper floors
+    const t0 = u + 4 * p - 0.5, t1 = u + 6 * p + 2.55;
+    k.detail(() => {
+      f.box('metal', t0, t1, 35.4, 67.6, 0.12, 0.16, L(rgb(60, 72, 104)), true), f.pic('gb_forum', t0 + 0.02, t1 - 0.02, 35.42, 67.58, 0.166, 0, 0, 'sign');
+      for (let y = 35.4; y < 68; y += 4.02) f.box('metal', t0, t1, y - 0.03, y + 0.03, 0.05, 0.13, L(STEEL));
+    });
   }
   // the crown: 1 m in, its windows tall, its middle a dark porch three bays wide
   const cr = back(ring, 0.75);
@@ -194,7 +211,8 @@ export function govTower(k: Kit) {
   k.detail(() => { const p = f.xz(33.8, -3); k.tube('metal', p[0], p[1], 0.12, T, T + 4, L(rgb(196, 196, 192)), 6); });
   roofPlant(k, f, 5, 36, -30, -14, T, 60, 2.6);
   f.letters('gov2', 32.7, 88.3, 0.95, { col: rgb(92, 96, 100), side: rgb(70, 72, 76), d: -0.7, t: 0.1, day: 0, night: 0.8 });
-  flagpole(k, f, 12, 7, 14);
+  flagpole(k, f, 12, 7, 14), flagpole(k, f, 14.5, 7, 14, 'gb_gov');
+  k.detail(() => { for (const u of [6, 36]) for (const d of [-6, -24]) f.box('metal', u, u + 0.1, T, T + 1.1, d, d + 12, L(STEEL), true); });
 }
 
 /**
