@@ -110,7 +110,7 @@ export function drawCommon(p: SignPage) {
     for (let i = 0; i < 4200; i++) {
       const [bx, by, br] = B[Math.floor(r() * B.length)], a = r() * 6.283, q = Math.pow(r(), 0.7);
       const x = bx + Math.cos(a) * q * br, y = by + Math.sin(a) * q * br * 0.8, lit = 1 - y / h, z = 2 + r() * 3.4;
-      const c = r() < 0.08 ? [112, 104, 48] : [26 + 34 * lit + r() * 14, 44 + 42 * lit + r() * 16, 20 + 12 * lit];
+      const c = r() < 0.08 ? [96, 90, 52] : [28 + 26 * lit + r() * 12, 40 + 30 * lit + r() * 14, 26 + 14 * lit];
       g.fillStyle = `rgb(${c.map((v) => Math.round(v)).join(',')})`;
       g.beginPath();
       g.ellipse(x, y, z, z * 0.5, r() * 3.14, 0, 7);

@@ -466,7 +466,7 @@ export function heroMaterials(tex: TextureSet['u']): Omit<HeroMats, 'sign' | 'pi
   metal.side = THREE.DoubleSide;
   const glass = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.07, metalness: 0.62, envMapIntensity: 1.35 }), 'glass', (f) =>
     f
-      .replace('void main() {', `${MASK}\n${HASHES}\n${roomHQHead()}\n${ROOMS}\nvoid main() {\nfloat hkU = hkUse(), hkLine = 0.0, hkOn = 0.0, hkWarm = 0.0, hkFrit = 0.0; vec2 hkCell = vec2(0.0); vec3 hkBehind = vec3(0.0);`)
+      .replace('void main() {', `${MASK}\n${HASHES}\n${roomHQHead()}\n${ROOMS}\nvoid main() {\nfloat hkU = hkUse(), hkFar = 0.0, hkLine = 0.0, hkOn = 0.0, hkWarm = 0.0, hkFrit = 0.0; vec2 hkCell = vec2(0.0); vec3 hkBehind = vec3(0.0);`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -479,8 +479,10 @@ export function heroMaterials(tex: TextureSet['u']): Omit<HeroMats, 'sign' | 'pi
           hkCell = floor(vHkT);
           hkFrit = step(3.5, hkU);
           float j = hkH(hkCell + 3.7), bl = 0.0;
+          // (from far off, where a pane is a few pixels, a tower is one sheet of sky and not a wall of bricks)
+          hkFar = smoothstep(0.07, 0.3, max(w.x, w.y));
           vec3 own = diffuseColor.rgb;
-          diffuseColor.rgb *= 0.86 + 0.28 * fract(j * 13.0);
+          diffuseColor.rgb *= mix(0.86 + 0.28 * fract(j * 13.0), 1.0, hkFar * 0.8);
           if (hkU > -0.5 && hkFrit < 0.5 && vAuxF.z < 12.0) {
             // (a pane of no known size: a round window, a skylight; no room is put behind it)
             hkWarm = hkH(hkCell + 41.0);
@@ -508,6 +510,7 @@ export function heroMaterials(tex: TextureSet['u']): Omit<HeroMats, 'sign' | 'pi
             vec3 warm = mix(vec3(1.0, 0.76, 0.5), vec3(0.98, 1.0, 0.98), hkWarm);
             float away = smoothstep(0.015, 0.08, rm.mpp), day = mix(0.13, 0.32, step(0.5, h)) * mix(1.0, 0.5, away), dusk = hkOn * (hkU < 1.5 && hkU > 0.5 ? 0.2 + 0.3 * hkWarm : 0.3 + 0.3 * hkWarm) + 0.012;
             vec3 seen = mix(c * mix(vec3(day), warm * dusk, uHeroNight), cloth * mix(vec3(mix(0.34, 0.17, away)), warm * dusk * 0.75, uHeroNight), bl);
+            seen = mix(seen, vec3(0.055, 0.058, 0.06), hkFar * 0.85 * (1.0 - uHeroNight));
             hkBehind = seen * tint;
             diffuseColor.rgb *= mix(0.5, 0.95, away);
           }
@@ -540,7 +543,7 @@ export function heroMaterials(tex: TextureSet['u']): Omit<HeroMats, 'sign' | 'pi
           // every pane hangs a hair off its neighbours, and float glass is not quite flat
           float j = hkH(hkCell), j2 = hkH(hkCell + 19.0);
           vec2 wv = vec2(hkN(vHkT * vec2(1.6, 0.7)) - 0.5, hkN(vHkT * vec2(0.6, 1.5) + 5.0) - 0.5);
-          normal = normalize(normal + (vec3(j - 0.5, j2 - 0.5, 0.0) * 0.035 + vec3(wv, 0.0) * 0.02) * (1.0 - hkLine));
+          normal = normalize(normal + (vec3(j - 0.5, j2 - 0.5, 0.0) * 0.035 + vec3(wv, 0.0) * 0.02) * (1.0 - hkLine) * (1.0 - 0.8 * hkFar));
         }`,
       )
       .replace(

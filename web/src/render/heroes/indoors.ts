@@ -99,7 +99,9 @@ export function guest(k: Kit, x: number, y: number, z: number, yaw: number, sits
     const h = Math.abs(Math.floor(x * 37.1 + z * 91.7 + y * 13.3)), doll = hair[0] > 0.5, B = bodies[sits ? STAND + (h % (bodies.length - STAND)) : doll ? 11 : h % STAND], C = Math.cos(yaw), S = Math.sin(yaw), g = 0.95 + 0.08 * ((h >> 3) % 9) / 9;
     const V = (i: number): V3 => [x + (B.p[i * 3] * C + B.p[i * 3 + 2] * S) * 1e-4 * g, y + B.p[i * 3 + 1] * 1e-4 * g, z + (B.p[i * 3 + 2] * C - B.p[i * 3] * S) * 1e-4 * g];
     const N = (i: number): V3 => [(B.n[i * 3] * C + B.n[i * 3 + 2] * S) / 127, B.n[i * 3 + 1] / 127, (B.n[i * 3 + 2] * C - B.n[i * 3] * S) / 127];
-    const col = (i: number): RGB => (doll && B.of[i] ? hair : rgb(B.c[i * 3], B.c[i * 3 + 1], B.c[i * 3 + 2])), b = k.buf('inn');
+    // (what they wear, a good deal quieter than the crowd's own dyes: indoors nothing shades it)
+    const wear = (i: number): RGB => { const q = [B.c[i * 3], B.c[i * 3 + 1], B.c[i * 3 + 2]], m = (q[0] + q[1] + q[2]) / 3, t = Math.min(1, 176 / Math.max(...q, 1)); return rgb(...(q.map((v) => (m + (v - m) * 0.6) * t) as [number, number, number])); };
+    const col = (i: number): RGB => (doll && B.of[i] ? hair : B.of[i] ? rgb(B.c[i * 3], B.c[i * 3 + 1], B.c[i * 3 + 2]) : wear(i)), b = k.buf('inn');
     for (const i of B.t) b.vert([V(i)[0] - k.cx, V(i)[1], V(i)[2] - k.cz], N(i), [0, 0], col(i), [0, deep, 1]);
     return;
   }

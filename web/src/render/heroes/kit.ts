@@ -476,11 +476,15 @@ export class Face {
     // (falls off as a curve: three strips)
     const mix = (p: V3, q: V3, t: number): V3 => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
     const T = [0, 0.18, 0.45, 1], S = [1, 0.5, 0.17, 0], up = y1 > y0;
-    for (let i = 0; i < 3; i++) {
-      const a = mix(A, D, T[i]), e = mix(B, C, T[i]), f = mix(B, C, T[i + 1]), g = mix(A, D, T[i + 1]), p = shade(col, S[i]), q = shade(col, S[i + 1]);
-      if (up) v(a, p), v(e, p), v(f, q), v(a, p), v(f, q), v(g, q);
-      else v(a, p), v(f, q), v(e, p), v(a, p), v(g, q), v(f, q);
-    }
+    // (and to both sides, so that no pool of light ends in a straight edge)
+    const s = Math.min(0.38, 0.7 / Math.max(0.1, u1 - u0)), X = [0, s, 1 - s, 1], W = [0, 1, 1, 0];
+    for (let i = 0; i < 3; i++)
+      for (let j = 0; j < 3; j++) {
+        const P = (x: number, t: number) => mix(mix(A, D, T[t]), mix(B, C, T[t]), X[x]), c = (x: number, t: number) => shade(col, S[t] * W[x]);
+        const a = P(j, i), e = P(j + 1, i), f = P(j + 1, i + 1), g = P(j, i + 1), ca = c(j, i), ce = c(j + 1, i), cf = c(j + 1, i + 1), cg = c(j, i + 1);
+        if (up) v(a, ca), v(e, ce), v(f, cf), v(a, ca), v(f, cf), v(g, cg);
+        else v(a, ca), v(f, cf), v(e, ce), v(a, ca), v(g, cg), v(f, cf);
+      }
   }
   /** Solid letters: `h` the height of the tallest of them, `u`, `y` their middle (or left end) and foot. */
   letters(id: NameId | { t: string; f: string }, u: number, y: number, h: number, o: LetterLook) {

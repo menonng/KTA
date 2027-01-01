@@ -1,18 +1,13 @@
 // 이태원·연남: rooms of its shops that the trades of ../../trades.ts do not have: a hair salon, a gallery, a ticket hall, a wine bar.
 // Each is a real room behind clear glass: d is the depth of the glass, `deep` the room's.
-import { ball, disc, guest, I, room as bare, table } from '../../indoors';
+import { ball, disc, guest, I, room, table } from '../../indoors';
 import { Face, outward, rgb, rng, shade, type Kit, type RGB, type V2, type V3 } from '../../kit';
 
 export const COAT: RGB[] = [rgb(38, 42, 52), rgb(120, 104, 88), rgb(70, 86, 74), rgb(168, 160, 148), rgb(96, 50, 50), rgb(54, 72, 104)];
 const HAIR = rgb(28, 24, 23);
 type R4 = [number, number, number, number];
 
-/** indoors.ts `room` with its right-hand wall: there both sides are wound the same way, and the shader drops a wall seen from behind. */
-export function room(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: number, d0: number, deep: number, r: Parameters<typeof bare>[8]) {
-  bare(k, f, u0, u1, y0, y1, d0, deep, r);
-  const cuts = [0, 1.1, 2.6, deep], H = y1 - y0;
-  for (let i = 0; i < 3; i++) { const a = cuts[i], b = cuts[i + 1]; k.quad('inn', f.at(u1, y0, d0 - b), f.at(u1, y0, d0 - a), f.at(u1, y1, d0 - a), f.at(u1, y1, d0 - b), I(shade(r.wall, 0.9), (a + b) / 2, 0, -(r.lit ?? 1)), [[2000 + b, 0], [2000 + a, 0], [2000 + a, H], [2000 + b, H]]); }
-}
+export { room };
 
 /** What one puts things into a room with: boxes and people in metres along the wall, over the floor, in from the glass. */
 export function inside(k: Kit, f: Face, y0: number, d: number) {
