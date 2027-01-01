@@ -15,6 +15,7 @@ import { police } from './police';
 import { eastWing, mart, railOffice, tracks, westWing } from './complex';
 import { deckOf, ktx, mall, north } from './station';
 import { shell, twin } from './south';
+import { westGate } from './westgate';
 
 export { glyphs, names };
 export const BUILD: Record<string, (k: Kit) => void> = {
@@ -41,6 +42,7 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   seoulstn_tracks: tracks,
   seoulstn_ktx_east: eastWing,
   seoulstn_ktx_west: westWing,
+  seoulstn_westgate: westGate,
   seoulstn_mart: mart,
   seoulstn_railoffice: railOffice,
   seoulstn_busisland: busStation,
