@@ -213,11 +213,11 @@ export function officeTower(k: Kit) {
   // the shafts of green glass: a white ring at every quarter of a storey
   for (const [c, a0] of [[[5439.75, -1066.9], 0.15], [[5432.7, -1120.6], 0.15 + Math.PI]] as [V2, number][]) {
     const p = arc(c, 1.5, a0 + 2.75, a0 - 1.25, 13);
-    for (const g of along(k, p)) g.glass(0, g.len, 0.5, TOP - 1, 0, { nu: 1, nv: Math.round((TOP - 1.5) / 0.855), col: GREEN, line: 0.02, dark: false, use: 0 });
+    for (const g of along(k, p)) g.glass(0, g.len, 0.5, TOP - 1, 0, { nu: 1, nv: Math.round((TOP - 1.5) / 0.855), col: GREEN, line: 0.0118, dark: false, use: 0 });
     k.cap('stone', arc(c, 1.62, 0, Math.PI * 1.98, 16), TOP - 0.6, cap);
     for (const g of along(k, arc(c, 1.6, a0 + 2.75, a0 - 1.25, 13))) g.rect('stone', 0, g.len, TOP - 1, TOP - 0.6, 0, cap), g.rect('stone', 0, g.len, 0, 0.5, 0, cap);
     k.detail(() => {
-      for (const g of along(k, p)) for (let y = 0.5 + 0.855; y < 38; y += 0.855) g.rect('metal', 0, g.len, y - 0.05, y + 0.05, 0.05, L(rgb(176, 182, 178)));
+      for (const g of along(k, p)) for (let y = 0.5 + 0.855; y < TOP - 1; y += 0.855) g.rect('metal', 0, g.len, y - 0.05, y + 0.05, 0.05, L(rgb(176, 182, 178)));
     });
   }
   // the broader foot to the east, over the pavement on columns; its middle floors set the same windows wider apart
