@@ -288,6 +288,7 @@ pub const HEIGHTS: &[([f32; 2], f32, f32, u8)] = &[
     ([3312.0, 3056.7], 40.7, 5.0, 1),
     ([4788.4, -859.4], 3.9, 18.1, 3), // 황궁우; the low block beside the big hotel on 서울광장
     ([4733.5, -789.9], 10.5, 3.0, 1),
+    ([4779.0, -574.0], 53.4, 66.2, 16), ([4855.0, -415.0], 29.1, 26.5, 5), ([4875.0, -850.0], 17.1, 4.0, 1), // the central bank's tower; the bank of 1935; the hotel's garden sheds
     ([5799.0, 2881.0], 33.6, 16.3, 5), // slips along the block beside the pulled-down hotel, given the hotel's height
     ([5808.0, 2893.6], 33.6, 16.3, 5),
 ];
@@ -296,6 +297,7 @@ pub const HEIGHTS: &[([f32; 2], f32, f32, u8)] = &[
 pub const TREELESS: &[[f32; 4]] = &[
     [4062.0, 118.0, 4190.0, 405.0], // 서울역's square and the bus islands before it (the map's stood in the bus lanes)
     [4700.0, -880.0, 4822.0, -822.0], // 환구단's court
+    [4725.0, -583.0, 4753.0, -525.0], [4950.0, -930.0, 5004.0, -909.0], // the central bank's annexe, the big store's corner
     [4391.0, -1852.0, 4412.0, -1772.0], [4362.0, -1747.0, 4405.0, -1735.0], [4481.0, -1950.0, 4485.0, -1887.0], // the 외교부's court and drive, the substation, the wall of the government's main house
 ];
 
@@ -311,6 +313,7 @@ pub const GONE: &[[f32; 2]] = &[
     [4318.8, -1759.6], [4324.5, -1735.4], [4326.4, -1717.1], [4325.1, -1753.7], [4324.0, -1703.6], // houses pulled down for the glass tower south-west of the 외교부
     [4454.4, -1807.0], [4452.9, -1766.6], [4407.1, -1950.6], // none in the photographs: on the park, before the main house
     [3189.9, 3401.4], [3285.9, 2874.2], [3272.2, 3074.9], // 용산: sheds of the old depot, cleared ground now; a slab
+    [4805.0, -647.0], [4758.0, -656.0], // 소공로: a slab no photograph shows, a cleared plot behind its hoarding
     [4814.0, -778.0], [4739.2, -839.3], [4782.8, -886.6], [4769.7, -822.2], [4734.0, -800.6], [4724.5, -861.4], // 환구단: the hotel's garden, sheds no photograph shows, the gate (hand-built, one walks through)
     [5464.6, -1075.6], // six square metres of 'building' before the door of 을지로's employment office: a shelter or a vent
     [2133.0, 1613.5], // the 90 m slab on the pavement before 마포대로's hotel

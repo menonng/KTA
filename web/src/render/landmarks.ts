@@ -42,7 +42,7 @@ const SHOW = 900;
 const LOAD = 1500, DROP = 2600;
 
 /** Landmarks whose walls are smooth dressed granite. */
-const DRESSED = new Set(['bok', 'cityhall_old', 'station_old']);
+const DRESSED = new Set(['cityhall_old', 'station_old']);
 
 /** Landmarks built after the same form share one model. */
 const MODEL_OF: Record<string, string> = { heungnyemun: 'geunjeongmun', yeongchumun: 'geonchunmun', sinmumun: 'geonchunmun' };
@@ -129,9 +129,7 @@ export class Landmarks {
     const rows = site && rowsFor(site.id, name);
     // 화강석 다듬돌: the halls of 1900-1930 are laid in smooth blocks (the model has them), not in the thin courses of the photo stone.
     if (name === 'granite_wall' && site && DRESSED.has(site.id)) name = site.id === 'cityhall_old' ? 'granite_dressed_grey' : 'granite_dressed';
-    if (name === 'stone_block_wall' && site?.id === 'bok') name = 'granite_rough';
     if (name === 'granite_tile' && site && DRESSED.has(site.id)) name = 'granite_trim';
-    if (name === 'copper' && site?.id === 'bok') name = 'copper_dull';
     const key = rows ? `${name}@${site.id}` : name;
     let m = this.mats.get(key);
     if (m) return m;
@@ -342,7 +340,6 @@ export class Landmarks {
     if (id === 'cityhall_new') return metal('서울특별시청', '#e6e4de', '#2a3138');
     if (id === 'cityhall_old') return metal('서울도서관', '#b9b5ac', '#2b2a27');
     if (id === 'station_old') return metal('서 울 역', '#c9c6be', '#2b2a27');
-    if (id === 'bok') return metal('화폐박물관', '#c9c6be', '#2b2a27');
     return null;
   }
 
