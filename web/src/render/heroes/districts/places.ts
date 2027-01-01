@@ -14,6 +14,7 @@ import * as itaewon from './itaewon/places';
 import * as yeouido from './yeouido/places';
 import * as ydp from './ydp/places';
 import * as eunpyeong from './eunpyeong/places';
+import * as sangam from './sangam/places';
 
 export const PLACES: { id: string; heroes: HeroPlace[]; outside: number[] }[] = [
   { id: 'yeonnam', heroes: yeonnam.HEROES, outside: yeonnam.OUTSIDE }, // 연남·연희·홍대 나머지
@@ -28,5 +29,6 @@ export const PLACES: { id: string; heroes: HeroPlace[]; outside: number[] }[] = 
   { id: 'itaewon', heroes: itaewon.HEROES, outside: itaewon.OUTSIDE }, // 이태원·한남·녹사평
   { id: 'yeouido', heroes: yeouido.HEROES, outside: yeouido.OUTSIDE }, // 여의도
   { id: 'ydp', heroes: ydp.HEROES, outside: ydp.OUTSIDE }, // 영등포·문래·당산·신도림·대림
-  { id: 'eunpyeong', heroes: eunpyeong.HEROES, outside: eunpyeong.OUTSIDE }, // 은평(불광·연신내·응암)·상암·수색
+  { id: 'eunpyeong', heroes: eunpyeong.HEROES, outside: eunpyeong.OUTSIDE }, // 은평(불광·연신내·응암)
+  { id: 'sangam', heroes: sangam.HEROES, outside: sangam.OUTSIDE }, // 상암 DMC
 ];
