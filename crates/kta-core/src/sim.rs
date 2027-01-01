@@ -6,6 +6,7 @@ use crate::data::{road, MapData};
 use crate::geom::{closest_on_segment, FastMap, P2};
 
 mod ahead;
+mod apart;
 pub mod aside;
 pub mod bench;
 pub mod gather;
@@ -494,6 +495,11 @@ pub struct Crowd {
     resting: u32,
     /// Out of the running player's way (sim/aside.rs): each one's step to the side, his velocity.
     asides: Vec<aside::Aside>,
+    /// Kept off one another and off what stands about (sim/apart.rs): the shift of each; the room beside each path.
+    apart: Vec<P2>,
+    room: apart::Room,
+    /// Off: as they walked before (examples/crowdgap.rs measures both).
+    pub spaced: bool,
     player_was: Option<P2>,
     /// The player is on another level than the street (over it, under it): nobody makes way.
     pub player_off: bool,
@@ -990,6 +996,9 @@ impl Crowd {
             sat: 0,
             resting: 0,
             asides: vec![aside::Aside::default(); agents.len()],
+            apart: Vec::new(),
+            room: apart::Room::default(),
+            spaced: true,
             player_was: None,
             player_off: false,
             tick: 0,
@@ -1052,6 +1061,7 @@ impl Crowd {
         self.trips.truncate(n);
         self.rests.truncate(n);
         self.asides.truncate(n);
+        self.apart.truncate(n);
         self.halted.truncate(n);
         self.info.truncate(n);
         (self.target, self.active) = (n, n);
@@ -1927,7 +1937,7 @@ impl Crowd {
         if !(la.mode == WALK || la.mode == STAND) || !(a.mode == WALK || a.mode == STAND) || dist(me, lp) > 4.0 {
             return false;
         }
-        let mut w = self.widths[la.path] + self.outer[la.path];
+        let mut w = self.widths[la.path] + self.room_at(&la);
         if a.child {
             // On the side away from the traffic (a pavement has room there); in a lane on
             // whichever side there is room, staying on it while there is.
@@ -2119,7 +2129,7 @@ impl Crowd {
             1.0
         };
         // (each on his own line over a wide pavement: `lat_to` is its inner one)
-        let lat_to = a.lat_to + if a.panic > 0.0 { 0.0 } else { self.outer[a.path] * (a.line).copysign(a.lat_to) };
+        let lat_to = a.lat_to + if a.panic > 0.0 { 0.0 } else { self.spread(a).copysign(a.lat_to) };
         a.lateral += ((lat_to - a.lateral) * 0.8).clamp(-0.5, 0.5) * dt;
         // A street with traffic ahead of them: over it by the crossings (sim/cross.rs).
         if self.streets.is_some() {

@@ -473,6 +473,7 @@ impl WorldBoot {
             let _s = prof::span("5 crossings");
             let p = self.props.as_ref().unwrap();
             crowd.set_streets(crossing::Streets::new(&self.map, &p.crosswalks, &p.crosswalk_info));
+            crowd.find_room(&self.map, self.grid.as_ref().unwrap());
         }
         let ped_y = vec![0.0; crowd.len()];
         let passage_parts = passage::parts(&self.map);
@@ -1022,6 +1023,7 @@ impl World {
         // (added to the grid, not the grid built again: four calls a session, each 0.15 s on the
         // full map in the middle of play)
         self.grid.append_obstacles(&self.props.obstacles[first..]);
+        self.crowd.keep_clear(&self.props.obstacles[first..]);
     }
 
     /// Mesh chunk `i` into `chunk_buf` (full detail, or the distant form).
@@ -1774,6 +1776,7 @@ impl World {
             self.crowd.forget_player();
         }
         self.crowd.step(dt.min(0.25), Some(pp));
+        self.crowd.keep_apart(dt.min(0.25), pp, &self.grid);
         self.crowd.seat_people(&self.grid);
         self.crowd.gather_people(&self.grid);
         // Feet follow kerbs and ramps; ease so a kerb step reads as a step, not a pop.
