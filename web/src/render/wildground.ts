@@ -4,6 +4,8 @@
 // ground shader paints these with it. Four weights a cell (grass, woods, soil, water), so that it blends and has mipmaps.
 import * as THREE from 'three';
 import { fetchBinz } from '../net';
+import { N_KINDS } from '../sim/phenology';
+import { VEG } from './seasonveg';
 
 const blank = () => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; };
 /** Uniforms of the ground material (world.ts groundShader). */
@@ -11,6 +13,9 @@ export const WILD = {
   tWild: { value: blank() as THREE.DataTexture },
   /** x0, z0, 1 / width, 1 / depth (m); nothing while the third is 0. */
   uWild: { value: new THREE.Vector4() },
+  /** The trees' leaves today (render/seasonveg.ts). */
+  uVegA: VEG.uVegA,
+  uVegB: VEG.uVegB,
 };
 /** Class -> weights: grass, woods, soil, water. */
 const MIX: Record<number, readonly [number, number, number, number]> = {
@@ -43,6 +48,36 @@ export async function loadWild(region: string) {
 export const WILD_LIB = /* glsl */ `
 uniform sampler2D tWild;
 uniform vec4 uWild;
+uniform vec4 uVegA[${N_KINDS}];
+uniform vec4 uVegB[${N_KINDS}];
+// A wood from above, crown by crown (about 6 m): pines in clumps green the year round, the oaks between them as the
+// season has them (bare: grey-brown twigs over the leaf litter), each crown a little apart and lit on its upper side.
+vec3 kWoodTop(vec2 p, vec2 pw) {
+  vec4 A = uVegA[8], B = uVegB[8];
+  vec3 oak = mix(vec3(0.12, 0.092, 0.062), mix(A.rgb, B.rgb, B.w) * 0.62, clamp(A.w, 0.0, 1.0));
+  vec3 pine = vec3(0.027, 0.045, 0.021);
+  float far = smoothstep(1.2, 4.0, max(pw.x, pw.y)), big = kN(p * 0.021 + 3.0) * 0.6 + kN(p * 0.07 + 9.0) * 0.4;
+  float share = smoothstep(0.5, 0.66, big);
+  vec3 mean = mix(oak, pine, share * 0.8 + 0.1) * (0.7 + 0.3 * kN(p * 0.05 + 5.0));
+  if (far >= 1.0) return mean;
+  // (ragged: the crowns' edges pushed about by a coarse and a fine noise)
+  vec2 r = p + (vec2(kN(p * 0.42 + 1.0), kN(p * 0.42 + 41.0)) - 0.5) * 3.4 + (vec2(kN(p * 1.9 + 5.0), kN(p * 1.9 + 61.0)) - 0.5) * 1.5;
+  vec2 q = r / 5.0, i = floor(q - 0.5);
+  float best = 9.0;
+  vec2 at = vec2(0.0), id = vec2(0.0);
+  for (int k = 0; k < 4; k++) {
+    vec2 c = i + vec2(float(k & 1), float(k >> 1)), o = c + 0.5 + (kH22(c + 7.0) - 0.5) * 0.7;
+    float d = dot(q - o, q - o) * (0.8 + 0.5 * kH2(c + 19.0));
+    if (d < best) { best = d; at = q - o; id = c; }
+  }
+  float h = kH2(id + 3.0), t = kH2(id + 11.0);
+  vec3 c = mix(oak, pine, step(h, share * 0.8 + 0.1)) * (0.75 + 0.5 * t);
+  // the crown's own round: dark where it meets the next, light towards the south-west
+  c *= (1.15 - 1.5 * min(best, 0.5)) * (1.0 + 0.5 * dot(at, vec2(-0.6, 0.8))) * (0.55 + 0.5 * kN(p * 1.3 + 2.0) + 0.45 * kN(p * 3.7));
+  // gaps, the litter in the shade below
+  c = mix(c, vec3(0.05, 0.036, 0.02), smoothstep(0.62, 0.78, kN(p * 0.33 + 17.0) + best * 0.35));
+  return mix(c, mean, far);
+}
 float kWild(vec2 p, vec2 pw, out vec3 c) {
   c = vec3(0.0);
   if (uWild.z <= 0.0) return 0.0;
@@ -52,10 +87,8 @@ float kWild(vec2 p, vec2 pw, out vec3 c) {
   vec4 w = texture(tWild, uv);
   float s = w.r + w.g + w.b + w.a;
   if (s < 0.02) return 0.0;
-  float n = kN(p * 0.045 + 9.0), m = kN(p * 0.23 + 4.0) * 0.7 + kN(p * 0.61 + 8.0) * 0.3, g = uVegGrass.x;
-  // the woods in crowns: pines green, the oaks between them with the year (as the wooded hills of world.ts)
-  vec3 oak = g < 0.0 ? mix(vec3(0.115, 0.085, 0.042), vec3(0.105, 0.082, 0.062), -g) : mix(vec3(0.115, 0.085, 0.042), vec3(0.05, 0.085, 0.022), g);
-  vec3 wood = mix(vec3(0.03, 0.05, 0.026), oak, smoothstep(0.4, 0.62, m * 0.6 + n * 0.4)) * (0.5 + 0.6 * kN(p * 0.19 + 5.0) + 0.45 * mix(kN(p * 0.9 + 2.0), 0.5, smoothstep(0.4, 2.5, max(pw.x, pw.y))));
+  float n = kN(p * 0.045 + 9.0), m = kN(p * 0.23 + 4.0) * 0.7 + kN(p * 0.61 + 8.0) * 0.3;
+  vec3 wood = kWoodTop(p, pw);
   vec3 soil = mix(vec3(0.2, 0.15, 0.095), vec3(0.27, 0.22, 0.15), n) * (0.85 + 0.3 * m);
   c = (kLawn(p, pw) * w.r + wood * w.g + soil * w.b + vec3(0.03, 0.045, 0.04) * w.a) / s;
   return smoothstep(0.3, 0.6, s + (kN(p * 0.35 + 15.0) - 0.5) * 0.3);

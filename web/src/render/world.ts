@@ -2860,17 +2860,13 @@ export function createGroundMaterial(tex: TextureSet) {
      float gWood = max(smoothstep(0.02, 0.05, gSlope) * smoothstep(22.0, 42.0, gWp.y) * smoothstep(250.0, 600.0, length(vViewPosition)), smoothstep(95.0, 135.0, gWp.y) * smoothstep(0.012, 0.03, gSlope));
      if (gWood > 0.0) {
        float far = smoothstep(2.0, 14.0, max(gpW.x, gpW.y));
-       float big = kN(vGP.xz * 0.011 + 3.0), mid = kN(vGP.xz * 0.05 + 9.0), crown = mix(kN(vGP.xz * 0.19 + 5.0), 0.5, far);
-       // pines keep their green, the oaks between them follow the year (render/seasonveg.ts)
-       float g = uVegGrass.x;
-       vec3 oak = g < 0.0 ? mix(vec3(0.115, 0.085, 0.042), vec3(0.105, 0.082, 0.062), -g) : mix(vec3(0.115, 0.085, 0.042), vec3(0.05, 0.085, 0.022), g);
-       vec3 wood = mix(vec3(0.03, 0.05, 0.026), oak, smoothstep(0.42, 0.62, mid * 0.55 + big * 0.45));
-       wood *= 0.62 + 0.8 * crown;
+       float crown = mix(kN(vGP.xz * 0.19 + 5.0), 0.5, far);
+       vec3 wood = kWoodTop(vGP.xz, gpW);
        float bare = smoothstep(0.72, 0.84, kN(vGP.xz * 0.018 + 21.0) * 0.6 + kN(vGP.xz * 0.07 + 2.0) * 0.2 + gSlope * 1.3);
        wood = mix(wood, vec3(0.34, 0.32, 0.29) * (0.75 + 0.5 * crown), bare);
        gc = mix(gc, wood, gWood);
        vec2 dome = vec2(kN(vGP.xz * 0.09 + vec2(0.6, 0.0)) - kN(vGP.xz * 0.09 - vec2(0.6, 0.0)), kN(vGP.xz * 0.09 + vec2(0.0, 0.6)) - kN(vGP.xz * 0.09 - vec2(0.0, 0.6)));
-       gNt = normalize(mix(gNt, vec3(dome * 1.1, 1.0), gWood));
+       gNt = normalize(mix(gNt, vec3(dome * mix(0.8, 0.3, far), 1.0), gWood));
 #if KTA_RELIEF >= 1
        rJoint *= 1.0 - gWood;
        rH *= 1.0 - gWood;
@@ -2885,7 +2881,7 @@ export function createGroundMaterial(tex: TextureSet) {
      diffuseColor.rgb = gc;`,
     '',
   );
-  m.customProgramCacheKey = () => 'kta-ground-tex-16-q' + Q.shader + reliefKey();
+  m.customProgramCacheKey = () => 'kta-ground-tex-17-q' + Q.shader + reliefKey();
   return m;
 }
 
