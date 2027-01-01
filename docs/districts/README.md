@@ -97,3 +97,15 @@ cd web && npx tsc --noEmit                                                     #
 5. `web/public/data/tiles/`에 넣고 `seoul.tiles.json` 끝에 한 줄 더합니다(`ix`, `iz`는 그 자리의 1 km 칸). `check.sh`와 `bakedcore.mjs`로 봅니다
 
 간판은 넣지 않습니다(그림 번호가 지도 전체에서 이어집니다). 집 높이는 OSM 값이고 없으면 7.2 m입니다.
+
+## 걸어 들어가는 실내 (2027-01-01, `heroes/walk.ts`, `play/herowalk.ts`)
+
+보기: 서울역 `seoulstn/walk.ts`. 구역 폴더의 `walk.ts`가 `HeroWalk` 하나를 내보내고 `play/herowalk.ts` `WALKS`에 넣습니다. 이 파일은 게임의 첫 스크립트에 들어가니 건물 코드를 불러오지 않고 숫자만 둡니다.
+
+- `open`: 플레이어와 카메라가 벽을 지나가는 지도 건물(안의 한 점). 행인과 차는 그대로 막힙니다
+- `plans`: 걷는 바닥과 계단. 높이는 `base` 보도에서 잽니다. 층을 여러 겹 쌓아도 됩니다(발 위 0.45 m 안의 가장 높은 바닥에 섭니다). 아래가 뚫린 곳은 다각형을 나눕니다(구멍 없음). `slope`는 계단, `move`는 움직계단 속도(0.5, 내려가는 것은 음수). 카메라는 평평한 바닥을 뚫고 보지 않습니다. 유리 바닥은 `thin`, 걷지 않는 천장은 `roof`
+- `walls`: 땅에서 선 벽(`boxAt`). 모든 층을 막습니다. 바깥벽과 기둥에만 씁니다
+- `upper`: 한 층에만 선 벽·난간·계산대(`levelBox`: 밑 높이와 윗 높이). 카메라는 1.6 m보다 높은 것만 피합니다
+- 실내를 그리는 id는 `places.ts`에서 `show`를 60~110 m로 짧게 두고 `at`에 그 층의 점을 여러 개 적습니다. 그러면 밖에서는 그리지 않습니다
+- 실내 행인: 코어 `sim/aloft.rs` `PLACES`에 한 줄(기준점, 지도 길의 확인점, 걷는 선). 선의 한끝은 지도의 보도에 닿아야 합니다
+- 확인: 구역 폴더 `ways.json`에 거리에서 시작하는 길과 막혀야 하는 길을 적고 `node --max-old-space-size=6000 tools/checks/herowalk.mjs <구역>`

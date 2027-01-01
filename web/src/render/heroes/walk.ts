@@ -6,6 +6,12 @@ export interface Plan {
   y: number;
   /** A flight: from o along u (unit), so long, so much higher at the end. */
   slope?: { o: [number, number]; u: [number, number]; len: number; rise: number };
+  /** A moving stair (or walk): it carries one so many metres a second along u (against it: under 0). */
+  move?: number;
+  /** A flat floor the camera may look through (glass). */
+  thin?: boolean;
+  /** Only a ceiling or roof: nobody walks on it, the camera stays under it. */
+  roof?: boolean;
 }
 export interface HeroWalk {
   /** Nowhere else (x0, z0, x1, z1). */
@@ -16,6 +22,11 @@ export interface HeroWalk {
   plans: Plan[];
   /** Walls and rails (boxAt's six numbers each). */
   walls: number[];
+  /**
+   * Walls and rails of the storeys above (or of one storey only): boxAt's first five numbers, then from and to what height over the
+   * pavement at `base` (`levelBox`). Below and above them one passes, unlike `walls`, which stand on the ground.
+   */
+  upper?: number[];
 }
 
 /** A box on the wall a to b (seen from outside, a on the left): u0..u1 along it, d0..d1 out of it. */
@@ -23,3 +34,5 @@ export function boxAt(a: [number, number], b: [number, number], u0: number, u1: 
   const l = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], u = (u0 + u1) / 2, d = (d0 + d1) / 2;
   return [a[0] + t[0] * u - t[1] * d, a[1] + t[1] * u + t[0] * d, Math.atan2(-t[1], t[0]), (u1 - u0) / 2, (d1 - d0) / 2, h];
 }
+/** A wall of `HeroWalk.upper`: boxAt's box, standing from y0 to y1. */
+export const levelBox = (a: [number, number], b: [number, number], u0: number, u1: number, d0: number, d1: number, y0: number, y1: number) => [...boxAt(a, b, u0, u1, d0, d1, 0).slice(0, 5), y0, y1];

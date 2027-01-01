@@ -1,4 +1,5 @@
 // node --max-old-space-size=6000 tools/checks/herowalk.mjs : the ways up and through 서울역 walked by the player's own code, no browser (about 40 s).
+// Further places: web/src/render/heroes/districts/<id>/ways.json, { "ways": { name: [[x, z] …] }, "shut": { … } }, each from the street; `herowalk.mjs <id>` walks that one only.
 // Each way must be walked to its end (ok) or be shut (the last ones). Exit code 1 otherwise.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { execFileSync } from 'node:child_process'; import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url)), repo = path.join(here, '../..'), web = path.join(repo, 'web'), out = fs.mkdtempSync(path.join(os.tmpdir(), 'kta-herowalk-'));
@@ -22,6 +23,15 @@ const WAYS = {
   'along the shops': [[4100, 277], [4080, 277], [4058, 290], [4060, 262], [4058, 246], [4050, 230]],
 };
 const SHUT = { 'through the glass of the hall': [[4100, 277], [4080, 277], [4072, 316], [4060, 324]], 'off the deck': [[4100, 277], [4080, 277], [4079, 271], [4078, 262]], 'under the deck': [[4076, 272], [4076, 262], [4070, 275]] };
+const only = process.argv[2], root = path.join(web, 'src/render/heroes/districts');
+if (only && only !== 'seoulstn') for (const o of [WAYS, SHUT]) for (const k of Object.keys(o)) delete o[k];
+for (const d of fs.readdirSync(root)) {
+  const f = path.join(root, d, 'ways.json');
+  if (!fs.existsSync(f) || (only && only !== d)) continue;
+  const w = JSON.parse(fs.readFileSync(f, 'utf8'));
+  for (const [k, v] of Object.entries(w.ways ?? {})) WAYS[`${d}: ${k}`] = v;
+  for (const [k, v] of Object.entries(w.shut ?? {})) SHUT[`${d}: ${k}`] = v;
+}
 let bad = 0;
 for (const [n, w] of Object.entries(WAYS)) { const r = walk(S, w); bad += !!r.stuck; console.log(r.stuck ? `STUCK before point ${r.stuck}` : 'ok', n, JSON.stringify(r.stuck ? r : r.log)); }
 for (const [n, w] of Object.entries(SHUT)) { const r = walk(S, w); bad += !r.stuck; console.log(r.stuck ? 'shut' : 'OPEN', n, JSON.stringify(r)); }

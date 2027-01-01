@@ -14,7 +14,7 @@ import { Environment } from './render/environment';
 import { buildWorld, focusGroundHoles, isDowntown, setGroundHoles, setShopPlans } from './render/world';
 import { buildEntrances, entranceList, updateEntrances } from './render/entrance';
 import { Turns } from './render/turns';
-import { openHeroes, walkHeroes } from './play/herowalk';
+import { heroClear, openHeroes, walkHeroes } from './play/herowalk';
 import { loadPuffs } from './render/skypano';
 import { lineUp, programLine } from './render/programline';
 import { standInProbes } from './render/standin';
@@ -4383,6 +4383,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         if (game.camera_clear(px, 1.45 + py, pz, px + ox * (want + 0.5) * k, 1.45 + py + (0.15 + oy * (want + 0.5)) * k, pz + oz * (want + 0.5) * k) > 0.999) clear = 1;
       }
     }
+    if (heroesOn && clear > 0.1) clear = Math.min(clear, heroClear(cpx, 1.45 + cpy, cpz, cpx + ox * (want + 0.5), 1.6 + cpy + oy * (want + 0.5), cpz + oz * (want + 0.5)));
     const allowed = Math.max(0.6, clear * (want + 0.5) - 0.5);
     camDist = allowed < camDist ? allowed : camDist + (allowed - camDist) * Math.min(1, dt * 2.5);
     camera.position.set(cpx + ox * camDist, Math.max(cpy + 0.35, 1.6 + cpy + oy * camDist), cpz + oz * camDist);

@@ -15,15 +15,62 @@ export function openHeroes(game: Game) {
   }
 }
 
+const near = (w: HeroWalk, x: number, z: number, m = 0) => x > w.box[0] - m && x < w.box[2] + m && z > w.box[1] - m && z < w.box[3] + m;
+
 export function walkHeroes(climb: Climb) {
   for (const w of WALKS) {
     let all: Surface[] | null = null;
-    const [x0, z0, x1, z1] = w.box;
     climb.providers.push((x, z) => {
-      if (x < x0 || x > x1 || z < z0 || z > z1) return [];
-      // (made once the land is in: a floor is level, whatever the pavement under it)
-      all ??= w.plans.map((p) => polySurface(p.slope ? 'stair' : 'roof', new Float32Array(p.poly.flat()), p.y, { pad: terrainT(...(w.base as [number, number])), slope: p.slope && { ox: p.slope.o[0], oz: p.slope.o[1], ux: p.slope.u[0], uz: p.slope.u[1], len: p.slope.len, rise: p.slope.rise } }));
+      if (!near(w, x, z)) return [];
+      if (!all) {
+        // (made once the land is in: a floor is level, whatever the pavement under it)
+        const pad = terrainT(...(w.base as [number, number]));
+        all = w.plans.filter((p) => !p.roof).map((p) => polySurface(p.slope ? 'stair' : 'roof', new Float32Array(p.poly.flat()), p.y, { pad, move: p.move, slope: p.slope && { ox: p.slope.o[0], oz: p.slope.o[1], ux: p.slope.u[0], uz: p.slope.u[1], len: p.slope.len, rise: p.slope.rise } }));
+        const u = w.upper ?? [];
+        for (let i = 0; i < u.length; i += 7) all.push(polySurface('prop', corners(u, i), u[i + 6], { pad, solid: u[i + 6] - u[i + 5] }));
+      }
       return all.filter((s) => x > s.x0 - 3 && x < s.x1 + 3 && z > s.z0 - 3 && z < s.z1 + 3);
     });
   }
+}
+
+/** The four corners of a box (boxAt's numbers from `i`). */
+function corners(b: number[], i: number) {
+  const c = Math.cos(b[i + 2]), s = Math.sin(b[i + 2]), o = new Float32Array(8);
+  for (const [k, [p, q]] of [[-1, -1], [1, -1], [1, 1], [-1, 1]].entries()) (o[k * 2] = b[i] + p * b[i + 3] * c + q * b[i + 4] * s), (o[k * 2 + 1] = b[i + 1] - p * b[i + 3] * s + q * b[i + 4] * c);
+  return o;
+}
+const inPoly = (p: readonly (readonly number[])[], x: number, z: number) => {
+  let c = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > z !== p[j][1] > z && x < ((p[j][0] - p[i][0]) * (z - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) c = !c;
+  return c;
+};
+/** How far along a..b (heights over the pavement at each place, as the player's) a camera sees before a floor or a wall of an upper storey: 0..1. */
+export function heroClear(ax: number, ay: number, az: number, bx: number, by: number, bz: number): number {
+  let best = 1;
+  for (const w of WALKS) {
+    if (!near(w, ax, az)) continue;
+    const pad = terrainT(...(w.base as [number, number])), y0 = ay + terrainT(ax, az) - pad, y1 = by + terrainT(ax, az) - pad;
+    for (const p of w.plans) {
+      if (p.slope || p.thin) continue;
+      // (a floor: its top from above, its underside half a metre lower from below)
+      const y = y0 > p.y ? p.y + 0.1 : p.y - 0.6, t = (y - y0) / (y1 - y0);
+      if (t > 0 && t < best && inPoly(p.poly, ax + (bx - ax) * t, az + (bz - az) * t)) best = t;
+    }
+    const u = w.upper ?? [];
+    for (let i = 0; i < u.length; i += 7) {
+      const c = Math.cos(u[i + 2]), s = Math.sin(u[i + 2]), px = ax - u[i], pz = az - u[i + 1], dx = bx - ax, dz = bz - az;
+      // (in the box's own frame: entering its two slabs and its heights; rails are looked over)
+      if (u[i + 6] - u[i + 5] < 1.6) continue;
+      const P = [px * c - pz * s, px * s + pz * c, y0], D = [dx * c - dz * s, dx * s + dz * c, y1 - y0], lo = [-u[i + 3], -u[i + 4], u[i + 5]], hi = [u[i + 3], u[i + 4], u[i + 6]];
+      let t0 = 0, t1 = best;
+      for (let k = 0; k < 3 && t0 < t1; k++) {
+        if (Math.abs(D[k]) < 1e-6) { if (P[k] < lo[k] || P[k] > hi[k]) t1 = -1; continue; }
+        const a = (lo[k] - P[k]) / D[k], b = (hi[k] - P[k]) / D[k];
+        (t0 = Math.max(t0, Math.min(a, b))), (t1 = Math.min(t1, Math.max(a, b)));
+      }
+      if (t0 > 0 && t0 < t1) best = t0;
+    }
+  }
+  return best;
 }

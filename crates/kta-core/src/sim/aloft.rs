@@ -11,13 +11,23 @@ pub struct Walk {
     pts: &'static [[f32; 3]],
     half: f32,
 }
-/// 서울역's square (web: seoulstn/pavements.ts KTX_ON), its deck and the hall's floor.
-const BASE: P2 = [4099.0, 262.0];
+/// A hand-built place with walks of its own.
+pub struct Place {
+    /// Where the pavement is that the heights count from (web: the place's `on`, HeroWalk.base).
+    base: P2,
+    /// A point of the map's roads there (within half a metre): without it this is another map.
+    probe: P2,
+    /// The map's footways drawn on the ground under its decks (x0, z0, x1, z1): not walked.
+    gone: Option<[f32; 4]>,
+    walks: &'static [Walk],
+}
+const PLACES: &[Place] = &[
+    // 서울역: its square (web: seoulstn/pavements.ts KTX_ON), its deck and the hall's floor
+    Place { base: [4099.0, 262.0], probe: [4097.85, 275.95], gone: Some([3926.0, 215.0, 4080.0, 300.0]), walks: SEOULSTN },
+];
 const D: f32 = 4.75;
 const F: f32 = 5.35;
-/// The map's footways that run up there, drawn by it on the ground under the deck (x0, z0, x1, z1).
-const GONE: [f32; 4] = [3926.0, 215.0, 4080.0, 300.0];
-const WALKS: &[Walk] = &[
+const SEOULSTN: &[Walk] = &[
     // the great stairs from the square, the southern ones, the northern ones
     Walk { pts: &[[4097.8, 275.9, G], [4096.2, 274.0, 0.35], [4090.3, 274.0, 2.55], [4088.3, 274.0, 2.7], [4082.8, 274.0, D], [4077.0, 288.0, D]], half: 4.3 },
     Walk { pts: &[[4105.2, 305.3, G], [4104.5, 306.6, 0.3], [4099.6, 308.8, 2.5], [4097.9, 309.6, 2.65], [4093.4, 311.6, D], [4080.0, 314.0, D]], half: 3.0 },
@@ -36,18 +46,26 @@ const WALKS: &[Walk] = &[
 /// Is this footway of the map drawn on the ground though it lies on one of these decks?
 pub(super) fn instead(m: &MapData, ri: usize) -> bool {
     let r = &m.roads[ri];
-    r.kind & !crate::data::ONEWAY == road::FOOTWAY && r.pts.iter().all(|p| p[0] > GONE[0] && p[1] > GONE[1] && p[0] < GONE[2] && p[1] < GONE[3]) && here(m)
+    r.kind & !crate::data::ONEWAY == road::FOOTWAY && PLACES.iter().any(|q| q.gone.is_some_and(|g| r.pts.iter().all(|p| p[0] > g[0] && p[1] > g[1] && p[0] < g[2] && p[1] < g[3])) && q.here(m))
 }
-/// Is this the map with the station in it?
-fn here(m: &MapData) -> bool {
-    m.land.is_some() && m.roads.iter().any(|r| r.pts.iter().any(|p| (p[0] - 4097.85).abs() < 0.5 && (p[1] - 275.95).abs() < 0.5))
+impl Place {
+    /// Is this the map with the place in it?
+    fn here(&self, m: &MapData) -> bool {
+        m.land.is_some() && m.roads.iter().any(|r| r.pts.iter().any(|p| (p[0] - self.probe[0]).abs() < 0.5 && (p[1] - self.probe[1]).abs() < 0.5))
+    }
 }
 
 /// The paths: points, half width, heights over the pavement right there.
 pub(super) fn walks(m: &MapData) -> Vec<(Vec<P2>, f32, Vec<f32>)> {
-    let Some(land) = m.land.as_deref().filter(|_| here(m)) else { return Vec::new() };
-    let base = land.at(BASE[0], BASE[1]);
-    WALKS.iter().map(|w| (w.pts.iter().map(|p| [p[0], p[1]]).collect(), w.half, w.pts.iter().map(|p| if p[2] == G { 0.0 } else { (p[2] + base - land.at(p[0], p[1])).max(0.0) }).collect())).collect()
+    let Some(land) = m.land.as_deref() else { return Vec::new() };
+    PLACES
+        .iter()
+        .filter(|q| q.here(m))
+        .flat_map(|q| {
+            let base = land.at(q.base[0], q.base[1]);
+            q.walks.iter().map(move |w| (w.pts.iter().map(|p| [p[0], p[1]]).collect(), w.half, w.pts.iter().map(|p| if p[2] == G { 0.0 } else { (p[2] + base - land.at(p[0], p[1])).max(0.0) }).collect()))
+        })
+        .collect()
 }
 
 impl Crowd {

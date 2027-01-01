@@ -67,6 +67,8 @@ export interface Surface {
   rails?: boolean[];
   /** Walls up to this much above the feet are passed while on it (a parapet under a stair's top landing). */
   gate?: number;
+  /** A moving stair: metres a second along `slope`'s u. */
+  move?: number;
   /** Who made it (a building's index, a debug label). */
   tag?: number;
   /** Solid, but its top can be stood on (a counter, a ledge: got up onto with Space). */
@@ -364,6 +366,9 @@ export class Climb {
         }
       }
     }
+    // A moving stair takes along whoever stands on it.
+    const belt = this.on?.move;
+    if (belt && this.on!.slope && !this.haul && this.moves.act !== 'air') this.game.place_player(x + this.on!.slope.ux * belt * dt, z + this.on!.slope.uz * belt * dt, pv[3], pv[4]);
     this.carPose = carried ? { c: carried, x: carried.x, z: carried.z, yaw: carried.yaw } : null;
 
     if (this.haul) {
