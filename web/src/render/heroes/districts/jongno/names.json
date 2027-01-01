@@ -122,5 +122,9 @@
  "jongno_art": {
   "t": "온빛미술관",
   "f": "extra"
+ },
+ "jongno_pagoda": {
+  "t": "원각사지 십층석탑",
+  "f": "extra"
  }
 }
