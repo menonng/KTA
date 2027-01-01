@@ -2,7 +2,8 @@
 // taken from four sides of the crossing and fitted together (tools/heroes/pano.py): docs/districts/euljiro.md.
 import { fitOut } from '../../trades';
 import { Face, rgb, type Hole, type Kit, type V2, type V3 } from '../../kit';
-import { along, arc, column, DARK, doors, G, glassPlate, hedge, L, put, STEEL, sunk } from './parts';
+import { bankHall, camera } from '../ydp/fittings';
+import { along, arc, column, curtain, DARK, doors, foyer, nameOf, roofGear, G, glassPlate, hedge, L, put, STEEL, sunk } from './parts';
 
 /**
  * 을지로 79: a long bar of teal glass that ends at both sides in a prow of dark stone, split up its middle by a strip of
@@ -26,13 +27,15 @@ export function bankHead(k: Kit) {
     if (!s) f.rect('stone', b, f.len, 0, 0.3, 0.01, L(rgb(70, 72, 74), 1.2, 0));
     // under it
     const g = f.part(a, b, -4.6), warm = rgb(226, 206, 172);
-    fitOut(k, g, 0, g.len, 0.05, FOOT - 0.5, 0, ['lobby', 'office', 'lobby', 'lobby', 'office'], s ? 5 : 9, warm);
-    k.detail(() => {
-      for (let u = 0; u <= g.len + 0.1; u += g.len / Math.round(g.len / 1.9)) g.box('metal', u - 0.035, u + 0.035, 0, FOOT, 0, 0.12, L(DARK));
-      for (const y of [2.5, 4.2]) g.box('metal', 0, g.len, y - 0.035, y + 0.035, 0, 0.1, L(DARK));
-    });
+    // (the bank's counters to the crossing, the rest of it the hall of the head office)
+    const B0 = s ? g.len - 19 : 19, stl = { floor: rgb(150, 144, 134), wall: warm, ceil: rgb(190, 184, 172), panel: rgb(112, 96, 80), desk: rgb(70, 62, 56), seat: rgb(72, 88, 112), name: 'bankMark' };
+    bankHall(k, g, s ? B0 : 0.05, s ? g.len - 0.05 : B0, 0.05, FOOT - 0.5, 0, { deep: 7, col: rgb(40, 84, 128), name: nameOf('bankMark'), atm: 4, right: !s, seed: s ? 5 : 9 });
+    foyer(k, g, s ? 0.05 : B0 + 0.1, s ? B0 - 0.1 : g.len - 0.05, FOOT - 0.5, 0, 9, stl, s ? 6 : 10);
+    curtain(k, g, 0, g.len, FOOT - 0.5, 0, { bay: 1.9, bars: [4.4], col: DARK, gates: [g.len * 0.3, g.len * 0.45, s ? g.len - 8 : 8], dark: 0.08 });
+    for (const u of [5, g.len - 4]) camera(g, u, 5.4);
+    k.detail(() => { for (let q = 0; q < 7; q++) { const p = f.xz(a + 4 + q * 6.9, -0.55); k.tube('stone', p[0], p[1], 0.45, 0.04, 0.55, L(rgb(92, 90, 88)), 14), k.shrub(p[0], 0.5, p[1], 0.56, 120 + q), k.shrub(p[0], 0.9, p[1], 0.36, 140 + q); } });
+    g.wash(0, g.len, FOOT - 0.5, 3.4, 0.12, rgb(54, 46, 34));
     g.box('metal', 0, g.len, FOOT - 0.5, FOOT, -0.1, 0.02, L(rgb(70, 62, 56)));
-    doors(k, g, g.len * 0.44, g.len * 0.56, 0.05, 2.5, 0.02, 6);
     k.quad('metal', f.at(a, FOOT, -4.6), f.at(b, FOOT, -4.6), f.at(b, FOOT, 0), f.at(a, FOOT, 0), L(rgb(104, 88, 74), 1.74, 1.15));
     k.quad('stone', f.at(a, 0.04, 0), f.at(b, 0.04, 0), f.at(b, 0.04, -4.6), f.at(a, 0.04, -4.6), L(rgb(150, 146, 140), 0.9, 0.9));
     f.box('metal', a, b, FOOT - 0.12, FOOT + 0.06, -0.3, 0.05, L(rgb(70, 62, 56)));
@@ -112,6 +115,19 @@ export function bankHead(k: Kit) {
       for (const e of [0.95, 2.65]) column(k, f.xz(u + e, -16.5), 0.72, TOP - 0.1, TOP + 0.15, L(DARK));
     }
   });
+  roofGear(k, F(0, 11), TOP - 1.4, { house: [26, 33, -25, -19.5], tank: [38, -23], vents: [[12, -10], [16, -9], [44, -10]], duct: [12, 22, -24], units: [20, -11.5, 5] });
+  // before the prow to the crossing: a court sunk below the street with its steps, railed in; three bowls of concrete with bright rims, a tree in each
+  { const [x0, x1, z0, z1] = COURT, o: V2[] = [[x0, z0], [x1 - 2.5, z0], [x1, z0 + 2.5], [x1, z1 - 2.5], [x1 - 2.5, z1], [x0, z1]], rail = L(rgb(150, 154, 156));
+    k.cap('conc', o, 0.03, L(rgb(58, 58, 56), 0.8, 0.8));
+    for (const f of k.faces(o)) { if (Math.abs(f.a[0] - x0) < 0.1 && Math.abs(f.b[0] - x0) < 0.1) continue; f.box('stone', 0, f.len, 0, 0.28, -0.35, 0, L(rgb(112, 112, 108), 1.2, 0), true); k.detail(() => { f.box('metal', 0, f.len, 1.12, 1.17, -0.2, -0.14, rail, true), f.box('metal', 0, f.len, 0.34, 0.37, -0.19, -0.15, rail, true); for (let u = 0.07; u < f.len; u += 0.15) f.box('metal', u - 0.008, u + 0.008, 0.36, 1.13, -0.18, -0.16, L(rgb(120, 124, 126)), true); for (let u = 0; u <= f.len; u += f.len / Math.max(1, Math.round(f.len / 2))) f.box('metal', u - 0.03, u + 0.03, 0.28, 1.15, -0.2, -0.14, rail, true); }); }
+    k.detail(() => { for (let i = 0; i < 9; i++) k.box('conc', x0 + 2.4 + i * 0.34, 0.032 + 0.004 * i, z1 - 2, 0.16, 0.012, 1.3, 0, L(rgb(132 - i * 7, 130 - i * 7, 124 - i * 7)), true); });
+    for (const [x, z, r, h] of BOWLS) {
+      const ring = (q: number, y: number, m = 20): V3[] => Array.from({ length: m }, (_, i) => [x + Math.cos((i / m) * 6.2832) * q, y, z + Math.sin((i / m) * 6.2832) * q]), prof = [[0.42, 0], [0.4, h * 0.45], [0.62, h * 0.68], [r * 0.62, h * 0.86], [r, h]] as V2[], cn = L(rgb(134, 128, 118));
+      for (let j = 0; j + 1 < prof.length; j++) { const a = ring(...prof[j]), b = ring(...prof[j + 1]); for (let i = 0; i < 20; i++) { const n = (i + 1) % 20; k.quad('conc', a[n], a[i], b[i], b[n], cn); } }
+      const a = ring(r + 0.02, h - 0.02), b = ring(r + 0.16, h + 0.12), c0 = ring(r - 0.06, h + 0.26), br = L(rgb(176, 180, 182));
+      for (let i = 0; i < 20; i++) { const n = (i + 1) % 20; k.quad('metal', a[n], a[i], b[i], b[n], br), k.quad('metal', b[n], b[i], c0[i], c0[n], br); }
+      k.cap('conc', c0.map((p) => [p[0], p[2]] as V2), h + 0.2, L(rgb(70, 66, 44))), k.pine(x, h + 0.15, z, 3.4 + r * 0.5, Math.round(x + z)), k.detail(() => { for (let i = 0; i < 6; i++) k.shrub(x + Math.cos(i * 1.05) * r * 0.6, h + 0.12, z + Math.sin(i * 1.05) * r * 0.6, 0.36, Math.round(x) + i); });
+    } }
   // the bank's square badge on the pier to the crossing, and a sheet of advertising on the glass beside it
   const p = F(10, 9), a = F(11, 10);
   for (const [f, u] of [[p, 1.7], [F(8, 7), F(8, 7).len - 1.7]] as const) {
@@ -134,6 +150,10 @@ export function bankHead(k: Kit) {
     }
   });
 }
+
+/** The sunken court before its eastern prow (west, east, north, south edge), and the bowls in it: middle, radius of the rim, height. */
+export const COURT = [5436.5, 5448.5, -1023, -1008] as const;
+export const BOWLS: [number, number, number, number][] = [[5444.6, -1011.2, 1.5, 2.2], [5440.4, -1014.6, 1.25, 2], [5445, -1018.8, 1.9, 2.1]];
 
 /**
  * 삼일대로 363: a tall office tower of pale panels made of two slabs slipped along each other, a round shaft of green glass in the
@@ -166,7 +186,7 @@ export function officeTower(k: Kit) {
       const n = Math.max(2, Math.round((f.len - 0.6) / 1.25)), w = (f.len - 0.6) / n;
       for (let i = 0; i < n; i++) h.push({ u0: 0.3 + i * w + 0.12, u1: 0.3 + (i + 1) * w - 0.12, y0: 99.6, y1: 104.4 });
     }
-    sunk(k, f, 'stone', y0, y1, h, wall, { col: GL, pw: 1.25, deep: 0.16, frame: null });
+    sunk(k, f, 'stone', y0, y1, h, wall, { col: GL, pw: 1.25, deep: 0.16, frame: null, flat: 37 });
   };
   // the two slabs, east and west of the shafts; `S` the end to 을지로 and `N` the one to 청계천 are the same turned round
   const up: V2[] = [[5441.3, -1069.4], [5443.4, -1070.3], [5448, -1075.8], [5447.7, -1117.5], [5443.1, -1122.4], [5434.3, -1122.4], [5433.2, -1119.6], [5431, -1119.6], [5430.9, -1118.15], [5428.3, -1118.2], [5422.75, -1112.25], [5423.3, -1068.75], [5428.9, -1063.15], [5438.2, -1063.5], [5438.3, -1066], [5440, -1068]];
@@ -192,12 +212,12 @@ export function officeTower(k: Kit) {
   });
   // the shafts of green glass: a white ring at every quarter of a storey
   for (const [c, a0] of [[[5439.75, -1066.9], 0.15], [[5432.7, -1120.6], 0.15 + Math.PI]] as [V2, number][]) {
-    const p = arc(c, 1.5, a0 + 2.75, a0 - 0.3, 10);
-    for (const g of along(k, p)) g.glass(0, g.len, 0.5, TOP - 1, 0, { nu: 1, nv: Math.round((TOP - 1.5) / 0.855), col: GREEN, line: 0.02, dark: false, use: 0 });
+    const p = arc(c, 1.5, a0 + 2.75, a0 - 1.25, 13);
+    for (const g of along(k, p)) g.glass(0, g.len, 0.5, TOP - 1, 0, { nu: 1, nv: Math.round((TOP - 1.5) / 0.855), col: GREEN, line: 0.0118, dark: false, use: 0 });
     k.cap('stone', arc(c, 1.62, 0, Math.PI * 1.98, 16), TOP - 0.6, cap);
-    for (const g of along(k, arc(c, 1.6, a0 + 2.75, a0 - 0.3, 10))) g.rect('stone', 0, g.len, TOP - 1, TOP - 0.6, 0, cap), g.rect('stone', 0, g.len, 0, 0.5, 0, cap);
+    for (const g of along(k, arc(c, 1.6, a0 + 2.75, a0 - 1.25, 13))) g.rect('stone', 0, g.len, TOP - 1, TOP - 0.6, 0, cap), g.rect('stone', 0, g.len, 0, 0.5, 0, cap);
     k.detail(() => {
-      for (const g of along(k, p)) for (let y = 0.5 + 0.855; y < 38; y += 0.855) g.box('metal', 0, g.len, y - 0.05, y + 0.05, 0, 0.06, L(rgb(176, 182, 178)));
+      for (const g of along(k, p)) for (let y = 0.5 + 0.855; y < TOP - 1; y += 0.855) g.rect('metal', 0, g.len, y - 0.05, y + 0.05, 0.05, L(rgb(176, 182, 178)));
     });
   }
   // the broader foot to the east, over the pavement on columns; its middle floors set the same windows wider apart

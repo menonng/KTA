@@ -1,10 +1,13 @@
 // 을지로·명동·시청: its hand-built buildings (docs/districts/euljiro.md).
 import type { Kit } from '../../kit';
 import { bankHead, officeTower } from './cross';
-import { boneTowers, foldedTower, hotel, netTower, silverSlab, twinLines } from './towers';
-import { netHouse, tiltTower } from './slabs';
+import { boneTowers, foldedTower, hotel, netTower, twinLines } from './towers';
+import { silverSlab } from './silver';
+import { netHouse } from './slabs';
+import { tiltTower } from './tilt';
 import { bandOffice, brickHotel } from './royal';
-import { curtainBank, drumBank, theatre } from './myeong';
+import { curtainBank } from './curtain';
+import { drumBank, theatre } from './myeong';
 import glyphs from './glyphs.json';
 import names from './names.json';
 

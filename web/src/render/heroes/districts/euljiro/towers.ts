@@ -1,7 +1,8 @@
 // The offices and the hotel round 을지로2가 네거리, on both sides of 삼일대로. Measured with cross.ts, on the same photographs.
 import { fitOut } from '../../trades';
+import { bankHall, camera, drain, meters } from '../ydp/fittings';
 import { Face, rgb, rng, type Hole, type Kit, type RGB, type V2, type V3 } from '../../kit';
-import { along, column, DARK, glassPlate, hall, hedge, L, oblong, put, ringOf, STEEL, sunk } from './parts';
+import { along, birch, column, curtain, DARK, foyer, foyers, G, nameOf, roofGear, glassPlate, hall, hedge, L, oblong, paintedPanes, put, ringOf, STEEL, sunk } from './parts';
 
 /** To whole millimetres (Face.wall drops a strip whose edge rounds past its own). */
 const mm = (y: number) => Math.round(y * 1000) / 1000;
@@ -16,73 +17,6 @@ function fins(f: Face, u0: number, u1: number, step: number, y0: number, y1: num
 }
 
 /**
- * 을지로 87: a slab of silver glass, a light rail at every storey (3.95 m, from 19.5 m up) and thin joints between its panes; at
- * its north end a slab of pale stone with a dark strip of louvres up it, taller than the glass; an open frame of steel on the
- * roof. Under the glass a skirt of dark green glass leans out to a lobby three storeys high.
- */
-export function silverSlab(k: Kit) {
-  const W = 5427.4, E = 5453.2, S = -903.2, N = -957, B = 19.5, FH = 3.95, TOP = B + 22 * FH, glass = rgb(60, 70, 80), low = rgb(16, 32, 30), stone = L(rgb(126, 124, 124), 2.2, 1.3), rail = L(rgb(134, 137, 138));
-  const [s, e, n, w] = oblong(k, W, E, S, N);
-  const core = 7.4;
-  for (const [f, u0, u1] of [[s, 0, s.len], [e, 0, e.len], [n, 0, n.len - core], [w, 7, w.len]] as [Face, number, number][]) {
-    const nu = Math.round((u1 - u0) / 1.32);
-    f.glass(u0, u1, 16.7, TOP, 0, { nu, nv: 1, col: glass, line: 0.022 });
-    for (let i = 0; i <= 22; i++) f.box('metal', u0, u1, B + i * FH - 0.09, B + i * FH + 0.09, 0, 0.3, rail);
-    // the ceiling of each storey through the glass
-    k.detail(() => {
-      for (let i = 0; i < 22; i++) f.rect('metal', u0, u1, B + i * FH + 3.05, B + i * FH + 3.1, 0.012, L(rgb(70, 78, 86)));
-    });
-    f.box('metal', u0, u1, 16.4, 16.8, -0.3, 0.12, L(rgb(120, 122, 122)));
-  }
-  // (the storeys as rows of lit windows after dark: a second skin of the same glass a hair behind the rails)
-  for (const [f, u0, u1] of [[s, 0, s.len], [e, 0, e.len], [n, 0, n.len - core], [w, 7, w.len]] as [Face, number, number][]) f.glass(u0, u1, B, TOP, 0.006, { nu: Math.round((u1 - u0) / 1.32), nv: 22, col: glass, line: 0.022 });
-  // the stone slab at the north-west, its strip of louvres, its foot coming down to the ground
-  const c0 = n.len - core, H = TOP + 13.4;
-  n.box('stone', c0, n.len, 0, H, -9, 1.1, stone, true);
-  n.rect('metal', c0 + 2.6, n.len - 0.35, 18, H - 3.4, 1.12, L(rgb(78, 80, 86), 0, 0.24));
-  k.detail(() => {
-    for (let i = 0; i < 27; i++) n.rect('metal', c0 + 2.6, n.len - 0.35, 18 + i * FH, 18.35 + i * FH, 1.14, stone);
-  });
-  w.box('stone', 0, 7.2, 0, H, -5, 0.12, stone);
-  // roof: two tiers of open frame along the north and east edges
-  k.roof('metal', ringOf(W, E, S, N), TOP + 0.9, 0.9, 0.4, rail);
-  for (const f of [e, n]) {
-    const a = f === n ? 0 : 20, b = f === n ? c0 : f.len;
-    for (const y of [TOP + 4.1, TOP + 8]) f.box('metal', a, b, y, y + 0.32, -0.35, 0, rail, true);
-    const m = Math.round((b - a) / 2.1);
-    for (let i = 0; i <= m; i++) f.box('metal', a + ((b - a) * i) / m - 0.09, a + ((b - a) * i) / m + 0.09, TOP, TOP + 8, -0.3, -0.08, rail, true);
-  }
-  k.box('metal', 5441, TOP, -926, 6, 5.5, 12, 0, L(rgb(164, 168, 170), 1.6, 0));
-  put(e, 'erp', e.len - 7, TOP - 3.1, 2.1, { col: rgb(226, 230, 234), d: 0.34, t: 0.14, night: 0.9 });
-  // the skirt: green glass leaning out over the lobby on the avenue's side, and the lobby under it
-  const X = 5461.2, z0 = S - 0.4, z1 = -963.6, out = new Face(k, [X, z0], [X, z1]), T = (z: number, y: number, x: number): V3 => [x, y, z];
-  const nu = Math.round((z0 - z1) / 1.5);
-  k.quad('glass', T(z0, 12.4, X), T(z1, 12.4, X), T(N, 16.6, E), T(S, 16.6, E), { col: low, aux: [-0.03, 0.03, 0] }, [[0, 0], [nu, 0], [nu - 4, 2], [0, 2]]);
-  const nf = new Face(k, [X, z1], [5434.6, z1]);
-  k.quad('glass', T(z1, 12.4, X), T(z1, 12.4, 5434.6), T(N, 16.6, 5434.6), T(N, 16.6, E), { col: low, aux: [-0.03, 0.03, 0] }, [[0, 0], [18, 0], [18, 2], [5, 2]]);
-  for (const f of [out, nf]) {
-    f.glass(0, f.len, 9.6, 12.4, 0, { nu: Math.round(f.len / 1.5), nv: 2, col: rgb(24, 44, 41), line: 0.03 });
-    f.box('metal', 0, f.len, 9.2, 9.65, -0.4, 0.14, L(rgb(34, 42, 41)));
-    f.box('metal', 0, f.len, 12.3, 12.5, -0.2, 0.12, L(rgb(34, 42, 41)));
-  }
-  const ceil = L(rgb(48, 58, 55), 1.5, 1.5);
-  k.cap('metal', [[X, z0], [X, z1], [5434.6, z1], [5434.6, N], [E - 3, N], [E - 3, z0]], 9.3, ceil, true);
-  new Face(k, [E - 3, z0], [X, z0]).glass(0, X - E + 3, 0, 12.4, 0, { nu: 7, nv: 6, col: low, line: 0.03 });
-  k.tri('glass', [E, 12.4, z0], [X, 12.4, z0], [E, 16.6, S], { col: low, aux: [-0.02, 0.02, 0] }, [[0, 0], [5, 0], [0, 2]]);
-  const li = new Face(k, [X - 3.6, z0], [X - 3.6, z1 + 3.2]), ln = new Face(k, [X - 3.6, z1 + 3.2], [5434.6, z1 + 3.2]);
-  li.glass(0, li.len, 3.6, 9.2, 0, { nu: 23, nv: 3, col: rgb(24, 40, 37), line: 0.04 });
-  ln.glass(0, ln.len, 3.6, 9.2, 0, { nu: 9, nv: 3, col: rgb(24, 40, 37), line: 0.04 });
-  hall(k, li, 0, li.len, 0.06, 3.6, 0, ['lobby', 'bank', 'office', 'cafe', 'lobby', 'office', 'lobby'], 31, rgb(98, 106, 98), { bay: 2.4, bar: 3, col: rgb(48, 58, 56), door: li.len * 0.55 });
-  hall(k, ln, 0, ln.len, 0.06, 3.6, 0, ['bank', 'lobby', 'office'], 37, rgb(98, 106, 98), { bay: 2.4, bar: 3, col: rgb(48, 58, 56) });
-  k.cap('stone', [[X, z0], [X, z1], [5434.6, z1], [5434.6, N], [E - 3, N], [E - 3, z0]], 0.05, L(rgb(140, 138, 134), 0.9, 0.9));
-  for (let i = 0; i < 8; i++) out.box('metal', 2 + i * 8, 3.3 + i * 8, 0, 9.3, -1.5, -0.2, L(rgb(26, 40, 38), 0, 1.5), true);
-  for (let i = 0; i < 3; i++) nf.box('metal', 5 + i * 7.5, 6.3 + i * 7.5, 0, 9.3, -1.5, -0.2, L(rgb(26, 40, 38), 0, 1.5), true);
-  // the map's annexe on the west
-  k.block('stone', [[5427.3, -937.05], [5437, -937.05], [5437, -919.9], [5426.4, -919.8], [5426.8, -936.6]], 0, 12, stone);
-  put(out, 'erpLong', out.len - 12, 10.2, 1.15, { d: 0.05, t: 0.08, night: 1 });
-}
-
-/**
  * 삼일대로 343: a tower in a net of silver bars, fourteen panes to its short side and two rows of them to a storey, an open band of
  * louvres round its head. Its lowest storeys are a smooth skirt of mirror glass that flares out over the columns of the ground floor.
  */
@@ -90,7 +24,7 @@ export function netTower(k: Kit) {
   const c: V2[] = [[5402.75, -840.55], [5459.95, -843.55], [5458.1, -878.5], [5400.9, -875.5]];
   const TOP = 119.6, HEAD = 113.8, HEM = 24.5, FOOT = 8.6, R = 1.96, glass = rgb(58, 72, 80), bar = L(rgb(140, 144, 146)), IN = 1.1;
   const outer = along(k, [...c, c[0]]);
-  const inner = outer.map((f) => f.part(IN, f.len - IN, -IN));
+  const inner = outer.map((f) => f.part(IN, f.len - IN, -IN)), feet: Face[] = [];
   for (const [i, f] of inner.entries()) {
     const n = Math.round(f.len / 2.42), rows = Math.round((HEAD - HEM) / R), slot = i === 1 ? f.len - 4.6 : f.len, N = i === 1 ? n - 2 : n;
     f.glass(0, slot, HEM, HEAD, 0, { nu: N, nv: rows, col: glass, line: 0.07, dark: true });
@@ -112,10 +46,19 @@ export function netTower(k: Kit) {
     k.quad('glass', p, q, m1, m0, G, [[300, 0], [300 + nn, 0], [300 + nn, 3], [300, 3]]);
     o.box('metal', 0, o.len, FOOT - 0.3, FOOT + 0.05, -0.3, 0.04, bar);
     const g = o.part(3.4, o.len - 3.4, -3.4);
-    hall(k, g, 0, g.len, 0.06, FOOT - 0.5, 0, i === 1 ? ['lobby', 'cafe'] : i === 0 ? ['lobby', 'bank', 'cafe', 'office', 'lobby'] : ['office', 'lobby', 'office'], 51 + i, rgb(136, 130, 118), { bay: 2.2, bar: 3, door: g.len * 0.4 });
+    feet.push(g);
     const cn = Math.round((o.len - 3) / 8.2);
     for (let j = 0; j <= cn; j++) column(k, o.xz(1.5 + ((o.len - 3) * j) / cn, -1.2), 0.48, 0, FOOT, L(rgb(150, 152, 152)));
   }
+  foyers(k, feet, 0, FOOT - 0.5, 9, { floor: rgb(138, 136, 130), wall: rgb(150, 146, 136), ceil: rgb(176, 174, 168), panel: rgb(132, 126, 114), desk: rgb(72, 70, 68), seat: rgb(84, 88, 94), name: 'finance' }, 51, { bay: 2.2, bars: [5.3], gates: { 0: [21, 30], 1: [10.5, 17], 2: [25], 3: [14] }, mirror: 1.5, crowd: [0.8, 1, 0.5, 0.5] });
+  // lamps sunk in its soffit, cameras at the corners, lights at the posts' feet; pots, a stone with the name, bollards along the avenue
+  const AV = outer[1];
+  k.detail(() => {
+    for (const o of outer) for (let u = 3; u < o.len - 1; u += 3.4) { const p = o.xz(u, -2.2); k.box('lamp', p[0], FOOT - 0.33, p[1], 0.13, 0.04, 0.13, 0, L(rgb(244, 236, 214)), true); }
+    for (let u = 2; u < AV.len - 2; u += 2) { const p = AV.xz(u, -0.15); k.tube('metal', p[0], p[1], 0.07, 0, 0.85, L(rgb(132, 136, 138)), 10), k.tube('metal', p[0], p[1], 0.075, 0.66, 0.74, L(rgb(60, 62, 64)), 10); }
+    for (const [o, us] of [[outer[1], [6.6, 21.5]], [outer[0], [12, 27, 42]], [outer[2], [14, 40]]] as [Face, number[]][]) for (const u of us) { const p = o.xz(u, -2); k.tube('stone', p[0], p[1], 0.5, 0.05, 0.6, L(rgb(112, 110, 106)), 14), k.shrub(p[0], 0.55, p[1], 0.62, 560 + Math.round(u)), k.shrub(p[0], 0.95, p[1], 0.42, 590 + Math.round(u)); }
+  });
+  for (const o of outer) { camera(o, 4, FOOT - 0.8, -3.3); for (let u = 1.5; u < o.len; u += 8) o.wash(u - 0.9, u + 0.9, 0.2, 5, -0.7, rgb(60, 62, 60)); }
   k.cap('metal', c, FOOT - 0.28, L(rgb(128, 128, 124), 1.2, 1.2), true);
   k.cap('stone', c, 0.05, L(rgb(128, 126, 122), 0.9, 0.9));
   const top = [inner[0].a, inner[1].a, inner[2].a, inner[3].a] as V2[];
@@ -124,6 +67,8 @@ export function netTower(k: Kit) {
   k.detail(() => {
     for (let i = 0; i < 6; i++) column(k, [5418 + i * 5, -859], 1.5, TOP - 0.4, TOP + 0.3, L(DARK));
   });
+  roofGear(k, inner[0], TOP - 4.6, { units: [3, -6, 5], house: [44, 50, -10, -5], tank: [50, -26], vents: [[5, -28], [8, -29], [30, -4]], duct: [12, 30, -5.6] });
+  k.detail(() => { for (const f of inner) for (let u = 2; u < f.len; u += 6) f.box('face', u - 0.3, u + 0.3, HEAD + 0.25, HEAD + 0.34, -0.3, -0.2, G(rgb(206, 210, 212), 0, 0.9)); });
   put(inner[1], 'financeEn', 12, HEAD + 1.5, 2.2, { d: 0.18, t: 0.12, col: rgb(196, 92, 52), night: 1 });
 }
 
@@ -152,7 +97,7 @@ export function twinLines(k: Kit) {
     }
   };
   const tower = (w: number, e: number, s: number, n: number, split: number, own: number) => {
-    const f = oblong(k, w, e, s, n), gl = TOP - 4.6;
+    const f = oblong(k, w, e, s, n), gl = TOP - 4.6, lob: Face[] = [];
     for (const [i, g] of f.entries()) {
       const nu = Math.round(g.len / 1.42);
       g.glass(0, g.len, FOOT, gl, 0, { nu, nv: rows, col: glass, line: 0.03 });
@@ -181,10 +126,12 @@ export function twinLines(k: Kit) {
       g.box('metal', 0, g.len, FOOT - 0.9, FOOT + 0.1, -0.4, 0.34, L(rgb(74, 80, 88)));
       // the lobby
       const l = g.part(2.6, g.len - 2.6, -2.6);
-      hall(k, l, 0, l.len, 0.06, FOOT - 0.9, 0, i % 2 ? ['lobby', 'cafe', 'lobby', 'books', 'lobby', 'bank'] : ['lobby', 'cafe'], own + i, rgb(156, 138, 112), { fill: i === 3 && own === 61 ? 21 : 7, bay: 1.9, bar: 3.1, col: rgb(120, 122, 122), door: l.len * 0.4 });
+      lob.push(l);
       const cn = Math.max(1, Math.round((g.len - 3) / 9.4));
       for (let j = 0; j <= cn; j++) g.box('stone', 0.9 + ((g.len - 3) * j) / cn, 2.1 + ((g.len - 3) * j) / cn, 0, FOOT, -1.7, -0.5, L(rgb(150, 148, 144), 0, 1.2), true);
     }
+    foyers(k, lob, 1, FOOT - 0.9, 9, { floor: rgb(160, 150, 134), wall: rgb(146, 126, 98), ceil: rgb(90, 80, 68), panel: rgb(148, 124, 92), ribs: true, slats: rgb(122, 98, 70), desk: rgb(112, 84, 58), seat: rgb(96, 104, 112), name: own === 61 ? 'card' : 'pine' }, own, { bay: 1.9, bars: [5.2], col: rgb(122, 126, 128), gates: { 0: [lob[0].len * 0.5], 1: [14, 40], 2: [lob[2].len * 0.5], 3: [18, 47] }, dark: 0.05, mirror: 1, crowd: own === 61 ? [0.3, 0.15, 0.5, 1] : [0.2, 0.15, 0.3, 0.3] });
+    for (const g of [f[0], f[2], f[3]]) camera(g, 4, FOOT - 1.4, -2.5);
     const r = ringOf(w, e, s, n);
     k.cap('metal', r, FOOT - 0.88, L(rgb(186, 184, 178), 1.4, 1.4), true);
     k.cap('stone', r, 0.05, L(rgb(142, 140, 136), 0.9, 0.9));
@@ -193,6 +140,7 @@ export function twinLines(k: Kit) {
     });
     k.cap('conc', r, TOP - 4.6, L(rgb(120, 120, 116)));
     k.box('metal', (w + e) / 2, TOP - 4.6, (s + n) / 2, (e - w) * 0.3, 3.8, (s - n) * 0.36, 0, L(rgb(160, 164, 166), 1.4, 0));
+    roofGear(k, f[0], TOP - 4.6, { units: [3, -6.5, 6], house: [f[0].len - 9, f[0].len - 4, -9, -4], tank: [f[0].len - 6, -(s - n) + 7], vents: [[4, -(s - n) + 5], [7, -(s - n) + 6]], duct: [5, 15, -(s - n) + 10] });
     return f;
   };
   const a = tower(5517.8, 5555, -886.7, -952.9, 25, 61), b = tower(5569, 5599.8, -904.6, -965.9, 22, 71);
@@ -203,7 +151,13 @@ export function twinLines(k: Kit) {
   put(a[2], 'card', 8.6, TOP - 4, 2.6, { d: 0.25, t: 0.2 });
   put(b[2], 'pine', 14, FOOT - 0.7, 0.62, { d: 0.36, t: 0.06 });
   // a strip of green along the western one's lobby
-  hedge(k, a[3], 6, 56, 0.7, 1.9, 0.35, 5, L(rgb(120, 118, 114), 1.2, 0));
+  hedge(k, a[3], 6, 16, 0.7, 1.9, 0.35, 5, L(rgb(120, 118, 114), 1.2, 0)), hedge(k, a[3], 20.5, 47.5, 0.7, 1.9, 0.35, 15, L(rgb(120, 118, 114), 1.2, 0));
+  // birches out of the bed, small floods on the strip of turf behind it; the emblem and the name again big on the glass of the hall
+  for (let i = 0; i < 9; i++) { const u = [7.5, 10.6, 14.6, 21.6, 25.4, 29.4, 34.6, 39.8, 45.6][i], p = a[3].xz(u, 1.3); birch(k, p[0], p[1], 7 + ((i * 5) % 4) * 0.7, 31 + i); }
+  k.cap('conc', [a[3].xz(6, 0.68), a[3].xz(47.5, 0.68), a[3].xz(47.5, -0.3), a[3].xz(6, -0.3)], 0.07, L(rgb(66, 84, 42)));
+  k.detail(() => { for (const u of [9, 15, 23, 31, 39, 46]) a[3].box('metal', u, u + 0.24, 0.07, 0.34, 0.3, 0.42, L(DARK), true), a[3].rect('lamp', u + 0.03, u + 0.21, 0.14, 0.3, 0.295, L(rgb(255, 238, 206))); });
+  { const g = a[3].part(0, a[3].len, -2.5), o = Array.from({ length: 20 }, (_, i) => [31 + Math.cos(i * 0.31416) * 0.75, 4.1 + Math.sin(i * 0.31416) * 0.75] as V2); g.plate('face', o, 0.03, 0.07, G(rgb(206, 208, 206), 0.1, 0.8)), g.plate('metal', [[30.65, 3.75], [31.05, 3.8], [31.4, 4.45], [30.9, 4.4]], 0.07, 0.09, L(rgb(58, 74, 104))), put(g, 'card', 32.2, 3.7, 0.8, { align: 'left', d: 0.03, t: 0.04 }); }
+  for (let u = 4; u < 60; u += 9.4) a[3].wash(u - 1, u + 1, 0.2, 5, -0.48, rgb(70, 64, 52));
   // two covered bridges between them
   for (const y of [13.1, 17]) {
     for (const z of [-918, -922.2]) {
@@ -273,12 +227,28 @@ export function foldedTower(k: Kit) {
   k.cap('metal', under, FOOT - 0.7, L(rgb(84, 80, 70), 1.2, 1.2), true);
   k.cap('stone', under, 0.05, L(rgb(112, 110, 108), 0.9, 0.9));
   const l1 = new Face(k, [5498, -1031.4], [5499, -1001.8]), l2 = new Face(k, [5499, -1001.8], [5507, -1002.4]), l3 = new Face(k, [5507, -1002.4], [5529, -1011.4]), l4 = new Face(k, [5529, -1011.4], [E - 0.2, -1011.4]);
-  for (const [i, f] of [l1, l2, l3, l4].entries()) hall(k, f, 0, f.len, 0.06, FOOT - 0.75, 0, [['bank', 'lobby', 'cafe', 'office'], ['bank'], ['lobby', 'bank', 'lobby'], ['cafe']][i] as never, 81 + i, rgb(128, 120, 104), { bay: 2, bar: 2.8, door: i === 2 ? 8 : undefined });
+  const style = { floor: rgb(124, 122, 116), wall: rgb(140, 132, 116), ceil: rgb(168, 164, 154), panel: rgb(104, 92, 76), ribs: true, desk: rgb(62, 62, 64), seat: rgb(70, 84, 104), name: 'fin' };
+  // (the bank's branch to the avenue, the towers' hall behind the slanting front, a café at its end)
+  bankHall(k, l1, 0.05, 20, 0.06, FOOT - 0.75, 0, { deep: 7, col: rgb(44, 74, 124), name: nameOf('fin'), atm: 3.2, seed: 81 }), fitOut(k, l1, 20.1, l1.len - 0.05, 0.06, FOOT - 0.75, 0, ['lobby', 'office'], 83, rgb(140, 132, 116));
+  foyer(k, l3, 2, l3.len - 0.05, FOOT - 0.75, 0, 9, style, 85), fitOut(k, l4, 0.05, l4.len, 0.06, FOOT - 0.75, 0, ['cafe'], 86, rgb(140, 120, 92));
+  curtain(k, l1, 0, l1.len, FOOT - 0.75, 0, { gates: [6, 24] }), curtain(k, l2, 0, l2.len, FOOT - 0.75, 0, { gates: [3.4] }), curtain(k, l3, 0, l3.len, FOOT - 0.75, 0, { gates: [8, 13] }), curtain(k, l4, 0, l4.len, FOOT - 0.75, 0, { gates: [4] });
+  for (const [f, u] of [[l1, 3], [l2, 1], [l3, 18]] as const) camera(f, u, 4.6);
+  k.detail(() => {
+    for (const [f, us] of [[l1, [4, 10, 16, 22, 28]], [l2, [2, 6]], [l3, [3, 9, 15, 21]], [l4, [3, 8]]] as [Face, number[]][]) for (const u of us) { const p = f.xz(u, 1.5); k.box('lamp', p[0], FOOT - 0.75, p[1], 0.14, 0.05, 0.14, 0, L(rgb(244, 232, 204)), true); }
+    for (const [x, z] of [[5496.2, -1023.5], [5496.6, -1014], [5503, -1000.2], [5513, -1002.6], [5523, -1006.6], [5533, -1008.9]]) k.tube('stone', x, z, 0.42, 0.05, 0.55, L(rgb(96, 94, 92)), 14), k.shrub(x, 0.5, z, 0.55, Math.round(x)), k.shrub(x, 0.9, z, 0.36, Math.round(x) + 50);
+  });
+  for (const f of [l1, l2, l3, l4]) f.wash(0, f.len, FOOT - 0.7, 3.2, 0.12, rgb(56, 50, 38));
   for (const p of [[5497, -1029], [5497.3, -1019], [5497.5, -1009.5], [5497.8, -1000.3], [5507.5, -1000.7], [5517.5, -1004.8], [5527, -1008.6], [5538, -1009.2]] as V2[]) column(k, p, 0.42, 0, FOOT, L(rgb(160, 162, 162)));
+  // the other two sides at the street: a shutter to the cellars, doors, louvres, meters; pipes, units; what stands on both roofs
+  n.box('metal', 6, 11.4, 0, 4, 0, 0.06, L(rgb(108, 112, 114), 0, 0.12)), n.box('metal', 5.8, 11.6, 4, 4.3, 0, 0.3, L(rgb(70, 76, 80)), true), n.box('face', 7.9, 9.5, 4.45, 4.8, 0.02, 0.14, L(rgb(180, 152, 88), 0.04, 0.9));
+  k.detail(() => { for (const u of [14, 22]) n.box('metal', u, u + 1, 0.04, 2.2, 0, 0.06, L(rgb(88, 96, 102))), n.box('metal', u + 0.82, u + 0.87, 1, 1.15, 0.06, 0.12, L(STEEL)); for (const u of [16.4, 19]) n.box('metal', u, u + 1.6, 2.4, 4.4, 0, 0.1, L(rgb(84, 90, 94), 0, 0.1)); });
+  meters(n, 24, 1.2, 5), drain(n, 2, 0, TOP, 0, rgb(132, 136, 138)), drain(e, e.len - 0.6, 0, TOP, 0, rgb(132, 136, 138)), camera(n, 12.4, 4.6);
+  roofGear(k, s, TOP - 2.4, { units: [3, -5.5, 5], house: [27, 32, -22, -17], tank: [30, -6], vents: [[4, -21], [7, -22]], duct: [10, 20, -20.5] });
+  roofGear(k, bw, BOX - 0.1, { units: [8, -7, 4], vents: [[4, -5], [20, -8]], duct: [16, 26, -5] });
   // names: along the head of the west front, on the box over the crossing
   put(w, 'fin', w.len * 0.42, TOP - 2.9, 2.1, { d: 0.34, t: 0.2, col: rgb(236, 240, 244) });
-  put(bs, 'ortho', 0.7, FOOT + 1.5, 0.78, { align: 'left', d: 0.24, t: 0.1, col: rgb(188, 226, 186) });
-  put(bs, 'rehab', 0.7, FOOT + 0.4, 0.62, { align: 'left', d: 0.24, t: 0.1 });
+  put(bs, 'ortho', 0.7, FOOT + 1.35, 0.6, { align: 'left', d: 0.24, t: 0.1, col: rgb(188, 226, 186) });
+  put(bs, 'rehab', 0.7, FOOT + 0.45, 0.5, { align: 'left', d: 0.24, t: 0.1 });
 }
 
 /**
@@ -306,10 +276,10 @@ export function hotel(k: Kit) {
       }
       f.wall('metal', 0, f.len, y, mm(base + (j + 1) * FH), h, pier);
       for (const q of h) {
-        f.glass(q.u0, q.u1, q.y0, q.y1, -0.16, { nu: q.u1 - q.u0 > 2.6 ? 2 : 1, nv: 1, col: glass, line: 0.022, use: 1, dark: false });
+        q.y0 > 50 ? paintedPanes(f, q, -0.16, q.u1 - q.u0 > 2.6 ? 2 : 1, 1, glass, 0.022, 1) : f.glass(q.u0, q.u1, q.y0, q.y1, -0.16, { nu: q.u1 - q.u0 > 2.6 ? 2 : 1, nv: 1, col: glass, line: 0.022, use: 1, dark: false });
         k.detail(() => {
           f.reveal('metal', q, 0.16, pier);
-          f.box('metal', q.u0 + 0.5, q.u0 + 0.55, q.y0, q.y1, -0.16, -0.1, L(DARK));
+          f.rect('metal', q.u0 + 0.5, q.u0 + 0.55, q.y0, q.y1, -0.11, L(DARK));
         });
       }
     }
@@ -395,10 +365,11 @@ export function boneTowers(k: Kit) {
       g.glass(0, g.len, FOOT, CR, 0, { nu: n, nv: rows, col: green, line: 0.05 });
       for (let j = 0; j < rows; j++) {
         const y = FOOT + j * FH, s = j % 2 ? 0.52 : 0;
-        for (let q = 0; q < n; q++) {
+        // (strips a hand wide: from where only the coarse half of the building is drawn they are finer than a dot)
+        (back ? (f: () => void) => k.detail(f) : (f: () => void) => f())(() => { for (let q = 0; q < n; q++) {
           g.rect('metal', (q + s) * w, Math.min(g.len, (q + s) * w + 0.34), y + 0.3, y + FH, 0.02, dark);
-          if (!back && (q * 5 + j * 3) % 7 < 3) g.rect('metal', (q + s) * w + 0.4, Math.min(g.len, (q + s) * w + 0.72), y + 0.3, y + FH, 0.015, hazy);
-        }
+          if (!back && (q * 5 + j * 3) % 7 < 3) k.detail(() => g.rect('metal', (q + s) * w + 0.4, Math.min(g.len, (q + s) * w + 0.72), y + 0.3, y + FH, 0.015, hazy));
+        } });
         g.box('metal', 0, g.len, y - 0.06, y + 0.2, 0, 0.12, L(rgb(66, 76, 72)));
       }
       for (const u of [0, g.len - 1]) g.box('stone', u, u + 1, FOOT, TOP, 0, 0.2, stone);

@@ -4,7 +4,7 @@ import type { HeroPlace } from '../../places';
 export const HEROES: HeroPlace[] = [
   { id: 'euljiro_bankHead', at: [[5391, -1018]], on: [5395, -996], show: 1500 },
   { id: 'euljiro_office', at: [[5436, -1094], [5418, -1088]], on: [5452, -1090], show: 1500 },
-  { id: 'euljiro_silver', at: [[5445, -934]], on: [5466, -935], show: 1500 },
+  { id: 'euljiro_silver', at: [[5445, -934], [5432, -917], [5443, -902]], on: [5466, -935], show: 1500 },
   { id: 'euljiro_net', at: [[5430, -859.5]], on: [5463, -861], show: 1500 },
   { id: 'euljiro_lines', at: [[5536, -920], [5584, -935]], on: [5514, -920], show: 1500 },
   { id: 'euljiro_fold', at: [[5520, -1018]], on: [5492, -1015], show: 1500 },
@@ -22,8 +22,17 @@ export const HEROES: HeroPlace[] = [
 export const OUTSIDE: number[] = [
   // hotel: the round columns under its belt of glass
   ...[[5510.6, -1046.6], [5510.6, -1055], [5522, -1046.6], [5533.6, -1046.6], [5510.6, -1064], [5510.6, -1073]].flatMap(([x, z]) => [x, z, 0, 0.4, 0.4, 10]),
+  // tiltTower: walls of green before the avenue's front, the company's stone at its corner
+  ...[[11, 18.6], [22.4, 28.2], [33.4, 42.4], [47.6, 61]].flatMap(([a, b]) => [5228.9 + (a + b) / 2, -999.55, 0, (b - a) / 2, 0.65, 0.62]), 5226.2, -1001.7, -0.13, 1.5, 0.2, 0.95,
+  // netHouse: the walls of its ramp and the lid over them, the islands of green on its square
+  5350.8 + 9, -1116 + 18.4, 0, 11, 0.2, 1.1, 5350.8 + 9, -1116 + 12.8, 0, 11, 0.2, 1.1, 5350.8 + 19.8, -1116 + 15.6, 0, 0.2, 3, 1.1, 5350.8 + 5.5, -1116 + 15.6, 0, 7.5, 3, 1.1,
+  ...[[24.5, 8.6, 2, 1.5], [56.5, 7, 1.5, 1.2], [53.5, 15.5, 3, 1.7], [42.5, 17, 3.8, 1.9]].flatMap(([u, d, a, b]) => [5350.8 + u, -1116 + d, 0, a, b, 0.42]),
   // twinLines: the strip of green along its lobby
-  5516.5, -917.7, 0, 0.6, 25, 0.8,
+  5516.5, -941.9, 0, 0.6, 5, 0.8, 5516.5, -918.9, 0, 0.6, 13.5, 0.8,
+  // bankHead: the rails of the court before its prow
+  5442.5, -1015.5, 0, 6, 7.5, 1.15,
   // brickHotel: the part of its low front east of the map's outline, which is the tower's alone
   5318.6, -774.5, 0.237, 4.1, 12, 16,
+  // its two long pots of bamboo by the drive; bandOffice: the board of lit panes by its steps
+  5300.3, -750.1, 0.305, 0.65, 1.3, 0.55, 5325.4, -758, 0.305, 0.65, 1.3, 0.55, 5329.05, -748, 0.42, 0.4, 0.15, 2.5,
 ];
