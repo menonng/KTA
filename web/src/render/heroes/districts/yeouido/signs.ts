@@ -1,7 +1,8 @@
 // 여의도: the page of printed signs, posters and screens (letters alone are cut solid: names.json, Face.letters).
 import type { SignPage } from '../../mats';
+import { COSMETICS, SHOPS } from './storenames';
 
-export const PAGE: [number, number] = [1024, 1408];
+export const PAGE: [number, number] = [1024, 2208];
 const F = 'Pretendard, "Noto Sans KR", sans-serif';
 /** A screen in a hall: a ground that fades, soft waves over it, a name and a line under it. */
 const screen = (p: SignPage, id: string, a: string, b: string, line: string, name: string, sub: string) =>
@@ -61,4 +62,29 @@ export function drawSigns(p: SignPage) {
   poster('tv_poster1', '#2e3a54', '#8a5a6c', '한여름 음악회', '여의도방송 · 매주 토요일 저녁 여섯 시'), poster('tv_poster2', '#3c4a34', '#a8925a', '강 건너 이웃', '새 연속극 · 월화 밤 열 시');
   screen(p, 'tv_screen', '#14283c', '#3c6484', '#a4c4d4', '여의도방송', '견학은 본관 견학홀에서 신청하십시오');
   screen(p, 'bank_screen', '#1a2a3c', '#56748c', '#bccdd6', '한강산업은행', '번호표를 뽑고 기다려 주십시오');
+  // the department store inside: two tall screens, the board of floors, two posters of its gallery, what its televisions show, a board of cosmetics
+  const led = (id: string, a: string, b: string, coat: string, skin: string, word: string) => p.put(id, 250, 262, (g, w, h) => {
+    const f = g.createLinearGradient(0, 0, w, h); f.addColorStop(0, a), f.addColorStop(1, b), (g.fillStyle = f), g.fillRect(0, 0, w, h);
+    g.globalAlpha = 0.25, (g.fillStyle = '#e8e2d6'); for (let i = 0; i < 5; i++) g.beginPath(), g.ellipse(w * 0.72, h * 0.4, 30 + i * 24, 44 + i * 26, 0.5, 0, 6.3), g.fill();
+    g.globalAlpha = 1, (g.fillStyle = coat), g.beginPath(), g.moveTo(w * 0.1, h), g.quadraticCurveTo(w * 0.16, h * 0.56, w * 0.4, h * 0.5), g.quadraticCurveTo(w * 0.66, h * 0.55, w * 0.74, h), g.fill();
+    (g.fillStyle = skin), g.fillRect(w * 0.36, h * 0.38, w * 0.1, h * 0.15), g.beginPath(), g.ellipse(w * 0.41, h * 0.3, w * 0.1, h * 0.13, 0.1, 0, 6.3), g.fill();
+    (g.fillStyle = '#26211f'), g.beginPath(), g.ellipse(w * 0.38, h * 0.25, w * 0.125, h * 0.115, -0.3, 2.6, 6.5), g.fill(), g.fillRect(w * 0.27, h * 0.25, w * 0.05, h * 0.2);
+    g.strokeStyle = '#00000044', (g.lineWidth = 2); for (let i = 0; i < 4; i++) g.beginPath(), g.moveTo(w * (0.3 + i * 0.09), h * 0.56), g.lineTo(w * (0.24 + i * 0.13), h), g.stroke();
+    (g.fillStyle = '#ece6da'), (g.textAlign = 'right'), (g.textBaseline = 'middle'), (g.font = `700 21px ${F}`), g.fillText(word, w - 14, h - 24);
+  });
+  led('store_led1', '#56788e', '#b4c2c4', '#8fb0c4', '#c89c80', 'SEORIN'), led('store_led2', '#6e3a30', '#c08a5c', '#2e2c34', '#d0a488', 'HARUE');
+  p.put('store_guide', 210, 170, (g, w, h) => {
+    (g.fillStyle = '#e0dbd0'), g.fillRect(0, 0, w, h), (g.fillStyle = '#2b2b2c'), (g.textBaseline = 'middle'), (g.font = `800 15px ${F}`), g.fillText('THE HEUNDAE  층별 안내', 10, 16);
+    [['6F', '식당가 · 전시 · 문화홀'], ['5F', '소리숲 · 아동 · 전자'], ['4F', '생활 · 스포츠'], ['3F', '패션 · 남성'], ['2F', '패션 · 구두'], ['1F', '명품 · 화장품 · 물소리 정원'], ['B1', '식품관']].forEach(([a, b], i) => { (g.fillStyle = i % 2 ? '#d2ccbe' : '#c8c1b0'), g.fillRect(8, 30 + i * 19, w - 16, 17), (g.fillStyle = '#5a3c2a'), (g.font = `800 13px ${F}`), g.fillText(a, 14, 39 + i * 19), (g.fillStyle = '#2b2b2c'), (g.font = `600 12px ${F}`), g.fillText(b, 46, 39 + i * 19); });
+  });
+  const art = (id: string, a: string, c: string[], t: string, u: string) => p.put(id, 150, 262, (g, w, h) => {
+    (g.fillStyle = a), g.fillRect(0, 0, w, h); for (let i = 0; i < 9; i++) { (g.fillStyle = c[i % c.length]), (g.globalAlpha = 0.8), g.beginPath(), g.ellipse(w * (0.2 + ((i * 37) % 60) / 100), h * (0.16 + ((i * 53) % 52) / 100), 12 + (i * 11) % 34, 26 + (i * 17) % 30, i, 0, 6.3), g.fill(); }
+    g.globalAlpha = 1, (g.fillStyle = '#ece8de'), (g.textBaseline = 'middle'), (g.font = `800 20px ${F}`), g.fillText(t, 10, h - 46), (g.font = `500 11px ${F}`), g.fillText(u, 10, h - 22);
+  });
+  art('store_art1', '#3c2f58', ['#b08cb8', '#d8c27a', '#6a90a8'], '여름의 빛', '전시장 하나 · 6층'), art('store_art2', '#2f4a44', ['#c8b478', '#a0584a', '#8ab09a'], '숲과 종이', '전시장 둘 · 6층');
+  p.put('store_tv', 280, 158, (g, w, h) => { const f = g.createLinearGradient(0, 0, 0, h); f.addColorStop(0, '#2f4f78'), f.addColorStop(0.55, '#c08a62'), f.addColorStop(1, '#2c3640'), (g.fillStyle = f), g.fillRect(0, 0, w, h); g.fillStyle = '#1f2a34'; g.beginPath(), g.moveTo(0, h); for (let x = 0; x <= w; x += 14) g.lineTo(x, h * 0.62 - Math.abs(Math.sin(x * 0.035)) * 42); g.lineTo(w, h), g.fill(), (g.fillStyle = '#e8cf9a'), g.beginPath(), g.arc(w * 0.66, h * 0.42, 13, 0, 6.3), g.fill(); });
+  p.put('store_cos', 200, 158, (g, w, h) => { const f = g.createLinearGradient(0, 0, w, h); f.addColorStop(0, '#d8b8a8'), f.addColorStop(1, '#a86e62'), (g.fillStyle = f), g.fillRect(0, 0, w, h); for (let i = 0; i < 4; i++) { const x = 26 + i * 44; (g.fillStyle = ['#e6dccb', '#46303a', '#c49a62', '#8c4a48'][i]), g.fillRect(x, 66 - i * 6, 26, 70 + i * 6), (g.fillStyle = '#d8c28c'), g.fillRect(x + 6, 48 - i * 6, 14, 18); } (g.fillStyle = '#3a2422'), (g.font = `700 15px ${F}`), g.fillText('살결에 스미는 빛', 14, 22); });
+  // the names over its shops from the second floor up (the first floor's are cut letters), dark on pale boards, pale on the sixth floor's dark ones
+  SHOPS.forEach((l, i) => i && l.forEach(([n], j) => { if (n) p.text(`store_n${i}_${j}`, n, 15, i === 5 ? '#e6d4ae' : i === 2 ? '#e4e4e0' : '#2e2b2a', { weight: 700, track: 0.06, pad: 2 }); }));
+  COSMETICS.forEach((n, i) => p.text(`store_c${i}`, n, 18, '#b08a54', { weight: 700, track: 0.06, pad: 2 }));
 }

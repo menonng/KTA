@@ -76,7 +76,7 @@ export const POSTS: P2[] = [-1, 1].flatMap((s) => [-10, 3, 12, 27, 41.6, 62.4, 7
 /** Cores of the island: stairs, lifts for goods, fitting rooms (o half, v0, v1), 1F to 4F. */
 export const CORES: [number, number, number][] = [[5.4, 1, 14], [5.6, 22.5, 37], [5.4, 67, 79]];
 /** The pool of the first floor and its smaller sister (o, v, half sizes). */
-export const POOLS: [number, number, number, number][] = [[-6.2, 91.5, 8.4, 6.2], [8.6, 97.6, 5, 4]];
+export const POOLS: [number, number, number, number][] = [[-7, 96.5, 7.6, 5.4], [8.8, 98.2, 4.4, 3.5]];
 
 /** A shape with holes as four-cornered pieces without any (cut along v): floors for play/climb.ts. */
 export function pieces(outer: P2[], holes: P2[][]): P2[][] {
