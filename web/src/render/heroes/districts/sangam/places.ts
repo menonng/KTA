@@ -1,12 +1,11 @@
 // 상암 DMC: where its hand-built buildings stand (docs/districts/sangam.md: photographs and measures).
-// The map's own buildings and streets stop short of this place (x -2880 in the north, -2540 in the south): none of these has an outline of the map's.
+// The built tiles stop short of this place: its streets and plain houses are one more tile (seoul_x_sangam.bin, tools/world/mapadd.py), without an outline for any of these.
 import { boxAt, type HeroPlace } from '../../places';
 import { WALLS } from './outlines';
 import { ON } from './pavements';
 
 export const HEROES: HeroPlace[] = [
   { id: 'sangam_square', at: [[-3022, -2564]], on: ON.square, show: 700 },
-  { id: 'sangam_streets', at: [[-2990, -2420]], on: ON.square, show: 1000 },
   { id: 'sangam_hq', at: [[-2975, -2595]], on: ON.hq, show: 1100 },
   { id: 'sangam_hqfoot', at: [[-2975, -2618]], on: ON.hq, show: 900 },
   { id: 'sangam_hqwhite', at: [[-2962, -2560]], on: ON.hq, show: 1000 },

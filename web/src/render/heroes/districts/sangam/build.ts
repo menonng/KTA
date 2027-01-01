@@ -11,7 +11,7 @@ import { press } from './press';
 import { prism } from './prism';
 import { screen } from './screen';
 import { shell } from './shell';
-import { garden, square, streets, trees } from './square';
+import { garden, square, trees } from './square';
 import { studios } from './studios';
 
 export { glyphs, names };
@@ -32,6 +32,5 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   sangam_garden: garden,
   sangam_park: park,
   sangam_plot: plot,
-  sangam_streets: streets,
   sangam_trees: trees,
 };

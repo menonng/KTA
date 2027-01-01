@@ -1,6 +1,5 @@
 // 상암: the ground between the broadcasters. `square`: its paving in rings about a round place, the low plinth where the real
-// square has its red sculpture (only the plinth: no work of art is copied), lamps, seats, booths, trees. `streets`: the paving
-// and the three streets round it, which the map does not have. `trees`, `garden`: the metasequoias, the tented place by the prism.
+// square has its red sculpture (only the plinth: no work of art is copied), lamps, seats, booths, trees. `trees`, `garden`: the metasequoias, the tented place by the prism.
 import * as THREE from 'three';
 import { type Kit, rgb, rng, type Look, type Mat, type V2, type V3 } from '../../kit';
 import { bed, CONC, DARK, drape, every, face, lamp, L, lobby, notice, posts, redwood, STEEL, strip, WHITE } from './parts';
@@ -48,41 +47,12 @@ export function square(k: Kit) {
   k.detail(() => { posts(k, [-2966, -2484], [-2996, -2448], 2.2, land), posts(k, [-3100, -2530], [-3088, -2512], 2.2, land), posts(k, [-3003, -2590], [-3005, -2612], 2.4, land); for (let i = 0; i < 6; i++) { const f = face(k, [-3032, -2538], [-3046, -2520]); bench(k, f, i * 3.6, i * 3.6 + 1.9, 0, land(-3040, -2530), rgb(112, 80, 56)); } });
 }
 
-/** The streets' middles, kerb to kerb, from OpenStreetMap; the ends stop at the map's own 성암로 and 매봉산로. */
+/** The streets' middles, from OpenStreetMap (the map's tile seoul_x_sangam.bin has them as streets). */
 const WORLD: V2[] = [[-2915, -2186], [-2960, -2221.5], [-3007, -2259], [-3080, -2313], [-3152, -2368], [-3226, -2421.5]], SANG: V2[] = [[-3094, -2295], [-3080, -2313], [-3030, -2376], [-2985, -2432], [-2928, -2501.5], [-2873.5, -2568.5]], MAE: V2[] = [[-2921, -2200], [-2882, -2247], [-2855, -2281], [-2823, -2319], [-2744, -2418]];
 /** The line d to the side of another (positive: on its right hand, to where its walls would look). */
 const aside = (p: V2[], d: number): V2[] => p.map((q, i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [q[0] - ((b[1] - a[1]) / l) * d, q[1] + ((b[0] - a[0]) / l) * d]; });
 const along = (p: V2[], u: number): { at: V2; t: V2 } => { for (let i = 0; i + 1 < p.length; i++) { const a = p[i], b = p[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (u <= l || i === p.length - 2) return { at: [a[0] + ((b[0] - a[0]) * u) / l, a[1] + ((b[1] - a[1]) * u) / l], t: [(b[0] - a[0]) / l, (b[1] - a[1]) / l] }; u -= l; } return { at: p[0], t: [1, 0] }; };
 const lenOf = (p: V2[]) => p.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - p[i][0], q[1] - p[i][1]), 0);
-export function streets(k: Kit) {
-  const land = landFrom(ON.square), tar = L(rgb(74, 75, 77)), red = L(rgb(116, 62, 54)), brick = L(rgb(132, 104, 90), 0.2, 0.1, 2), slab = L(rgb(122, 122, 119), 0.9, 0.45), kerb = L(rgb(158, 157, 151), 1, 0);
-  const BLOCK: V2[] = [[-2744, -2447], [-2806, -2509], [-2873, -2568], [-2928, -2612], [-3020, -2681], [-3116, -2739], [-3172, -2664], [-3112, -2560], [-3190, -2490], [-3222, -2442], [-3141, -2383], [-3069, -2328], [-2996, -2272], [-2912, -2207], [-2890, -2236], [-2855, -2281], [-2823, -2319], [-2744, -2418]];
-  pave(k, 'conc', BLOCK, 0.03, slab, land, 20);
-  const white = L(rgb(190, 191, 187)), yellow = L(rgb(188, 150, 62));
-  const road = (p: V2[], w: number, lanes: number, o: { bus?: boolean; gap?: [number, number][] }) => {
-    strip(k, 'conc', p, w, 0.09, tar, land);
-    if (o.bus) for (const s of [1, -1]) strip(k, 'conc', aside(p, s * (w / 2 - 5.2)), 9.6, 0.1, red, land);
-    const n = lenOf(p), lw = (w - 1) / lanes, shut = (u: number) => (o.gap ?? []).some(([a, b]) => u > a && u < b);
-    for (const s of [1, -1]) {
-      for (const [d, l, y] of [[w / 2 + 0.15, kerb, 0.16], [w / 2 + 3.1, brick, 0.13]] as const) for (let u = 0; u < n - 0.1; u += 10) { if (shut(u + 5)) continue; const a = along(aside(p, s * d), u).at, b = along(aside(p, s * d), Math.min(n, u + 10)).at; strip(k, 'conc', [a, b], l === kerb ? 0.3 : 5.6, y, l, land); }
-      for (const d of [0.16]) for (let u = 0; u < n - 1; u += 10) if (!shut(u + 5)) strip(k, 'conc', [along(aside(p, s * d), u).at, along(aside(p, s * d), Math.min(n, u + 10)).at], 0.14, 0.115, yellow, land);
-    }
-    k.detail(() => { for (let i = 1 - lanes / 2; i < lanes / 2; i++) { if (i === 0) continue; const q = aside(p, i * lw); for (let u = 3; u < n - 6; u += 8) if (!shut(u)) strip(k, 'conc', [along(q, u).at, along(q, u + 3).at], 0.14, 0.115, white, land); } });
-  };
-  const wx = lenOf(WORLD.slice(0, 4)), sx = lenOf(SANG.slice(0, 2));
-  road(WORLD, 33, 10, { bus: true, gap: [[0, 22], [wx - 20, wx + 20]] }), road(SANG, 22, 6, { gap: [[0, sx + 24]] }), road(MAE, 23, 6, { gap: [[0, 26]] });
-  // crossings: pale bars over the lanes
-  const zebra = (p: V2[], u: number, w: number) => { const { at, t } = along(p, u), a: V2 = [-t[1], t[0]]; for (let d = -w / 2 + 0.6; d < w / 2 - 0.3; d += 1) strip(k, 'conc', [[at[0] + a[0] * d - t[0] * 2, at[1] + a[1] * d - t[1] * 2], [at[0] + a[0] * d + t[0] * 2, at[1] + a[1] * d + t[1] * 2]], 0.5, 0.12, white, land); };
-  k.detail(() => { zebra(WORLD, wx - 23, 33), zebra(WORLD, wx + 23, 33), zebra(SANG, sx + 27, 22), zebra(SANG, lenOf(SANG) - 6, 22), zebra(MAE, 30, 23), zebra(MAE, lenOf(MAE) - 5, 23); });
-  // ---- lamps, rails, stops, bikes
-  for (const [p, w, s0, two] of [[WORLD, 33, 30, true], [SANG, 22, 46, false], [MAE, 23, 40, false]] as const) for (let u = s0 as number, i = 0; u < lenOf(p) - 10; u += 32, i++) { const s = i % 2 ? 1 : -1, { at, t } = along(aside(p, s * (w / 2 + 0.9)), u); if (p === WORLD && Math.abs(u - wx) < 24) continue; lamp(k, at[0], land(...at) + 0.1, at[1], Math.atan2(-s * t[0], -s * t[1]) + (s > 0 ? Math.PI : Math.PI), two, 9); }
-  k.detail(() => {
-    const fence = (p: V2[], a: number, b: number) => { for (let u = a; u < b; u += 2.4) { const q = along(p, u).at, r = along(p, u + 2.2).at, y = land(...q) + 0.13; for (const e of [q, r]) k.bar('metal', [e[0], y, e[1]], [e[0], y + 0.85, e[1]], 0.06, 0.06, L(STEEL)); for (const h of [0.45, 0.83]) k.bar('metal', [q[0], y + h, q[1]], [r[0], y + h, r[1]], 0.05, 0.05, L(STEEL)); } };
-    fence(aside(SANG, 11.8), 70, 130), fence(aside(SANG, -11.8), 80, 150), fence(aside(MAE, -12.3), 130, 215), fence(aside(MAE, 12.3), 60, 112);
-    // two shelters on the wide street: a dark roof, glass back, a lit panel
-    for (const u of [38, 150, 245]) { const s = aside(WORLD, 33 / 2 + 2), a = along(s, u).at, b = along(s, u + 9).at, f = face(k, b, a), y = land(...a) + 0.13; f.box('metal', 0, f.len, y + 2.6, y + 2.8, -0.9, 1, L(rgb(58, 62, 66), 1.5, 0), true); for (const v of [0.2, 3, 6, f.len - 0.2]) f.box('metal', v - 0.05, v + 0.05, y, y + 2.6, 0.7, 0.8, L(DARK), true); f.rect('glass', 0.2, 6, y + 0.3, y + 2.4, 0.74, L(rgb(120, 140, 142), 0, 0, 4)); const g = face(k, f.xz(6, 0.74), f.xz(0.2, 0.74)); g.rect('glass', 0, 5.8, y + 0.3, y + 2.4, 0, L(rgb(120, 140, 142), 0, 0, 4)); g.pic('sangam_poster', -2.9, -0.6, y + 0.3, y + 2.4, 0.1, 0.5, 2, 'sign'), g.box('metal', -3, -0.5, y + 0.2, y + 2.5, -0.1, 0.08, L(DARK), true), g.box('metal', 1, 4.6, y + 0.42, y + 0.48, 0.2, 0.55, L(rgb(122, 88, 62)), true); }
-  });
-}
 /** The rows of metasequoias; each a little off its line. */
 const ROWS = (): { x: number; z: number; h: number }[] => {
   const R = rng(21), o: { x: number; z: number; h: number }[] = [], wx = lenOf(WORLD.slice(0, 4)), add = (p: V2[], a: number, b: number, g: number, h: number) => { for (let u = a; u < b; u += g) { if (p.length > 5 && Math.abs(u - wx) < 26) continue; const q = along(p, u).at; o.push({ x: q[0] + (R() - 0.5) * 0.8, z: q[1] + (R() - 0.5) * 0.8, h: h * (0.85 + R() * 0.3) }); } };
