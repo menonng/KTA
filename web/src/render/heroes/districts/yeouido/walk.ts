@@ -1,7 +1,7 @@
 // What one walks on and not through in the department store (play/herowalk.ts): six storeys, three banks of moving stairs and the two
 // up to the café, its five ways in. All of it from storefloors.ts, as the builders draw it.
 import { boxAt, levelBox, type HeroWalk, type Plan } from '../../walk';
-import { A0, A5, B6, BANKS, BAYS, BAYS6, CAFE, CORES, deepAt, ENDS, F6, FL, GREAT, holes, LIFTS, LOBBY, MID, outline, ov, pieces, PIERS, POOLS, RAMPS, S, SIX, STANDS, VOIDS, WAY, Z0, ZB } from './storefloors';
+import { A0, A5, B6, BANKS, BAYS, BAYS6, CAFE, CARTS, CORES, deepAt, ENDS, F6, FL, GREAT, holes, LIFTS, LOBBY, MID, outline, ov, pieces, PIERS, POOLS, RAMPS, S, SIX, STANDS, VOIDS, WAY, Z0, ZB } from './storefloors';
 import { uv, V0, V1, W0, W1, X0, X1, type P2 } from './storeplan';
 
 const plans: Plan[] = [], walls: number[] = [], upper: number[] = [], M = (p: P2[]) => p.map(([o, v]) => ov(o, v));
@@ -79,6 +79,7 @@ for (const [o, v] of PIERS) block(o - 0.55, o + 0.55, v - 0.55, v + 0.55, 0, 26)
 for (const [o, v, a, b] of POOLS) for (const q of [0, 1, 2]) { const k = [[1, 0.42], [0.8, 0.72], [0.45, 0.96]][q]; block(o - a * k[0], o + a * k[0], v - b * k[1], v + b * k[1], 0, FL[0] + 0.95); }
 block(-12.6, -8.9, 50.4, 53.4, 0, FL[0] + 1.1), block(-6.5, 6.5, 112.6, 117.2, 0, 4.9);
 for (const [o, v, a, b] of STANDS) block(o - a, o + a, v - b, v + b, 0, FL[0] + 1);
+for (const [o, v, a] of CARTS) block(o - a, o + a, v - a, v + a, 0, FL[0] + 1.1);
 for (const i of [1, 2, 3]) block(-4, 4, 85.6, 86.4, FL[i] - 0.1, FL[i] + 1.1);
 // the café's house in the garden and the one on its deck
 block(-4.6, 4.6, 10, 22, FL[4], FL[4] + 4.3), block(-4, 4, 11.6, 20.4, FL[5], FL[5] + 3);

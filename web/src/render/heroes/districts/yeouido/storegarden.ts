@@ -6,6 +6,7 @@ import { FL, ov, SIX } from './storefloors';
 import { band, lit, OAK, P3, paved, rail, ring, WHITE, YAW } from './storein';
 import { drum } from './storeparts';
 import { tub } from './storegoods';
+import { card, plant } from './storethings';
 import { toward } from './storeshops';
 
 const BLUE = lit(rgb(100, 108, 114), 0.8, 0.14), STONE = lit(rgb(168, 160, 148), 0.8, 0.16);
@@ -15,15 +16,17 @@ const LAWNS: V2[][] = [
   [[-8.6, 58], [8.6, 58], [6, 61.4], [-5.6, 61.8]], [[-14.6, 30.6], [-9.6, 31], [-9.8, 42.6], [-14.8, 43]], [[14.6, 30.6], [6.6, 31], [7.4, 43], [14.8, 43]],
 ];
 export function storeGarden(k: Kit) {
-  const R = rng(93), Y = FL[4], green = { col: rgb(62, 76, 46), aux: [0.16, 0.5, 1] as V3 };
+  const R = rng(93), Y = FL[4], green = { col: rgb(50, 58, 40), aux: [0.16, 0.5, 1] as V3 };
   for (const l of LAWNS) { k.ring('inn', ring(l), Y, Y + 0.12, STONE), k.cap('inn', ring(l), Y + 0.13, green); }
   const inside = (l: V2[], o: number, v: number) => { let c = false; for (let i = 0, j = l.length - 1; i < l.length; j = i++) if (l[i][1] > v !== l[j][1] > v && o < ((l[j][0] - l[i][0]) * (v - l[i][1])) / (l[j][1] - l[i][1]) + l[i][0]) c = !c; return c; };
+  // (ivy over them: its picture laid in pieces, tufts that stand up out of it)
+  k.detail(() => LAWNS.forEach((l, n) => { const u = l.map((p) => p[0]), w = l.map((p) => p[1]), m = 0.6; for (let o = Math.min(...u); o < Math.max(...u); o += m) for (let v = Math.min(...w); v < Math.max(...w); v += m) { if (![[0, 0], [m, 0], [m, m], [0, m]].every(([a, b]) => inside(l, o + a, v + b))) continue; const q = Math.abs(Math.round(o * 7 + v * 13 + n)), a = (q % 3) * 0.33, b = (q % 2) * 0.5, y = Y + 0.17, c = 0.75 + 0.07 * (q % 5); card(k, 'tx_ivy', P3(o, y, v), P3(o + m, y, v), P3(o + m, y, v + m), P3(o, y, v + m), [c, c, c], 0.1, [a, b, a + 0.33, b + 0.33]); if (q % 3 === 0) plant(k, P3(o + 0.3, Y + 0.12, v + 0.3), 0.3, 'pl_broad', q, 2, [0.62, 0.7, 0.6]); } }));
   // evergreens: narrow dark heads on short stems
   const T: [number, number, number][] = [[-12.6, 85, 4.6], [-10.6, 90, 3.6], [-7.6, 87, 4.4], [-5.4, 92.4, 3.8], [-3, 88.4, 4.2], [-1, 94, 3.4], [1.6, 90, 4.6], [3.4, 84.4, 3.2], [5, 91.6, 4.4], [6.4, 87, 4.8], [8.6, 92, 3.6], [12.6, 87.4, 4.2], [-2.6, 83, 3], [-13, 66, 4], [-12.4, 72.6, 3.8], [13, 64.4, 4.6], [12.6, 72, 4.2], [10.6, 66.6, 3.6], [-7, 59.6, 3], [-4, 60, 3.6], [0, 59.8, 4], [3.8, 60, 3.8], [6.8, 59.4, 3], [-12.8, 33, 4], [-12, 40, 3.6], [12.8, 33.4, 4.2], [11, 40.6, 3.8], [8.8, 34.6, 3.2]];
   T.forEach(([o, v, h], i) => { const q = P3(o, Y, v); k.bar('inn', q, [q[0], Y + h * 0.5, q[2]], 0.09, 0.09, lit(rgb(84, 70, 56), 0.8, 0.04)); for (let j = 0; j < 4; j++) k.shrub(q[0], Y + h * (0.16 + j * 0.2), q[2], h * (0.27 - j * 0.045), 700 + i * 7 + j); });
   k.detail(() => {
     // ivy over the lawns: low tufts, and little lights in it
-    LAWNS.forEach((l, n) => { const u = l.map((p) => p[0]), w = l.map((p) => p[1]), a = Math.min(...u), b = Math.max(...u), c = Math.min(...w), d = Math.max(...w); for (let i = 0, m = 0; i < 400 && m < (n ? 8 : 60); i++) { const o = a + R() * (b - a), v = c + R() * (d - c); if (!inside(l, o, v) || (o > 9 && o < 11.6 && n === 0)) continue; m++; k.shrub(...P3(o, Y + 0.05, v), 0.4 + R() * 0.35, 1500 + n * 60 + m); if (m % 7 === 0) { const q = P3(o + 0.3, Y + 0.3, v); k.box('inn', q[0], q[1], q[2], 0.04, 0.08, 0.04, 0, lit(rgb(255, 226, 170), 0.8, 2.6)); } } });
+    LAWNS.forEach((l, n) => { const u = l.map((p) => p[0]), w = l.map((p) => p[1]), a = Math.min(...u), b = Math.max(...u), c = Math.min(...w), d = Math.max(...w); for (let i = 0, m = 0; i < 400 && m < (n ? 6 : 34); i++) { const o = a + R() * (b - a), v = c + R() * (d - c); if (!inside(l, o, v) || (o > 9 && o < 11.6 && n === 0)) continue; m++; k.shrub(...P3(o, Y + 0.05, v), 0.4 + R() * 0.35, 1500 + n * 60 + m); if (m % 7 === 0) { const q = P3(o + 0.3, Y + 0.3, v); k.box('inn', q[0], q[1], q[2], 0.04, 0.08, 0.04, 0, lit(rgb(255, 226, 170), 0.8, 2.6)); } } });
     // stepping boards through the ivy, stone benches
     for (let i = 0; i < 15; i++) { const q = P3(10.3 - Math.max(0, i - 9) * 0.5, Y + 0.14, 81 + i * 0.62); k.box('inn', q[0], q[1], q[2], 1, 0.05, 0.22, YAW, lit(rgb(178, 160, 142), 0.8, 0.14)); }
     for (const [o, v, t] of [[7.6, 82.4, 0], [7.4, 84.6, 0], [-2, 78, 0], [3, 78.4, 0], [-6.6, 66, 1.57], [6.8, 68, 1.57], [0, 62.6, 0], [-7, 36, 1.57], [-10, 44.2, 0], [10, 44.2, 0]]) { const q = P3(o, Y + 0.05, v); k.box('inn', q[0], q[1], q[2], 0.85, 0.4, 0.22, YAW + t, STONE); }

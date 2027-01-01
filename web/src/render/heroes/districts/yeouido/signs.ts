@@ -1,8 +1,9 @@
 // 여의도: the page of printed signs, posters and screens (letters alone are cut solid: names.json, Face.letters).
 import type { SignPage } from '../../mats';
 import { COSMETICS, SHOPS } from './storenames';
+import { drawWares } from './storewares';
 
-export const PAGE: [number, number] = [1024, 2208];
+export const PAGE: [number, number] = [2048, 1408];
 const F = 'Pretendard, "Noto Sans KR", sans-serif';
 /** A screen in a hall: a ground that fades, soft waves over it, a name and a line under it. */
 const screen = (p: SignPage, id: string, a: string, b: string, line: string, name: string, sub: string) =>
@@ -21,6 +22,7 @@ const list = (p: SignPage, id: string, head: string, rows: [string, string][]) =
     rows.forEach(([n, t], i) => { const y = 92 + i * 40; (g.fillStyle = '#c8a36a'), (g.font = `700 23px ${F}`), g.fillText(n, 18, y), (g.fillStyle = '#d2d0c8'), (g.font = `500 18px ${F}`), g.fillText(t, 74, y); });
   });
 export function drawSigns(p: SignPage) {
+  drawWares(p);
   screen(p, 'golden_screen', '#3a2a1c', '#a0713c', '#e2c48e', '두루생명', '오늘도 든든한 하루 되십시오');
   screen(p, 'yfc_screen', '#16262e', '#3d6c72', '#a8ccc6', 'YFC', '여의국제금융센터에 오신 것을 환영합니다');
   screen(p, 'maru_screen', '#30181a', '#7c3c34', '#d8a898', '여의도쌍둥이타워', '방문증은 안내 데스크에서 받으십시오');

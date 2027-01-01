@@ -53,12 +53,12 @@ function lane(k: Kit, a: V3, b: V3) {
 }
 /** Colours of the storeys: floor, ceiling over the mall, ceiling over the shops, walls between them. */
 const TONE: [RGB, RGB, RGB, RGB][] = [
-  [rgb(208, 198, 184), rgb(216, 207, 192), rgb(206, 198, 184), rgb(196, 182, 160)],
-  [rgb(196, 189, 179), rgb(216, 210, 200), rgb(210, 207, 200), rgb(204, 200, 192)],
-  [rgb(184, 181, 175), rgb(212, 209, 203), rgb(54, 57, 62), rgb(150, 152, 152)],
-  [rgb(196, 184, 166), rgb(212, 208, 200), rgb(70, 70, 70), rgb(192, 180, 160)],
-  [rgb(188, 176, 168), rgb(214, 208, 196), rgb(90, 88, 84), rgb(206, 196, 180)],
-  [rgb(186, 177, 165), rgb(198, 188, 172), rgb(84, 78, 72), rgb(150, 128, 104)],
+  [rgb(162, 153, 140), rgb(216, 207, 192), rgb(206, 198, 184), rgb(196, 182, 160)],
+  [rgb(160, 155, 147), rgb(216, 210, 200), rgb(210, 207, 200), rgb(204, 200, 192)],
+  [rgb(158, 157, 154), rgb(212, 209, 203), rgb(54, 57, 62), rgb(150, 152, 152)],
+  [rgb(158, 146, 128), rgb(212, 208, 200), rgb(70, 70, 70), rgb(192, 180, 160)],
+  [rgb(150, 142, 133), rgb(214, 208, 196), rgb(90, 88, 84), rgb(206, 196, 180)],
+  [rgb(160, 152, 140), rgb(198, 188, 172), rgb(84, 78, 72), rgb(150, 128, 104)],
 ];
 const WARM = rgb(255, 240, 214);
 /** A wall with its skirting and joints (mats.ts: 2000 a wall), from the floor y0 up. */
@@ -86,8 +86,6 @@ export function storeInside(k: Kit) {
     }
   }
   for (const q of LOBBY) paved(k, q, FL[0], lit(TONE[0][0], 1.5, 0.3)), k.cap('inn', ring(q), CEIL[0], lit(TONE[0][1], 2.4, 0.34), true);
-  // (the first floor's marble: long slabs of other veins laid among the pale ones)
-  k.detail(() => { const q = rng(19); for (let i = 0; i < 110; i++) { const v = A0 + 2 + q() * 143, o = (q() * 2 - 1) * (S(v) - 1.6), a = 0.7 + q() * 1.1, b = 0.28 + (i % 2) * 0.3; if (CORES.some(([e, c, d]) => Math.abs(o) < e + 1.9 && v > c - 1 && v < d + 1)) continue; paved(k, [[o - a, v - b], [o + a, v - b], [o + a, v + b], [o - a, v + b]], FL[0] + 0.012, lit([rgb(194, 184, 171), rgb(201, 191, 178), rgb(214, 205, 193), rgb(187, 177, 164)][i % 4], 1.5, 0.29), [], 5); } });
   // ---- the bands round the openings, the plain skirts of the stair wells
   for (let i = 1; i < 5; i++) {
     for (const h of VOIDS) { const r = ring(h), c = mid(r); band(k, r, FL[i], CEIL[i - 1], (j) => (h === GREAT ? ov(h[j][0] > 3 ? 11 : h[j][0] < -3 ? -11 : 0, Math.abs(h[j][0]) < 8.1 && h[j][1] > 104 ? 102 : 101) : c)); }
@@ -113,8 +111,6 @@ export function storeInside(k: Kit) {
       const lintel = i === 0 ? 4.3 : 3.5, face = i === 0 ? [rgb(40, 38, 38), rgb(196, 184, 164), rgb(58, 50, 44), rgb(206, 202, 194), rgb(30, 34, 40)][b.n % 5] : i === 5 ? rgb(66, 58, 52) : i === 2 ? rgb(96, 98, 100) : rgb(200, 196, 188);
       f.box('inn', 0, w, y + lintel, top, -0.35, 0.06, lit(face, 2.2, 0.26));
       for (const u of [0, w - 0.35]) f.box('inn', u, u + 0.35, y, y + lintel, -0.4, 0.05, lit(i === 0 ? face : TONE[i][3], 2.2, 0.28));
-      // a picture on the wall one comes to first
-      if (i && deep > 6) k.detail(() => { const g = new Face(k, f.xz(w - 0.01, 0), f.xz(w - 0.01, -deep)), h = g.n[0] * f.t[0] + g.n[1] * f.t[1] < 0 ? g : new Face(k, g.b, g.a), id = i === 5 ? (b.n % 2 ? 'store_art1' : 'store_art2') : ['store_led1', 'store_art2', 'store_led2', 'store_cos'][b.n % 4], m = h.len / 2, e = i === 5 ? 0.6 : 1; h.box('inn', m - e - 0.06, m + e + 0.06, y + 0.94, y + 3.06, 0, 0.05, lit(rgb(52, 48, 46), 3, 0.1)), h.pic(id, m - e, m + e, y + 1, y + 3, 0.06, 0.6, 2); });
       // (two lines of lamps in each: what lights it, by night too)
       for (const d of [-2.2, -5]) if (-d < deep - 0.4) q3(k, 'inn', f.at(0.9, C - 0.03, d), f.at(w - 0.9, C - 0.03, d), f.at(w - 0.9, C - 0.03, d - 0.14), f.at(0.9, C - 0.03, d - 0.14), [0, -1, 0], lit(WARM, 3, 2.2));
       if (b.shop[0]) k.detail(() => {
@@ -171,7 +167,7 @@ export function storeInside(k: Kit) {
         if (i === 4 && (v < A5 || Math.abs(o) < E6(v) + 0.5)) continue;
         if (Math.abs(o) > S(v) - 0.7 || !open(o, v, hs) || !open(o + 0.9, v, hs) || !open(o - 0.9, v, hs) || (i < 4 && CORES.some(([e, a, b]) => Math.abs(o) < e + 0.6 && v > a - 0.6 && v < b + 0.6))) continue;
         const c = P3(o, CEIL[i] - (big ? 0.42 + 0.3 * R() : 0.02), v);
-        if (big) disc(k, c, 0.5, lit(WARM, 3, 1.5), 9); else disc(k, c, 0.11, lit(WARM, 3, 3), 5);
+        if (big) { disc(k, c, 0.5, lit(WARM, 3, 1.5), 9); for (let q = 0; q < 9; q++) { const e = (t: number, h: number): V3 => [c[0] + Math.cos(t * 0.698) * 0.5, c[1] + h, c[2] + Math.sin(t * 0.698) * 0.5]; qd(k, e(q, -0.01), e(q + 1, -0.01), e(q + 1, 0.09), e(q, 0.09), lit(rgb(206, 198, 182), 3, q % 2 ? 0.34 : 0.28)); } const t = CEIL[0]; qd(k, [c[0] - 0.03, c[1], c[2] - 0.03], [c[0] + 0.03, c[1], c[2] + 0.03], [c[0] + 0.03, t, c[2] + 0.03], [c[0] - 0.03, t, c[2] - 0.03], lit(rgb(150, 144, 132), 3, 0.2)); } else disc(k, c, 0.11, lit(WARM, 3, 3), 5);
       }
     }
     for (const s of [-1, 1]) for (let o = 30; o < 50; o += 3.4) for (let v = 47.3; v < 58; v += 3.2) disc(k, P3(s * o, CEIL[0] - 0.5, v), 0.55, lit(WARM, 3, 1.5), 10);

@@ -83,6 +83,8 @@ export const STANDS: [number, number, number, number][] = [
   ...[-8, -3.5, 17.5, 20, 40.5, 44].flatMap((v) => (v < -5 ? [-5, 0, 5] : v < 0 ? [-7, 0, 7] : v < 30 ? [-9.5, 9.5] : [-9, -3, 3, 9]).map((o): [number, number, number, number] => [o, v, 1.5, 0.55])),
   ...[4, 11, 26, 33].flatMap((v) => [-1, 1].map((s): [number, number, number, number] => [s * (v < 15 ? 9.3 : 10.6), v, 1.2, 0.6])), ...[59.4, 62.6].flatMap((v) => [-9.5, -3.2, 3.2, 9.5].map((o): [number, number, number, number] => [o, v, 1.5, 0.6])),
 ];
+/** Round stands out in its hall (o, v, half width). */
+export const CARTS: [number, number, number][] = [[-17.6, 6, 0.9], [17.6, 2, 0.8], [-17.6, 24.5, 0.8], [18, 33, 0.9], [-18, 37.4, 0.7], [18, 67.4, 0.9], [-17.8, 72, 0.9], [-9, -14.4, 0.8], [9, -14.4, 0.9]];
 /** A shape with holes as four-cornered pieces without any (cut along v): floors for play/climb.ts. */
 export function pieces(outer: P2[], holes: P2[][]): P2[][] {
   const rings = [outer, ...holes], cuts = [...new Set(rings.flat().map((p) => Math.round(p[1] * 10) / 10))].sort((a, b) => a - b), out: P2[][] = [];
