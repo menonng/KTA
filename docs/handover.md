@@ -8,10 +8,9 @@
 
 | 구역 | 상태 |
 |---|---|
-| 용산구청, 합정, 영등포, 신촌, 이태원, 연남, 여의도, 은평, 용산, 종로, 광화문, 공덕 | 끝나고 배포됨 |
+| 용산구청, 합정, 영등포, 신촌, 이태원, 연남, 여의도, 은평, 용산, 종로, 광화문, 공덕, 서울역 | 끝나고 배포됨 |
 | 을지로 | 12동 끝나고 배포됨. `bone`·`hotel`·`office`는 삼각형만 줄였고 전면 손질이 남음 |
 | 홍대입구 | 16동 끝나고 배포됨. 정문 화단의 비탈, 나머지 6동(waveHotel, yanghwa140, redWrap, hoodTower, beigeHotel, braceTower)을 하는 중(`up/hongdae`) |
-| 서울역 | 하는 중(`up/seoulstn`) |
 
 - 홍대입구가 가장 먼저입니다. 사용자가 가장 잘 알고 자주 보는 곳인데 지금 기준이 생기기 전에 지었습니다. 건물 코드는 구역 폴더가 아니라 `web/src/render/heroes/{hongdae,hongik,corner,halls}.ts`에 있습니다. 약한 순서: archTop, leaningSpa, oliveCorner, stripeTower, dottedBox, coffeeHall, cinemaMall
 - 나머지 구역의 약한 순서는 `tools/heroes/check.sh`가 남기는 `count.txt`(가까이에서 그리는 삼각형이 적은 순)로 봅니다. 을지로는 curtain·tilt·silver, 광화문은 corner·gov·museum, 공덕은 bluebank·arches부터입니다
