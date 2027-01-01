@@ -8,8 +8,10 @@
 
 | 구역 | 상태 |
 |---|---|
-| 용산구청, 합정, 영등포, 신촌, 이태원, 연남, 여의도, 은평, 용산, 종로 | 끝나고 배포됨 |
-| **홍대입구(hongdae), 광화문, 서울역(seoulstn), 을지로, 공덕** | **새 세션이 할 일** |
+| 용산구청, 합정, 영등포, 신촌, 이태원, 연남, 여의도, 은평, 용산, 종로, 광화문, 공덕 | 끝나고 배포됨 |
+| 을지로 | 12동 끝나고 배포됨. `bone`·`hotel`·`office`는 삼각형만 줄였고 전면 손질이 남음 |
+| 홍대입구 | 16동 끝나고 배포됨. 정문 화단의 비탈, 나머지 6동(waveHotel, yanghwa140, redWrap, hoodTower, beigeHotel, braceTower)을 하는 중(`up/hongdae`) |
+| 서울역 | 하는 중(`up/seoulstn`) |
 
 - 홍대입구가 가장 먼저입니다. 사용자가 가장 잘 알고 자주 보는 곳인데 지금 기준이 생기기 전에 지었습니다. 건물 코드는 구역 폴더가 아니라 `web/src/render/heroes/{hongdae,hongik,corner,halls}.ts`에 있습니다. 약한 순서: archTop, leaningSpa, oliveCorner, stripeTower, dottedBox, coffeeHall, cinemaMall
 - 나머지 구역의 약한 순서는 `tools/heroes/check.sh`가 남기는 `count.txt`(가까이에서 그리는 삼각형이 적은 순)로 봅니다. 을지로는 curtain·tilt·silver, 광화문은 corner·gov·museum, 공덕은 bluebank·arches부터입니다
@@ -19,7 +21,7 @@
 
 1. 작업 사본: `git worktree add -b up/<구역> <스크래치>/wt/up-<구역> HEAD`, `web/node_modules`와 `tools/softgl/node_modules`는 링크합니다. 에이전트는 한 번에 3~4개가 알맞습니다(CPU 4개, 6개를 돌리면 게임 화면 찍기가 시간 제한에 걸렸습니다)
 2. 에이전트에게는 `docs/districts/agent-brief.md`를 읽히고 작업 사본, 스크래치 폴더, 구역, 약한 건물 목록, 커밋 끝줄만 알려 줍니다. 에이전트는 자기 구역 파일만 고치고, 공용 파일은 메인 세션이 고칩니다
-3. 끝나면 사진과 나란히 둔 그림을 직접 보고 병합한 뒤 `bash tools/heroes/check.sh <폴더>`, 게임 안 화면, 커밋, `bash tools/heroes/deploy.sh`, Cloudflare 결과 확인, 작업 사본 삭제 순서입니다
+3. 끝나면 사진과 나란히 둔 그림을 직접 보고 병합한 뒤 `bash tools/heroes/check.sh <폴더>`, `node tools/checks/browserstart.mjs web/dist <폴더>`(진짜 브라우저), 게임 안 화면, 커밋, `bash tools/heroes/deploy.sh`, Cloudflare 결과 확인, 작업 사본 삭제 순서입니다
 4. 게임 안 화면(기본이 높음이니 `Q=ultra`를 꼭 붙입니다): `Q=ultra SIZE=1200x800 GV='이름,ex,ey,ez,tx,ty,tz,fov;…' TC=ix,iz timeout 560 tools/softgl/run.sh act <폴더>/dist tools/softgl/acts/place.mjs <출력>`. `TC`는 약 1.1 km 타일 번호입니다(홍대입구 0,0 · 합정 -1,0 · 여의도 0,3 · 영등포 -3,4 · 용산구청 5,2)
 
 새 컨테이너에서 한 번 준비할 것(`$S`는 스크래치 폴더):
@@ -47,7 +49,8 @@ python3 -m venv $S/py && $S/py/bin/pip install fonttools brotli skia-pathops
 
 1. 구역마다 아직 손대지 않은 건물(사진 있음): 당인동 발전소 공원 탱크, 창천 공원 옆 색 판 건물, 충정로 붉은 판 사무실, 한남동 흰 임대 건물과 유리블록 가게. 각 구역 기록 4절의 지도 오류
 2. 공용 부품: 잎 지는 나무, `pane`에 색, 밤에 켜진 방이 조금 하얗게 탐, 소나무·깃대·볼라드에 충돌 없음, 용산구청 삼각형이 6만을 조금 넘음
-3. 성능: 사람 층 그리기, 먼 상자, 간판, 메모리 정리(GC)
-4. 눈에 보이는 것 목록 `docs/visual-elements.md`의 남은 줄, 종로 가로수 철제 덮개와 조업 주차 칸, 명동 수레 옆 행인, 횡단보도 (-1225, -890)
-5. 대림역 주변: 사용자가 고증 오류로 꼽았지만 사진을 찾지 못했습니다. 망원시장 타일이 없습니다
-6. 계획서: Claude Doc 'KTA 비주얼 기반 개편 계획' https://claude.ai/artifact/CZskySZaLWn1Z2CybhJy58
+3. 시작 시간: 목표는 9600X+9070 XT 최상에서 로딩 창 0.5초·전체 2초, i5-1240P 높음에서 합계 5초·평균 50 fps입니다(사용자 2027-01-01). 한 일은 `docs/notes/graphics.md` '시작'. 사용자의 F3 `coverMs`·`loadMs`를 기다립니다. 남은 것: 첫 방문의 103 MB, 차 모델 읽기, 차로, 가비지 정리
+4. 성능: 사람 층 그리기, 먼 상자, 간판, 메모리 정리(GC)
+5. 눈에 보이는 것 목록 `docs/visual-elements.md`의 남은 줄, 종로 가로수 철제 덮개와 조업 주차 칸, 명동 수레 옆 행인, 횡단보도 (-1225, -890)
+6. 대림역 주변: 사용자가 고증 오류로 꼽았지만 사진을 찾지 못했습니다. 망원시장 타일이 없습니다
+7. 계획서: Claude Doc 'KTA 비주얼 기반 개편 계획' https://claude.ai/artifact/CZskySZaLWn1Z2CybhJy58

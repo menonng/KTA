@@ -9,6 +9,7 @@
 
 import type * as THREE from 'three';
 import * as THREE_MAT from 'three';
+import { afterStart } from './afterstart';
 
 const NOISE = /* glsl */ `
 float kwH(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -85,12 +86,8 @@ let grimeTex: THREE.Texture | null = null;
  * R = dust film, G = dried rain runs (vertical streaks with a bead at the bottom),
  * B = hand smears and fingerprints, A = fine scratches.
  */
-function glassGrime(): THREE.Texture {
-  if (grimeTex) return grimeTex;
-  const N = 1024;
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = N;
-  const g = cv.getContext('2d')!;
+/** (a fifth of a second: after the first frames, render/afterstart.ts; clean glass until then) */
+function paintGrime(g: CanvasRenderingContext2D, N: number) {
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const layer = (paint: (c: CanvasRenderingContext2D) => void) => {
@@ -217,6 +214,16 @@ function glassGrime(): THREE.Texture {
     img.data[i + 3] = 255 - scratch[i] * 0.8; // canvas premultiplies alpha: keep it opaque-ish
   }
   g.putImageData(img, 0, 0);
+}
+
+function glassGrime(): THREE.Texture {
+  if (grimeTex) return grimeTex;
+  const N = 1024;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = N;
+  const g = cv.getContext('2d')!;
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, N, N);
   const t = new THREE_MAT.CanvasTexture(cv);
   t.wrapS = t.wrapT = THREE_MAT.RepeatWrapping;
   t.colorSpace = THREE_MAT.NoColorSpace;
@@ -224,6 +231,10 @@ function glassGrime(): THREE.Texture {
   t.generateMipmaps = true;
   t.premultiplyAlpha = false;
   grimeTex = t;
+  afterStart(() => {
+    paintGrime(g, N);
+    t.needsUpdate = true;
+  });
   return t;
 }
 

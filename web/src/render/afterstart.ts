@@ -11,16 +11,21 @@ export const CUT = 512;
 export const FIRST = 420;
 
 export const afterStart = (f: Job) => void jobs.push(f);
+/** What stands near the start: at once before the first frame, ahead of the line after it. */
+let running = false;
+const soon = (f: () => void) => (running ? void jobs.splice(at + 1, 0, f) : f());
 
 /** Jobs for about `ms` (at least one; Infinity: all of them, for tools that look at far places at once). */
 export function pumpStart(ms: number): number {
   const t0 = performance.now();
+  running = true;
   while (at < jobs.length) {
     const j = jobs[at];
     if (typeof j === 'function') (at++, j());
     else if (j.next().done) at++;
     if (performance.now() - t0 > ms) break;
   }
+  running = false;
   if (at >= jobs.length) jobs.length = at = 0;
   return jobs.length - at;
 }
@@ -41,7 +46,7 @@ export function nearFirst(n: number, x: (i: number) => number, z: (i: number) =>
     if (!c) cells.set(k, { d, ids: [i] });
     else (c.ids.push(i), (c.d = Math.min(c.d, d)));
   }
-  if (now.length) build(now);
+  if (now.length) soon(() => build(now));
   for (const c of [...cells.values()].sort((p, q) => p.d - q.d)) afterStart(() => build(c.ids));
   if (done) afterStart(done);
 }

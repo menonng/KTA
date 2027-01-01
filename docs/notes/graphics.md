@@ -2,6 +2,16 @@
 
 `CLAUDE.md`의 '남은 일'에서 글자 그대로 옮겼습니다(2027-01-01). 적힌 날짜 뒤로 바뀐 것이 있을 수 있으니 코드와 견주어 봅니다.
 
+### 시작 (2027-01-01)
+- **코어의 시작 상태는 빌드 때 만듭니다.** `web/scripts/bakecore.mjs`가 Node에서 같은 wasm으로 지도를 다 세운 뒤 메모리 331 MB를 조각 39개(합계 103 MB, gzip)로 남기고, `index.html`이 워커로 받아 풀며 `src/corestate.ts`가 새 wasm 메모리에 넣습니다. 지도·역·wasm을 바꾸면 빌드할 때마다 저절로 다시 만들어집니다. 주소에 `tiles`·`noplans`·`nocore` 등이 있거나 조각을 못 받으면 예전처럼 브라우저가 계산합니다. **코어의 시작 순서(main.ts `setUp`, `set_terrain`, `settle_signs`)를 바꾸면 `bakecore.mjs`도 같이 고치고** `node --max-old-space-size=6000 tools/checks/bakedcore.mjs web/dist`로 두 결과가 같은지 봅니다
+- **거리가 서는 순간 한 장을 먼저 그리고 덮개를 걷습니다**(main.ts `firstLook`). 사람·차·출구·간판·지도는 그 뒤입니다. 새 층을 시작 과정에 넣을 때 첫 화면에 꼭 필요하지 않으면 `render/afterstart.ts`의 `afterStart`(함수나 생성기)·`nearFirst`(가까운 것 먼저, 나머지는 칸마다)에 맡깁니다. 도구의 `teleport`·`shot`은 남은 일을 한꺼번에 끝냅니다
+- 벽과 바닥은 셰이더가 준비될 때까지 몇 줄짜리 대신 재질로 그립니다(`render/standin.ts`, 늘 보기 `?standin`). 다른 물체는 전처럼 빠져 있습니다
+- 첫 프레임 뒤 6~10.5초를 기다리던 층들은 이제 바로 차례로 들어옵니다(main.ts `inTurn`)
+- 칸 솎기(`render/cellcull.ts`)는 96 m와 512 m 두 가지 칸을 쓰고, 꺼진 칸의 물체는 그리는 동안 묶음의 `children`에서 빠집니다. 그리는 도중에 `children`을 읽는 코드를 넣지 않습니다
+- 높음은 그래픽 시간이 모자라면 필요한 해상도 단계로 한 번에 내려갑니다(main.ts `LADDER`, 54 %까지). 최상의 단계는 그대로입니다
+- **WebGL 버퍼는 처음 묶은 용도로만 쓸 수 있습니다.** `pool.ts`가 색인 버퍼를 `COPY_WRITE_BUFFER`로 먼저 묶어 진짜 브라우저에서 모든 건물 벽이 사라졌고, `tools/softgl`은 이 규칙을 몰라 드러나지 않았습니다. **배포 전에 `node tools/checks/browserstart.mjs web/dist <폴더>`를 돌립니다**(1분, 오류가 있으면 종료 코드 1. `Q=ultra`, 드라이버가 느린 경우 `PAR=4000`)
+- 걸린 시간(이 컨테이너의 Chromium, 낮음, 다른 작업과 CPU를 나눠 쓰며 잼): `loadMs` 32.7초 → 5.9초(첫 그림 경로를 넣기 전). 실제 기기의 시간은 F3의 `coverMs`(첫 그림)·`loadMs`로 봅니다
+
 ### 지도·성능
 - 새 지도의 메모리 줄이기. 2026-12-11에 다시 쟀습니다(`docs/implementation-plan.md` (42)에 재는 방법과 표). 전체 지도 wasm은 235 MB(옛 메모의 512~531 MB는 맞지 않음)이고, 가장 큰 덩어리였던 역 내부 메시 배열 688 MB는 2026-12-11에 없앴습니다. 역 내부는 플레이어 근처 대합실만 짓고 지나온 것은 내려놓습니다(`render/station.ts`의 관리자: `PEEK` 90·`AHEAD` 130·`SHOW` 700·`MUST` 420·`DROP` 90 m, 프레임당 6 ms, 캔버스는 `render/paintlater.ts`가 한 장씩 칠함. 문서 (43)). 전체 지도 JS 힙 1,965 → 1,078 MB, `stationMs` 64.7 → 32.1초. 남은 것: 시작 때 모든 역 배치를 한 번 도는 데이터 단계 32초(배경), 순간 이동으로 대합실 앞에 나타나면 80~270 ms 멈춤, 9 ms 넘는 조각(점포 배치 8~22 ms, 개찰구 12~14 ms). 간판 46만 개는 코어 배열을 읽는 뷰(`render/signs.ts` `SignView`, `{ ...s }`로 복사되지 않으니 `own(s)`를 씁니다), 점포 영업시간은 표본별 공유 객체(`sim/hours.ts`, 읽기 전용), 한강 거리장은 텍스처와 같은 바이트를 씁니다(2026-12-11). 코어 부팅(전체 지도 wasm 약 4.4초)은 거리 소품 배치(거리 650·잡동사니 560·횡단보도 마감 750 ms, 네이티브 측정)가 대부분이고 줄이지 못했습니다
 - 외벽·바닥 사진 텍스처는 높음·최상에서 첫 화면 뒤 고해상도 묶음(2K UASTC 알베도에 AO를 구움, 1K 법선, 층마다 파일 하나 `web/public/textures/hd/`, 합계 66 MiB)으로 바뀝니다(2026-12-18, `render/textures.ts` `upgradeTextures`, 문서 (69)). 낮음·기본은 예전 1K 파일 그대로입니다. 외벽·바닥 재질은 공유 유니폼 `TextureSet.u`를 쓰므로 **새 외벽·바닥 재질도 `tex.u.tWallA` 등을 그대로 넣습니다**(`{ value: tex.wallA }`로 복사하면 교체가 닿지 않음). 층을 더하면 `textures.json`과 두 묶음을 함께 다시 만듭니다. GPU 21.7 → 86.7 MB(BC7). 끄기 `?qo=hdTex:false`, 디버그 `__kta.surfTex()`, 시험 `?hdnow`(시작 중에 받음)

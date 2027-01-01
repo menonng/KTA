@@ -8,6 +8,7 @@
 // pass, and the facade reflection colours.
 
 import * as THREE from 'three';
+import { standFor } from './drawskip';
 import { leanShadowMap } from './depthonly';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import type { Grade } from './post';
@@ -376,6 +377,13 @@ export class Environment {
       const f = this.skyMat.fragmentShader, end = f.lastIndexOf('}');
       this.skyMat.fragmentShader = FAR_SKY_DECL + f.slice(0, end) + FAR_SKY + f.slice(end);
     }
+    // (until its program is done the two colours the sky is made of, not black: render/drawskip.ts)
+    standFor(this.skyMat, new THREE.ShaderMaterial({
+      uniforms: { uTop: this.uniforms.uTop, uHorizon: this.uniforms.uHorizon },
+      vertexShader: 'varying vec3 vAt;\nvoid main() {\n  vAt = position;\n  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);\n}',
+      fragmentShader: 'uniform vec3 uTop, uHorizon;\nvarying vec3 vAt;\nvoid main() { gl_FragColor = vec4(mix(uHorizon, uTop, smoothstep(0.0, 0.5, normalize(vAt).y)), 1.0); }',
+      depthWrite: this.skyMat.depthWrite, depthTest: this.skyMat.depthTest,
+    }));
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), this.skyMat);
     this.sky.scale.setScalar(1500);
     this.sky.frustumCulled = false;

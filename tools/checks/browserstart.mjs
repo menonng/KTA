@@ -2,7 +2,7 @@
 //   node tools/checks/browserstart.mjs <web/dist> <out folder> [more of the query]
 // Prints every WebGL error (tools/softgl does not know the browser's own rules: the walls were missing for a
 // day for one it let through), how long the cover stayed, the steps of the start, and saves the first picture, the
-// first frame's and CPU profiles. env: RUNS=first,again (again: files from the browser's cache) · PAR=300 how long the
+// first frame's and CPU profiles. env: RUNS=first,again (again: files from the browser's cache) · Q=high|ultra · PAR=300 how long the
 // driver takes for a program (ms; the extension that says so is made up here, software graphics lack it; 0: without).
 // Exit code 1: a WebGL error, an exception, or the game did not come up.
 import { createRequire } from 'node:module';
@@ -42,7 +42,7 @@ let bad = false;
 for (const run of (process.env.RUNS ?? 'first,again').split(',')) {
   await c.send('Profiler.start');
   const t = Date.now();
-  await p.goto(`http://127.0.0.1:${server.address().port}/?fresh&nosave&quality=high&time=13&date=11-05&weather=clear&nowarm${more}`, { waitUntil: 'commit' });
+  await p.goto(`http://127.0.0.1:${server.address().port}/?fresh&nosave&quality=${process.env.Q ?? 'high'}&time=13&date=11-05&weather=clear&nowarm${more}`, { waitUntil: 'commit' });
   const off = await p.waitForFunction(() => document.getElementById('loading')?.classList.contains('hidden'), null, { timeout: 90000, polling: 50 }).then(() => Date.now() - t, () => -1);
   await p.screenshot({ path: `${out}/${run}-first-picture.png` }).catch(() => undefined);
   const up = await p.waitForFunction(() => globalThis.__kta?.stats?.().firstFrameMs > 0, null, { timeout: 60000, polling: 200 }).then(() => true, () => false);

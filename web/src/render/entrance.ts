@@ -255,10 +255,10 @@ export function entranceList(game: Game): EntranceInfo[] {
 }
 
 // ------------------------------------------------------------------ build
-export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: number }, from: readonly [number, number] = [0, 0]): EntranceInfo[] {
+export function* buildEntrances(game: Game, scene: THREE.Scene, night: { value: number }, from: readonly [number, number] = [0, 0]): Generator<void, void> {
   const list = entranceList(game);
   built = list;
-  if (!list.length) return list;
+  if (!list.length) return;
   const { OPEN, WALL, PARAPET, SOFFIT } = ENT;
   // Road ribbons lie a few cm above the ground (mesh.rs road_y by kind): pavement furniture on
   // a pedestrian street or footway must sit on top of them, or the ribbon covers it.
@@ -276,6 +276,7 @@ export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: n
   // every road of the whole map for each point took tens of seconds while loading.
   // (The answer is the highest ribbon over the point, so the order looked in does not matter.)
   const C = 32;
+  yield;
   const seg = new Map<number, number[]>(); // y, half width, ax, az, bx, bz per piece
   const cell = (i: number, j: number) => (i + 4096) * 8192 + (j + 4096);
   for (const r of roads) {
@@ -306,23 +307,24 @@ export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: n
     return y;
   };
 
+  yield;
   const cladT = claddingTex();
   const M = {
     clad: new THREE.MeshStandardMaterial({ map: cladT, roughness: 0.82 }),
     // inner faces down the stair: drawn over the station's own stair walls there
     cladIn: new THREE.MeshStandardMaterial({ map: cladT, roughness: 0.82, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
-    coping: new THREE.MeshStandardMaterial({ map: copingTex(false), roughness: 0.45 }),
+    coping: (yield, new THREE.MeshStandardMaterial({ map: copingTex(false), roughness: 0.45 })),
     plinth: new THREE.MeshStandardMaterial({ map: copingTex(true), roughness: 0.5 }),
-    steel: new THREE.MeshStandardMaterial({ map: paintedSteelTex([92, 96, 100], 83), roughness: 0.48, metalness: 0.55 }),
+    steel: (yield, new THREE.MeshStandardMaterial({ map: paintedSteelTex([92, 96, 100], 83), roughness: 0.48, metalness: 0.55 })),
     fascia: new THREE.MeshStandardMaterial({ map: fasciaTex(), roughness: 0.38, metalness: 0.5 }),
-    stainless: new THREE.MeshStandardMaterial({ map: brushedTex(), roughness: 0.28, metalness: 0.9 }),
+    stainless: (yield, new THREE.MeshStandardMaterial({ map: brushedTex(), roughness: 0.28, metalness: 0.9 })),
     tactile: new THREE.MeshStandardMaterial({ map: tactileTex(), roughness: 0.75 }),
-    tline: new THREE.MeshStandardMaterial({ map: tactileLineTex(), roughness: 0.75 }),
+    tline: (yield, new THREE.MeshStandardMaterial({ map: tactileLineTex(), roughness: 0.75 })),
     led: new THREE.MeshStandardMaterial({ map: ledTex(false), emissiveMap: ledTex(true), emissive: new THREE.Color(1, 0.97, 0.9), emissiveIntensity: 1, roughness: 0.4 }),
-    glass: glazing({ key: 'entrance', tint: 0x5d6d69, dirt: 0.55 }),
-    roof: glazing({ key: 'entrance-roof', tint: 0x6f7c78, dirt: 0.8 }),
+    glass: (yield, glazing({ key: 'entrance', tint: 0x5d6d69, dirt: 0.55 })),
+    roof: (yield, glazing({ key: 'entrance-roof', tint: 0x6f7c78, dirt: 0.8 })),
     // the green sheet of the older barrel roofs (숙대입구)
-    roofGreen: glazing({ key: 'entrance-roof-green', tint: 0x2f8f78, dirt: 0.6 }),
+    roofGreen: (yield, glazing({ key: 'entrance-roof-green', tint: 0x2f8f78, dirt: 0.6 })),
   };
   M.roof.side = M.roofGreen.side = THREE.DoubleSide;
   // Lights burn dimly by day and full at night.
@@ -560,5 +562,4 @@ export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: n
     seg.clear();
     roads.length = 0;
   });
-  return list;
 }

@@ -88,17 +88,30 @@ function beside(S: Street, x: number, z: number) {
 /** Change the fascias in the core's sign list (8 floats a sign, render/signs.ts SignView). */
 export function streetTrades(data: Float32Array, art: Artwork[]) {
   let n = 0;
+  // (the signs that are on any of these streets at all: of 300,000, some thousands)
+  const near: number[] = [], all = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const S of STREETS) {
+    beside(S, 0, 0); // (its box)
+    for (let k = 0; k < 4; k++) all[k] = k < 2 ? Math.min(all[k], S.box![k]) : Math.max(all[k], S.box![k]);
+  }
+  for (let o = 0; o + 7 < data.length; o += 8) {
+    const x = data[o], z = data[o + 2];
+    if (x < all[0] || x > all[2] || z < all[1] || z > all[3] || Math.round(data[o + 7]) !== 0) continue;
+    for (const S of STREETS) if (x >= S.box![0] && x <= S.box![2] && z >= S.box![1] && z <= S.box![3]) {
+      near.push(o);
+      break;
+    }
+  }
   for (const S of STREETS) {
     const by = new Map<string, number[]>();
     const kinds = new Set(S.mix.flatMap((m) => m[1]));
-    beside(S, 0, 0); // (its box)
     const [bx0, bz0, bx1, bz1] = S.box!;
-    for (let o = 0; o + 7 < data.length; o += 8) {
+    for (const o of near) {
       const x = data[o], z = data[o + 2];
       if (x < bx0 || x > bx1 || z < bz0 || z > bz1) continue;
-      const near = beside(S, x, z);
+      const on = beside(S, x, z);
       // (a shop's own fascia: flat on the wall over the ground floor, as main.ts takes the shops)
-      if (!near || Math.round(data[o + 7]) !== 0 || data[o + 1] > 5.5 || data[o + 1] - data[o + 5] / 2 < 2 || data[o + 4] < 1.5) continue;
+      if (!on || Math.round(data[o + 7]) !== 0 || data[o + 1] > 5.5 || data[o + 1] - data[o + 5] / 2 < 2 || data[o + 4] < 1.5) continue;
       const was = art[data[o + 6]];
       if (!was || kinds.has(was.c ?? '') || ['exit', 'rent', 'stack', 'church'].includes(was.c ?? '') || hash(x, z, 1) > S.share) continue;
       if (!by.size) art.forEach((a, i) => a.iw > 1.6 && a.c && kinds.has(a.c) && a.g !== 'none' && (by.get(a.c) ?? by.set(a.c, []).get(a.c)!).push(i));

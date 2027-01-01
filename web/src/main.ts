@@ -470,10 +470,7 @@ async function boot() {
     const a = performance.now();
     newFrame();
     renderer.info.reset();
-    // (the sky's own program may not be done: its colour at the horizon instead of black)
-    renderer.setClearColor(env.uniforms.uHorizon.value as THREE.Color, 1);
     post.render(scene, camera, env.grade);
-    renderer.setClearColor(0x000000, 0);
     lookMs = performance.now() - a;
   };
   if (!BENCH && drawSkip.gated && !resume?.down && !resume?.car) {
@@ -496,7 +493,7 @@ async function boot() {
   }
   if (firstLook) await shownNow();
   onLook();
-  buildEntrances(game, scene, env.night, startAt);
+  afterStart(buildEntrances(game, scene, env.night, startAt));
   await pause('지하철역');
   // The stations under the street, drawn from the core's layout and entered by the canopies.
   // Building every hall takes seconds, so it runs a slice at a time once the game is up
@@ -696,7 +693,8 @@ async function boot() {
   await pause('차량');
   const riverRoads = riverDecks(new Float32Array(game.road_levels()), game.river_decks(), new Float32Array(game.river_piers()));
   const lanes = buildLanes(new Float32Array(game.minimap_roads()), new Float32Array(game.lane_plan()), game.road_ext(), new Float32Array(game.road_levels()), new Float32Array(game.tunnels()), riverRoads, (x, z) => game.stream_void(x, z));
-  const carLayer = new CarLayer(env.night, new Float32Array(game.parked_cars()), twoWheelSpots(game, entrances, lanes, scene));
+  const carLayer = new CarLayer(env.night, new Float32Array(game.parked_cars()));
+  afterStart(() => twoWheelSpots(game, entrances, lanes, scene).forEach((c) => carLayer.addParked(c)));
   scene.add(markSurface(carLayer.group, 'cars'));
   const traffic = new Traffic(lanes);
   // Junction signals (4-aspect vehicle heads, pedestrian heads with countdown, stop lines). The
@@ -772,7 +770,7 @@ async function boot() {
   if (farShadow) cellCull.wide = farShadow.due;
 
   await pause('간판 링');
-  signLayer.update(resumeHere ? resumeHere.x : spawnAt.x, resumeHere ? resumeHere.z : spawnAt.z, Infinity);
+  signLayer.update(resumeHere ? resumeHere.x : spawnAt.x, resumeHere ? resumeHere.z : spawnAt.z, 12); // (their pictures come after the first frames: the rest of them too)
   if (resumeHere) game.spawn_at(resumeHere.x, resumeHere.z, resumeHere.y ?? 0);
   else if (spawnAt.no === 9) game.spawn(spawnAt.x + VISTA_START[0], spawnAt.z + VISTA_START[1]);
   else game.spawn(spawnAt.x + Math.cos(spawnAt.yaw) * 4, spawnAt.z - Math.sin(spawnAt.yaw) * 4);
@@ -3572,6 +3570,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     const info = renderer.info;
     const perfMem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
     return {
+      coverMs: bootTimes.find((b) => b[0] === '첫 그림(시작부터)')?.[1] ?? 0, // (the street on the screen, from the start)
       loadMs: Math.round(loadMs),
       firstFrameMs,
       loadPrograms,
