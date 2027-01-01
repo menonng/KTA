@@ -55,6 +55,8 @@ const HONGDAE_OUTSIDE: number[] = [
   ...boxAt([-195.4, 600.55], [-187.5, 602.7], 0.4, 6.6, -0.35, 0.05, 1),
   // stripeTower: the troughs of green under its canopy
   ...[2.2, 8.2, 11.2, 20.8].flatMap((u) => boxAt([-253.6, 107.8], [-235, 91.5], u, u + 1.5, 0.45, 0.95, 0.9)),
+  // dottedBox: benches and tubs before its veil
+  ...[[6, 8.1, 1.1, 1.55, 0.5], [15.4, 17.5, 1.1, 1.55, 0.5], [3.05, 3.75, 1, 1.7, 1], [10.35, 11.05, 1, 1.7, 1], [17.65, 18.35, 1, 1.7, 1]].flatMap(([a, b, c, d, h]) => boxAt([-132.35, -4.9], [-103.75, -30.75], a, b, c, d, h)),
   // archTop: the deck before its café and the round booth
   ...boxAt([-197.7, 623.95], [-193.95, 610.35], 0.1, 8.6, 0, 5.4, 0.42),
   ...boxAt([-196.2, 609.6], [-194.12, 601.6], 4.5, 6.9, -0.2, 2.2, 4),
