@@ -1,6 +1,6 @@
 // 환구단·소공동: where its hand-built places stand (docs/districts/sogong.md: photographs and measures).
 import { boxAt, type HeroPlace } from '../../places';
-import { ANNEXE_ON, ANNEX_ON, BANK, BANK_ON, BEHIND_ON, BRONZE_ON, CORNER_ON, FRONT, GATE_ON, HERITAGE_ON, HOTEL_ON, HQ_ON, KAL2_ON, KAL_ON, LATTE_ON, LUXE_ON, MAIN_ON, MID, OFFICE_ON, PARK_ON, PLAZA_ON, RAILS, RESIDENT_ON, ROUND_ON, RO_ON, SHRINE_ON, SLAB_ON, STORE_ON, YOUNG_ON } from './pavements';
+import { ANNEXE_ON, ANNEX_ON, BANK, BANK_ON, BEHIND_ON, BRONZE_ON, CORNER_ON, CURVE_ON, FRONT, GATE_ON, GRAIN_ON, HERITAGE_ON, HOTEL_ON, HQ_ON, KAL2_ON, KAL_ON, LATTE_ON, LUXE_ON, MAIN_ON, MID, OFFICE_ON, PARK_ON, PLAZA_ON, POST_ON, RAILS, RESIDENT_ON, ROUND_ON, RO_ON, SHRINE_ON, SLAB_ON, STORE_ON, YOUNG_ON } from './pavements';
 
 export const HEROES: HeroPlace[] = [
   { id: 'sogong_shrine', at: [MID], on: SHRINE_ON, show: 700 },
@@ -41,10 +41,17 @@ export const HEROES: HeroPlace[] = [
   { id: 'sogong_row', at: [[4828, -718], [4815, -720]], on: RO_ON },
   { id: 'sogong_shaft', at: [[4847, -717]], on: RO_ON, show: 1000 },
   { id: 'sogong_scales', at: [[4879, -716]], on: RO_ON, show: 1000 },
+  // (section 8: 중앙우체국, the bank's old house at the crossing)
+  { id: 'sogong_post', at: [[5003, -478]], on: POST_ON, show: 1500 },
+  { id: 'sogong_curve', at: [[4904, -575]], on: CURVE_ON, show: 1200 },
+  { id: 'sogong_grain', at: [[5070, -322]], on: GRAIN_ON, show: 1600 },
   { id: 'sogong_studio', at: [[4816, -696], [4802.5, -704.5], [4802, -713]], on: RO_ON },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
+  // post: its two beds of pines, two trees in boxes, the red box; grain: the zinc porch's walls, its bed, the strip of pines along 퇴계로
+  ...[[3, 12, 6, 10.4, 1], [63, 74, 3, 7, 1], [16.1, 17.9, 8.6, 10.4, 1], [55.1, 56.9, 8.9, 10.7, 1], [23.7, 24.3, 8.3, 8.9, 1.4]].flatMap(([a, b, c, d, h]) => boxAt([4984, -517], [4984, -437], a, b, c, d, h)),
+  ...[[-6.3, -5.9, -7, -1, 3.5], [-2.6, -2.2, -7, -1, 3.5], [-9.6, -7, -12, -2, 1], [-2.6, 41.6, 6.4, 7.7, 0.9]].flatMap(([a, b, c, d, h]) => boxAt([5093.2, -342.1], [5045.8, -338], a, b, c, d, h)),
   // the terrace of 황궁우 (over the map's own eight sides), its four stairs
   ...[0, 1].flatMap((i) => [...MID, (i * Math.PI) / 4 + Math.atan2(FRONT[0], FRONT[1]), 10.1, 4.5, 1.34]), ...[0, 1].flatMap((i) => [...MID, (i * Math.PI) / 4 + Math.atan2(FRONT[0], FRONT[1]), 4.5, 10.1, 1.34]),
   ...[[0, 11], [0, -11], [11, 0], [-11, 0]].flatMap(([a, b]) => at(a, b, a ? 1.1 : 1.5, a ? 1.5 : 1.1, 0.6)),

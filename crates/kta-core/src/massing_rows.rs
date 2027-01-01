@@ -226,6 +226,8 @@ pub const ROWS: &[([f32; 2], f32, &[f32])] = &[
 /// of 2024-09 and in its owner's figures.)
 #[rustfmt::skip]
 pub const HEIGHTS: &[([f32; 2], f32, f32, u8)] = &[
+    ([4024.1, -457.2], 107.0, 9.0, 2), ([4951.5, -470.4], 7.2, 3.0, 1), ([4969.2, -439.7], 7.2, 3.0, 1), ([5171.7, -1077.0], 13.8, 9.2, 3), // 종각·신문로·회현: ways down to the arcade, a slip 79 m high, the palace gate one walks through, an awning
+    ([3001.3, 2707.9], 50.9, 21.5, 6), ([4139.9, 3531.8], 43.5, 12.0, 3), ([6757.6, 2022.1], 13.8, 16.0, 4), ([6665.1, 2240.0], 10.5, 22.4, 6), // 용산·한남동: houses pulled down south of the station, plant on a tea house's roof, heights after photographs
     ([4379.0, -216.0], 14.0, 3.4, 1),
     ([154.0, 3387.0], 250.0, 318.0, 69),
     ([35.0, 3570.0], 250.0, 279.0, 55),
@@ -298,6 +300,7 @@ pub const HEIGHTS: &[([f32; 2], f32, f32, u8)] = &[
 
 /// Boxes (x0, z0, x1, z1) whose trees leave the map: what stands there now was built by hand, with its own.
 pub const TREELESS: &[[f32; 4]] = &[
+    [4811.0, -1353.0, 4867.0, -1331.0], [4004.0, -1492.0, 4041.0, -1407.0], [4062.0, -1412.0, 4134.0, -1374.0], [4172.0, -1415.0, 4248.0, -1394.0], // 종각's and 신문로's squares and the history museum's court
     [4062.0, 118.0, 4190.0, 405.0], // 서울역's square and the bus islands before it (the map's stood in the bus lanes)
     [4700.0, -880.0, 4822.0, -822.0], // 환구단's court
     [4725.0, -583.0, 4753.0, -525.0], [4950.0, -930.0, 5004.0, -909.0], // the central bank's annexe, the big store's corner
@@ -308,6 +311,8 @@ pub const TREELESS: &[[f32; 4]] = &[
 /// plots under a new building that has walls of its own): a point inside. They leave the map.
 #[rustfmt::skip]
 pub const GONE: &[[f32; 2]] = &[
+    [3817.4, -613.1], [3897.6, -1354.8], [5002.1, -1009.1], // 종각·신문로·회현: ways down to the arcade, a slip 79 m high, the palace gate one walks through, an awning
+    [3568.5, 3517.3], [3543.0, 3508.9], [3543.8, 3498.9], [3572.9, 3530.9], [3523.7, 3531.4], [3558.9, 3521.6], [3525.1, 3513.2], [3520.3, 3505.3], [3540.9, 3496.4], [3540.0, 3492.5], [3526.7, 3492.4], [3530.6, 3564.6], [3535.0, 3558.5], [3538.1, 3554.0], [3576.2, 3521.4], [3595.4, 3520.4], [3578.7, 3536.9], [3583.3, 3531.6], [3526.8, 3528.1], [3549.3, 3515.2], [3567.7, 3580.3], [3546.7, 3579.1], [3522.4, 3586.1], [3512.9, 3512.4], [4848.4, 3789.6], [4844.6, 3783.0], [4832.8, 3792.7], [6668.1, 2229.4], [6675.8, 2232.4], // 용산·한남동: houses pulled down south of the station, plant on a tea house's roof, heights after photographs
     // 여의도, round the store: its second half (SHAPES makes it one), the cars' way down, and beds and hedges given as houses
     [278.6, 3494.2], [344.5, 3464.4],
     [-734.0, 3505.0], [-788.0, 3560.0], [-787.0, 3548.0], [-469.0, 3389.0], [-484.0, 3370.0], // the broadcaster's yard: a roof cars pass under, links over its lanes, trees and beds

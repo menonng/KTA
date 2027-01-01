@@ -130,5 +130,57 @@
  "jongno_jeon0": {
   "t": "아름다운청년",
   "f": "black"
+ },
+ "jongno_sq": {
+  "t": "SQ",
+  "f": "black"
+ },
+ "jongno_sea": {
+  "t": "넓은바다해운",
+  "f": "extra"
+ },
+ "jongno_farm": {
+  "t": "농업은행",
+  "f": "extra"
+ },
+ "jongno_ears": {
+  "t": "온귀보청기",
+  "f": "extra"
+ },
+ "jongno_rings": {
+  "t": "RING & RING",
+  "f": "jost"
+ },
+ "jongno_well": {
+  "t": "청진동 우물 터",
+  "f": "semi"
+ },
+ "jongno_town": {
+  "t": "르모아 종로타운",
+  "f": "extra"
+ },
+ "jongno_townbig": {
+  "t": "LEMOA",
+  "f": "black"
+ },
+ "jongno_due": {
+  "t": "두나은행",
+  "f": "extra"
+ },
+ "jongno_gukbap": {
+  "t": "참한국밥",
+  "f": "extra"
+ },
+ "jongno_dabang": {
+  "t": "모퉁이 다방",
+  "f": "extra"
+ },
+ "jongno_clinic": {
+  "t": "종로온누리의원",
+  "f": "extra"
+ },
+ "jongno_gogi": {
+  "t": "불향 화로",
+  "f": "extra"
  }
 }

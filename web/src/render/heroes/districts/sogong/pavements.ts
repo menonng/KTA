@@ -28,3 +28,7 @@ export const OFFICE_ON: [number, number] = [5002, -812], LUXE_ON: [number, numbe
 export const RESIDENT_ON: [number, number] = [4733, -937], KAL_ON: [number, number] = [4958, -636], KAL2_ON: [number, number] = [4876, -654], PARK_ON: [number, number] = [4919, -606];
 /** 신세기: the old house, the annexe, the old bank beside it; the pavement of 소공로 before its eastern row. */
 export const MAIN_ON: [number, number] = [4932, -421], ANNEXE_ON: [number, number] = [4936, -350], HERITAGE_ON: [number, number] = [4860, -436], RO_ON: [number, number] = [4798, -700];
+/** The pavement before 중앙우체국's vault, before the glass house with the round end. */
+export const POST_ON: [number, number] = [4977, -476], CURVE_ON: [number, number] = [4902, -563];
+/** The crossing's side of 회현동's tower. */
+export const GRAIN_ON: [number, number] = [5060, -343];

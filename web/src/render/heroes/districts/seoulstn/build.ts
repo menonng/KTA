@@ -1,5 +1,6 @@
 // 서울역·숭례문·남대문시장·회현: its hand-built buildings (docs/districts/seoulstn.md).
 import type { Kit } from '../../kit';
+import { farmNorth, farmSouth, nuriTower, pitSite, sawHouse, seaTower } from './tongil';
 import glyphs from './glyphs.json';
 import names from './names.json';
 import { twinOffices } from './offices';
@@ -47,4 +48,10 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   seoulstn_railoffice: railOffice,
   seoulstn_busisland: busStation,
   seoulstn_taxiisland: taxiIslands,
+  seoulstn_nuri: nuriTower,
+  seoulstn_farmS: farmSouth,
+  seoulstn_farmN: farmNorth,
+  seoulstn_saw: sawHouse,
+  seoulstn_sea: seaTower,
+  seoulstn_pit: pitSite,
 };

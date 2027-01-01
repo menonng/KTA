@@ -1,5 +1,6 @@
 // 을지로·명동·시청: where its hand-built buildings stand (docs/districts/euljiro.md: photographs and measures).
 import type { HeroPlace } from '../../places';
+import { CENTRE_ON, DUNA_ON, MUSOE_ON } from './pavements';
 
 export const HEROES: HeroPlace[] = [
   { id: 'euljiro_bankHead', at: [[5391, -1018]], on: [5395, -996], show: 1500 },
@@ -17,9 +18,19 @@ export const HEROES: HeroPlace[] = [
   { id: 'euljiro_band', at: [[5333, -763]], on: [5337, -748] },
   { id: 'euljiro_tilt', at: [[5261, -1014]], on: [5240, -1000], show: 1500 },
   { id: 'euljiro_nethouse', at: [[5387, -1133]], on: [5384, -1110], show: 1500 },
+  // 을지로입구 (section 10): the bank's head house, the pair over 청계천 and the hall between them, the steel maker's tower
+  { id: 'euljiro_duna', at: [[4978, -1012], [5000, -1008]], on: DUNA_ON, show: 1800 },
+  { id: 'euljiro_centreW', at: [[5240, -1104]], on: CENTRE_ON, show: 2000 },
+  { id: 'euljiro_centreE', at: [[5291, -1090]], on: CENTRE_ON, show: 2000 },
+  { id: 'euljiro_centreHall', at: [[5275, -1140]], on: CENTRE_ON, show: 1000 },
+  { id: 'euljiro_musoe', at: [[5160, -1067], [5170, -1100], [5141, -1088]], on: MUSOE_ON, show: 1800 },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
+  // duna: troughs of box before its glass, the board, the piers of the white roof at the crossing (x, z, turn, half sizes, height)
+  ...[[2.6, 8.6], [24.4, 29.2], [33.4, 37]].flatMap(([a, b]) => [4955 + (a + b) / 2, -990.2, 0, (b - a) / 2, 0.5, 0.9]), 4993.4, -989.2, 0.5, 0.55, 0.14, 3.9, 5008, -1012, 0.8, 0.3, 0.9, 4.6, 5002.6, -1004.6, 0.8, 0.3, 0.9, 4.6,
+  // musoe: the bed of pines in the angle of its west side
+  5134, -1083.2, 0, 3, 4.6, 1,
   // hotel: the round columns under its belt of glass, hedges along the avenue, the stack of slabs, cabinet, lamp and tub; at its back the
   // pier and column of the car park's way in, its boards
   ...[[5510.6, -1046.6], [5510.6, -1055], [5522, -1046.6], [5533.6, -1046.6], [5510.6, -1064], [5510.6, -1073], [5540.3, -1062.7]].flatMap(([x, z]) => [x, z, 0, 0.54, 0.54, 10]),

@@ -5,11 +5,14 @@ import { bankannex, bankhq } from './bankhq';
 import { behind } from './behind';
 import { court } from './court';
 import { eastin, eastinLow } from './eastin';
+import { financeCurve } from './fincurve';
+import { grainTower } from './grain';
 import { mainGate } from './gate';
 import { gwangjang } from './gwangjang';
 import { carpark, kal, kalwest } from './kal';
 import { lattehotel, lattestore, storefront } from './latte';
 import { latteoffice, luxe, young } from './luxe';
+import { postTower } from './posttower';
 import { resident } from './president';
 import { annexe, heritage, mainstore } from './shinsegi';
 import { rowhouses, rowtower, scales, studio } from './sogongro';
@@ -52,5 +55,8 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   sogong_row: rowhouses,
   sogong_shaft: rowtower,
   sogong_scales: scales,
+  sogong_post: postTower,
+  sogong_curve: financeCurve,
+  sogong_grain: grainTower,
   sogong_studio: studio,
 };
