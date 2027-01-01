@@ -7,11 +7,14 @@ import { stairHelix } from './helix';
 import { spiralHouse } from './spiral';
 import { burrow } from './burrow';
 import { goldHotel } from './goldhotel';
-import { drum, fold, rust } from './leeum';
+import { fold } from './fold';
+import { drum } from './leeum';
+import { rust } from './rust';
 import { playhouse } from './playhouse';
 import { junction } from './junction';
 import { mosque } from './mosque';
-import { dots, library, vinyl } from './records';
+import { dots, library } from './records';
+import { vinyl } from './wax';
 import { wardOffice } from './wardoffice';
 import names from './names.json';
 

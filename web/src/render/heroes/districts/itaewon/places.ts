@@ -30,6 +30,12 @@ export const OUTSIDE: number[] = [
   // the red house: its wall on the lane, the block and steps under the spiral stair
   ...box([5108.35, 1405.6], [5113.33, 1406.07], -0.5, 0.7, -0.2, 5.2, 1),
   ...box([5108.35, 1405.6], [5113.33, 1406.07], 1.3, 3.2, 5.7, 8.6, 4),
+  ...box([5108.35, 1405.6], [5113.33, 1406.07], 1.0, 5.2, -0.95, 0, 2.1),
+  // the rusted wing's rails with the birches behind them, its entrance kept free; the burrow's trough; the record shop's bench
+  ...box([6495.6, 2094.5], [6524.7, 2107.8], -0.9, 8.4, 0, 1.42, 0.9),
+  ...box([6495.6, 2094.5], [6524.7, 2107.8], 13.1, 31.6, 0, 1.42, 0.9),
+  ...box([5192.4, 1492.4], [5190.7, 1503.7], 6.35, 7.9, 0.2, 0.55, 0.7),
+  ...box([6652.1, 2248.45], [6638.25, 2266.7], 1.6, 3.6, -0.15, 0.35, 0.45),
   // the brick hotel: the posts of its canopy, the planted wall beside it
   ...box([6031.38, 2490.8], [6061.88, 2488.27], 0.6, 1, 4.3, 4.7, 3.3),
   ...box([6031.38, 2490.8], [6061.88, 2488.27], 8.7, 9.1, 4.3, 4.7, 3.3),

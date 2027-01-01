@@ -78,5 +78,29 @@
  "itaewon_council": {
   "t": "용산구의회",
   "f": "extra"
+ },
+ "itaewon_san": {
+  "t": "산그늘미술관",
+  "f": "black"
+ },
+ "itaewon_sanen": {
+  "t": "SANGNEUL MUSEUM",
+  "f": "jost"
+ },
+ "itaewon_wing": {
+  "t": "2",
+  "f": "jost"
+ },
+ "itaewon_wren": {
+  "t": "WREN & NEST",
+  "f": "jost"
+ },
+ "itaewon_wrenk": {
+  "t": "굴뚝새 커피",
+  "f": "black"
+ },
+ "itaewon_waxk": {
+  "t": "밀랍과 소매",
+  "f": "black"
  }
 }

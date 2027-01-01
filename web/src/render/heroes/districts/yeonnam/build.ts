@@ -1,6 +1,7 @@
 // 연남·연희·홍대 나머지: its hand-built buildings (docs/districts/yeonnam.md).
 import type { Kit } from '../../kit';
-import { blueCorner, darkArcade, slantBank } from './arcade';
+import { blueCorner, darkArcade } from './arcade';
+import { slantBank } from './bank';
 import { brickBlock } from './brick';
 import { boardHouse, graniteCafe, gridGrey, orangeBrick, upholstery } from './crossings';
 import { zincFold } from './zinc';

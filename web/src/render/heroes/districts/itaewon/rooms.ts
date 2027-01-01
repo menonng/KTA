@@ -1,11 +1,18 @@
 // 이태원·연남: rooms of its shops that the trades of ../../trades.ts do not have: a hair salon, a gallery, a ticket hall, a wine bar.
 // Each is a real room behind clear glass: d is the depth of the glass, `deep` the room's.
-import { ball, disc, guest, I, room, table } from '../../indoors';
-import { rgb, rng, shade, type Face, type Kit, type RGB, type V3 } from '../../kit';
+import { ball, disc, guest, I, room as bare, table } from '../../indoors';
+import { Face, outward, rgb, rng, shade, type Kit, type RGB, type V2, type V3 } from '../../kit';
 
 export const COAT: RGB[] = [rgb(38, 42, 52), rgb(120, 104, 88), rgb(70, 86, 74), rgb(168, 160, 148), rgb(96, 50, 50), rgb(54, 72, 104)];
 const HAIR = rgb(28, 24, 23);
 type R4 = [number, number, number, number];
+
+/** indoors.ts `room` with its right-hand wall: there both sides are wound the same way, and the shader drops a wall seen from behind. */
+export function room(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: number, d0: number, deep: number, r: Parameters<typeof bare>[8]) {
+  bare(k, f, u0, u1, y0, y1, d0, deep, r);
+  const cuts = [0, 1.1, 2.6, deep], H = y1 - y0;
+  for (let i = 0; i < 3; i++) { const a = cuts[i], b = cuts[i + 1]; k.quad('inn', f.at(u1, y0, d0 - b), f.at(u1, y0, d0 - a), f.at(u1, y1, d0 - a), f.at(u1, y1, d0 - b), I(shade(r.wall, 0.9), (a + b) / 2, 0, -(r.lit ?? 1)), [[2000 + b, 0], [2000 + a, 0], [2000 + a, H], [2000 + b, H]]); }
+}
 
 /** What one puts things into a room with: boxes and people in metres along the wall, over the floor, in from the glass. */
 export function inside(k: Kit, f: Face, y0: number, d: number) {
@@ -121,5 +128,83 @@ export function coffee(k: Kit, f: Face, [u0, u1, y0, y1]: R4, d: number, seed: n
       for (const s of [-1, 1]) { chair(q, u + s * 0.6, v, s < 0 ? 2 : 3, shade(wood, 0.55)); if (R() < (o.people ?? 0.5)) q.who(u + s * 0.58, v, -s * 1.57, true, 0.44, i); }
       if (i % 2 === 0) q.drop(u, Math.min(1.95, H - 0.5), v, H, 0.12, rgb(255, 222, 168), o.lamp ?? 3);
     });
+  });
+}
+
+/** A whole storey of a house whose walls are mostly glass: floor, ceiling, and the walls that are not `open`, seen from inside. */
+export function storeyOf(k: Kit, ring: V2[], y0: number, y1: number, open: readonly number[], o: { floor: RGB; wall: RGB; ceil: RGB; lit?: number; t?: number; m?: readonly RGB[] }) {
+  const r = outward(ring), n = r.length, c: V2 = [r.reduce((s, p) => s + p[0], 0) / n, r.reduce((s, p) => s + p[1], 0) / n], lit = o.lit ?? 1, same = r[0] === ring[0];
+  const mid = r.map((p) => [(p[0] * 0.6 + c[0] * 0.4), (p[1] * 0.6 + c[1] * 0.4)] as V2), H = y1 - y0;
+  for (let i = 0; i < n; i++) {
+    const a = r[i], b = r[(i + 1) % n], A = mid[i], B = mid[(i + 1) % n], uv = (p: V2, s: number): V2 => [p[0] - c[0] + s, p[1] - c[1]], V = (p: V2, y: number): V3 => [p[0], y, p[1]];
+    for (const [y, col, s, up] of [[y0, o.floor, 1000, true], [y1, o.ceil, 3000, false]] as [number, RGB, number, boolean][]) {
+      const d = up ? 0 : 1, t = (p: V2, q: V2, w: V2, l: number) => (up ? k.tri('inn', V(p, y), V(q, y), V(w, y), I(col, l + d, 0, lit), [uv(p, s), uv(q, s), uv(w, s)]) : k.tri('inn', V(p, y), V(w, y), V(q, y), I(col, l + d, 0, lit), [uv(p, s), uv(w, s), uv(q, s)]));
+      t(a, b, B, 0.8), t(a, B, A, 0.8), t(A, B, c, 3.2);
+    }
+    // (`open` counts the walls as they were given)
+    const given = same ? i : (2 * n - 2 - i) % n;
+    if (open.includes(given)) continue;
+    const g = new Face(k, b, a), w = o.m?.[given] ?? o.wall, t = o.t ?? 0.12;
+    k.quad('inn', g.at(0, y0, t), g.at(g.len, y0, t), g.at(g.len, y1, t), g.at(0, y1, t), I(w, 3, 0, -lit), [[2000, 0], [2000 + g.len, 0], [2000 + g.len, H], [2000, H]]);
+  }
+}
+
+/** A dark room of a museum: glass cases lit from inside with jars and bowls in them, a long case along the back, tracks of spots, visitors. */
+export function jars(k: Kit, f: Face, [u0, u1, y0, y1]: R4, d: number, seed: number, o: { deep?: number; floor?: RGB; wall?: RGB; ceil?: RGB; people?: number; step?: number; lit?: number } = {}) {
+  const R = rng(seed), deep = o.deep ?? 7, q = inside(k, f, y0, d), H = y1 - y0, w = u1 - u0, dark = rgb(46, 44, 46);
+  room(k, f, u0, u1, y0, y1, d - 0.06, deep, { floor: o.floor ?? rgb(118, 82, 58), wall: o.wall ?? rgb(104, 92, 82), ceil: o.ceil ?? rgb(96, 84, 74), lamps: 'none', lit: o.lit ?? 1 });
+  k.detail(() => {
+    const clay = [rgb(150, 166, 150), rgb(196, 192, 180), rgb(128, 148, 136), rgb(206, 202, 194), rgb(112, 84, 62)];
+    const jar = (u: number, h: number, v: number, s: number, c: RGB) => {
+      const p = q.at(u, h, v), l = I(c, v, 0.35);
+      if (R() < 0.6) k.tube('inn', p[0], p[2], s * 0.3, p[1], p[1] + s * 0.25, l, 8), ball(k, 'inn', [p[0], p[1] + s * 0.62, p[2]], s * 0.46, l, 10, 1.0), k.tube('inn', p[0], p[2], s * 0.17, p[1] + s, p[1] + s * 1.18, l, 8);
+      else k.tube('inn', p[0], p[2], s * 0.24, p[1], p[1] + s * 0.14, l, 10), ball(k, 'inn', [p[0], p[1] + s * 0.36, p[2]], s * 0.5, l, 10, 0.5);
+    };
+    q.box(u0 + 0.2, u1 - 0.2, 0, 0.85, deep - 0.8, deep - 0.02, dark), q.flat(u0 + 0.25, u1 - 0.25, 0.85, 2.05, deep - 0.03, rgb(168, 158, 140), 0.35), q.box(u0 + 0.2, u1 - 0.2, 2.05, 2.3, deep - 0.8, deep - 0.02, dark), q.box(u0 + 0.3, u1 - 0.3, 2.02, 2.05, deep - 0.7, deep - 0.6, rgb(255, 232, 190), 3);
+    for (let u = u0 + 0.8; u < u1 - 0.5; u += 1.15) jar(u, 0.85, deep - 0.42, 0.26 + R() * 0.24, clay[Math.floor(R() * 5)]);
+    for (let u = u0 + 1.4; u < u1; u += 2) q.box(u - 0.01, u + 0.01, 0.85, 2.05, deep - 0.81, deep - 0.8, dark);
+    for (let u = u0 + 1.1, i = 0; u < u1 - 0.9; u += o.step ?? 2.3, i++) {
+      const v = 1.5 + (i % 2) * 1.5 + R() * 0.4, e = 0.36;
+      q.box(u - e, u + e, 0, 0.95, v - e, v + e, i % 2 ? dark : rgb(190, 186, 178)), q.box(u - e, u + e, 1.75, 1.85, v - e, v + e, i % 2 ? dark : rgb(190, 186, 178)), q.box(u - e + 0.06, u + e - 0.06, 1.72, 1.75, v - e + 0.06, v + e - 0.06, rgb(255, 236, 200), 3);
+      for (const a of [-e, e]) for (const b of [-e, e]) q.box(u + a - 0.01, u + a + 0.01, 0.95, 1.75, v + b - 0.01, v + b + 0.01, rgb(120, 122, 122));
+      jar(u, 0.95, v, 0.34 + R() * 0.18, clay[i % 5]);
+    }
+    for (const v of [1.1, deep - 1.9]) { q.box(u0 + 0.2, u1 - 0.2, H - 0.14, H - 0.1, v - 0.02, v + 0.02, rgb(30, 30, 32)); for (let u = u0 + 0.7; u < u1 - 0.3; u += 1.15) q.box(u - 0.035, u + 0.035, H - 0.3, H - 0.14, v - 0.04, v + 0.04, rgb(30, 30, 32)), disc(k, q.at(u, H - 0.31, v), 0.045, I(rgb(255, 234, 196), 8, 4), 8); }
+    for (let i = 0; i < (o.people ?? 2); i++) q.who(u0 + w * (0.12 + (0.76 * (i + 0.3 + R() * 0.4)) / (o.people ?? 2)), deep - 1.7 - R() * 0.9, Math.PI + (R() - 0.5) * 0.9, false, 0, i);
+  });
+}
+
+/** A record shop: bins of sleeves one can walk between, a stack of pallets with the week's best, shelves to the ceiling, enamel lamps, listeners. */
+export function records(k: Kit, f: Face, [u0, u1, y0, y1]: R4, d: number, seed: number, o: { deep?: number; wall?: RGB; floor?: RGB; ceil?: RGB; people?: number; lit?: number; pallet?: boolean } = {}) {
+  const R = rng(seed), deep = o.deep ?? 8, q = inside(k, f, y0, d), H = y1 - y0, w = u1 - u0, iron = rgb(40, 42, 46), ply = rgb(168, 128, 84);
+  const S = [rgb(168, 70, 52), rgb(54, 74, 96), rgb(196, 184, 158), rgb(196, 146, 66), rgb(44, 44, 48), rgb(96, 118, 96), rgb(140, 62, 80), rgb(186, 190, 186)];
+  const pick = () => S[Math.floor(R() * 8)];
+  room(k, f, u0, u1, y0, y1, d - 0.06, deep, { floor: o.floor ?? rgb(104, 102, 98), wall: o.wall ?? rgb(112, 106, 98), ceil: o.ceil ?? rgb(72, 72, 72), lamps: 'none', lit: o.lit ?? 1.15 });
+  k.detail(() => {
+    // shelves over the whole back: spines in blocks, faces between
+    for (let y = 0.15; y < H - 0.5; y += 0.38) {
+      q.box(u0 + 0.1, u1 - 0.1, y, y + 0.03, deep - 0.38, deep - 0.02, ply);
+      for (let u = u0 + 0.15; u < u1 - 0.4; ) { const a = 0.22 + R() * 0.5; if (R() < 0.25) q.box(u, u + 0.31, y + 0.03, y + 0.33, deep - 0.34, deep - 0.3, pick()); else q.box(u, u + a, y + 0.03, y + 0.3, deep - 0.33, deep - 0.06, shade(pick(), 0.8)); u += a + 0.05; }
+    }
+    // bins in rows, each with its sleeves leaning, faces up at the front
+    for (let v = 1.5, r = 0; v < deep - 1.6; v += 1.75, r++) for (let u = u0 + 0.9 + (r % 2) * 0.4; u < u1 - 1.5; u += 2.15) {
+      if (o.pallet !== false && r === 0 && Math.abs(u + 0.8 - (u0 + w * 0.42)) < 1.5) continue;
+      q.box(u, u + 1.6, 0.55, 0.62, v, v + 0.7, iron); for (const a of [0.02, 1.53]) for (const b of [0.02, 0.63]) q.box(u + a, u + a + 0.05, 0, 0.62, v + b, v + b + 0.05, iron);
+      for (let i = 0; i < 5; i++) { const c = u + 0.03 + i * 0.315; q.box(c, c + 0.29, 0.62, 0.86, v + 0.04, v + 0.66, ply); for (let j = 0; j < 4; j++) q.box(c + 0.01, c + 0.28, 0.72, 0.93 + j * 0.02, v + 0.1 + j * 0.14, v + 0.13 + j * 0.14, pick()); q.flat(c + 0.01, c + 0.28, 0.7, 0.9, v + 0.035, pick(), 0.05); }
+      if (R() < 0.55) q.who(u + 0.3 + R(), v - 0.35, R() < 0.5 ? 0 : 0.5);
+    }
+    if (o.pallet !== false) { // pallets stacked knee-high, a player and sleeves standing on them
+      const c = u0 + w * 0.42; for (let j = 0; j < 4; j++) { for (let i = 0; i < 6; i++) q.box(c - 1 + i * 0.35, c - 0.74 + i * 0.35, 0.1 + j * 0.17, 0.125 + j * 0.17, 1.1, 2.1, shade(ply, 0.95 + R() * 0.25)); for (const a of [-0.98, -0.05, 0.9]) q.box(c + a, c + a + 0.1, 0.0 + j * 0.17, 0.1 + j * 0.17, 1.1, 2.1, shade(ply, 0.8)); }
+      for (const [a, t] of [[-0.75, 0.36], [0.45, 0.36], [0.05, 0.42]] as V2[]) q.box(c + a, c + a + 0.32, 0.64, 0.64 + t, 1.45, 1.48, pick());
+      q.box(c - 0.35, c + 0.02, 0.64, 0.74, 1.25, 1.6, rgb(112, 38, 36)), q.box(c - 0.35, c + 0.02, 0.74, 1.0, 1.58, 1.62, rgb(112, 38, 36)); const p = q.at(c - 0.17, 0.745, 1.42); disc(k, [p[0], p[1] + 0.005, p[2]], 0.14, I(rgb(20, 20, 22), 1.4), 14);
+      q.box(c - 0.3, c + 0.35, 1.25, 1.6, 1.7, 1.73, rgb(196, 190, 176)), q.box(c - 0.24, c + 0.29, 1.4, 1.44, 1.695, 1.7, rgb(40, 40, 42)), q.box(c - 0.2, c + 0.15, 1.31, 1.35, 1.695, 1.7, rgb(40, 40, 42)), q.box(c, c + 0.03, 0.64, 1.25, 1.7, 1.73, iron);
+      q.who(c + 1.45, 1.3, 1.9);
+    }
+    // posts with sleeves on them, a listening bench with phones, the desk
+    for (let u = u0 + 2.6; u < u1 - 1; u += 4.6) { q.box(u - 0.17, u + 0.17, 0, H, 3.25, 3.6, rgb(84, 86, 90)); for (const y of [1.2, 1.55, 1.9]) q.flat(u - 0.14, u + 0.14, y, y + 0.29, 3.24, pick(), 0.06); }
+    q.box(u1 - 2.6, u1 - 0.4, 0, 1.0, deep - 1.7, deep - 1.1, rgb(56, 58, 62)), q.box(u1 - 2.65, u1 - 0.35, 1.0, 1.05, deep - 1.75, deep - 1.05, ply), q.box(u1 - 1.8, u1 - 1.4, 1.1, 1.38, deep - 1.35, deep - 1.32, rgb(28, 30, 34)), q.who(u1 - 1.1, deep - 0.75, 0.2);
+    for (let i = 0; i < (o.people ?? 2); i++) q.who(u0 + w * (0.1 + 0.75 * R()), 0.9 + R() * 0.3, 2 + R() * 2);
+    for (let u = u0 + 1.0; u < u1 - 0.4; u += 1.9) for (const v of [1.3, 3.9]) if (v < deep - 1) { const p = q.at(u, Math.min(H - 0.35, 2.15), v); k.tube('inn', p[0], p[2], 0.19, p[1], p[1] + 0.05, I(rgb(56, 74, 66), v), 10), ball(k, 'inn', [p[0], p[1] - 0.02, p[2]], 0.07, I(rgb(255, 226, 170), v, 3.4), 8), k.bar('inn', [p[0], p[1] + 0.05, p[2]], [p[0], y0 + H, p[2]], 0.012, 0.012, I(iron, v)); }
+    for (const v of [0.8, 2.6]) q.box(u0 + 0.2, u1 - 0.2, H - 0.12, H - 0.05, v, v + 0.07, rgb(96, 98, 102));
   });
 }
