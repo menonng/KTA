@@ -124,4 +124,14 @@ export function drawSigns(p: SignPage) {
     g.font = '700 26px "Noto Sans KR", sans-serif';
     g.fillText('가을 새 옷', 22, h * 0.93);
   });
+  // the mall's list of floors, and the notice on its boarded bays
+  const say = (g: CanvasRenderingContext2D, t: string, x: number, y: number, px: number, col: string, w = 700, a: CanvasTextAlign = 'center') => ((g.fillStyle = col), (g.font = `${w} ${px}px "Noto Sans KR", sans-serif`), (g.textAlign = a), (g.textBaseline = 'middle'), g.fillText(t, x, y));
+  p.put('sc_floors', 112, 200, (g, w, h) => {
+    (g.fillStyle = '#dcdcd6'), g.fillRect(0, 0, w, h), (g.fillStyle = '#3c4854'), g.fillRect(0, 0, w, 26), say(g, '층별 안내', w / 2, 14, 13, '#e4e4de', 800);
+    [['7F', '하늘정원'], ['6F', '사무실'], ['5F', '세움홀'], ['4F', '세움홀 · 매표'], ['3F', '준비 중'], ['2F', '기차 타는 곳'], ['1F', '카페 · 책방'], ['B1', '주차장']].forEach(([a, b], i) => { const y = 38 + i * 20; (g.fillStyle = i % 2 ? '#dcdcd6' : '#ccccc4'), g.fillRect(4, y - 10, w - 8, 20), say(g, a, 18, y, 12, '#8a4038', 900), say(g, b, 36, y, 10.5, '#34383c', 700, 'left'); });
+  });
+  p.put('sc_notice', 84, 112, (g, w, h) => {
+    (g.fillStyle = '#d4d3cc'), g.fillRect(0, 0, w, h), (g.fillStyle = '#4c5c6c'), g.fillRect(0, 0, w, 24), say(g, '안 내', w / 2, 13, 13, '#e0e0da', 800);
+    say(g, '새 단장 중입니다', w / 2, 40, 9.5, '#34383c', 800), say(g, '입점 문의', w / 2, 92, 9, '#8a4038', 800); g.fillStyle = '#9a9a94'; for (let i = 0; i < 4; i++) g.fillRect(10, 54 + i * 8, w - 20 - (i % 2) * 16, 2);
+  });
 }

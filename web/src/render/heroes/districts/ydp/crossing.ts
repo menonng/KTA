@@ -51,65 +51,6 @@ export function fashionBlock(k: Kit) {
 }
 
 /**
- * The old bank: five storeys, 23 m by the photograph (the map has 17). A front of white granite, two broad piers and a beam round a
- * tall screen of bronze glass; three doors between thin posts under it, a glass porch; the sides in buff tile with small windows.
- */
-export function oldBank(k: Kit) {
-  const A: V2 = [-1734.7, 4399.7], B: V2 = [-1742.4, 4379.5], C: V2 = [-1755.5, 4384.75], D: V2 = [-1751.35, 4406.35], H = 23.2;
-  const f = new Face(k, A, B), w = f.len, gr = rgb(190, 189, 184), S = L(gr, 1.3, 0.55, 2), IN = L(shade(gr, 0.6)), bz = L(rgb(92, 78, 62)), buff = rgb(164, 146, 128), T = L(buff, 0.9, 0.9), a = 4.7, b = w - 4.5;
-  const mid: Hole = { u0: a, u1: b, y0: 0, y1: 20.8 };
-  f.wall('stone', 0, w, 0, H, [mid, { u0: w - 2.4, u1: w - 1.1, y0: 0, y1: 2.5 }], S);
-  f.reveal('stone', mid, 1.3, IN);
-  f.box('metal', w - 2.4, w - 1.1, 0, 2.5, -0.5, -0.4, L(DARK));
-  // three square recesses in the beam
-  k.detail(() => { for (let i = 0; i < 3; i++) { const u = a + ((b - a) * (i + 0.5)) / 3; for (const [x0, x1, y0, y1] of [[u - 1.2, u + 1.2, 21.3, 21.4], [u - 1.2, u + 1.2, 22.5, 22.6], [u - 1.25, u - 1.15, 21.3, 22.6], [u + 1.15, u + 1.25, 21.3, 22.6]]) f.box('stone', x0, x1, y0, y1, 0, 0.06, L(shade(gr, 0.7))); } });
-  // the bronze screen: eight bays of upright fins, a panel at each floor
-  const n = 9, s = (b - a) / n, y0 = 8.4, y1 = 20.8;
-  f.box('stone', a, b, y0 - 1.1, y0, -1.3, -0.5, L(rgb(140, 116, 98), 1.4, 0));
-  f.box('stone', a, b, y1 - 1.5, y1, -1.3, -0.5, L(rgb(140, 116, 98), 1.4, 0));
-  for (let j = 0; j < 4; j++) {
-    const y = y0 + j * 2.72;
-    f.glass(a, b, y, y + 0.7, -1, { nu: n, nv: 1, col: rgb(74, 62, 48), line: 0.05, dark: true, use: -1 });
-    f.glass(a, b, y + 0.7, y + 2.72, -1, { nu: n, nv: 1, col: rgb(64, 60, 50), line: 0.05, dark: true, use: 0 });
-  }
-  k.detail(() => { for (let i = 0; i <= n; i++) for (const e of i % 3 ? [0] : [-0.13, 0.13]) f.box('metal', a + i * s + e - 0.07, a + i * s + e + 0.07, y0, y1 - 1.5, -1, -0.45, bz); for (let j = 1; j < 4; j++) f.box('metal', a, b, y0 + j * 2.72 - 0.06, y0 + j * 2.72 + 0.06, -1, -0.8, bz); });
-  // the ground floor: two posts, tall doors
-  for (const i of [1, 2]) { const u = a + ((b - a) * i) / 3; f.box('stone', u - 0.35, u + 0.35, 0, y0 - 1.1, -1.3, -0.45, S); }
-  fitOut(k, f, a, b, 0.5, 4.4, -1.4, ['bank'], 6);
-  f.glass(a, b, 4.4, y0 - 1.1, -1.38, { nu: 9, nv: 1, col: rgb(62, 58, 50), line: 0.05, dark: true, use: 2 });
-  f.box('metal', a, b, 4.3, 4.5, -1.4, -1.2, bz);
-  k.detail(() => { for (let i = 0; i <= 9; i++) f.box('metal', a + (i * (b - a)) / 9 - 0.05, a + (i * (b - a)) / 9 + 0.05, 0.4, 7.3, -1.4, -1.25, bz); });
-  // steps and the glass porch
-  for (let i = 0; i < 3; i++) f.box('stone', a - 0.3 + i * 0.3, b - i * 0.3, 0, 0.17 * (i + 1), -1.5, -0.1 - i * 0.3, L(rgb(176, 175, 170)));
-  const pr = f.part(w / 2 - 1.6, w / 2 + 1.6, 0.1);
-  for (const q of [pr, new Face(k, pr.xz(0, -1.4), pr.xz(0)), new Face(k, pr.xz(3.2), pr.xz(3.2, -1.4))]) q.pane(0, q.len, 0.5, 3.1, 0, 0.3, 1), q.frame({ u0: 0, u1: q.len, y0: 0.5, y1: 3.1 }, -0.05, 0.09, 0.1, bz, q === pr ? { u: [1.6] } : {});
-  pr.box('metal', -0.1, 3.3, 3.1, 3.45, -1.5, 0.15, bz, true);
-  lightbox(f, a - 0.2, b + 0.2, 7.35, 8.25, -0.45, -0.3, rgb(52, 74, 104), { night: 0.7 });
-  f.letters('ydp_bankold', w / 2, 7.55, 0.5, { col: rgb(232, 232, 228), d: -0.29, t: 0.03, day: 0.14, night: 1.1 });
-  // the north side: buff tile, four rows of small windows, white corners
-  const wn = (q: Face, us: V2[], floors: number[]) => {
-    const Hs: Hole[] = floors.flatMap((y) => us.map(([u, x]) => ({ u0: u, u1: u + x, y0: x < 0.9 ? y + 0.4 : y, y1: y + 1.45 })));
-    q.wall('stone', 0, q.len, 0, H - 0.2, Hs, T);
-    for (const h of Hs) q.reveal('stone', h, 0.16, L(shade(buff, 0.55))), q.glass(h.u0, h.u1, h.y0, h.y1, -0.16, { nu: 2, nv: 1, col: rgb(60, 66, 70), line: 0.05, dark: true, use: 0 });
-  };
-  const north = new Face(k, B, C);
-  wn(north, [[1.6, 1.5], [3.7, 1.5], [9.2, 0.6], [11.4, 1.4]], [5.2, 9.2, 13.2, 17.2]);
-  north.box('stone', -0.02, 1, 0, H, -0.2, 0.12, S), north.box('stone', north.len - 0.9, north.len, 0, H, -0.2, 0.12, S);
-  wn(new Face(k, C, D), [[2, 1.5], [6, 1.5], [10, 1.5], [15, 1.5]], [5.2, 9.2, 13.2, 17.2]);
-  wn(new Face(k, D, A), [[2, 1.5], [6, 1.5], [11, 1.5]], [5.2, 9.2, 13.2, 17.2]);
-  k.roof('stone', [A, B, C, D], H, 1.1, 0.5, S, ROOF);
-  // on the roof: a stair head and the round aerial
-  k.box('conc', -1747, H - 1.1, 4394, 3.4, 3, 2.6, -0.4, L(rgb(170, 166, 158)), true);
-  k.detail(() => {
-    const c = f.xz(w - 2, -2.4), y = H + 0.9;
-    k.tube('metal', c[0], c[1], 0.12, H - 1.1, y, L(STEEL), 8);
-    const q = f.part(w - 3.1, w - 0.9, -2.2), r = Array.from({ length: 16 }, (_, i) => [1.1 + Math.cos(i * 0.3927) * 1.1, y + Math.sin(i * 0.3927) * 1.1] as V2);
-    q.plate('metal', r, 0, 0.12, L(rgb(204, 204, 200)));
-    q.wire('metal', [[1.1, y, 0.1], [1.1, y, 0.8]], 0.05, L(STEEL));
-  });
-}
-
-/**
  * The cotton mill's office of 1936: one storey of red brick under a low gable of slate, a band of granite over the windows, two
  * porches with round arches of dressed stone and thick flat lids. The map gives it 13.8 m; the photographs say about 7.
  */
