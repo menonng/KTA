@@ -1,11 +1,32 @@
 // 용산·삼각지·남영: where its hand-built buildings stand (docs/districts/yongsan.md: photographs and measures).
 import type { HeroPlace } from '../../places';
 import { boxAt } from '../../places';
+import { CABINS, COLS, LEGS, LOT, MORE, NORTH, P, PANELS, SOUTHWEST, TRACKS } from './lines';
+
+type V2 = [number, number];
+/** Boxes along a line of fence, and one of the station's own frame (s, t), all from the street up. */
+const fence = (q: V2[], h: number) => q.slice(1).flatMap((b, i) => boxAt(q[i], b, 0, Math.hypot(b[0] - q[i][0], b[1] - q[i][1]), -0.12, 0.12, h));
+const block = (s0: number, t0: number, s1: number, t1: number, h: number) => { const [x, z] = P((s0 + s1) / 2, (t0 + t1) / 2); return [x, z, Math.atan2(0.674, 0.7388), (s1 - s0) / 2, (t1 - t0) / 2, h]; };
 
 export const HEROES: HeroPlace[] = [
   // (the core splits the map's one outline round the station's halls: a point in its middle, one in each strip before the
   // fronts, the strip at the steps' head, the two car ramps the map makes 63 m high)
-  { id: 'yongsan_mall', at: [[3492, 3085], [3391, 3105], [3463, 3157.5], [3570, 3079.5], [3475.5, 3103.5], [3490, 3135], [3476, 3162]], on: [3478, 3160], show: 1500 },
+  { id: 'yongsan_mall', at: [[3463, 3157.5], [3492, 3085], [3570, 3079.5], [3476, 3162]], on: [3478, 3160], show: 1500 },
+  { id: 'yongsan_drum', at: [[3514.3, 3103.1], [3495.2, 3116.3]], on: [3478, 3160], show: 1500 },
+  { id: 'yongsan_steps', at: [[3492, 3112], [3475.5, 3103.5], [3489.3, 3135]], on: [3478, 3160], show: 1500 },
+  // (the blocks over the tracks: the parts the station's plan cuts the map's outline into, stations/yongsan.json)
+  { id: 'yongsan_south', at: [[3351, 3137.3], [3367.8, 3189.8]], on: [3478, 3160], show: 1800 },
+  { id: 'yongsan_garden', at: [[3418.6, 3105.9], [3391, 3105]], on: [3478, 3160], show: 1500 },
+  { id: 'yongsan_north', at: [[3504, 2990.7], [3546.9, 3037.5], [3516, 2940.7]], on: [3478, 3160], show: 1800 },
+  { id: 'yongsan_west', at: [[3377.7, 3061]], on: [3478, 3160], show: 1200 },
+  { id: 'yongsan_hall', at: [[3451.8, 3041.8]], on: [3478, 3160], show: 420 },
+  { id: 'yongsan_square', at: [[3508, 3166], [3540.9, 3134.2], [3556.6, 3104.8], [3474, 3196], [3426.1, 3174.3], [3419.1, 3176.1]], on: [3478, 3160], show: 900 },
+  // the old depot's ground west of the tracks, in four pieces (several points each: the weeds are drawn near any of them), and the lot east of them
+  { id: 'yongsan_yardnorth', at: [[3040, 3010], [3160, 2900], [2950, 2880], [3290, 2872], [3130, 3060]], on: [3040, 3010], show: 1200 },
+  { id: 'yongsan_yardsouth', at: [[3020, 3220], [3120, 3180], [2950, 3380], [2950, 3150]], on: [3040, 3010], show: 1000 },
+  { id: 'yongsan_yardwest', at: [[2780, 3150], [2700, 3000], [2700, 3280], [2820, 3420], [2860, 2960]], on: [3040, 3010], show: 1000 },
+  { id: 'yongsan_yardedge', at: [[3240, 3005], [3060, 2800], [2850, 2840], [2720, 3410], [3060, 3336], [3180, 3150], [3272.2, 3074.9]], on: [3040, 3010], show: 1000 },
+  { id: 'yongsan_lot', at: [[3189.9, 3401.4], [3270, 3290], [3140, 3490]], on: [3190, 3400], show: 800 },
   { id: 'yongsan_cube', at: [[3806.4, 3151]], on: [3762, 3120], show: 1500 },
   { id: 'yongsan_stepped', at: [[3736, 3240]], on: [3690, 3232], show: 1600 },
   { id: 'yongsan_pair', at: [[3664, 3115]], on: [3698, 3137], show: 2000 },
@@ -32,8 +53,21 @@ export const OUTSIDE: number[] = [
   ...boxAt([3543.89, 3100.06], [3586.55, 3063.01], 12.2, 56.4, -3, 3.2, 15),
   ...boxAt([3530.8, 3084.97], [3573.4, 3047.9], 0, 56.5, -22, 0, 33),
   3588.8, 3048.4, 0.7, 8.6, 8.6, 41,
-  ...[[3534, 3141.2], [3526, 3134.3], [3510.6, 3143.4], [3502.4, 3136.8]].flatMap(([x, z]) => [x, z, 0, 0.6, 0.6, 18]),
-  3520.4, 3154.2, 0.7, 2.4, 2.4, 29,
+  // yongsan_steps: columns on the square, the tower; beside the flight one walks (stations/yongsan.json exit 1): boxes of bamboo and the
+  // moving stairs on the left, the steps under the drum and the wall on the right
+  ...[...COLS.slice(3), ...MORE].flatMap(([s, t]) => block(s - 0.6, t - 0.6, s + 0.6, t + 0.6, 18)),
+  ...block(-42.8, 101.8, -38, 106.6, 29), ...block(-54.3, 41, -47.6, 78.6, 9), ...block(-32.1, 42, -20.4, 71.4, 9), ...block(-24.4, 70.2, -20.6, 73, 1),
+  // yongsan_drum: its columns, the glass drum of the way in
+  ...LEGS.flatMap((a) => { const e = (a * Math.PI) / 180, s = -10.45 + Math.sin(e) * 19, t = 62.35 + Math.cos(e) * 19; return block(s - 1, t - 1, s + 1, t + 1, 18); }),
+  ...block(-19.6, 50, -1.3, 68.6, 17), ...block(-16.6, 68.6, -4.3, 72, 17),
+  // yongsan_square: the ring's foot, kiosk, vents, the back of the bus stop, the cars' cheeks; yongsan_south: its stair tower
+  ...boxAt([3472.4, 3179.4], [3493.4, 3156.6], 11.6, 15.4, -1, 1, 7), ...block(-12.6, 101.1, -6, 104.7, 3), ...block(16.8, 97.7, 25.4, 100.1, 2.3),
+  ...boxAt([3541.2, 3147.6], [3551.2, 3135.8], 0, 15.4, -0.75, -0.65, 2.4), ...boxAt([3436.75, 3185.4], [3413.15, 3166.25], 0, 30.4, -0.15, 0.15, 1.1), ...boxAt([3434.45, 3188.4], [3410.75, 3172.15], 0, 28.7, -0.15, 0.15, 1.1),
+  ...block(-189, 33.4, -181, 42, 27),
+  // the old depot: its fences (open at the gates), cabins, the covered heap, the shed
+  ...fence(NORTH, 3), ...fence(SOUTHWEST, 3), ...fence(TRACKS, 2.6), ...fence(PANELS, 2.2), ...fence(LOT, 3),
+  ...CABINS.flatMap(([a, b, d, n]) => boxAt(a, b, 0, Math.hypot(b[0] - a[0], b[1] - a[1]), -d, 0, n * 2.75)),
+  3354, 2887, 0.1, 6.4, 10.5, 3.2, ...boxAt([3176, 3058], [3200, 3041], 0, 29.4, -9.5, -9.2, 3),
   // yongsan_spa: the gate's two poles
   3424.3, 3340.2, 0, 0.25, 0.25, 11, 3417.2, 3350.9, 0, 0.25, 0.25, 11,
   // yongsan_trackside: the sheet fence towards the tracks, the site office behind it
