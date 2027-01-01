@@ -16,6 +16,8 @@ import { mosque } from './mosque';
 import { dots, library } from './records';
 import { vinyl } from './wax';
 import { wardOffice } from './wardoffice';
+import { coffeeWorks, craftHouse, diamondHall, pastryHouse } from './avenue';
+import { hillCourt, hillHotel, hillPool } from './hill';
 import names from './names.json';
 
 export { glyphs, names };
@@ -36,4 +38,11 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   itaewon_music: library,
   itaewon_wax: vinyl,
   itaewon_punkt: dots,
+  itaewon_hill: hillHotel,
+  itaewon_craft: craftHouse,
+  itaewon_pastry: pastryHouse,
+  itaewon_works: coffeeWorks,
+  itaewon_net: diamondHall,
+  itaewon_hillcourt: hillCourt,
+  itaewon_hillpool: hillPool,
 };

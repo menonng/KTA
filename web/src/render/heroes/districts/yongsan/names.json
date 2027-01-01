@@ -1,134 +1,618 @@
 {
-  "yongsan_rail": {"t": "RAILPARK", "f": "semi"},
-  "yongsan_mall": {"t": "MALL", "f": "semi"},
-  "yongsan_rp": {"t": "RP", "f": "semi"},
-  "yongsan_rpdc": {"t": "RPM", "f": "serif"},
-  "yongsan_duty1": {"t": "KORYO RAILPARK", "f": "semi"},
-  "yongsan_duty2": {"t": "duty", "f": "semi"},
-  "yongsan_duty3": {"t": "free", "f": "semi"},
-  "yongsan_stn": {"t": "용산역", "f": "extra"},
-  "yongsan_stn_en": {"t": "Yongsan Station", "f": "semi"},
-  "yongsan_czv": {"t": "CZV", "f": "black"},
-  "yongsan_max": {"t": "MAX", "f": "black"},
-  "yongsan_m1": {"t": "온", "f": "black"},
-  "yongsan_m2": {"t": "마", "f": "black"},
-  "yongsan_m3": {"t": "트", "f": "black"},
-  "yongsan_haeon": {"t": "HAEON", "f": "semi"},
-  "yongsan_mirae": {"t": "NURI", "f": "black"},
-  "yongsan_s1": {"t": "은하커피", "f": "extra"},
-  "yongsan_s2": {"t": "두나은행", "f": "black"},
-  "yongsan_s3": {"t": "밀밭베이커리", "f": "extra"},
-  "yongsan_s4": {"t": "새봄약국", "f": "extra"},
-  "yongsan_saebit": {"t": "새빛호텔 용산", "f": "extra"},
-  "yongsan_oneum": {"t": "ONEUM", "f": "jost"},
-  "yongsan_mir": {"t": "MIRE HOTELS", "f": "semi"},
-  "yongsan_exh": {"t": "전시관", "f": "extra"},
-  "yongsan_spa1": {"t": "청룡불가마", "f": "black"},
-  "yongsan_spa24": {"t": "24H", "f": "black"},
-  "yongsan_exh_en": {"t": "Exhibition Hall", "f": "semi"},
-  "yongsan_in": {"t": "들어가는 곳", "f": "extra"},
-  "yongsan_in_en": {"t": "Entrance", "f": "semi"},
-  "yongsan_ion_i": {"t": "I", "f": "black"},
-  "yongsan_ion_dash": {"t": "-", "f": "black"},
-  "yongsan_ion_o": {"t": "O", "f": "black"},
-  "yongsan_ion_n": {"t": "N", "f": "black"},
-  "yongsan_ion_ko": {"t": "아이온플라자", "f": "extra"},
-  "yongsan_flat1": {"t": "이든뷰", "f": "extra"},
-  "yongsan_flat2": {"t": "이든뷰 용산", "f": "extra"},
-  "yongsan_w0": {"t": "테라스윈 용산", "f": "extra"},
-  "yongsan_w1": {"t": "물결커피", "f": "extra"},
-  "yongsan_w2": {"t": "동네장터", "f": "extra"},
-  "yongsan_w3": {"t": "결미용실", "f": "extra"},
-  "yongsan_b0": {"t": "오르펠 용산", "f": "extra"},
-  "yongsan_b1": {"t": "너른은행", "f": "extra"},
-  "yongsan_b2": {"t": "글숲서점", "f": "extra"},
-  "yongsan_b3": {"t": "맑은의원", "f": "extra"},
-  "yongsan_b4": {"t": "한터부동산", "f": "extra"},
-  "yongsan_g1": {"t": "푸르누리 타워", "f": "extra"},
-  "yongsan_g2": {"t": "밤물결 타워", "f": "extra"},
-  "yongsan_g3": {"t": "결옷집", "f": "extra"},
-  "yongsan_yo": {"t": "용", "f": "extra"},
-  "yongsan_sa": {"t": "산", "f": "extra"},
-  "yongsan_ye": {"t": "역", "f": "extra"},
-  "yongsan_railmall": {"t": "RAILPARK MALL", "f": "semi"},
-  "yongsan_exit": {"t": "출입구", "f": "extra"},
-  "yongsan_one": {"t": "1", "f": "extra"},
-  "yongsan_info": {"t": "안내 INFORMATION", "f": "extra"},
-  "yongsan_way": {"t": "타는 곳", "f": "extra"},
-  "yongsan_gate": {"t": "공사 차량 출입문", "f": "extra"},
-  "yongsan_i_holm": {"t": "HOLM", "f": "black"},
-  "yongsan_i_holmhome": {"t": "HOLM HOME", "f": "semi"},
-  "yongsan_i_lush": {"t": "풀내음비누", "f": "extra"},
-  "yongsan_i_yuni": {"t": "UNIFOLK", "f": "black"},
-  "yongsan_i_basic": {"t": "민무늬옷장", "f": "extra"},
-  "yongsan_i_walk": {"t": "걸음연구소", "f": "extra"},
-  "yongsan_i_seekor": {"t": "색조코너", "f": "extra"},
-  "yongsan_i_ssol": {"t": "솔기가죽", "f": "extra"},
-  "yongsan_i_arche": {"t": "ARCHET CAFE", "f": "semi"},
-  "yongsan_i_saro": {"t": "SARO", "f": "jost"},
-  "yongsan_i_shake": {"t": "흔들버거", "f": "black"},
-  "yongsan_i_bread": {"t": "타르틴골목", "f": "extra"},
-  "yongsan_i_dimsum": {"t": "팀호관", "f": "extra"},
-  "yongsan_i_musin": {"t": "무던사", "f": "black"},
-  "yongsan_i_masi": {"t": "Massimo Duri", "f": "serif"},
-  "yongsan_i_allsae": {"t": "ALLSEASONS", "f": "semi"},
-  "yongsan_i_rush": {"t": "RUSHY", "f": "black"},
-  "yongsan_i_kuer": {"t": "쿠에르", "f": "extra"},
-  "yongsan_i_drow": {"t": "드로우핏", "f": "extra"},
-  "yongsan_i_garden": {"t": "가든준호", "f": "extra"},
-  "yongsan_i_tomi": {"t": "톰과이", "f": "extra"},
-  "yongsan_i_codes": {"t": "CODES", "f": "black"},
-  "yongsan_i_onon": {"t": "온앤안", "f": "extra"},
-  "yongsan_i_roem": {"t": "ROHEM", "f": "jost"},
-  "yongsan_i_stone": {"t": "돌벤지", "f": "extra"},
-  "yongsan_i_olive": {"t": "올리브양", "f": "extra"},
-  "yongsan_i_lora": {"t": "로라로나", "f": "extra"},
-  "yongsan_i_oursbake": {"t": "우리베이커리", "f": "extra"},
-  "yongsan_i_northwall": {"t": "북벽산장", "f": "black"},
-  "yongsan_i_discov": {"t": "디스커버", "f": "black"},
-  "yongsan_i_abz": {"t": "ABZ MART", "f": "black"},
-  "yongsan_i_golf": {"t": "나이스샷", "f": "extra"},
-  "yongsan_i_samso": {"t": "쌈손가방", "f": "extra"},
-  "yongsan_i_hedgie": {"t": "고슴도치", "f": "extra"},
-  "yongsan_i_lacos": {"t": "악어네", "f": "extra"},
-  "yongsan_i_naiki": {"t": "NAIKEY", "f": "black"},
-  "yongsan_i_adios": {"t": "adios", "f": "black"},
-  "yongsan_i_kovern": {"t": "커버난", "f": "extra"},
-  "yongsan_i_konvers": {"t": "CONVERT", "f": "black"},
-  "yongsan_i_epig": {"t": "에피그림", "f": "extra"},
-  "yongsan_i_doks": {"t": "닥슨", "f": "extra"},
-  "yongsan_i_tea": {"t": "차지은", "f": "extra"},
-  "yongsan_i_crepe": {"t": "위크레이프", "f": "extra"},
-  "yongsan_i_pretz": {"t": "꽈배기아주머니", "f": "extra"},
-  "yongsan_i_oden": {"t": "양파어묵", "f": "extra"},
-  "yongsan_i_ninten": {"t": "닌텐토", "f": "black"},
-  "yongsan_i_plays": {"t": "플레이정거장", "f": "black"},
-  "yongsan_i_koto": {"t": "코토공방", "f": "black"},
-  "yongsan_i_ichi": {"t": "이치방쿠폰", "f": "black"},
-  "yongsan_i_fivef": {"t": "FIVE BROS", "f": "black"},
-  "yongsan_i_amor": {"t": "아모르나포리", "f": "extra"},
-  "yongsan_i_simon": {"t": "시몽스", "f": "extra"},
-  "yongsan_i_natu": {"t": "나뚜지", "f": "extra"},
-  "yongsan_i_lazy": {"t": "게으른보이", "f": "extra"},
-  "yongsan_i_himart": {"t": "하이마당", "f": "black"},
-  "yongsan_i_books": {"t": "글숲서점", "f": "black"},
-  "yongsan_i_hansem": {"t": "한새가구", "f": "extra"},
-  "yongsan_i_ilroom": {"t": "일루움", "f": "extra"},
-  "yongsan_i_robot": {"t": "로봇기지", "f": "black"},
-  "yongsan_i_brick": {"t": "벽돌나라", "f": "black"},
-  "yongsan_i_tami": {"t": "타미공방", "f": "black"},
-  "yongsan_i_acorn": {"t": "도토리언덕", "f": "extra"},
-  "yongsan_i_pong": {"t": "팡마트", "f": "black"},
-  "yongsan_i_mallin": {"t": "RAILPARK MALL", "f": "black"},
-  "yongsan_i_joy": {"t": "신나는 정거장", "f": "black"},
-  "yongsan_i_joyen": {"t": "JOYFUL STATION", "f": "black"},
-  "yongsan_i_popcorn": {"t": "팝콘공장", "f": "black"},
-  "yongsan_i_ticket": {"t": "표 사는 곳", "f": "extra"},
-  "yongsan_i_soda": {"t": "음료는 셀프", "f": "extra"},
-  "yongsan_i_info": {"t": "안내 INFORMATION", "f": "extra"},
-  "yongsan_i_house": {"t": "요정의 찻집", "f": "extra"},
-  "yongsan_i_garden4": {"t": "옥상 정원", "f": "extra"},
-  "yongsan_i_way3": {"t": "3F  용산역 맞이방", "f": "extra"},
-  "yongsan_i_sweet": {"t": "부창빵집", "f": "extra"},
-  "yongsan_i_arcade": {"t": "인형뽑기", "f": "black"}
+ "yongsan_rail": {
+  "t": "RAILPARK",
+  "f": "semi"
+ },
+ "yongsan_mall": {
+  "t": "MALL",
+  "f": "semi"
+ },
+ "yongsan_rp": {
+  "t": "RP",
+  "f": "semi"
+ },
+ "yongsan_rpdc": {
+  "t": "RPM",
+  "f": "serif"
+ },
+ "yongsan_duty1": {
+  "t": "KORYO RAILPARK",
+  "f": "semi"
+ },
+ "yongsan_duty2": {
+  "t": "duty",
+  "f": "semi"
+ },
+ "yongsan_duty3": {
+  "t": "free",
+  "f": "semi"
+ },
+ "yongsan_stn": {
+  "t": "용산역",
+  "f": "extra"
+ },
+ "yongsan_stn_en": {
+  "t": "Yongsan Station",
+  "f": "semi"
+ },
+ "yongsan_czv": {
+  "t": "CZV",
+  "f": "black"
+ },
+ "yongsan_max": {
+  "t": "MAX",
+  "f": "black"
+ },
+ "yongsan_m1": {
+  "t": "온",
+  "f": "black"
+ },
+ "yongsan_m2": {
+  "t": "마",
+  "f": "black"
+ },
+ "yongsan_m3": {
+  "t": "트",
+  "f": "black"
+ },
+ "yongsan_haeon": {
+  "t": "HAEON",
+  "f": "semi"
+ },
+ "yongsan_mirae": {
+  "t": "NURI",
+  "f": "black"
+ },
+ "yongsan_s1": {
+  "t": "은하커피",
+  "f": "extra"
+ },
+ "yongsan_s2": {
+  "t": "두나은행",
+  "f": "black"
+ },
+ "yongsan_s3": {
+  "t": "밀밭베이커리",
+  "f": "extra"
+ },
+ "yongsan_s4": {
+  "t": "새봄약국",
+  "f": "extra"
+ },
+ "yongsan_saebit": {
+  "t": "새빛호텔 용산",
+  "f": "extra"
+ },
+ "yongsan_oneum": {
+  "t": "ONEUM",
+  "f": "jost"
+ },
+ "yongsan_mir": {
+  "t": "MIRE HOTELS",
+  "f": "semi"
+ },
+ "yongsan_exh": {
+  "t": "전시관",
+  "f": "extra"
+ },
+ "yongsan_spa1": {
+  "t": "청룡불가마",
+  "f": "black"
+ },
+ "yongsan_spa24": {
+  "t": "24H",
+  "f": "black"
+ },
+ "yongsan_exh_en": {
+  "t": "Exhibition Hall",
+  "f": "semi"
+ },
+ "yongsan_in": {
+  "t": "들어가는 곳",
+  "f": "extra"
+ },
+ "yongsan_in_en": {
+  "t": "Entrance",
+  "f": "semi"
+ },
+ "yongsan_ion_i": {
+  "t": "I",
+  "f": "black"
+ },
+ "yongsan_ion_dash": {
+  "t": "-",
+  "f": "black"
+ },
+ "yongsan_ion_o": {
+  "t": "O",
+  "f": "black"
+ },
+ "yongsan_ion_n": {
+  "t": "N",
+  "f": "black"
+ },
+ "yongsan_ion_ko": {
+  "t": "아이온플라자",
+  "f": "extra"
+ },
+ "yongsan_flat1": {
+  "t": "이든뷰",
+  "f": "extra"
+ },
+ "yongsan_flat2": {
+  "t": "이든뷰 용산",
+  "f": "extra"
+ },
+ "yongsan_w0": {
+  "t": "테라스윈 용산",
+  "f": "extra"
+ },
+ "yongsan_w1": {
+  "t": "물결커피",
+  "f": "extra"
+ },
+ "yongsan_w2": {
+  "t": "동네장터",
+  "f": "extra"
+ },
+ "yongsan_w3": {
+  "t": "결미용실",
+  "f": "extra"
+ },
+ "yongsan_b0": {
+  "t": "오르펠 용산",
+  "f": "extra"
+ },
+ "yongsan_b1": {
+  "t": "너른은행",
+  "f": "extra"
+ },
+ "yongsan_b2": {
+  "t": "글숲서점",
+  "f": "extra"
+ },
+ "yongsan_b3": {
+  "t": "맑은의원",
+  "f": "extra"
+ },
+ "yongsan_b4": {
+  "t": "한터부동산",
+  "f": "extra"
+ },
+ "yongsan_g1": {
+  "t": "푸르누리 타워",
+  "f": "extra"
+ },
+ "yongsan_g2": {
+  "t": "밤물결 타워",
+  "f": "extra"
+ },
+ "yongsan_g3": {
+  "t": "결옷집",
+  "f": "extra"
+ },
+ "yongsan_yo": {
+  "t": "용",
+  "f": "extra"
+ },
+ "yongsan_sa": {
+  "t": "산",
+  "f": "extra"
+ },
+ "yongsan_ye": {
+  "t": "역",
+  "f": "extra"
+ },
+ "yongsan_railmall": {
+  "t": "RAILPARK MALL",
+  "f": "semi"
+ },
+ "yongsan_exit": {
+  "t": "출입구",
+  "f": "extra"
+ },
+ "yongsan_one": {
+  "t": "1",
+  "f": "extra"
+ },
+ "yongsan_info": {
+  "t": "안내 INFORMATION",
+  "f": "extra"
+ },
+ "yongsan_way": {
+  "t": "타는 곳",
+  "f": "extra"
+ },
+ "yongsan_gate": {
+  "t": "공사 차량 출입문",
+  "f": "extra"
+ },
+ "yongsan_i_holm": {
+  "t": "HOLM",
+  "f": "black"
+ },
+ "yongsan_i_holmhome": {
+  "t": "HOLM HOME",
+  "f": "semi"
+ },
+ "yongsan_i_lush": {
+  "t": "풀내음비누",
+  "f": "extra"
+ },
+ "yongsan_i_yuni": {
+  "t": "UNIFOLK",
+  "f": "black"
+ },
+ "yongsan_i_basic": {
+  "t": "민무늬옷장",
+  "f": "extra"
+ },
+ "yongsan_i_walk": {
+  "t": "걸음연구소",
+  "f": "extra"
+ },
+ "yongsan_i_seekor": {
+  "t": "색조코너",
+  "f": "extra"
+ },
+ "yongsan_i_ssol": {
+  "t": "솔기가죽",
+  "f": "extra"
+ },
+ "yongsan_i_arche": {
+  "t": "ARCHET CAFE",
+  "f": "semi"
+ },
+ "yongsan_i_saro": {
+  "t": "SARO",
+  "f": "jost"
+ },
+ "yongsan_i_shake": {
+  "t": "흔들버거",
+  "f": "black"
+ },
+ "yongsan_i_bread": {
+  "t": "타르틴골목",
+  "f": "extra"
+ },
+ "yongsan_i_dimsum": {
+  "t": "팀호관",
+  "f": "extra"
+ },
+ "yongsan_i_musin": {
+  "t": "무던사",
+  "f": "black"
+ },
+ "yongsan_i_masi": {
+  "t": "Massimo Duri",
+  "f": "serif"
+ },
+ "yongsan_i_allsae": {
+  "t": "ALLSEASONS",
+  "f": "semi"
+ },
+ "yongsan_i_rush": {
+  "t": "RUSHY",
+  "f": "black"
+ },
+ "yongsan_i_kuer": {
+  "t": "쿠에르",
+  "f": "extra"
+ },
+ "yongsan_i_drow": {
+  "t": "드로우핏",
+  "f": "extra"
+ },
+ "yongsan_i_garden": {
+  "t": "가든준호",
+  "f": "extra"
+ },
+ "yongsan_i_tomi": {
+  "t": "톰과이",
+  "f": "extra"
+ },
+ "yongsan_i_codes": {
+  "t": "CODES",
+  "f": "black"
+ },
+ "yongsan_i_onon": {
+  "t": "온앤안",
+  "f": "extra"
+ },
+ "yongsan_i_roem": {
+  "t": "ROHEM",
+  "f": "jost"
+ },
+ "yongsan_i_stone": {
+  "t": "돌벤지",
+  "f": "extra"
+ },
+ "yongsan_i_olive": {
+  "t": "올리브양",
+  "f": "extra"
+ },
+ "yongsan_i_lora": {
+  "t": "로라로나",
+  "f": "extra"
+ },
+ "yongsan_i_oursbake": {
+  "t": "우리베이커리",
+  "f": "extra"
+ },
+ "yongsan_i_northwall": {
+  "t": "북벽산장",
+  "f": "black"
+ },
+ "yongsan_i_discov": {
+  "t": "디스커버",
+  "f": "black"
+ },
+ "yongsan_i_abz": {
+  "t": "ABZ MART",
+  "f": "black"
+ },
+ "yongsan_i_golf": {
+  "t": "나이스샷",
+  "f": "extra"
+ },
+ "yongsan_i_samso": {
+  "t": "쌈손가방",
+  "f": "extra"
+ },
+ "yongsan_i_hedgie": {
+  "t": "고슴도치",
+  "f": "extra"
+ },
+ "yongsan_i_lacos": {
+  "t": "악어네",
+  "f": "extra"
+ },
+ "yongsan_i_naiki": {
+  "t": "NAIKEY",
+  "f": "black"
+ },
+ "yongsan_i_adios": {
+  "t": "adios",
+  "f": "black"
+ },
+ "yongsan_i_kovern": {
+  "t": "커버난",
+  "f": "extra"
+ },
+ "yongsan_i_konvers": {
+  "t": "CONVERT",
+  "f": "black"
+ },
+ "yongsan_i_epig": {
+  "t": "에피그림",
+  "f": "extra"
+ },
+ "yongsan_i_doks": {
+  "t": "닥슨",
+  "f": "extra"
+ },
+ "yongsan_i_tea": {
+  "t": "차지은",
+  "f": "extra"
+ },
+ "yongsan_i_crepe": {
+  "t": "위크레이프",
+  "f": "extra"
+ },
+ "yongsan_i_pretz": {
+  "t": "꽈배기아주머니",
+  "f": "extra"
+ },
+ "yongsan_i_oden": {
+  "t": "양파어묵",
+  "f": "extra"
+ },
+ "yongsan_i_ninten": {
+  "t": "닌텐토",
+  "f": "black"
+ },
+ "yongsan_i_plays": {
+  "t": "플레이정거장",
+  "f": "black"
+ },
+ "yongsan_i_koto": {
+  "t": "코토공방",
+  "f": "black"
+ },
+ "yongsan_i_ichi": {
+  "t": "이치방쿠폰",
+  "f": "black"
+ },
+ "yongsan_i_fivef": {
+  "t": "FIVE BROS",
+  "f": "black"
+ },
+ "yongsan_i_amor": {
+  "t": "아모르나포리",
+  "f": "extra"
+ },
+ "yongsan_i_simon": {
+  "t": "시몽스",
+  "f": "extra"
+ },
+ "yongsan_i_natu": {
+  "t": "나뚜지",
+  "f": "extra"
+ },
+ "yongsan_i_lazy": {
+  "t": "게으른보이",
+  "f": "extra"
+ },
+ "yongsan_i_himart": {
+  "t": "하이마당",
+  "f": "black"
+ },
+ "yongsan_i_books": {
+  "t": "글숲서점",
+  "f": "black"
+ },
+ "yongsan_i_hansem": {
+  "t": "한새가구",
+  "f": "extra"
+ },
+ "yongsan_i_ilroom": {
+  "t": "일루움",
+  "f": "extra"
+ },
+ "yongsan_i_robot": {
+  "t": "로봇기지",
+  "f": "black"
+ },
+ "yongsan_i_brick": {
+  "t": "벽돌나라",
+  "f": "black"
+ },
+ "yongsan_i_tami": {
+  "t": "타미공방",
+  "f": "black"
+ },
+ "yongsan_i_acorn": {
+  "t": "도토리언덕",
+  "f": "extra"
+ },
+ "yongsan_i_pong": {
+  "t": "팡마트",
+  "f": "black"
+ },
+ "yongsan_i_mallin": {
+  "t": "RAILPARK MALL",
+  "f": "black"
+ },
+ "yongsan_i_joy": {
+  "t": "신나는 정거장",
+  "f": "black"
+ },
+ "yongsan_i_joyen": {
+  "t": "JOYFUL STATION",
+  "f": "black"
+ },
+ "yongsan_i_popcorn": {
+  "t": "팝콘공장",
+  "f": "black"
+ },
+ "yongsan_i_ticket": {
+  "t": "표 사는 곳",
+  "f": "extra"
+ },
+ "yongsan_i_soda": {
+  "t": "음료는 셀프",
+  "f": "extra"
+ },
+ "yongsan_i_info": {
+  "t": "안내 INFORMATION",
+  "f": "extra"
+ },
+ "yongsan_i_house": {
+  "t": "요정의 찻집",
+  "f": "extra"
+ },
+ "yongsan_i_garden4": {
+  "t": "옥상 정원",
+  "f": "extra"
+ },
+ "yongsan_i_way3": {
+  "t": "3F  용산역 맞이방",
+  "f": "extra"
+ },
+ "yongsan_i_sweet": {
+  "t": "부창빵집",
+  "f": "extra"
+ },
+ "yongsan_i_arcade": {
+  "t": "인형뽑기",
+  "f": "black"
+ },
+ "yongsan_hg": {
+  "t": "국립한글박물관",
+  "f": "black"
+ },
+ "yongsan_mcst": {
+  "t": "문화체육관광부",
+  "f": "black"
+ },
+ "yongsan_hg_hours": {
+  "t": "관람 시간 10:00 - 18:00",
+  "f": "black"
+ },
+ "yongsan_hg_open": {
+  "t": "상설전시",
+  "f": "black"
+ },
+ "yongsan_hist": {
+  "t": "용산역사박물관",
+  "f": "black"
+ },
+ "yongsan_hist_en": {
+  "t": "YONGSAN HISTORY MUSEUM",
+  "f": "jost"
+ },
+ "yongsan_sun": {
+  "t": "산인상가",
+  "f": "extra"
+ },
+ "yongsan_sunn": {
+  "t": "Sanin",
+  "f": "black"
+ },
+ "yongsan_21": {
+  "t": "21동",
+  "f": "extra"
+ },
+ "yongsan_22": {
+  "t": "22동",
+  "f": "extra"
+ },
+ "yongsan_pcis": {
+  "t": "컴퓨터는",
+  "f": "extra"
+ },
+ "yongsan_cafe1": {
+  "t": "용산 컴퓨터",
+  "f": "extra"
+ },
+ "yongsan_cafe2": {
+  "t": "스토리 카페",
+  "f": "extra"
+ },
+ "yongsan_smoke": {
+  "t": "NO SMOKING",
+  "f": "jost"
+ },
+ "yongsan_18": {
+  "t": "18",
+  "f": "black"
+ },
+ "yongsan_maru": {
+  "t": "전자마루",
+  "f": "extra"
+ },
+ "yongsan_etmaru": {
+  "t": "ETMARU",
+  "f": "black"
+ },
+ "yongsan_gale": {
+  "t": "TYPHOON ZONE",
+  "f": "jost"
+ },
+ "yongsan_town": {
+  "t": "용산전자상가",
+  "f": "extra"
+ },
+ "yongsan_open": {
+  "t": "개장행사",
+  "f": "extra"
+ },
+ "yongsan_nmk": {
+  "t": "국립중앙박물관",
+  "f": "extra"
+ },
+ "yongsan_tea": {
+  "t": "못가찻집",
+  "f": "extra"
+ }
 }

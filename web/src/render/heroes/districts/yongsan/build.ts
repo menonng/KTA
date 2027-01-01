@@ -4,8 +4,11 @@ import { cube } from './cube';
 import { drum } from './drum';
 import { beige, wave } from './flats';
 import { blue, darkglass } from './glass';
+import { longHall, maru, sunin21, sunin22 } from './electro';
 import glyphs from './glyphs.json';
 import { memorial } from './halls';
+import { hangeul } from './hangeul';
+import { oldClinic } from './oldclinic';
 import { hotels } from './hotels';
 import { mall } from './mall';
 import { inside } from './mallin';
@@ -13,6 +16,7 @@ import { FLOORS } from './mallplan';
 import { museum } from './museum';
 import names from './names.json';
 import { hotel, music } from './row';
+import { gateLights, pavilion, teaHouse } from './pond';
 import { spa } from './spa';
 import { stepped } from './stepped';
 import { steps } from './steps';
@@ -54,4 +58,13 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   yongsan_museum: museum,
   yongsan_spa: spa,
   yongsan_trackside: trackside,
+  yongsan_hangeul: hangeul,
+  yongsan_clinic: oldClinic,
+  yongsan_pavilion: pavilion,
+  yongsan_gate: gateLights,
+  yongsan_tea: teaHouse,
+  yongsan_sunin: sunin21,
+  yongsan_sunin22: sunin22,
+  yongsan_longhall: longHall,
+  yongsan_maru: maru,
 };

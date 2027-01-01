@@ -18,6 +18,13 @@ export const HEROES: HeroPlace[] = [
   { id: 'itaewon_wax', at: [[6649, 2264]], on: [6643.2, 2256.2] },
   { id: 'itaewon_punkt', at: [[6684.5, 2118]], on: [6692.7, 2119.2] },
   { id: 'itaewon_ward', at: [[5735, 2739]], on: [5669.6, 2747.7], show: 900 },
+  { id: 'itaewon_craft', at: [[6757.6, 2022.1]], on: [6738, 2022], show: 800 },
+  { id: 'itaewon_pastry', at: [[6758.8, 2053.7]], on: [6737, 2052], show: 900 },
+  { id: 'itaewon_works', at: [[6664, 2242], [6668.9, 2228.5], [6675, 2234.3]], on: [6653, 2231], show: 800 },
+  { id: 'itaewon_net', at: [[7062, 2228]], on: [7042, 2236], show: 1200 },
+  { id: 'itaewon_hill', at: [[6328.5, 1985.4]], on: [6345, 1926], show: 2600 },
+  { id: 'itaewon_hillcourt', at: [[6331, 1893]], on: [6345, 1926], show: 700 },
+  { id: 'itaewon_hillpool', at: [[6401, 2008], [6388.8, 1995], [6419.3, 1985.4], [6416.4, 2033.9], [6421.1, 2030.9], [6424.2, 2035.3]], on: [6345, 1926], show: 900 },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
@@ -48,6 +55,13 @@ export const OUTSIDE: number[] = [
   // the steel museum's planters
   ...box([6495.6, 2094.5], [6524.7, 2107.8], 0.2, 4.7, 0, 1.3, 0.6),
   ...box([6495.6, 2094.5], [6524.7, 2107.8], 22.3, 30.8, 0, 1.3, 0.6),
+  // the hill hotel: the gate's pillars, the boulder with the name, boxes of green; the pool's terrace, the round basin below it
+  ...[[6296, 1871], [6299, 1874.4], [6310.5, 1857], [6313.4, 1860]].flatMap(([x, z]) => [x, z, 0.7, 0.6, 0.6, 5.4]), ...box([6327.6, 1872.6], [6324, 1875.2], 0, 4.4, -0.8, 0, 1.7), 6293, 1874.5, 0.7, 0.75, 0.75, 1.2, 6316, 1855.4, 0.7, 0.75, 0.75, 1.2,
+  ...box([6418.7, 2001], [6383.4, 2015], -1, 38, -23, 0, 3), 6426, 2015.5, 0.37, 13, 7, 2.6,
+  // the craft centre: its pylon, the bench of rings, the tiled wall; the pastry house: three boxes of green; the long hall: the portal's cheeks, the wall of green glass
+  ...box([6743.35, 2013.5], [6742.5, 2029.1], -2.3, -0.9, 3.2, 3.6, 4.5), ...box([6743.35, 2013.5], [6742.5, 2029.1], 0, 2.8, 4.3, 4.9, 0.6), ...box([6741.2, 2000.6], [6740.6, 2010.4], 0, 9.8, -0.4, 0.2, 2.4),
+  ...[[16, 4.6], [21, 4.8], [4, 4.6]].flatMap(([u, d]) => box([6744.7, 2039.8], [6741.95, 2064.25], u - 1.4, u + 1.4, d - 0.75, d + 0.75, 1.1)),
+  ...[36.45, 67.55].flatMap((u) => box([7025.35, 2190.8], [7067.75, 2274.8], u - 0.55, u + 0.55, 0, 2.6, 8)), ...box([7025.35, 2190.8], [7067.75, 2274.8], 66, 90, 4.1, 4.5, 1.4),
   // the ward office: the hall and the council's wedge on the slope, the porch posts, the hoarding of the emptied hotel plot
   ...box([5698.05, 2700.85], [5740.6, 2789.4], 60, 87, 6, 41, 8),
   ...box([5698.05, 2700.85], [5740.6, 2789.4], 80, 88, 41, 45, 8),
