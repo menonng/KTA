@@ -4,10 +4,7 @@
 // with 1 if any pair is not joined, or one the table joins inside the gates only through them.
 //   cargo run --release -p kta-core --example linkwalk -- web/public/data/tiles seoul [station ...]
 // MIDDLE=1: also from the middle of each platform to the middle of the other (slow).
-// WAYS=<file>: also writes every way walked (x, floor, z), for tools/checks/transfers.mjs.
-// CHANGES=<file> (with PLANS=<folder> PLANS_ALL=1): writes the walks between the lines of the planned
-// stations for route search (web/public/data/seoul.changes.json: "name|line|line": [metres,
-// 1 inside the gates]). CHECK=<file>: compares with that file instead; more than 3 m off ends with 1.
+// WAYS=<file>: also writes every way walked (x, floor, z), for tools/checks/transferfare.mjs.
 // WALKS=<file>: also writes the walks of the table's links, for examples/linkplan.
 use kta_core::station_links::{station_row, Kind};
 use kta_core::{data, subway};
@@ -166,19 +163,10 @@ fn main() {
     let mut m = map.unwrap();
     subway::settle_entrances(&mut m.entrances);
     subway::Underground::settle_against_halls(&mut m);
-    kta_core::station_shape::lay_for_check(&mut m, &a[1]);
     let mut u = subway::Underground::new(&m);
-    // (transfer gates open to any card that is in: they do not count as leaving)
-    let shut: Vec<_> = u.gates.iter().filter(|g| !g.transfer).cloned().collect();
-    let (all, all_gates) = (u.spaces.clone(), shut);
+    let (all, all_gates) = (u.spaces.clone(), u.gates.clone());
     // the interchanges: boxes of one name within 600 m
     let boxes: Vec<(String, u8, [f32; 2], f32)> = u.features.chunks(7).filter(|f| f[0] == subway::F_STATION).map(|f| (subway::depth_key(&m.names[f[6] as usize]), f[5] as u8, [f[1], f[3]], f[2])).collect();
-    if std::env::var_os("BOXES").is_some() {
-        boxes.iter().for_each(|b| println!("box {b:?}"));
-    }
-    // (the name on the map, without its brackets and 역)
-    let full = |key: &str| m.stations.iter().map(|s| &m.names[s.name as usize]).find(|n| subway::depth_key(n) == key).map_or(key.to_string(), |n| n.split('(').next().unwrap().trim_end().trim_end_matches('역').to_string());
-    let mut changes: std::collections::BTreeMap<String, (u32, bool)> = Default::default();
     let middles = std::env::var_os("MIDDLE").is_some();
     let (mut out, mut ways) = (String::new(), String::new());
     let (mut pairs, mut bad, mut outside, mut shut_out) = (0, 0, 0, 0);
@@ -194,23 +182,12 @@ fn main() {
             }
             let plat = |q: &(String, u8, [f32; 2], f32)| all.iter().filter(|s| s.kind == subway::PLATFORM && (s.y0 - q.3).abs() < 0.05).min_by(|x, y| (x.c[0] - q.2[0]).hypot(x.c[1] - q.2[1]).total_cmp(&(y.c[0] - q.2[0]).hypot(y.c[1] - q.2[1]))).unwrap().clone();
             let (p, q) = (plat(b), plat(c));
-            // (gates far off are left out)
+            // (what is far off is left out: the floor is looked up space by space)
             let mid = [(p.c[0] + q.c[0]) * 0.5, (p.c[1] + q.c[1]) * 0.5];
             let r = (p.c[0] - q.c[0]).hypot(p.c[1] - q.c[1]) * 0.5 + 170.0;
+            u.spaces = all.iter().filter(|s| (s.c[0] - mid[0]).hypot(s.c[1] - mid[1]) < r + s.hz).cloned().collect();
             u.gates = all_gates.iter().filter(|g| (g.a[0] - mid[0]).hypot(g.a[1] - mid[1]) < r).cloned().collect();
-            let (mut sp, mut sq) = (sides(&u, &p), sides(&u, &q));
-            // (a planned line may have a platform on one side only)
-            if p.outline.is_some() {
-                sp.retain(|v| !v.is_empty());
-            }
-            if q.outline.is_some() {
-                sq.retain(|v| !v.is_empty());
-            }
-            if sp.is_empty() || sq.is_empty() {
-                println!("{} {}-{}: nowhere to stand on a platform", b.0, b.1, c.1);
-                bad += 1;
-                continue;
-            }
+            let (sp, sq) = (sides(&u, &p), sides(&u, &q));
             let mut res = String::new();
             let mut ok = true;
             let mut best = [f32::MAX; 2];
@@ -256,14 +233,6 @@ fn main() {
             let row = station_row(&b.0).and_then(|r| r.links.iter().enumerate().find(|(_, l)| (l.a, l.b) == (b.1, c.1) || (l.b, l.a) == (b.1, c.1)));
             let real = row.map_or(0.0, |r| r.1.walk);
             if ok {
-                if p.outline.is_some() && b.1 != c.1 {
-                    // (a line with several platforms: the nearest)
-                    let w = (best[0].min(best[1]).round() as u32, paid);
-                    let v = changes.entry(format!("{}|{}|{}", full(&b.0), b.1.min(c.1), b.1.max(c.1))).or_insert(w);
-                    if (!w.1, w.0) < (!v.1, v.0) {
-                        *v = w;
-                    }
-                }
                 out.push_str(&format!("{}\t{}\t{}\t{:.1}\n", b.0, b.1, c.1, best[0].min(best[1])));
             }
             if !ok {
@@ -284,24 +253,6 @@ fn main() {
         }
     }
     println!("pairs of lines {pairs}, not joined {bad}, only through the gates {outside}");
-    if let Ok(f) = std::env::var("CHANGES") {
-        let rows: Vec<String> = changes.iter().map(|(k, (w, paid))| format!("  \"{k}\": [{w}, {}]", *paid as u8)).collect();
-        std::fs::write(f, format!("{{\n{}\n}}\n", rows.join(",\n"))).unwrap();
-    }
-    if let Ok(f) = std::env::var("CHECK") {
-        // ("name|a|b": [metres, inside], one to a line)
-        let kept: HashMap<String, (u32, bool)> = std::fs::read_to_string(f).unwrap().lines().filter_map(|l| {
-            let (k, v) = l.trim().trim_end_matches(',').split_once("\": [")?;
-            let (w, p) = v.trim_end_matches(']').split_once(", ")?;
-            Some((k.trim_start_matches('"').to_string(), (w.parse().ok()?, p == "1")))
-        }).collect();
-        for (k, w) in &changes {
-            if !kept.get(k).is_some_and(|v| v.1 == w.1 && v.0.abs_diff(w.0) <= 3) {
-                println!("seoul.changes.json: {k} is {:?}, walked {w:?}", kept.get(k));
-                bad += 1;
-            }
-        }
-    }
     if let Ok(f) = std::env::var("WALKS") {
         std::fs::write(f, out).unwrap();
     }
