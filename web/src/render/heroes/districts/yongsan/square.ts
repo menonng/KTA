@@ -23,9 +23,10 @@ export function lamp(k: Kit, x: number, z: number, y: number, h: number, yaw: nu
 }
 
 export function squareOf(k: Kit) {
-  const R = rng(3), dark = L(96, 102, 104, 0, 0.6), stone = L(150, 148, 141, 1.2, 0);
-  // --- bands of darker stone in the paving, every nine metres both ways (the paving itself is the city's)
+  const R = rng(3), dark = L(56, 63, 67, 0, 0.6), stone = L(150, 148, 141, 1.2, 0);
+  // --- bands of darker stone in the paving, every nine metres both ways on slabs of grey granite
   const inside = (s: number, t: number) => t < 110 - Math.max(0, s + 20) * 0.11 && t > (s < -50 ? 78 : s > 12 ? 88 : 74) && s > -98 && s < 58, run = (a: V2, b: V2) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(l / 6); for (let i = 0; i < n; i++) { const p: V2 = [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n], q: V2 = [a[0] + ((b[0] - a[0]) * (i + 1)) / n, a[1] + ((b[1] - a[1]) * (i + 1)) / n]; if (!inside(...p) || !inside(...q)) continue; const w = 0.28, e: V2 = [(-(b[1] - a[1]) / l) * w, ((b[0] - a[0]) / l) * w], c = [P(p[0] - e[0], p[1] - e[1]), P(q[0] - e[0], q[1] - e[1]), P(q[0] + e[0], q[1] + e[1]), P(p[0] + e[0], p[1] + e[1])].map((v): V3 => [v[0], G(v) + 0.03, v[1]]); k.quad('stone', c[3], c[2], c[1], c[0], dark); } };
+  for (let a = -98; a < 58; a += 6) for (let b = 74; b < 110; b += 6) { if (![[a, b], [a + 6, b], [a, b + 6], [a + 6, b + 6]].every(([x, z]) => inside(x + (x < a + 3 ? 0.1 : -0.1), z + (z < b + 3 ? 0.1 : -0.1)))) continue; const c = [P(a, b + 6), P(a + 6, b + 6), P(a + 6, b), P(a, b)].map((v): V3 => [v[0], G(v) + 0.018, v[1]]); k.quad('stone', c[0], c[1], c[2], c[3], L(86, 87, 85, 1.2, 0.6)); }
   for (let t = 79; t < 110; t += 9) run([-98, t], [58, t]);
   for (let s = -98; s < 58; s += 9) run([s, 74], [s, 110]);
   // --- the ring: a hoop of concrete panels seven metres high on a strip of lawn along the shops, pots of reeds before it
@@ -46,7 +47,7 @@ export function squareOf(k: Kit) {
   // --- the round garden: a low wall, a hill of shrubs with leaning pines, the sitting place inside open to the east
   const m: V2 = [3505.3, 3182.6], isle = Array.from({ length: 18 }, (_, i): V2 => { const e = (i / 18) * 6.2832, r = 13.6 + Math.sin(e * 2 + 0.6) * 1.5 + Math.sin(e * 3) * 0.7; return [m[0] + Math.cos(e) * r, m[1] + Math.sin(e) * r]; }), in2 = Array.from({ length: 12 }, (_, i): V2 => { const e = (i / 12) * 6.2832; return [m[0] + 3.4 + Math.cos(e) * 5.4, m[1] - 3.4 + Math.sin(e) * 4.2]; });
   lay(k, 'conc', isle, 0.34, { col: rgb(92, 98, 58), aux: [0, 0, 0] }, 3), kerb(k, isle, 0.44, 0.34, stone), lay(k, 'stone', in2, 0.38, L(162, 158, 148, 0.9, 0.9)), kerb(k, in2, 0.62, 0.34, stone);
-  const path: V2[] = [[m[0] + 7.6, m[1] - 5.4], [m[0] + 15, m[1] - 9.2], [m[0] + 15.8, m[1] - 7.2], [m[0] + 8.5, m[1] - 3.2]]; lay(k, 'stone', path, 0.5, L(162, 158, 148, 0.9, 0.9));
+  const path: V2[] = [[m[0] + 7.6, m[1] - 5.4], [m[0] + 11.4, m[1] - 7.3], [m[0] + 12, m[1] - 5.4], [m[0] + 8.5, m[1] - 3.2]]; lay(k, 'stone', path, 0.37, L(162, 158, 148, 0.9, 0.9));
   for (let i = 0; i < 9; i++) { const e = [0.5, 1.3, 1.9, 2.5, 3.1, 3.7, 4.3, 5.1, 2.2][i], r = i === 8 ? 5.4 : 10.2 + (i % 3) * 0.9, p: V2 = [m[0] + Math.cos(e) * r, m[1] + Math.sin(e) * r]; k.pine(p[0], G(p) + 0.3, p[1], 5.4 + ((i * 5) % 4) * 0.9, 60 + i); }
   k.detail(() => {
     for (let i = 0; i < 46; i++) { const e = i * 2.4, r = 6.6 + 6 * Math.sqrt((i * 0.618) % 1), p: V2 = [m[0] + Math.cos(e) * r, m[1] + Math.sin(e) * r]; if (Math.hypot(p[0] - m[0] - 3.4, p[1] - m[1] + 3.4) < 6.6 || (p[0] - m[0] > 6 && p[1] - m[1] < -2)) continue; k.shrub(p[0], G(p) + 0.28, p[1], 0.55 + R() * 0.55, 200 + i); }
@@ -77,5 +78,5 @@ export function squareOf(k: Kit) {
   for (const [s, t] of [[-95, 84], [-66, 97], [-54, 82], [-12, 90], [12, 92], [40, 92], [-102, 97]]) { const p = P(s, t); lamp(k, p[0], p[1], G(p), 7.4, 0.74); }
   k.detail(() => people(k, [[-70, 84], [-62, 86], [-58, 94], [-36, 100], [-30, 90], [-14, 96], [-4, 88], [6, 93], [22, 91], [34, 93], [50, 91], [-82, 86], [-88, 99], [-44, 84], [-20, 100]].map(([s, t], i) => [...P(s, t), i * 2.3] as [number, number, number]), 0.02 + G(P(-20, 92))));
   // --- the cars' way down beside the left block: striped cheeks, the height bar with its boards, a pay hut
-  for (const [p, q2] of [[[3436.75, 3185.4], [3413.15, 3166.25]], [[3434.45, 3188.4], [3410.75, 3172.15]]] as [V2, V2][]) for (const e of [new Face(k, p, q2), new Face(k, q2, p)]) { const y = G(p); e.box('conc', 0, e.len, y - 0.4, y + 1.05, -0.15, 0.15, L(150, 146, 134, 3, 0)); k.detail(() => { for (let u = 0.3; u < e.len - 0.8; u += 1.6) e.rect('metal', u, u + 0.8, y + 0.55, y + 1, 0.16, L(178, 146, 52)); }); }
+  for (const [p, q2] of [[[3436.75, 3184.6], [3417.5, 3169]], [[3434.45, 3188.4], [3410.75, 3172.15]]] as [V2, V2][]) for (const e of [new Face(k, p, q2), new Face(k, q2, p)]) { const y = G(p); e.box('conc', 0, e.len, y - 0.4, y + 1.05, -0.15, 0.15, L(150, 146, 134, 3, 0)); k.detail(() => { for (let u = 0.3; u < e.len - 0.8; u += 1.6) e.rect('metal', u, u + 0.8, y + 0.55, y + 1, 0.16, L(178, 146, 52)); }); }
 }

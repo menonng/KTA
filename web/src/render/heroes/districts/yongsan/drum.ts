@@ -32,7 +32,7 @@ export function drum(k: Kit) {
   // --- the rows of glass, a pair of ledges between each: the lower thick, the upper thin; they run out to the louvres of the east block
   for (let i = 0; i < rows; i++) {
     const y = Y0 + 2.4 + i * h, r0 = rad(y + 0.5), r1 = rad(y + h);
-    band(k, 'glass', 0, 360, n, r0, y + 0.55, r1, y + h, { col: i % 3 === 1 ? rgb(46, 90, 124) : blue, aux: [0.022, 0.008, i < 3 ? 2 : 0] }, 2);
+    band(k, 'glass', 0, 360, n, r0, y + 0.55, r1, y + h, { col: i % 3 === 1 ? rgb(46, 90, 124) : blue, aux: [0.012, 0.008, i < 3 ? 2 : 0] }, 1);
     band(k, 'metal', 0, 360, n, r0 - 0.02, y + 0.06, r0, y + 0.56, L(66, 76, 86));
     for (const [d, out, t] of [[0.06, 0.5, 0.11], [0.5, 0.26, 0.05]] as const) {
       const r = r0 + out;

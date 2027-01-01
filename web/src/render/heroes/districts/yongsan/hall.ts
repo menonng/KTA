@@ -43,7 +43,7 @@ export function hallIn(k: Kit) {
     for (const [s, t] of [[-29, -44.5], [-29, -62.5], [-29, -84]]) { const q = W(k, s - 3, t + 3.4, s + 3, t + 3.4), y = Y + 3.1; q.box('inn', 0, 6, y, y + 0.9, -0.1, 0, IN(rgb(36, 74, 132), 4, 0.5), true); q.letters('yongsan_way', 3, y + 0.28, 0.36, { col: rgb(230, 232, 232), d: 0, t: 0.01, day: 0.4, night: 0.5, m: 'inn', ms: 'inn' }); for (const u of [0.4, 5.6]) k.bar('inn', q.at(u, y + 0.9, -0.05), q.at(u, y + 5, -0.05), 0.05, 0.05, IN(rgb(150, 154, 156))); }
   });
   // --- the long walls: a belt of lit advertisements under the windows, the windows themselves, a ledge with brackets, shops below on the north one
-  for (const [f, seed] of [[new Face(k, P(-47.6, -86), P(-47.6, -36)), 1], [new Face(k, P(17, -36), P(17, -86)), 2]] as [Face, number][]) {
+  for (const [f, seed] of [[new Face(k, P(-47.6, -36), P(-47.6, -86)), 1], [new Face(k, P(17, -86), P(17, -36)), 2]] as [Face, number][]) {
     const n = 6, w = f.len / n, y = Y + 4.1;
     f.box('inn', 0, f.len, y - 0.35, y - 0.1, 0.16, 0.6, IN(rgb(120, 124, 126)), true);
     for (let i = 0; i < n; i++) {
@@ -54,8 +54,7 @@ export function hallIn(k: Kit) {
       f.box('inn', i * w + 0.3, (i + 1) * w - 0.3, y + 2.75, y + 2.95, 0.16, 0.5, IN(rgb(196, 198, 198))), k.detail(() => { k.bar('inn', f.at(i * w, y + 3.2, 0.2), f.at(i * w, y + 6.6, 1.1), 0.24, 0.3, IN(rgb(184, 188, 188))); });
     }
   }
-  const sh = W(k, 11, -36, 11, -86).len, g = new Face(k, P(11, -37), P(11, -85.5)), T: Trade[] = ['bakery', 'cafe', 'beauty', 'books', 'market', 'cafe'];
-  void sh;
+  const g = new Face(k, P(11, -85.5), P(11, -37)), T: Trade[] = ['bakery', 'cafe', 'beauty', 'books', 'market', 'cafe'];
   for (let i = 0; i < 6; i++) {
     const u0 = i * 8.05, u1 = u0 + 7.9; k.detail(() => fitOut(k, g, u0 + 0.1, u1, Y + 0.03, Y + 2.9, 0, [T[i]], 40 + i));
     g.box('inn', u0, u1, Y + 2.9, Y + 3.7, -0.1, 0.18, IN([rgb(92, 66, 46), rgb(44, 50, 54), rgb(186, 176, 164), rgb(54, 72, 64), rgb(70, 92, 120), rgb(110, 46, 46)][i], 3, 0.1), true);
@@ -73,12 +72,12 @@ export function hallIn(k: Kit) {
       for (const u of [0.5, 3.5, 6.5]) f.box('inn', u - 0.05, u + 0.05, Y, Y + 0.4, -0.2, 0.2, IN(rgb(150, 154, 156)));
       for (let i = 0; i < 9; i++) if (R() < 0.3) { const p = f.xz(0.5 + i * 0.75, 0); guest(k, p[0], Y + 0.47, p[1], face, true, COATS[Math.floor(R() * 6)], rgb(26, 22, 20), 4); if (R() < 0.5) { const q = f.xz(0.9 + i * 0.75, r % 2 ? 0.75 : -0.75); k.box('inn', q[0], Y + 0.06, q[1], 0.2, 0.55, 0.13, R() * 3, IN([rgb(52, 60, 78), rgb(150, 60, 56), rgb(170, 168, 160)][Math.floor(R() * 3)])); } }
     }
-    for (let i = 0; i < 7; i++) { const f = W(k, -46.6 + 0, -2 + i * 1.3, -46.6, -3 + i * 1.3), p = f.xz(0.5, 0); k.box('inn', p[0], Y, p[1], 0.42, 1.75, 0.34, 0.74, IN(rgb(60, 92, 138), 3, 0.1)); const q = new Face(k, P(-46.2, -3 + i * 1.3), P(-46.2, -2 + i * 1.3)); q.rect('inn', 0.2, 0.8, Y + 1, Y + 1.5, 0.05, IN(rgb(150, 190, 214), 3, 1.1)); }
+    for (let i = 0; i < 7; i++) { const f = W(k, -46.6 + 0, -2 + i * 1.3, -46.6, -3 + i * 1.3), p = f.xz(0.5, 0); k.box('inn', p[0], Y, p[1], 0.42, 1.75, 0.34, 0.74, IN(rgb(60, 92, 138), 3, 0.1)); const q = new Face(k, P(-46.2, -2 + i * 1.3), P(-46.2, -3 + i * 1.3)); q.rect('inn', 0.2, 0.8, Y + 1, Y + 1.5, 0.05, IN(rgb(150, 190, 214), 3, 1.1)); }
     // a stand of toys with a pale screen wall, glass cases, people round it
     const a: V2 = [-4, 4]; slabIn(k, a[0] - 4, a[1] - 3, a[0] + 4, a[1] + 3, Y, Y + 0.1, rgb(206, 196, 178)), slabIn(k, a[0] - 4, a[1] - 3, a[0] + 4, a[1] - 2.7, Y + 0.1, Y + 2.7, rgb(224, 206, 170));
     const w = W(k, a[0] - 3.8, a[1] - 2.68, a[0] + 3.8, a[1] - 2.68); shelves(k, w, 0.3, 3.4, Y + 0.3, Y + 2.1, 0.02, 4, 'g_game', 51, rgb(232, 222, 204), 0.5, 3), shelves(k, w, 4.1, 7.3, Y + 0.3, Y + 2.1, 0.02, 4, 'g_beauty', 52, rgb(232, 222, 204), 0.5, 3);
     for (const d of [-2.4, 0, 2.4]) { const p = P(a[0] + d, a[1] + 1); k.box('inn', p[0], Y + 0.1, p[1], 0.9, 0.9, 0.5, 0.74, IN(rgb(214, 186, 140), 3)), table(k, p[0], Y + 1, p[1], 0.5, 0.06, rgb(226, 220, 206), 3); for (let i = 0; i < 4; i++) ball(k, 'inn', [p[0] + (i - 1.5) * 0.25, Y + 1.2, p[1] + (i % 2) * 0.2], 0.13, IN([rgb(206, 150, 90), rgb(190, 120, 130), rgb(130, 170, 150)][i % 3], 3)); }
-    for (const [s, t] of [[-26, 31], [-8, 32.5], [-31, 8], [2, 16], [-22, -3], [-10, -8], [-33, -20], [-25, 24], [-5, 27], [-19, 33], [-36, 26], [3, -20], [-37, 12], [-29, 15], [-8, 12], [-12, -18]]) { const p = P(s, t); guest(k, p[0], Y + 0.02, p[1], R() * 6.3, false, COATS[Math.floor(R() * 6)], rgb(26, 22, 20), 4); }
+    for (const [s, t] of [[-26, 31], [-8, 32.5], [-31, 8], [2, 16], [-22, -3], [-10, -8], [-33, -20], [-25, 24], [-5, 27], [-19, 33], [-36, 26], [3, -20]]) { const p = P(s, t); guest(k, p[0], Y + 0.02, p[1], R() * 6.3, false, COATS[Math.floor(R() * 6)], rgb(26, 22, 20), 4); }
     for (const [s, t] of [[8, 20], [8, 8], [-45, 24], [-45, 12]]) { const p = P(s, t); k.tube('inn', p[0], p[1], 0.34, Y, Y + 0.75, IN(rgb(150, 152, 152)), 12), k.shrub(p[0], Y + 0.7, p[1], 0.7, Math.round(s * 7 + t)); }
     for (const t of [16, 4, -8, -20]) { const q = W(k, 7.9, t + 1.12, 10.1, t + 1.12); poster(q, 'yongsan_week', 0.4, 1.8, Y + 1, Y + 2.9, 0.2, { night: 0.8, frame: L(150, 152, 152) }); }
   });

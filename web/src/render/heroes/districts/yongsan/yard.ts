@@ -30,7 +30,7 @@ function tint(x: number, z: number): RGB {
   let v = mix([104, 86, 62], [124, 104, 76], b);
   const rust = Math.max(0, Math.min(1, (2945 - z) / 60 + (x > 3120 && z < 3080 ? 0.8 : 0) + (x < 2800 ? 0.25 : 0))) * (0.45 + 0.55 * a); v = mix(v, [134, 88, 58], rust);
   const pale = Math.max(0, a * 1.5 - 0.95) * 1.6 + (x > 3050 && x < 3120 && z > 3170 && z < 3300 ? 0.5 * b : 0) + (x > 2850 && x < 2940 && z > 3400 ? 0.55 * b : 0) + (x > 2960 && x < 3040 && z > 2878 && z < 2935 ? 0.5 : 0); v = mix(v, [166, 148, 116], Math.min(0.85, pale));
-  const k = 0.86 + 0.28 * c; return [v[0] * k, v[1] * k, v[2] * k];
+  const k = 0.58 + 0.2 * c, g = (v[0] + v[1] + v[2]) / 3; return [(v[0] + (g - v[0]) * 0.22) * k, (v[1] + (g - v[1]) * 0.22) * k, (v[2] + (g - v[2]) * 0.22) * k];
 }
 /** Cells of the land's own net inside a ring (the edge cells cut to it by their corners), colours by corner. */
 function ground(k: Kit, G: Land, ring: V2[], clip: (x: number, z: number) => boolean, step: number, lift: number, col: (x: number, z: number) => RGB) {
@@ -52,7 +52,7 @@ function strip(k: Kit, G: Land, q: V2[], w: number, lift: number, col: (x: numbe
 /** Clumps of dry weeds: crossed cards. */
 function weeds(k: Kit, G: Land, n: number, seed: number, pick: (R: () => number) => V2 | null) {
   const R = rng(seed), s = k.page.at('yongsan_weed');
-  k.detail(() => { for (let i = 0, m = 0; i < n && m < n * 8; m++) { const p = pick(R); if (!p) continue; i++; const w = 0.7 + R() * 1.1, h = w * (0.55 + R() * 0.5), y = G(...p) - 0.03, a = R() * 3.1, sh = 0.62 + R() * 0.42, l: Look = { col: [sh, sh, sh], aux: [0, -1, 0] };
+  k.detail(() => { for (let i = 0, m = 0; i < n && m < n * 8; m++) { const p = pick(R); if (!p) continue; i++; const w = 0.7 + R() * 1.1, h = w * (0.55 + R() * 0.5), y = G(...p) - 0.03, a = R() * 3.1, sh = 0.34 + R() * 0.26, l: Look = { col: [sh, sh, sh], aux: [0, -1, 0] };
     for (const e of [a, a + 1.5]) { const u = Math.cos(e) * w, v = Math.sin(e) * w, N: [V3, V3, V3] = [[0, 1, 0], [0, 1, 0], [0, 1, 0]], A: V3 = [p[0] - u, y, p[1] - v], B: V3 = [p[0] + u, y, p[1] + v], C: V3 = [p[0] + u, y + h, p[1] + v], D: V3 = [p[0] - u, y + h, p[1] - v]; k.tri('sign', A, B, C, l, [[s.u0, s.v0], [s.u1, s.v0], [s.u1, s.v1]], N), k.tri('sign', A, C, D, l, [[s.u0, s.v0], [s.u1, s.v1], [s.u0, s.v1]], N), k.tri('sign', B, A, D, l, [[s.u1, s.v0], [s.u0, s.v0], [s.u0, s.v1]], N), k.tri('sign', B, D, C, l, [[s.u1, s.v0], [s.u0, s.v1], [s.u1, s.v1]], N); } } });
 }
 /** A heap of soil, or one under a sheet. */
@@ -112,6 +112,14 @@ function cabins(k: Kit, G: Land, a: V2, b: V2, deep: number, floors: number, see
     if (name) { const e = k.page.at('yongsan_office'), w = 5.2; f.box('metal', W / 2 - w / 2 - 0.1, W / 2 + w / 2 + 0.1, y + floors * 2.75, y + floors * 2.75 + w / e.w + 0.15, -0.1, 0, STEEL, true); k.quad('sign', f.at(W / 2 - w / 2, y + floors * 2.75 + 0.06, 0.02), f.at(W / 2 + w / 2, y + floors * 2.75 + 0.06, 0.02), f.at(W / 2 + w / 2, y + floors * 2.75 + 0.06 + w / e.w, 0.02), f.at(W / 2 - w / 2, y + floors * 2.75 + 0.06 + w / e.w, 0.02), { col: [0.9, 0.9, 0.9], aux: [0.35, 0, 0] }, [[e.u0, e.v0], [e.u1, e.v0], [e.u1, e.v1], [e.u0, e.v1]]); }
   });
 }
+/** A parked car: a body on wheels, a cabin drawn in to its roof. */
+function car(k: Kit, x: number, y: number, z: number, yaw: number, c: Look) {
+  const C = Math.cos(yaw), S = Math.sin(yaw), at = (l: number, u: number, f: number): V3 => [x + l * C + f * S, y + u, z - l * S + f * C], box = (w: number, u0: number, u1: number, f0: number, f1: number, l: Look) => k.block('metal', [at(-w, 0, f0), at(w, 0, f0), at(w, 0, f1), at(-w, 0, f1)].map((p): V2 => [p[0], p[2]]), y + u0, y + u1, l, true);
+  box(0.9, 0.28, 0.82, -2.2, 2.2, c), box(0.86, 0.82, 0.95, -2.1, 1.2, c), box(0.91, 0.28, 0.42, -2.28, 2.28, DARK);
+  const b = [at(-0.84, 0.95, -1.7), at(0.84, 0.95, -1.7), at(0.84, 0.95, 1), at(-0.84, 0.95, 1)], t = [at(-0.66, 1.42, -1.1), at(0.66, 1.42, -1.1), at(0.66, 1.42, 0.25), at(-0.66, 1.42, 0.25)];
+  for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; k.quad('glass', b[j], b[i], t[i], t[j], GLASS); } k.quad('metal', t[3], t[2], t[1], t[0], c);
+  for (const f of [-1.4, 1.35]) for (const l of [-0.82, 0.82]) { const p = at(l, 0, f); k.box('metal', p[0], y, p[2], 0.1, 0.62, 0.31, yaw, TYRE); }
+}
 /** A tower of lamps on a trailer. */
 function lights(k: Kit, G: Land, x: number, z: number, yaw: number) { const y = G(x, z); k.box('metal', x, y + 0.4, z, 1.1, 0.9, 0.6, yaw, YELLOW, true), k.tube('metal', x, z, 0.07, y + 1.3, y + 8, STEEL, 6); k.detail(() => { for (const e of [-0.6, 0.6]) for (const u of [7.4, 8]) k.box('metal', x + Math.cos(yaw) * e, y + u, z - Math.sin(yaw) * e, 0.28, 0.4, 0.14, yaw, DARK, true), k.box('lamp', x + Math.cos(yaw) * e, y + u - 0.04, z - Math.sin(yaw) * e, 0.24, 0.04, 0.12, yaw, { col: rgb(250, 246, 232) }, true); }); }
 function pool(k: Kit, G: Land, x: number, z: number, rx: number, rz: number, seed: number, col: RGB = rgb(70, 66, 56)) { const n = 14, P = (i: number): V3 => { const a = ((i % n) / n) * 6.2832, e = 0.8 + hash(i % n, seed) * 0.4, X = x + Math.cos(a) * rx * e, Z = z + Math.sin(a) * rz * e; return [X, G(X, Z) + 0.1, Z]; }; for (let i = 0; i < n; i++) k.tri('glass', [x, G(x, z) + 0.1, z], P(i + 1), P(i), { col, aux: [0, 0, -1] }); }
@@ -119,22 +127,22 @@ function pool(k: Kit, G: Land, x: number, z: number, rx: number, rz: number, see
 const edgeFree = (x: number, z: number) => inRing(SITE, x, z) && !inRing(FIELD, x, z) && !PONDS.some((p) => inRing(p, x, z)) && !WAYS.some(([q, w]) => near(q, x, z, false) < w / 2 + 0.6);
 function land3(k: Kit, clip: (x: number, z: number) => boolean) {
   const G = landFrom(YARD_ON); ground(k, G, SITE, clip, 10, 0.06, tint);
-  for (const d of DITCH) { const q = d.filter((p, i) => clip(...p) || (d[i + 1] && clip(...d[i + 1])) || (d[i - 1] && clip(...d[i - 1]))); if (q.length > 1) strip(k, G, q, 2.2, 0.085, () => [64, 54, 42]), strip(k, G, q.map((p): V2 => [p[0] + 1.3, p[1] + 1.3]), 1.1, 0.09, () => [150, 130, 98]); }
+  for (const d of DITCH) { const q = d.filter((p, i) => clip(...p) || (d[i + 1] && clip(...d[i + 1])) || (d[i - 1] && clip(...d[i - 1]))); if (q.length > 1) strip(k, G, q, 2.2, 0.085, () => [64, 54, 42]), strip(k, G, q.map((p): V2 => [p[0] + 1.3, p[1] + 1.3]), 1.1, 0.09, () => [112, 100, 80]); }
   return G;
 }
 
 /** North of the line z 3090 and east of x 2890: the levelled field, the weeds round it, the slab, the covered heap, the machines. */
 export function yardNorth(k: Kit) {
   const clip = (x: number, z: number) => z < 3090 && x > 2890, G = land3(k, clip), R = rng(41);
-  ground(k, G, FIELD, () => true, 10, 0.12, (x, z) => { const a = noise(x * 0.03, z * 0.06), b = noise(x * 0.16, z * 0.3), m = 0.86 + 0.12 * a + 0.1 * b; return [190 * m, 172 * m, 136 * m]; });
+  ground(k, G, FIELD, () => true, 10, 0.12, (x, z) => { const a = noise(x * 0.03, z * 0.06), b = noise(x * 0.16, z * 0.3), m = 0.86 + 0.12 * a + 0.1 * b; return [130 * m, 122 * m, 105 * m]; });
   // ruts across it, damp patches, puddles
-  for (let i = 0; i < 9; i++) { const z = 2955 + i * 13, q: V2[] = [0, 1, 2, 3, 4, 5].map((j): V2 => [2925 + j * 42 + i * 2, z + Math.sin(j * 1.3 + i) * 5]); for (const e of [-1, 1]) strip(k, G, q.map((p): V2 => [p[0], p[1] + e]), 0.5, 0.145, () => [150, 132, 100]); }
+  for (let i = 0; i < 9; i++) { const z = 2955 + i * 13, q: V2[] = [0, 1, 2, 3, 4, 5].map((j): V2 => [2925 + j * 42 + i * 2, z + Math.sin(j * 1.3 + i) * 5]); for (const e of [-1, 1]) strip(k, G, q.map((p): V2 => [p[0], p[1] + e]), 0.5, 0.145, () => [112, 103, 86]); }
   for (const [x, z, a, b, i] of [[2984, 3046, 11, 3.4, 1], [3060, 3010, 5, 2.2, 2], [3120, 3030, 6, 3, 3], [2935, 2990, 4, 2, 4], [3090, 2962, 4.5, 1.6, 5], [3290, 2930, 4, 2, 6]]) pool(k, G, x, z, a, b, i);
   // the slab: two white halves and a grey end with bays painted, a kerb; beside it the long heap under its violet sheet
-  const s: V2[] = [[3254, 2856], [3345, 2876], [3343, 2905], [3250, 2878]], F = new Face(k, s[3], s[2]); strip(k, G, [[3252, 2867], [3298, 2879], [3344, 2890.5]], 23, 0.16, () => [128, 126, 118]), strip(k, G, [[3254, 2861.5], [3281, 2868.5]], 11, 0.2, () => [206, 202, 190]), strip(k, G, [[3283, 2869], [3318, 2878]], 11, 0.2, () => [206, 202, 190]);
+  const s: V2[] = [[3254, 2856], [3345, 2876], [3343, 2905], [3250, 2878]], F = new Face(k, s[3], s[2]); strip(k, G, [[3252, 2867], [3298, 2879], [3344, 2890.5]], 23, 0.16, () => [128, 126, 118]), strip(k, G, [[3254, 2861.5], [3281, 2868.5]], 11, 0.2, () => [176, 174, 166]), strip(k, G, [[3283, 2869], [3318, 2878]], 11, 0.2, () => [176, 174, 166]);
   k.detail(() => { for (let i = 0; i < 9; i++) { const p = F.xz(68 + i * 2.7, -2), q = F.xz(68 + i * 2.7, -8); strip(k, G, [p, q], 0.14, 0.2, () => [204, 202, 194]); } });
-  heap(k, G, 3354, 2887, 8.5, 14, 3.4, 0.1, L(104, 100, 158, 1.6, 2.4), 9, 'metal');
-  for (const [x, z, a, b, h, y, i] of [[2950, 2936, 9, 6, 3.2, 0.3, 1], [2972, 2934, 7, 5, 2.4, 0, 2], [3100, 2930, 8, 5, 2.6, 0.5, 3], [3142, 2962, 5, 9, 2.8, 0, 4], [3176, 3010, 6, 8, 2, 0.2, 5], [3038, 2982, 7, 3, 1, 0.1, 6], [3276, 2944, 7, 5, 2.2, 0.4, 7], [2906, 2952, 4, 9, 2, 0.1, 8]]) heap(k, G, x, z, a, b, h, y, L(146, 120, 84), i * 7);
+  heap(k, G, 3354, 2887, 8.5, 14, 3.4, 0.1, L(92, 90, 128, 1.6, 2.4), 9, 'metal');
+  for (const [x, z, a, b, h, y, i] of [[2950, 2936, 9, 6, 3.2, 0.3, 1], [2972, 2934, 7, 5, 2.4, 0, 2], [3100, 2930, 8, 5, 2.6, 0.5, 3], [3142, 2962, 5, 9, 2.8, 0, 4], [3176, 3010, 6, 8, 2, 0.2, 5], [3038, 2982, 7, 3, 1, 0.1, 6], [3276, 2944, 7, 5, 2.2, 0.4, 7], [2906, 2952, 4, 9, 2, 0.1, 8]]) heap(k, G, x, z, a, b, h, y, L(122, 106, 82), i * 7);
   for (const [x, z, a, b, h, i] of [[3012, 2936, 8, 4.5, 2.6, 1], [3222, 2986, 9, 5, 2.4, 2]]) heap(k, G, x, z, a, b, h, 0.2, L(66, 88, 66, 0.8, 0.8), i * 11, 'metal');
   // the machines: five diggers, trucks in a row and at the heaps, a roller, a pile rig, a water cart; lamps
   digger(k, G, 2890, 2995, 0.7, 0.5, ORANGE), digger(k, G, 2963, 2945, 2.2, -0.6, YELLOW), digger(k, G, 3110, 2940, 1.4, 0.4, ORANGE, 0.95), digger(k, G, 3048, 2990, 0.2, 1.9, YELLOW), digger(k, G, 3150, 2975, -2.6, 0.3, ORANGE);
@@ -160,10 +168,10 @@ export function yardNorth(k: Kit) {
 /** South of it: brown grass, ditches and pale scars, down to the tracks' fork. */
 export function yardSouth(k: Kit) {
   const clip = (x: number, z: number) => z >= 3090 && x > 2890, G = land3(k, clip), R = rng(43);
-  for (const [x, z, a, b, h, i] of [[3030, 3098, 8, 5, 2, 1], [3050, 3096, 6, 4, 1.4, 2], [3096, 3232, 9, 6, 1.8, 3], [2966, 3128, 7, 4, 1.2, 4], [2930, 3470, 7, 5, 1.6, 5]]) heap(k, G, x, z, a, b, h, 0.3, L(156, 134, 100), i * 5);
+  for (const [x, z, a, b, h, i] of [[3030, 3098, 8, 5, 2, 1], [3050, 3096, 6, 4, 1.4, 2], [3096, 3232, 9, 6, 1.8, 3], [2966, 3128, 7, 4, 1.2, 4], [2930, 3470, 7, 5, 1.6, 5]]) heap(k, G, x, z, a, b, h, 0.3, L(124, 112, 90), i * 5);
   for (const [x, z, a, b, i] of [[3078, 3262, 6, 2, 1], [2990, 3240, 5, 2.4, 2], [2925, 3424, 6, 2, 3], [3012, 3168, 4, 1.4, 4]]) pool(k, G, x, z, a, b, i);
-  for (let i = 0; i < 7; i++) strip(k, G, [[2960 + i * 7, 3262 + i * 3], [2974 + i * 8, 3306 - i * 5], [2980 + i * 12, 3330]], 1.3, 0.1, () => [158, 142, 112]);
-  for (let i = 0; i < 8; i++) strip(k, G, [[3058 + i * 7, 3180 + i * 5], [3070 + i * 7, 3222 + i * 4], [3066 + i * 5, 3276 - i * 4]], 1.8, 0.1, () => [166, 148, 118]);
+  for (let i = 0; i < 7; i++) strip(k, G, [[2960 + i * 7, 3262 + i * 3], [2974 + i * 8, 3306 - i * 5], [2980 + i * 12, 3330]], 1.3, 0.1, () => [122, 112, 92]);
+  for (let i = 0; i < 8; i++) strip(k, G, [[3058 + i * 7, 3180 + i * 5], [3070 + i * 7, 3222 + i * 4], [3066 + i * 5, 3276 - i * 4]], 1.8, 0.1, () => [126, 116, 96]);
   digger(k, G, 3088, 3222, 2.4, 0.9, YELLOW), truck(k, G, 3074, 3232, 0.9, L(54, 82, 116), L(54, 82, 116));
   lights(k, G, 3104, 3190, 1), lights(k, G, 2950, 3200, 2);
   weeds(k, G, 2000, 92, (r) => { const q: V2 = [2892 + r() * 315, 3092 + r() * 400]; return clip(...q) && edgeFree(...q) && noise(q[0] * 0.09 + 7, q[1] * 0.09) > 0.3 ? q : null; });
@@ -173,15 +181,15 @@ export function yardSouth(k: Kit) {
 /** West: the two green ponds, the gravel tracks, a pair of huts, pale soil by the ponds. */
 export function yardWest(k: Kit) {
   const clip = (x: number) => x <= 2890, G = land3(k, clip), R = rng(47);
-  ground(k, G, SAND, () => true, 10, 0.1, (x, z) => { const m = 0.84 + 0.24 * noise(x * 0.07, z * 0.12); return [190 * m, 170 * m, 132 * m]; });
-  for (const [q, w] of WAYS) strip(k, G, q, w, 0.13, (x, z) => { const m = 0.9 + 0.18 * noise(x * 0.3, z * 0.3); return [170 * m, 162 * m, 144 * m]; }), k.detail(() => { for (const e of [-1, 1]) strip(k, G, q.map((p, i): V2 => { const a = q[Math.max(0, i - 1)], b = q[Math.min(q.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [p[0] - ((b[1] - a[1]) / l) * w * 0.17 * e, p[1] + ((b[0] - a[0]) / l) * w * 0.17 * e]; }), 0.55, 0.15, () => [140, 130, 110]); });
+  ground(k, G, SAND, () => true, 10, 0.1, (x, z) => { const m = 0.84 + 0.24 * noise(x * 0.07, z * 0.12); return [148 * m, 136 * m, 114 * m]; });
+  for (const [q, w] of WAYS) strip(k, G, q, w, 0.13, (x, z) => { const m = 0.9 + 0.18 * noise(x * 0.3, z * 0.3); return [140 * m, 136 * m, 124 * m]; }), k.detail(() => { for (const e of [-1, 1]) strip(k, G, q.map((p, i): V2 => { const a = q[Math.max(0, i - 1)], b = q[Math.min(q.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [p[0] - ((b[1] - a[1]) / l) * w * 0.17 * e, p[1] + ((b[0] - a[0]) / l) * w * 0.17 * e]; }), 0.55, 0.15, () => [140, 130, 110]); });
   for (const p of PONDS) {
     const n = p.length, c: V2 = [p.reduce((s, q) => s + q[0], 0) / n, p.reduce((s, q) => s + q[1], 0) / n], lo = Math.min(...p.map((q) => G(...q))) + 0.12, hi = Math.max(...p.map((q) => G(...q)), G(...c));
     void lo; k.cap('glass', p, hi + 0.14, { col: rgb(36, 58, 36), aux: [0, 0, -1] }); strip(k, (x, z) => Math.max(G(x, z), hi + 0.02), [...p, p[0]], 3.4, 0.1, () => [88, 80, 58]);
     weeds(k, G, 260, n * 7, (r) => { const i = Math.floor(r() * n), a = p[i], b = p[(i + 1) % n], t = r(), d = Math.hypot(a[0] - c[0], a[1] - c[1]), o = 1 + (1 + r() * 3) / d; return [c[0] + (a[0] + (b[0] - a[0]) * t - c[0]) * o, c[1] + (a[1] + (b[1] - a[1]) * t - c[1]) * o]; });
   }
   CABINS.slice(4).forEach(([a, b, d, n], i) => cabins(k, G, a, b, d, n, i + 1)); strip(k, G, [[2788, 3400], [2822, 3382], [2836, 3378]], 11, 0.12, () => [150, 148, 138]);
-  for (const [x, z, a, b, h, i] of [[2724, 3070, 13, 8, 3, 1], [2836, 2966, 9, 6, 1.8, 2], [2690, 3346, 9, 7, 2, 3], [2642, 3250, 10, 7, 1.6, 4]]) heap(k, G, x, z, a, b, h, 0.4, L(168, 146, 110), i * 9);
+  for (const [x, z, a, b, h, i] of [[2724, 3070, 13, 8, 3, 1], [2836, 2966, 9, 6, 1.8, 2], [2690, 3346, 9, 7, 2, 3], [2642, 3250, 10, 7, 1.6, 4]]) heap(k, G, x, z, a, b, h, 0.4, L(132, 120, 98), i * 9);
   k.detail(() => { for (let i = 0; i < 9; i++) { const x = 2843 + (i % 3) * 2.6, z = 3232 + Math.floor(i / 3) * 3.2; k.box('conc', x, G(x, z), z, 1, 1, 0.7, hash(i, 1), L(190, 190, 184)); } });
   digger(k, G, 2858, 2976, 2, 0.6, YELLOW), lights(k, G, 2868, 3196, 1);
   weeds(k, G, 1500, 93, (r) => { const q: V2 = [2585 + r() * 304, 2870 + r() * 640]; return clip(q[0]) && edgeFree(...q) && !inRing(SAND, ...q) && noise(q[0] * 0.09 + 7, q[1] * 0.09) > 0.3 ? q : null; });
@@ -209,7 +217,7 @@ export function yardEdge(k: Kit) {
   for (let i = 0; i <= 5; i++) for (const d of [0.4, -9.4]) { const p = sh.xz((sh.len * i) / 5, d); k.bar('metal', [p[0], y, p[1]], [p[0], y + 3, p[1]], 0.14, 0.14, STEEL); } sh.part(0, sh.len, -9.3).rect('metal', 0, sh.len, y, y + 3, 0, grey);
   k.detail(() => {
     for (let i = 0; i < 6; i++) { const p = sh.xz(2 + i * 4.5, -4 - (i % 2) * 2); k.box('metal', p[0], y, p[1], 1, 1.2 + (i % 3) * 0.5, 0.8, 0.6, [L(140, 112, 76), L(110, 116, 120), L(170, 150, 110)][i % 3]); }
-    const pk = new Face(k, [3203, 3038], [3244, 3011]); for (let i = 0; i < 16; i++) for (const d of [3.4, -7]) { const u = 1 + i * 2.8, a = pk.xz(u, d), b = pk.xz(u, d - 4.8); strip(k, G, [a, b], 0.12, 0.19, () => [202, 202, 194]); if ((i * 7 + (d > 0 ? 2 : 0)) % 5 < 3) { const q = pk.xz(u + 1.4, d - 2.4), yw = Math.atan2(pk.t[0], pk.t[1]), g = G(...q), c = [L(184, 186, 182), L(50, 52, 56), L(108, 114, 120), L(70, 84, 106)][(i + (d > 0 ? 1 : 0)) % 4]; k.box('metal', q[0], g + 0.3, q[1], 0.9, 0.62, 2.15, yw - 1.5708 * 0 + Math.PI / 2 * 0 + 0.97 - yw, c, true), k.box('glass', q[0], g + 0.92, q[1], 0.78, 0.5, 1.15, 0.97, { col: rgb(40, 46, 52), aux: [0, 0, -1] }), k.box('metal', q[0], g + 1.4, q[1], 0.74, 0.05, 0.95, 0.97, c); } }
+    const pk = new Face(k, [3203, 3038], [3244, 3011]); for (let i = 0; i < 16; i++) for (const d of [3.4, -7]) { const u = 1 + i * 2.8, a = pk.xz(u, d), b = pk.xz(u, d - 4.8); strip(k, G, [a, b], 0.12, 0.19, () => [202, 202, 194]); if ((i * 7 + (d > 0 ? 2 : 0)) % 5 < 3) { const q = pk.xz(u + 1.4, d - 2.4), yw = Math.atan2(pk.t[0], pk.t[1]), g = G(...q), c = [L(184, 186, 182), L(50, 52, 56), L(108, 114, 120), L(70, 84, 106)][(i + (d > 0 ? 1 : 0)) % 4]; void yw; car(k, q[0], g, q[1], 0.97, c); } }
     for (const [x, z, c] of [[3310, 2962, 0], [3318, 2957, 1], [3326, 2952, 2], [3334, 2946.5, 0]] as [number, number, number][]) k.box('metal', x, G(x, z), z, 3, 2.5, 1.2, 0.56, [L(58, 88, 118, 0.3, 0), L(124, 60, 46, 0.3, 0), L(150, 154, 152, 0.3, 0)][c]);
   });
   for (const [x, z] of [[3240, 3018], [3282, 2990], [3206, 3030], [3352, 2912]]) { const g = G(x, z); k.tube('metal', x, z, 0.08, g, g + 6.5, STEEL, 6), k.detail(() => { k.box('metal', x + 0.4, g + 6.3, z, 0.5, 0.14, 0.2, 0, DARK, true), k.box('lamp', x + 0.5, g + 6.26, z, 0.34, 0.04, 0.15, 0, { col: rgb(255, 238, 206) }, true); }); }
@@ -219,10 +227,10 @@ export function yardEdge(k: Kit) {
 export function lot(k: Kit) {
   const G = landFrom(LOT_ON), A: V2[] = [[3122.8, 3512.5], [3128.2, 3463.6], [3146.2, 3420.8], [3202, 3335.3], [3289.6, 3254.9], [3318, 3276], [3248, 3374], [3186, 3458], [3131, 3532]];
   ground(k, G, A, () => true, 10, 0.06, (x, z) => { const v = tint(x, z); return [v[0] * 0.95 + 8, v[1] * 0.86, v[2] * 0.84]; });
-  strip(k, G, [[3130, 3500], [3134, 3466], [3152, 3424], [3206, 3340], [3288, 3262]], 3, 0.09, () => [168, 146, 112]);
+  strip(k, G, [[3130, 3500], [3134, 3466], [3152, 3424], [3206, 3340], [3288, 3262]], 3, 0.09, () => [126, 114, 92]);
   hoarding(k, G, LOT.slice(1), 3, L(178, 182, 182, 0.5, 0), { prints: ['yongsan_h2', 'yongsan_h3'], every: 3, lamps: true, flip: true }), hoarding(k, G, LOT.slice(0, 2), 3, L(178, 182, 182, 0.5, 0));
   const c = L(142, 138, 126, 2, 1); k.block('conc', [[3162, 3424], [3186, 3401], [3190, 3405], [3166, 3429]], G(3176, 3414) - 0.2, G(3176, 3414) + 2.6, c), k.block('conc', [[3176, 3420], [3182, 3414], [3198, 3430], [3191, 3437]], G(3186, 3426) - 0.2, G(3186, 3426) + 1.2, L(122, 104, 84, 2, 2)); for (const [x, z] of [[3143, 3459], [3150, 3450], [3156, 3454], [3161, 3457]]) k.box('conc', x, G(x, z), z, 1.5, 1.6, 1.2, 0.5, L(184, 182, 172));
-  for (const [x, z, a, b, h, i] of [[3232, 3330, 7, 4, 1.6, 1], [3262, 3290, 6, 4, 1.8, 2]]) heap(k, G, x, z, a, b, h, 0.7, L(138, 112, 80), i * 3);
+  for (const [x, z, a, b, h, i] of [[3232, 3330, 7, 4, 1.6, 1], [3262, 3290, 6, 4, 1.8, 2]]) heap(k, G, x, z, a, b, h, 0.7, L(112, 96, 74), i * 3);
   weeds(k, G, 1300, 94, (r) => { const q: V2 = [3122 + r() * 196, 3255 + r() * 277]; return inRing(A, ...q) && near(A, ...q) > 1 && !(q[0] > 3160 && q[0] < 3200 && q[1] > 3400 && q[1] < 3438) ? q : null; });
   void landAt;
 }

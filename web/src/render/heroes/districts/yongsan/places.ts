@@ -56,13 +56,13 @@ export const OUTSIDE: number[] = [
   // yongsan_steps: columns on the square, the tower; beside the flight one walks (stations/yongsan.json exit 1): boxes of bamboo and the
   // moving stairs on the left, the steps under the drum and the wall on the right
   ...[...COLS.slice(3), ...MORE].flatMap(([s, t]) => block(s - 0.6, t - 0.6, s + 0.6, t + 0.6, 18)),
-  ...block(-42.8, 101.8, -38, 106.6, 29), ...block(-54.3, 41, -47.6, 78.6, 9), ...block(-32.1, 42, -20.4, 71.4, 9), ...block(-24.4, 70.2, -20.6, 73, 1),
+  ...block(-42.8, 101.8, -38, 106.6, 29), ...block(-54.3, 41, -47.6, 77, 9), ...block(-32.1, 42, -20.4, 71.4, 9), ...block(-24.4, 70.2, -20.6, 73, 1),
   // yongsan_drum: its columns, the glass drum of the way in
   ...LEGS.flatMap((a) => { const e = (a * Math.PI) / 180, s = -10.45 + Math.sin(e) * 19, t = 62.35 + Math.cos(e) * 19; return block(s - 1, t - 1, s + 1, t + 1, 18); }),
   ...block(-19.6, 50, -1.3, 68.6, 17), ...block(-16.6, 68.6, -4.3, 72, 17),
   // yongsan_square: the ring's foot, kiosk, vents, the back of the bus stop, the cars' cheeks; yongsan_south: its stair tower
   ...boxAt([3472.4, 3179.4], [3493.4, 3156.6], 11.6, 15.4, -1, 1, 7), ...block(-12.6, 101.1, -6, 104.7, 3), ...block(16.8, 97.7, 25.4, 100.1, 2.3),
-  ...boxAt([3541.2, 3147.6], [3551.2, 3135.8], 0, 15.4, -0.75, -0.65, 2.4), ...boxAt([3436.75, 3185.4], [3413.15, 3166.25], 0, 30.4, -0.15, 0.15, 1.1), ...boxAt([3434.45, 3188.4], [3410.75, 3172.15], 0, 28.7, -0.15, 0.15, 1.1),
+  ...boxAt([3541.2, 3147.6], [3551.2, 3135.8], 0, 15.4, -0.75, -0.65, 2.4), ...boxAt([3436.75, 3184.6], [3417.5, 3169], 0, 24.7, -0.15, 0.15, 1.1), ...boxAt([3434.45, 3188.4], [3410.75, 3172.15], 0, 28.7, -0.15, 0.15, 1.1),
   ...block(-189, 33.4, -181, 42, 27),
   // the old depot: its fences (open at the gates), cabins, the covered heap, the shed
   ...fence(NORTH, 3), ...fence(SOUTHWEST, 3), ...fence(TRACKS, 2.6), ...fence(PANELS, 2.2), ...fence(LOT, 3),

@@ -102,10 +102,9 @@ export function garden(k: Kit) {
   const top = 42.5, lean = (p: V2, e: number): V2 => { const d = Math.hypot(p[0] + 52, p[1] + 15); return [p[0] + ((p[0] + 52) / d) * e, p[1] + ((p[1] + 15) / d) * e]; };
   const wall: V2[] = [[-69, 34], ...A, [-69, -62]];
   for (let i = 0; i + 1 < wall.length; i++) {
-    // (a face that looks into the court has the court before it: from the far end to the near one)
-    const a = wall[i], b = wall[i + 1], f = new Face(k, P(...b), P(...a)), flat = i === 0 || i === wall.length - 2;
-    const c = P(...lean(b, flat ? 0 : 1.4)), d = P(...lean(a, flat ? 0 : 1.4)), nu = Math.max(2, Math.round(f.len / 2.3)), e0 = i * 7;
-    k.quad('glass', f.at(0, y + 4.2, 0), f.at(f.len, y + 4.2, 0), [d[0], top, d[1]], [c[0], top, c[1]], { col: rgb(104, 128, 128), aux: [0.016, 0.026, 0] }, [[e0, 0], [e0 + nu, 0], [e0 + nu, 7], [e0, 7]]);
+    const a = wall[i], b = wall[i + 1], f = new Face(k, P(...a), P(...b)), flat = i === 0 || i === wall.length - 2;
+    const c = P(...lean(b, flat ? 0 : 1.4)), d = P(...lean(a, flat ? 0 : 1.4)), nu = Math.max(2, Math.round(f.len / 1.7)), e0 = i * 7;
+    k.quad('glass', f.at(0, y + 4.2, 0), f.at(f.len, y + 4.2, 0), [c[0], top, c[1]], [d[0], top, d[1]], { col: rgb(104, 128, 128), aux: [0.016, 0.026, 0] }, [[e0, 0], [e0 + nu, 0], [e0 + nu, 13], [e0, 13]]);
     f.box('metal', 0, f.len, y + 3.3, y + 4.2, 0, 2, L(54, 50, 46), true);
     if (i % 3 === 1) shops(k, f, 0.1, f.len - 0.1, y + 0.05, y + 3.3, 0.02, ['cafe', 'bakery', 'cafe'], 900 + i); else { f.glass(0, f.len, y + 0.05, y + 3.3, 0.02, { nu, nv: 1, col: rgb(60, 66, 66), line: 0.04, use: 2 }); }
     // the slats over its head
@@ -159,7 +158,7 @@ export function north(k: Kit) {
     for (const f of k.faces(sq(a, b, c, d))) bands(k, f, i === 3 ? [[14, 15.4], [20, 21.2]] : [[24, 25.6], [33.4, 35.2], [39, 40.2]]);
   });
   // (towards the hall's roof a white wall with a screen and the names; towards the road, glass and louvres)
-  const f = W(k, 17.4, 33, 17.4, -88); f.letters('yongsan_czv', 20, 42.4, 1.8, { col: rgb(176, 44, 42), t: 0.25, day: 0.1 }); poster(f, 'yongsan_screen', 30, 39, 27, 33, 0.25);
+  const f = W(k, 17.4, -88, 17.4, 33); f.letters('yongsan_czv', 100, 42.4, 1.8, { col: rgb(176, 44, 42), t: 0.25, day: 0.1 }); poster(f, 'yongsan_screen', 82, 91, 27, 33, 0.25);
   const g = W(k, 160, 31, 160, -88); for (let i = 0; i < 3; i++) louvres(g, 8 + i * 34, 34 + i * 34, 26, 31, 0.05, 0.6, L(132, 134, 132), 6);
   decks(k, W(k, 98.4, 31.2, 160, 31.2), 9.2, 3, 3.1, 7), decks(k, W(k, 160.2, 31, 160.2, -88), 9.2, 3, 3.1, 8);
   // --- roofs: ribbed sheet with a ridge, sedum beds, white risers, the walk between with its striped lights
@@ -188,6 +187,12 @@ export function west(k: Kit) {
   f.wall('metal', 44, 110, 7.8, 28.2, [{ u0: 44.5, u1: 50.2, y0: 8.6, y1: 13 }], PALE, 0.02);
   bands(k, f.part(44, 110), [[17, 18.4], [24, 25.4]]), bands(k, f.part(110, L0), [[17, 18.4], [24, 25.4], [31, 32.2]]);
   k.detail(() => { const g = f.part(112, L0 - 2); g.letters('yongsan_m1', 24, 27, 3, { col: rgb(176, 138, 46), t: 0.2, day: 0.08 }), g.letters('yongsan_m2', 28, 27, 3, { col: rgb(176, 138, 46), t: 0.2, day: 0.08 }), g.letters('yongsan_m3', 32, 27, 3, { col: rgb(176, 138, 46), t: 0.2, day: 0.08 }); });
+  // what breaks it up in the aerial of 2024: a run of windows under the roof, louvres, stair strips, two banners, pipes
+  f.glass(52, 104, 32.8, 35.6, 0.06, { nu: 26, nv: 2, col: rgb(74, 96, 112), line: 0.05, use: 2, dark: false }), f.glass(118, 138, 33.4, 36, 0.06, { nu: 10, nv: 1, col: rgb(74, 96, 112), line: 0.05, use: 2, dark: false });
+  for (const [u, v, a, b] of [[150, 168, 26.4, 30], [142, 148, 8.4, 36], [56, 70, 26.6, 30.4]]) louvres(f, u, v, a, b, 0.06, 0.55, L(150, 152, 150), 4);
+  for (const u of [113, 139.5]) f.box('metal', u - 1.6, u + 1.6, 7.8, 38.4, 0, 0.9, WARM), k.detail(() => { for (let i = 0; i < 6; i++) f.glass(u - 0.7, u + 0.7, 12 + i * 4.3, 14.4 + i * 4.3, 0.93, { nu: 1, nv: 2, col: NAVY, line: 0.04, use: 0 }); });
+  poster(f, 'yongsan_dopa', 76, 81, 19.6, 30.6, 0.3), poster(f, 'yongsan_fair', 94, 98.6, 20, 29.6, 0.3);
+  k.detail(() => { for (const u of [60, 90, 126, 158]) k.bar('metal', f.at(u, 8, 0.12), f.at(u, 37, 0.12), 0.16, 0.16, L(150, 152, 150)); });
   // the gallery: a sloping blue box of two levels, a strip of window, V struts of steel under white panels
   const d = 4.6, y0 = 10.6, y1 = 15.4;
   f.box('metal', 6, 160, y0, y0 + 1.2, 0, d, blue, true), f.glass(6, 160, y0 + 1.2, y1 - 1.2, d - 0.06, { nu: 64, nv: 1, col: NAVY, line: 0.05, use: 3 }), f.box('metal', 6, 160, y1 - 1.2, y1, 0, d + 0.25, blue, true), f.box('metal', 5.8, 6.2, y0, y1, 0, d, blue), f.box('metal', 159.8, 160.2, y0, y1, 0, d, blue);

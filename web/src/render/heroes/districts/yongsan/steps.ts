@@ -8,7 +8,7 @@ import { COLS, MORE } from './lines';
 import { land, landAt, P, P3, slab, STN_ON, W } from './land';
 import { curtain, DARK, hedge, L, people, poster, railing, rgb, shade3, SOOT, STEEL } from './parts';
 
-const GRAN = L(92, 95, 92, 1.2, 0), PALE = L(168, 168, 162, 1.2, 0.8), SKIN = L(178, 181, 181, 2.4, 0), COL = L(206, 205, 198);
+const GRAN = L(92, 95, 92, 1.2, 0), PALE = L(168, 168, 162, 1.2, 0.8), SKIN = L(178, 181, 181, 2.4, 0), COL = L(184, 183, 176);
 /** The flight's middle, its foot and head along t; the deck's two levels. */
 const MID = -39.8, FOOT = 71.6, HEAD = 37.8, D0 = 17.9, D1 = 19.9;
 /** Height of the steps over the station's yard at t. */
@@ -79,8 +79,8 @@ function ceiling(k: Kit) {
   // (the mirror: a net of 2 m, each corner's normal a little out of true, so that the sun and the square swim in it)
   const inn = (s: number, t: number) => { let q = false; for (let i = 0, j = o.length - 1; i < o.length; j = i++) if (o[i][1] > t !== o[j][1] > t && s < ((o[j][0] - o[i][0]) * (t - o[i][1])) / (o[j][1] - o[i][1]) + o[i][0]) q = !q; return q; };
   const N = new Map<string, V3>(), nr = (i: number, j: number): V3 => { const q = `${i},${j}`; let v = N.get(q); if (!v) { const a = (R() - 0.5) * 0.34, b = (R() - 0.5) * 0.5, l = Math.hypot(a, 1, b); N.set(q, (v = [a / l, -1 / l, b / l])); } return v; };
-  const mir = { col: rgb(38, 40, 40), aux: [0, 0, 0] as V3 }, st = 2.6;
-  k.cap('metal', ring, D0 + 0.05, L(30, 31, 31), true);
+  const mir = { col: rgb(19, 20, 21), aux: [0, 0, 0] as V3 }, st = 2.6;
+  k.cap('metal', ring, D0 + 0.05, L(18, 19, 20), true);
   for (let i = 0; i < 14; i++) for (let j = 0; j < 28; j++) {
     const a = -56 + i * st, b = 38 + j * st; if (![[a, b], [a + st, b], [a, b + st], [a + st, b + st]].every(([s, t]) => inn(s, t))) continue;
     const p = [P3(a, D0, b), P3(a + st, D0, b), P3(a + st, D0, b + st), P3(a, D0, b + st)], n = [nr(i, j), nr(i + 1, j), nr(i + 1, j + 1), nr(i, j + 1)];
@@ -173,6 +173,9 @@ function doors(k: Kit) {
   for (let i = 0; i + 1 < q.length; i++) k.quad('metal', P3(-47.5, q[i][1], q[i][0]), P3(-24.7, q[i][1], q[i][0]), P3(-24.7, q[i + 1][1], q[i + 1][0]), P3(-47.5, q[i + 1][1], q[i + 1][0]), gold);
   const s = W(k, -47.5, 47.7, -24.7, 47.7); s.box('metal', 0, w, y + 8.3, D0, -0.6, 0, L(30, 32, 36)), poster(s, 'yongsan_led', 2.2, w - 2.2, y + 8.5, y + 8.5 + 0.001 + (D0 - y - 8.7), 0.22, { night: 1, frame: L(24, 25, 27) });
   f.rect('metal', 0, w, y + 3.7, y + 4.4, 0.12, L(60, 62, 64));
+  // what closes it in: a dark wall over the ceiling up to the link, stone at both sides of the landing
+  W(k, -54, 36.8, -17, 36.8).rect('metal', 0, 37, y + 4.3, 24, 0, L(46, 48, 50, 2.4, 1.2));
+  for (const q2 of [W(k, -47.6, 47.7, -47.6, 36.8), W(k, -24.6, 36.8, -24.6, 47.7), W(k, -54, 41.2, -47.6, 41.2), W(k, -24.6, 42, -17, 42)]) q2.rect('stone', 0, q2.len, 0, 24, 0, L(150, 148, 140, 2, 1.1));
   f.box('metal', 7.4, 15.4, y + 2.95, y + 4.05, 0.1, 0.42, L(34, 72, 130), true);
   f.letters('yongsan_stn', 10.3, y + 3.36, 0.5, { col: rgb(230, 232, 232), d: 0.43, t: 0.03, day: 0.2, night: 1.1 }), f.letters('yongsan_stn_en', 10.3, y + 3.1, 0.16, { col: rgb(230, 232, 232), d: 0.43, t: 0.02, day: 0.2, night: 1.1 });
   f.letters('yongsan_exit', 13.6, y + 3.42, 0.24, { col: rgb(230, 232, 232), d: 0.43, t: 0.02, day: 0.2, night: 1.1 }), f.letters('yongsan_one', 14.8, y + 3.16, 0.62, { col: rgb(230, 232, 232), d: 0.43, t: 0.03, day: 0.2, night: 1.1 });
