@@ -21,6 +21,23 @@ export const HEROES: HeroPlace[] = [
 export const OUTSIDE: number[] = [
   // hill: the long leg of the children's room, west of the map's outline
   -1529.04, -3798.18, 0.816, 3.8, 4.3, 5,
+  // hill: the brick wall west of its base, the three piers of the old gate, the leaf and the fence beside the lane
+  -1556.107, -3790.571, 0.646, 1.363, 0.135, 2.8,
+  -1553.172, -3790.36, -0.544, 2.008, 0.135, 2.8,
+  -1548.789, -3787.846, -0.506, 3.05, 0.135, 2.8,
+  -1557.487, -3789.83, -0.445, 0.25, 0.22, 2.8,
+  -1562.813, -3792.37, -0.445, 0.25, 0.22, 2.8,
+  -1564.934, -3793.382, -0.445, 0.25, 0.22, 2.8,
+  -1563.851, -3792.865, -0.445, 0.8, 0.04, 1.8,
+  -1561.63, -3793.745, 1.145, 1.25, 0.05, 2,
+  -1557.163, -3791.614, 1.106, 1.25, 0.05, 2,
+  // hill: the cheeks of the outside stairs (the flight itself lies on the land)
+  -1534.393, -3786.11, 1.065, 5.15, 0.13, 1.1,
+  -1530.517, -3783.964, 1.065, 5.15, 0.13, 1.1,
+  // hill: the rough retaining wall over the path
+  -1514.725, -3802.77, 0.816, 4.15, 0.275, 1.6,
+  // hill: the garden behind, where it stands over the land
+  -1541.939, -3816.502, 2.951, 13.035, 4.0, 3,
   // library: the five posts before its court
   216.33, -6821.43, 0.39, 0.34, 0.34, 5.6,
   217.54, -6818.47, 0.39, 0.34, 0.34, 5.6,

@@ -207,8 +207,16 @@
   "t": "구산동도서관마을",
   "f": "extra"
  },
- "eunpyeong_hill": {
-  "t": "신사동 책마루도서관",
+ "eunpyeong_hill_a": {
+  "t": "신사동",
   "f": "extra"
+ },
+ "eunpyeong_hill_b": {
+  "t": "책마루도서관",
+  "f": "extra"
+ },
+ "eunpyeong_kids": {
+  "t": "어린이실",
+  "f": "semi"
  }
 }
