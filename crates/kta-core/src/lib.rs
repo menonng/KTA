@@ -1824,6 +1824,10 @@ impl World {
             }
             let p = [st[i * 4], st[i * 4 + 1]];
             // (on a stream's terrace: its walk is one of the crowd's own paths)
+            if let Some(h) = self.crowd.aloft(i) {
+                *y = if (*y - h).abs() > 1.0 { h } else { *y + (h - *y) * k };
+                continue;
+            }
             if self.crowd.low(i) {
                 if let Some(b) = self.map.streams.as_ref().and_then(|c| c.bed(p, self.map.land.as_deref())) {
                     *y = if (*y - b).abs() > 1.0 { b } else { *y + (b - *y) * k };

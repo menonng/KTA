@@ -173,7 +173,7 @@ impl Crowd {
                     for dz in -1..=1 {
                         for &o in cells.get(&(cx + dx, cz + dz)).map_or(&[][..], |v| v) {
                             let (o, j) = (o as usize, near[o as usize] as usize);
-                            if o == k {
+                            if o == k || self.up(a.path) != self.up(self.agents[j].path) {
                                 continue;
                             }
                             let b = &self.agents[j];
@@ -203,7 +203,7 @@ impl Crowd {
                         }
                     }
                 }
-                if let Some((_, deep, nr)) = grid.deepest(at[k], BODY_R + 0.06) {
+                if let Some((_, deep, nr)) = grid.deepest(at[k], BODY_R + 0.06).filter(|_| !self.up(a.path)) {
                     push[0] += nr[0] * deep;
                     push[1] += nr[1] * deep;
                 }

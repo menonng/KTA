@@ -6,6 +6,7 @@ use crate::data::{road, MapData};
 use crate::geom::{closest_on_segment, FastMap, P2};
 
 mod ahead;
+mod aloft;
 mod apart;
 pub mod aside;
 pub mod bench;
@@ -424,6 +425,9 @@ pub struct Crowd {
     roads: Vec<u32>,
     /// Paths from here on lie on the streams' terraces (crate::channel).
     low_from: usize,
+    /// ... and from here on above it (sim/aloft.rs), with the height of each of their points.
+    high_from: usize,
+    heights: Vec<Vec<f32>>,
     widths: Vec<f32>,
     /// Walked along the sides (a pavement, or the edges of a wide street with cars), not all over it.
     sided: Vec<bool>,
@@ -802,7 +806,7 @@ impl Crowd {
                 base,
                 road::PEDESTRIAN | road::FOOTWAY | road::RESIDENTIAL | road::SERVICE | road::TERTIARY | road::SECONDARY | road::PRIMARY
             );
-            if !ok || r.pts.len() < 2 || crate::roadside::no_walking(m, ri) {
+            if !ok || r.pts.len() < 2 || crate::roadside::no_walking(m, ri) || aloft::instead(m, ri) {
                 continue;
             }
             let main = matches!(base, road::PRIMARY | road::SECONDARY | road::TERTIARY);
@@ -844,6 +848,17 @@ impl Crowd {
             outer.push(0.0);
             right_only.push(0);
             kinds.push(road::FOOTWAY);
+        }
+        let high_from = paths.len();
+        let mut heights = Vec::new();
+        for (p, w, y) in aloft::walks(m) {
+            paths.push(p);
+            widths.push(w);
+            heights.push(y);
+            sided.push(false);
+            outer.push(0.0);
+            right_only.push(0);
+            kinds.push(road::PEDESTRIAN);
         }
         let mut s = seed | 1;
         let mut agents: Vec<Agent> = Vec::new();
@@ -1010,6 +1025,8 @@ impl Crowd {
             paths,
             roads: path_roads,
             low_from,
+            high_from,
+            heights,
             widths,
             sided,
             outer,
@@ -1044,7 +1061,7 @@ impl Crowd {
 
     /// Is agent `i` down on a stream's terrace?
     pub fn low(&self, i: usize) -> bool {
-        self.agents.get(i).is_some_and(|a| a.path >= self.low_from)
+        self.agents.get(i).is_some_and(|a| a.path >= self.low_from && a.path < self.high_from)
     }
 
     pub fn len(&self) -> usize {
@@ -2039,6 +2056,13 @@ impl Crowd {
     fn walk(&mut self, a: &mut Agent, i: usize, dt: f32, player: Option<P2>) -> (P2, f32, bool) {
         // Now and then: into a shop or down the subway, or stop for a while.
         a.look -= dt;
+        if a.look <= 0.0 && self.up(a.path) {
+            // (up there: a stop now and then, no doors, seats or corners of the street under it)
+            a.look = 3.0 + rng(&mut self.seed) * 5.0;
+            if rng(&mut self.seed) < 0.07 && !self.jogging(a) {
+                (a.mode, a.why, a.face, a.mt) = (STAND, STAND_PLAIN, self.walk_pos(a).1, 5.0 + rng(&mut self.seed) * 40.0);
+            }
+        }
         if a.look <= 0.0 && a.panic <= 0.0 {
             a.look = 2.0 + rng(&mut self.seed) * 3.0;
             let (p, yaw) = self.walk_pos(a);
@@ -2133,7 +2157,7 @@ impl Crowd {
         let lat_to = a.lat_to + if a.panic > 0.0 { 0.0 } else { self.spread(a).copysign(a.lat_to) };
         a.lateral += ((lat_to - a.lateral) * 0.8).clamp(-0.5, 0.5) * dt;
         // A street with traffic ahead of them: over it by the crossings (sim/cross.rs).
-        if self.streets.is_some() {
+        if self.streets.is_some() && !self.up(a.path) {
             a.turned -= dt;
             if !a.checked {
                 self.look_ahead(a);

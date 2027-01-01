@@ -1,8 +1,7 @@
 // What one can walk on and not through in 서울역 (play/herowalk.ts): its two decks, the stairs and moving stairs up to them, the hall
 // between them. The shapes are those the builders draw (station.ts, westgate.ts: kept in step by hand; this file is in the game's first
 // script and they are not). Heights over the square at KTX_ON.
-import { boxAt } from '../../places';
-import type { HeroWalk, Plan } from '../../walk';
+import { boxAt, type HeroWalk, type Plan } from '../../walk';
 import { landAt } from './land';
 import { KTX_ON } from './pavements';
 

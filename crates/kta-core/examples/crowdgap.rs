@@ -28,6 +28,7 @@ fn main() {
                 w.step(1.0 / 30.0, 0, [0.0, 1.0]);
             }
             w.place_player(p[0], p[1], 0.0, 0.0);
+            let mut aloft = 0usize;
             let (mut all, mut near, mut close, mut solid, mut ds, mut us) = (0usize, 0usize, 0usize, 0usize, Vec::new(), 0u128);
             for f in 0..60 * 60 {
                 let t = std::time::Instant::now();
@@ -37,6 +38,7 @@ fn main() {
                     continue;
                 }
                 let q: Vec<[f32; 2]> = w.crowd.out.chunks_exact(4).filter(|o| (o[0] - p[0]).hypot(o[1] - p[1]) < 60.0).map(|o| [o[0], o[1]]).collect();
+                aloft += (0..w.crowd.out.len() / 4).filter(|&i| w.crowd.aloft(i).is_some() && (w.crowd.out[i * 4] - p[0]).hypot(w.crowd.out[i * 4 + 1] - p[1]) < 120.0).count();
                 for (i, c) in q.iter().enumerate() {
                     let d = q.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, e)| (c[0] - e[0]).hypot(c[1] - e[1])).fold(99.0, f32::min);
                     all += 1;
@@ -48,7 +50,7 @@ fn main() {
             }
             ds.sort_by(f32::total_cmp);
             let pc = |k: usize| 100.0 * k as f32 / all.max(1) as f32;
-            println!("{:>6.0},{:<6.0} {}  people {:>4}  under 0.35 m {:>5.1} %  under 0.55 m {:>5.1} %  in something {:>4.1} %  middle gap {:.2} m  step {} us", p[0], p[1], if on { "now   " } else { "before" }, all / 40, pc(near), pc(close), pc(solid), ds.get(ds.len() / 2).copied().unwrap_or(0.0), us / 3600);
+            println!("{:>6.0},{:<6.0} {}  people {:>4}  under 0.35 m {:>5.1} %  under 0.55 m {:>5.1} %  in something {:>4.1} %  middle gap {:.2} m  step {} us  on decks within 120 m {}", p[0], p[1], if on { "now   " } else { "before" }, all / 40, pc(near), pc(close), pc(solid), ds.get(ds.len() / 2).copied().unwrap_or(0.0), us / 3600, aloft / 40);
         }
     }
 }

@@ -171,7 +171,8 @@ export function ktx(k: Kit) {
       if (i % 2 && i > 6) for (let s = 0; s < 6; s++) { const u = 2 + s * 0.62; f.box('inn', u - 0.25, u + 0.25, FLOOR + 0.4, FLOOR + 0.46, -7, -6.5, I(rgb(70, 92, 120), 6)), f.box('inn', u - 0.25, u + 0.25, FLOOR + 0.46, FLOOR + 0.9, -7.05, -7, I(rgb(70, 92, 120), 6)); }
     }
     const C = [rgb(40, 44, 54), rgb(120, 104, 88), rgb(196, 190, 180), rgb(96, 44, 48), rgb(54, 72, 110), rgb(90, 100, 84)], H = [rgb(26, 22, 21), rgb(44, 33, 28), rgb(70, 52, 40)];
-    for (let i = 0; i < 26; i++) { const a = 9 + R() * 6.6, e = Math.floor(a), p = mix(mix(gI[e], gI[e + 1], a - e), mix(gO[e], gO[e + 1], a - e), 0.14 + R() * 0.72); guest(k, p[0], FLOOR, p[1], R() * 6.28, false, C[i % 6], H[i % 3], 4); }
+    // (who walks here is the street's own crowd: kta-core sim/aloft.rs; only those at the ticket machines and the seats stand for good)
+    for (let i = 0; i < 5; i++) { const a = 9 + R() * 6.6, e = Math.floor(a), p = mix(mix(gI[e], gI[e + 1], a - e), mix(gO[e], gO[e + 1], a - e), 0.14 + R() * 0.72); guest(k, p[0], FLOOR, p[1], R() * 6.28, false, C[i % 6], H[i % 3], 4); }
   });
   for (let i = 1; i < N; i += 1) { const p = mix(gI[i], gO[i], 0.95); k.tube('metal', p[0], p[1], 0.3, FLOOR, 25.6, L(rgb(206, 207, 204)), 10); }
   // the names on the glass, east over the square and south-west towards 청파로

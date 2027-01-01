@@ -2,7 +2,9 @@
 // they replace, the first one their middle. `on`: a point of the pavement before its front, whose height is
 // the building's ground floor (the map's own pads lie a little under it, or as high as the street behind).
 // Kept apart from the builders: the start of the game needs the points before the signs are hung.
+import { boxAt } from './walk';
 import { PLACES } from './districts/places';
+export { boxAt };
 
 export interface HeroPlace {
   id: string;
@@ -77,12 +79,6 @@ const HONGDAE_OUTSIDE: number[] = [
   ...boxAt([-197.7, 623.95], [-193.95, 610.35], 0.1, 8.6, 0, 5.4, 0.42),
   ...boxAt([-196.2, 609.6], [-194.12, 601.6], 4.5, 6.9, -0.2, 2.2, 4),
 ];
-
-/** A box on the wall a to b (seen from outside, a on the left): u0..u1 along it, d0..d1 out of it. */
-export function boxAt(a: [number, number], b: [number, number], u0: number, u1: number, d0: number, d1: number, h: number) {
-  const l = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], u = (u0 + u1) / 2, d = (d0 + d1) / 2;
-  return [a[0] + t[0] * u - t[1] * d, a[1] + t[1] * u + t[0] * d, Math.atan2(-t[1], t[0]), (u1 - u0) / 2, (d1 - d0) / 2, h];
-}
 
 /** Every district's buildings (districts/index.ts names those who build them). */
 export const HEROES: HeroPlace[] = [...HONGDAE.map((h) => ({ ...h, of: 'hongdae' })), ...PLACES.flatMap((d) => d.heroes.map((h) => ({ ...h, of: d.id })))];
