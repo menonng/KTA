@@ -2,7 +2,13 @@
 import type { Kit } from '../../kit';
 import glyphs from './glyphs.json';
 import names from './names.json';
-import { cornerBlock, dutyFree, hotel, insurer, media, post, press, stacks } from './cross';
+import { cornerBlock } from './corner';
+import { media } from './media';
+import { dutyFree } from './dutyfree';
+import { hotel } from './hotel';
+import { post, press } from './halls';
+import { insurer } from './insurer';
+import { stacks } from './stacks';
 import { govSlab, govTower, mission, museum, phoneEast, phoneWest } from './plaza';
 
 export { glyphs, names };
