@@ -88,4 +88,27 @@ export function drawSigns(p: SignPage) {
     g.font = '500 17px Pretendard, sans-serif';
     g.fillText('솔뜰 호텔 3층 소나무홀', w / 2, h * 0.7);
   });
+  // what the bank by 도화길 has stuck on its windows: a river town drawn in thin grey lines, and the same in gold
+  for (const [id, gold] of [['g_film', false], ['g_film_gold', true]] as const)
+    p.put(id, 500, 230, (g, w, h) => {
+      const r = rng(gold ? 41 : 37), q = g.createLinearGradient(0, 0, 0, h);
+      q.addColorStop(0, gold ? '#a88a4c' : '#c9cbca'), q.addColorStop(0.72, gold ? '#bfa468' : '#d3d3cf'), q.addColorStop(1, gold ? '#846a3c' : '#b6b8b6');
+      g.fillStyle = q, g.fillRect(0, 0, w, h);
+      // hills, houses, towers, a bridge over water
+      g.fillStyle = gold ? 'rgba(128,92,30,0.35)' : 'rgba(150,156,158,0.4)', g.beginPath(), g.moveTo(0, h * 0.7);
+      for (let x = 0; x <= w; x += 10) g.lineTo(x, h * (0.6 - 0.12 * Math.sin(x / 70) - 0.05 * Math.sin(x / 23)));
+      g.lineTo(w, h), g.lineTo(0, h), g.fill();
+      for (let i = 0; i < 46; i++) {
+        const x = r() * w, a = 8 + r() * 18, b = 14 + r() * r() * 92, c = r() * 46;
+        g.fillStyle = gold ? `rgba(${104 + c},${74 + c * 0.8},36,0.55)` : `rgba(${120 + c},${125 + c},${128 + c},0.6)`, g.fillRect(x, h * 0.8 - b, a, b);
+        g.fillStyle = gold ? 'rgba(246,222,150,0.6)' : 'rgba(226,228,226,0.7)';
+        for (let y = h * 0.8 - b + 4; y < h * 0.8 - 5; y += 7) for (let e = 2; e < a - 3; e += 5) if (r() < 0.6) g.fillRect(x + e, y, 2, 3);
+      }
+      g.strokeStyle = gold ? 'rgba(92,66,22,0.7)' : 'rgba(96,102,106,0.7)', g.lineWidth = 1.6;
+      g.beginPath(), g.moveTo(w * 0.5, h * 0.84), g.lineTo(w, h * 0.78), g.stroke();
+      for (let i = 0; i < 9; i++) g.beginPath(), g.moveTo(w * 0.78, h * 0.34), g.lineTo(w * (0.56 + i * 0.05), h * (0.835 - i * 0.006)), g.stroke();
+      g.fillStyle = gold ? '#4a3713' : '#585e62', g.textBaseline = 'middle', g.font = '700 21px Pretendard, sans-serif';
+      g.fillText(gold ? '오늘도 너희 곁에' : '강가 마을의 오래된 은행', 24, 34);
+      g.font = '500 11px Pretendard, sans-serif', g.fillText(gold ? '예금 · 대출 · 환전 · 전세 상담' : '상담은 두 번째 창구입니다', 24, 58);
+    });
 }
