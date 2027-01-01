@@ -284,6 +284,8 @@ pub const HEIGHTS: &[([f32; 2], f32, f32, u8)] = &[
     ([5735.0, 2739.0], 41.4, 31.5, 10), // the 용산 ward office, over the land it stands on (6 m over its street)
     ([4365.0, -1832.8], 9.9, 21.0, 5), // north of the 외교부: its annexe; the office house over the street
     ([4299.5, -1810.2], 43.0, 45.2, 12),
+    ([3297.8, 3062.5], 40.7, 5.0, 1), // the cars' ramps behind 용산역
+    ([3312.0, 3056.7], 40.7, 5.0, 1),
     ([5799.0, 2881.0], 33.6, 16.3, 5), // slips along the block beside the pulled-down hotel, given the hotel's height
     ([5808.0, 2893.6], 33.6, 16.3, 5),
 ];
@@ -301,6 +303,7 @@ pub const GONE: &[[f32; 2]] = &[
     [4123.9, 326.5], [4077.0, 249.5], // 서울역: a black block of shops no photograph shows before it; the square's round glass roof one walks under
     [4318.8, -1759.6], [4324.5, -1735.4], [4326.4, -1717.1], [4325.1, -1753.7], [4324.0, -1703.6], // houses pulled down for the glass tower south-west of the 외교부
     [4454.4, -1807.0], [4452.9, -1766.6], [4407.1, -1950.6], // none in the photographs: on the park, before the main house
+    [3189.9, 3401.4], [3285.9, 2874.2], [3272.2, 3074.9], // 용산: sheds of the old depot, cleared ground now; a slab
     [5464.6, -1075.6], // six square metres of 'building' before the door of 을지로's employment office: a shelter or a vent
     [2133.0, 1613.5], // the 90 m slab on the pavement before 마포대로's hotel
     [4384.0, -1466.0], [4383.0, -1456.5], [4391.0, -1457.0], // slices of the hotel at 세종대로's back

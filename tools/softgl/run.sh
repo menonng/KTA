@@ -7,6 +7,8 @@
 #   run.sh ev <dist> "<js with K = __kta>"    boot and print
 # env: Q quality (high) · SIZE 960x540 · P map corners at once (1) · SCENES another views file · EXTRA more of the query
 set -e
+# (machine code kept from another kind of processor ends in 'Illegal instruction')
+export MESA_SHADER_CACHE_DIR=${MESA_SHADER_CACHE_DIR:-$HOME/.cache/mesa-$(grep -m1 '^flags' /proc/cpuinfo | cksum | cut -d' ' -f1)}; mkdir -p "$MESA_SHADER_CACHE_DIR"
 here=$(cd "$(dirname "$0")" && pwd); repo=$(cd "$here/../.." && pwd)
 [ -d "$here/node_modules" ] || (cd "$here" && npm install --no-audit --no-fund >&2)
 export DISPLAY=${DISPLAY:-:99} PUB=$repo/web/public HTML=$repo/web/index.html SIZE=${SIZE:-960x540} N=${N:-2}

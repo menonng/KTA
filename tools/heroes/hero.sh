@@ -5,6 +5,8 @@
 # the ground at 0. MAP=<map.jsonl> (examples/mapdump) gives the neighbours. Q=high (ultra: only for the last look).
 # At most SLOTS (3) of these run at once on this machine; the rest wait their turn.
 set -e
+# (machine code kept from another kind of processor ends in 'Illegal instruction')
+export MESA_SHADER_CACHE_DIR=${MESA_SHADER_CACHE_DIR:-$HOME/.cache/mesa-$(grep -m1 '^flags' /proc/cpuinfo | cksum | cut -d' ' -f1)}; mkdir -p "$MESA_SHADER_CACHE_DIR"
 here=$(cd "$(dirname "$0")" && pwd); repo=$(cd "$here/../.." && pwd); soft=$repo/tools/softgl
 [ $# = 3 ] || { sed -n 2,7p "$0"; exit 1; }
 who=$1; views=$(realpath "$2"); mkdir -p "$3"; out=$(realpath "$3")
