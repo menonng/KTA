@@ -166,5 +166,17 @@
  "seoulstn_mk_10": {
   "t": "시장열쇠",
   "f": "extra"
+ },
+ "seoulstn_city_no": {
+  "t": "후암로 110",
+  "f": "extra"
+ },
+ "seoulstn_city_bay": {
+  "t": "HANMARU TOWER",
+  "f": "jost"
+ },
+ "seoulstn_city_cafe": {
+  "t": "HOLLOS COFFEE",
+  "f": "jost"
  }
 }
