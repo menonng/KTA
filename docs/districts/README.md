@@ -85,3 +85,15 @@ cd web && npx tsc --noEmit                                                     #
 4. 지도와 다른 것 (높이·윤곽이 틀린 건물, 없어진 건물, 없는 건물: 좌표와 근거)
 5. 손으로 짓지 않은 길가 건물의 외벽 줄: `seoul.facades.json`과 같은 꼴의 JSON 토막(사진으로 본 것만)
 6. 공용에 바라는 것, 남은 것
+
+## 지도 밖에 지을 때 (2027-01-01, 상암 DMC)
+
+만들어 둔 타일이 끝나는 곳에는 길도 집도 없습니다. 지도를 통째로 다시 만들지 않고 타일을 하나 더합니다(뒤에 붙으므로 앞 건물의 번호가 바뀌지 않습니다).
+
+1. 그 자리의 OSM을 받습니다(`/api/0.6/map`, 한 변 0.01° 안팎). 새 폴더에 둡니다
+2. 네모 하나짜리 `extent.json`을 만들고 `KTA_TILE=1000 KTA_EXTENT=… KTA_BIZ=<빈 파일> kta-datatool <a.osm> <폴더> seoul <gen> <빈 파일> <빈 파일>`로 길을 만듭니다. OSM의 길을 `{"ways": [{id, tags, geom}], "xnodes": []}`로 줄여 `--patch-roads`도 돌립니다
+3. `python3 -I tools/world/mapadd.py <a.osm> <구역>/outlines.ts [뺄 점 x,z …] > b.txt`: 손으로 지은 것과 겹치지 않는 집
+4. `cargo run --release -p kta-core --example mapadd -- web/public/data/tiles seoul <새 타일 폴더> b.txt x0,z0,x1,z1 seoul_x_<구역>.bin "길이름=너비,차로" …`: 지도에 있는 길은 빼고, 끊긴 곳에서 잇습니다
+5. `web/public/data/tiles/`에 넣고 `seoul.tiles.json` 끝에 한 줄 더합니다(`ix`, `iz`는 그 자리의 1 km 칸). `check.sh`와 `bakedcore.mjs`로 봅니다
+
+간판은 넣지 않습니다(그림 번호가 지도 전체에서 이어집니다). 집 높이는 OSM 값이고 없으면 7.2 m입니다.
