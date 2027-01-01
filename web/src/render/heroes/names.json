@@ -58,5 +58,8 @@
   "h21": {"t": "2.1", "f": "black"},
   "czv": {"t": "CZV", "f": "black"},
   "spark": {"t": "SPAKO", "f": "cond"},
-  "spa": {"t": "SHOES 창고형 매장", "f": "semi"}
+  "spa": {"t": "SHOES 창고형 매장", "f": "semi"},
+  "tentop": {"t": "TENTOP 10", "f": "black"},
+  "bill": {"t": "1010 DAY 1+1", "f": "black"},
+  "gym": {"t": "GYM 근육운동", "f": "black"}
 }
