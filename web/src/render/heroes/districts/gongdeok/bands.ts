@@ -24,7 +24,7 @@ export function bands(k: Kit) {
   NW.wall('stone', A, B, G, T, win.map(([p, q]) => ({ u0: A, u1: B, y0: p, y1: q })), stone);
   for (const [p, q] of win) {
     for (const [y, up] of [[p, true], [q, false]] as [number, boolean][]) { const P = (u: number, d: number) => NW.at(u, y, d); if (up) k.quad('stone', P(A, 0), P(B, 0), P(B, -1.7), P(A, -1.7), L(rgb(128, 126, 120), 0.6, 0.6)); else k.quad('stone', P(A, -1.7), P(B, -1.7), P(B, 0), P(A, 0), stone); }
-    for (const [a, e, g] of [[A, -1.7, 0], [B, 0, -1.7]]) new Face(k, NW.xz(a, e), NW.xz(a, g)).rect('stone', 0, 1.7, p, q, 0, stone);
+    for (const [a, e, g] of [[A, 0, -1.7], [B, -1.7, 0]]) new Face(k, NW.xz(a, e), NW.xz(a, g)).rect('stone', 0, 1.7, p, q, 0, stone);
     NW.glass(A, B, p, q, -1.7, { nu: 5, nv: 1, col: rgb(52, 62, 84), line: 0.045, dark: false });
   }
   for (const u of [A + 0.55, B - 0.55]) { const c = NW.xz(u, -0.52); k.tube('stone', c[0], c[1], 0.5, G, T - 1.6, post, 14); }
@@ -61,7 +61,7 @@ export function bands(k: Kit) {
     k.quad('stone', NW.at(a, y, D + 0.9), NW.at(b, y, D + 0.9), NW.at(b, y, R), NW.at(a, y, R), L(rgb(128, 126, 120), 0.9, 0.9)); for (let i = 0; i < 2; i++) NW.box('stone', a, b, 0, y - i * 0.15, 0, 0.35 + i * 0.35, L(rgb(140, 138, 132), 1.5, 0));
     fitOut(k, NW, a, b, y + 0.02, H, R, ['lobby', 'lobby'], 1, rgb(150, 142, 130)), NW.pane(a, b, y, H, R + 0.012, 0.2, 1.5), frame(NW, a, b, y, H, 12, R, [2.8]);
     NW.rect('stone', a, b, H, 6, R, stone), NW.glass(a, b, 6, G - 0.05, R, { nu: 9, nv: 1, col: rgb(40, 48, 62), line: 0.05, use: 2 });
-    for (const [u, e, g] of [[a, R, D], [b, D, R]]) new Face(k, NW.xz(u, e), NW.xz(u, g)).rect('stone', 0, D - R, 0, G, 0, post);
+    for (const [u, e, g] of [[a, D, R], [b, R, D]]) new Face(k, NW.xz(u, e), NW.xz(u, g)).rect('stone', 0, D - R, 0, G, 0, post);
     // the doors: a steel box at the left, two drums that turn
     NW.box('metal', a + 2.2, a + 4.9, 2.55, 2.8, R, R + 1.3, steel); for (const u of [a + 2.2, a + 4.8]) NW.box('metal', u, u + 0.1, y, 2.55, R, R + 1.3, steel); doors(NW, a + 2.35, a + 4.75, y, 2.55, R + 1.2);
     for (const u of [a + 7.9, b - 5.6]) { const c = NW.xz(u, R + 0.55), ar = (t: number): V2 => [c[0] + Math.cos(t) * 1.1, c[1] + Math.sin(t) * 1.1]; k.tube('metal', c[0], c[1], 1.18, 2.5, 2.8, steel, 20); k.detail(() => { const r0 = Math.atan2(NW.n[1], NW.n[0]); for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const p = ar(r0 + s * (0.55 + i * 0.3)), q = ar(r0 + s * (0.85 + i * 0.3)), f = s > 0 ? new Face(k, q, p) : new Face(k, p, q); f.pane(0, f.len, y, 2.5, 0, 0.1, 1), f.box('metal', -0.02, 0.03, y, 2.5, -0.02, 0.03, steel); } for (let i = 0; i < 4; i++) { const t = 0.5 + i * 1.571; k.bar('metal', [c[0], 1.35, c[1]], [c[0] + Math.cos(t) * 1.0, 1.35, c[1] + Math.sin(t) * 1.0], 0.04, 0.05, steel), k.bar('metal', [c[0] + Math.cos(t) * 1.02, y, c[1] + Math.sin(t) * 1.02], [c[0] + Math.cos(t) * 1.02, 2.5, c[1] + Math.sin(t) * 1.02], 0.05, 0.05, steel); } k.tube('metal', c[0], c[1], 0.05, y, 2.5, steel, 8); }); }

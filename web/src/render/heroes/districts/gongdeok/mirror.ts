@@ -54,7 +54,7 @@ export function mirror(k: Kit) {
   k.bar('conc', NW.at(leg + 0.1, h0 + 0.6, -0.5), NW.at(w - 2, G - 0.7, -0.5), 0.75, 0.8, pale);
   { const q = new Face(k, NW.xz(leg, -1.9), NW.xz(w - 1.6, -1.9)); q.rect('metal', 0, q.len, 0, G, 0, cut); k.detail(() => { for (let y = 0.3; y < 5; y += 0.32) q.box('metal', 0, q.len, y, y + 0.06, 0, 0.16, L(rgb(64, 66, 70))); });
     NW.box('metal', leg + 0.1, w - 1.7, 4.55, 5.6, -0.5, -0.38, L(rgb(44, 40, 44)), true), NW.letters(N('sea'), (leg + w) / 2 - 0.5, 4.86, 0.44, { col: rgb(206, 200, 190), d: -0.38, t: 0.02, day: 0.1, night: 1.0 }), NW.box('face', leg + 0.25, leg + 0.75, 4.7, 5.45, -0.38, -0.36, { col: rgb(150, 52, 44), aux: [0.08, 0.8, 0] }); }
-  for (const [a, e, g] of [[w - 0.1, 0, B], [M0, B, 0]]) { const f = new Face(k, NW.xz(a, e), NW.xz(a, g)); f.rect('conc', 0, f.len, 0, G, 0, pale); }
+  for (const [a, e, g] of [[w - 0.1, 0, B], [M0, B, 0], [M0, 0, B]]) { const f = new Face(k, NW.xz(a, e), NW.xz(a, g)); f.rect('conc', 0, f.len, 0, G, 0, pale); }
   // below the banded part: dark glass behind two piers, a directory in a case of steel
   { const q = new Face(k, NW.xz(0.3, -1.2), NW.xz(M0, -1.2)); k.quad('metal', NW.at(0, 4.9, -1.2), NW.at(M0, 4.9, -1.2), NW.at(M0, 4.9, 0.5), NW.at(0, 4.9, 0.5), cut); fitOut(k, q, 0, q.len, 0.1, 4.5, 0, ['office', 'lobby'], 3), q.rect('metal', 0, q.len, 4.5, 5.3, 0, cut), q.pane(0, q.len, 0.1, 4.5, 0.01, 0.35, 1.6);
     k.detail(() => { for (let u = 0; u <= q.len + 0.01; u += q.len / 7) q.box('metal', Math.max(0, u - 0.035), Math.min(q.len, u + 0.035), 0, 4.5, 0, 0.1, L(DARK)); q.box('metal', 0, q.len, 2.45, 2.53, 0, 0.09, L(DARK)); doors(q, 4.3, 6.9, 0.1, 2.45, 0.05, steel); });

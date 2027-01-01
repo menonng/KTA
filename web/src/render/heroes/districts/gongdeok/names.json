@@ -67,5 +67,7 @@
   "gongdeok_sea": {"t": "바다잔치 뷔페", "f": "black"},
   "gongdeok_dining": {"t": "MULMARU DINING", "f": "semi"},
   "gongdeok_insure": {"t": "MMR", "f": "black"},
-  "gongdeok_guide": {"t": "층별 안내", "f": "extra"}
+  "gongdeok_guide": {"t": "층별 안내", "f": "extra"},
+  "gongdeok_hangang": {"t": "한강여행사", "f": "extra"},
+  "gongdeok_mailbox": {"t": "우편", "f": "extra"}
 }
