@@ -441,7 +441,19 @@ const MISSING: &[(&str, u8, f32, u8, &[P2])] = &[
     ("", road::LINK | ONEWAY, 4.0, 1, &[[4402.9, -1868.4], [4420.2, -1865.0], [4445.9, -1867.3], [4481.1, -1865.8], [4488.7, -1871.5], [4487.5, -1881.3]]),
 ];
 
+/// Footways that run through something hand-built: the point of one that moves, and where to.
+const MOVED: &[(P2, P2)] = &[
+    ([4813.0, -838.0], [4797.0, -838.5]), // 환구단: up the steps of the three-arched gate; it ends in the court before them
+];
+
 fn add_missing(m: &mut MapData) {
+    for &(from, to) in MOVED {
+        for r in m.roads.iter_mut().filter(|r| r.kind & !ONEWAY == road::FOOTWAY) {
+            for p in r.pts.iter_mut().filter(|p| dist2(**p, from) < 1.0) {
+                *p = to;
+            }
+        }
+    }
     let near = |m: &MapData, p: P2| m.roads.iter().any(|r| r.pts.first().is_some_and(|q| dist2(*q, p) < 1.0) || r.pts.last().is_some_and(|q| dist2(*q, p) < 1.0));
     if !near(m, MISSING[0].4[0]) || near(m, MISSING[1].4[0]) {
         return;
