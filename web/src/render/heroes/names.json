@@ -68,5 +68,6 @@
   "book_c": {"t": "골목서점 새 책 헌 책", "f": "black"},
   "row_a": {"t": "도수치료임플란트", "f": "extra"},
   "goun": {"t": "고운의원", "f": "extra"},
-  "hippo": {"t": "QUIET HIPPO", "f": "black"}
+  "hippo": {"t": "QUIET HIPPO", "f": "black"},
+  "sangin": {"t": "SANGHWA", "f": "slab"}
 }

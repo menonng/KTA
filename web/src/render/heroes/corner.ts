@@ -4,7 +4,7 @@
 import { Face, inset, rgb, rng, shade, type Hole, type Kit, type Look, type RGB, type V2, type V3 } from './kit';
 import { ball, deckOf, disc, guest, I, room, shelves, table } from './indoors';
 import { plant } from './station';
-import { aBoard, cables, camera, condenser, doors, drain, gas, meters, roofUnit, sash, tub } from './hongdae/parts';
+import { aBoard, bicycle, cables, camera, condenser, doors, drain, gas, meters, roofUnit, sash, tub } from './hongdae/parts';
 import { fitOut } from './trades';
 
 const L = (col: RGB, x = 0, y = 0, z = 0): Look => ({ col, aux: [x, y, z] });
@@ -27,7 +27,7 @@ function lightbox(f: Face, u0: number, u1: number, y0: number, y1: number, d0: n
  */
 export function pierTower(k: Kit) {
   const ring: V2[] = [[-161.5, -7.45], [-146.25, 8.65], [-165.65, 26.85], [-184.1, 7.4], [-174.0, -2.1], [-170.75, 1.25]];
-  const H = 65, fh = 3.98, y3 = 11.1, st = rgb(158, 144, 137), S = L(st, 1.95, 0.99), IN = L(shade(st, 0.72), 1.95, 0.99), SOFFIT = L(rgb(62, 54, 50)), sill = L(rgb(168, 170, 172)), BAR = L(rgb(150, 152, 152));
+  const H = 65, fh = 3.98, y3 = 11.1, st = rgb(146, 136, 126), S = L(st, 1.95, 0.99), IN = L(shade(st, 0.72), 1.95, 0.99), SOFFIT = L(rgb(62, 54, 50)), sill = L(rgb(168, 170, 172)), BAR = L(rgb(150, 152, 152));
   const map = new Face(k, [-165.65, 26.85], [-146.25, 8.65]), over = (27.3 - map.len) / 2, main = map.part(-over, map.len + over);
   /** One of the deep windows: reveals, a dark frame, the glass, a glass rail with a bright bar across its foot. */
   const window = (f: Face, h: Hole, use: 0 | 1 = 1) => {
@@ -65,11 +65,15 @@ export function pierTower(k: Kit) {
       const n = Math.max(1, Math.round(f.len / 6.4)), w = f.len / n, holes: Hole[] = [];
       for (const y of [4.6, 8.3, ...rows]) for (let j = 0; j < n; j++) holes.push({ u0: j * w + 0.85, u1: (j + 1) * w - 0.85, y0: y, y1: y + 2.72 });
       f.wall('stone', 0, f.len, 0, H, f.len > 5 ? holes : [], S);
+      // (their feet: the car lift's shutter, doors, louvres, pipes and the machines)
+      if (f.len > 12) { f.rect('metal', 2, 7.5, 0, 3.4, 0.02, L(rgb(112, 116, 118), 0, 0.12)), k.detail(() => { f.frame({ u0: 2, u1: 7.5, y0: 0, y1: 3.4 }, 0.02, 0.12, 0.08, L(rgb(58, 60, 64))); f.box('metal', 9.4, 10.5, 0, 2.15, 0, 0.05, L(rgb(90, 84, 78))), f.box('metal', 10.3, 10.35, 0.95, 1.15, 0.05, 0.12, L(STEEL)), f.box('metal', 9.2, 10.7, 2.4, 2.5, 0, 0.9, L(STEEL), true); for (let q = 0; q < 4; q++) roofUnit(f, f.len - 6.2 + q * 1.3, 0, 0.1); }), meters(f, 11.3, 1.2, 4), cables(f, 1, f.len - 1, 3.9, 0, 3, 2), camera(f, 8.8, 3.3); }
+      if (f.len > 5) drain(f, 0.35, 0, H - 1, 0, rgb(112, 106, 100));
       if (f.len > 5) for (const h of holes) window(f, h);
     }
   }
   k.roof('stone', [main.xz(0), main.xz(27.3), ...[ring[0], ring[5], ring[4], ring[3]]], H, 1.2, 0.5, S);
   plant(k, inset(ring, 6), H - 1.2, 165);
+  for (let i = 0; i < 5; i++) roofUnit(main, 5 + i * 1.5, H - 1.2, -6);
 
   // ---- the frame at the foot of the glass, 0.6 m proud: six deep openings, a band over and one under
   const f = main, F0 = 5.3, F1 = 22, D = 0.6;
@@ -86,8 +90,19 @@ export function pierTower(k: Kit) {
   f.glass(6.42, 20.88, 5.2, 9.45, -3.2, { nu: 12, nv: 3, col: rgb(78, 92, 96), line: 0.035, use: 2 });
   f.box('metal', 6.42, 20.88, 4.35, 5.2, -3.3, -2.9, L(rgb(46, 44, 46), 1.2, 0));
   for (const [u, s] of [[6.42, 1], [20.88, -1]] as V2[]) k.quad('stone', ...((s > 0 ? [f.at(u, 0, 0), f.at(u, 0, -3.3), f.at(u, 9.45, -3.3), f.at(u, 9.45, 0)] : [f.at(u, 0, -3.3), f.at(u, 0, 0), f.at(u, 9.45, 0), f.at(u, 9.45, -3.3)]) as [V3, V3, V3, V3]), S);
-  fitOut(k, f.part(6.42, 20.88, -3.2), 0, 14.46, 0.1, 4.35, 0, ['cafe', 'lobby', 'beauty'], 165);
+  { // the bank behind teal glass on the left, the toy shop on the right in a violet frame, its shelves to the ceiling
+    const g = f.part(6.42, 20.88, -3.2), vio = rgb(84, 74, 140);
+    fitOut(k, g, 0, 4.2, 0.1, 4.35, 0, ['bank'], 1), g.glass(0, 2.6, 0.1, 4.35, 0.02, { nu: 2, nv: 2, col: rgb(44, 72, 78), line: 0.03, use: 2 });
+    fitOut(k, g, 4.4, 14.46, 0.1, 4.0, 0, ['market'], 165, rgb(176, 146, 96)), g.box('metal', 4.2, 14.46, 4.0, 4.7, -0.1, 0.25, L(rgb(70, 92, 124), 2, 0), true);
+    for (const [a, b] of [[4.2, 6.6], [7.9, 14.4]] as V2[]) for (const [p0, p1, q0, q1] of [[a, b, 3.9, 4.0], [a, a + 0.1, 0.1, 4], [b - 0.1, b, 0.1, 4]]) g.box('face', p0, p1, q0, q1, 0.02, 0.1, G(vio, 0.25, 1.3));
+    k.detail(() => { for (const u of [1.3, 2.65, 4.2]) g.box('metal', u - 0.04, u + 0.04, 0.1, 4.35, 0, 0.12, L(rgb(70, 74, 76))); for (let i = 0; i < 4; i++) g.box('inn', 4.7 + i * 2.5, 6.4 + i * 2.5, 3.75, 3.82, -1.6, -1.5, I(rgb(255, 206, 110), 1.5, 3)); });
+    doors(g, 8.6, 10.6, 0.1, 2.5, 0.02), doors(g, 2.7, 4.1, 0.1, 2.5, 0.02), g.wash(4.4, 14.3, 4.3, 1.2, 0.12, rgb(40, 34, 62));
+  }
   f.box('stone', 6.42, 20.88, 0, 0.1, -3.4, D + 0.4, L(rgb(150, 148, 146), 0.9, 0.9));
+  for (const [a, b] of [[F0, 6.66], [13.08, 14.18], [20.65, F1]]) {
+    f.box('stone', a - 0.06, b + 0.06, 0, 2.55, -1.26, D + 0.07, L(rgb(98, 66, 54), 0.9, 1.25), true);
+    const m = (a + b) / 2; k.detail(() => f.plate('metal', [[m - 0.2, 5.75], [m + 0.2, 5.75], [m + 0.13, 4.95], [m - 0.13, 4.95]], D, D + 0.28, L(rgb(82, 76, 70)))), f.wash(m - 0.5, m + 0.5, 5.7, 8.6, D + 0.02, rgb(96, 74, 46)), f.wash(m - 0.5, m + 0.5, 4.95, 2.6, D + 0.02, rgb(96, 74, 46));
+  }
   // each side of it a shop under a tall window
   for (const [a, b, kind] of [[0, F0, 'clothes'], [F1, 27.3, 'cafe']] as const) {
     const h: Hole = { u0: a + 0.97, u1: b - 0.75, y0: 0.1, y1: 9 };
@@ -96,16 +111,15 @@ export function pierTower(k: Kit) {
     f.reveal('stone', h, 0.9, IN);
     f.glass(h.u0, h.u1, 5.3, 9, -0.85, { nu: 3, nv: 2, col: rgb(84, 100, 106), line: 0.03, use: 2 });
     f.box('metal', h.u0, h.u1, 4.2, 5.3, -0.9, -0.2, L(rgb(30, 31, 34)));
-    fitOut(k, f, h.u0, h.u1, 0.1, 4.2, -0.9, [kind], a > 0 ? 166 : 164);
+    fitOut(k, f, h.u0, h.u1, 0.1, 4.2, -0.9, [a > 0 ? kind : 'lobby'], a > 0 ? 166 : 164), doors(f, (h.u0 + h.u1) / 2 - 1.1, (h.u0 + h.u1) / 2 + 1.1, 0.1, 2.5, -0.88, L(a > 0 ? rgb(150, 152, 152) : rgb(150, 116, 66)));
   }
   // ---- the names: white letters on the stone, each over a thin lit line that turns up at its start
   const name = (id: Parameters<Face['letters']>[0], u0: number, u1: number, y: number, d: number, h = 0.56) => {
-    f.letters(id, u0 + 0.75, y, h, { col: rgb(244, 244, 242), side: rgb(70, 72, 86), d: d + 0.04, t: 0.12, day: 0.3, night: 1.3, align: 'left', fit: u1 - u0 - 1.15 });
-    const w: Look = { col: rgb(246, 246, 244), aux: [0.35, 1.2, 0] };
     k.detail(() => {
-      f.box('face', u0, u1, y - 0.13, y - 0.08, d, d + 0.07, w);
-      f.box('face', u0, u0 + 0.05, y - 0.13, y + 0.5, d, d + 0.07, w);
-      f.box('face', u0, u0 + 0.28, y + 0.45, y + 0.5, d, d + 0.07, w);
+      f.letters(id, u0 + 0.35, y, h, { col: rgb(206, 206, 200), side: rgb(70, 72, 80), d: d + 0.12, t: 0.1, day: 0.16, night: 1.2, align: 'left', fit: (u1 - u0) * 0.66 });
+      // (a dark rail under them on two arms, a grey plate with the floor at its end)
+      f.box('metal', u0, u1, y - 0.1, y + 0.04, d + 0.05, d + 0.12, L(rgb(62, 62, 64))), f.box('metal', u0 + (u1 - u0) * 0.76, u1, y + 0.02, y + 0.24, d + 0.05, d + 0.14, L(rgb(84, 86, 90)));
+      f.rect('face', u0 + (u1 - u0) * 0.8, u1 - 0.1, y + 0.09, y + 0.16, d + 0.145, G(rgb(196, 198, 196), 0.12, 0.8));
     });
   };
   for (const [i, id] of (['clinic', 'eye', 'oriental', 'pilates'] as const).entries()) name(id, F0 + 0.4 + i * 4.07, F0 + 4.1 + i * 4.07, 14.25, D);
@@ -114,14 +128,23 @@ export function pierTower(k: Kit) {
   name('innis', 1.4, 4.2, 9.9, 0, 0.7);
   name('clinic', 22.4, 26.9, 14.2, 0, 0.5);
   name('star', 22.4, 27.0, 10.0, 0, 0.46);
-  f.letters('black', 24.3, 4.55, 0.46, { col: rgb(244, 244, 242), d: -0.18, t: 0.05, day: 0.4, night: 1.4 });
-  f.letters('shoes', 2.8, 4.5, 0.52, { col: rgb(244, 244, 242), d: -0.18, t: 0.05, day: 0.4, night: 1.4 });
+  // the corner shop's violet sheet with its mark, the other corner's gold name; a screen on the sheet of glass over them
+  f.box('metal', 22.5, 26.5, 4.5, 8.0, -0.3, 0.15, L(rgb(92, 80, 136), 0.22, 0), true), k.detail(() => { for (let u = 22.56; u < 26.4; u += 0.22) f.box('metal', u, u + 0.1, 4.5, 8.0, 0.15, 0.21, L(rgb(132, 122, 170))); f.plate('face', Array.from({ length: 18 }, (_, i) => [24.5 + Math.cos(i * 0.349) * 0.8, 6.5 + Math.sin(i * 0.349) * 0.62] as V2), 0.21, 0.27, G(rgb(196, 200, 206), 0.15, 1), L(rgb(70, 64, 110))); });
+  f.wash(22.4, 26.6, 4.5, 2.2, -0.1, rgb(70, 56, 120)), f.box('metal', 0.9, 4.7, 4.25, 5.1, -0.2, 0.06, L(rgb(150, 152, 152)), true), f.box('metal', 1.0, 4.6, 4.35, 5.0, 0.06, 0.1, L(rgb(30, 30, 32)));
+  f.box('metal', 16.8, 27.5, 17.9, 24.4, 0.5, 1.3, L(rgb(34, 34, 40), 1.9, 1.9), true), f.pic('ad_phone', 17, 27.3, 18.1, 24.2, 1.32, 0.85, 0, 'sign'), k.detail(() => { f.box('metal', 16.8, 27.5, 17.7, 17.9, 0.4, 1.9, L(rgb(52, 52, 56), 0.5, 0), true); for (const u of [17.5, 21, 24.5, 27]) k.bar('metal', f.at(u, 24.4, 0.9), f.at(u, 25.4, 0), 0.08, 0.08, L(STEEL)); });
+  // bicycles in their stands along the kerb of the forecourt, tubs, cameras
+  k.detail(() => { f.box('metal', 1.2, 6.6, 0.42, 0.47, 1.35, 1.4, L(STEEL), true); for (let i = 0; i < 7; i++) f.box('metal', 1.3 + i * 0.85, 1.35 + i * 0.85, 0, 0.45, 1.35, 1.4, L(STEEL)); });
+  for (let i = 0; i < 5; i++) { const p = f.xz(1.6 + i * 1.05, 1.5); bicycle(k, p[0], p[1], Math.atan2(f.n[1], f.n[0]), rgb(i % 2 ? 150 : 84, i % 2 ? 152 : 110, i % 2 ? 148 : 92), 0.08); }
+  for (const u of [9, 18.2]) { const p = f.xz(u, 0.75); tub(k, p[0], 0.1, p[1], 0.32, 180 + u, rgb(96, 70, 58), 0.5); }
+  camera(f, 6, 7.2, D), camera(f, 21.3, 7.2, D);
+  k.detail(() => f.letters('black', 24.5, 5.1, 0.6, { col: rgb(206, 208, 212), d: 0.21, t: 0.05, day: 0.2, night: 1.2 }));
+  k.detail(() => f.letters('sangin', 2.8, 4.45, 0.42, { col: rgb(196, 158, 62), d: 0.1, t: 0.06, day: 0.12, night: 1.1 }));
   // the boards that stand out from its left corner, one over the other
   for (const [y0, y1, col, id] of [[12.2, 17.9, rgb(52, 92, 156), 'edu'], [18.4, 24.6, rgb(58, 58, 104), 'dental'], [25.1, 32.4, rgb(26, 24, 48), 'clinic'], [32.9, 39.4, rgb(120, 120, 136), 'oriental']] as const) {
     f.box('metal', -0.42, -0.08, y0, y1, 0.15, 1.35, L(rgb(196, 196, 198)), true);
     for (const s of [new Face(k, f.xz(-0.44, 0.2), f.xz(-0.44, 1.3)), new Face(k, f.xz(-0.06, 1.3), f.xz(-0.06, 0.2))]) {
       s.rect('face', 0, s.len, y0 + 0.06, y1 - 0.06, 0, G(col, 0.2, 0.7));
-      s.letters(id, s.len / 2, y1 - 1.15, 0.62, { col: rgb(244, 244, 240), d: 0.004, t: 0.02, day: 0.4, night: 1.3, down: 1.22 });
+      k.detail(() => s.letters(id, s.len / 2, y1 - 1.15, 0.62, { col: rgb(244, 244, 240), d: 0.004, t: 0.02, day: 0.4, night: 1.3, down: 1.22 }));
     }
   }
 }
