@@ -2,6 +2,7 @@
 // Measured on a 360° photograph of a June evening (docs/districts/euljiro.md), levelled by the theatre's own cornice.
 import * as THREE from 'three';
 import { ball, I, room } from '../../indoors';
+import { fitOut } from '../../trades';
 import { Face, rgb, rng, shade, type Hole, type Kit, type Look, type RGB, type V2, type V3 } from '../../kit';
 import { bankHall, camera, condenser, doors, drain, inside, meters } from '../ydp/fittings';
 import { along, arc, column, DARK, G, hall, L, nameOf, put, roofGear } from './parts';
@@ -141,7 +142,7 @@ export function theatre(k: Kit) {
   for (const f of ring(R + 0.75)) f.box('stone', 0, f.len, LEDGE - 0.9, LEDGE + 0.05, -0.9, 0, dressed), f.box('stone', 0, f.len, LEDGE + 0.05, LEDGE + 0.2, -0.9, 0.08, stone);
   const head = ring(R + 0.55);
   for (const f of head) f.box('stone', 0, f.len, H, H + 0.45, -0.7, 0, stone), f.box('face', 0, f.len, H + 0.45, H + 1.1, -0.8, 0.06, G(rgb(84, 156, 170), 0.02, 1));
-  k.cap('metal', arc(c, R + 0.55, 0, Math.PI * 2 - 0.2, 30), H + 1.1, L(rgb(104, 108, 108)));
+  k.cap('metal', arc(c, R + 0.55, 0, Math.PI * 2 - 0.2, 30), H + 1.13, L(rgb(104, 108, 108)));
   for (const f of ring(R + 0.03)) f.wash(0, f.len, LEDGE + 0.2, 15, 0, rgb(84, 68, 50));
   k.cap('stone', arc(c, R + 0.5, 0, Math.PI * 2 - 0.2, 24), H, stone, true);
   // the name: letters one by one round the ring
@@ -159,15 +160,51 @@ export function theatre(k: Kit) {
       for (const [x, z] of arc(c, R + 1, 2.3, -0.7, 14)) k.box('lamp', x, y - 0.04, z, 0.12, 0.05, 0.12, 0, L(rgb(255, 226, 170)), true);
     });
   }
-  const door = along(k, arc(c, R - 1, 2.45, -0.8, 9));
-  door.forEach((f, i) => hall(k, f, 0, f.len, 0.05, 3.7, 0, ['lobby'], 131 + i, rgb(150, 112, 60), { fill: i > 1 && i < 7 ? 9 : 0, bay: 1, bar: 2.5, col: rgb(112, 84, 46) }));
+  // ---- the foyer: one room behind the round of doors, a box office of dark wood, lit bills, a lamp of many drops, people with their tickets
+  const pt = (a: number, q: number): V2 => [c[0] + Math.cos(a) * q, c[1] + Math.sin(a) * q], A0 = 2.25, A1 = -0.55, Q = new Face(k, pt(A0, R - 1), pt(A1, R - 1)), FH = 3.7, bend = arc(c, R - 1, A0, A1, 10), warm = rgb(150, 118, 76);
+  room(k, Q, 0.02, Q.len - 0.02, 0.06, FH, 0, 8.5, { floor: rgb(140, 120, 98), wall: warm, ceil: rgb(190, 170, 136), lamps: 'none' });
+  k.cap('inn', bend, 0.06, I(rgb(140, 120, 98), 0.6)), k.cap('inn', bend, FH, I(rgb(190, 170, 136), 0.8), true);
+  const q9 = inside(k, Q, 0.06, 0, 436), dark9 = rgb(74, 52, 38);
+  for (const f of along(k, arc(c, R - 1, 2.5, A0, 1)).concat(along(k, arc(c, R - 1, A1, -0.85, 1)))) f.rect('stone', 0, f.len, 0, FH, 0, dressed);
+  for (const [n9, f] of along(k, bend).entries()) {
+    f.pane(0, f.len, 0.06, FH, 0, 0.06, 1);
+    k.detail(() => {
+      const br = L(rgb(138, 106, 62));
+      for (const u of [0, f.len]) f.box('metal', u - 0.035, u + 0.035, 0.06, FH, -0.05, 0.07, br);
+      for (const y of [0.12, 2.5, FH - 0.05]) f.box('metal', 0, f.len, y - 0.045, y + 0.045, -0.04, 0.06, br);
+      if (n9 > 1 && n9 < 8) { const h = n9 % 2 ? 0.16 : f.len - 0.16; f.box('metal', h - 0.018, h + 0.018, 0.75, 1.6, 0.05, 0.11, L(rgb(190, 150, 88))), f.rect('face', 0.2, f.len - 0.2, 1.68, 1.74, 0.01, G(rgb(206, 190, 150), 0.03, 0.3)); }
+    });
+  }
+  k.detail(() => {
+    const m = Q.len / 2;
+    q9.box(m - 2.6, m + 2.6, 0, 1.05, 6.2, 6.9, dark9), q9.box(m - 2.7, m + 2.7, 1.05, 1.1, 6.1, 7, rgb(206, 190, 160)), q9.box(m - 2.6, m + 2.6, 2.5, 3, 6.3, 6.5, dark9), Q.letters(nameOf('theatre'), m, 2.68, 0.24, { col: rgb(236, 206, 140), d: -6.28, t: 0.03, day: 0.6, night: 6.3, m: 'inn', ms: 'inn' });
+    for (const u of [m - 1.3, m + 1.3]) q9.who(u, 7.5), q9.box(u - 0.04 - 0.5, u - 0.5, 1.1, 2.1, 6.2, 6.9, rgb(190, 200, 196), 0.1);
+    for (const [u, v, t] of [[m - 1.2, 5, 3.1], [m + 0.9, 4.6, 2.8], [m + 2.4, 2.4, 0.6], [m - 2.6, 2, 1.2]]) q9.who(u, v, false, t);
+    for (const s9 of [-1, 1]) for (const v of [2.2, 4.4]) { const u = s9 < 0 ? 0.06 : Q.len - 0.06; q9.box(Math.min(u, u - s9 * 0.05), Math.max(u, u - s9 * 0.05), 0.9, 2.5, v - 0.55, v + 0.55, v < 3 ? rgb(186, 170, 70) : rgb(96, 112, 128), 0.7); }
+    for (let i = 0; i < 30; i++) { const a = i * 2.4, e = 0.9 * Math.sqrt(i / 30), h = 2.75 - 0.5 * (1 - e) + (i % 3) * 0.12; ball(k, 'inn', q9.at(m + Math.cos(a) * e, h, 3.2 + Math.sin(a) * e), 0.06, I(rgb(255, 222, 160), 3, 3.4), 4), q9.bar([m + Math.cos(a) * e, h, 3.2 + Math.sin(a) * e], [m + Math.cos(a) * e, 3.6, 3.2 + Math.sin(a) * e], 0.006, DARK); }
+    k.cap('conc', [pt(1.5, R + 0.2), pt(0.3, R + 0.2), pt(0.3, R - 0.8), pt(1.5, R - 0.8)], 0.065, L(rgb(86, 44, 40), 0.06, 0));
+  });
   for (const a of [2.4, 1.76, 1.24, 0.72, 0.2, -0.4]) column(k, [c[0] + Math.cos(a) * (R - 0.35), c[1] + Math.sin(a) * (R - 0.35)], 0.3, 0, LEDGE - 0.9, L(rgb(140, 118, 84)), 'stone');
   k.cap('stone', arc(c, R + 0.6, 0, Math.PI * 2 - 0.2, 24), 0.05, L(rgb(124, 118, 110), 0.6, 0.6));
   // shops along both streets under a run of light boxes
   for (const [f, u0, u1] of [[S, 0, 22.4], [E, 1.6, E.len]] as [Face, number, number][]) {
     const n = Math.round((u1 - u0) / 3.72), wd = (u1 - u0) / n;
     f.rect('stone', u0, u1, 3.4, LEDGE - 0.7, 0, dressed);
-    hall(k, f, u0, u1, 0.05, 3.4, -0.3, f === S ? ['bakery', 'cafe', 'books'] : ['cafe', 'books', 'lobby'], f === S ? 141 : 147, rgb(128, 116, 98), { fill: f === S ? 14 : 7, bay: 1.24, bar: 2.6 });
+    // (the programme shop, the café, the box for groups; offices and the actors' door along the side street)
+    fitOut(k, f, f === S ? 0.3 : 3.4, f === S ? 20.6 : u1 - 0.3, 0.05, 3.4, -0.3, f === S ? ['books', 'cafe', 'cafe'] : ['cafe', 'lobby', 'books', 'office', 'office'], f === S ? 141 : 145, rgb(150, 134, 112));
+    for (let i = 0; i < n; i++) {
+      const a = u0 + i * wd + 0.28, b = a + wd - 0.56, kind = f === S ? [1, 0, 0, 2, 0, 1][i % 6] : [0, 0, 1, 0, 2, 0, 1, 2][i % 8], br = L(rgb(84, 62, 44));
+      if (kind !== 1) f.box('stone', a, b, 0, 0.55, -0.32, -0.04, dressed);
+      else f.box('stone', a, a + 0.5, 0, 3.4, -0.32, -0.02, dressed), f.box('stone', b - 0.5, b, 0, 3.4, -0.32, -0.02, dressed), doors(f, a + 0.55, b - 0.55, 0.07, 2.4, -0.28, br);
+      if (kind === 2) f.box('stone', a, b, 0.55, 3.4, -0.3, -0.05, dressed), k.detail(() => {
+        // a case of bills: two of them behind glass in a bronze frame under a lamp
+        f.box('metal', a + 0.2, b - 0.2, 0.8, 2.75, -0.05, 0.05, br, true), f.rect('face', a + 0.28, b - 0.28, 0.88, 2.67, 0.052, G(rgb(150, 142, 126), 0.02, 0.5));
+        for (const [u, id] of [[a + 0.45, 'play'], [(a + b) / 2 + 0.12, 'play']] as const) f.pic('euljiro_' + id, u, u + 0.95, 0.98, 2.58, 0.056, 0.04, 0, 'sign');
+        f.pane(a + 0.26, b - 0.26, 0.86, 2.69, 0.07, 0.04, 0.8), f.box('metal', a + 0.3, b - 0.3, 2.85, 2.92, 0.05, 0.28, br, true), f.rect('lamp', a + 0.4, b - 0.4, 2.845, 2.85, 0.2, L(rgb(255, 232, 190)));
+      });
+      k.detail(() => { if (kind !== 2) { const m = kind ? 1 : 3, x0 = kind ? a + 0.5 : a, x1 = kind ? b - 0.5 : b; for (let t = 0; t <= m; t++) f.box('metal', x0 + ((x1 - x0) * t) / m - 0.035, x0 + ((x1 - x0) * t) / m + 0.035, kind ? 0.06 : 0.55, 3.4, -0.3, -0.18, br); f.box('metal', x0, x1, 2.5, 2.57, -0.3, -0.18, br); } });
+    }
+    for (const u of [u0 + 0.4, u1 - 0.5]) camera(f, u, 3.1, 0.05);
     for (let i = 0; i <= n; i++) f.box('stone', Math.max(u0, u0 + i * wd - 0.28), Math.min(u1, u0 + i * wd + 0.28), 0, 3.4, -0.32, 0.05, dressed);
     f.box('metal', u0, u1, 3.32, 4.34, 0, 1.0, L(rgb(106, 106, 104)));
     f.box('metal', u0, u1, 4.34, 4.46, 0, 1.2, L(rgb(120, 118, 114)));
@@ -178,10 +215,16 @@ export function theatre(k: Kit) {
   S.box('metal', bu - 0.86, bu + 0.86, LEDGE + 0.5, 12.1, 0.02, 0.14, L(rgb(196, 196, 192)));
   S.pic('euljiro_play', bu - 0.78, bu + 0.78, LEDGE + 0.6, 12, 0.15, 0.1, 0, 'sign');
   S.box('face', bu - 0.8, bu + 0.8, LEDGE + 0.12, LEDGE + 0.36, 0.1, 0.5, G(rgb(210, 208, 196), 0.02, 0.9));
-  // the back, plain
+  // gutters' pipes at the ends of both fronts; on the walls behind a few windows, units, doors of the stage and its loading bay
+  drain(S, 0.3, 0, TOP - 1.2, 0, rgb(112, 102, 90)), drain(E, E.len - 0.3, 0, TOP - 1.2, 0, rgb(112, 102, 90));
   const back: V2[] = [ne, [5167.2, -762.75], [5168, -751], [5161.6, -747.9], [5164, -735.05], [5171.9, -735], sw];
   for (const f of along(k, back)) f.rect('stone', 0, f.len, 0, TOP - 0.6, 0, L(rgb(128, 120, 110), 1.6, 0.8)), f.box('stone', 0, f.len, TOP - 0.6, TOP, -0.3, 0.1, stone);
   k.cap('conc', [sw, S.xz(23), [5197, -733], [5198, -738], ne, ...back.slice(1, -1)], TOP - 0.5, L(rgb(106, 104, 100)));
+  const bw = along(k, back), bar9 = L(rgb(120, 112, 102));
+  for (const [f, us] of [[bw[0], [5, 9.5, 14, 22]], [bw[1], [3, 7]], [bw[3], [3, 7, 10.5]]] as [Face, number[]][]) for (const u of us) if (u + 1.5 < f.len) for (const y of [5.6, 9.2, 12.8]) { const h: Hole = { u0: u, u1: u + 1.4, y0: y, y1: y + 1.5 }; f.glass(h.u0, h.u1, h.y0, h.y1, 0.02, { nu: 2, nv: 1, col: glass, line: 0.035 }), k.detail(() => { f.frame(h, 0, 0.07, 0.09, bar9), f.box('stone', u - 0.1, u + 1.5, y - 0.12, y, 0, 0.1, bar9); }), y > 6 && y < 12 && condenser(f, u + 2.1 < f.len ? u + 2 : u - 0.6, y - 0.3); }
+  drain(bw[0], 2, 0, TOP - 0.6, 0, rgb(120, 114, 104)), drain(bw[3], 1.2, 0, TOP - 0.6, 0, rgb(120, 114, 104)), meters(bw[3], 5, 1.3, 5), camera(bw[0], 12, 4.6);
+  k.detail(() => { bw[0].box('metal', 16, 20, 0.04, 3.8, 0, 0.08, L(rgb(104, 104, 100), 0, 0.1)), bw[0].box('metal', 15.9, 20.1, 3.8, 4, 0, 0.3, L(rgb(84, 82, 78)), true), bw[0].box('metal', 11.4, 12.4, 0.04, 2.15, 0, 0.06, L(rgb(92, 88, 82))); });
+  roofGear(k, new Face(k, sw, se), TOP - 0.5, { units: [7.5, -33, 6], vents: [[5, -33], [20, -30]], duct: [8, 17, -35.5], house: [18, 22, -27, -22] });
   // the stone attic and the glass boxes at the west end, the drum of the auditorium
   k.block('stone', [[5173.6, -728], [5181, -729.6], [5179.4, -738.6], [5172, -737]], TOP - 0.5, 19.6, L(rgb(128, 118, 105), 1.2, 0.6));
   for (const f of k.faces([[5174.2, -733.6], [5181.4, -735], [5180, -742.4], [5172.8, -741]])) f.glass(0, f.len, TOP, 22.8, 0, { nu: 5, nv: 3, col: rgb(58, 74, 74), line: 0.03 });
