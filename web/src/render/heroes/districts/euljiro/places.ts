@@ -22,6 +22,11 @@ export const HEROES: HeroPlace[] = [
 export const OUTSIDE: number[] = [
   // hotel: the round columns under its belt of glass
   ...[[5510.6, -1046.6], [5510.6, -1055], [5522, -1046.6], [5533.6, -1046.6], [5510.6, -1064], [5510.6, -1073]].flatMap(([x, z]) => [x, z, 0, 0.4, 0.4, 10]),
+  // tiltTower: walls of green before the avenue's front, the company's stone at its corner
+  ...[[11, 18.6], [22.4, 28.2], [33.4, 42.4], [47.6, 61]].flatMap(([a, b]) => [5228.9 + (a + b) / 2, -999.55, 0, (b - a) / 2, 0.65, 0.62]), 5226.2, -1001.7, -0.13, 1.5, 0.2, 0.95,
+  // netHouse: the walls of its ramp and the lid over them, the islands of green on its square
+  5350.8 + 9, -1116 + 18.4, 0, 11, 0.2, 1.1, 5350.8 + 9, -1116 + 12.8, 0, 11, 0.2, 1.1, 5350.8 + 19.8, -1116 + 15.6, 0, 0.2, 3, 1.1, 5350.8 + 5.5, -1116 + 15.6, 0, 7.5, 3, 1.1,
+  ...[[24.5, 8.6, 2, 1.5], [56.5, 7, 1.5, 1.2], [53.5, 15.5, 3, 1.7], [42.5, 17, 3.8, 1.9]].flatMap(([u, d, a, b]) => [5350.8 + u, -1116 + d, 0, a, b, 0.42]),
   // twinLines: the strip of green along its lobby
   5516.5, -917.7, 0, 0.6, 25, 0.8,
   // brickHotel: the part of its low front east of the map's outline, which is the tower's alone

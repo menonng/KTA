@@ -2,7 +2,8 @@
 import type { Kit } from '../../kit';
 import { bankHead, officeTower } from './cross';
 import { boneTowers, foldedTower, hotel, netTower, silverSlab, twinLines } from './towers';
-import { netHouse, tiltTower } from './slabs';
+import { netHouse } from './slabs';
+import { tiltTower } from './tilt';
 import { bandOffice, brickHotel } from './royal';
 import { curtainBank } from './curtain';
 import { drumBank, theatre } from './myeong';

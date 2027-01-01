@@ -143,3 +143,21 @@ export function roofGear(k: Kit, f: Face, y: number, o: { units?: [number, numbe
   k.detail(() => { for (const [u, d] of o.vents ?? []) { const p = f.xz(u, d); k.tube('metal', p[0], p[1], 0.16, y, y + 0.8, L(rgb(168, 172, 172)), 8), k.tube('metal', p[0], p[1], 0.28, y + 0.8, y + 1.05, L(rgb(150, 154, 154)), 10); } });
   if (o.duct) { const [u0, u1, d] = o.duct; f.box('metal', u0, u1, y + 0.35, y + 0.95, d, d + 0.7, L(rgb(160, 164, 164), 1.2, 0), true); k.detail(() => { for (let u = u0 + 0.4; u < u1; u += 2.2) f.box('metal', u, u + 0.08, y, y + 0.35, d + 0.05, d + 0.65, L(rgb(90, 94, 96)), true); }); }
 }
+
+/** A band of sheet along points of a wall (u, y), `half` of its breadth to either side, its face at d, going `deep` back. */
+export function band(k: Kit, f: Face, way: V2[], half: number, d: number, deep: number, l: Look, side: Look = l, m: Mat = 'metal') {
+  const e = way.map((p, i) => { const a = way[Math.max(0, i - 1)], b = way[Math.min(way.length - 1, i + 1)], q = Math.hypot(b[0] - a[0], b[1] - a[1]), x = (-(b[1] - a[1]) / q) * half, y = ((b[0] - a[0]) / q) * half; return [[p[0] + x, p[1] + y], [p[0] - x, p[1] - y]] as [V2, V2]; });
+  let r0 = 0;
+  for (let i = 0; i + 1 < way.length; i++) {
+    const [a, b] = e[i], [c, g] = e[i + 1], r1 = r0 + Math.hypot(way[i + 1][0] - way[i][0], way[i + 1][1] - way[i][1]), w = half * 2;
+    k.quad(m, f.at(...b, d), f.at(...g, d), f.at(...c, d), f.at(...a, d), l, [[r0, 0], [r1, 0], [r1, w], [r0, w]]);
+    k.quad(m, f.at(...a, d), f.at(...c, d), f.at(...c, d - deep), f.at(...a, d - deep), side, [[r0, 0], [r1, 0], [r1, deep], [r0, deep]]), k.quad(m, f.at(...g, d), f.at(...b, d), f.at(...b, d - deep), f.at(...g, d - deep), side, [[r1, 0], [r0, 0], [r0, deep], [r1, deep]]);
+    r0 = r1;
+  }
+}
+
+/** An evergreen clipped to a cone, h tall. */
+export function cone(k: Kit, x: number, y: number, z: number, h: number, seed: number) {
+  k.tube('conc', x, z, h * 0.02, y, y + h * 0.3, L(rgb(70, 54, 42)), 6);
+  for (let i = 0, n = Math.round(h * 2.4); i < n; i++) { const t = i / n; k.shrub(x, y + h * 0.04 + t * h * 0.9, z, h * (0.27 * (1 - t) + 0.05), seed + i); }
+}
