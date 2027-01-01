@@ -9,7 +9,7 @@ import { downlights, drape, shopFront, slats, yard } from '../jongno/downtown';
 import { landOf } from '../jongno/downland';
 import { DUNA_ON } from './pavements';
 
-const BLUE = rgb(32, 62, 86), DEEP = rgb(20, 42, 66), PALE = rgb(128, 148, 146), GREYL = rgb(84, 88, 90), GREEN = rgb(48, 128, 108);
+const BLUE = rgb(32, 62, 86), DEEP = rgb(20, 42, 66), PALE = rgb(128, 148, 146), GREYL = rgb(58, 62, 64), GREEN = rgb(48, 128, 108);
 /** The head of the front at u metres from its west end: 110 m at the corner, down in an S to 97 at the crossing. */
 const head = (u: number) => { const t = Math.min(1, Math.max(0, (u - 3) / 33)); return 110 - 13 * (t * t * (3 - 2 * t)); };
 
@@ -42,7 +42,7 @@ export function dunaHead(k: Kit) {
   ring.slice(1).forEach((b, i) => { const f = W(ring[i], b), big = f.len > 12; f.rect('metal', 0, f.len, 10.6, F0, 0.05, belt), f.rect('stone', 0, f.len, -1.4, 0.04, 0.05, L(rgb(110, 110, 106), 1.2, 0)), f.box('metal', 0, f.len, 10.45, 10.62, 0, 0.16, L(rgb(120, 132, 130)));
     if (big) hall(f, 0.02, f.len - 0.02, 0.04, 10.45, { deep: 10, open: [i !== 1, true], doors: i === 1 ? [11.4] : [7.5], turn: i === 1 ? [14.2] : [], seed: 80 + i, wall: rgb(186, 176, 156), ceil: rgb(190, 184, 172), lights: 'lines', bars: [5.3], pane: 1.5, people: 3, seats: i === 1 ? [5] : [], lifts: i === 1 ? 2 : 0, gates: 0, desk: 18 }); else { f.pane(0, f.len, 0.04, 10.45, 0, 0.22, 1.2), f.rect('inn', -0.3, f.len + 0.3, 0.04, 10.45, -4, { col: rgb(186, 176, 156), aux: [0.14, 4, 1] }); }
     k.detail(() => { const n = Math.max(1, Math.round(f.len / 1.5)); for (let q = 0; q <= n; q++) f.box('pane', (q * f.len) / n - 0.02, (q * f.len) / n + 0.02, 0.04, F0, 0, 0.42, { col: [1, 1, 1], aux: [0.42, 1.3, 0] }, true); if (i > 1) for (let q = 0; q < n; q++) f.rect('glass', ((q + 0.08) * f.len) / n, ((q + 0.92) * f.len) / n, 0.4, 10.3, 0.01, { col: PALE, aux: [0.02, 0.02, 4] }); }); });
-  k.cap('metal', [...ring, [42.8, -21], [0, -21]].map((q) => p.xz(q[0], q[1])), F0, L(rgb(120, 126, 124), 1.5, 1.5)), k.cap('inn', [...ring, [42.8, -21], [0, -21]].map((q) => p.xz(q[0], q[1])), 10.5, { col: rgb(190, 184, 172), aux: [0.1, 4, 1] }, true);
+  k.cap('metal', [...ring, [0, -21]].map((q) => p.xz(q[0], q[1])), F0, L(rgb(120, 126, 124), 1.5, 1.5)), k.cap('inn', [...ring, [0, -21]].map((q) => p.xz(q[0], q[1])), 10.5, { col: rgb(190, 184, 172), aux: [0.1, 4, 1] }, true);
   const s = W([2.1, 0], [24, 0.1]), e = W([42, -5], [42.8, -21]); s.letters('euljiro_dunako', 11, 11.35, 1.35, { col: GREEN, side: rgb(30, 78, 66), d: 0.3, t: 0.18, night: 1.3, day: 0.16 }), e.letters('euljiro_dunako', 8, 11.5, 1.1, { col: GREEN, side: rgb(30, 78, 66), d: 0.3, t: 0.18, night: 1.3, day: 0.16 });
   // canopies: a thin sheet over the doors, the white one over the drive at the crossing (the map's small outline there) on two piers
   s.box('metal', 3.5, 19.5, 4.5, 4.62, 0.4, 3, L(rgb(150, 156, 154)), true), k.detail(() => { for (let u = 4; u < 19.6; u += 2.2) k.bar('metal', s.at(u, 4.62, 3), s.at(u, 5.9, 0.1), 0.04, 0.04, L(STEEL)); downlights(s, 4, 19, 0.8, 2.6, 4.5, 6, 1); });

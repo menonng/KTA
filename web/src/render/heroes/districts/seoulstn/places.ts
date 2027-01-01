@@ -41,7 +41,7 @@ export const HEROES: HeroPlace[] = [
   // 통일로, 서소문 (section 9)
   { id: 'seoulstn_nuri', at: [[3860, -698]], on: NURI_ON, show: 1600 },
   { id: 'seoulstn_farmS', at: [[3806, -561]], on: FARM_ON, show: 1600 },
-  { id: 'seoulstn_farmN', at: [[3801, -607], [3814, -616]], on: FARM_ON, show: 1600 },
+  { id: 'seoulstn_farmN', at: [[3801, -607], [3815.4, -616.5]], on: FARM_ON, show: 1600 },
   { id: 'seoulstn_saw', at: [[3796, -778]], on: TEAL_ON, show: 1400 },
   { id: 'seoulstn_sea', at: [[4194, -449]], on: SEA_ON, show: 1600 },
   { id: 'seoulstn_pit', at: [[4015, -470]], on: PIT_ON, show: 1000 },

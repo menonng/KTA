@@ -8,7 +8,7 @@ import { downlights, drape, rows, seq, shopFront, slats, yard } from '../jongno/
 import { landOf } from '../jongno/downland';
 import { NURI_ON, FARM_ON, PIT_ON, SEA_ON, TEAL_ON } from './pavements';
 
-const INK = rgb(24, 38, 58), SAND = rgb(176, 150, 114), WHITE = rgb(186, 184, 178), STONE = rgb(150, 146, 138);
+const INK = rgb(24, 38, 58), SAND = rgb(152, 133, 106), WHITE = rgb(168, 166, 160), STONE = rgb(150, 146, 138);
 
 /** 21 storeys in level stripes: sand-coloured panels and navy glass; eight broad storeys, a hedge on their terrace, over it two volumes set against each other. */
 export function nuriTower(k: Kit) {
@@ -54,7 +54,7 @@ export const farmNorth = (k: Kit) => slab(k, [[3779.9, -607.6], [3782.8, -617.7]
 
 /** 18 storeys of flats in teal glass: the middle of each front flat and blue, the wings and ends in bays like the teeth of a saw with a pale sill under each. */
 export function sawHouse(k: Kit) {
-  const p = new Plan(k, [3779.6, -783.8], [3793.4, -760]), land = landOf('ace', TEAL_ON), H = 70.9, Y0 = 9.6, N = 17, FH = (H - 2.4 - Y0) / N, U = 27.5, D = 25, TEAL = rgb(52, 96, 98), BLUE = rgb(40, 70, 102), TAN = L(rgb(150, 128, 100), 1.5, 0), SILL = L(rgb(164, 160, 150), 1.7, 0);
+  const p = new Plan(k, [3779.6, -783.8], [3793.4, -760]), land = landOf('ace', TEAL_ON), H = 70.9, Y0 = 9.6, N = 17, FH = (H - 2.4 - Y0) / N, U = 27.5, D = 25, TEAL = rgb(48, 78, 82), BLUE = rgb(40, 70, 102), TAN = L(rgb(150, 128, 100), 1.5, 0), SILL = L(rgb(164, 160, 150), 1.7, 0);
   const core = p.rect(-3.4, U + 3.4, -D, -1.2), flat = (f: Face, a: number, b: number) => { f.glass(a, b, Y0, H - 2.4, 0, { nu: Math.round((b - a) / 1.6), nv: N * 2, col: BLUE, line: 0.035 }), rows(f, a, b, seq(Y0 + FH - 0.45, N, FH), 0.45, 0, 0.1, TAN); for (const u of [a - 0.5, b]) f.box('stone', u, u + 0.5, 0, H, -0.6, 0.5, L(rgb(150, 128, 100), 0, 1.8)); };
   const teeth = (f: Face, a: number, b: number) => { const n = Math.max(1, Math.round((b - a) / 2.3)), w = (b - a) / n; for (let i = 0; i < n; i++) { const u = a + i * w, q = (x: number, y: number, d: number): V3 => f.at(u + x, y, d), l = { col: TEAL, aux: [-0.03, 0.03, 1] as V3 }; k.quad('glass', q(0, Y0, 0.15), q(w, Y0, 1.25), q(w, H - 2.4, 1.25), q(0, H - 2.4, 0.15), l, [[0, 0], [2, 0], [2, N * 2], [0, N * 2]]), k.quad('glass', q(w, Y0, 1.25), q(w, Y0, 0.15), q(w, H - 2.4, 0.15), q(w, H - 2.4, 1.25), l, [[0, 0], [1, 0], [1, N], [0, N]]);
       for (let j = 0; j <= N; j++) { const y = Y0 + j * FH - 0.34; k.quad('metal', q(0, y, 0.25), q(w, y, 1.4), q(w, y + 0.42, 1.4), q(0, y + 0.42, 0.25), SILL), k.quad('metal', q(0, y + 0.42, 0.25), q(w, y + 0.42, 1.4), q(w, y + 0.42, 0), q(0, y + 0.42, 0), SILL), k.quad('metal', q(0, y, 0), q(w, y, 0), q(w, y, 1.4), q(0, y, 0.25), SILL); } } };
