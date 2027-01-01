@@ -657,23 +657,3 @@ export function hoodTower(k: Kit) {
   }
   k.bar('metal', sw.at(-3.5, H - 0.5, -2.8), sw.at(-3.5, 63.2, -2.8), 0.35, 0.35, white);
 }
-
-/** Pale stone in a deep square grid of windows beside it. */
-export function squareGrid(k: Kit) {
-  const ring: V2[] = [[-97.0, 32.9], [-76.15, 13.45], [-65.4, 24.95], [-86.25, 44.35]];
-  const H = 27, st = rgb(176, 178, 176), S = L(st, 1.2, 1.2), base = 5;
-  for (const f of k.faces(ring)) {
-    const n = Math.max(2, Math.round(f.len / 3.5)), w = f.len / n, holes = [];
-    for (let i = 0; i < 6; i++) for (let j = 0; j < n; j++) holes.push({ u0: j * w + 0.5, u1: (j + 1) * w - 0.5, y0: base + 0.8 + i * 3.5, y1: base + 3.3 + i * 3.5 });
-    f.wall('stone', 0, f.len, base, H, holes, S);
-    for (const h of holes) {
-      f.reveal('stone', h, 0.6, L(shade(st, 0.88)));
-      f.glass(h.u0, h.u1, h.y0, h.y1, -0.6, { nu: 2, nv: 1, col: rgb(50, 60, 68), line: 0.04 });
-    }
-    fitOut(k, f, 0, f.len, 0.1, 4.2, -0.1, ['market', 'cafe', 'bakery', 'shoes'], Math.round(f.len));
-    f.box('metal', 0, f.len, 4.2, base, -0.1, 0.3, L(DARK));
-    for (let j = 0; j <= n; j += 2) f.box('stone', Math.max(0, j * w - 0.35), Math.min(f.len, j * w + 0.35), 0, base, -0.1, 0.12, S);
-  }
-  k.roof('stone', ring, H, 1.1, 0.4, S);
-  plant(k, inset(ring, 4), H - 1, 170);
-}

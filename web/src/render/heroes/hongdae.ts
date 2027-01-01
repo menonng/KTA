@@ -5,6 +5,7 @@ import { archTop } from './hongdae/archtop';
 import { dottedBox } from './hongdae/dotted';
 import { cinemaMall } from './hongdae/mall';
 import { redCorner } from './hongdae/books';
+import { squareGrid } from './hongdae/clinics';
 import { oliveCorner } from './hongdae/olive';
 import { stripeTower } from './hongdae/stripes';
 import { leaningSpa } from './hongdae/spa';
@@ -13,7 +14,7 @@ import * as A from './station';
 
 export const BUILD: Record<string, (k: Kit) => void> = {
   waveHotel: A.waveHotel, yanghwa140: A.yanghwa140, redWrap: A.redWrap, palace156: A.palace156, ilex: C.ilex, oliveCorner,
-  dottedBox, hoodTower: A.hoodTower, pierTower: C.pierTower, coffeeHall: C.coffeeHall, cinemaMall, squareGrid: A.squareGrid, stripeTower,
+  dottedBox, hoodTower: A.hoodTower, pierTower: C.pierTower, coffeeHall: C.coffeeHall, cinemaMall, squareGrid, stripeTower,
   coralBank: B.coralBank, gate: B.gate, beigeHotel: B.beigeHotel, brickHotel: B.brickHotel, foldedNet: B.foldedNet, archTop,
   braceTower: B.braceTower, redCorner, leaningSpa,
 };

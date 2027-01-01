@@ -65,5 +65,8 @@
   "book_a": {"t": "골목의 모든", "f": "black"},
   "book_m": {"t": "책", "f": "black"},
   "book_b": {"t": "이 모인 곳", "f": "black"},
-  "book_c": {"t": "골목서점 새 책 헌 책", "f": "black"}
+  "book_c": {"t": "골목서점 새 책 헌 책", "f": "black"},
+  "row_a": {"t": "도수치료임플란트", "f": "extra"},
+  "goun": {"t": "고운의원", "f": "extra"},
+  "hippo": {"t": "QUIET HIPPO", "f": "black"}
 }
