@@ -36,6 +36,9 @@ export const OUTSIDE: number[] = [
   3520.4, 3154.2, 0.7, 2.4, 2.4, 29,
   // yongsan_spa: the gate's two poles
   3424.3, 3340.2, 0, 0.25, 0.25, 11, 3417.2, 3350.9, 0, 0.25, 0.25, 11,
+  // yongsan_trackside: the sheet fence towards the tracks, the site office behind it
+  ...boxAt([3683.3, 2672.1], [3719.75, 2644.35], -11, 47.2, 4.3, 4.5, 2.7),
+  ...boxAt([3683.3, 2672.1], [3719.75, 2644.35], -10.4, -1, 0.9, 3.5, 3.1),
   // yongsan_memorial: the two piers of the porch
   ...boxAt([4495.25, 2294.75], [4620.65, 2288.6], 47, 51.8, 0, 9.6, 19),
   ...boxAt([4495.25, 2294.75], [4620.65, 2288.6], 73.8, 78.6, 0, 9.6, 19),

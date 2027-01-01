@@ -27,5 +27,12 @@
   "yongsan_spa24": {"t": "24H", "f": "black"},
   "yongsan_exh_en": {"t": "Exhibition Hall", "f": "semi"},
   "yongsan_in": {"t": "들어가는 곳", "f": "extra"},
-  "yongsan_in_en": {"t": "Entrance", "f": "semi"}
+  "yongsan_in_en": {"t": "Entrance", "f": "semi"},
+  "yongsan_ion_i": {"t": "I", "f": "black"},
+  "yongsan_ion_dash": {"t": "-", "f": "black"},
+  "yongsan_ion_o": {"t": "O", "f": "black"},
+  "yongsan_ion_n": {"t": "N", "f": "black"},
+  "yongsan_ion_ko": {"t": "아이온플라자", "f": "extra"},
+  "yongsan_flat1": {"t": "이든뷰", "f": "extra"},
+  "yongsan_flat2": {"t": "이든뷰 용산", "f": "extra"}
 }

@@ -47,7 +47,7 @@ export function museum(k: Kit) {
   // ---- the opening: roof and its lattice over a floor of granite
   const gap = between(LONG, x0, x1), sx0 = 4770.5, sx1 = 4785.5, sz = 3700;
   k.cap('conc', gap, top - 0.6, roof), k.cap('metal', inset(gap, 0.1), y1 + 0.9, L(44, 46, 47), true);
-  k.cap('stone', gap, y0, L(124, 124, 122, 1.2, 0.6), false, [[[sx0, sz], [sx1, sz], [sx1, 3717.9], [sx0, 3717.5]]]);
+  for (const r of [between(gap, x0, sx0), between(gap, sx1, x1), [[sx0, 3655], [sx1, 3655], [sx1, sz], [sx0, sz]] as V2[]]) k.cap('stone', r, y0, L(124, 124, 122, 1.2, 0.6));
   k.detail(() => {
     const G = L(146, 146, 142);
     for (let x = x0 + 0.6; x < x1; x += 1.2) k.bar('metal', [x, y1 + 0.2, 3650], [x, y1 + 0.2, 3717], 0.07, 0.4, G);
