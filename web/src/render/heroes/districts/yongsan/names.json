@@ -24,5 +24,8 @@
   "yongsan_mir": {"t": "MIRE HOTELS", "f": "semi"},
   "yongsan_exh": {"t": "전시관", "f": "extra"},
   "yongsan_spa1": {"t": "청룡불가마", "f": "black"},
-  "yongsan_spa24": {"t": "24H", "f": "black"}
+  "yongsan_spa24": {"t": "24H", "f": "black"},
+  "yongsan_exh_en": {"t": "Exhibition Hall", "f": "semi"},
+  "yongsan_in": {"t": "들어가는 곳", "f": "extra"},
+  "yongsan_in_en": {"t": "Entrance", "f": "semi"}
 }

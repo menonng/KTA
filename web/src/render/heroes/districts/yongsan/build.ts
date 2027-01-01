@@ -2,9 +2,10 @@
 import type { Kit } from '../../kit';
 import { cube } from './cube';
 import glyphs from './glyphs.json';
-import { memorial, museum } from './halls';
+import { memorial } from './halls';
 import { hotels } from './hotels';
 import { mall } from './mall';
+import { museum } from './museum';
 import names from './names.json';
 import { beige, blue, darkglass, hotel, music, wave } from './row';
 import { spa, trackside } from './spa';
