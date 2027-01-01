@@ -352,6 +352,7 @@ pub fn median_gap(m: &MapData, i: usize, near: Option<&[u32]>) -> MedianGap {
 pub fn settle(m: &mut MapData) -> usize {
     close_to_cars(m);
     transfer_centre(m);
+    add_missing(m);
     crate::skywalk::widen(m);
     // Map z of a latitude (kta-datatool's projection: 110,574 m a degree).
     let z_of = |lat: f64| (-(lat - m.origin_lat) * 110_574.0) as f32;
@@ -429,6 +430,31 @@ const TRANSFER: &[&[P2]] = &[
 /// Where its buses stop, by platform (`stop::DRAWN`: the platforms and their roofs are hand-built).
 const TRANSFER_STOPS: &[(P2, f32)] = &[([4153.3, 212.0], HALF_PI), ([4160.3, 205.0], HALF_PI), ([4168.9, 205.0], HALF_PI), ([4188.9, 214.0], -HALF_PI), ([4125.3, 255.0], HALF_PI)];
 const HALF_PI: f32 = std::f32::consts::FRAC_PI_2;
+
+/// Streets the tile builder left out (OSM ways named beside them), each a continuation of one the map has:
+/// name, kind, width, lanes, points. Only where a road of the map begins or ends at the first point.
+const MISSING: &[(&str, u8, f32, u8, &[P2])] = &[
+    // 사직로8길 north of the 외교부, down to 광화문지하차도 (37399752), and the slip roads beside its mouth (495905371, 1084408271)
+    ("사직로8길", road::TERTIARY, 14.0, 4, &[[4322.9, -1857.4], [4402.9, -1868.4]]),
+    ("사직로8길", road::TERTIARY, 11.0, 2, &[[4402.9, -1868.4], [4482.3, -1876.4]]),
+    ("", road::LINK | ONEWAY, 4.0, 1, &[[4487.5, -1881.3], [4428.6, -1877.2], [4402.9, -1868.4]]),
+    ("", road::LINK | ONEWAY, 4.0, 1, &[[4402.9, -1868.4], [4420.2, -1865.0], [4445.9, -1867.3], [4481.1, -1865.8], [4488.7, -1871.5], [4487.5, -1881.3]]),
+];
+
+fn add_missing(m: &mut MapData) {
+    let near = |m: &MapData, p: P2| m.roads.iter().any(|r| r.pts.first().is_some_and(|q| dist2(*q, p) < 1.0) || r.pts.last().is_some_and(|q| dist2(*q, p) < 1.0));
+    if !near(m, MISSING[0].4[0]) || near(m, MISSING[1].4[0]) {
+        return;
+    }
+    for &(name, kind, width, lanes, pts) in MISSING {
+        let name = m.names.iter().position(|n| n == name).unwrap_or(0) as u16;
+        m.roads.push(crate::data::Road { pts: pts.to_vec(), kind, width, name });
+        if !m.road_ext.is_empty() {
+            use crate::data::ext;
+            m.road_ext.push(crate::data::RoadExt { flags: ext::KNOWN | if kind & ONEWAY == 0 && width > 12.0 { ext::WALK_L | ext::WALK_R } else { 0 }, lanes, ..Default::default() });
+        }
+    }
+}
 
 /// Puts the transfer centre's lanes and stops on a map that has its streets. Returns how many lanes.
 fn transfer_centre(m: &mut MapData) -> usize {
