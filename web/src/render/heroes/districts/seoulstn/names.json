@@ -178,5 +178,13 @@
  "seoulstn_city_cafe": {
   "t": "HOLLOS COFFEE",
   "f": "jost"
+ },
+ "seoulstn_bow_tel": {
+  "t": "전국 당일 배송",
+  "f": "extra"
+ },
+ "seoulstn_bow_p": {
+  "t": "P 주차장 입구",
+  "f": "extra"
  }
 }
