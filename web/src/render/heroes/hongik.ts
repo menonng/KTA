@@ -261,7 +261,7 @@ export function gate(k: Kit) {
  */
 export function beigeHotel(k: Kit) {
   const ring: V2[] = [[-624.35, 8.6], [-615.5, 0.2], [-599.65, -5.2], [-568.55, 27.3], [-580.8, 38.25], [-600.45, 34.65]];
-  const H = 59.8, st = rgb(204, 199, 191), S = L(st), J = L(st, 1.6, 0.55), lip = L(shade(st, 0.82)), white = L(rgb(232, 232, 230)), front = new Face(k, [-568.55, 27.3], [-599.65, -5.2]);
+  const H = 59.8, st = rgb(186, 180, 170), S = L(st, 1.25, 0.62), J = L(st, 1.6, 0.55), lip = L(shade(st, 0.82)), white = L(rgb(216, 216, 213)), front = new Face(k, [-568.55, 27.3], [-599.65, -5.2]);
   for (const f of k.faces(ring)) {
     const main = f.n[0] * front.n[0] + f.n[1] * front.n[1] > 0.9 && f.len > 40;
     if (!main) {
@@ -273,7 +273,24 @@ export function beigeHotel(k: Kit) {
           holes.push({ u0: u - w, u1: u + w, y0: 24.5 + i * 3.34, y1: 25.85 + i * 3.34 });
         }
       f.wall('stone', 0, f.len, 17, H, holes, S);
-      f.rect('stone', 0, f.len, 0, 17, 0, J);
+      const side = Math.abs(f.a[0] + 580.8) < 0.1, lane = Math.abs(f.a[0] + 599.65) < 0.1, hall: Hole = { u0: f.len - 7.4, u1: f.len - 2.2, y0: 0.05, y1: 4.9 };
+      f.wall('stone', 0, f.len, 0, 17, side ? [hall] : [], J);
+      if (side) { // a tall dark portal by the corner, a café behind it
+        f.reveal('stone', hall, 0.4, lip), fitOut(k, f, hall.u0, hall.u1, 0.05, 3.6, -0.4, ['cafe'], 6), f.glass(hall.u0, hall.u1, 3.7, 4.9, -0.4, { nu: 4, nv: 1, col: rgb(52, 62, 70), line: 0.02, use: 2 });
+        k.detail(() => f.frame(hall, -0.4, 0.08, 0.12, L(BLACK), { u: [1, 2, 3].map((q) => hall.u0 + q * 1.3), y: [2.55, 3.65] })), doors(f, hall.u0 + 1.65, hall.u0 + 3.55, 0.05, 2.5, -0.38, L(BLACK));
+        f.wash(hall.u0 - 1, hall.u0 - 0.1, 0.1, 6, 0.02, rgb(70, 60, 44));
+      } else if (lane) { // the restaurant's front on the side street: ribbed black sheet, its name in gold, steps and a ramp with a rail
+        const a = 3, b = 13.4, c = 8.6; f.box('metal', a, b, -0.3, 4.3, 0, 0.22, L(rgb(54, 56, 60), 0.16, 0)), f.box('metal', a - 0.05, b + 0.05, 4.3, 4.42, 0, 0.3, L(rgb(40, 42, 44)));
+        fitOut(k, f, c, c + 2.6, 0.62, 3.0, 0.24, ['lobby'], 8), f.box('metal', c - 0.12, c + 2.72, 3.0, 3.16, 0.2, 0.55, L(rgb(40, 42, 44)), true), doors(f, c + 0.35, c + 2.25, 0.62, 2.9, 0.27, L(rgb(150, 124, 76)));
+        for (let i = 0; i < 4; i++) f.box('stone', c - 0.4, c + 3, -0.4, 0.155 * (4 - i), 0.22, 1.2 + i * 0.3, L(rgb(140, 138, 132), 1, 0));
+        k.detail(() => { const g = { col: rgb(176, 140, 70), side: rgb(96, 74, 34), d: 0.24, t: 0.07, day: 0.06, night: 1 }; f.letters('steak', 5.4, 3.25, 0.55, { ...g, fit: 3.6 }); const Q = (u: number, y: number): V3 => f.at(u, y, 1.15); k.quad('stone', f.at(a, 0.02, 1.2), f.at(c - 0.4, 0.62, 1.2), f.at(c - 0.4, 0.62, 0.22), f.at(a, 0.02, 0.22), L(rgb(120, 92, 72), 0.3, 0)), k.tri('stone', f.at(a, 0, 1.2), f.at(c - 0.4, 0, 1.2), f.at(c - 0.4, 0.62, 1.2), L(rgb(140, 138, 132))); for (const h of [0.45, 0.9]) k.bar('metal', Q(a, 0.02 + h), Q(c - 0.4, 0.62 + h), 0.04, 0.04, L(rgb(70, 72, 76))); for (let u = a; u < c - 0.3; u += 1.25) k.bar('metal', Q(u, 0), Q(u, 0.95 + ((u - a) * 0.6) / (c - 0.4 - a)), 0.04, 0.04, L(rgb(70, 72, 76))); });
+        for (let i = 0; i < 8; i++) f.wash(a + 0.3 + i * 1.3, a + 1.3 + i * 1.3, 4.25, 2.8, 0.225, rgb(88, 74, 50));
+      } else {
+        // the back: a gate for goods, doors, louvres, pipes, the kitchens' machines
+        if (f.len > 14) { f.rect('metal', 2, 6.6, 0, 3.8, 0.03, L(rgb(120, 124, 126), 0, 0.12)), f.box('stone', 1.6, 7, 3.9, 4.2, 0, 1.4, lip, true), f.box('metal', 7.6, 8.7, 0, 2.15, 0, 0.05, L(rgb(92, 96, 98))), f.box('metal', f.len - 5.6, f.len - 2, 5.2, 7.4, 0, 0.1, L(rgb(116, 116, 112), 0, 0.14)), meters(f, 9.6, 1.3, 6), gas(f, 12.4, 0.8, 5), k.detail(() => { f.frame({ u0: 2, u1: 6.6, y0: 0, y1: 3.8 }, 0.03, 0.12, 0.08, L(DARK)); for (let i = 0; i < 4; i++) roofUnit(f, f.len - 7 + i * 1.35, 0, 0.1); }); f.wash(1.8, 6.8, 3.85, 0.6, 0.04, rgb(60, 52, 38)); }
+        cables(f, 0.6, f.len - 0.6, 4.6, 0, 3, 7);
+      }
+      drain(f, 0.35, 0, H - 1, 0, rgb(166, 160, 150)), camera(f, f.len * 0.45, 4.9, 0.02);
       for (const h of holes) {
         f.reveal('stone', h, 0.16, lip);
         f.glass(h.u0, h.u1, h.y0, h.y1, -0.16, { nu: 2, nv: 1, col: rgb(70, 92, 118), line: 0.04, use: 1 });
@@ -286,7 +303,7 @@ export function beigeHotel(k: Kit) {
     for (const [a, b] of [[1.25, 8.3], [9.75, 16.7], [18.1, 25.2], [26.4, 33.2], [34.8, 44.4]]) wide.push({ u0: a * X, u1: b * X, y0: 17.42, y1: 21.05 });
     for (let j = 0; j < 16; j++) tall.push({ u0: (1.22 + j * 2.795) * X, u1: (2.62 + j * 2.795) * X, y0: 13, y1: 15.53 });
     for (let j = 0; j < 11; j++) slots.push({ u0: (1.22 + j * 2.795) * X, u1: (2.78 + j * 2.795) * X, y0: 0.35, y1: 10.55 });
-    const door: Hole = { u0: 32.4 * X, u1: 39.3 * X, y0: 0.35, y1: 4.1 }, last: Hole = { u0: 42.2 * X, u1: 43.8 * X, y0: 0.35, y1: 10.55 };
+    const door: Hole = { u0: 31.3 * X, u1: 41.6 * X, y0: 0, y1: 4.35 }, last: Hole = { u0: 42.2 * X, u1: 43.8 * X, y0: 0.35, y1: 10.55 };
     f.wall('stone', 0, f.len, 16.6, H, [...rooms, ...wide], S);
     f.wall('stone', 0, f.len, 0, 16.6, [...tall, ...slots, door, last], J);
     f.box('stone', 0, f.len, H - 0.42, H, 0, 0.14, L(shade(st, 1.08)));
@@ -317,6 +334,7 @@ export function beigeHotel(k: Kit) {
     slots.push(last);
     for (const [j, h] of slots.entries()) {
       f.reveal('stone', h, 0.4, lip);
+      if (j < 10) f.wash(h.u1 + 0.1, h.u1 + 1.15, 3.6, 10.4, 0.02, rgb(84, 70, 48)), f.wash(h.u1 + 0.1, h.u1 + 1.15, 2.5, 0.3, 0.02, rgb(84, 70, 48));
       fitOut(k, f, h.u0, h.u1, h.y0, 3.9, -0.4, ['cafe', 'lobby', 'bakery'], j);
       f.glass(h.u0, h.u1, 5.8, h.y1, -0.4, { nu: 1, nv: 3, col: rgb(58, 70, 80), line: 0.03, use: 2 });
       f.rect('metal', h.u0, h.u1, 3.9, 5.8, -0.4, L(BLACK));
@@ -336,27 +354,46 @@ export function beigeHotel(k: Kit) {
         if (j < 10) f.box('metal', h.u1 + 0.53, h.u1 + 0.71, 2.5, 3.6, 0, 0.16, L(BLACK));
       });
     }
-    // the way in: a deep porch under a stepped slab
-    f.reveal('stone', door, 0.9, lip);
-    fitOut(k, f, door.u0, door.u1, door.y0, 3.3, -0.9, ['lobby'], 1);
-    f.rect('metal', door.u0, door.u1, 3.3, 4.1, -0.9, L(BLACK));
-    f.box('stone', 31.4 * X, 41.7 * X, 4.15, 4.6, 0, 2.4, S, true);
-    f.box('stone', 31.7 * X, 41.4 * X, 4.6, 5.05, 0, 2.1, S, true);
-    for (const u of [31.7, 40.6]) f.box('stone', u * X, (u + 0.8) * X, 0, 4.15, 1.5, 2.3, J);
+    // the way in, as photographed: five frames of stone, each a hand narrower and further in, then bronze: a drum door at its left, a wide pane, a pair of leaves
+    const g0 = door, N = 5, st2 = L(shade(st, 0.95), 1.15, 0.58), step = (i: number): Hole => ({ u0: g0.u0 + i * 0.34, u1: g0.u1 - i * 0.34, y0: 0, y1: g0.y1 - i * 0.24 });
+    for (let i = 0; i < N; i++) {
+      const o = step(i), n = step(i + 1), d = -0.2 * (i + 1);
+      f.reveal('stone', o, 0.2, L(shade(st, 0.72)), -0.2 * i), f.rect('stone', o.u0, n.u0, 0, o.y1, d, st2), f.rect('stone', n.u1, o.u1, 0, o.y1, d, st2), f.rect('stone', n.u0, n.u1, n.y1, o.y1, d, st2);
+    }
+    const q = step(N), D = -0.2 * N, da = q.u0 + 0.7, db = q.u1 - 0.7, TP = 3.25, BZ = L(rgb(74, 66, 60)), m0 = da + 2.85, m1 = db - 2.5;
+    f.reveal('stone', q, 0.25, S, D), f.rect('stone', q.u0, da, 0, q.y1, D - 0.05, st2), f.rect('stone', db, q.u1, 0, q.y1, D - 0.05, st2), f.box('metal', da, db, TP, q.y1, D - 0.3, D - 0.02, BZ);
+    fitOut(k, f, m0, db, 0.05, TP, D - 0.2, ['lobby'], 1), room(k, f, da, m0, 0.05, TP, D - 0.3, 6.5, { floor: rgb(150, 142, 130), wall: rgb(150, 124, 96), ceil: rgb(206, 200, 188), lamps: 'spots' });
+    doors(f, m1, m1 + 1.9, 0.05, 2.5, D - 0.18, BZ);
+    { // the drum
+      const c = f.xz(da + 1.42, D - 0.55), R = 1.3, P = (x: number, r: number, y: number): V3 => [c[0] + Math.cos(x) * r, y, c[1] + Math.sin(x) * r], out = Math.atan2(f.n[1], f.n[0]);
+      k.tube('metal', c[0], c[1], R + 0.08, 2.55, TP - 0.12, BZ, 20), k.cap('metal', Array.from({ length: 16 }, (_, i) => { const p = P((i * Math.PI) / 8, R + 0.08, 0); return [p[0], p[2]] as V2; }), 2.55, L(rgb(150, 140, 126)), true);
+      for (const s of [1, -1]) for (let i = 0; i < 3; i++) { const a = out + s * (0.72 + i * 0.5), b = a + s * 0.5, [u, v] = s > 0 ? [b, a] : [a, b]; k.quad('pane', P(u, R, 0.06), P(v, R, 0.06), P(v, R, 2.55), P(u, R, 2.55), { col: [1, 1, 1], aux: [0.25, 1, 0] }); }
+      k.detail(() => { for (const s of [1, -1]) for (const a of [0.72, 1.4, 2.22]) { const p = P(out + s * a, R, 0); k.tube('metal', p[0], p[2], 0.05, 0.05, 2.55, BZ, 8); } for (let i = 0; i < 3; i++) { const a = out + 0.35 + i * 2.094, p = P(a, R - 0.08, 0.1), w = P(a, R - 0.08, 2.5), o = P(a, 0.05, 0.1), z = P(a, 0.05, 2.5); k.quad('pane', o, p, w, z, { col: [1, 1, 1], aux: [0.2, 0.7, 0] }), k.bar('metal', p, w, 0.06, 0.06, BZ), k.bar('metal', o, p, 0.06, 0.16, BZ), k.bar('metal', z, w, 0.06, 0.09, BZ), k.bar('metal', P(a, 0.3, 1.05), P(a, R - 0.2, 1.05), 0.035, 0.035, L(rgb(168, 140, 92))); } });
+    }
     k.detail(() => {
-      for (let i = 0; i <= 6; i++) f.box('metal', door.u0 + ((door.u1 - door.u0) * i) / 6 - 0.04, door.u0 + ((door.u1 - door.u0) * i) / 6 + 0.04, 0.35, 3.3, -0.9, -0.8, L(BLACK));
-      for (let i = 0; i < 3; i++) f.box('lamp', (33.6 + i * 2.3) * X, (33.9 + i * 2.3) * X, 4.1, 4.14, 0.9, 1.2, L(rgb(255, 232, 190)));
+      for (const u of [m0, m1 - 0.04, m1 + 1.94, db - 0.05]) f.box('metal', u - 0.05, u + 0.05, 0.05, TP, D - 0.2, D - 0.08, BZ);
+      f.box('metal', m0, db, 2.5, 2.6, D - 0.2, D - 0.08, BZ), f.box('metal', m0, db, 0.05, 0.14, D - 0.2, D - 0.1, BZ);
+      for (let i = 0; i < 6; i++) disc(k, f.at(da + 0.5 + i * 0.95, q.y1 - 0.02, D + 0.1), 0.07, I(rgb(255, 232, 190), 0, 2.6), 10);
+      // the name over it, a bronze plate at its left, two dark strips in the paving, a grating, the yellow guide
+      const nm = { col: rgb(104, 100, 94), side: rgb(70, 66, 60), d: 0.06, t: 0.06, day: 0, night: 0.5, align: 'left' as const, m: 'metal' as const };
+      f.letters('amanti', (door.u0 + door.u1) / 2 - 2.2, 4.62, 0.42, { ...nm, fit: 1.9 }), f.letters({ t: 'HOTEL SEOUL', f: 'semi' }, (door.u0 + door.u1) / 2 - 0.15, 4.62, 0.3, { ...nm, fit: 2.3 });
+      f.box('metal', door.u0 - 0.75, door.u0 - 0.2, 1.5, 1.95, 0, 0.05, L(rgb(134, 92, 58)));
+      for (const u of [da - 0.4, da + 1.3]) f.box('conc', u, u + 0.16, -0.02, 0.012, D, 2.4, L(rgb(70, 72, 74)));
+      for (let i = 0; i < 6; i++) f.box('metal', da + 3.4 + i * 0.13, da + 3.45 + i * 0.13, 0, 0.014, 1.2 - i * 0.02, 1.75, L(rgb(44, 44, 46)));
+      for (let i = 0; i < 9; i++) f.box('conc', m1 + 0.8, m1 + 1.1, 0, 0.014, D + 0.2 + i * 0.31, D + 0.49 + i * 0.31, L(rgb(176, 142, 58)));
       // clipped shrubs before the piers
       for (let i = 0; i < 9; i++) {
         const p = f.xz((3.4 + i * 2.795) * X, 1.5);
-        k.shrub(p[0], 0, p[1], 0.42 + (i % 3) * 0.09, 700 + i);
+        k.box('stone', p[0], -0.1, p[1], 0.34, 0.3, 0.34, Math.atan2(-f.t[1], f.t[0]), L(rgb(128, 124, 116), 0, 0)), k.shrub(p[0], 0.18, p[1], 0.42 + (i % 3) * 0.09, 700 + i);
       }
     });
     f.letters('amanti', 28.6 * X, 55.75, 2.3, { col: rgb(244, 244, 240), side: rgb(150, 150, 146), d: 0.08, t: 0.16, day: 0.12, night: 1, track: 0.02, align: 'left', fit: 11.6 * X });
     f.letters('amanti_ko', 41 * X, 56.1, 1.5, { col: rgb(244, 244, 240), d: 0.08, t: 0.12, day: 0.12, night: 1, align: 'left' });
   }
+  front.wash(0.3, front.len - 0.3, H - 0.5, H - 9, 0.02, rgb(46, 42, 34));
   k.roof('stone', ring, H, 1.1, 0.4, S);
   plant(k, inset(ring, 6), H - 1, 31);
+  for (let i = 0; i < 6; i++) roofUnit(front, 22 + i * 1.6, H - 1, -9);
   k.detail(() => {
     for (let i = 0; i < 9; i++) {
       const p = front.xz(front.len * (0.22 + i * 0.045), -1.6);
