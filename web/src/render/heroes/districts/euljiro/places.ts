@@ -28,7 +28,9 @@ export const OUTSIDE: number[] = [
   5350.8 + 9, -1116 + 18.4, 0, 11, 0.2, 1.1, 5350.8 + 9, -1116 + 12.8, 0, 11, 0.2, 1.1, 5350.8 + 19.8, -1116 + 15.6, 0, 0.2, 3, 1.1, 5350.8 + 5.5, -1116 + 15.6, 0, 7.5, 3, 1.1,
   ...[[24.5, 8.6, 2, 1.5], [56.5, 7, 1.5, 1.2], [53.5, 15.5, 3, 1.7], [42.5, 17, 3.8, 1.9]].flatMap(([u, d, a, b]) => [5350.8 + u, -1116 + d, 0, a, b, 0.42]),
   // twinLines: the strip of green along its lobby
-  5516.5, -917.7, 0, 0.6, 25, 0.8,
+  5516.5, -941.9, 0, 0.6, 5, 0.8, 5516.5, -918.9, 0, 0.6, 13.5, 0.8,
+  // bankHead: the rails of the court before its prow
+  5442.5, -1015.5, 0, 6, 7.5, 1.15,
   // brickHotel: the part of its low front east of the map's outline, which is the tower's alone
   5318.6, -774.5, 0.237, 4.1, 12, 16,
   // its two long pots of bamboo by the drive; bandOffice: the board of lit panes by its steps

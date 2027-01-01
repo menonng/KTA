@@ -1,7 +1,8 @@
 // The offices and the hotel round 을지로2가 네거리, on both sides of 삼일대로. Measured with cross.ts, on the same photographs.
 import { fitOut } from '../../trades';
+import { bankHall, camera, drain, meters } from '../ydp/fittings';
 import { Face, rgb, rng, type Hole, type Kit, type RGB, type V2, type V3 } from '../../kit';
-import { along, column, DARK, glassPlate, hall, hedge, L, oblong, paintedPanes, put, ringOf, STEEL, sunk } from './parts';
+import { along, birch, column, curtain, DARK, foyer, foyers, G, nameOf, roofGear, glassPlate, hall, hedge, L, oblong, paintedPanes, put, ringOf, STEEL, sunk } from './parts';
 
 /** To whole millimetres (Face.wall drops a strip whose edge rounds past its own). */
 const mm = (y: number) => Math.round(y * 1000) / 1000;
@@ -23,7 +24,7 @@ export function netTower(k: Kit) {
   const c: V2[] = [[5402.75, -840.55], [5459.95, -843.55], [5458.1, -878.5], [5400.9, -875.5]];
   const TOP = 119.6, HEAD = 113.8, HEM = 24.5, FOOT = 8.6, R = 1.96, glass = rgb(58, 72, 80), bar = L(rgb(140, 144, 146)), IN = 1.1;
   const outer = along(k, [...c, c[0]]);
-  const inner = outer.map((f) => f.part(IN, f.len - IN, -IN));
+  const inner = outer.map((f) => f.part(IN, f.len - IN, -IN)), feet: Face[] = [];
   for (const [i, f] of inner.entries()) {
     const n = Math.round(f.len / 2.42), rows = Math.round((HEAD - HEM) / R), slot = i === 1 ? f.len - 4.6 : f.len, N = i === 1 ? n - 2 : n;
     f.glass(0, slot, HEM, HEAD, 0, { nu: N, nv: rows, col: glass, line: 0.07, dark: true });
@@ -45,10 +46,19 @@ export function netTower(k: Kit) {
     k.quad('glass', p, q, m1, m0, G, [[300, 0], [300 + nn, 0], [300 + nn, 3], [300, 3]]);
     o.box('metal', 0, o.len, FOOT - 0.3, FOOT + 0.05, -0.3, 0.04, bar);
     const g = o.part(3.4, o.len - 3.4, -3.4);
-    hall(k, g, 0, g.len, 0.06, FOOT - 0.5, 0, i === 1 ? ['lobby', 'cafe'] : i === 0 ? ['lobby', 'bank', 'cafe', 'office', 'lobby'] : ['office', 'lobby', 'office'], 51 + i, rgb(136, 130, 118), { bay: 2.2, bar: 3, door: g.len * 0.4 });
+    feet.push(g);
     const cn = Math.round((o.len - 3) / 8.2);
     for (let j = 0; j <= cn; j++) column(k, o.xz(1.5 + ((o.len - 3) * j) / cn, -1.2), 0.48, 0, FOOT, L(rgb(150, 152, 152)));
   }
+  foyers(k, feet, 0, FOOT - 0.5, 9, { floor: rgb(138, 136, 130), wall: rgb(150, 146, 136), ceil: rgb(176, 174, 168), panel: rgb(132, 126, 114), desk: rgb(72, 70, 68), seat: rgb(84, 88, 94), name: 'finance' }, 51, { bay: 2.2, bars: [5.3], gates: { 0: [21, 30], 1: [10.5, 17], 2: [25], 3: [14] }, mirror: 1.5, crowd: [0.8, 1, 0.5, 0.5] });
+  // lamps sunk in its soffit, cameras at the corners, lights at the posts' feet; pots, a stone with the name, bollards along the avenue
+  const AV = outer[1];
+  k.detail(() => {
+    for (const o of outer) for (let u = 3; u < o.len - 1; u += 3.4) { const p = o.xz(u, -2.2); k.box('lamp', p[0], FOOT - 0.33, p[1], 0.13, 0.04, 0.13, 0, L(rgb(244, 236, 214)), true); }
+    for (let u = 2; u < AV.len - 2; u += 2) { const p = AV.xz(u, -0.15); k.tube('metal', p[0], p[1], 0.07, 0, 0.85, L(rgb(132, 136, 138)), 10), k.tube('metal', p[0], p[1], 0.075, 0.66, 0.74, L(rgb(60, 62, 64)), 10); }
+    for (const [o, us] of [[outer[1], [6.6, 21.5]], [outer[0], [12, 27, 42]], [outer[2], [14, 40]]] as [Face, number[]][]) for (const u of us) { const p = o.xz(u, -2); k.tube('stone', p[0], p[1], 0.5, 0.05, 0.6, L(rgb(112, 110, 106)), 14), k.shrub(p[0], 0.55, p[1], 0.62, 560 + Math.round(u)), k.shrub(p[0], 0.95, p[1], 0.42, 590 + Math.round(u)); }
+  });
+  for (const o of outer) { camera(o, 4, FOOT - 0.8, -3.3); for (let u = 1.5; u < o.len; u += 8) o.wash(u - 0.9, u + 0.9, 0.2, 5, -0.7, rgb(60, 62, 60)); }
   k.cap('metal', c, FOOT - 0.28, L(rgb(128, 128, 124), 1.2, 1.2), true);
   k.cap('stone', c, 0.05, L(rgb(128, 126, 122), 0.9, 0.9));
   const top = [inner[0].a, inner[1].a, inner[2].a, inner[3].a] as V2[];
@@ -57,6 +67,8 @@ export function netTower(k: Kit) {
   k.detail(() => {
     for (let i = 0; i < 6; i++) column(k, [5418 + i * 5, -859], 1.5, TOP - 0.4, TOP + 0.3, L(DARK));
   });
+  roofGear(k, inner[0], TOP - 4.6, { units: [3, -6, 5], house: [44, 50, -10, -5], tank: [50, -26], vents: [[5, -28], [8, -29], [30, -4]], duct: [12, 30, -5.6] });
+  k.detail(() => { for (const f of inner) for (let u = 2; u < f.len; u += 6) f.box('face', u - 0.3, u + 0.3, HEAD + 0.25, HEAD + 0.34, -0.3, -0.2, G(rgb(206, 210, 212), 0, 0.9)); });
   put(inner[1], 'financeEn', 12, HEAD + 1.5, 2.2, { d: 0.18, t: 0.12, col: rgb(196, 92, 52), night: 1 });
 }
 
@@ -85,7 +97,7 @@ export function twinLines(k: Kit) {
     }
   };
   const tower = (w: number, e: number, s: number, n: number, split: number, own: number) => {
-    const f = oblong(k, w, e, s, n), gl = TOP - 4.6;
+    const f = oblong(k, w, e, s, n), gl = TOP - 4.6, lob: Face[] = [];
     for (const [i, g] of f.entries()) {
       const nu = Math.round(g.len / 1.42);
       g.glass(0, g.len, FOOT, gl, 0, { nu, nv: rows, col: glass, line: 0.03 });
@@ -114,10 +126,12 @@ export function twinLines(k: Kit) {
       g.box('metal', 0, g.len, FOOT - 0.9, FOOT + 0.1, -0.4, 0.34, L(rgb(74, 80, 88)));
       // the lobby
       const l = g.part(2.6, g.len - 2.6, -2.6);
-      hall(k, l, 0, l.len, 0.06, FOOT - 0.9, 0, i % 2 ? ['lobby', 'cafe', 'lobby', 'books', 'lobby', 'bank'] : ['lobby', 'cafe'], own + i, rgb(156, 138, 112), { fill: i === 3 && own === 61 ? 21 : 7, bay: 1.9, bar: 3.1, col: rgb(120, 122, 122), door: l.len * 0.4 });
+      lob.push(l);
       const cn = Math.max(1, Math.round((g.len - 3) / 9.4));
       for (let j = 0; j <= cn; j++) g.box('stone', 0.9 + ((g.len - 3) * j) / cn, 2.1 + ((g.len - 3) * j) / cn, 0, FOOT, -1.7, -0.5, L(rgb(150, 148, 144), 0, 1.2), true);
     }
+    foyers(k, lob, 1, FOOT - 0.9, 9, { floor: rgb(160, 150, 134), wall: rgb(146, 126, 98), ceil: rgb(90, 80, 68), panel: rgb(148, 124, 92), ribs: true, slats: rgb(122, 98, 70), desk: rgb(112, 84, 58), seat: rgb(96, 104, 112), name: own === 61 ? 'card' : 'pine' }, own, { bay: 1.9, bars: [5.2], col: rgb(122, 126, 128), gates: { 0: [lob[0].len * 0.5], 1: [14, 40], 2: [lob[2].len * 0.5], 3: [18, 47] }, dark: 0.05, mirror: 1, crowd: own === 61 ? [0.3, 0.15, 0.5, 1] : [0.2, 0.15, 0.3, 0.3] });
+    for (const g of [f[0], f[2], f[3]]) camera(g, 4, FOOT - 1.4, -2.5);
     const r = ringOf(w, e, s, n);
     k.cap('metal', r, FOOT - 0.88, L(rgb(186, 184, 178), 1.4, 1.4), true);
     k.cap('stone', r, 0.05, L(rgb(142, 140, 136), 0.9, 0.9));
@@ -126,6 +140,7 @@ export function twinLines(k: Kit) {
     });
     k.cap('conc', r, TOP - 4.6, L(rgb(120, 120, 116)));
     k.box('metal', (w + e) / 2, TOP - 4.6, (s + n) / 2, (e - w) * 0.3, 3.8, (s - n) * 0.36, 0, L(rgb(160, 164, 166), 1.4, 0));
+    roofGear(k, f[0], TOP - 4.6, { units: [3, -6.5, 6], house: [f[0].len - 9, f[0].len - 4, -9, -4], tank: [f[0].len - 6, -(s - n) + 7], vents: [[4, -(s - n) + 5], [7, -(s - n) + 6]], duct: [5, 15, -(s - n) + 10] });
     return f;
   };
   const a = tower(5517.8, 5555, -886.7, -952.9, 25, 61), b = tower(5569, 5599.8, -904.6, -965.9, 22, 71);
@@ -136,7 +151,13 @@ export function twinLines(k: Kit) {
   put(a[2], 'card', 8.6, TOP - 4, 2.6, { d: 0.25, t: 0.2 });
   put(b[2], 'pine', 14, FOOT - 0.7, 0.62, { d: 0.36, t: 0.06 });
   // a strip of green along the western one's lobby
-  hedge(k, a[3], 6, 56, 0.7, 1.9, 0.35, 5, L(rgb(120, 118, 114), 1.2, 0));
+  hedge(k, a[3], 6, 16, 0.7, 1.9, 0.35, 5, L(rgb(120, 118, 114), 1.2, 0)), hedge(k, a[3], 20.5, 47.5, 0.7, 1.9, 0.35, 15, L(rgb(120, 118, 114), 1.2, 0));
+  // birches out of the bed, small floods on the strip of turf behind it; the emblem and the name again big on the glass of the hall
+  for (let i = 0; i < 9; i++) { const u = [7.5, 10.6, 14.6, 21.6, 25.4, 29.4, 34.6, 39.8, 45.6][i], p = a[3].xz(u, 1.3); birch(k, p[0], p[1], 7 + ((i * 5) % 4) * 0.7, 31 + i); }
+  k.cap('conc', [a[3].xz(6, 0.68), a[3].xz(47.5, 0.68), a[3].xz(47.5, -0.3), a[3].xz(6, -0.3)], 0.07, L(rgb(66, 84, 42)));
+  k.detail(() => { for (const u of [9, 15, 23, 31, 39, 46]) a[3].box('metal', u, u + 0.24, 0.07, 0.34, 0.3, 0.42, L(DARK), true), a[3].rect('lamp', u + 0.03, u + 0.21, 0.14, 0.3, 0.295, L(rgb(255, 238, 206))); });
+  { const g = a[3].part(0, a[3].len, -2.5), o = Array.from({ length: 20 }, (_, i) => [31 + Math.cos(i * 0.31416) * 0.75, 4.1 + Math.sin(i * 0.31416) * 0.75] as V2); g.plate('face', o, 0.03, 0.07, G(rgb(206, 208, 206), 0.1, 0.8)), g.plate('metal', [[30.65, 3.75], [31.05, 3.8], [31.4, 4.45], [30.9, 4.4]], 0.07, 0.09, L(rgb(58, 74, 104))), put(g, 'card', 32.2, 3.7, 0.8, { align: 'left', d: 0.03, t: 0.04 }); }
+  for (let u = 4; u < 60; u += 9.4) a[3].wash(u - 1, u + 1, 0.2, 5, -0.48, rgb(70, 64, 52));
   // two covered bridges between them
   for (const y of [13.1, 17]) {
     for (const z of [-918, -922.2]) {
@@ -206,12 +227,28 @@ export function foldedTower(k: Kit) {
   k.cap('metal', under, FOOT - 0.7, L(rgb(84, 80, 70), 1.2, 1.2), true);
   k.cap('stone', under, 0.05, L(rgb(112, 110, 108), 0.9, 0.9));
   const l1 = new Face(k, [5498, -1031.4], [5499, -1001.8]), l2 = new Face(k, [5499, -1001.8], [5507, -1002.4]), l3 = new Face(k, [5507, -1002.4], [5529, -1011.4]), l4 = new Face(k, [5529, -1011.4], [E - 0.2, -1011.4]);
-  for (const [i, f] of [l1, l2, l3, l4].entries()) hall(k, f, 0, f.len, 0.06, FOOT - 0.75, 0, [['bank', 'lobby', 'cafe', 'office'], ['bank'], ['lobby', 'bank', 'lobby'], ['cafe']][i] as never, 81 + i, rgb(128, 120, 104), { bay: 2, bar: 2.8, door: i === 2 ? 8 : undefined });
+  const style = { floor: rgb(124, 122, 116), wall: rgb(140, 132, 116), ceil: rgb(168, 164, 154), panel: rgb(104, 92, 76), ribs: true, desk: rgb(62, 62, 64), seat: rgb(70, 84, 104), name: 'fin' };
+  // (the bank's branch to the avenue, the towers' hall behind the slanting front, a café at its end)
+  bankHall(k, l1, 0.05, 20, 0.06, FOOT - 0.75, 0, { deep: 7, col: rgb(44, 74, 124), name: nameOf('fin'), atm: 3.2, seed: 81 }), fitOut(k, l1, 20.1, l1.len - 0.05, 0.06, FOOT - 0.75, 0, ['lobby', 'office'], 83, rgb(140, 132, 116));
+  foyer(k, l3, 2, l3.len - 0.05, FOOT - 0.75, 0, 9, style, 85), fitOut(k, l4, 0.05, l4.len, 0.06, FOOT - 0.75, 0, ['cafe'], 86, rgb(140, 120, 92));
+  curtain(k, l1, 0, l1.len, FOOT - 0.75, 0, { gates: [6, 24] }), curtain(k, l2, 0, l2.len, FOOT - 0.75, 0, { gates: [3.4] }), curtain(k, l3, 0, l3.len, FOOT - 0.75, 0, { gates: [8, 13] }), curtain(k, l4, 0, l4.len, FOOT - 0.75, 0, { gates: [4] });
+  for (const [f, u] of [[l1, 3], [l2, 1], [l3, 18]] as const) camera(f, u, 4.6);
+  k.detail(() => {
+    for (const [f, us] of [[l1, [4, 10, 16, 22, 28]], [l2, [2, 6]], [l3, [3, 9, 15, 21]], [l4, [3, 8]]] as [Face, number[]][]) for (const u of us) { const p = f.xz(u, 1.5); k.box('lamp', p[0], FOOT - 0.75, p[1], 0.14, 0.05, 0.14, 0, L(rgb(244, 232, 204)), true); }
+    for (const [x, z] of [[5496.2, -1023.5], [5496.6, -1014], [5503, -1000.2], [5513, -1002.6], [5523, -1006.6], [5533, -1008.9]]) k.tube('stone', x, z, 0.42, 0.05, 0.55, L(rgb(96, 94, 92)), 14), k.shrub(x, 0.5, z, 0.55, Math.round(x)), k.shrub(x, 0.9, z, 0.36, Math.round(x) + 50);
+  });
+  for (const f of [l1, l2, l3, l4]) f.wash(0, f.len, FOOT - 0.7, 3.2, 0.12, rgb(56, 50, 38));
   for (const p of [[5497, -1029], [5497.3, -1019], [5497.5, -1009.5], [5497.8, -1000.3], [5507.5, -1000.7], [5517.5, -1004.8], [5527, -1008.6], [5538, -1009.2]] as V2[]) column(k, p, 0.42, 0, FOOT, L(rgb(160, 162, 162)));
+  // the other two sides at the street: a shutter to the cellars, doors, louvres, meters; pipes, units; what stands on both roofs
+  n.box('metal', 6, 11.4, 0, 4, 0, 0.06, L(rgb(108, 112, 114), 0, 0.12)), n.box('metal', 5.8, 11.6, 4, 4.3, 0, 0.3, L(rgb(70, 76, 80)), true), n.box('face', 7.9, 9.5, 4.45, 4.8, 0.02, 0.14, L(rgb(180, 152, 88), 0.04, 0.9));
+  k.detail(() => { for (const u of [14, 22]) n.box('metal', u, u + 1, 0.04, 2.2, 0, 0.06, L(rgb(88, 96, 102))), n.box('metal', u + 0.82, u + 0.87, 1, 1.15, 0.06, 0.12, L(STEEL)); for (const u of [16.4, 19]) n.box('metal', u, u + 1.6, 2.4, 4.4, 0, 0.1, L(rgb(84, 90, 94), 0, 0.1)); });
+  meters(n, 24, 1.2, 5), drain(n, 2, 0, TOP, 0, rgb(132, 136, 138)), drain(e, e.len - 0.6, 0, TOP, 0, rgb(132, 136, 138)), camera(n, 12.4, 4.6);
+  roofGear(k, s, TOP - 2.4, { units: [3, -5.5, 5], house: [27, 32, -22, -17], tank: [30, -6], vents: [[4, -21], [7, -22]], duct: [10, 20, -20.5] });
+  roofGear(k, bw, BOX - 0.1, { units: [8, -7, 4], vents: [[4, -5], [20, -8]], duct: [16, 26, -5] });
   // names: along the head of the west front, on the box over the crossing
   put(w, 'fin', w.len * 0.42, TOP - 2.9, 2.1, { d: 0.34, t: 0.2, col: rgb(236, 240, 244) });
-  put(bs, 'ortho', 0.7, FOOT + 1.5, 0.78, { align: 'left', d: 0.24, t: 0.1, col: rgb(188, 226, 186) });
-  put(bs, 'rehab', 0.7, FOOT + 0.4, 0.62, { align: 'left', d: 0.24, t: 0.1 });
+  put(bs, 'ortho', 0.7, FOOT + 1.35, 0.6, { align: 'left', d: 0.24, t: 0.1, col: rgb(188, 226, 186) });
+  put(bs, 'rehab', 0.7, FOOT + 0.45, 0.5, { align: 'left', d: 0.24, t: 0.1 });
 }
 
 /**

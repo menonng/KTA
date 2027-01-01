@@ -1,9 +1,9 @@
 // 을지로·명동·시청: what several of its buildings have in common.
 import * as THREE from 'three';
-import { Face, rgb, type Hole, type Kit, type LetterLook, type Look, type Mat, type RGB, type V2, type V3 } from '../../kit';
-import { room } from '../../indoors';
+import { Face, rgb, shade, type Hole, type Kit, type LetterLook, type Look, type Mat, type RGB, type V2, type V3 } from '../../kit';
+import { disc, I, room } from '../../indoors';
 import { fitOut, type Trade } from '../../trades';
-import { inside, roofUnit } from '../ydp/fittings';
+import { doors as leaves, inside, roofUnit } from '../ydp/fittings';
 import names from './names.json';
 
 const NAMES = names as Record<string, { t: string; f: string }>;
@@ -178,4 +178,67 @@ export function turning(k: Kit, f: Face, u: number, d: number, l: Look = L(rgb(1
     for (let i = 0; i < 4; i++) { const a = 0.4 + (i * Math.PI) / 2, x = c[0] + Math.cos(a) * 1.45, z = c[1] + Math.sin(a) * 1.45; k.quad('pane', [c[0], 0.12, c[1]], [x, 0.12, z], [x, 2.4, z], [c[0], 2.4, c[1]], { col: [1, 1, 1], aux: [0.05, 0.9, 0] }), k.quad('pane', [x, 0.12, z], [c[0], 0.12, c[1]], [c[0], 2.4, c[1]], [x, 2.4, z], { col: [1, 1, 1], aux: [0.05, 0.9, 0] }); for (const h of [0.14, 1.05, 2.38]) k.bar('metal', [c[0], h, c[1]], [x, h, z], 0.05, 0.05, l); k.bar('metal', [x, 0.1, z], [x, 2.42, z], 0.05, 0.05, l); }
     k.tube('metal', c[0], c[1], 0.05, 0.06, 2.45, l, 8);
   });
+}
+
+export interface Foyer { floor: RGB; wall: RGB; ceil: RGB; /** the cladding of its back wall: upright ribs of wood or broad slabs of stone */ panel: RGB; ribs?: boolean; /** slats of wood under the ceiling */ slats?: RGB; desk: RGB; seat: RGB; name?: string; /** how many people: 1 a good many, 0 nobody */ crowd?: number }
+/**
+ * The hall of an office tower behind glass from u0 to u1, H high: every 26 m or so a desk before a clad wall with lifts and gates beside it, seats
+ * on carpets, screens, plants, people about. Its glass is `curtain`'s.
+ */
+export function foyer(k: Kit, f: Face, u0: number, u1: number, H: number, d: number, deep: number, o: Foyer, seed: number) {
+  const q = inside(k, f, 0.06, d, seed), R = q.R, w = u1 - u0, V = deep - 0.05, many = o.crowd ?? 1;
+  room(k, f, u0, u1, 0.06, H, d - 0.05, deep, { floor: o.floor, wall: o.wall, ceil: o.ceil, lamps: 'none' });
+  k.detail(() => {
+    const top = H - 0.15, step = o.ribs ? 0.6 : 2.4;
+    for (let u = u0 + 0.1; u < u1 - 0.1; u += step) for (const [a, b] of o.ribs ? [[0, top]] : [[0, 2.7], [2.74, Math.min(5.4, top)], [5.44, top]]) if (b - a > 0.3) q.box(u, Math.min(u1 - 0.05, u + (o.ribs ? 0.34 : step - 0.03)), a, b, V - 0.12, V - 0.06, shade(o.panel, 0.9 + R() * 0.2), 0.03);
+    if (o.slats) for (let v = 0.3; v < deep - 0.2; v += 0.42) q.box(u0, u1, H - 0.34, H - 0.12, v, v + 0.16, o.slats, 0.12);
+    for (let u = u0 + 1.4; u < u1 - 0.5; u += 2.7) for (let v = 1.2; v < deep; v += 2.6) disc(k, f.at(u, H - (o.slats ? 0.36 : 0.02), d - v), 0.15, I(rgb(255, 242, 216), 9, 2.8), 8);
+    const m = Math.max(1, Math.round(w / 26)), s = w / m;
+    for (let i = 0; i < m; i++) {
+      const c = u0 + (i + 0.5) * s, wide = Math.min(6, s * 0.3);
+      // the desk, the board behind it, lifts to one side with gates before them
+      if (s > 8) {
+        q.box(c - wide / 2, c + wide / 2, 0, 1.06, V - 3.2, V - 2.4, o.desk), q.box(c - wide / 2 - 0.1, c + wide / 2 + 0.1, 1.06, 1.12, V - 3.3, V - 2.3, rgb(206, 204, 196), 0.15), q.box(c - wide / 2 - 0.4, c + wide / 2 + 0.4, 0, Math.min(4.2, top), V - 0.3, V - 0.12, shade(o.desk, 1.25), 0.06);
+        for (const e of [-0.25, 0.25]) { if (e < 0 ? many > 0.1 : many > 0.6) q.who(c + e * wide, V - 1.7); q.box(c + e * wide - 0.5, c + e * wide - 0.05, 1.12, 1.42, V - 2.7, V - 2.67, DARK); }
+        if (o.name) f.letters(nameOf(o.name), c, Math.min(3.1, top - 0.8), 0.5, { col: rgb(226, 226, 220), d: d - V + 0.31, t: 0.04, day: 0.6, night: 8, m: 'inn', ms: 'inn' });
+        if (many > 0.4) q.who(c + 0.6, V - 4.2, false, 3.1);
+        for (let j = 0; j < 3; j++) { const u = c + wide / 2 + 1.6 + j * 2.2; if (u > u1 - 1) break; q.box(u - 0.8, u + 0.8, 0, 2.6, V - 0.16, V - 0.1, rgb(160, 162, 162), 0.2), q.box(u - 0.01, u + 0.01, 0, 2.6, V - 0.17, V - 0.16, DARK), q.box(u - 0.18, u + 0.18, 2.72, 2.84, V - 0.16, V - 0.1, rgb(206, 110, 66), 1.6); }
+        for (let j = 0; j < 6; j++) { const u = c + wide / 2 + 0.9 + j * 1.05; if (u > u1 - 0.5) break; q.box(u, u + 0.22, 0, 1, V - 4, V - 2.6, rgb(150, 154, 156)), q.box(u + 0.03, u + 0.19, 1, 1.02, V - 3.9, V - 2.7, rgb(90, 170, 130), 0.9); }
+      }
+      // seats facing each other, a low table, a plant in a tub; a screen on a stand
+      for (const g of [-0.34, 0.33]) {
+        const u = c + g * s; if (w < 5 && g > 0) continue;
+        q.box(u - 2, u + 2, 0, 0.012, 1.4, 4.6, shade(o.seat, 0.8));
+        for (const [v, t] of [[1.9, 1], [4, 0]] as const) { q.box(u - 1.1, u + 1.1, 0.12, 0.43, v - 0.38, v + 0.38, o.seat), q.box(u - 1.1, u + 1.1, 0.43, 0.8, t ? v - 0.4 : v + 0.26, t ? v - 0.26 : v + 0.4, shade(o.seat, 0.9)); if (R() < 0.55 * many) q.who(u + (R() - 0.5) * 1.2, v, true, t ? 3.14 : 0); }
+        q.box(u - 0.55, u + 0.55, 0.34, 0.39, 2.65, 3.25, rgb(150, 148, 142)), q.box(u - 0.4, u + 0.4, 0, 0.34, 2.8, 3.1, DARK);
+        const p = q.at(u + 1.8, 0, 2); k.tube('inn', p[0], p[2], 0.28, 0.06, 0.6, I(rgb(176, 174, 166), 2), 10), k.shrub(p[0], 0.55, p[2], 0.55, seed + i * 7 + Math.round(g * 10));
+      }
+      if (s > 12) { const u = c - s * 0.16; q.box(u - 0.5, u + 0.5, 0.2, 2, 2.2, 2.3, rgb(34, 36, 38)), q.box(u - 0.44, u + 0.44, 0.3, 1.92, 2.17, 2.2, rgb(120, 146, 164), 0.9); if (many > 0.2) q.who(c + s * 0.14, 2.4, false, R() * 6); }
+    }
+  });
+}
+/** Tall clear glass before such a hall: slim posts, level bars, doors at some places (their middles), a sill. */
+export function curtain(k: Kit, f: Face, u0: number, u1: number, H: number, d: number, o: { bay?: number; bars?: number[]; col?: RGB; gates?: number[]; dark?: number; mirror?: number } = {}) {
+  const l = L(o.col ?? rgb(58, 61, 64)), n = Math.max(1, Math.round((u1 - u0) / (o.bay ?? 2))), w = (u1 - u0) / n;
+  f.pane(u0, u1, 0.06, H, d, o.dark ?? 0.1, o.mirror ?? 1.3);
+  for (const g of o.gates ?? []) leaves(f, g - 0.95, g + 0.95, 0.08, 2.5, d + 0.02);
+  k.detail(() => {
+    for (let i = 0; i <= n; i++) { const u = u0 + i * w; if ((o.gates ?? []).some((g) => Math.abs(g - u) < 0.9)) { f.box('metal', u - 0.035, u + 0.035, 2.5, H, d - 0.05, d + 0.1, l); continue; } f.box('metal', u - 0.035, u + 0.035, 0.06, H, d - 0.05, d + 0.1, l); }
+    for (const y of [0.1, 2.58, ...(o.bars ?? []), H - 0.05]) f.box('metal', u0, u1, y - 0.04, y + 0.04, d - 0.04, d + 0.09, l);
+  });
+}
+/** Halls round a tower's foot from its four walls: full length behind the two long ones (`long` 0 or 1: which of the first two), between them behind the others. */
+export function foyers(k: Kit, fs: Face[], long: 0 | 1, H: number, deep: number, o: Foyer, seed: number, g: { bay?: number; bars?: number[]; col?: RGB; gates?: Record<number, number[]>; dark?: number; mirror?: number; crowd?: number[] } = {}) {
+  fs.forEach((f, i) => {
+    if (i % 2 === long) foyer(k, f, 0.05, f.len - 0.05, H, 0, deep, { ...o, crowd: g.crowd?.[i] }, seed + i);
+    else if (f.len - 2 * deep > 3) foyer(k, f, deep + 0.1, f.len - deep - 0.1, H, 0, deep, { ...o, name: undefined, crowd: g.crowd?.[i] }, seed + i);
+    curtain(k, f, 0, f.len, H, 0, { ...g, gates: g.gates?.[i] });
+  });
+}
+/** A birch: a white stem with dark scars, a loose crown. */
+export function birch(k: Kit, x: number, z: number, h: number, seed: number) {
+  const a = seed * 1.7;
+  k.tube('conc', x, z, 0.075, 0, h * 0.75, L(rgb(168, 166, 158)), 8);
+  k.detail(() => { for (let i = 0; i < 9; i++) { const y = 0.3 + i * h * 0.075, t = i * 2.1 + a; k.box('conc', x + Math.cos(t) * 0.066, y, z + Math.sin(t) * 0.066, 0.02, 0.035 + (i % 3) * 0.02, 0.045, -t, L(rgb(52, 50, 46)), true); } });
+  k.detail(() => { for (let i = 0; i < 9; i++) { const t = i / 9, b = i * 2.4 + a, r = h * (0.03 + 0.062 * Math.sin(0.5 + t * 2.4)); k.shrub(x + Math.cos(b) * r, h * (0.4 + 0.5 * t), z + Math.sin(b) * r, h * (0.1 - 0.03 * t), seed * 20 + i); } });
 }
