@@ -94,36 +94,74 @@ export function eastWing(k: Kit) {
   { const x = 4103, z = 372, y = T(x, z), f = new Face(k, [x - 8, z - 0.6], [x + 8, z - 0.6]), g = new Face(k, f.b, f.a); k.box('metal', x, y, z, 0.9, 17.5 - y, 0.7, 0, PANEL); for (const h of [g, f]) h.box('metal', -0.3, 16.3, 17, 26.4, h === g ? -1 : 0, h === g ? 0 : 0.02, PANEL); g.rect('face', 0.3, 15.7, 17.6, 25.8, 0.03, { col: rgb(40, 92, 140), aux: [0.55, 0.8, 0] }), g.plate('face', [[0.3, 17.6], [15.7, 17.6], [15.7, 20], [9, 22.4], [0.3, 19.6]], 0.035, 0.035, { col: rgb(60, 110, 76), aux: [0.5, 0.75, 0] }), g.letters('seoulstn_st_ko', 11, 22.8, 1.7, { col: rgb(206, 210, 212), d: 0.05, t: 0, day: 0.5, night: 1 }); }
 }
 
-/** The wing at the western way in: a bent wall of glass whose pale roof comes down towards the south. */
+/** The wing at the western way in, the airport railway's: a bent wall of glass under a pale roof that rises and comes down again towards the south; steps and a slope to its doors, a flat canopy with names on it. */
 export function westWing(k: Kit) {
-  const T = landFrom([3880, 405]), W: V2[] = [[3906.6, 366], [3891, 381.2], [3887.2, 388.6], [3886, 393.1], [3885.5, 399.8], [3885.8, 407], [3886.8, 416.5], [3888.6, 423], [3892.6, 431.9], [3901, 435]], back: V2[] = [[3909.3, 435], [3908.8, 408.2], [3911.1, 408], [3911, 385.2], [3923, 374.4]], top = (i: number) => [12.6, 12.6, 12.2, 11.9, 11.4, 10.7, 9.6, 8.5, 6.6, 5.4][i] ?? 5.4, white = L(rgb(178, 181, 180), 1.6, 0);
+  const W: V2[] = [[3906.6, 366], [3891, 381.2], [3887.2, 388.6], [3886, 393.1], [3885.5, 399.8], [3885.8, 407], [3886.8, 416.5], [3888.6, 423], [3892.6, 431.9], [3901, 435]], back: V2[] = [[3909.3, 435], [3908.8, 408.2], [3911.1, 408], [3911, 385.2], [3923, 374.4]], top = (i: number) => [12.3, 13.6, 13.7, 13.3, 12.3, 10.9, 8.9, 7.4, 6, 5.4][i] ?? 5.4, white = L(rgb(178, 181, 180), 1.6, 0), fin = L(rgb(186, 188, 185), 3, 0.5), UP = 1.15, CAN = 4.15, Y1 = 4.75;
   for (let i = 0; i + 1 < W.length; i++) {
-    const f = new Face(k, W[i], W[i + 1]), w = f.len, a = top(i), b = top(i + 1), lo = Math.min(a, b) - 1, y = -0.3, nu = Math.max(1, Math.round(w / 2.2));
-    if (w < 0.3) continue;
-    for (const [y0, y1, u] of [[3.9, (3.9 + lo) / 2, 2], [(3.9 + lo) / 2, lo, 0]]) if (y1 - y0 > 0.6) f.glass(0, w, y0, y1, 0, { nu, nv: 1, col: rgb(56, 78, 80), line: 0.035, use: u });
-    f.plate('glass', [[0, lo], [w, lo], [w, b - 0.7], [0, a - 0.7]], 0, 0, { col: rgb(50, 70, 74), aux: [0.03, 0.03, -1] });
-    f.plate('metal', [[0, a - 0.9], [w, b - 0.9], [w, b], [0, a]], -0.5, 0.45, white, white), f.box('metal', 0, w, 3.4, 3.9, -0.3, 0.15, BLACK);
-    fitOut(k, f, 0.05, w - 0.05, y + 0.25, 3.4, -0.1, ['cafe', 'market', 'lobby', 'cafe', 'bakery'], i * 3 + 1);
-    for (const u of every(0.05, w - 0.05, Math.max(1, Math.round(w / 2.2)))) f.box('metal', u - 0.045, u + 0.045, y, 3.4, -0.12, 0.06, BLACK);
-    if (w > 6) k.detail(() => { door(k, f, w / 2 - 0.9, w / 2 + 0.9, 0, 2.5, 0, { leaves: 2, col: rgb(60, 62, 64) }), f.wash(w * 0.2, w * 0.8, 3.3, 0.3, 0.05, rgb(90, 80, 60)); });
+    const f = new Face(k, W[i], W[i + 1]), w = f.len, a = top(i), b = top(i + 1), y = -0.3, nu = Math.max(1, Math.round(w / 1.55)), glazed = i < 6, fl = i > 0 ? UP : -0.05;
+    // the roof's edge: a broad pale band, louvres under it, a narrow band
+    f.plate('metal', [[0, a - 0.8], [w, b - 0.8], [w, b], [0, a]], -0.5, 0.75, white, white);
+    if (!glazed) { // (the southern end: pale boards, some of them standing out as shelves; the name of the line)
+      f.plate('metal', [[0, y], [w, y], [w, b - 0.8], [0, a - 0.8]], 0, 0, fin);
+      k.detail(() => { for (let j = 0; j < 7; j++) { const t = 1.4 + j * 0.75, u = (j % 3) * 0.5; if (t < Math.min(a, b) - 1.1) f.box('metal', u, Math.min(w, u + 1.7 + (j % 2)), t, t + 0.08, 0, 0.24, white, true); } });
+      if (i === 6) f.letters('seoulstn_wg_line', w / 2, 4.7, 0.85, { col: rgb(36, 82, 140), d: 0.05, t: 0.1, day: 0.15, night: 1.2 });
+      if (i === 7) k.detail(() => { door(k, f, 3.6, 4.6, 0, 2.1, 0.02, { col: rgb(120, 124, 126) }), camera(k, f, 2, 4), grille(k, f, 6, 8, 2.5, 3.2, 0.01), pipe(k, f, 9.1, -0.3, 5.4); });
+      continue;
+    }
+    const lo = Math.min(a, b) - 1.75, g0 = i ? Y1 : 3.9, rows = Math.max(1, Math.round((lo - g0) / 2.3));
+    f.plate('metal', [[0, a - 1.3], [w, b - 1.3], [w, b - 0.8], [0, a - 0.8]], 0.05, 0.05, L(rgb(50, 54, 56), 0, 0.12)), f.plate('metal', [[0, a - 1.6], [w, b - 1.6], [w, b - 1.3], [0, a - 1.3]], -0.1, 0.3, white, white);
+    k.detail(() => { for (const u of every(0, w, Math.round(w / 1.55))) f.box('metal', u - 0.05, u + 0.05, a + ((b - a) * u) / w - 1.34, a + ((b - a) * u) / w - 0.78, 0, 0.2, white, true); });
+    for (let j = 0; j < rows; j++) f.glass(0, w, g0 + ((lo - g0) * j) / rows, g0 + ((lo - g0) * (j + 1)) / rows, 0, { nu, nv: 1, col: shade(rgb(56, 78, 80), 0.92 + (j % 2) * 0.14), line: 0.03, use: j ? 0 : 2 });
+    f.plate('glass', [[0, lo], [w, lo], [w, b - 1.6], [0, a - 1.6]], 0, 0, { col: rgb(50, 70, 74), aux: [0.03, 0.03, -1] });
+    k.detail(() => { for (const u of every(0, w, Math.max(1, Math.round(w / 4.6)))) { k.bar('metal', f.at(u, g0, 0.1), f.at(u, a + ((b - a) * u) / w - 1.6, 0.1), 0.14, 0.14, FR); } });
+    // below: rooms behind clear glass, on a floor some steps above the plaza
+    f.rect('conc', 0, w, y, fl, 0, L(rgb(150, 149, 143), 1.5, 0)), f.box('metal', 0, w, i ? CAN - 0.1 : 3.4, g0, -0.3, 0.15, i ? white : BLACK);
+    fitOut(k, f, 0.05, w - 0.05, fl, i ? CAN - 0.1 : 3.4, -0.1, [['cafe', 'lobby', 'lobby', 'lobby', 'market', 'market'][i] as 'cafe'], i * 3 + 1);
+    for (const u of every(0.05, w - 0.05, Math.max(1, Math.round(w / 2.2)))) f.box('metal', u - 0.045, u + 0.045, fl, i ? CAN - 0.1 : 3.4, -0.12, 0.06, i > 3 ? FR : BLACK);
+    if (i > 0 && i < 4) k.detail(() => { for (const u of w > 7 ? [w * 0.3, w * 0.75] : [w / 2]) { door(k, f, u - 1, u + 1, fl, fl + 2.35, 0.02, { leaves: 2, col: rgb(168, 172, 174) }); for (const s of [-1.35, 1.35]) for (let j = 0; j < 5; j++) f.box('metal', u + s - 0.22, u + s + 0.22, fl + 0.2 + j * 0.5, fl + 0.25 + j * 0.5, 0, 0.05, FR, true); } f.wash(w * 0.1, w * 0.9, CAN - 0.2, fl, 0.05, rgb(110, 102, 84)); });
+    if (i > 3) k.detail(() => { const C = [rgb(190, 196, 194), rgb(74, 112, 140), rgb(184, 186, 176), rgb(118, 146, 154)]; for (const [j, u] of every(0.3, w - 0.3, Math.round(w / 1.6), true).entries()) f.rect('face', u - 0.68, u + 0.68, fl + 0.05, fl + 1.5 + ((j * 3) % 4) * 0.2, 0.07, { col: C[(j + i) % 4], aux: [0.06, 0.6, 0] }), j % 2 && f.rect('face', u - 0.35, u + 0.35, fl + 0.5, fl + 0.72, 0.075, { col: rgb(52, 92, 140), aux: [0.06, 0.6, 0] }); }); // (pictures stuck on the shop's panes)
   }
   // the bent roof: strips from the glass back to the wall behind
   const pr = back.slice().reverse(), at = (i: number): V2 => { const t = (i / (W.length - 1)) * (pr.length - 1), j = Math.min(pr.length - 2, Math.floor(t)), q = t - j; return [pr[j][0] + (pr[j + 1][0] - pr[j][0]) * q, pr[j][1] + (pr[j + 1][1] - pr[j][1]) * q]; };
   for (let i = 0; i + 1 < W.length; i++) { const a = W[i], b = W[i + 1], c = at(i + 1), d = at(i); k.quad('metal', [a[0], top(i), a[1]], [b[0], top(i + 1), b[1]], [c[0], top(i + 1), c[1]], [d[0], top(i), d[1]], L(rgb(132, 136, 136), 0.6, 0), [[0, 0], [9, 0], [9, 20], [0, 20]]); }
   for (let i = 0; i + 1 < pr.length; i++) { const f = new Face(k, pr[i + 1], pr[i]), g = new Face(k, pr[i], pr[i + 1]); const h = Math.max(5.4, 12.4 - i * 2.1); for (const q of [f, g]) q.rect('metal', 0, q.len, -0.4, h, 0, PANEL); }
-  { const f = new Face(k, [3909.3, 435], [3901, 435]); void f; const g = new Face(k, [3901, 435], [3909.3, 435]); g.rect('metal', 0, g.len, -0.4, 5.3, 0, PANEL), pipe(k, g, 1, -0.3, 5.2), condenser(g, 4, 0, 0, true), condenser(g, 5.6, 0, 0, true); }
-  // the bill across the glass (the photograph's: words on easy travel), the name over the way in
-  { const f = new Face(k, W[5], W[6]); f.rect('metal', 1, f.len - 0.6, 5.2, 6.8, 0.2, L(rgb(188, 190, 188))), f.rect('metal', 1, f.len - 0.6, 4.3, 5.2, 0.2, L(rgb(176, 112, 66))), new Face(k, W[0], W[1]).letters('seoulstn_st_mall', 11, 4.4, 0.7, { col: rgb(214, 216, 214), d: 0.1, t: 0.08, day: 0.3, night: 1.2 }); }
-  // the tall stone by the crossing in its bed with pines, the low wall, the post with the station's name
-  const sx = 3871, sz = 397, y = T(sx, sz), st = L(rgb(150, 116, 78), 0, 0), P = (i: number, t: number): V3 => { const a = (i / 9) * 6.283, r = (1.35 - t * 0.35 + Math.sin(i * 2.3 + t * 3) * 0.12) * (t > 0.95 ? 0.55 : 1); return [sx + Math.cos(a) * r * 0.55, y + t * 7.4, sz + Math.sin(a) * r]; };
-  for (let j = 0; j < 5; j++) for (let i = 0; i < 9; i++) k.quad('conc', P(i + 1, j / 5), P(i, j / 5), P(i, (j + 1) / 5), P(i + 1, (j + 1) / 5), st);
-  k.cap('conc', Array.from({ length: 9 }, (_, i) => [P(i, 1)[0], P(i, 1)[2]] as V2), y + 7.35, st);
-  for (const [x, z, h] of [[3868, 389, 4.6], [3873, 390.5, 5.2], [3869, 405, 4.4], [3874, 407, 5], [3876, 400, 4.2]] as const) k.pine(x, T(x, z), z, h, Math.round(x + z));
-  k.detail(() => {
-    for (let i = 0; i < 26; i++) { const a = i * 0.62, x = 3871.5 + Math.cos(a) * (3 + (i % 3)), z = 398 + Math.sin(a) * (8 + (i % 4)); k.shrub(x, T(x, z) - 0.05, z, 0.5 + (i % 3) * 0.14, 400 + i); }
-    const f = new Face(k, [3865.5, 386], [3865.5, 410]); for (let i = 0; i < 20; i++) { const u = 0.6 + i * 1.2; f.box('conc', u - 0.5 - (i % 3) * 0.1, u + 0.5, T(3866, 386 + u) - 0.2, T(3866, 386 + u) + 0.35 + (i % 3) * 0.12, -0.5 - (i % 2) * 0.1, 0.1, L(shade(rgb(132, 130, 124), 0.85 + (i % 4) * 0.07)), true); }
-    const q = new Face(k, [3877, 384.6], [3877, 383.2]); for (const s of [0, 1]) { const g = s ? new Face(k, q.b, q.a) : q; g.box('face', 0, 1.4, T(3877, 384), T(3877, 384) + 6.4, -0.15, 0.1, { col: rgb(36, 52, 92), aux: [0.12, 0.5, 0] }), g.letters('seoulstn_st_ko', 0.7, T(3877, 384) + 5, 0.85, { col: rgb(214, 216, 220), d: 0.11, t: 0.04, down: 1.15, day: 0.3, night: 1.2 }); }
-  });
+  { const g = new Face(k, [3901, 435], [3909.3, 435]); g.rect('metal', 0, g.len, -0.4, 5.3, 0, PANEL), pipe(k, g, 1, -0.3, 5.2), condenser(g, 4, 0, 0, true), condenser(g, 5.6, 0, 0, true); }
+  // the long rooflight of the satellite picture
+  for (let i = 0; i < 6; i++) k.box('glass', 3896.4, 10.8 - i * 0.38, 408.2 + i * 2, 1.9 - Math.abs(i - 2.5) * 0.25, 0.9, 0.95, 0, { col: rgb(86, 104, 104), aux: [0.03, 0.03, -1] });
+  // the canopy over the doors, bent with the wall; the names that stand on it, tied back by a white strut
+  {
+    const o = (i: number): V2 => { const a = new Face(k, W[Math.max(0, i - 1)], W[i]).n, b = new Face(k, W[i], W[i + 1]).n, x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2, l = Math.hypot(x, z); return [W[i][0] + (x / l) * 2.5, W[i][1] + (z / l) * 2.5]; }, I = [1, 2, 3, 4, 5, 6], N = I.map((i) => (i === 1 ? new Face(k, W[1], W[2]).xz(1.2, 2.5) : o(i))), F0 = new Face(k, W[1], W[2]).xz(1.2, 0), ring: V2[] = [...N, W[6], W[5], W[4], W[3], W[2], F0];
+    k.cap('metal', ring, Y1, L(rgb(170, 173, 172), 1.5, 0)), k.cap('metal', ring, CAN, L(rgb(150, 152, 150), 1.2, 1.2), true);
+    for (const [a, b] of [[F0, N[0]], ...N.slice(0, -1).map((p, i) => [p, N[i + 1]]), [N[5], W[6]]] as [V2, V2][]) { const f = new Face(k, a, b); f.rect('metal', 0, f.len, CAN, Y1, 0, white), k.detail(() => f.box('metal', 0, f.len, Y1, Y1 + 0.05, -0.1, 0.04, BEAM)); }
+    const face = (i: number) => new Face(k, N[i], N[i + 1]), R1 = rgb(150, 84, 42), B1 = rgb(46, 78, 128), sg = (i: number, id: string, u: number, h: number, c: [number, number, number], y = Y1 + 0.1) => face(i).letters(id as never, u, y, h, { col: c, d: -0.14, t: 0.12, day: 0.08, night: 1.25 });
+    sg(0, 'seoulstn_wg_line', 2, 0.78, R1), sg(0, 'seoulstn_st_ko', 5.1, 0.78, B1), sg(1, 'seoulstn_wg_city', 2.5, 0.78, R1), face(0).letters('seoulstn_wg_sub', 3.5, CAN + 0.2, 0.3, { col: rgb(54, 96, 140), d: 0.01, t: 0.01, night: 0.8 });
+    sg(2, 'seoulstn_wg_a1', 1.9, 0.56, rgb(40, 72, 122)), sg(2, 'seoulstn_wg_a2', 5.3, 0.56, rgb(150, 140, 126)), sg(3, 'seoulstn_wg_a3', 1.3, 0.6, rgb(138, 92, 48)), sg(3, 'seoulstn_wg_a4', 4.3, 0.56, rgb(140, 66, 46)), sg(4, 'seoulstn_wg_a5', 1.4, 0.56, rgb(50, 82, 88)), sg(4, 'seoulstn_st_cvs', 5.6, 0.6, rgb(112, 62, 140));
+    k.detail(() => { for (let i = 0; i < 5; i++) { const f = face(i); for (const u of every(0.6, f.len - 0.6, Math.max(1, Math.round(f.len / 1.7)))) f.box('lamp', u - 0.1, u + 0.1, CAN - 0.03, CAN - 0.005, -1.3, -1.1, { col: rgb(255, 244, 220) }, true); } const f = new Face(k, W[1], W[2]); k.bar('metal', f.at(1.2, 7.4, 0.05), f.at(1.6, Y1, 2.3), 0.2, 0.2, BEAM); });
+  }
+  // the bill tied across the glass: a pale half with rings on a line, a warm half with the words
+  {
+    const f = new Face(k, [W[2][0] - 0.75, W[2][1] - 1.6], [W[4][0] - 0.95, W[4][1] - 0.4]), w = f.len, y = 7;
+    f.box('face', 0, w, y + 1.9, y + 3.7, 0, 0.03, { col: rgb(198, 203, 204), aux: [0.05, 0.5, 0] }, true), f.box('face', 0, w, y, y + 1.9, 0, 0.03, { col: rgb(152, 104, 66), aux: [0.02, 0.5, 0] }, true);
+    k.detail(() => {
+      const ink = { col: rgb(120, 130, 142), aux: [0.05, 0.4, 0] as V3 }, pale = { col: rgb(206, 208, 204), aux: [0.05, 0.5, 0] as V3 }; f.rect('face', 2.6, w - 2.4, y + 2.78, y + 2.84, 0.04, ink);
+      for (const u of [5, 6.8, 8.6]) for (const [r, d, l] of [[0.56, 0.05, ink], [0.47, 0.055, { col: rgb(206, 210, 210), aux: [0.05, 0.5, 0] as V3 }]] as const) f.plate('face', Array.from({ length: 16 }, (_, i) => [u + Math.cos(i * 0.3927) * r, y + 2.81 + Math.sin(i * 0.3927) * r] as V2), d, d, l);
+      f.plate('face', [[0.3, y + 2.1], [2.2, y + 2.1], [2.2, y + 3.1], [1.5, y + 3.3], [0.3, y + 3.3]], 0.04, 0.04, { col: rgb(176, 186, 192), aux: [0.05, 0.4, 0] }), f.plate('face', [[1, y + 2.5], [2, y + 2.5], [1.8, y + 2.9], [1, y + 2.9]], 0.05, 0.05, ink);
+      f.letters('seoulstn_wg_easy2', w / 2, y + 1.35, 0.3, { col: rgb(62, 52, 104), d: 0.035, t: 0.01, day: 0.05, night: 0.6 }), f.letters('seoulstn_wg_easy', w / 2, y + 0.4, 0.72, { col: rgb(214, 214, 208), d: 0.035, t: 0.01, day: 0.05, night: 0.6 }), f.rect('face', 0.4, 1.5, y + 0.66, y + 0.76, 0.04, pale), f.rect('face', w - 1.5, w - 0.4, y + 0.66, y + 0.76, 0.04, pale);
+      for (const [u, v, p, q] of [[0, 3.7, -0.5, 4.6], [w, 3.7, w + 0.5, 4.5], [0, 0, -0.5, -0.9], [w, 0, w + 0.6, -0.9]]) k.bar('metal', f.at(u, y + v, 0.02), f.at(p, y + q, 0.02), 0.02, 0.02, BEAM);
+    });
+  }
+  // the steps before the doors with their rails, the slope for wheels along the shop
+  {
+    const s = new Face(k, [3884.4, 388.4], [3882.6, 401.2]), w = s.len, st = L(rgb(150, 146, 138), 1.5, 0), n = 7;
+    k.cap('stone', [[3891.5, 380.6], s.a, s.b, [3885.5, 401.4], W[3], W[2]], UP, L(rgb(132, 131, 127), 0.6, 0.6));
+    { const f = new Face(k, [3891.5, 380.6], s.a); f.rect('conc', 0, f.len, -0.3, UP, 0, L(rgb(160, 158, 152), 1.5, 0)), rail(f, 0.2, f.len - 0.1, UP, -0.05, 1, L(STEEL), 1.6); }
+    for (let i = 0; i < n; i++) s.box('stone', 0, w, -0.25, UP - ((i + 1) * UP) / (n + 1), i * 0.33 - 0.01, (i + 1) * 0.33, { col: shade(st.col, 0.95 + (i % 2) * 0.07), aux: st.aux });
+    k.detail(() => { for (const u of [0.1, w * 0.52, w - 0.1]) for (const e of u > 1 && u < w - 1 ? [-0.3, 0.3] : [0]) { for (const t of [0.9, 0.55]) k.bar('metal', s.at(u + e, UP + t, -0.1), s.at(u + e, t, 2.45), 0.05, 0.05, L(STEEL)); for (const d of [-0.1, 1.15, 2.45]) k.bar('metal', s.at(u + e, UP - ((d + 0.1) / 2.55) * UP - 0.05, d), s.at(u + e, UP - ((d + 0.1) / 2.55) * UP + 0.9, d), 0.045, 0.045, L(STEEL)); } });
+    const r = new Face(k, [3883.1, 401.4], [3884.2, 414.8]), c = L(rgb(168, 167, 161), 2.4, 0), q = (u: number, y: number, d: number) => r.at(u, y, d);
+    k.quad('conc', q(0, -0.3, 0), q(r.len, -0.3, 0), q(r.len, 0.12, 0), q(0, UP, 0), c), k.quad('stone', q(0, UP, 0), q(r.len, 0.1, 0), q(r.len, 0.1, -2.2), q(0, UP, -2.4), L(rgb(128, 127, 123), 0.6, 0.6)), new Face(k, s.b, r.a).rect('conc', 0, Math.hypot(r.a[0] - s.b[0], r.a[1] - s.b[1]), -0.3, UP, 0, c);
+    k.detail(() => { for (const t of [0.95, 0.6, 0.3]) k.bar('metal', q(0, UP + t, -0.06), q(r.len, 0.1 + t, -0.06), 0.04, 0.04, L(STEEL)); for (const u of every(0, r.len, 44)) { const y = UP + ((0.1 - UP) * u) / r.len; k.bar('metal', q(u, y, -0.06), q(u, y + 0.95, -0.06), u % 1.5 < 0.3 ? 0.05 : 0.016, 0.03, L(STEEL)); } });
+  }
+  void arc3, void bench, void planter;
 }
 
 /** The mart over the tracks: long walls of panels, its roof full of cars, a planted terrace and towers of stairs in the west. */

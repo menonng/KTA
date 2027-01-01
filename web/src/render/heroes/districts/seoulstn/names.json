@@ -350,5 +350,73 @@
  "seoulstn_st_place": {
   "t": "이음플레이스  CONNECTED PLACE",
   "f": "extra"
+ },
+ "seoulstn_wg_line": {
+  "t": "공항철도",
+  "f": "black"
+ },
+ "seoulstn_wg_city": {
+  "t": "도심공항터미널",
+  "f": "black"
+ },
+ "seoulstn_wg_sub": {
+  "t": "Airport Railroad & City Airport Terminal",
+  "f": "semi"
+ },
+ "seoulstn_wg_a1": {
+  "t": "대한하늘항공",
+  "f": "extra"
+ },
+ "seoulstn_wg_a2": {
+  "t": "아시아노항공",
+  "f": "extra"
+ },
+ "seoulstn_wg_a3": {
+  "t": "짐에어",
+  "f": "black"
+ },
+ "seoulstn_wg_a4": {
+  "t": "마루항공",
+  "f": "extra"
+ },
+ "seoulstn_wg_a5": {
+  "t": "바람에어",
+  "f": "black"
+ },
+ "seoulstn_wg_easy": {
+  "t": "짐은 먼저, 몸은 가볍게",
+  "f": "black"
+ },
+ "seoulstn_wg_easy2": {
+  "t": "도심에서 수속하고 공항으로",
+  "f": "extra"
+ },
+ "seoulstn_wg_park": {
+  "t": "서울역 주차장",
+  "f": "extra"
+ },
+ "seoulstn_wg_p": {
+  "t": "P",
+  "f": "black"
+ },
+ "seoulstn_wg_guard": {
+  "t": "경비실",
+  "f": "extra"
+ },
+ "seoulstn_wg_full": {
+  "t": "만차",
+  "f": "black"
+ },
+ "seoulstn_wg_taxi": {
+  "t": "택시 승차장",
+  "f": "extra"
+ },
+ "seoulstn_wg_up": {
+  "t": "타는 곳",
+  "f": "extra"
+ },
+ "seoulstn_wg_lift": {
+  "t": "엘리베이터",
+  "f": "extra"
  }
 }
