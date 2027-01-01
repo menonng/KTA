@@ -69,5 +69,16 @@
   "gongdeok_insure": {"t": "MMR", "f": "black"},
   "gongdeok_guide": {"t": "층별 안내", "f": "extra"},
   "gongdeok_hangang": {"t": "한강여행사", "f": "extra"},
-  "gongdeok_mailbox": {"t": "우편", "f": "extra"}
+  "gongdeok_mailbox": {"t": "우편", "f": "extra"},
+  "gongdeok_art": {"t": "마포아트센터", "f": "extra"},
+  "gongdeok_art_m": {"t": "M", "f": "black"},
+  "gongdeok_bada": {"t": "한바다은행", "f": "black"},
+  "gongdeok_metro": {"t": "공덕 푸른마루", "f": "extra"},
+  "gongdeok_latte": {"t": "LATTE CASTLE", "f": "semi"},
+  "gongdeok_pot": {"t": "솥밥열두솥", "f": "extra"},
+  "gongdeok_med24": {"t": "포근약국", "f": "extra"},
+  "gongdeok_seoulcup": {"t": "서울 한 잔", "f": "extra"},
+  "gongdeok_obelisk": {"t": "마포 한들벨리스크", "f": "extra"},
+  "gongdeok_finance": {"t": "지방재정회관", "f": "extra"},
+  "gongdeok_saebom": {"t": "새봄약국", "f": "black"}
 }

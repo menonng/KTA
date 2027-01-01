@@ -49,5 +49,19 @@
   "ydp_weld_2": {"t": "식품기계", "f": "extra"},
   "ydp_weld_3": {"t": "조형물", "f": "extra"},
   "ydp_weld_v": {"t": "각종용접", "f": "extra"},
-  "ydp_weld_b": {"t": "특수용접 기계제작", "f": "extra"}
+  "ydp_weld_b": {"t": "특수용접 기계제작", "f": "extra"},
+  "ydp_shopping": {"t": "라떼홈쇼핑", "f": "black"},
+  "ydp_onair": {"t": "라떼홈쇼핑 방송센터", "f": "extra"},
+  "ydp_twin": {"t": "SQ V1", "f": "black"},
+  "ydp_t1": {"t": "가비 커피", "f": "extra"},
+  "ydp_t2": {"t": "GG24", "f": "black"},
+  "ydp_t3": {"t": "빵가마 아침", "f": "extra"},
+  "ydp_t4": {"t": "반달네일", "f": "extra"},
+  "ydp_lmart": {"t": "LATTE Mart", "f": "black"},
+  "ydp_hyper": {"t": "Good플러스", "f": "black"},
+  "ydp_og": {"t": "OG", "f": "black"},
+  "ydp_golf": {"t": "문래골프클럽", "f": "extra"},
+  "ydp_lz": {"t": "LZ전자", "f": "black"},
+  "ydp_lz_s": {"t": "LZ BEST SHOP", "f": "semi"},
+  "ydp_loop": {"t": "hausB", "f": "black"}
 }

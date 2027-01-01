@@ -1,7 +1,10 @@
 // 공덕·마포·애오개: where its hand-built buildings stand (docs/districts/gongdeok.md: photographs and measures).
 import { boxAt, type HeroPlace } from '../../places';
 
+/** One outline on the map, built in parts that come and go together: each has its own point first. */
+const parts = (ids: string[], at: [number, number][], on: [number, number], show?: number): HeroPlace[] => ids.map((id, i) => ({ id, at: [at[i], ...at.filter((_, j) => j !== i)], on, show }));
 export const HEROES: HeroPlace[] = [
+  ...parts(['gongdeok_artwing', 'gongdeok_arthall', 'gongdeok_artfoyer', 'gongdeok_artwest'], [[1802, 815], [1775, 825], [1775, 806], [1740, 796], [1756, 777.5]], [1785, 786], 1100),
   { id: 'gongdeok_soil', at: [[2297, 1549]], on: [2278, 1534], show: 900 },
   { id: 'gongdeok_mirror', at: [[2289, 1596]], on: [2262, 1578], show: 900 },
   { id: 'gongdeok_bands', at: [[2214, 1617]], on: [2201, 1610] },
@@ -17,10 +20,30 @@ export const HEROES: HeroPlace[] = [
   { id: 'gongdeok_pros', at: [[2662, 843], [2688, 845]], on: [2638, 834] },
   { id: 'gongdeok_yeoul', at: [[1660, 2220], [1641.5, 2243], [1660, 2187]], on: [1630, 2212] },
   { id: 'gongdeok_bluebank', at: [[1865, 1974]], on: [1852, 1955] },
+  { id: 'gongdeok_strips', at: [[1823, 1994]], on: [1815, 1985], show: 1100 },
+  { id: 'gongdeok_obel_e', at: [[1780, 1889]], on: [1804, 1910], show: 1800 },
+  { id: 'gongdeok_obel_w', at: [[1734, 1934]], on: [1750, 1957], show: 1800 },
+  { id: 'gongdeok_finance', at: [[2449, 1207]], on: [2438, 1200], show: 1100 },
+  { id: 'gongdeok_chemist', at: [[1761, 1186]], on: [1757, 1193] },
+  { id: 'gongdeok_metro', at: [[2420, 1530]], on: [2397, 1511], show: 1600 },
+  { id: 'gongdeok_renai', at: [[2415, 1470]], on: [2395, 1478], show: 1600 },
+  { id: 'gongdeok_castle_w', at: [[2188, 1380]], on: [2205, 1398], show: 2600 },
+  { id: 'gongdeok_castle_e', at: [[2240, 1349], [2260, 1358]], on: [2240, 1390], show: 2600 },
   { id: 'gongdeok_arches', at: [[1907, 1914]], on: [1892, 1903] },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
+  // gongdeok_finance: its steps' sides and troughs of hedges; gongdeok_strips: the racks
+  ...[[0.2, 8.6], [16.4, 25.3], [33.1, 41.4]].flatMap(([a, b]) => boxAt([2452.6, 1185.1], [2431.35, 1220.95], a, b, 0.4, 2.5, 1.7)),
+  // gongdeok_chemist: the café's deck, the ledge of machines
+  ...boxAt([1751.1, 1187], [1769.9, 1197.2], 6.6, 10.6, 0.1, 2.3, 1.2),
+  // gongdeok_metro, gongdeok_renai: the beds and racks before them
+  ...boxAt([2409, 1494.6], [2389.8, 1527], 2, 11, 2, 3.4, 0.9), ...boxAt([2399.35, 1488.75], [2394.3, 1467.9], 1.5, 6, 2.1, 3.3, 0.9),
+  // gongdeok_castle_e: the three beds of the garden
+  2255, 1390.5, 0.25, 12, 7, 1, 2229, 1408, 0.25, 12.5, 7, 1, 2264, 1410, 0.25, 9, 6, 1,
+  // gongdeok_artfoyer: the glass foyer, its plaza's seats, trees and beds, the posts of the roof over the ramp
+  ...boxAt([1793.2, 790.2], [1752.2, 799.2], 0, 20.5, -14, 0.3, 9), ...boxAt([1793.2, 790.2], [1752.2, 799.2], 20.5, 41.8, -11, -3.9, 9), ...[0.3, 41.4].flatMap((u) => boxAt([1793.2, 790.2], [1752.2, 799.2], u + (u < 1 ? 20.2 : 0) - 0.35, u + (u < 1 ? 20.2 : 0) + 0.35, -3.9, 0.1, 3.2)),
+  1759.5, 783.4, 0, 1.4, 1.4, 0.5, 1765.4, 781.6, 0, 1.4, 1.4, 0.5, 1771.6, 780.2, 0, 1.4, 1.4, 0.5, 1776.6, 777, 0.1, 2.5, 1, 0.9,
   // gongdeok_soil: the two beds before its front on 마포대로
   ...boxAt([2290.2, 1525.35], [2271.35, 1554.65], 2, 15, 3.4, 5, 0.55),
   ...boxAt([2290.2, 1525.35], [2271.35, 1554.65], 19.5, 32, 3.4, 5, 0.55),

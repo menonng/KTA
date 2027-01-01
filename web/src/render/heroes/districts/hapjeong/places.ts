@@ -26,7 +26,14 @@ export const HEROES: HeroPlace[] = [
   { id: 'hapjeong_flats_n2', at: [[-1228.2, 644.6]], on: [-1190, 612], show: 2200 },
   { id: 'hapjeong_flats_s1', at: [[-1129, 790]], on: [-1118, 800], show: 2200 },
   { id: 'hapjeong_flats_s2', at: [[-1190, 796]], on: [-1190, 765], show: 2200 },
-  { id: 'hapjeong_shrine', at: [[-1225, 1470]], on: [-1172, 1450], show: 1500 },
+  // (its floor is the top of the rock: land.ts ROCK_ON)
+  { id: 'hapjeong_shrine', at: [[-1225, 1470], [-1221.9, 1437.5]], on: [-1220, 1448.7], show: 1500 },
+  { id: 'hapjeong_rock', at: [[-1218, 1466], [-1221.9, 1437.5]], on: [-1220, 1448.7], show: 1500 },
+  { id: 'hapjeong_chapel', at: [[-1246, 1194]], on: [-1246, 1211] },
+  { id: 'hapjeong_memorial', at: [[-1305, 1362], [-1293, 1373], [-1289.4, 1377.4], [-1296.3, 1387.8], [-1286.3, 1369.5]], on: [-1297, 1374] },
+  { id: 'hapjeong_graves', at: [[-1296, 1180]], on: [-1290, 1196], show: 700 },
+  { id: 'hapjeong_slab', at: [[-1261, 901]], on: [-1254, 917], show: 2200 },
+  { id: 'hapjeong_terrace', at: [[-151, 1382]], on: [-150, 1374], show: 1200 },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 const SOUND: [P2, P2] = [[-1534.1, 907.8], [-1601.2, 901.8]];
@@ -40,10 +47,10 @@ export const OUTSIDE: number[] = [
   // soundOld: the fenced bed before its tower, the small one by its door
   ...boxAt([-1516.65, 918.15], [-1531.05, 917.0], 9.8, 14.5, 0.9, 2.5, 1.1),
   ...boxAt([-1516.65, 918.15], [-1531.05, 917.0], 0.2, 3, 0.95, 1.7, 0.45),
-  // shrine: the flight up to its gallery, the beds and the name before its front
-  ...boxAt([-1181.8, 1438.3], [-1200.25, 1427.05], -2.2, 10.1, 0, 2.4, 3),
-  ...boxAt([-1198.1, 1467.45], [-1181.8, 1438.3], 2.4, 11.9, 0, 3.4, 0.6),
-  ...boxAt([-1198.1, 1467.45], [-1181.8, 1438.3], 20, 31, 0, 3.95, 0.8),
+  // shrine: what stands round it stands on the rock's terrace, which one cannot climb: the wall of the terrace, the rock
+  ...boxAt([-1195.6, 1470.6], [-1176.6, 1436.6], 0, 39, -6, 0, 12), ...boxAt([-1226, 1479], [-1205.5, 1478.4], 0, 20.5, -8, 1, 14), -1226.7, 1473, 0, 12, 10, 16,
+  // memorial: its terrace; slab: the beds of its forecourt
+  ...boxAt([-1287.6, 1374.4], [-1294.55, 1379.65], -1, 9.5, 0.1, 6.4, 1), ...[[3, 18], [46, 61]].flatMap(([u, v]) => boxAt([-1284.45, 924], [-1222.35, 907], u, v, 2.6, 4.6, 0.6)),
   // mallCourt: its moving stairs and their landing's column, the leaf of water, two beds
   -1029.4, 699.55, 0, 5.2, 1.5, 4,
   -1037.4, 713.6, 0, 2.3, 9.3, 0.45,
