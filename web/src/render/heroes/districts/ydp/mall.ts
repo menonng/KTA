@@ -134,8 +134,10 @@ export function mallPodium(k: Kit) {
     for (const u of [4, 12.5, 21, 29.5]) lightbox(g, u, u + 4.4, 4.12, 4.55, 0.05, 0.2, [rgb(196, 188, 170), rgb(92, 60, 48), rgb(70, 92, 84), rgb(168, 150, 120)][Math.round(u / 8.5) % 4]);
   }
   block(W[2], 0, W[2].len, hw, [[10, 13]], [[4, 14], [18, 7]], { plain: true });
-  block(W[4], 0, W[4].len, hw, [[8, 12], [30, 34]], [[4, 14], [18, 7], [24, 13]], { shops: false });
-  W[4].rect('stone', 0, W[4].len, 0, foot, 0, S), W[3].rect('stone', 0, W[3].len, 0, hw, 0, S);
+  // (the higher tower comes down to the drive between these two: tower.ts)
+  const t0 = 1.7, t1 = 28.75;
+  block(W[4], 0, t0, hw, [], [], { shops: false }), block(W[4], t1, W[4].len, hw, [[31.5, 35.5]], [[38.4, 13], [41.6, 7]], { shops: false });
+  W[4].rect('stone', 0, t0, 0, foot, 0, S), W[4].rect('stone', t1, W[4].len, 0, foot, 0, S), W[3].rect('stone', 0, W[3].len, 0, hw, 0, S);
   k.cap('conc', [Q[0], Q[1], Q[2], Q[3], Q[5], back[0], [-1972, 4420]], hw, ROOF);
   {
     // set-back storey and folded roof
@@ -316,11 +318,6 @@ function tower(k: Kit, ring: V2[], H: number, y0: number, seed: number, name: nu
   k.cap('conc', ring, H - 4, ROOF);
   plant(k, inset(ring, 5), H - 4, seed, rgb(160, 162, 160));
   F[name].letters('ydp_mall', F[name].len / 2, H - 5.6, 2.9, { col: rgb(214, 218, 220), side: rgb(70, 78, 86), day: 0.12, night: 1.2, d: 0.3, t: 0.3 });
-}
-/** The higher office tower, over the third block. */
-export function officeNorth(k: Kit) {
-  const r: V2[] = [[-1982.9, 4398.4], [-2024.2, 4394.1], [-2026.4, 4420.9], [-1985.8, 4425.9]];
-  tower(k, r, 93.4, 20.8, 501, 0, { fins: [1, 3] });
 }
 /** The lower one to the south, on the ground: a drive with a steel canopy before its door. */
 export function officeSouth(k: Kit) {

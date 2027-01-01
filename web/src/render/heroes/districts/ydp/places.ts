@@ -11,7 +11,9 @@ function boxAt(a: [number, number], b: [number, number], u0: number, u1: number,
 // they come and go together.
 const MALL: [number, number][] = [[-1788, 4380], [-1890, 4400], [-1892, 4391], [-2006, 4410], [-1950, 4493], [-2010, 4470],
   // (small things of the forecourt the map draws two storeys high: stair heads, the hotel's canopy, glass tents)
-  [-1922.8, 4377], [-1913, 4378.5], [-1917.3, 4377.9], [-1909, 4378.9], [-1911.3, 4368.2], [-1882, 4371], [-2026.5, 4377.8], [-2026.2, 4374.4], [-2025.6, 4367.3], [-2025.9, 4370.8], [-2024.5, 4362.3], [-2025.3, 4357.5]];
+  [-1922.8, 4377], [-1913, 4378.5], [-1917.3, 4377.9], [-1909, 4378.9], [-1911.3, 4368.2], [-1882, 4371], [-2026.5, 4377.8], [-2026.2, 4374.4], [-2025.6, 4367.3], [-2025.9, 4370.8], [-2024.5, 4362.3], [-2025.3, 4357.5],
+  // (the canopy over the drive before the higher office tower)
+  [-2034.5, 4412]];
 const part = (i: number): [number, number][] => [MALL[i], ...MALL.filter((_, j) => j !== i)];
 export const HEROES: HeroPlace[] = [
   { id: 'ydp_dept', at: part(0), on: [-1757, 4368], show: 1500 },
@@ -37,6 +39,12 @@ export const OUTSIDE: number[] = [
   // ydp_station: the posts of its two arcades and the shop under the glass
   ...Array.from({ length: 6 }, (_, i) => boxAt([-1588.1, 4516.7], [-1622.1, 4534.4], 1.4 + i * 7, 3.55 + i * 7, -1.7, -0.7, 6)).flat(),
   ...[0.4, 19.6, 27.6, 34.6].flatMap((u) => boxAt([-1629.9, 4545.2], [-1661.2, 4562.3], u, u + 1.1, -1.5, -0.4, 6)),
+  // ydp_office: the posts of the canopy over the drive
+  ...[12.7, 24.2].flatMap((u) => boxAt([-2026.35, 4393.9], [-2028.75, 4420.9], u - 0.5, u + 0.5, 5.9, 6.9, 5)), ...boxAt([-2026.35, 4393.9], [-2028.75, 4420.9], 10.6, 25.4, 7.5, 9.5, 0.6),
+  // ydp_bank: the porch, its two beds, the tree, the bollards
+  ...boxAt([-1734.7, 4399.7], [-1742.4, 4379.5], 9.4, 12.6, 0, 1.4, 3.9), ...boxAt([-1734.7, 4399.7], [-1742.4, 4379.5], 0.2, 4.1, 0.35, 1.5, 0.45),
+  ...boxAt([-1734.7, 4399.7], [-1742.4, 4379.5], 17.7, 18.9, 0.35, 1.5, 0.45), ...boxAt([-1734.7, 4399.7], [-1742.4, 4379.5], 1.55, 1.85, 2.45, 2.75, 3),
+  ...[0, 1, 2, 3, 4, 5].flatMap((i) => boxAt([-1734.7, 4399.7], [-1742.4, 4379.5], 3.8 + i * 2.5, 4 + i * 2.5, 3, 3.2, 0.78)),
   // ydp_corner: the drinks machine and the table before the shop
   ...boxAt([-2580.5, 4804.05], [-2571.1, 4801], 0, 0.95, 0.75, 1.5, 1.85),
   ...boxAt([-2580.5, 4804.05], [-2571.1, 4801], 6, 7.2, 0.65, 1.85, 0.76),

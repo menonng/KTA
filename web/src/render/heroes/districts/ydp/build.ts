@@ -1,10 +1,12 @@
 // 영등포·문래·당산·대림: its hand-built buildings (docs/districts/ydp.md).
 import type { Kit } from '../../kit';
-import { fashionBlock, millOffice, oldBank } from './crossing';
+import { fashionBlock, millOffice } from './crossing';
 import { railStore } from './railstore';
 import glyphs from './glyphs.json';
 import names from './names.json';
-import { cinemaBlock, mallHotel, mallPodium, officeNorth, officeSouth } from './mall';
+import { oldBank } from './oldbank';
+import { cinemaBlock, mallHotel, mallPodium, officeSouth } from './mall';
+import { officeNorth } from './tower';
 import { brickBank } from './brickbank';
 import { bendingWorks, brickBlock, brickCurve, brickRow } from './mullae';
 import { cornerShop } from './cornershop';

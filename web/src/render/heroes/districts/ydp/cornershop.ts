@@ -1,9 +1,9 @@
 // 영등포·문래: the corner shop on the triangle between two lanes of 도림로: a great blue gutter under a white board, a window to buy
 // through over an ice-cream chest, a coffee machine, a table and plastic chairs; a welder's shutter next door (docs/districts/ydp.md).
-import { ball, room, shelves } from '../../indoors';
+import { ball, shelves } from '../../indoors';
 import { Face, inset, rgb, rng, shade, type Hole, type Kit, type V2 } from '../../kit';
 import type { NameId } from '../../letters';
-import { bicycle, boardLamp, BRIGHT, cables, camera, chair, condenser, cone, drain, gas, inside, IRON, meters, roll, RUST, shut, steel, ZINC } from './fittings';
+import { chamber, bicycle, boardLamp, BRIGHT, cables, camera, chair, condenser, cone, drain, gas, inside, IRON, meters, roll, RUST, shut, steel, ZINC } from './fittings';
 import { DARK, G, L, lightbox } from './parts';
 
 const N = (id: string) => id as NameId;
@@ -16,7 +16,7 @@ export function cornerShop(k: Kit) {
   f.wall('conc', 0, 3.68, 0, H, [win], L(rgb(66, 96, 108), 0.62, 0)), f.wall('brick', 4.76, 7, 0, H, [w2], br), f.rect('conc', 3.68, 4.76, 2.28, H, 0, BL), f.rect('conc', 7, W, 2.42, H, 0, L(rgb(124, 104, 88), 0.9, 0));
   for (const u of [0.04, 3.62, 4.72, 7]) f.box('metal', u - 0.04, u + 0.05, 0, H - 0.3, 0, 0.06, brown);
   const q = inside(k, f, 0.08, -0.12, 12);
-  room(k, f, 1.3, 6.95, 0.08, 2.62, -0.12, 2.9, { floor: rgb(128, 116, 102), wall: rgb(192, 184, 166), ceil: rgb(204, 200, 188), lamps: 'lines' });
+  chamber(k, f, 1.3, 6.95, 0.08, 2.62, -0.12, 2.9, { floor: rgb(128, 116, 102), wall: rgb(192, 184, 166), ceil: rgb(204, 200, 188), lamps: 'lines' });
   k.detail(() => {
     // a lit chiller with glass doors, shelves to the ceiling, sweets in jars, the keeper behind the counter and a customer inside
     shelves(k, f, 2.95, 5.2, 0.35, 2.35, -2.98, 5, 'g_game', 41, rgb(168, 150, 122), 0.25, 2.9), shelves(k, f, 5.3, 6.8, 0.35, 2.35, -2.98, 5, 'g_bakery', 43, rgb(168, 150, 122), 0.25, 2.9);
@@ -53,7 +53,7 @@ export function cornerShop(k: Kit) {
   });
   // ---- the welder's: a blue shutter half up, his room behind it, his board and the snack banner tied under it
   shut(f, 7.08, W - 0.04, 1.0, 2.42, -0.1, rgb(62, 104, 136), 5);
-  room(k, f, 7.1, W - 0.05, 0.05, 2.42, -0.2, 3.4, { floor: rgb(84, 80, 76), wall: rgb(128, 124, 114), ceil: rgb(86, 84, 80), lamps: 'lines', lit: 0.6 });
+  chamber(k, f, 7.1, W - 0.05, 0.05, 2.42, -0.2, 3.4, { floor: rgb(84, 80, 76), wall: rgb(128, 124, 114), ceil: rgb(86, 84, 80), lamps: 'lines', lit: 0.6 });
   { const e = inside(k, f, 0.05, -0.2, 31, 0.8); k.detail(() => { for (let i = 0; i < 3; i++) e.rod([7.4 + i * 0.28, 0, 1], [7.4 + i * 0.28, 1.3 - (i % 2) * 0.25, 1], 0.11, [rgb(66, 104, 84), rgb(150, 122, 58), rgb(128, 134, 138)][i], 12); e.box(8.25, 9.2, 0.75, 0.82, 0.9, 1.6, rgb(110, 84, 62)), e.box(8.3, 8.38, 0, 0.75, 1, 1.5, IRON), e.box(9.05, 9.13, 0, 0.75, 1, 1.5, IRON); for (let i = 0; i < 8; i++) e.box(8.3 + i * 0.1, 8.36 + i * 0.1, 0.82, 0.9 + (i % 3) * 0.07, 1 + (i % 2) * 0.2, 1.1 + (i % 2) * 0.2, [RUST, IRON, ZINC][i % 3]); e.who(8.5, 2.2, false, 0.3); }); }
   lightbox(f, 7.12, W + 0.05, 2.62, 3.5, 0.1, 0.3, rgb(168, 156, 142), { rim: rgb(92, 70, 56), day: 0.02, night: 0.26 });
   f.letters(N('ydp_weld'), 8.95, 2.98, 0.27, { col: rgb(74, 58, 50), d: 0.3, t: 0.02, day: 0.05, night: 0.4, fit: 0.95 }), f.letters(N('ydp_weld_b'), 8.38, 2.72, 0.13, { col: rgb(112, 46, 40), d: 0.3, t: 0.02, day: 0.05, night: 0.4 });

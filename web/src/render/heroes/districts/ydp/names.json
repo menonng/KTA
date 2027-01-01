@@ -38,6 +38,7 @@
   "ydp_bank_full": {"t": "Neohui Bank of Korea", "f": "semi"},
   "ydp_atm": {"t": "365 자동화코너", "f": "extra"},
   "ydp_p": {"t": "P", "f": "extra"},
+  "ydp_bank_ydp": {"t": "영등포금융센터", "f": "semi"},
   "ydp_bank_br": {"t": "문래동", "f": "semi"},
   "ydp_bank_en": {"t": "NEOHUI", "f": "semi"},
   "ydp_shop": {"t": "새별상회", "f": "black"},

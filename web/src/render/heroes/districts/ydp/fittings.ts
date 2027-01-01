@@ -1,6 +1,6 @@
 // What the banks, ironworks and shops of 영등포 have standing in them and hung on their walls: a banking hall with its counters,
 // cash machines and people, workshops with lathes, press brakes, racks and steel, and the small gear of old street walls.
-import { ball, disc, guest, I, room } from '../../indoors';
+import { ball, disc, guest, I, room, type Room } from '../../indoors';
 import { Face, rgb, rng, shade, type Kit, type Look, type Mat, type RGB, type V2, type V3 } from '../../kit';
 import type { NameId } from '../../letters';
 
@@ -8,6 +8,12 @@ const L = (col: RGB, x = 0, y = 0, z = 0): Look => ({ col, aux: [x, y, z] });
 export const RUST = rgb(98, 66, 50), IRON = rgb(86, 88, 92), ZINC = rgb(158, 163, 164), BLACK = rgb(30, 31, 34), BRIGHT = rgb(186, 190, 192);
 const WOOD = rgb(176, 138, 96), HAIR: RGB[] = [rgb(24, 21, 20), rgb(44, 33, 28), rgb(120, 116, 112)], COAT: RGB[] = [rgb(38, 42, 52), rgb(120, 104, 88), rgb(54, 72, 110), rgb(150, 144, 136)];
 
+/** A room with the wall at its u1 end as well, which `room` turns away from who looks in. */
+export function chamber(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: number, d: number, deep: number, r: Room) {
+  room(k, f, u0, u1, y0, y1, d, deep, r);
+  const H = y1 - y0, cuts = [0, 1.1, 2.6, deep];
+  for (let i = 0; i < 3; i++) { const a = cuts[i], b = cuts[i + 1], P = (v: number, y: number) => f.at(u1, y, d - v); k.quad('inn', P(b, y0), P(a, y0), P(a, y1), P(b, y1), I(shade(r.wall, 0.9), (a + b) / 2, 0, -(r.lit ?? 1)), [[2000 + b, 0], [2000 + a, 0], [2000 + a, H], [2000 + b, H]]); }
+}
 /** A round bar between two points, closed at both ends. */
 export function roll(k: Kit, m: Mat, a: V3, b: V3, r: number, l: Look, seg = 10, cap: Look = l) {
   const un = (v: V3): V3 => { const q = Math.hypot(...v) || 1; return [v[0] / q, v[1] / q, v[2] / q]; }, x = (p: V3, q: V3): V3 => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
@@ -46,7 +52,7 @@ export interface Bank {
 /** A banking hall: cash machines in a glazed room at one end, a counter of desks with their clerks, seats, a ticket stand. */
 export function bankHall(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: number, d: number, o: Bank) {
   const H = y1 - y0, D = o.deep, { R, at, l, box, who, bar } = inside(k, f, y0, d, o.seed), pale = rgb(206, 206, 202), desk = rgb(196, 192, 182);
-  room(k, f, u0, u1, y0, y1, d, D, { floor: rgb(172, 170, 164), wall: rgb(212, 210, 202), ceil: rgb(226, 226, 222), lamps: 'grid' });
+  chamber(k, f, u0, u1, y0, y1, d, D, { floor: rgb(172, 170, 164), wall: rgb(212, 210, 202), ceil: rgb(226, 226, 222), lamps: 'grid' });
   const a0 = o.right ? u1 - o.atm : u0, a1 = o.right ? u1 : u0 + o.atm, h0 = o.right ? u0 : a1, h1 = o.right ? a0 : u1, part = o.right ? a0 : a1;
   k.detail(() => {
     // ---- the cash machines: a pale wall with the bank's colour over it, each between two frosted screens
@@ -123,7 +129,7 @@ export function workshop(k: Kit, f: Face, u0: number, u1: number, y0: number, y1
   const w = u1 - u0, H = y1 - y0, { R, at, l, box, who, bar, rod, dial } = inside(k, f, y0, d, seed, 0.8), flip = R() < 0.5;
   /** (the plan of half the rooms is the other way round) */
   const U = (q: number) => (flip ? u1 - q : u0 + q), B = (a: number, b: number, ...r: [number, number, number, number, RGB, number?]) => box(Math.min(U(a), U(b)), Math.max(U(a), U(b)), ...r);
-  room(k, f, u0, u1, y0, y1, d, deep, { floor: rgb(84, 80, 76), wall: rgb(128, 124, 114), ceil: rgb(86, 84, 80), lamps: 'none', lit: 0.62 });
+  chamber(k, f, u0, u1, y0, y1, d, deep, { floor: rgb(84, 80, 76), wall: rgb(128, 124, 114), ceil: rgb(86, 84, 80), lamps: 'none', lit: 0.62 });
   k.detail(() => {
     // dark oil on the floor, a dado painted green long ago, pipes and a hoist's beam under the ceiling
     for (let i = 0; i < 7; i++) { const a = 0.4 + R() * (w - 1.4), v = 0.3 + R() * (deep - 1.5); k.cap('inn', Array.from({ length: 8 }, (_, j) => { const p = at(U(a + 0.4 + Math.cos(j * 0.785) * (0.25 + R() * 0.3)), 0, v + 0.4 + Math.sin(j * 0.785) * (0.2 + R() * 0.3)); return [p[0], p[2]] as V2; }), y0 + 0.004 + i * 0.001, l(rgb(50, 47, 45), v)); }
@@ -261,6 +267,12 @@ export function cables(f: Face, u0: number, u1: number, y: number, d: number, n 
     for (let i = 0; i < n; i++) { const m = Math.max(2, Math.round((u1 - u0) / 2.2)), p: V3[] = []; for (let j = 0; j <= m * 4; j++) { const t = j / 4, s = t % 1; p.push([u0 + ((u1 - u0) * t) / m, y + i * 0.05 - 4 * s * (1 - s) * (0.06 + 0.05 * ((i * 7 + Math.floor(t)) % 3)), d + 0.03 + i * 0.015]); } f.wire('metal', p, 0.018, L(rgb(28, 28, 30))); }
     const u = u0 + (u1 - u0) * (0.25 + R() * 0.5); f.wire('metal', Array.from({ length: 12 }, (_, i) => [u + Math.cos(i * 0.5236) * 0.17, y - 0.12 + Math.sin(i * 0.5236) * 0.17, d + 0.06] as V3), 0.03, L(rgb(28, 28, 30)), true);
   });
+}
+/** The same out on a roof, where nobody stands by it: a case, its grille, the ring of its fan. */
+export function roofUnit(f: Face, u: number, y: number, d: number) {
+  const c = L(rgb(156, 160, 158)), p = f.xz(u + 0.5, d + 0.42);
+  f.box('metal', u, u + 1, y + 0.12, y + 1.6, d, d + 0.84, c, true), f.box('metal', u + 0.05, u + 0.95, y, y + 0.12, d + 0.1, d + 0.74, L(rgb(72, 76, 78)));
+  f.rect('metal', u + 0.08, u + 0.92, y + 0.25, y + 1.3, d + 0.845, L(rgb(84, 90, 92), 0, 0.09)), f.k.tube('metal', p[0], p[1], 0.34, y + 1.6, y + 1.72, L(rgb(96, 102, 104)), 12);
 }
 /** An outdoor unit with its grille of rings, feet and pipes. */
 export function condenser(f: Face, u: number, y: number, d = 0, big = false, feet = true) {
