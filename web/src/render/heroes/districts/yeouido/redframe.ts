@@ -224,9 +224,9 @@ const south = f.n[0] * p.t[1] - f.n[1] * p.t[0] < 0, m = l / 2;
       k.bar('metal', f.at(u, 9.6, 0.7), f.at(u, 0, i % 5 ? -1.2 : 0.7), 1.0, 1.1, L(RED));
       k.detail(() => { for (let y = 15.6; y < H; y += 2 * st) f.box('metal', u - 0.54, u + 0.54, y - 0.1, y + 0.1, 1.24, 1.29, L(shade(RED, 0.8))); f.box('stone', u - 0.8, u + 0.8, 0, 0.14, i % 5 ? -2 : -0.2, i % 5 ? -0.5 : 1.4, L(rgb(70, 68, 68), 1, 0)); f.wash(u - 0.5, u + 0.5, 10, 26, 1.28, rgb(150, 50, 42)); });
     }
-    // red slats leaning over the top floors
-    k.quad('metal', f.at(0, H - 4, 1.9), f.at(l, H - 4, 1.9), f.at(l, H + 1.4, -1.8), f.at(0, H + 1.4, -1.8), L(rgb(132, 46, 46), 0, 0.5));
-    k.quad('metal', f.at(l, H - 4, 1.86), f.at(0, H - 4, 1.86), f.at(0, H + 1.4, -1.84), f.at(l, H + 1.4, -1.84), L(rgb(90, 40, 40)));
+    // grey slats leaning over the top floors
+    k.quad('metal', f.at(0, H - 4, 1.9), f.at(l, H - 4, 1.9), f.at(l, H + 1.4, -1.8), f.at(0, H + 1.4, -1.8), L(rgb(128, 134, 138), 0, 0.5));
+    k.quad('metal', f.at(l, H - 4, 1.86), f.at(0, H - 4, 1.86), f.at(0, H + 1.4, -1.84), f.at(l, H + 1.4, -1.84), L(rgb(92, 98, 102)));
   }
   // the glass canopy over the drive
   const f = p.face(u0, V[1], u1, V[1]), l = f.len;

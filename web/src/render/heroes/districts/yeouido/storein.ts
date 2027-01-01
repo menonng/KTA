@@ -19,11 +19,11 @@ export function storeInside(k: Kit) {
   const side: V2[][] = [hole(31, 40.5, -8, 34, 3.5), hole(31, 40.5, 41, 80, 3.5), hole(66.5, 76, -8, 34, 3.5), hole(66.5, 76, 41, 80, 3.5)];
   const fall = (i: number): V2[] => { const e = [0, 2, 1, -1.5][i]; return [[33, 88], [36, 84 + e], [44, 84 + e], [49, 88 + e], [53.5, 90 + e], [58, 88 + e], [63, 84 + e], [71, 84 + e], [74, 88], [74, 112], [71, 115], [36, 115], [33, 112]]; };
   const all: V2[] = [[W1, C0], [X0, C0], [X0, C1], [W1, C1]];
-  k.cap('inn', M([[W1, C0 - 11.5], [X0, C0 - 11.5], [X0, V1 - 4.3], [W1, V1 - 4.3]]), 0.06, lit(rgb(208, 188, 152), 1.2, 0.5));
+  k.cap('inn', M([[W1, C0 - 11.5], [X0, C0 - 11.5], [X0, V1 - 4.3], [W1, V1 - 4.3]]), 0.06, lit(rgb(202, 194, 182), 1.2, 0.32));
   k.detail(() => { for (let i = 0; i < 56; i++) { const u = 31 + R() * 45, v = -14 + R() * 144, w = 0.5 + R() * 0.5, l = 1.5 + R() * 2.5, c = p.p(u, 0.07, v); k.cap('inn', [p.xz(u - w, v - l), p.xz(u + w, v - l), p.xz(u + w, v + l), p.xz(u - w, v + l)], c[1], lit([rgb(168, 148, 126), rgb(206, 198, 184), rgb(150, 132, 114)][i % 3], 1.2, 0.1)); } });
   FL.forEach((y, i) => {
     const H = [...side, fall(i)].map(M), top = i === 3;
-    k.cap('inn', M(all), y, lit(top ? rgb(200, 180, 148) : rgb(208, 188, 152), top ? 0.7 : 1.2, top ? 0.34 : 0.45), false, H);
+    k.cap('inn', M(all), y, lit(top ? rgb(188, 176, 164) : rgb(202, 194, 182), top ? 0.7 : 1.2, top ? 0.22 : 0.32), false, H);
     k.cap('inn', M(all), y - 0.9, lit(rgb(222, 220, 214), 2.4, 0.2), true, H);
     for (const r of H) {
       const A = new Face(k, r[0], r[1]), mid = r.reduce((q, c) => [q[0] + c[0] / r.length, q[1] + c[1] / r.length] as V2, [0, 0] as V2), inw = A.n[0] * (mid[0] - r[0][0]) + A.n[1] * (mid[1] - r[0][1]) > 0, L = inw ? r : [...r].reverse();
@@ -38,13 +38,13 @@ export function storeInside(k: Kit) {
   // the wings' walls along the court, floor by floor: fronts with lit goods, white pleated panels over the garden
   for (const [u, f] of [[W1, p.face(W1, C1, W1, C0)], [X0, p.face(X0, C0, X0, C1)]] as const) {
     const g = (f.n[0] * p.t[0] + f.n[1] * p.t[1]) * (u === W1 ? 1 : -1) > 0 ? f : u === W1 ? p.face(W1, C0, W1, C1) : p.face(X0, C1, X0, C0), w = g.len;
-    g.rect('inn', 0, w, 33.2, 44.9, 0.02, lit(rgb(220, 206, 178), 0.9, 0.5));
-    k.detail(() => { for (let q = 0.5; q < w; q += 1) g.box('inn', q - 0.09, q + 0.09, 34, 44.6, 0.02, 0.16, lit(rgb(224, 226, 224), 0.8, 0.16)); for (let q = 9; q < w; q += 21) g.box('inn', q - 1, q + 1, 35, 42, 0.2, 0.26, lit([rgb(52, 74, 104), rgb(120, 92, 70), rgb(70, 92, 84)][Math.floor(q / 21) % 3], 0.9, 0.2)), g.box('inn', q + 5, q + 8, 38, 40.5, 0.02, 0.1, lit(rgb(96, 116, 126), 2)); });
+    g.rect('inn', 0, w, 33.2, 44.9, 0.02, lit(rgb(218, 218, 214), 0.9, 0.34));
+    k.detail(() => { for (let q = 0.5; q < w; q += 1) g.box('inn', q - 0.09, q + 0.09, 34, 44.6, 0.02, 0.16, lit(rgb(226, 228, 226), 0.8, 0.36)); for (let q = 9; q < w; q += 21) g.box('inn', q - 1, q + 1, 35, 42, 0.2, 0.26, lit([rgb(52, 74, 104), rgb(120, 92, 70), rgb(70, 92, 84)][Math.floor(q / 21) % 3], 0.9, 0.2)), g.box('inn', q + 5, q + 8, 38, 40.5, 0.02, 0.1, lit(rgb(96, 116, 126), 2)); });
     for (const [j, y] of [0.06, ...FL].entries()) {
       const top = (FL[j] ?? 33.2) - 0.9;
-      for (const [e0, e1, h] of j ? [[0, w, y]] : [[0, 58, y], [78, w, y], [58, 78, 6.6]]) g.rect('inn', e0, e1, h, top, 0.03, lit(rgb(188, 168, 140), 3.5, 0.2));
+      for (const [e0, e1, h] of j ? [[0, w, y]] : [[0, 58, y], [78, w, y], [58, 78, 6.6]]) g.rect('inn', e0, e1, h, top, 0.03, lit(rgb(186, 176, 162), 3.5, 0.2));
       // (the ways in from the streets cut through the ground floor's)
-      for (let q = 1.5, n = 0; q < w - 7; q += 9.1, n++) { if (!j && q + 7.4 > 58 && q < 78) continue; const c = [rgb(226, 204, 166), rgb(206, 210, 212), rgb(178, 150, 120), rgb(222, 212, 196), rgb(120, 128, 138)][(n * 3 + j) % 5]; g.rect('inn', q, q + 7.4, y + 0.1, y + 3.7, 0.06, lit(c, 3, 0.5)); k.detail(() => { g.box('inn', q, q + 7.4, y + 3.7, y + 4.5, 0.05, 0.3, lit(rgb(40, 42, 46), 3)); for (const e of [0, 3.7, 7.4]) g.box('inn', q + e - 0.05, q + e + 0.05, y, y + 3.7, 0.05, 0.16, lit(rgb(58, 56, 54), 3)); for (let e = 0; e < 3; e++) g.box('inn', q + 0.5 + e * 2.3, q + 1.9 + e * 2.3, y + 0.2, y + 0.9 + 0.8 * R(), 0.1, 0.45, lit(rgb(90 + R() * 110, 80 + R() * 90, 80 + R() * 80), 3, 0.15)); }); }
+      for (let q = 1.5, n = 0; q < w - 7; q += 9.1, n++) { if (!j && q + 7.4 > 58 && q < 78) continue; const c = [rgb(226, 204, 166), rgb(206, 210, 212), rgb(178, 150, 120), rgb(222, 212, 196), rgb(120, 128, 138)][(n * 3 + j) % 5]; g.rect('inn', q, q + 7.4, y + 0.1, y + 3.7, 0.06, lit(c, 3, 0.5)); k.detail(() => { g.box('inn', q, q + 7.4, y + 3.7, y + 4.5, 0.05, 0.3, lit(rgb(40, 42, 46), 3)); for (const e of [0, 3.7, 7.4]) g.box('inn', q + e - 0.05, q + e + 0.05, y, y + 3.7, 0.05, 0.16, lit(rgb(58, 56, 54), 3)); for (let e = 0; e < 3; e++) g.box('inn', q + 0.5 + e * 2.3, q + 1.9 + e * 2.3, y + 0.2, y + 0.9 + 0.8 * R(), 0.1, 0.45, lit(rgb(120 + R() * 60, 112 + R() * 56, 104 + R() * 56), 3, 0.15)); }); }
     }
     // a gallery over the garden with plants along it
     const gal = 2.6; g.box('inn', 0, w, 32.3, 33.3, 0.05, gal, lit(BAL, 0.9, 0.2), true); k.detail(() => { k.bar('inn', g.at(0, 34.4, gal - 0.1), g.at(w, 34.4, gal - 0.1), 0.06, 0.06, lit(rgb(120, 130, 132), 1)); for (let q = 1.4; q < w; q += 2.6) { const c = g.at(q, 33.3, gal - 0.5); k.box('inn', c[0], c[1], c[2], 0.3, 0.42, 0.3, yaw, lit(rgb(170, 128, 104), 1)), k.shrub(c[0], c[1] + 0.35, c[2], 0.55, 4000 + Math.round(q * 9) + u); } });
@@ -53,11 +53,11 @@ export function storeInside(k: Kit) {
   for (const u of [44, 63]) for (let v = -6; v < 84; v += 14.6) { const q = p.xz(u, v); k.box('inn', q[0], 0.06, q[1], 0.55, 27, 0.55, yaw, lit(rgb(190, 186, 178), 2, 0.1)); }
   // ---- the garden: lawns, trees in them, arbours of blue-grey steel, tables, lamps (d00 of the doc's list)
   const Y = 27.5, lawn = (q: V2[]) => k.cap('inn', M(q), Y + 0.1, { col: rgb(82, 104, 56), aux: [0.3, 0.5, 1] });
-  lawn([[44, 77], [63, 77], [63, 84], [59, 87], [53.5, 89], [48, 87], [44, 84]]), lawn([[42, 60], [47, 62], [46, 74], [42, 75]]), lawn([[65, 60], [60, 62], [61, 74], [65, 75]]), lawn([[42, 36], [47, 37], [46, 48], [42, 49]]), lawn([[65, 36], [60, 37], [61, 48], [65, 49]]), lawn([[48, 32], [59, 32], [58, 37], [49, 37]]);
-  const spots: V2[] = [[46, 79], [49.5, 83], [53, 80], [56.5, 85], [61, 79], [60, 83.5], [44, 63], [44.5, 70], [63, 64], [62.6, 71.5], [44, 40], [44, 46], [63, 39], [62.8, 46], [51, 34.5], [56, 34.5], [53.5, 35.5]];
+  lawn([[44, 77], [63, 77], [62.6, 81.4], [58, 85.4], [53.5, 87.3], [49, 85.4], [44.4, 81.4]]), lawn([[42, 60], [47, 62], [46, 74], [42, 75]]), lawn([[65, 60], [60, 62], [61, 74], [65, 75]]), lawn([[42, 36], [47, 37], [46, 48], [42, 49]]), lawn([[65, 36], [60, 37], [61, 48], [65, 49]]), lawn([[48, 32], [59, 32], [58, 37], [49, 37]]);
+  const spots: V2[] = [[46, 79], [49.5, 82.4], [53, 80], [56.5, 84], [61, 79], [59.4, 81.8], [44, 63], [44.5, 70], [63, 64], [62.6, 71.5], [44, 40], [44, 46], [63, 39], [62.8, 46], [51, 34.5], [56, 34.5], [53.5, 35.5]];
   spots.forEach(([u, v], i) => { const q = p.p(u, Y, v), h = 3.4 + R() * 2.2; if (i % 3) { k.bar('conc', q, [q[0], Y + h * 0.5, q[2]], 0.12, 0.12, { col: rgb(84, 70, 56), aux: [0, 0, 0] }); for (let j = 0; j < 4; j++) k.shrub(q[0], Y + h * (0.2 + j * 0.2), q[2], 1.05 - j * 0.2, 700 + i * 7 + j); } else tree(k, q[0], Y, q[2], h + 1, 800 + i, 1.5); });
   k.detail(() => {
-    for (let i = 0; i < 38; i++) { const a = [[44, 63, 77, 86], [42, 46.5, 61, 74], [60.5, 65, 61, 74], [42, 46.5, 37, 48], [60.5, 65, 37, 48]][i % 5], q = p.p(a[0] + 0.7 + R() * (a[1] - a[0] - 1.4), Y + 0.08, a[2] + 0.7 + R() * (a[3] - a[2] - 1.4)); k.shrub(q[0], q[1], q[2], 0.35 + R() * 0.3, 1500 + i); }
+    for (let i = 0; i < 38; i++) { const a = [[45, 62, 77, 82.4], [42, 46.5, 61, 74], [60.5, 65, 61, 74], [42, 46.5, 37, 48], [60.5, 65, 37, 48]][i % 5], q = p.p(a[0] + 0.7 + R() * (a[1] - a[0] - 1.4), Y + 0.08, a[2] + 0.7 + R() * (a[3] - a[2] - 1.4)); k.shrub(q[0], q[1], q[2], 0.35 + R() * 0.3, 1500 + i); }
     const blue = lit(rgb(92, 112, 128), 0.8, 0.12);
     for (const [u, v] of [[47, 66], [60, 66], [48, 75], [59, 75.5], [47.5, 43], [59.5, 43]]) { // arbours: four posts, hoops, a half-round end
       for (const a of [-1.3, 1.3]) for (const b of [-2, 2]) k.bar('inn', p.p(u + a, Y, v + b), p.p(u + a, Y + 2.3, v + b), 0.1, 0.1, blue);

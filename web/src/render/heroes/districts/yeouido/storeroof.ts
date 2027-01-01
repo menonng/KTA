@@ -1,7 +1,7 @@
 // The roof the store hangs from: eight red trusses, each between two blocks, its outer head 9 m out over the pavement and tied
 // down by four rods to red brackets at the wall's foot; its inner head holds the corners of three square shallow pyramids with a
 // light in the middle of each, and strips of glass between and round them through which one looks down into the halls.
-import { rgb, rng, shade, type Kit, type V2, type V3 } from '../../kit';
+import { rgb, rng, shade, type Kit, type Look, type V2, type V3 } from '../../kit';
 import { cap3, L } from './parts';
 import { both, DARK, PALE, plan, q3, RED, rod, WHITE } from './storeparts';
 import { C0, C1, CRANES, H, V0, V1, W0, W1, X0, X1 } from './storeplan';
@@ -100,6 +100,8 @@ export function storeRoof(k: Kit) {
   strip(u0, a, C0, C1), strip(b, u1, C0, C1);
   const gaps: V2[] = [[C0, SQ[0] - HALF], [SQ[0] + HALF, SQ[1] - HALF], [SQ[1] + HALF, SQ[2] - HALF], [SQ[2] + HALF, C1]];
   for (const [v0, v1] of gaps) pane(k, p.p(a, G, v0), p.p(b, G, v0), p.p(b, G, v1), p.p(a, G, v1), 24, Math.max(2, Math.round((v1 - v0) / 3.5)));
+  // the warmth of the lit halls that stands in the glass after dark
+  { const g: Look = { col: rgb(196, 148, 72), aux: [0, 0, 0] }, glow = (x0: number, x1: number, v0: number, v1: number) => q3(k, 'wash', p.p(x0, G + 0.02, v0), p.p(x1, G + 0.02, v0), p.p(x1, G + 0.02, v1), p.p(x0, G + 0.02, v1), [0, 1, 0], g); glow(u0, a, C0, C1), glow(b, u1, C0, C1); for (const [v0, v1] of gaps) glow(a, b, v0, v1); }
   // white gutters round every sheet
   const wb = L(rgb(190, 194, 194), 3, 0);
   for (const u of [u0 + 0.3, a, b, u1 - 0.3]) k.bar('metal', p.p(u, G + 0.1, C0), p.p(u, G + 0.1, C1), 0.6, 0.55, wb);
