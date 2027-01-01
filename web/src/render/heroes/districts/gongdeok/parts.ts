@@ -1,7 +1,7 @@
 // 공덕·마포·애오개: what several of its towers have in common (office blocks in stone and glass, their feet and heads).
 import { Face, inset, rgb, rng, shade, type Kit, type Look, type Mat, type Pane, type RGB, type V2, type V3 } from '../../kit';
 import { fitOut, type Trade } from '../../trades';
-import { roofUnit } from '../ydp/fittings';
+import { camera, doors, drain, meters, roofUnit } from '../ydp/fittings';
 
 export const L = (col: RGB, x = 0, y = 0, z = 0): Look => ({ col, aux: [x, y, z] });
 export const DARK = rgb(36, 37, 40), STEEL = rgb(150, 152, 154), DECK = rgb(116, 118, 112), WARM = rgb(255, 214, 160), WHITE = rgb(248, 248, 244);
@@ -94,6 +94,7 @@ export function front(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: n
   for (let i = 0; i < n; i++) {
     const a = u0 + i * w + (i ? pier / 2 : Math.min(pier / 2, w)), b = u0 + (i + 1) * w - pier / 2, g = d - r;
     fitOut(k, f, a, b, y0 + 0.12, y1, g, [trades[(i + seed) % trades.length]], seed * 7 + i);
+    k.quad(o.m ?? 'stone', f.at(a, y1, g), f.at(b, y1, g), f.at(b, y1, d + 0.02), f.at(a, y1, d + 0.02), o.look);
     f.box('metal', a, b, y0, y0 + 0.14, g - 0.05, g + 0.06, fr);
     k.detail(() => {
       const h = y1 - y0, t = Math.min(2.6, h * 0.62), q = Math.max(2, Math.round((b - a) / 1.5));
@@ -103,9 +104,10 @@ export function front(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: n
         f.box('metal', x - 0.03, x + 0.03, y0 + 0.12, y1, g, g + 0.07, fr);
       }
       if (o.door && i % o.door === 0) {
-        const x = (a + b) / 2;
-        for (const s of [-1, 1]) f.box('metal', x + s * 0.12 - 0.02, x + s * 0.12 + 0.02, y0 + 0.8, y0 + 1.9, g + 0.08, g + 0.13, L(STEEL));
-        f.box('metal', x - 1, x + 1, y0 + t - 0.12, y0 + t, g, g + 0.1, L(STEEL));
+        // two leaves with their pulls in the middle lights, a step, opening hours on the glass
+        const w0 = (b - a) / q, j = Math.max(0, Math.floor((q - 2) / 2)), x0 = a + j * w0, x1 = a + Math.min(q, j + 2) * w0;
+        doors(f, x0, x1, y0 + 0.14, y0 + t, g + 0.05), f.box('stone', x0 - 0.2, x1 + 0.2, y0, y0 + 0.12, g - 0.05, d + 0.25, L(rgb(132, 128, 120), 0.9, 0));
+        f.rect('face', x1 + 0.12, x1 + 0.4, y0 + 1.25, y0 + 1.62, g + 0.012, { col: rgb(182, 180, 172), aux: [0.03, 0.2, 0] });
       }
     });
   }
@@ -212,4 +214,18 @@ export function hedge(k: Kit, f: Face, u0: number, u1: number, d0: number, d1: n
   f.box('stone', u0, u1, 0, y, d0, d1, stone), k.quad('conc', f.at(u0 + 0.12, y + 0.01, d1 - 0.12), f.at(u1 - 0.12, y + 0.01, d1 - 0.12), f.at(u1 - 0.12, y + 0.01, d0 + 0.05), f.at(u0 + 0.12, y + 0.01, d0 + 0.05), L(rgb(70, 60, 50)));
   const R = rng(seed), n = Math.max(1, Math.round((u1 - u0) / (r * 1.15)));
   k.detail(() => { for (let i = 0; i < n; i++) { const p = f.xz(u0 + ((i + 0.5) * (u1 - u0)) / n, (d0 + d1) / 2 + (R() - 0.5) * 0.15); k.shrub(p[0], y - 0.04, p[1], r * (0.9 + 0.25 * R()), seed * 13 + i); } });
+}
+/** What the back of a big house has (no photograph shows one here): a staff door under a hood with its lamp, a shutter to the ramp,
+ * louvres of the plant room, units on a rail, meters, pipes down both ends, a camera. */
+export function service(k: Kit, f: Face, h: number, o: { ramp?: boolean; at?: number; col?: RGB } = {}) {
+  const u = o.at ?? 1, pipe = o.col ?? rgb(138, 138, 132), dk = L(rgb(54, 56, 60)), ln = f.len;
+  for (const e of [0.25, ln - 0.25]) drain(f, e, 0, h, 0, pipe);
+  meters(f, u + 2.2, 1.2, 3), camera(f, u + 1.9, 3.4);
+  k.detail(() => {
+    f.box('metal', u, u + 1.1, 0.06, 2.2, 0, 0.06, L(rgb(98, 104, 106), 0.55, 0)), f.box('metal', u + 0.92, u + 0.98, 1, 1.14, 0.06, 0.13, L(STEEL)), f.box('metal', u - 0.25, u + 1.35, 2.45, 2.53, 0, 0.8, dk), f.box('stone', u - 0.15, u + 1.25, 0, 0.12, 0, 0.7, L(rgb(132, 128, 122), 0.7, 0));
+    f.box('metal', u + 0.45, u + 0.65, 2.6, 2.75, 0, 0.12, dk), k.quad('lamp', f.at(u + 0.47, 2.59, 0.02), f.at(u + 0.63, 2.59, 0.02), f.at(u + 0.63, 2.59, 0.11), f.at(u + 0.47, 2.59, 0.11), L(WARM));
+    if (o.ramp !== false && ln > 16) { const r = u + 4; f.box('metal', r, r + 4.8, 0.05, 3, 0.02, 0.07, L(rgb(120, 124, 124), 0, 0.12)); for (const e of [r - 0.1, r + 4.8]) f.box('metal', e, e + 0.12, 0, 3.05, 0, 0.16, dk); f.box('metal', r - 0.1, r + 4.92, 3.05, 3.4, 0, 0.3, dk), f.box('metal', r + 0.1, r + 4.7, 0.42, 0.56, 0.07, 0.09, L(rgb(170, 146, 70), 0.4, 0)); }
+    const v = ln > 16 ? u + 10 : u + 4.5; for (let i = 0; i < 2 && v + i * 2.6 + 2 < ln - 0.5; i++) f.box('metal', v + i * 2.6, v + i * 2.6 + 2, 2.3, 3.5, 0, 0.06, L(rgb(92, 96, 98), 0, 0.1));
+    for (let i = 0; i < 3 && v + i * 1.3 + 1 < ln - 0.5; i++) roofUnit(f, v + i * 1.3, 0.02, 0.12);
+  });
 }
