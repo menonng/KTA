@@ -37,11 +37,11 @@ export function tracks(k: Kit) {
   }
   for (let j = 0; j <= 11; j++) { const z = Z2 + ((Z1 - Z2) * j) / 11; for (let i = 0; i < n; i += 2) k.bar('metal', [V(i, z)[0], V(i, z)[1] - 0.25, z], [V(i + 2, z)[0], V(i + 2, z)[1] - 0.25, z], 0.16, 0.34, BEAM); k.detail(() => k.bar('metal', [A, TOP - 0.3, z], [B, TOP - 0.3, z], 0.08, 0.08, BEAM)); }
   for (const x of [A - 0.8, B + 0.8]) { k.bar('metal', [x, TOP + 0.5, Z2 - 0.5], [x, TOP + 0.5, Z1 + 0.5], 1.5, 1.9, BEAM); for (let j = 0; j < 4; j++) { const z = 436 + j * 30; k.bar('metal', [x, TOP + 1.2, z], [x + (x < 4000 ? -3.5 : -3.5), TOP + 4.6, z + 0.6], 0.3, 0.3, BEAM); } }
-  for (const [x0, x1] of [[3974.4, A - 1.5], [B + 1.5, 4037]]) for (const s of [0, 1]) { const q = [[x0, TOP - 0.2, Z1], [x1, TOP - 0.2, Z1], [x1, TOP - 0.2, Z2], [x0, TOP - 0.2, Z2]] as V3[]; if (s) q.reverse(); k.quad('pane', q[0], q[1], q[2], q[3], { col: [1, 1, 1], aux: [0.35, 1.2, 0] }); }
+  for (const [x0, x1] of [[3974.4, A - 1.5], [B + 1.5, 4037]]) for (const s of [0, 1]) { const q = [[x0, TOP - 0.2, Z1], [x1, TOP - 0.2, Z1], [x1, TOP - 0.2, Z2], [x0, TOP - 0.2, Z2]] as V3[]; if (s) q.reverse(), k.quad('pane', q[0], q[1], q[2], q[3], { col: [1, 1, 1], aux: [0.35, 1.2, 0] }); else k.quad('glass', q[0], q[1], q[2], q[3], { col: rgb(70, 92, 92), aux: [0.03, 0.03, -1] }, [[0, 0], [6, 0], [6, 80], [0, 80]]); }
   // platforms (edges where the map has them at the middle of the hall), branching posts, girders across
   const PF: [number, number, string][] = [[3941.6, 3950.9, '13·14'], [3959.2, 3967.8, '11·12'], [3975.5, 3984.8, '9·10'], [3993, 4004.5, '7·8'], [4017.5, 4027, '5·6'], [4042.2, 4052.5, '3·4']];
   for (const [x0, x1] of PF) {
-    k.block('stone', xy(x0, x1, 384, 640), -0.6, 1.1, L(rgb(140, 138, 132), 0.6, 0.6));
+    k.block('stone', xy(x0, x1, 384, 640), -0.6, 1.1, L(rgb(112, 110, 105), 0.6, 0.6));
     const m = (x0 + x1) / 2;
     k.detail(() => { for (const x of [x0 + 1, x1 - 1]) k.cap('stone', xy(x - 0.15, x + 0.15, 385, 640), 1.112, L(rgb(172, 138, 62), 0.3, 0.3)); for (const x of [x0, x1]) k.box('stone', x, 0.85, 512, 0.06, 0.26, 128, 0, L(rgb(168, 166, 160), 2, 0)); });
     for (let j = 0; j < 11; j++) { const z = 393 + j * 15; k.tube('metal', m, z, 0.34, 1.1, 8.4, BEAM, 12); for (const [u, v] of [[-3.6, -3.4], [3.6, -3.4], [-3.6, 3.4], [3.6, 3.4]]) k.bar('metal', [m, 8.3, z], [m + u, TOP - 0.7, z + v], 0.18, 0.18, BEAM); }
@@ -72,6 +72,7 @@ export function eastWing(k: Kit) {
     const lo = i < 5 ? DECK + 0.3 : DECK, nu = Math.max(1, Math.round(w / 2.6));
     for (let j = 0; j < 2; j++) f.glass(0, w, lo + ((H - 0.7 - lo) * j) / 2, lo + ((H - 0.7 - lo) * (j + 1)) / 2, 0, { nu, nv: 1, col: shade(rgb(50, 70, 74), 0.9 + R() * 0.2), line: 0.035, use: j ? 0 : 2 });
     if (i > 4 && i < 8) return; // (its foot is behind the deck)
+    f.rect('conc', 0, w, y - 1, y + 0.1, 0.02, L(rgb(132, 130, 124), 1.2, 0));
     f.box('metal', 0, w, DECK - 0.5, DECK + 0.3, -0.25, 0.2, BLACK);
     if (w > 3) {
       fitOut(k, f, 0.1, w - 0.1, y + 0.1, DECK - 0.5, -0.1, ['cafe', 'bakery', 'market', 'cafe'], i + 2);
@@ -133,7 +134,7 @@ export function mart(k: Kit) {
     if (w < 5) { f.rect('metal', 0, w, gr, H, 0, PANEL); continue; }
     if (west) {
       // towards 청파로: shops at the foot, panels with long windows over them
-      front(k, f, 0, w, 0, 4.4, Math.round(w / 6), 0.6, tile, ['market', 'clothes', 'cafe', 'market', 'lobby'], i, { door: [1, 3] }), f.rect('stone', 0, w, gr, 0, 0, tile);
+      front(k, f, 0, w, 0, 4.4, Math.max(1, Math.round(w / 8.5)), 0.6, tile, ['market', 'clothes', 'cafe', 'market', 'lobby'], i, { door: [1, 3], bare: w < 30 ? [0] : [] }), f.rect('stone', 0, w, gr, 0, 0, tile);
       f.rect('metal', 0, w, 4.4, 6, 0, PANEL);
       for (let j = 0; j < 3; j++) { const y = 6 + j * 4.4; f.glass(0.6, w - 0.6, y, y + 1.9, -0.25, { nu: Math.round(w / 1.6), nv: 1, col: rgb(50, 62, 68), line: 0.04, use: 2 }), f.reveal('metal', { u0: 0.6, u1: w - 0.6, y0: y, y1: y + 1.9 }, 0.25, PANEL), f.rect('metal', 0, 0.6, y, y + 1.9, 0, PANEL), f.rect('metal', w - 0.6, w, y, y + 1.9, 0, PANEL), f.rect('metal', 0, w, y + 1.9, j < 2 ? y + 4.4 : H, 0, PANEL); }
       if (w > 30) f.letters('seoulstn_st_mart', w / 2, 17.1, 2.1, { col: rgb(164, 46, 44), d: 0.1, t: 0.2, day: 0.12, night: 1.2 });

@@ -11,7 +11,7 @@ import { DARK, L, STEEL, every, rail } from './parts';
 
 /** The square, the deck, the hall's floor. */
 export const DECK = 4.75, FLOOR = 5.35;
-const TEAL = rgb(54, 72, 76), PANEL = L(rgb(158, 163, 168), 1.8, 1.2), STEELWORK = L(rgb(188, 192, 192)), BEIGE = L(rgb(186, 178, 164), 1.5, 0), TILE = L(rgb(138, 138, 133), 0.6, 0.6), GREY = L(rgb(112, 116, 118), 1.6, 1.2);
+const TEAL = rgb(58, 78, 82), PANEL = L(rgb(158, 163, 168), 1.8, 1.2), STEELWORK = L(rgb(188, 192, 192)), BEIGE = L(rgb(186, 178, 164), 1.5, 0), TILE = L(rgb(138, 138, 133), 0.6, 0.6), GREY = L(rgb(112, 116, 118), 1.6, 1.2);
 
 /** Points on the circle through three, from the first to the last. */
 export function arc3(a: V2, m: V2, b: V2, n: number): V2[] {
@@ -116,12 +116,12 @@ export function ktx(k: Kit) {
     }
   }
   // the roof: pale sheet above, ribs and blue beams below, a rolled edge
-  const P = (i: number, j: number, o = 0): V3 => at3(mix(rI[i], rO[i], j / 4), ROOF[j] + o), under = I(rgb(126, 132, 138), 3, 0.3);
+  const P = (i: number, j: number, o = 0): V3 => at3(mix(rI[i], rO[i], j / 4), ROOF[j] + o), under: Look = { col: rgb(128, 134, 140), aux: [0.1, 0.42, 0] };
   for (let i = 0; i < N; i++)
     for (let j = 0; j < 4; j++) {
       const u = i * 11.5, v = j * 11;
       k.quad('metal', P(i, j), P(i, j + 1), P(i + 1, j + 1), P(i + 1, j), L(rgb(138, 141, 140), 0.6, 0), [[u, v], [u, v + 11], [u + 11.5, v + 11], [u + 11.5, v]]);
-      k.quad('inn', P(i + 1, j, -0.45), P(i + 1, j + 1, -0.45), P(i, j + 1, -0.45), P(i, j, -0.45), under, [[u + 3011.5, v], [u + 3011.5, v + 11], [u + 3000, v + 11], [u + 3000, v]]);
+      k.quad('face', P(i + 1, j, -0.45), P(i + 1, j + 1, -0.45), P(i, j + 1, -0.45), P(i, j, -0.45), under, [[u + 3011.5, v], [u + 3011.5, v + 11], [u + 3000, v + 11], [u + 3000, v]]);
     }
   for (const [a, b] of [...Array.from({ length: N }, (_, i) => [P(i, 4, -0.2), P(i + 1, 4, -0.2)]), ...Array.from({ length: N }, (_, i) => [P(i, 0, -0.2), P(i + 1, 0, -0.2)]), ...[0, N].flatMap((i) => [0, 1, 2, 3].map((j) => [P(i, j, -0.2), P(i, j + 1, -0.2)]))] as V3[][]) k.bar('metal', a, b, 0.42, 0.62, L(rgb(128, 131, 131), 3, 0));
   const bl = L(rgb(58, 84, 132)), pale = L(rgb(198, 200, 198));
@@ -135,7 +135,7 @@ export function ktx(k: Kit) {
     for (let j = 0; j < 3; j++) {
       const q = (a: number, b: number) => at3(mix(gI[i + a], gO[i + a], (j + b) / 3), FLOOR), deep = j === 1 ? 6 : 2.5;
       const uv = (v: V3): V2 => [1000 + (v[0] - 3900), v[2] - 300], A = q(0, 0), B = q(0, 1), C = q(1, 1), D = q(1, 0);
-      k.quad('inn', A, B, C, D, I(rgb(186, 172, 150), deep, 0.3), [uv(A), uv(B), uv(C), uv(D)]);
+      k.quad('inn', A, B, C, D, I(rgb(184, 176, 166), deep, 0.16), [uv(A), uv(B), uv(C), uv(D)]);
     }
   const TR: Trade[] = ['bakery', 'cafe', 'bank', 'market', 'cafe', 'clothes', 'bakery', 'bank'], AD: [RGB, RGB][] = [[rgb(74, 52, 128), rgb(170, 70, 120)], [rgb(28, 74, 132), rgb(80, 150, 176)], [rgb(26, 28, 34), rgb(120, 90, 190)], [rgb(150, 54, 40), rgb(206, 150, 70)]];
   for (let i = 0; i < N; i++) {
@@ -143,7 +143,7 @@ export function ktx(k: Kit) {
     if (near) fitOut(k, f, 0.15, w - 0.15, FLOOR, FLOOR + 3.3, 0.02, [TR[i % 8]], i * 7 + 2);
     else f.rect('inn', 0, w, FLOOR, FLOOR + 3.3, 0.05, I(rgb(196, 176, 140), 3, 0.5));
     f.rect('inn', 0, w, FLOOR + 3.3, FLOOR + 4.3, 0.1, I(rgb(214, 214, 210), 3, 0.25)), f.rect('inn', 0, w, FLOOR + 4.3, FLOOR + 7.2, 0.2, I(rgb(20, 21, 25), 3));
-    f.rect('inn', 0, w, FLOOR + 7.2, 24.2, 0.02, I(rgb(206, 207, 204), 5, 0.45)), f.box('inn', 0, w, FLOOR + 7.15, FLOOR + 7.35, 0, 1.6, I(rgb(216, 216, 212), 4, 0.1));
+    f.rect('inn', 0, w, FLOOR + 7.2, 24.2, 0.02, I(rgb(190, 191, 188), 5, 0.22)), f.box('inn', 0, w, FLOOR + 7.15, FLOOR + 7.35, 0, 1.6, I(rgb(216, 216, 212), 4, 0.1));
     k.detail(() => {
       for (let s = 0; s < 2; s++) { // the long screens over the shops, each with its picture in flat shapes
         const a = 0.15 + (s * w) / 2, b = a + w / 2 - 0.3, [c, e] = AD[(i * 2 + s * 3) % 4], y = FLOOR + 4.5;
@@ -175,7 +175,7 @@ export function ktx(k: Kit) {
   });
   for (let i = 1; i < N; i += 1) { const p = mix(gI[i], gO[i], 0.95); k.tube('metal', p[0], p[1], 0.3, FLOOR, 25.6, L(rgb(206, 207, 204)), 10); }
   // the names on the glass, east over the square and south-west towards 청파로
-  for (const [f, u] of [[east, 18.3], [south[1], 5.5]] as const) f.letters('seoulstn_st_ko', u, 19.7, 2.5, { col: blue, side: rgb(60, 70, 110), d: 0.2, t: 0.25, day: 0.1, night: 1.3 }), f.letters('seoulstn_st_en', u, 18, 1.15, { col: blue, side: rgb(60, 70, 110), d: 0.2, t: 0.2, day: 0.1, night: 1.3 });
+  for (const [f, u] of [[east, 18.3], [south[0], 4.6]] as const) f.letters('seoulstn_st_ko', u, 19.7, 2.5, { col: f === east ? blue : rgb(196, 200, 204), side: rgb(60, 70, 110), d: 0.2, t: 0.25, day: 0.1, night: 1.3 }), f.letters('seoulstn_st_en', u, 18, 1.15, { col: f === east ? blue : rgb(196, 200, 204), side: rgb(60, 70, 110), d: 0.2, t: 0.2, day: 0.1, night: 1.3 });
   // ---- the doors to the square: three steps, a glass roof on slanting posts, two lit frames
   {
     const f = east, u0 = 13, u1 = 31, y = FLOOR;
@@ -222,7 +222,7 @@ export function mall(k: Kit) {
     const w = f.len, n = Math.max(1, Math.round(w / 2.7));
     if (i === 24) { f.rect('metal', 0, w, LO - 1.4, TOP, 0, PANEL); for (let y = 12; y < 21; y += 3.4) for (const u of every(3, w - 3, 16, true)) f.glass(u - 1.6, u + 1.6, y, y + 1.4, 0.02, { nu: 2, nv: 1, col: rgb(54, 66, 72), line: 0.05 }); return; }
     // (the glass goes by storeys so that each has its own rooms; the long side is one sheet with the tower's reflection in it)
-    for (let j = 0; j < 4; j++) { const y = LO + ((BAND - LO) * j) / 4; f.glass(0, w, y, y + (BAND - LO) / 4, 0, { nu: n, nv: 1, col: shade(TEAL, 0.86 + R() * 0.2 - (j === 3 ? 0.1 : 0)), line: 0.035, use: j > 1 ? -1 : 0 }); }
+    for (let j = 0; j < 4; j++) { const y = LO + ((BAND - LO) * j) / 4; f.glass(0, w, y, y + (BAND - LO) / 4, 0, { nu: n, nv: 1, col: shade(TEAL, 0.86 + R() * 0.2 - (j === 3 ? 0.1 : 0)), line: 0.035, use: 0 }); }
     f.box('metal', -0.06, w + 0.06, BAND, TOP, -0.3, 0.28, PANEL), f.box('metal', -0.04, w + 0.04, LO - 0.35, LO, -0.3, 0.16, L(rgb(84, 92, 94), 2.7, 0));
     if (i % 3 === 0) k.detail(() => coping(k, f, TOP, { in: 0.35, out: 0.34, col: rgb(150, 154, 158) }));
   });
@@ -299,9 +299,12 @@ export function deckOf(k: Kit) {
   const S1: [V2, V2] = [[4096, 280.5], [4096, 267.5]], S2: [V2, V2] = [[4106.4, 311.2], [4102.4, 302.2]], S3: [V2, V2] = [[4079, 233], [4079, 222]];
   const deck: V2[] = [[4029, 205], [4066, 205], [4066, 238], [4062.5, 243], [4064, 262], [4072, 267.1], [4083, 267.1], [4083, 281], [4083.6, 300], [4091, 303.6], [4095.2, 313.5], [4090.3, 318], [4086.6, 321], [4092.7, 328.9], [4091, 334.3], [4098, 335.6], [4118, 334.8], [4117.8, 339.4], [4083.3, 364.6], [4069.5, 373.7], [4052, 372], [4060, 315], [4050, 309], [4050, 282], [4036, 258], [4029, 241]];
   k.cap('stone', deck, DECK, TILE);
-  deck.slice(0, 17).forEach((a, i) => { const b = deck[i + 1], f = new Face(k, b, a); if (i !== 7) f.rect('conc', 0, f.len, Math.min(T(...a), T(...b)) - 0.5, DECK, 0, BEIGE), f.box('stone', 0, f.len, DECK - 0.25, DECK + 0.02, -0.3, 0.06, TILE); });
-  // (the faces above look outwards when the ring runs the other way: both sides are given)
-  deck.slice(0, 17).forEach((a, i) => { const b = deck[i + 1], f = new Face(k, a, b); f.rect('conc', 0, f.len, Math.min(T(...a), T(...b)) - 0.5, DECK, 0, BEIGE); });
+  deck.slice(0, 17).forEach((a, i) => { const b = deck[i + 1], f = new Face(k, b, a); const g = Math.min(T(...a), T(...b)) - 0.5, shop = i === 3 ? { u0: 2.4, u1: 11, y0: -0.2, y1: 2.9 } : i === 5 ? { u0: 5.6, u1: 10.7, y0: -0.1, y1: 2.9 } : null; if (i < 13) f.wall('conc', 0, f.len, g, DECK, shop ? [shop] : [], BEIGE), f.box('stone', 0, f.len, DECK - 0.25, DECK + 0.02, -0.3, 0.06, TILE);
+    if (i !== 13) return;
+    // (here the way down to the cars under the deck goes in)
+    const y = T(...a) - 0.3; f.rect('conc', 0, f.len, 3.3, DECK, 0, BEIGE), f.rect('conc', 0, 0.5, y, 3.3, 0, BEIGE), f.rect('conc', f.len - 0.5, f.len, y, 3.3, 0, BEIGE), f.reveal('conc', { u0: 0.5, u1: f.len - 0.5, y0: y, y1: 3.3 }, 4, L(rgb(96, 94, 90), 2, 1)), f.rect('conc', 0.5, f.len - 0.5, y, 3.3, -4, L(rgb(22, 22, 24)));
+    k.detail(() => { f.box('face', 0.6, f.len - 0.6, 2.7, 2.95, -0.1, 0.1, { col: rgb(196, 156, 58), aux: [0.1, 0.6, 0] }), f.box('lamp', f.len / 2 - 0.6, f.len / 2 + 0.6, 3.2, 3.27, -2, -1.8, { col: rgb(255, 244, 220) }); });
+  });
   k.detail(() => { // darker tiles here and there, the yellow line for the blind
     for (let i = 0; i < 90; i++) { const x = 4062 + Math.floor((R() * 24) / 0.6) * 0.6, z = 283 + Math.floor((R() * 45) / 0.6) * 0.6; if (x > 4059 + Math.max(0, z - 300) * 0.55 + 6 && x < 4082 + Math.min(4, Math.max(0, z - 300) * 0.3)) k.cap('stone', [[x, z], [x + 0.6, z], [x + 0.6, z + 0.6], [x, z + 0.6]], DECK + 0.006, L(shade(rgb(112, 112, 110), 0.8 + R() * 0.3))); }
     const yel = L(rgb(178, 142, 62), 0.3, 0.3); for (const [a, b] of [[[4082.6, 274], [4070, 300]], [[4070, 300], [4076, 322]], [[4070, 300], [4093.4, 309.4]]] as [V2, V2][]) { const f = new Face(k, a, b); k.quad('stone', f.at(0, DECK + 0.01, 0.15), f.at(f.len, DECK + 0.01, 0.15), f.at(f.len, DECK + 0.01, -0.15), f.at(0, DECK + 0.01, -0.15), yel); }
@@ -327,7 +330,7 @@ export function deckOf(k: Kit) {
     for (const [i, g] of [rgb(206, 208, 206), rgb(38, 92, 66), rgb(60, 84, 140)].entries()) { const x = 4079, z = 287.5 + i * 2; k.tube('metal', x, z, 0.06, DECK, 15.2, L(rgb(202, 204, 204)), 8); const f = new Face(k, [x, z], [x + 1, z - 0.55]); for (const s of [0, 1]) { const h = s ? new Face(k, f.b, f.a) : f; h.part(s ? -0.8 : 0, h.len + (s ? 0 : 0.8)).rect('metal', 0, 1.9, 13.6, 14.9, 0.01, L(g)); } }
   });
   { const f = new Face(k, [4069, 286.5], [4069, 285.1]); f.box('face', 0, 1.4, DECK, 14.5, -1.4, 0, { col: rgb(44, 88, 148), aux: [0.15, 0.5, 0] }, true), f.letters('seoulstn_st_ko', 0.7, 12.9, 0.95, { col: rgb(218, 220, 222), d: 0.02, t: 0.05, down: 1.15, day: 0.3, night: 1.2 }); }
-  { const b: V2[] = [[4091.3, 329], [4095.8, 322.6], [4099.4, 325.3], [4094.9, 331.6]]; for (const f of k.faces(b)) f.rect('metal', 0, f.len, DECK - 6, DECK + 3.9, 0, L(rgb(200, 201, 198), 1.5, 1.3)), f.len > 5 && (f.box('metal', 1, f.len - 1, DECK + 0.2, DECK + 2.9, -0.1, 0.05, black), f.glass(1.1, f.len - 1.1, DECK + 0.3, DECK + 2.8, 0.07, { nu: 3, nv: 1, col: rgb(60, 72, 78), line: 0.04, use: 2 }), f.letters('seoulstn_st_lounge', f.len / 2, DECK + 3.15, 0.45, { col: blue, d: 0.03, t: 0.05, night: 1.1 })); k.cap('metal', b, DECK + 3.9, L(rgb(190, 191, 188), 1.5, 1.5)); }
+  { const b: V2[] = [[4083.6, 332], [4087, 326.6], [4090.3, 328.8], [4086.9, 334.2]]; for (const f of k.faces(b)) f.rect('metal', 0, f.len, DECK, DECK + 3.9, 0, L(rgb(200, 201, 198), 1.5, 1.3)), f.len > 5 && (f.box('metal', 1, f.len - 1, DECK + 0.2, DECK + 2.9, -0.1, 0.05, black), f.glass(1.1, f.len - 1.1, DECK + 0.3, DECK + 2.8, 0.07, { nu: 3, nv: 1, col: rgb(60, 72, 78), line: 0.04, use: 2 }), f.letters('seoulstn_st_lounge', f.len / 2, DECK + 3.15, 0.45, { col: blue, d: 0.03, t: 0.05, night: 1.1 })); k.cap('metal', b, DECK + 3.9, L(rgb(190, 191, 188), 1.5, 1.5)); }
   // the white roof of round beams over the moving stairs from the subway
   {
     const q: V2[] = [[4063.4, 249], [4072.4, 244.6], [4076.4, 252.8], [4067.4, 257.2]], w = L(rgb(206, 208, 206)), y = 8.9;
@@ -340,8 +343,8 @@ export function deckOf(k: Kit) {
   // the kiosk under the deck that faces the round roof, grilles beside it
   {
     const f = new Face(k, [4083, 267.1], [4072, 267.1]), g = new Face(k, [4064, 262], [4062.5, 243]), l = L(rgb(150, 142, 130), 1.5, 0);
-    for (const u of [1.6, 4.2, 6.8]) k.detail(() => f.box('metal', u, u + 1.9, 0.9, 2, 0, 0.06, L(rgb(70, 72, 74), 0, 0.14)));
-    g.box('conc', 2, 17.5, 3.4, 4.6, 0, 0.5, l), fitOut(k, g, 2.4, 11, -0.2, 2.9, 0.1, ['market', 'cafe'], 3), g.box('face', 2.4, 11, 2.9, 3.75, 0.1, 0.6, { col: rgb(112, 62, 140), aux: [0.15, 0.85, 0] }), g.letters('seoulstn_st_cvs', 6.7, 3.05, 0.55, { col: rgb(226, 228, 222), d: 0.61, t: 0.04, day: 0.3, night: 1.2 });
+    for (const u of [0.5, 2.9]) k.detail(() => f.box('metal', u, u + 1.9, 0.9, 2, 0, 0.06, L(rgb(70, 72, 74), 0, 0.14)));
+    g.box('conc', 2, 17.5, 3.4, 4.6, 0, 0.5, l), fitOut(k, g, 2.4, 11, -0.2, 2.9, -0.05, ['cafe'], 3), fitOut(k, f, 5.6, 10.7, -0.1, 2.9, -0.05, ['market'], 5), f.box('face', 5.6, 10.7, 2.9, 3.75, 0, 0.5, { col: rgb(112, 62, 140), aux: [0.15, 0.85, 0] }), f.letters('seoulstn_st_cvs', 8.1, 3.05, 0.55, { col: rgb(226, 228, 222), d: 0.51, t: 0.04, day: 0.3, night: 1.2 }), f.box('metal', 5.6, 10.7, 2.5, 2.9, 0, 0.9, L(rgb(140, 84, 60), 0.3, 0), true), g.box('face', 2.4, 11, 2.9, 3.75, 0.1, 0.6, { col: rgb(70, 58, 50), aux: [0.15, 0.85, 0] }), g.letters('seoulstn_st_cafe', 6.7, 3.05, 0.55, { col: rgb(226, 228, 222), d: 0.61, t: 0.04, day: 0.3, night: 1.2 });
     pipe(k, g, 1.2, -0.3, DECK - 0.3);
   }
   // behind and below: the walls over the tracks

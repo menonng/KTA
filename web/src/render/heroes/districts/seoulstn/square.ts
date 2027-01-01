@@ -141,7 +141,7 @@ function shelter(k: Kit, T: Land, a: V2, b: V2, deep: number, up: number, o: { f
   });
   if (o.no) { // the number of the platform on a dark post at its head
     const p = f.xz(-1.3, -0.3), q = T(...p) + up; k.tube('metal', p[0], p[1], 0.09, q, q + 3.1, BLACK, 8);
-    for (let i = 0; i < 4; i++) { const t = i * 1.5708, s: V2 = [Math.cos(t), Math.sin(t)], e = new Face(k, [p[0] - s[0] * 0.24 + s[1] * 0.24, p[1] - s[1] * 0.24 - s[0] * 0.24], [p[0] + s[0] * 0.24 + s[1] * 0.24, p[1] + s[1] * 0.24 - s[0] * 0.24]); e.rect('face', 0, 0.48, q + 2.5, q + 3.7, 0, { col: rgb(30, 32, 36), aux: [0.1, 0.1, 0] }), e.rect('face', 0.02, 0.46, q + 3.7, q + 4.15, 0, { col: rgb(206, 206, 202), aux: [0.1, 0.9, 0] }), e.letters(o.no as never, 0.24, q + 2.75, 0.62, { col: rgb(214, 216, 216), d: 0.005, t: 0.015, day: 0.3, night: 1.1 }); }
+    for (let i = 0; i < 4; i++) { const t = i * 1.5708, s: V2 = [Math.cos(t), Math.sin(t)], e = new Face(k, [p[0] - s[0] * 0.24 + s[1] * 0.24, p[1] - s[1] * 0.24 - s[0] * 0.24], [p[0] + s[0] * 0.24 + s[1] * 0.24, p[1] + s[1] * 0.24 - s[0] * 0.24]); e.rect('face', 0, 0.48, q + 2.5, q + 3.7, 0, { col: rgb(30, 32, 36), aux: [0.1, 0.1, 0] }), e.rect('face', 0.02, 0.46, q + 3.7, q + 4.15, 0, { col: rgb(206, 206, 202), aux: [0.1, 0.9, 0] }), i % 2 === 0 && e.letters(o.no as never, 0.24, q + 2.8, 0.52, { col: rgb(214, 216, 216), d: 0.005, t: 0.015, day: 0.3, night: 1.1 }); }
     k.cap('metal', [[p[0] - 0.25, p[1] - 0.25], [p[0] + 0.25, p[1] - 0.25], [p[0] + 0.25, p[1] + 0.25], [p[0] - 0.25, p[1] + 0.25]], q + 4.15, BLACK);
   }
 }
@@ -167,10 +167,10 @@ export function taxiIslands(k: Kit) {
 export function busStation(k: Kit) {
   const T = landFrom(BUS_ON), R = rng(2009), PL: [string, V2, V2, number, [number, number][], number][] = [
     // (number, from, to, width, where its roofs stand: metres from the south end, which side the buses stop at)
-    ['seoulstn_bus_4', [4153.6, 256.5], [4152.9, 160], 2.9, [[16, 30], [38, 52], [62, 76]], -1],
-    ['seoulstn_bus_5', [4160.6, 243], [4159.7, 161], 2.9, [[4, 18], [28, 42], [52, 66]], -1],
-    ['seoulstn_bus_6', [4169.3, 243], [4168.3, 160], 3.2, [[4, 18], [28, 42], [52, 66]], -1],
-    ['seoulstn_bus_7', [4189.6, 259.5], [4188.6, 171], 3, [[6, 20], [30, 44], [56, 70]], 1],
+    ['seoulstn_bus_4', [4153.6, 256.5], [4152.9, 160], 2.9, [[16, 30], [39, 53], [62, 76]], 1],
+    ['seoulstn_bus_5', [4160.6, 243], [4159.7, 161], 2.9, [[4, 18], [28.5, 42.5], [53, 67]], 1],
+    ['seoulstn_bus_6', [4169.3, 243], [4168.3, 160], 3.2, [[4, 18], [28.5, 42.5], [53, 67]], 1],
+    ['seoulstn_bus_7', [4189.6, 259.5], [4188.6, 171], 3, [[6, 20], [30.5, 44.5], [55, 69]], -1],
   ];
   // the lanes' tar, with their lines
   for (const [a, b, w] of [[[4157.1, 262], [4156.2, 150], 3.9], [[4164.9, 262], [4164, 150], 5.4], [[4179.5, 262], [4178.6, 150], 16.4]] as [V2, V2, number][]) lay(k, T, a, b, w, 0.03, TAR, 'conc', 10);
@@ -183,7 +183,7 @@ export function busStation(k: Kit) {
     island(k, T, a, b, w, 0.18, GRAN, side);
     const f = new Face(k, a, b);
     roofs.forEach(([u, v], i) => {
-      // (its front is the side the bus stops at: east for 4 to 6, both sides served from the middle)
+      // (its front is the side the bus stops at, by its doors: east of 4, 5 and 6, west of 7)
       const d = side > 0 ? w / 2 - 0.75 : -(w / 2 - 0.75), p = f.xz(u, d), q = f.xz(v, d);
       shelter(k, T, side > 0 ? p : q, side > 0 ? q : p, 1.35, 0.18, { frost: true, no: i === 0 || i === 2 ? no : undefined, name: 'seoulstn_bus_name' });
     });
