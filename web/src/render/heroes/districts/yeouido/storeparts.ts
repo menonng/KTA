@@ -13,6 +13,12 @@ export const ends = (p: Plan): [Face, Face, Face, Face] => [p.face(W0, V1, W1, V
 /** Plain: no pattern of floor, wall or ceiling on it (mats.ts tells them by the UVs, and metres of the map would count as one). */
 export const NONE: [V2, V2, V2, V2] = [[0, 0], [0, 0], [0, 0], [0, 0]];
 export const qd = (k: Kit, a: V3, b: V3, c: V3, d: V3, l: Look) => k.quad('inn', a, b, c, d, l, NONE);
+/** A box on a wall's face, indoors and plain on all its sides (Face.box gives its flanks metres of the map, which mats.ts can take for boards). */
+export function fbox(f: Face, u0: number, u1: number, y0: number, y1: number, d0: number, d1: number, l: Look, back = false) {
+  const k = f.k, P = (u: number, y: number, d: number) => f.at(u, y, d);
+  qd(k, P(u0, y0, d1), P(u1, y0, d1), P(u1, y1, d1), P(u0, y1, d1), l), qd(k, P(u0, y0, d0), P(u0, y0, d1), P(u0, y1, d1), P(u0, y1, d0), l), qd(k, P(u1, y0, d1), P(u1, y0, d0), P(u1, y1, d0), P(u1, y1, d1), l), qd(k, P(u0, y1, d1), P(u1, y1, d1), P(u1, y1, d0), P(u0, y1, d0), l), qd(k, P(u0, y0, d0), P(u1, y0, d0), P(u1, y0, d1), P(u0, y0, d1), l);
+  if (back) qd(k, P(u1, y0, d0), P(u0, y0, d0), P(u0, y1, d0), P(u1, y1, d0), l);
+}
 /** An upright round thing indoors. */
 export const drum = (k: Kit, x: number, z: number, r: number, y0: number, y1: number, l: Look, n = 12) => { const q = Array.from({ length: n }, (_, i): V2 => [x + Math.cos((i / n) * 6.28319) * r, z + Math.sin((i / n) * 6.28319) * r]); k.ring('inn', q, y0, y1, l), k.cap('inn', q, y1, l); };
 /** A quad that faces n, whichever way its corners were given. */

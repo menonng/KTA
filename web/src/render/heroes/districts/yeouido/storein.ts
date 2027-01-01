@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { disc } from '../../indoors';
 import { Face, rgb, rng, shade, type Kit, type Look, type RGB, type V2, type V3 } from '../../kit';
 import { escalator } from '../seoulstn/station';
-import { both, plan, q3, qd } from './storeparts';
+import { both, fbox, plan, q3, qd } from './storeparts';
 import { A0, A5, B6, BANKS, CAFE, CEIL, CORES, E6, F6, FL, GREAT, H6, holes, LIFTS, LOBBY, MID, outline, ov, PIERS, POSTS, S, SIX, T6, VOIDS, WAY, Z0 } from './storefloors';
 import { bays, toward } from './storeshops';
 import { C0, C1, V1, W1, X0 } from './storeplan';
@@ -109,8 +109,8 @@ export function storeInside(k: Kit) {
       for (const u of [0, w]) q3(k, 'inn', f.at(u, y, 0), f.at(u, y, -deep), f.at(u, top, -deep), f.at(u, top, 0), [f.t[0] * (u ? -1 : 1), 0, f.t[1] * (u ? -1 : 1)], lit(shade(tint, 0.94), 3, 0.28));
       const C = top - 0.05; q3(k, 'inn', f.at(-0.3, C, 0), f.at(w + 0.3, C, 0), f.at(w + 0.3, C, -deep), f.at(-0.3, C, -deep), [0, -1, 0], lit(dark, 3, 0.2));
       const lintel = i === 0 ? 4.3 : 3.5, face = i === 0 ? [rgb(40, 38, 38), rgb(196, 184, 164), rgb(58, 50, 44), rgb(206, 202, 194), rgb(30, 34, 40)][b.n % 5] : i === 5 ? rgb(66, 58, 52) : i === 2 ? rgb(96, 98, 100) : rgb(200, 196, 188);
-      f.box('inn', 0, w, y + lintel, top, -0.35, 0.06, lit(face, 2.2, 0.26));
-      for (const u of [0, w - 0.35]) f.box('inn', u, u + 0.35, y, y + lintel, -0.4, 0.05, lit(i === 0 ? face : TONE[i][3], 2.2, 0.28));
+      fbox(f, 0, w, y + lintel, top, -0.35, 0.06, lit(face, 2.2, 0.26));
+      for (const u of [0, w - 0.35]) fbox(f, u, u + 0.35, y, y + lintel, -0.4, 0.05, lit(i === 0 ? face : TONE[i][3], 2.2, 0.28));
       // (two lines of lamps in each: what lights it, by night too)
       for (const d of [-2.2, -5]) if (-d < deep - 0.4) q3(k, 'inn', f.at(0.9, C - 0.03, d), f.at(w - 0.9, C - 0.03, d), f.at(w - 0.9, C - 0.03, d - 0.14), f.at(0.9, C - 0.03, d - 0.14), [0, -1, 0], lit(WARM, 3, 2.2));
       if (b.shop[0]) k.detail(() => {
@@ -125,7 +125,7 @@ export function storeInside(k: Kit) {
     const e = S((a + b) / 2) + 7.6, y = FL[i], f = toward(k, [s * e, a], [s * e, b], [0, (a + b) / 2]), w = f.len;
     f.rect('inn', 0, w, y, CEIL[i], 0, lit(rgb(176, 168, 156), 3, 0.34)), q3(k, 'inn', P3(s * S(a), CEIL[i] - 0.02, a), P3(s * S(a), CEIL[i] - 0.02, b), P3(s * e, CEIL[i] - 0.02, b), P3(s * e, CEIL[i] - 0.02, a), [0, -1, 0], lit(WHITE, 3, 0.34));
     for (const v of [a, b]) { const g = toward(k, [s * S(v), v], [s * e, v], [s * e, (a + b) / 2]); g.rect('inn', 0, g.len, y, CEIL[i], 0.01, lit(rgb(188, 180, 168), 3, 0.3)); }
-    k.detail(() => { for (const u of [w * 0.27, w * 0.73]) { f.box('inn', u - 0.62, u + 0.62, y, y + 2.45, 0, 0.06, lit(rgb(96, 98, 100), 3, 0.1)), f.rect('inn', u - 0.52, u - 0.01, y + 0.02, y + 2.3, 0.07, lit(rgb(176, 180, 182), 2, 0.26)), f.rect('inn', u + 0.01, u + 0.52, y + 0.02, y + 2.3, 0.07, lit(rgb(170, 174, 176), 2, 0.26)), f.box('inn', u - 0.25, u + 0.25, y + 2.6, y + 2.75, 0, 0.05, lit(rgb(255, 170, 90), 2, 0.9)); } f.letters('yeouido_s_f' + (i + 1), w / 2, y + 3.2, 0.7, { col: rgb(70, 66, 62), d: 0.02, t: 0, day: 0.2, night: 0.3 }); });
+    k.detail(() => { for (const u of [w * 0.27, w * 0.73]) { fbox(f, u - 0.62, u + 0.62, y, y + 2.45, 0, 0.06, lit(rgb(96, 98, 100), 3, 0.1)), f.rect('inn', u - 0.52, u - 0.01, y + 0.02, y + 2.3, 0.07, lit(rgb(176, 180, 182), 2, 0.26)), f.rect('inn', u + 0.01, u + 0.52, y + 0.02, y + 2.3, 0.07, lit(rgb(170, 174, 176), 2, 0.26)), fbox(f, u - 0.25, u + 0.25, y + 2.6, y + 2.75, 0, 0.05, lit(rgb(255, 170, 90), 2, 0.9)); } f.letters('yeouido_s_f' + (i + 1), w / 2, y + 3.2, 0.7, { col: rgb(70, 66, 62), d: 0.02, t: 0, day: 0.2, night: 0.3 }); });
   }
   // ---- the island's cores, piers of stone, white posts
   for (let i = 0; i < 4; i++) for (const [n, [o, a, b]] of CORES.entries()) {
@@ -146,13 +146,13 @@ export function storeInside(k: Kit) {
   // ---- the first floor's ways in: stone walls, lamps like discs under the ceiling
   for (const s of [-1, 1]) {
     const e = S(45.6);
-    for (const v of WAY) { const f = toward(k, [s * 44, v], [s * e, v], [s * 40, 52]); panel(f, 0, f.len, FL[0], CEIL[0], 0.02, lit(rgb(198, 184, 164), 2.4, 0.38)); k.detail(() => { for (let u = 0; u < f.len; u += 2.4) f.box('inn', u - 0.02, u + 0.02, FL[0], CEIL[0], 0.02, 0.035, lit(rgb(146, 132, 112), 3, 0.2)); f.box('inn', 1.2, 4.2, FL[0] + 0.5, FL[0] + 3.4, 0.03, 0.16, lit(rgb(30, 30, 32), 2, 0.1)), f.pic(v < 50 ? 'store_led1' : 'store_led2', 1.3, 4.1, FL[0] + 0.6, FL[0] + 3.3, 0.17, 1.1, 2); f.box('inn', 6.2, 8, FL[0] + 0.9, FL[0] + 2.4, 0.03, 0.1, lit(rgb(60, 58, 56), 2, 0.1)), f.pic('store_guide', 6.3, 7.9, FL[0] + 1, FL[0] + 2.3, 0.11, 0.9, 2); }); }
+    for (const v of WAY) { const f = toward(k, [s * 44, v], [s * e, v], [s * 40, 52]); panel(f, 0, f.len, FL[0], CEIL[0], 0.02, lit(rgb(198, 184, 164), 2.4, 0.38)); k.detail(() => { for (let u = 0; u < f.len; u += 2.4) fbox(f, u - 0.02, u + 0.02, FL[0], CEIL[0], 0.02, 0.035, lit(rgb(146, 132, 112), 3, 0.2)); fbox(f, 1.2, 4.2, FL[0] + 0.5, FL[0] + 3.4, 0.03, 0.16, lit(rgb(30, 30, 32), 2, 0.1)), f.pic(v < 50 ? 'store_led1' : 'store_led2', 1.3, 4.1, FL[0] + 0.6, FL[0] + 3.3, 0.17, 1.1, 2); fbox(f, 6.2, 8, FL[0] + 0.9, FL[0] + 2.4, 0.03, 0.1, lit(rgb(60, 58, 56), 2, 0.1)), f.pic('store_guide', 6.3, 7.9, FL[0] + 1, FL[0] + 2.3, 0.11, 0.9, 2); }); }
     for (const v of [42.35, 61.65]) { const f = toward(k, [s * 50.6, v], [s * 44, v], [s * 47, 52]); f.rect('inn', 0, f.len, 0, CEIL[0], 0, lit(rgb(194, 180, 158), 1.6, 0.34)); }
     for (const [v, w] of [[42.3, 45.6], [61.7, 58.6]]) { const f = toward(k, [s * 44, v], [s * 44, w], [s * 50, 52]); f.rect('inn', 0, f.len, 0, CEIL[0], 0, lit(rgb(194, 180, 158), 1.6, 0.34)); }
     k.cap('inn', ring([[s * 44, 42.3], [s * 50.9, 42.3], [s * 50.9, 61.7], [s * 44, 61.7]]), CEIL[0], lit(TONE[0][1], 2, 0.34), true);
     // the slanting way to the corner by the hotel
     const A: [V2, V2][] = [[[18.4, 122.4], [24.35, 129.4]], [[24.35, 129.4], [24.35, 135.6]], [[18.5, 114.5], [33.7, 129.5]], [[33.7, 129.5], [35.5, 131.3]], [[35.5, 131.3], [35.5, 135.6]]];
-    for (const [a, b] of A) { const f = toward(k, [s * a[0], a[1]], [s * b[0], b[1]], [s * 27, 128]); f.rect('inn', 0, f.len, -0.1, CEIL[0], 0, lit(rgb(194, 180, 158), 2, 0.36)); k.detail(() => { if (f.len > 8) for (let u = 1; u < f.len - 3; u += 5) f.box('inn', u, u + 3.6, 0.6, 3.6, 0, 0.1, lit(rgb(40, 38, 38), 2, 0.1)), f.pic(u < 5 ? 'store_led2' : 'store_led1', u + 0.1, u + 3.5, 0.7, 3.5, 0.11, 0.9, 2); }); }
+    for (const [a, b] of A) { const f = toward(k, [s * a[0], a[1]], [s * b[0], b[1]], [s * 27, 128]); f.rect('inn', 0, f.len, -0.1, CEIL[0], 0, lit(rgb(194, 180, 158), 2, 0.36)); k.detail(() => { if (f.len > 8) for (let u = 1; u < f.len - 3; u += 5) fbox(f, u, u + 3.6, 0.6, 3.6, 0, 0.1, lit(rgb(40, 38, 38), 2, 0.1)), f.pic(u < 5 ? 'store_led2' : 'store_led1', u + 0.1, u + 3.5, 0.7, 3.5, 0.11, 0.9, 2); }); }
     k.cap('inn', ring([[s * 24.4, 129.4], [s * 33.7, 129.4], [s * 35.5, 131.3], [s * 35.5, 135.9], [s * 24.4, 135.9]]), CEIL[0], lit(TONE[0][1], 2, 0.34), true);
     const r0 = P3(s * 24.4, FL[0], 129.6), r1 = P3(s * 35.4, FL[0], 129.6), r2 = P3(s * 35.4, -0.08, 136.2), r3 = P3(s * 24.4, -0.08, 136.2); q3(k, 'inn', r0, r1, r2, r3, [0, 1, 0], lit(TONE[0][0], 1, 0.26));
   }
@@ -184,14 +184,14 @@ export function storeInside(k: Kit) {
     const f = toward(k, [s * 24.5, C0], [s * 24.5, C1], [0, 50]), w = f.len; f.rect('inn', 0, w, CEIL[5], 44.9, 0, lit(rgb(212, 213, 211), 0.9, 0.3));
     q3(k, 'inn', P3(s * 24.5, CEIL[5], C0), P3(s * 24.5, CEIL[5], C1), P3(s * F6, CEIL[5], C1), P3(s * F6, CEIL[5], C0), [0, -1, 0], lit(TONE[5][1], 1.6, 0.34));
     k.detail(() => {
-      for (let q = 0.6; q < w; q += 1.2) if (![4, 47, 89, 132].some((c) => Math.abs(q - c) < 4)) f.box('inn', q - 0.1, q + 0.1, CEIL[5] + 0.15, 44.7, 0, 0.16, lit(rgb(222, 224, 222), 0.8, 0.34));
-      for (const c of [4, 47, 89, 132]) { f.box('inn', c - 3.6, c + 3.6, CEIL[5] + 0.1, 44.7, 0, 0.05, lit(rgb(186, 190, 190), 1, 0.24)); for (const q of [-1.7, 1.7]) f.box('inn', c + q - 0.9, c + q + 0.9, 41.5, 43.4, 0.05, 0.09, lit(rgb(70, 78, 82), 1, 0.1)); }
+      for (let q = 0.6; q < w; q += 1.2) if (![4, 47, 89, 132].some((c) => Math.abs(q - c) < 4)) fbox(f, q - 0.1, q + 0.1, CEIL[5] + 0.15, 44.7, 0, 0.16, lit(rgb(222, 224, 222), 0.8, 0.34));
+      for (const c of [4, 47, 89, 132]) { fbox(f, c - 3.6, c + 3.6, CEIL[5] + 0.1, 44.7, 0, 0.05, lit(rgb(186, 190, 190), 1, 0.24)); for (const q of [-1.7, 1.7]) fbox(f, c + q - 0.9, c + q + 0.9, 41.5, 43.4, 0.05, 0.09, lit(rgb(70, 78, 82), 1, 0.1)); }
       f.rect('inn', 0, w, CEIL[5], CEIL[5] + 0.12, 0.18, lit(WARM, 1, 0.9));
     });
   }
   edge([[-8, 109.6], [8, 109.6]], [0, 100]); k.detail(() => rail(k, [ov(-8, 109.6), ov(8, 109.6)], y6, false));
   for (const [v, t] of [[A5 + 0.06, 20], [Z0 - 0.06, 20]]) { for (const s of [-1, 1]) { const f = toward(k, [s * 24.5, v], [s * B6, v], [s * 26, t]); f.rect('inn', 0, f.len, y6, CEIL[5], 0, lit(WHITE, 1.4, 0.34)); } }
   // what one sees through the glass towards the hotel: a wall of stone with pictures, a floor
-  { const v = V1 - 7.9, f = toward(k, [-23.8, v], [23.8, v], [0, 140]); f.rect('inn', 0, f.len, 0, CEIL[0] + 3, 0, lit(rgb(190, 176, 154), 1.4, 0.36)), k.cap('inn', p.rect(W1, X0, V1 - 8, V1 - 4.3), 0.05, lit(TONE[0][0], 1, 0.28)); k.detail(() => { for (let u = 3; u < f.len - 4; u += 6.4) f.box('inn', u, u + 4, 0.5, 4, 0, 0.12, lit(rgb(44, 42, 42), 1, 0.1)), f.pic(Math.round(u) % 2 ? 'store_led1' : 'store_led2', u + 0.1, u + 3.9, 0.6, 3.9, 0.13, 0.9, 1); }); }
+  { const v = V1 - 7.9, f = toward(k, [-23.8, v], [23.8, v], [0, 140]); f.rect('inn', 0, f.len, 0, CEIL[0] + 3, 0, lit(rgb(190, 176, 154), 1.4, 0.36)), k.cap('inn', p.rect(W1, X0, V1 - 8, V1 - 4.3), 0.05, lit(TONE[0][0], 1, 0.28)); k.detail(() => { for (let u = 3; u < f.len - 4; u += 6.4) fbox(f, u, u + 4, 0.5, 4, 0, 0.12, lit(rgb(44, 42, 42), 1, 0.1)), f.pic(Math.round(u) % 2 ? 'store_led1' : 'store_led2', u + 0.1, u + 3.9, 0.6, 3.9, 0.13, 0.9, 1); }); }
   void MID, void SIX.cafe;
 }
