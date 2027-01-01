@@ -340,63 +340,6 @@ export function insurer(k: Kit) {
 const b0 = (T: number) => T - 3.2;
 
 /**
- * The corner block (세종대로 159): nine storeys of cream tile with ribbon windows in green glass over three dark ones, a board across
- * the roof that hides the plant.
- */
-export function cornerBlock(k: Kit) {
-  const ring: V2[] = [[4492.45, -1464.5], [4490.8, -1463.6], [4479.05, -1474.95], [4486.2, -1480.25], [4491.8, -1482.1]];
-  const cream = L(rgb(170, 162, 138), 1.2, 0.85), dark = L(rgb(46, 46, 48), 1.6, 0.8), T = 37.8, y0 = 11.2, n = 8, fh = 3.28;
-  const R = rng(196);
-  for (const f of k.faces(ring)) {
-    const W = f.len, e = W > 5 ? 1.7 : 0.3;
-    for (let j = 0; j < n; j++) {
-      const y = y0 + j * fh;
-      if (W < 3) { f.rect('stone', 0, W, y, y + fh, 0, cream); continue; }
-      const h = { u0: e, u1: W - e, y0: y + 1.15, y1: y + 2.65 };
-      f.rect('stone', 0, W, y, h.y0, 0, cream);
-      f.rect('stone', 0, h.u0, h.y0, h.y1, 0, cream);
-      f.rect('stone', h.u1, W, h.y0, h.y1, 0, cream);
-      f.rect('stone', 0, W, h.y1, y + fh, 0, cream);
-      f.reveal('stone', h, 0.22, cream);
-      const m = Math.max(2, Math.round((W - 2 * e) / 1.35));
-      f.glass(h.u0, h.u1, h.y0, h.y1, -0.22, { nu: m, nv: 1, col: R() > 0.4 ? rgb(92, 130, 122) : rgb(64, 84, 86), line: 0.05, use: 0 });
-      k.detail(() => {
-        for (let i = 0; i < m; i += 3) f.frame({ u0: h.u0 + ((h.u1 - h.u0) * i) / m, u1: h.u0 + ((h.u1 - h.u0) * Math.min(m, i + 3)) / m, y0: h.y0, y1: h.y1 }, -0.22, 0.07, 0.07, L(rgb(196, 194, 182)));
-        f.box('metal', h.u0, h.u1, h.y0 + 0.42, h.y0 + 0.48, -0.22, -0.15, L(rgb(196, 194, 182)));
-      });
-    }
-    f.rect('stone', 0, W, y0 + n * fh, T, 0, cream);
-    // the dark foot, with the shops
-    f.rect('stone', 0, W, 4.4, y0, 0.05, dark);
-    if (W > 5) {
-      for (const y of [5.6, 8.6]) f.glass(e, W - e, y, y + 1.7, 0.07, { nu: Math.round(W / 1.6), nv: 1, col: rgb(52, 58, 62), line: 0.05, use: 2 });
-      f.box('stone', 0, 0.8, 0, 4.4, -0.3, 0.05, dark);
-      f.box('stone', W - 0.8, W, 0, 4.4, -0.3, 0.05, dark);
-      f.box('metal', 0.8, W - 0.8, 3.5, 4.4, -0.2, 0.05, L(BLACK));
-      // (the block narrows to a point at its north end: rooms only where there is depth for them)
-      const e1 = f.n[0] > 0.9 ? 9.6 : 0.8;
-      if (e1 > 1) fitOut(k, f, 0.8, e1, 0.1, 3.5, -0.1, ['cafe'], 159);
-      f.glass(e1, W - 0.8, 0.1, 3.5, -0.05, { nu: Math.max(2, Math.round((W - e1) / 1.6)), nv: 1, col: rgb(92, 96, 92), line: 0.05, use: 2 });
-      k.detail(() => f.box('metal', 0, W, 4.4, 4.5, 0.05, 0.3, L(rgb(90, 88, 84)), true));
-    } else f.rect('stone', 0, W, 0, 4.4, 0.05, dark);
-  }
-  flat(k, ring, T, 0.7, 0.25, cream);
-  const f = facing(k, ring, 1, 0);
-  f.letters('books', f.len * 0.36, 3.72, 0.44, { col: rgb(206, 202, 190), d: 0.06, t: 0.05, day: 0.02, night: 1.1 });
-  f.letters('law', f.len * 0.5, y0 + 7 * fh + 0.3, 0.55, { col: rgb(70, 84, 104), d: 0.02, t: 0.06, day: 0, night: 0.9 });
-  // the board, a second one round the corner to the south
-  const s = facing(k, ring, -0.6, 1);
-  for (const [g, a, b] of [[f, 0.4, f.len], [s, 0.2, s.len]] as const) {
-    g.box('metal', a, b, T + 0.4, T + 7.6, -0.9, -0.25, L(rgb(36, 40, 46), 1.4, 1.4), true);
-    g.pic('ad_roof', a + 0.12, b - 0.12, T + 0.5, T + 7.5, -0.22, 0, 0.5, 'sign');
-  }
-  k.detail(() => {
-    for (let u = 1; u < f.len; u += 2.6) k.bar('metal', f.at(u, T + 6.4, -0.9), f.at(u, T - 0.6, -4), 0.12, 0.12, L(STEEL));
-    for (let u = 1; u < f.len; u += 2.6) f.box('metal', u, u + 0.1, T + 7.6, T + 7.9, -0.3, 0.6, L(STEEL), true);
-  });
-}
-
-/**
  * The hotel (새문안로 97): two slabs of glass with close upright blades, a dark slot between them on the east side, a crown of open
  * grid, a splayed soffit over a glass podium. 101.5 m. The map holds seven scraps of old houses here instead: its corners were
  * found by crossing the bearings from three panoramas (within about 2 m); the depth to the north is from one bearing.

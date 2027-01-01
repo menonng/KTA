@@ -18,5 +18,14 @@
   "books": {"t": "다온커피", "f": "extra"},
   "pharm": {"t": "광화문약국", "f": "extra"},
   "tower": {"t": "D", "f": "jost"},
-  "law": {"t": "법무법인 새길", "f": "extra"}
+  "law": {"t": "법무법인 새길", "f": "extra"},
+  "gb_tea": {"t": "다온다과", "f": "extra"},
+  "gb_soap": {"t": "THE SOAP ROOM", "f": "semi"},
+  "gb_cacao": {"t": "카카오담", "f": "extra"},
+  "gb_cacao2": {"t": "CACAODAM", "f": "semi"},
+  "gb_tax": {"t": "세무회계 온새", "f": "extra"},
+  "gb_trip": {"t": "솔길여행", "f": "extra"},
+  "gb_board": {"t": "Vivid 8K", "f": "extra"},
+  "gb_lz": {"t": "LZ전자", "f": "extra"},
+  "gb_board2": {"t": "거실이 밝아집니다", "f": "extra"}
 }

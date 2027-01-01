@@ -124,23 +124,41 @@ export function drawSigns(p: SignPage) {
     g.ellipse(w / 2, h * 0.66, w * 0.26, h * 0.2, 0.3, 0, 7);
     g.fill();
   });
-  p.put('ad_roof', 420, 176, (g, w, h) => {
-    g.fillStyle = '#1f2a34';
-    g.fillRect(0, 0, w, h);
-    const q = g.createLinearGradient(w * 0.5, 0, w, h);
-    q.addColorStop(0, '#4d7f8c');
-    q.addColorStop(0.5, '#a07f58');
-    q.addColorStop(1, '#7c4a56');
-    g.fillStyle = q;
+  // stood out on the pavement before the corner block's shops
+  const stand = (id: string, ground: string, ink: string, head: string, rows: string[], art: (g: CanvasRenderingContext2D, w: number, h: number) => void) =>
+    p.put(id, 120, 210, (g, w, h) => {
+      g.fillStyle = ground;
+      g.fillRect(0, 0, w, h);
+      art(g, w, h);
+      g.fillStyle = ink;
+      g.textAlign = 'center';
+      g.font = `900 24px ${FONT}`;
+      g.fillText(head, w / 2, 34);
+      g.font = `600 12px ${FONT}`;
+      rows.forEach((t, i) => g.fillText(t, w / 2, h - 14 - (rows.length - 1 - i) * 17));
+      g.textAlign = 'left';
+    });
+  stand('gb_choc', '#3a2822', '#d8c6a0', '카카오담', ['핫초코 5,500', '생초콜릿 상자'], (g, w) => {
+    for (let i = 0; i < 9; i++) {
+      g.fillStyle = ['#6b4028', '#8a5836', '#4c2c1e'][i % 3];
+      g.beginPath();
+      g.roundRect(w * 0.16 + (i % 3) * 29, 56 + Math.floor(i / 3) * 31, 25, 26, 5);
+      g.fill();
+      g.fillStyle = 'rgba(220,190,150,0.4)';
+      g.fillRect(w * 0.16 + (i % 3) * 29 + 5, 60 + Math.floor(i / 3) * 31, 14, 2);
+    }
+  });
+  stand('gb_cake', '#c9c0a8', '#4a3c30', '오늘의 다과', ['개성주악 3,800', '쑥라테 6,000'], (g, w) => {
+    g.fillStyle = '#8d9a78';
     g.beginPath();
-    g.roundRect(w * 0.56, h * 0.18, w * 0.38, h * 0.6, 6);
+    g.ellipse(w / 2, 122, 44, 15, 0, 0, 7);
     g.fill();
-    g.fillStyle = '#cfccc2';
-    g.font = `800 40px ${FONT}`;
-    g.fillText('더 밝은', 26, 74);
-    g.fillText('거실', 26, 122);
-    g.font = `700 17px ${FONT}`;
-    g.fillText('LZ전자', 28, 154);
+    for (let i = 0; i < 5; i++) {
+      g.fillStyle = ['#b9793c', '#a86a34', '#d2b27c'][i % 3];
+      g.beginPath();
+      g.ellipse(w / 2 - 26 + (i % 3) * 26 + (i > 2 ? 13 : 0), i > 2 ? 90 : 110, 15, 12, 0, 0, 7);
+      g.fill();
+    }
   });
   // pierced sheet: twelve by eight square holes, some with light glass behind them
   p.put('holes', 192, 128, (g, w, h) => {
