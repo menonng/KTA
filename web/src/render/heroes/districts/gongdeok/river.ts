@@ -1,13 +1,14 @@
 // The lower end of 마포대로: the hotel by the bridge.
 import { Face, inset, rgb, rng, type Kit, type Look, type V2, type V3 } from '../../kit';
 import { fitOut } from '../../trades';
-import { awning, back, fin, floors, grid, L, parapet, skin, slat, spans, topGear, WHITE } from './parts';
+import { camera, doors } from '../ydp/fittings';
+import { awning, coping, fin, floors, grid, L, parapet, roofRow, service, skin, slat, spans, STEEL, topGear, WARM, WHITE } from './parts';
 
 /** 마포대로 8: a tall blade of glass and white fins, slit open below its crown, the crown's round end lying over a lower white wing. */
 export function riverHotel(k: Kit) {
   const A: V2 = [1649.8, 2184.3], B: V2 = [1638.85, 2239.05], round: V2[] = [[1639.25, 2242], [1640.75, 2244.65], [1643, 2246.65], [1645.85, 2247.7]], SE: V2 = [1675.75, 2253.6], NE: V2 = [1686.05, 2202.2], n3: V2 = [1682.2, 2197.9], n2: V2 = [1678, 2194.4], n1: V2 = [1665.05, 2191.8], n0: V2 = [1665.9, 2187.5];
   const F = new Face(k, A, B), w = F.len, T = 100, P = 21.5, y0 = 82.4, y1 = 86.2, v0 = 10.8, q0 = 38, FL = 3.32;
-  const sky = rgb(112, 136, 158), white = L(rgb(204, 206, 206)), panel = L(rgb(202, 202, 198), 1.3, 0.8), dk = L(rgb(72, 80, 88));
+  const sky = rgb(112, 136, 158), white = L(rgb(184, 187, 188), 0, 3.32), panel = L(rgb(178, 178, 174), 1.3, 0.8), dk = L(rgb(72, 80, 88));
   /** Glass by the storey with a white fin at each bay. */
   const wall = (f: Face, u0: number, u1: number, a: number, b: number, step = 3) => {
     const c = Math.max(1, Math.round((u1 - u0) / step));
@@ -50,6 +51,7 @@ export function riverHotel(k: Kit) {
     }
   }
   new Face(k, W[5], W[0]).rect('stone', 0, 27.3, P, y0 - 0.6, 0, panel);
+  F.rect('metal', q0 - 0.1, q0 + 1.6, 4.4, y0, -0.42, dk); // (the joint between hall and wing)
   k.cap('conc', W, y0 - 0.6, L(rgb(140, 138, 134)));
   k.cap('stone', W, 15.6, panel, true);
 
@@ -69,7 +71,7 @@ export function riverHotel(k: Kit) {
   F.box('metal', 2, 16, T, T + 3, -9, -2.4, L(rgb(150, 160, 166)));
 
   // the podium: a tall glazed hall, white ribs bending out over it like staves, a slab on top
-  fitOut(k, F, 0.6, q0, 0.1, 4.4, -1.4, ['lobby', 'cafe', 'lobby', 'cafe', 'lobby'], 1);
+  fitOut(k, F, 0.6, q0, 0.1, 4.4, -1.4, ['lobby', 'office', 'lobby', 'cafe', 'lobby'], 1);
   F.glass(0.6, q0, 4.4, 9, -1.3, { nu: 18, nv: 1, col: rgb(120, 112, 96), use: 3, line: 0.05 });
   F.rect('metal', 0, 0.6, 0, 9, 0, white);
   F.box('metal', 0, q0, 9, 9.6, -1.6, 0.9, white);
@@ -92,11 +94,20 @@ export function riverHotel(k: Kit) {
   for (let i = 0; i < 5; i++) {
     const p = [F.xz(q0, 0), B, round[1], round[3], SE, NE][i], r = [B, round[1], round[3], SE, NE][i], f = new Face(k, p, r);
     if (i === 4) continue;
-    fitOut(k, f, 0, f.len, 0.1, 4.4, -1.2, ['lobby', 'cafe', 'lobby'], 2);
+    if (i === 1 || i === 2) f.glass(0, f.len, 0.1, 4.4, -1.2, { nu: Math.max(2, Math.round(f.len / 1.4)), nv: 1, col: rgb(84, 80, 72), use: 2, line: 0.05 }); else fitOut(k, f, 0, f.len, 0.1, 4.4, -1.2, ['lobby', 'lobby', 'office'], 2);
     f.glass(0, f.len, 4.4, 8.8, -1.1, { nu: Math.max(2, Math.round(f.len / 2)), nv: 1, col: rgb(120, 112, 96), use: 3, line: 0.05 });
     f.box('metal', 0, 0.4, 0, 8.8, -1.2, -0.1, white);
   }
   awning(k, F, 40, 52, 5, 0.6, 3, white, 1);
   F.part(0, q0, 0.95).letters('gongdeok_yeoul', 8, 9.05, 0.5, { col: rgb(72, 76, 82), d: 0, t: 0.08, day: 0, night: 0.8 });
+  // at the ground: mullions and doors of the hall, a stone step, tubs, lamps under both slabs; the back and the roof
+  k.detail(() => {
+    for (const [f, a, b, d] of [[F, 0.6, q0, -1.4], [F, q0 + 0.4, w, -1.2]] as [Face, number, number, number][]) { const c = Math.round((b - a) / 1.7); for (let i = 0; i <= c; i++) { const u = a + ((b - a) * i) / c; f.box('metal', Math.max(a, u - 0.035), Math.min(b, u + 0.035), 0.1, 4.4, d, d + 0.1, L(rgb(96, 100, 104))); } for (const y of [0.14, 2.75, 4.36]) f.box('metal', a, b, y - 0.035, y + 0.035, d, d + 0.09, L(rgb(96, 100, 104))); }
+    F.box('stone', 0, w, 0, 0.1, -1.4, 0.5, L(rgb(132, 130, 126), 1.2, 0)), F.box('conc', 43.2, 48.8, 0.1, 0.115, -0.9, 1.4, L(rgb(50, 52, 54)));
+    for (const u of [4, 14, 24, 34, 41, 51]) { const p = F.xz(u, 0.2); k.box('conc', p[0], 0.1, p[1], 0.32, 0.6, 0.32, 0.3, L(rgb(104, 102, 98))), k.shrub(p[0], 0.66, p[1], 0.56, Math.floor(u * 11)); }
+    for (let u = 1.6; u < q0; u += 2.5) k.quad('lamp', F.at(u - 0.1, 8.99, -0.1), F.at(u + 0.1, 8.99, -0.1), F.at(u + 0.1, 8.99, 0.1), F.at(u - 0.1, 8.99, 0.1), L(WARM));
+  });
+  doors(F, 43.6, 45.9, 0.12, 2.75, -1.1, L(STEEL)), doors(F, 46.1, 48.4, 0.12, 2.75, -1.1, L(STEEL)), doors(F, 17, 19.2, 0.12, 2.75, -1.3, L(STEEL)), F.wash(40.5, 51.5, 4.9, 0.4, -1.08, rgb(52, 46, 34)), F.wash(1, q0 - 1, 8.9, 4.6, -1.2, rgb(40, 36, 28));
+  { const e = new Face(k, SE, NE); service(k, e, P, { col: rgb(150, 150, 146) }), coping(e, T, white), coping(F, T, white), roofRow(k, e, 6, 30, T - 1.4, -3, 711); } camera(F, 39.2, 5.2), camera(F, 53, 5.2);
   F.letters('gongdeok_yeoul', 5.4, T - 3, 1.5, { col: WHITE, side: rgb(140, 144, 148), d: 0.35, t: 0.2, day: 0.14, night: 1.3 });
 }

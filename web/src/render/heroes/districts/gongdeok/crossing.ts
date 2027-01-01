@@ -1,8 +1,9 @@
 // 공덕 네거리: the oil company's folded glass sail.
 // (docs/districts/gongdeok.md 1: photographs and measures)
-import { Face, inset, rgb, rng, shade, type Kit, type V2, type V3 } from '../../kit';
+import { Face, inset, rgb, type Kit, type V2, type V3 } from '../../kit';
 import { fitOut } from '../../trades';
-import { awning, back, bed, DARK, fin, floors, front, grid, L, parapet, sheet, skin, slat, STEEL, topGear, WHITE, type Span } from './parts';
+import { camera, doors } from '../ydp/fittings';
+import { DARK, front, hedge, L, parapet, roofRow, service, sheet, skin, slat, STEEL, topGear, WHITE, type Span } from './parts';
 
 /** 백범로 192: a dark block behind bronze blades, wrapped at its corner by a sail of blue glass folded sharply in two. */
 export function soil(k: Kit) {
@@ -114,10 +115,24 @@ export function soil(k: Kit) {
   front(k, NE, 0, 5.4, 0, G, 1, 0.9, ['cafe'], 1, { look: pier, m: 'metal', deep: 0.7 });
   front(k, NE, 16.6, w, 0, G, 3, 0.9, ['lobby', 'cafe', 'lobby'], 2, { look: pier, m: 'metal', deep: 0.7, door: 2 });
   front(k, NW, 0, NW.len, 0, G, 6, 0.9, ['cafe', 'cafe', 'lobby', 'office', 'office', 'office'], 0, { look: pier, m: 'metal', deep: 0.7, door: 3 });
-  for (const f of rest) if (f.len > 4) front(k, f, 0, f.len, 0, G, Math.round(f.len / 5.5), 0.9, ['office'], 5, { look: pier, m: 'metal', deep: 0.5 });
+  for (const f of rest) if (f.len > 4) { // (the sides away from the streets: an office in the end bays, glass with baked rooms between)
+      const q = Math.max(2, Math.round(f.len / 5.5)), s = f.len / q; for (let i = 0; i <= q; i++) f.box('metal', Math.max(0, i * s - 0.45), Math.min(f.len, i * s + 0.45), 0, G, -0.6, 0, pier);
+      for (let i = 0; i < q; i++) { const a = i * s + 0.45, b = (i + 1) * s - 0.45; if (i === 0 || i === q - 1) fitOut(k, f, a, b, 0.14, G, -0.5, ['office'], 5 + i); else f.glass(a, b, 0.14, G, -0.5, { nu: 3, nv: 2, col: rgb(40, 48, 54), line: 0.05, use: 0 }); f.box('metal', a, b, 0, 0.14, -0.55, -0.4, L(DARK)); k.detail(() => { for (let j = 0; j <= 3; j++) { const u = a + ((b - a) * j) / 3; f.box('metal', Math.max(a, u - 0.03), Math.min(b, u + 0.03), 0.14, G, -0.5, -0.42, L(DARK)); } f.box('metal', a, b, 2.6, 2.67, -0.5, -0.42, L(DARK)); }); }
+    }
     else f.rect('metal', 0, f.len, 0, G, 0, pier);
-  bed(k, NW, 2, 15, 3.4, 5, 0.55, L(rgb(178, 172, 160), 1.2, 0.3), 11);
-  bed(k, NW, 19.5, 32, 3.4, 5, 0.55, L(rgb(178, 172, 160), 1.2, 0.3), 23);
+  // the corner garden: clipped hedges in stone beds, red pines standing in them, the directory by the door, lamps, a rack of bicycles
+  const kb = L(rgb(146, 142, 132), 1.2, 0);
+  hedge(k, NW, 2, 15, 3.4, 5, kb, 11, 0.5, 0.6), hedge(k, NW, 19.5, 32, 3.4, 5, kb, 23, 0.5, 0.6);
+  for (const [i, [u, h]] of ([[3.6, 6.4], [8.2, 7.6], [13.4, 5.8], [21.4, 6.6], [27, 7.4]] as [number, number][]).entries()) k.pine(...NW.at(u, 0.45, 4.2), h, 71 + i);
+  NW.box('metal', 16.6, 17.5, 0, 3.6, 2.6, 2.85, L(rgb(44, 46, 48)), true);
+  k.detail(() => {
+    for (let i = 0; i < 8; i++) NW.rect('face', 16.72, 17.0 + ((i * 5) % 4) * 0.1, 0.8 + i * 0.3, 0.9 + i * 0.3, 2.856, { col: rgb(170, 168, 158), aux: [0.05, 0.5, 0] });
+    for (let i = 0; i < 6; i++) { const p = NW.xz(18.2, 1.2 + i * 0.55); k.tube('metal', p[0], p[1], 0.06, 0, 0.8, L(rgb(70, 72, 74)), 8); }
+    for (const f of [NE, NW]) f.box('stone', 0, f.len, 0, 0.1, 0, 0.5, L(rgb(118, 116, 110), 1.2, 0));
+  });
+  doors(NE, 9.2, 11.1, 0.12, 2.9, -2.1), doors(NE, 11.2, 13.1, 0.12, 2.9, -2.1), NE.box('stone', 6.9, 15.4, 0, 0.12, -2.3, 1, L(rgb(112, 110, 106), 0.9, 0.9)), k.detail(() => NE.box('conc', 9.3, 13, 0.12, 0.135, -1.6, 0.4, L(rgb(48, 50, 52))));
+  NE.wash(7, 15.3, 10.4, 5, -2.1, rgb(50, 46, 36)), NE.wash(5.5, 6.8, 0.3, 8, 0.53, rgb(50, 42, 30)), NE.wash(15.5, 16.5, 0.3, 8, 0.53, rgb(50, 42, 30)), camera(NE, 6.2, 5.8, 0.5), camera(NW, 17, 5), camera(NW, 33, 5);
+  service(k, rest[3].len > 12 ? rest[3] : rest[0], G, { col: rgb(74, 74, 74), ramp: false, at: rest[3].len > 12 ? 6.2 : 12 });
 
   const sign = { col: WHITE, side: rgb(196, 200, 204), d: 0.02, t: 0.22, day: 0.16, night: 1.2 };
   NE.part(0, w, 0.45).letters('gongdeok_sq_en', w - 9.6, 97.4, 2.5, { ...sign, track: 0.04 });
@@ -125,5 +140,5 @@ export function soil(k: Kit) {
   NS.letters('gongdeok_sq', 8.6, 97.2, 2.7, sign);
 
   const roof = parapet(k, 'metal', ring, T, 1, 0.4, L(rgb(70, 72, 74)));
-  topGear(k, inset(roof, 3), T - 1, 5, { col: rgb(128, 126, 122), h: 5.2, mast: 3 });
+  topGear(k, inset(roof, 3), T - 1, 5, { col: rgb(128, 126, 122), h: 5.2, mast: 3 }), roofRow(k, rest[0], 4, 28, T - 1, -2.6, 691);
 }

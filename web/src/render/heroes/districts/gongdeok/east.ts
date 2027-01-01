@@ -112,10 +112,10 @@ export function clinics(k: Kit) {
     front(k, f, u0, u1, 0, 4.1, n, 1, trades, seed, { look: dim, deep: 0.45, door: 2 });
     grid(k, f, u0, u1, 4.1, P, spans(u0, u1, n, (u1 - u0) / n - 1), rows, { look: st, band: dim, r: 0.3, out: 0.03, up: true, glass });
   };
-  bays(NW, 0, g0, 4, ['market', 'cafe', 'beauty', 'cafe'], 0);
-  bays(NW, g1, w, 4, ['clothes', 'bank', 'office', 'shoes'], 1);
-  bays(SW, 0, SW.len, 3, ['cafe', 'market', 'office'], 2);
-  bays(NE, 0, NE.len, 3, ['cafe', 'office', 'beauty'], 3);
+  bays(NW, 0, g0, 4, ['market', 'beauty', 'office', 'cafe'], 0);
+  bays(NW, g1, w, 4, ['office', 'bank', 'office', 'market'], 1);
+  bays(SW, 0, SW.len, 3, ['office', 'lobby', 'office'], 2);
+  bays(NE, 0, NE.len, 3, ['office', 'office', 'lobby'], 3);
   back(k, SE, 0, P, 8, st, pane);
   // the bay of green glass, a little proud in its middle, over a porch
   const c = (g0 + g1) / 2, fold = [NW.xz(g0, 0.1), NW.xz(g0 + 4, 1.1), NW.xz(g1 - 4, 1.1), NW.xz(g1, 0.1)];
@@ -150,7 +150,7 @@ export function clinics(k: Kit) {
     const s = (g0 - 0) / 4, t = (w - g1) / 4, on = ['gongdeok_w1', 'gongdeok_w2', 'gongdeok_w3', 'gongdeok_w4', 'gongdeok_w5'], cs = [rgb(232, 236, 236), rgb(178, 212, 228), rgb(60, 92, 140)];
     for (let j = 2; j < 6; j++)
       for (let i = 0; i < 8; i++) {
-        if ((i * 7 + j * 5) % 4 === 0) continue;
+        if ((i * 7 + j * 5) % 5 > 2) continue;
         const u = i < 4 ? (i + 0.5) * s : g1 + (i - 3.5) * t, y = 8.4 + (j - 1) * F + 1.75;
         NW.letters(on[(i + j * 2) % 5] as 'gongdeok_w1', u, y, 0.85, { col: cs[(i + j) % 3], d: -0.29, t: 0, day: 0, night: 0.4 });
       }
@@ -169,7 +169,7 @@ export function clinics(k: Kit) {
   const top = inset(ring, (i) => (Math.abs(i) === 0 ? 3.2 : 1.6)), T = 78, n = 11, h = (T - P - 1.4) / n, pale = L(rgb(178, 168, 160), 1.2, 0.8);
   for (const f of k.faces(top)) {
     const q = Math.max(3, Math.round(f.len / 6.2));
-    grid(k, f, 0, f.len, P, T, spans(0.2, f.len - 0.2, q, 5), floors(P + 0.6, n, h, 0.7, 3.2), { look: pale, r: 0.3, out: 0, up: true, glass: () => ({ nu: 4, nv: 1, col: rgb(72, 100, 116), line: 0.05 }) });
+    grid(k, f, 0, f.len, P, T, spans(0.2, f.len - 0.2, q, 5), floors(P + 0.6, n, h, 0.7, 3.2), { look: pale, r: 0.3, out: 0, up: true, glass: () => ({ nu: 2, nv: 1, col: rgb(72, 100, 116), line: f.n[1] > 0 ? 0.011 : 0.05 }) });
     for (let i = 0; i < q; i++) fin(f, 0.2 + ((i + 0.72) * (f.len - 0.4)) / q, 0.24, P, T, -0.3, 0.05, pale, 'stone');
     f.box('stone', -0.2, f.len + 0.2, T, T + 0.9, -0.3, 0.35, pale);
   }
@@ -184,6 +184,14 @@ export function clinics(k: Kit) {
     for (const f of k.faces(ring)) f.pane(0, f.len, P, P + 1, -0.1, 0.08, 1);
   });
   topGear(k, inset(parapet(k, 'stone', top, T + 0.9, 1.5, 0.4, pale), 3), T - 0.6, 33, { col: rgb(168, 160, 152), h: 3, mast: 3 });
+  // the green bay's doors and porch, tubs, pier lamps, a stone step along the shops; the back, pipes, roofs
+  { const e = -4.84; for (const q of [-3.1, -1.05, 1]) doors(NW, c + q, c + q + 1.95, 0.12, 2.7, e, L(STEEL)); NW.box('stone', g0 + 0.2, g1 - 0.2, 0, 0.12, -5, 0.6, L(rgb(122, 118, 112), 0.9, 0.9));
+    k.detail(() => { NW.box('conc', c - 2.9, c + 2.9, 0.12, 0.135, -4.2, -2, L(rgb(50, 52, 54))); for (let u = g0 + 1.4; u < g1 - 1; u += 2.1) for (const d of [-3.4, -1]) k.quad('lamp', NW.at(u - 0.12, 7.38, d - 0.12), NW.at(u + 0.12, 7.38, d - 0.12), NW.at(u + 0.12, 7.38, d + 0.12), NW.at(u - 0.12, 7.38, d + 0.12), L(rgb(255, 220, 170)));
+      for (let y = 0.9; y < 6.6; y += 1.9) NW.box('metal', g0 + 1.2, g1 - 1.2, y - 0.03 + 1.8, y + 0.03 + 1.8, e, e + 0.08, L(DARK)); for (let u = g0 + 1.2; u < g1; u += 1.94) NW.box('metal', u - 0.03, u + 0.03, 0.1, 6.6, e, e + 0.08, L(DARK));
+      for (const u of [g0 + 2.6, g1 - 2.6]) { const p = NW.xz(u, -0.4); k.tube('conc', p[0], p[1], 0.3, 0.12, 0.7, L(rgb(96, 92, 88)), 12), k.shrub(p[0], 0.66, p[1], 0.55, Math.floor(u * 7)); } NW.box('stone', 0, g0, 0, 0.1, 0, 0.35, dim), NW.box('stone', g1, w, 0, 0.1, 0, 0.35, dim); });
+    NW.wash(g0 + 1.3, g1 - 1.3, 6.5, 0.6, e + 0.1, rgb(48, 44, 34)); for (let i = 1; i < 4; i++) for (const u of [(i * g0) / 4, g1 + (i * (w - g1)) / 4]) NW.wash(u - 0.5, u + 0.5, 4, 0.8, 0.03, rgb(44, 38, 28));
+    service(k, SE, P, { col: rgb(118, 114, 110) }), camera(NW, 6.8, 4.6), camera(NW, g1 + 7, 4.6); for (const f of [NW, SW, SE, NE]) coping(f, P, L(rgb(122, 120, 116)), 0.3);
+    const B2 = k.faces(top).sort((p, q) => q.n[1] - p.n[1])[0]; roofRow(k, B2, 4, 26, T - 0.6, -2.5, 701); }
   const TF = k.faces(top).sort((a, b) => a.n[1] - b.n[1])[0];
   TF.letters('gongdeok_aram', TF.len - 8, T - 2.2, 1.5, { col: rgb(222, 196, 110), d: 0.36, t: 0.16, day: 0.14, night: 1.2, track: 0.05 });
 }
