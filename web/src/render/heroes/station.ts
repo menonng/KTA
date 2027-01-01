@@ -2,6 +2,8 @@
 // photographs (docs/implementation-plan.md (136) lists them; looked at only, never used as images):
 // the mass, the bands and panes of each front, the lower floors, the roof and where the signs are.
 // Outlines are the map's; heights inside them were counted in storeys on the pictures.
+import { landOf } from './hongdae/land';
+import { bicycle, cables, camera, doors, drain, gas, meters, roofUnit, sash, spots, tub } from './hongdae/parts';
 import { fitOut } from './trades';
 import { oakStore } from './halls';
 import { Face, inset, Kit, rgb, rng, shade, type Look, type RGB, type V2, type V3 } from './kit';
@@ -240,6 +242,14 @@ export function yanghwa140(k: Kit) {
     f.pane(0, f.len, 3.6, T, 0, 0.04, 1);
   }
   oakStore(k, F, A, E, G, T - 0.02, 30.6, 18.7);
+  { // the door on the round: a drum of glass on steel posts, a deep ring over it, its three wings half way round
+    const c = at(2.45, 2.6), R = 1.42, H = 2.75, st = L(rgb(120, 124, 128), 0.9, 0), P = (q: number, r: number, y: number): V3 => [c[0] + Math.cos(q) * r, y, c[1] + Math.sin(q) * r], out = Math.atan2(f0.n[1] + f1.n[1], f0.n[0] + f1.n[0]);
+    k.tube('metal', c[0], c[1], R + 0.1, H, H + 0.42, st, 24), k.cap('metal', Array.from({ length: 20 }, (_, i) => { const p = P((i * Math.PI) / 10, R + 0.1, 0); return [p[0], p[2]] as V2; }), H, L(rgb(200, 200, 196)), true);
+    k.tube('conc', c[0], c[1], R + 0.06, 0, 0.055, L(rgb(64, 62, 58)), 24);
+    for (const s of [1, -1]) for (let i = 0; i < 4; i++) { const a = out + s * (0.75 + i * 0.41), b = a + s * 0.41, [p, q] = s > 0 ? [b, a] : [a, b]; k.quad('pane', P(p, R, 0.06), P(q, R, 0.06), P(q, R, H), P(p, R, H), { col: [1, 1, 1], aux: [0.06, 0.8, 0] }); }
+    k.detail(() => { for (const s of [1, -1]) for (const a of [0.75, 2.39]) { const p = P(out + s * a, R, 0); k.tube('metal', p[0], p[2], 0.06, 0.05, H, st, 10); } k.tube('metal', c[0], c[1], 0.05, 0.05, H, st, 10);
+      for (let i = 0; i < 3; i++) { const a = out + 0.5 + i * 2.094, p = P(a, R - 0.08, 0.1), q = P(a, R - 0.08, H - 0.06), o = P(a, 0.05, 0.1), w = P(a, 0.05, H - 0.06); k.quad('pane', o, p, q, w, { col: [1, 1, 1], aux: [0.06, 0.6, 0] }), k.bar('metal', p, q, 0.05, 0.05, st), k.bar('metal', o, p, 0.05, 0.09, st), k.bar('metal', w, q, 0.05, 0.07, st), k.bar('metal', P(a, 0.25, 1.05), P(a, R - 0.2, 1.05), 0.03, 0.03, st); } });
+  }
   // the brow, the black slot with its louvres
   const ledge = (o: number): V2[] => [at(31, G - o), ...bend.map((p, i) => {
     const q = i / 6, a = 1 - q, l = Math.hypot(a, q);
@@ -250,7 +260,12 @@ export function yanghwa140(k: Kit) {
   // beyond the store on both streets: the ways in to the floors above, dark glass set back
   const e0 = new Face(k, at(W0 + 3, 2.2), at(31, 2.2)), e1 = new Face(k, at(2.2, 19), at(2.2, W1));
   for (const f of [e0, e1]) {
-    fitOut(k, f, 0.2, f.len - 0.1, 0.05, 4.4, -0.1, ['lobby', 'cafe'], Math.round(f.len));
+    // (up 홍익로 the floor inside goes with its pavement, 0.9 m over the corner)
+    const land = landOf('yanghwa140'), e = Math.max(0.05, land(...f.xz(0.5, 0)) + 0.04, land(...f.xz(f.len - 0.5, 0)) + 0.04), m = f.len * 0.3, n = Math.round(f.len / 2.6), dc = f.len * (Math.round(0.4 * n) + 0.5) / n;
+    fitOut(k, f, 0.2, f.len - 0.1, e, 4.4, -0.1, f === e0 ? ['lobby', 'cafe'] : ['lobby', 'office', 'cafe'], Math.round(f.len));
+    f.box('stone', 0, f.len, -0.6, e, -0.14, 0.05, L(rgb(112, 112, 110), 1.2, 0)), doors(f, dc - 0.95, dc + 0.95, e, e + 2.4, 0.02, L(rgb(70, 72, 76))), camera(f, m + 3, 4.0, 0.02);
+    f.box('metal', dc - 1.7, dc + 1.7, 3.0, 3.14, 0, 1.3, L(rgb(70, 72, 76)), true), spots(f, [dc - 1, dc, dc + 1], 2.98, 0.7), f.wash(dc - 1.6, dc + 1.6, 4.3, 7, 0.02, rgb(52, 46, 38));
+    k.detail(() => f.letters('hongdae', dc, 3.2, 0.42, { col: rgb(196, 198, 196), side: rgb(70, 72, 74), d: 1.16, t: 0.06, day: 0.1, night: 1.1, fit: 3 }));
     f.glass(0, f.len, 4.5, 7.0, 0, { nu: Math.round(f.len / 1.3), nv: 1, col: rgb(56, 68, 78), line: 0.03 });
     f.box('metal', 0, f.len, 4.35, 4.55, -0.1, 0.12, L(DARK));
     k.detail(() => {
@@ -259,7 +274,19 @@ export function yanghwa140(k: Kit) {
   }
   k.quad('metal', [at(31, 0)[0], 0, at(31, 0)[1]], [at(31, 2.2)[0], 0, at(31, 2.2)[1]], [at(31, 2.2)[0], 7, at(31, 2.2)[1]], [at(31, 0)[0], 7, at(31, 0)[1]], white);
   k.quad('metal', [at(2.2, 19)[0], 0, at(2.2, 19)[1]], [at(0, 19)[0], 0, at(0, 19)[1]], [at(0, 19)[0], 7, at(0, 19)[1]], [at(2.2, 19)[0], 7, at(2.2, 19)[1]], white);
-  for (const f of k.faces([at(W0 + 3, 2.2), at(3, 14), at(3, W1), [D[0], D[1]], at(W0, W1 - 12)])) if (f.n[0] > 0.2 || (f.n[1] > 0.2 && f.n[0] > -0.3)) f.rect('metal', 0, f.len, 0, 7.05, 0, L(rgb(150, 152, 152), 1.5, 3));
+  for (const f of k.faces([at(W0 + 3, 2.2), at(3, 14), at(3, W1), [D[0], D[1]], at(W0, W1 - 12)])) if (f.n[0] > 0.2 || (f.n[1] > 0.2 && f.n[0] > -0.3)) {
+    f.rect('metal', 0, f.len, 0, 7.05, 0, L(rgb(150, 152, 152), 1.5, 3));
+    // the yard's side: a ramp's shutter, a door, louvres, meters, pipes, the machines of the shops
+    if (f.len < 9) continue;
+    const land = landOf('yanghwa140'), y = Math.max(0, land(...f.xz(2, 0.3)), land(...f.xz(8, 0.3))), z = Math.max(0, land(...f.xz(f.len - 2, 0.3)), land(...f.xz(f.len - 7, 0.3)));
+    f.rect('metal', 1.6, 6.2, y, y + 3.4, 0.03, L(rgb(118, 122, 124), 0, 0.12)), f.box('metal', 1.45, 6.35, y + 3.4, y + 3.75, 0, 0.3, L(rgb(96, 98, 100))), f.box('metal', 6.9, 7.9, y, y + 2.15, 0, 0.05, L(rgb(84, 88, 92))), f.box('metal', f.len - 5.4, f.len - 2.6, 4.4, 6.2, 0, 0.08, L(rgb(104, 106, 108), 0, 0.14));
+    k.detail(() => { f.frame({ u0: 1.6, u1: 6.2, y0: y, y1: y + 3.4 }, 0.03, 0.12, 0.08, L(rgb(84, 86, 88))), f.box('metal', 7.72, 7.77, y + 0.95, y + 1.15, 0.05, 0.12, L(rgb(170, 172, 172))); for (let q = 0; q < 4; q++) roofUnit(f, f.len - 6.5 + q * 1.3, z, 0.12); });
+    drain(f, 0.4, y - 0.2, 7, 0, rgb(132, 134, 134)), gas(f, 8.3, y + 0.8, y + 4), meters(f, f.len - 9, z + 1.3, 3), cables(f, 1, f.len - 1, 4.2, 0, 3, 8), camera(f, 6.6, y + 3.9), f.wash(1.4, 6.4, y + 3.9, y + 0.6, 0.05, rgb(50, 46, 38));
+  }
+
+  // lamps in the brow's underside, light down the white walls; two tubs and bollards on the corner's pavement
+  for (const [f, w0, w1] of [[g0, 0, endw], [g1, g1.len - endv, g1.len]] as const) f.wash(w0 + 0.2, w1 - 0.2, 5.7, 1.5, 0.02, rgb(70, 66, 58));
+  k.detail(() => { for (let i = 0; i < 9; i++) { const p = at(5 + i * 2.9, -0.45), y = landOf('yanghwa140')(...p); k.tube('metal', p[0], p[1], 0.055, y - 0.1, y + 0.85, L(rgb(70, 72, 76)), 10), k.tube('metal', p[0], p[1], 0.058, y + 0.66, y + 0.74, L(rgb(168, 138, 64)), 10); } });
 
   // ---- the boxes. A wall of panes, fins before it where it has them
   const walls = (pts: V2[], y0: number, y1: number, rows: number, col: RGB, o: { fins?: boolean; line?: number; dark?: boolean; use?: number } = {}) => {
@@ -300,9 +327,25 @@ export function yanghwa140(k: Kit) {
   // dark glass over the terrace, its white-edged box to the corner, then a finned storey
   const mid = (a: number, o: number): V2[] => [at(W0 - a, o), at(o, o), at(o, W1 - o - 1), at(W0 * 0.5, W1 - o - 1), at(W0 - a, W1 - 16)];
   walls(mid(3, 3), 22.2, 32.2, 4, rgb(40, 62, 78));
-  walls(mid(5.4, 1.2), 24.6, 31.6, 3, rgb(48, 74, 90));
-  k.block('metal', mid(5.2, 1.0), 31.6, 32.2, edge, true);
-  k.block('metal', mid(5.2, 1.0), 24.2, 24.6, edge, true);
+  { // the great screen hung round the corner over the terrace (a photograph of the crossing, winter 2024): a black box, its corner round
+    const S1 = 25, T1 = 10, r = 2.6, y0 = 24.1, y1 = 32.9, N = 8, line: V2[] = [at(S1, -0.5), ...Array.from({ length: N + 1 }, (_, i) => { const q = (i * Math.PI) / 2 / N; return at(r - 0.5 - r * Math.sin(q), r - 0.5 - r * Math.cos(q)); }), at(-0.5, T1)];
+    const blk = L(rgb(30, 31, 34), 1.6, 1.6), L0 = line.slice(1).map((p, i) => Math.hypot(p[0] - line[i][0], p[1] - line[i][1])), all = L0.reduce((a, b) => a + b), pic = k.page.at('film_sea'), V = (t: number) => pic.v0 + (pic.v1 - pic.v0) * (0.17 + 0.42 * t), U = (t: number) => pic.u0 + (pic.u1 - pic.u0) * (t < 0.66 ? 0.18 + 1.23 * t : 0.99 - (t - 0.66));
+    k.block('metal', [...line, at(3.4, T1), at(3.4, 3.4), at(S1, 3.4)], y0, y1, blk, true);
+    let s = 0;
+    for (let i = 0; i + 1 < line.length; i++) {
+      const f = new Face(k, line[i], line[i + 1]), g = f.n[0] * f0.n[0] + f.n[1] * f0.n[1] + f.n[0] * f1.n[0] + f.n[1] * f1.n[1] > 0 ? f : new Face(k, line[i + 1], line[i]), flip = g !== f, a = s / all, b = (s + L0[i]) / all, e0 = i ? 0 : 0.35, e1 = i + 2 === line.length ? f.len - 0.35 : f.len, [ua, ub] = flip ? [f.len - e1, f.len - e0] : [e0, e1];
+      s += L0[i];
+      const [p, q] = flip ? [U(b), U(a)] : [U(a), U(b)];
+      k.quad('sign', g.at(ua, y0 + 0.45, 0.04), g.at(ub, y0 + 0.45, 0.04), g.at(ub, y1 - 0.4, 0.04), g.at(ua, y1 - 0.4, 0.04), { col: [0.9, 0.9, 0.9], aux: [0.7, 0, 0] }, [[p, V(0)], [q, V(0)], [q, V(1)], [p, V(1)]]);
+      g.box('metal', 0, f.len, y1, y1 + 0.16, -0.3, 0.12, L(DARK)), g.box('metal', 0, f.len, y0 - 0.1, y0 + 0.1, -0.3, 0.1, L(DARK));
+    }
+    { const f = new Face(k, at(S1, -0.5), at(0, -0.5)), c = { col: rgb(226, 232, 230), d: 0.05, t: 0.004, day: 0.7, night: 1.0, align: 'left' as const }; f.letters({ t: '겨울 항해', f: 'black' }, 1.2, y0 + 4.9, 1.9, c), k.detail(() => f.letters({ t: '1월 개봉', f: 'black' }, 1.25, y0 + 1.5, 0.95, c)); }
+    // (its end towards the hotel pierced by two columns of square holes; lamps and a walk on its top)
+    const e = new Face(k, at(S1, 3.4), at(S1, -0.5));
+    k.detail(() => { for (let i = 0; i < 9; i++) for (const u of [1.1, 2.6]) e.rect('metal', u, u + 0.42, y0 + 0.7 + i * 0.9, y0 + 1.12 + i * 0.9, 0.01, L(rgb(10, 11, 12)));
+      for (let i = 0; i < 12; i++) { const p = at(2 + i * 2, 0.3); k.bar('metal', [p[0], y1, p[1]], [p[0], y1 + 1, p[1]], 0.04, 0.04, L(DARK)); } const p = at(2, 0.3), q = at(24, 0.3); for (const h of [0.5, 1]) k.bar('metal', [p[0], y1 + h, p[1]], [q[0], y1 + h, q[1]], 0.035, 0.035, L(DARK)); });
+    k.block('metal', mid(S1 + 0.4, 1.0), 31.9, 32.2, edge, true);
+  }
   walls(mid(2.6, 1.4), 32.2, 42.6, 2, rgb(96, 122, 142), { fins: true });
   // the plain box over all, hung out past them: panes alternately tall and short
   const top = mid(0.4, -0.35);
@@ -317,6 +360,8 @@ export function yanghwa140(k: Kit) {
     for (const h of [3.3, 1.3, 3.6, 1.3, 3.4, 2.9]) f.glass(0, f.len, y, (y += h), 0, { nu: n, nv: 1, col: h < 2 ? rgb(150, 178, 200) : rgb(132, 158, 188), line: 0.018 });
   }
   k.roof('metal', top, 59.55, 1.2, 0.3, L(PALE));
+  // the white slabs' edges are lit from under at night
+  for (const f of [new Face(k, at(W0 + 3, 0), at(1.6, 0)), new Face(k, at(0, 2.3), at(0, W1))]) for (const y of [7.55, 14.85]) f.wash(0.2, f.len - 0.2, y, y + 3.2, 0.02, rgb(58, 62, 66));
   plant(k, inset(top, 6), 58.4, 140);
 }
 
