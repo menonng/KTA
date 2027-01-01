@@ -1,5 +1,8 @@
 // 여의도: where its hand-built buildings stand (docs/districts/yeouido.md: photographs and measures).
 import type { HeroPlace } from '../../places';
+import { CRANES, HOTEL_A, HOTEL_B, ubox, uv } from './storeplan';
+
+const STORE_ON: [number, number] = [180, 3480];
 
 export const HEROES: HeroPlace[] = [
   { id: 'yeouido_golden', at: [[1300, 4141], [1287.7, 4124.4], [1314.6, 4159.3]], on: [1236, 4084], show: 6000 },
@@ -14,7 +17,17 @@ export const HEROES: HeroPlace[] = [
   { id: 'yeouido_gate_s', at: [[-10, 3615]], on: [-8, 3642] },
   { id: 'yeouido_reda', at: [[154, 3387]], on: [110, 3355], show: 7000 },
   { id: 'yeouido_redb', at: [[211, 3341]], on: [172, 3310], show: 6000 },
-  { id: 'yeouido_store', at: [[256, 3464], [233.4, 3432.5], [278.6, 3494.2]], on: [180, 3480], show: 3000 },
+  // the department store in eight parts (storeplan.ts): walls, roof, what one sees inside, both feet, the roof between the towers, garden, plaza
+  { id: 'yeouido_store', at: [[256, 3464], [233.4, 3432.5], [278.6, 3494.2]], on: STORE_ON, show: 3000 },
+  { id: 'yeouido_store_roof', at: [[262, 3468]], on: STORE_ON, show: 3000 },
+  { id: 'yeouido_store_in', at: [[259, 3472]], on: STORE_ON, show: 900 },
+  { id: 'yeouido_store_front', at: [uv(9, 52)], on: STORE_ON, show: 1500 },
+  // (#59 of the map, a shed 100 m long where the ramp for cars is, goes with this one)
+  { id: 'yeouido_store_east', at: [uv(98, 52), [344.5, 3464.4]], on: STORE_ON, show: 1500 },
+  { id: 'yeouido_store_link', at: [uv(54.5, -52)], on: STORE_ON },
+  // (and the map's rows of little houses along the kerb, which are beds and hedges)
+  { id: 'yeouido_store_yard', at: [uv(-9, 52), [227.5, 3513.2], [212, 3523.7], [204.6, 3513.5], [220, 3534.7], [174.6, 3473.2], [231.6, 3544.1], [228.1, 3545.1], [168.8, 3463.7], [164.8, 3466.4], [164.9, 3458.8], [161.2, 3461.6], [160.3, 3452.8], [156.5, 3455.5]], on: STORE_ON },
+  { id: 'yeouido_store_plaza', at: [uv(95, 150), [265.3, 3595.3], [277.7, 3605.7], [294.3, 3603.8], [288.8, 3606.4]], on: STORE_ON },
   { id: 'yeouido_redhotel', at: [[317.6, 3547.2]], on: [345, 3575], show: 4000 },
   { id: 'yeouido_twin_w', at: [[264.8, 3278.9]], on: [250, 3240], show: 5000 },
   { id: 'yeouido_twin_e', at: [[392, 3206.1]], on: [372, 3170], show: 5000 },
@@ -28,7 +41,7 @@ function box(a: P2, b: P2, u0: number, u1: number, v0: number, v1: number, h: nu
   const l = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], u = (u0 + u1) / 2, v = (v0 + v1) / 2;
   return [a[0] + t[0] * u - t[1] * v, a[1] + t[1] * u + t[0] * v, Math.atan2(-t[1], t[0]), (u1 - u0) / 2, (v1 - v0) / 2, h];
 }
-const GOLD: [P2, P2] = [[1216.55, 4144.05], [1288.8, 4237.4]], STORE: [P2, P2] = [[187.65, 3459.25], [262, 3400.5]], HOTEL: [P2, P2] = [[286.5, 3546.65], [336.65, 3508.7]];
+const GOLD: [P2, P2] = [[1216.55, 4144.05], [1288.8, 4237.4]], HOTEL: [P2, P2] = [HOTEL_A, HOTEL_B];
 const TWINS: [P2, P2] = [[258.35, 3288.4], [303, 3253.6]], PORCH: [P2, P2] = [[-236.35, 2884.85], [-242.85, 2903]], BELLS: [P2, P2] = [[-277.6, 2853.1], [-276.664, 2853.45]];
 const REDA: [P2, P2] = [[109.95, 3374.2], [152.65, 3340.5]], REDB: [P2, P2] = [[165.7, 3330.2], [211.5, 3297]];
 const YFC1: [P2, P2] = [[20.95, 3451.9], [42.9, 3434.9]], YFC2: [P2, P2] = [[-93.57, 3539.83], [-62.25, 3515.6]], YFC3: [P2, P2] = [[-0.25, 3568.75], [51.9, 3527.8]], GATE_N: [P2, P2] = [[-17.55, 3529.95], [2.45, 3475]], GATE_S: [P2, P2] = [[-21, 3636], [8.4, 3641.2]];
@@ -56,14 +69,25 @@ export const OUTSIDE: number[] = [
   ...box(...REDA, 61, 67, 6.9, 11.1, 1), ...box(...REDA, 57, 58.2, 4.1, 5.1, 4), ...box(...REDA, 70, 71.2, 4.1, 5.1, 4),
   // the black hotel's beds
   ...beds([103.8, 3490.05], [142.15, 3538.75], [[2, 21.99], [39.99, 59.98]]), ...beds([105.5, 3567.15], [67.5, 3518.9], [[2, 21.9], [39.8, 59.4]]),
-  // store: the hall between the map's two halves, the arms its ropes pull on, the posts of the yellow roof
-  ...box(...STORE, 1, 108.4, 40, 66, 39),
-  ...[2, 38, 73, 108].flatMap((v) => [...box(...STORE, -3.4, 1, v - 1.6, v + 1.6, 7), ...box(...STORE, 108.4, 112.8, v - 1.6, v + 1.6, 7)]),
-  ...[49, 59].flatMap((u) => box(...STORE, u - 0.5, u + 0.5, -22.5, -21.5, 3.4)),
-  // redHotel: the ends of its white slabs and the south-east corner
-  ...box(...HOTEL, -10.6, -4.2, 8, 18.5, 40),
-  ...box(...HOTEL, 38, 53.5, 24, 33.8, 40),
-  ...[6.4, 19.2, 32, 44.8].flatMap((u) => box(...HOTEL, -4.2 + u - 0.85, -4.2 + u + 0.85, 39.75, 41.45, 1.05)),
+  // the store: what the map's two outlines leave out of it; brackets, white houses, the posts of its canopies
+  ...ubox(3, 29, -32, -13, 47), ...ubox(78, 104, -32, -13, 47), ...ubox(29, 78, -28, -16, 30), ...ubox(2.6, 104.4, 40, 66, 47), ...ubox(3, 29, 124, 136, 47), ...ubox(78, 104, 124, 136, 47), ...ubox(29, 78, 120, 132, 30),
+  ...CRANES.flatMap((v) => [-1, 1].flatMap((g) => [...ubox(1, 3.2, v + g * 4.7 - 0.5, v + g * 4.7 + 0.5, 9), ...ubox(103.8, 106, v + g * 4.7 - 0.5, v + g * 4.7 + 0.5, 9)])),
+  ...CRANES.flatMap((v, i) => { const o = i < 2 ? 1.1 : -1.1; return [...ubox(2, 3.2, v + o - 2.7, v + o + 2.7, 4), ...ubox(103.8, 105, v + o - 2.7, v + o + 2.7, 4)]; }),
+  ...[45.2, 49.6, 54.4, 58.8].flatMap((v) => [...ubox(-1.5, -1.2, v - 0.14, v + 0.14, 4), ...ubox(108.2, 108.5, v - 0.14, v + 0.14, 4)]),
+  // the roof between the towers: posts, boxes of glass, booth, the pavilion's walls (the slide in the middle stays open)
+  ...[-50, -60.5].flatMap((v) => [51.4, 57.6].flatMap((u) => ubox(u - 0.42, u + 0.42, v - 0.42, v + 0.42, 4))), ...ubox(46.3, 49, -63, -52.5, 6), ...ubox(60, 62.6, -63, -52.5, 6), ...ubox(50.1, 52.1, -52.1, -50.5, 2.5),
+  ...[-54, -68.6].flatMap((v) => [...ubox(49.3, 53.25, v - 0.15, v + 0.15, 8), ...ubox(55.75, 59.7, v - 0.15, v + 0.15, 8)]), ...[49.3, 59.7].flatMap((u) => ubox(u - 0.12, u + 0.12, -68.6, -54, 8)), ...[47.6, 61.4].flatMap((u) => [-45.4, -49.6].flatMap((v) => ubox(u - 0.12, u + 0.12, v - 0.12, v + 0.12, 2.7))),
+  // the garden: the rail round the sunk square (its corner by the doors is open), the ways down, the lift, beds, hedges
+  ...ubox(-3.9, -3.5, 44.8, 59.3, 1.5), ...ubox(-13.9, -4, 57.6, 58, 1.5), ...ubox(-14.1, -13.7, 47.5, 56.5, 1.5), ...ubox(-17.7, -12.9, 27.7, 37.8, 3.4), ...ubox(-17.7, -12.9, 69, 79.3, 3.4), ...ubox(-13.2, -9.9, 62.2, 65.6, 3.7),
+  ...ubox(-12.6, -3.4, 15, 26.2, 0.9), ...ubox(-12.6, -3.4, 26.2, 35.6, 0.9), ...ubox(-12.6, -3.4, 69, 83, 0.9), ...ubox(-16.4, -3.6, 86, 120.6, 1.5), ...ubox(-15.4, -3.4, -12.5, 11.6, 0.9),
+  ...[[-13.5, 14], [17, 43.5], [60.5, 84], [87, 104], [107, 121.5], [124, 141]].flatMap(([a, b]) => ubox(-22.9, -20.7, a, b, 1)),
+  ...[[-8.2, 66.8], [-7.6, 37.8]].flatMap(([u, v]) => ubox(u - 1.2, u + 1.2, v - 1.2, v + 1.2, 6)),
+  // the plaza: masts in their bed, the wall with the pine, beds, the silver drop, air pipes, the ramp for cars, trees
+  ...ubox(-12.6, -5, 135.4, 139.8, 1), ...ubox(-1.5, 1.5, 126.2, 132.8, 0.6), ...ubox(2, 12, 142.2, 158, 1.3), ...ubox(-21, -14.4, 147, 158, 0.9), ...ubox(94.8, 105, 155.6, 161.4, 0.9), ...ubox(109, 114, 146.4, 155.6, 0.9), ...ubox(107.6, 116.4, 160.6, 166.6, 0.9), ...ubox(84.4, 94.6, 163.4, 167.8, 0.9), ...ubox(109.6, 116.4, 126, 137, 0.9), ...ubox(107.5, 112.5, 140, 144.2, 4), ...ubox(80.6, 88, 145, 148.4, 5),
+  ...ubox(114.6, 115, 64, 104, 1.1), ...ubox(121, 121.4, 64, 104, 1.1), ...ubox(114.6, 121.4, 64, 72, 3.4), ...Array.from({ length: 12 }, (_, i) => -9 + i * 11.8).filter((v) => v < 60 || v > 108).flatMap((v) => ubox(120.3, 120.9, v - 0.3, v + 0.3, 3)),
+  // the hotel: its end slabs with the red frames, the planters on its drive
+  ...box(...HOTEL, -10.8, -4, 9.9, 32.6, 40), ...box(...HOTEL, 47, 53.7, 9.9, 32.6, 40), ...box(...HOTEL, -4, 47, 2.5, 29.4, 40),
+  ...[6.4, 19.2, 32, 44.8].flatMap((u) => box(...HOTEL, -4.2 + u - 0.85, -4.2 + u + 0.85, 38.05, 39.75, 1.05)),
   // twins: the kerbs of the garden and of the beds before both, the egg's beds; the garden walls before the glass hall
   ...box(...TWINS, 56, 73.4, -15.3, -14.5, 2.7),
   ...box(...TWINS, 92.6, 110, -15.3, -14.5, 2.7),

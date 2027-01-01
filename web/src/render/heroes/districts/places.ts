@@ -12,6 +12,7 @@ import * as seoulstn from './seoulstn/places';
 import * as sogong from './sogong/places';
 import * as yongsan from './yongsan/places';
 import * as itaewon from './itaewon/places';
+import * as sookdae from './sookdae/places';
 import * as yeouido from './yeouido/places';
 import * as ydp from './ydp/places';
 import * as eunpyeong from './eunpyeong/places';
@@ -28,6 +29,7 @@ export const PLACES: { id: string; heroes: HeroPlace[]; outside: number[] }[] = 
   { id: 'sogong', heroes: sogong.HEROES, outside: sogong.OUTSIDE }, // 환구단·소공동
   { id: 'yongsan', heroes: yongsan.HEROES, outside: yongsan.OUTSIDE }, // 용산·삼각지·남영
   { id: 'itaewon', heroes: itaewon.HEROES, outside: itaewon.OUTSIDE }, // 이태원·한남·녹사평
+  { id: 'sookdae', heroes: sookdae.HEROES, outside: sookdae.OUTSIDE }, // 청파동·숙대 앞
   { id: 'yeouido', heroes: yeouido.HEROES, outside: yeouido.OUTSIDE }, // 여의도
   { id: 'ydp', heroes: ydp.HEROES, outside: ydp.OUTSIDE }, // 영등포·문래·당산·신도림·대림
   { id: 'eunpyeong', heroes: eunpyeong.HEROES, outside: eunpyeong.OUTSIDE }, // 은평(불광·연신내·응암)·상암·수색

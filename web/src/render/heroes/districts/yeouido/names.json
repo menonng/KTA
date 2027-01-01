@@ -13,5 +13,10 @@
   "yeouido_yfc": {"t": "YFC", "f": "semi"},
   "yeouido_yfc1": {"t": "One YFC", "f": "semi"},
   "yeouido_yfc2": {"t": "Two YFC", "f": "semi"},
-  "yeouido_yfc3": {"t": "Three YFC", "f": "semi"}
+  "yeouido_yfc3": {"t": "Three YFC", "f": "semi"},
+  "yeouido_store_en": {"t": "THE HEUNDAE", "f": "semi"},
+  "yeouido_valet": {"t": "사무동 발렛", "f": "semi"},
+  "yeouido_way_station": {"t": "여의도역 연결통로", "f": "semi"},
+  "yeouido_way_food": {"t": "B1 식품관", "f": "semi"},
+  "yeouido_park": {"t": "P 지하주차장", "f": "semi"}
 }

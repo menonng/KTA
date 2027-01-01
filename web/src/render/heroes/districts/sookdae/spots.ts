@@ -1,0 +1,3 @@
+// Where each of the university's buildings has its floor: a point of the pavement before it (places.ts and the builders read these).
+export const MAIN_ON: [number, number] = [3455, 1214], ADMIN_ON: [number, number] = [3466, 1306], UNION_ON: [number, number] = [3478, 1312], WEST_ON: [number, number] = [3401, 1290], INCU_ON: [number, number] = [3518, 1338];
+export const OVAL_ON: [number, number] = [3430, 1380], MUSIC_ON: [number, number] = [3427, 1436], ART_ON: [number, number] = [3464, 1430], CENT_ON: [number, number] = [3556, 1413], FOOD_ON: [number, number] = [3528, 1364], GATE_ON: [number, number] = [3470, 1342], CORNER_ON: [number, number] = [3962, 1344];
