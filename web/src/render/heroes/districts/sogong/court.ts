@@ -158,7 +158,7 @@ function drums(k: Kit) {
   const f = new Face(k, Q(7.4, 4.6), Q(-7.4, 4.6)), g = T(...Q(0, 6)), N = 4;
   for (let j = 0; j < N; j++) f.box('stone', 7.4 - 1.4, 7.4 + 1.4, lo, y - 0.02 - (j * (y - g)) / N, 0, 0.36 * (j + 1), SM);
   for (const s of [-1, 1]) { const u = 7.4 + s * 1.6; for (const o of [-0.17, 0.17]) { const t: [V3, V3, V3, V3] = [f.at(u + o, lo, 0), f.at(u + o, lo, 1.7), f.at(u + o, g + 0.2, 1.7), f.at(u + o, y + 0.18, 0)]; if (o > 0) t.reverse(); k.quad('stone', ...t, SM); } k.quad('stone', f.at(u - 0.17, g + 0.2, 1.7), f.at(u + 0.17, g + 0.2, 1.7), f.at(u + 0.17, y + 0.18, 0), f.at(u - 0.17, y + 0.18, 0), SM), f.box('stone', u - 0.24, u + 0.24, g - 0.3, g + 0.36, 1.7, 2.15, SM); }
-  const R = 0.84, HT = 0.34, M = 28;
+  const R = 0.98, HT = 0.36, M = 28;
   for (const u0 of [-3.1, 0, 3.1]) {
     const m = Q(u0, 0), cy = y + 0.2 + 0.62 + R * 0.94, p = (t: number, v: number, r = R): V3 => { const a = Math.cos(t) * r, w = Q(u0 + a, v); return [w[0], cy + Math.sin(t) * r, w[1]]; };
     for (let i = 0; i < M; i++) {

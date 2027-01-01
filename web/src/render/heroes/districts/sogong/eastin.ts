@@ -12,7 +12,7 @@ import { HOTEL_ON } from './pavements';
 import { L, drape, lathe } from './timber';
 
 const T = landFrom(HOTEL_ON);
-const BAND = L(rgb(184, 163, 149), 1.66, 0), FIN = L(rgb(178, 152, 137)), END = L(rgb(184, 158, 138), 3.4, 2.65), STONE = L(rgb(88, 68, 61), 0.9, 0.62), STONED = L(rgb(72, 56, 51), 0.9, 0.62), BLACK = L(rgb(34, 33, 34)), GLASS = rgb(62, 66, 76), STEEL = L(rgb(170, 172, 172));
+const BAND = L(rgb(184, 163, 149), 1.66, 0), FIN = L(rgb(178, 152, 137)), END = L(rgb(184, 158, 138), 3.4, 2.65), STONE = L(rgb(82, 69, 63), 0.9, 0.62), STONED = L(rgb(72, 56, 51), 0.9, 0.62), BLACK = L(rgb(34, 33, 34)), GLASS = rgb(62, 66, 76), STEEL = L(rgb(170, 172, 172));
 /** Storeys: the lowest of guests at B, N of them FH high, the lounge all round over them. */
 const B = 9.9, N = 16, FH = 2.64, LT = B + N * FH, TOP = 56.3;
 
