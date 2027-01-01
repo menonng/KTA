@@ -10,7 +10,8 @@ globalThis.fetch = async () => new Response(fs.readFileSync(path.join(web, 'publ
 const { open, walk } = await import(pathToFileURL(path.join(out, 'page.mjs')).href); fs.rmSync(out, { recursive: true });
 const dir = path.join(web, 'public/data/tiles'), parts = fs.readdirSync(dir).filter((f) => f.startsWith('seoul_')).sort().map((f) => fs.readFileSync(path.join(dir, f))), head = Buffer.alloc(8 + 4 * parts.length);
 head.write('KTAM'); head.writeUInt32LE(parts.length, 4); parts.forEach((p, i) => head.writeUInt32LE(p.length, 8 + 4 * i));
-const S = await open(fs.readFileSync(path.join(web, 'src/wasm/kta_wasm_bg.wasm')), new Uint8Array(Buffer.concat([head, ...parts])));
+const stations = path.join(web, 'public/data/stations'), plans = JSON.parse(fs.readFileSync(path.join(stations, 'index.json'), 'utf8')).filter((s) => s.ready).map((s) => fs.readFileSync(path.join(stations, `${s.key}.json`), 'utf8'));
+const S = await open(fs.readFileSync(path.join(web, 'src/wasm/kta_wasm_bg.wasm')), new Uint8Array(Buffer.concat([head, ...parts])), `[${plans.join(',')}]`);
 const HALL = [[4064, 331], [4030, 352], [3991, 360], [3950, 352], [3921, 349.5]], WEST = [[3908.8, 344.1], [3897, 356.6], [3878.2, 374.6], [3872, 380]];
 const WAYS = {
   'great stairs, hall, out in the west': [[4100, 277], [4095, 277], [4080, 277], [4076, 300], [4079, 332], ...HALL, ...WEST],

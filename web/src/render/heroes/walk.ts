@@ -27,6 +27,20 @@ export interface HeroWalk {
    * pavement at `base` (`levelBox`). Below and above them one passes, unlike `walls`, which stand on the ground.
    */
   upper?: number[];
+  /**
+   * Doorways between this place's floors and a station's own (the core's: halls, platforms). Seen from the station's side `a` is on the
+   * left, `b` on the right; he changes over 0.3 m past the line. The core's wall there has no opening: the line lies at least 0.6 m before
+   * it (the walker is stopped 0.27 m from a wall), with a plan from 0.4 m before the line on, and a gap in `upper`.
+   */
+  doors?: Door[];
+}
+export interface Door {
+  a: [number, number];
+  b: [number, number];
+  /** The station's floor there (the core's height, as in its plan). */
+  y0: number;
+  /** The place's floor there, over the pavement at `base`. */
+  y: number;
 }
 
 /** A box on the wall a to b (seen from outside, a on the left): u0..u1 along it, d0..d1 out of it. */
