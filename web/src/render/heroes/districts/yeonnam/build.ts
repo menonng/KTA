@@ -2,7 +2,8 @@
 import type { Kit } from '../../kit';
 import { blueCorner, darkArcade, slantBank } from './arcade';
 import { brickBlock } from './brick';
-import { boardHouse, graniteCafe, gridGrey, orangeBrick, upholstery, zincFold } from './crossings';
+import { boardHouse, graniteCafe, gridGrey, orangeBrick, upholstery } from './crossings';
+import { zincFold } from './zinc';
 import glyphs from './glyphs.json';
 import names from './names.json';
 
