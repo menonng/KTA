@@ -17,7 +17,7 @@
 // On 28 November the state is neutral (no grown leaves, all baked leaves, grass at its reference)
 // and every patch gives back exactly what the material drew before.
 import * as THREE from 'three';
-import { N_KINDS, phenology, type RGB, type VegState } from '../sim/phenology';
+import { KINDS, N_KINDS, phenology, type RGB, type VegState } from '../sim/phenology';
 import { SURFACE } from './surface';
 import { TRACKS } from './snowtracks';
 import { leafLight } from './subsurface';
@@ -65,7 +65,7 @@ export function updateVeg(doy: number) {
     VEG.uVegD.value[k].set(t.size, t.nov, t.litter, 0);
     lin(t.litterCol);
     VEG.uVegE.value[k].set(col.r, col.g, col.b, 0);
-    if (t.leaf > 0.02 || t.flower > 0.02) leafy = true;
+    if (KINDS[k] !== 'pine' && (t.leaf > 0.02 || t.flower > 0.02)) leafy = true;
   });
   VEG.uVegGrass.value.set(s.grass, s.grassFresh, 0, 0);
   for (const t of tints) t.mat.color.setRGB(...t.of(s), THREE.SRGBColorSpace);
@@ -164,7 +164,8 @@ vec4 kVegCard(vec4 o, vec2 uv) {
   float a = o.a * mix(1.0, keep, isLeaf);
   vec3 col = o.rgb;
   kVegLeaf = isLeaf;
-  if (A.w > 0.003 || C.w > 0.003) {
+  // (the pines of the woods' cards have their needles in the picture)
+  if ((A.w > 0.003 || C.w > 0.003) && !(k == 5 && uVegGrid.x > 20.0)) {
     // where the twigs are: the card's cover seen through a coarse mip
     float dens = textureLod(map, uv, uVegLod).a * 0.6 + textureLod(map, uv, uVegLod + 1.0).a * 0.4;
     vec2 lp = (cg - ci) * uVegGrid;
@@ -200,7 +201,7 @@ vec4 kVegCard(vec4 o, vec2 uv) {
       if (k == 5) {
         vec2 t = f + (h.yz - 0.5) * 0.12;
         float tr = length(t), sp = abs(fract(atan(t.y, t.x) * 1.9099 + h2.x) - 0.5) * 2.0;
-        float reach = 0.34 + 0.14 * h2.w + 0.06 * sin(sp * 9.0 + h.w * 40.0), wd = clamp(0.055 / max(tr, 0.02), 0.12, 1.0);
+        float reach = 0.34 + 0.14 * h2.w + 0.06 * sin(sp * 9.0 + h.w * 40.0), wd = clamp(max(0.1 / max(tr, 0.02), fw * 4.0), 0.3, 1.0);
         cov = on * step(tr, reach) * step(1.0 - wd, sp);
         d = 1.0 - tr / 0.45;
       }
@@ -322,6 +323,7 @@ export function vegFall(cell: number) {
     fallsAt = lastDoy;
     falls.clear();
     state.trees.forEach((t, k) => {
+      if (KINDS[k] === 'pine') return;
       // (petals while they are out, leaves once they have turned; the bare and the green shed next to nothing)
       const petal = t.flower > 0.05, rate = petal ? 0.9 * t.flower : t.turn * (0.15 + 0.85 * Math.min(1, (1 - t.leaf) * 2 + t.nov * 0.5)) * Math.min(1, t.leaf * 3 + t.nov * 0.6);
       if (rate > 0.02) falls.set(k, { rate, col: lin(petal ? t.flowerCol : t.autumnCol).clone(), petal });

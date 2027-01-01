@@ -140,7 +140,8 @@ const LITTER_END: [number, number] = [at(11, 20), at(11, 27)];
 function tree(k: Kind, i: number, t: number): TreeState {
   const evergreen = i === 5;
   if (evergreen) {
-    return { leaf: 0, size: 1, turn: 0, nov: 1, flower: 0, litter: 0, leafCol: [0, 0, 0], autumnCol: [0, 0, 0], flowerCol: [1, 1, 1], litterCol: [0.4, 0.3, 0.2] };
+    // (needles the year round, a tenth of them the browned ones of two summers ago: render/seasonveg.ts draws them in tufts)
+    return { leaf: 1, size: 1, turn: 0.1, nov: 1, flower: 0, litter: 0, leafCol: hex(0x34512a), autumnCol: hex(0x7d7840), flowerCol: [1, 1, 1], litterCol: [0.4, 0.3, 0.2] };
   }
   const spring = t >= 400;
   // Leaves: the buds break out over about eight days and grow to full size by `full`.
