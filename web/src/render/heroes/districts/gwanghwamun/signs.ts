@@ -299,6 +299,18 @@ export function drawSigns(p: SignPage) {
     g.globalAlpha = 1;
   });
   // a ministry's flag: a round badge of our own on white
+  // the church's own flag: a white cloth, a round field with a plain cross
+  p.put('mo_flag', 90, 62, (g, w, h) => {
+    g.fillStyle = '#c6c8c6';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#4d6486';
+    g.beginPath();
+    g.arc(w / 2, h / 2, h * 0.34, 0, 7);
+    g.fill();
+    g.fillStyle = '#d2d2cc';
+    g.fillRect(w / 2 - 2.5, h * 0.24, 5, h * 0.52);
+    g.fillRect(w / 2 - 11, h * 0.38, 22, 5);
+  });
   p.put('gb_gov', 180, 120, (g, w, h) => {
     g.fillStyle = '#dedcd6';
     g.fillRect(0, 0, w, h);

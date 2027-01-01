@@ -1,5 +1,6 @@
 // 광화문·세종대로·서촌·북촌: where its hand-built buildings stand (docs/districts/gwanghwamun.md: photographs and measures).
 import { boxAt, type HeroPlace } from '../../places';
+import { ANNEX_ON, BRIDGE_ON, CHURCH_ON, COURT_ON, DORY_ON, POINT_ON, WALL_ON } from './pavements';
 
 export const HEROES: HeroPlace[] = [
   { id: 'gwanghwamun_gov', at: [[4383, -1950]], on: [4404, -1950], show: 1600 },
@@ -17,7 +18,18 @@ export const HEROES: HeroPlace[] = [
   // (seven scraps of vanished houses, all marked 101 m)
   { id: 'gwanghwamun_hotel', at: [[4405.7, -1500.6], [4409.2, -1494.7], [4397.5, -1491], [4428.5, -1472], [4391, -1457], [4384, -1466], [4383, -1456.5]], on: [4415, -1450], show: 1600 },
   { id: 'gwanghwamun_stacks', at: [[4717, -1490], [4715, -1543]], on: [4695, -1500], show: 1600 },
+  // round the foreign ministry: over 새문안로5길 and 사직로8길 from it, and its own court
+  { id: 'gwanghwamun_doryeom', at: [[4299.5, -1810.2]], on: DORY_ON, show: 1600 },
+  // (five scraps of houses that went for it; its own middle is in none of them)
+  { id: 'gwanghwamun_point', at: [[4310, -1742], [4321.5, -1762], [4324.8, -1752], [4321.5, -1736], [4323, -1716], [4322, -1703]], on: POINT_ON, show: 1600 },
+  { id: 'gwanghwamun_church', at: [[4268, -1825]], on: CHURCH_ON, show: 1600 },
+  { id: 'gwanghwamun_annex', at: [[4365, -1833]], on: ANNEX_ON, show: 1000 },
+  { id: 'gwanghwamun_bridge', at: [[4393, -1872]], on: BRIDGE_ON, show: 1000 },
+  { id: 'gwanghwamun_court', at: [[4410, -1800], [4361.5, -1760], [4396, -1758]], on: COURT_ON },
+  { id: 'gwanghwamun_wall', at: [[4480, -1915]], on: WALL_ON },
 ];
+/** The wall round the annex's corner, from 사직로8길 down 새문안로5길. */
+const RAIL: [number, number][] = [[4358, -1850.1], [4346.5, -1849.6], [4343.5, -1848.6], [4341.8, -1846.6], [4341.3, -1844], [4343, -1808], [4344.6, -1773]];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
   // gov: the posts of the porch, the beds of hedge on both sides of it, the bollards, the two flagpoles
@@ -39,9 +51,8 @@ export const OUTSIDE: number[] = [
   ...boxAt([4602.45, -1687.2], [4603.65, -1600.6], 0, 86.6, -0.6, 0.6, 5),
   ...boxAt([4602.45, -1687.2], [4603.65, -1600.6], 48.2, 55.5, 2.2, 3.2, 1),
   ...boxAt([4602.45, -1687.2], [4603.65, -1600.6], 60.8, 73.3, 2.2, 3.2, 1),
-  // gov2: the two posts of the porch on the square
-  ...boxAt([4389.5, -1816.95], [4391, -1775.15], 13, 13.8, 3.4, 4.2, 4.9),
-  ...boxAt([4389.5, -1816.95], [4391, -1775.15], 28, 28.8, 3.4, 4.2, 4.9),
+  // gov2: the four posts of its roof over the drive
+  ...[12.9, 28.9].flatMap((u) => [3.8, 14.7].flatMap((d) => boxAt([4391, -1775.15], [4389.5, -1816.95], u - 0.35, u + 0.35, d - 0.35, d + 0.35, 4.9))),
   // duty: the white tubs, the troughs and the bunches of lamps before its steps, the bed and the porch to the south, the navy column
   ...[3, 8, 13, 17.5, 22.5, 30, 35, 40].flatMap((u, i) => boxAt([4486, -1336.9], [4485, -1381.2], u - 0.55, u + 0.55, 4.65 + (i % 2) * 0.3, 5.75 + (i % 2) * 0.3, 1.2)),
   ...[[15.2, 17], [20, 21.8], [32, 33.8]].flatMap(([u, v]) => boxAt([4486, -1336.9], [4485, -1381.2], u, v, 3.9, 4.5, 1)),
@@ -64,4 +75,33 @@ export const OUTSIDE: number[] = [
   ...boxAt([4395.6, -1453.9], [4433.8, -1453.9], 2.2, 36, -11.9, -2.2, 24),
   ...boxAt([4395.6, -1453.9], [4433.8, -1453.9], 0, 38.2, -46.1, -11.9, 24),
   ...[[13.2, 1.6], [13.2, 5.2], [26.6, 1.6], [26.6, 5.2]].flatMap(([u, d]) => boxAt([4395.6, -1453.9], [4433.8, -1453.9], u - 0.2, u + 0.2, d - 0.2, d + 0.2, 4.9)),
+  // doryeomHouse: the hedges of its court, the cheeks of the stairs under the arched roof
+  ...[[5, 13], [15, 26], [47.5, 57.5]].flatMap(([u, v]) => boxAt([4310.8, -1778], [4307.4, -1843], u, v, 7.2, 8.2, 1.4)),
+  ...boxAt([4310.8, -1778], [4307.4, -1843], 59.5, 63.5, 3.4, 6.2, 3.2),
+  ...boxAt([4307.4, -1843], [4288.2, -1842.05], 2, 18.7, 2.6, 3.6, 1.7),
+  // point: the map has no outline of it. Its body behind the piers, in strips from the south; the low part; the lid over the stairs; its hedges
+  ...[[3, 14, -14], [14, 26, -19], [26, 37, -24], [37, 47, -29]].flatMap(([u, v, d]) => boxAt([4327.9, -1716.8], [4321.8, -1766.2], u, v, d, -3, 60)),
+  ...boxAt([4319.4, -1701.2], [4329.3, -1701.2], 0.3, 9.6, -10.5, -0.3, 12),
+  ...boxAt([4319.4, -1701.2], [4329.3, -1701.2], 0.9, 8.1, 2.3, 7.75, 3.2),
+  ...[[4, 13], [33.5, 46]].flatMap(([u, v]) => boxAt([4327.9, -1716.8], [4321.8, -1766.2], u, v, 0.5, 1.5, 1.3)),
+  // church: the raised beds, the name's stone and the plinth
+  ...[[0.4, 9.4], [21.6, 29.6]].flatMap(([u, v]) => boxAt([4282.75, -1842.6], [4252.6, -1842.6], u, v, 1.1, 2.8, 1.2)),
+  ...boxAt([4282.75, -1842.6], [4252.6, -1842.6], 26.8, 32, 2.7, 3.75, 1.8),
+  // annex: the railing on 사직로8길 (open at the doors), the wall round the corner and down 새문안로5길
+  ...boxAt([4398, -1851.7], [4358, -1850.1], 0, 11.9, -0.2, 0.2, 2.2),
+  ...boxAt([4398, -1851.7], [4358, -1850.1], 14.6, 40, -0.2, 0.2, 2.2),
+  ...RAIL.slice(1).flatMap((b, i) => boxAt(RAIL[i], b, 0, Math.hypot(b[0] - RAIL[i][0], b[1] - RAIL[i][1]), -0.2, 0.2, 3)),
+  // bridge: its piers and the foot of its stair tower
+  ...[26.4, 39].flatMap((u) => [-0.7, -4.7].flatMap((d) => boxAt([4395.7, -1849.3], [4395.7, -1899.6], u - 0.42, u + 0.42, d - 0.42, d + 0.42, 7))),
+  ...boxAt([4395.7, -1849.3], [4395.7, -1899.6], 40.5, 44.5, -6.3, 0.9, 7),
+  // court: the gate's walls and boxes, the garden's kerb and hedge, the park's railing and hedge, the plinth, the substation
+  ...boxAt([4405.6, -1852.3], [4400.5, -1852.2], 0, 5.1, -0.9, 0.5, 2.6),
+  ...boxAt([4416.3, -1852.6], [4411.3, -1852.5], 0, 5, -0.9, 0.5, 2.7),
+  ...boxAt([4405.5, -1802.5], [4405.5, -1847.5], 0, 45, -1.4, 0, 1.1),
+  ...boxAt([4412.6, -1772], [4412.6, -1850.8], 0, 78.8, -0.2, 0.2, 2.2),
+  ...boxAt([4427.7, -1797], [4423.3, -1797], 0, 4.4, -2.2, 2.2, 0.5),
+  ...boxAt([4363, -1738.4], [4404.5, -1736.7], 0, 41.5, -8.4, 0, 5.7),
+  // wall: the white wall to the ramp and to the square, the guards' rooms and pillars (the two gates stay open to walk through)
+  ...boxAt([4410, -1881], [4483, -1887.2], 0, 73.2, -0.2, 0.2, 2.9),
+  ...[[0, 12.4, 0.2], [12.7, 18.4, 2.6], [18.8, 21.6, 0.2], [21.9, 26.6, 0.5], [27.4, 28.6, 0.6], [37, 41, 0.6], [45.8, 51.4, 2.6], [51.8, 58.8, 0.2]].flatMap(([u, v, d]) => boxAt([4483, -1891.2], [4482.4, -1950], u, v, -d, u > 21 && u < 23 ? 1.1 : 0.2, 2.9)),
 ];

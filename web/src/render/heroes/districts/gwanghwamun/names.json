@@ -1,6 +1,6 @@
 {
   "gov": {"t": "정부서울청사", "f": "extra"},
-  "gov2": {"t": "정부별관", "f": "extra"},
+  "gov2": {"t": "외교부", "f": "extra"},
   "museum": {"t": "나라역사박물관", "f": "extra"},
   "museum_en": {"t": "NATIONAL HISTORY MUSEUM", "f": "semi"},
   "qt": {"t": "QT", "f": "black"},
@@ -34,5 +34,17 @@
   "gb_dfs": {"t": "동행면세점", "f": "extra"},
   "gb_mutual": {"t": "푸른들공제", "f": "extra"},
   "gb_forest": {"t": "숲아래 커피", "f": "extra"},
-  "gb_board2": {"t": "거실이 밝아집니다", "f": "extra"}
+  "gb_board2": {"t": "거실이 밝아집니다", "f": "extra"},
+  "mofa_en": {"t": "MINISTRY OF FOREIGN AFFAIRS", "f": "semi"},
+  "mo_annex": {"t": "정부합동민원센터", "f": "extra"},
+  "mo_sub": {"t": "별관", "f": "extra"},
+  "mo_line": {"t": "POLICE LINE", "f": "extra"},
+  "mo_sand": {"t": "제설함", "f": "extra"},
+  "mo_park": {"t": "주차장", "f": "extra"},
+  "mo_high": {"t": "높이제한 4.5m", "f": "extra"},
+  "mo_dory": {"t": "도렴회관", "f": "extra"},
+  "mo_dory2": {"t": "도렴회관 지하상가", "f": "extra"},
+  "mo_point": {"t": "CENTER·DOT", "f": "semi"},
+  "mo_point2": {"t": "센터닷 광화문", "f": "extra"},
+  "mo_church": {"t": "도렴교회", "f": "extra"}
 }

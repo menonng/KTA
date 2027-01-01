@@ -133,7 +133,7 @@ export function govSlab(k: Kit) {
  */
 export function govTower(k: Kit) {
   const ring: V2[] = [[4391.0, -1775.15], [4348.15, -1774.05], [4347.15, -1816.6], [4389.5, -1816.95]];
-  const st = rgb(176, 173, 163), S = L(st, 1.61, 1.36), blue = rgb(58, 88, 106), win = rgb(54, 68, 76), fh = 4.07, T = 90.5;
+  const st = rgb(180, 172, 162), S = L(st, 1.61, 1.36), blue = rgb(58, 88, 106), win = rgb(54, 68, 76), fh = 4.07, T = 90.5;
   const C = 2.55, y0 = 23.4 - 4 * fh;
   for (const f of k.faces(ring)) {
     const W = f.len, p = (W - 2 * C - 2.2) / 10, u = C + 1.1 - 1.03, east = f.n[0] > 0.9, seen = east || f.n[1] < -0.9, ln = seen ? 0.035 : 0.011;
@@ -162,9 +162,10 @@ export function govTower(k: Kit) {
         f.frame({ u0: c, u1: c + 0.85, y0: y, y1: y + 1.5 }, -0.42, 0.06, 0.05, L(rgb(196, 198, 196)));
       }
     });
-    // the foot: granite; to the square and the lane north of it a hall behind glass under a flat roof, elsewhere windows
+    // the foot: granite; to the square a hall behind glass under a roof that reaches over the drive, elsewhere windows
     const g = L(rgb(146, 140, 130), 1.5, 0.9), h0 = a - 3, h1 = b + 3, F = 0.45;
-    if (!seen) { stoneFloor(f, C, W - C, 5.6, g, { d: 0.06, step: 4.4, w: 2.7, sill: 1, head: 4.3, not: (i) => i % 4 === 1 }), drain(f, C + 0.5, 0, 5.6, 0.06, rgb(140, 136, 126), 0.07), camera(f, W - C - 1, 4.8, 0.06); continue; }
+    // (to the north the house for petitions stands against it)
+    if (!east) { stoneFloor(f, C, W - C, 5.6, g, { d: 0.06, step: 4.4, w: 2.7, sill: 1, head: 4.3, not: (i) => i % 4 === 1 }), drain(f, C + 0.5, 0, 5.6, 0.06, rgb(140, 136, 126), 0.07), camera(f, W - C - 1, 4.8, 0.06); continue; }
     f.wall('stone', C, h0, 0, 5.6, [{ u0: C + 1.6, u1: h0 - 1.6, y0: 1.1, y1: 4.5 }], g, 0.06), f.wall('stone', h1, W - C, 0, 5.6, [{ u0: h1 + 1.6, u1: W - C - 1.6, y0: 1.1, y1: 4.5 }], g, 0.06), f.rect('stone', h0, h1, 4.8, 5.6, 0.06, g), f.rect('stone', h0, h1, 0, F, 0.06, g);
     for (const [q0, q1] of [[C + 1.6, h0 - 1.6], [h1 + 1.6, W - C - 1.6]]) { const o = { u0: q0, u1: q1, y0: 1.1, y1: 4.5 }; f.reveal('stone', o, 0.5, L(rgb(108, 104, 96)), 0.06), f.glass(q0, q1, 1.1, 4.5, -0.44, { nu: Math.round((q1 - q0) / 1.3), nv: 2, col: win, line: 0.04, use: 0 }), k.detail(() => { f.frame(o, -0.44, 0.08, 0.1, L(rgb(80, 82, 82))), f.box('stone', q0 - 0.1, q1 + 0.1, 0.96, 1.1, 0, 0.18, L(rgb(160, 156, 146)), true); }); }
     f.box('stone', C, h0, 0, 0.6, 0.06, 0.18, L(rgb(104, 100, 92), 1.5, 0)), f.box('stone', h1, W - C, 0, 0.6, 0.06, 0.18, L(rgb(104, 100, 92), 1.5, 0));
@@ -174,13 +175,15 @@ export function govTower(k: Kit) {
     for (const u of [c1, c2]) f.box('stone', u - 0.25, u + 0.25, 0, 4.8, -0.8, 0.1, g, true);
     f.reveal('stone', { u0: h0, u1: h1, y0: F, y1: 4.8 }, 0.66, g, 0.06);
     for (let j = 0; j < 3; j++) f.box('stone', h0 + 0.6, h1 - 0.6, 0, F - j * 0.15, 0, 0.9 + j * 0.34, L(rgb(154, 150, 140), 1.5, 0), true);
-    f.box('metal', h0 - 1, h1 + 1, 4.9, 5.4, 0, 4.2, L(rgb(166, 168, 164), 1.4, 0), true), f.box('metal', h0 - 1.05, h1 + 1.05, 5.4, 5.47, 0, 4.25, L(rgb(100, 104, 104)), true);
-    for (const c of [h0 - 0.4, h1 + 0.4]) { const q = f.xz(c, 3.8); k.tube('stone', q[0], q[1], 0.28, 0, 4.9, g, 14), k.tube('stone', q[0], q[1], 0.36, 0, 0.3, L(rgb(110, 106, 98)), 14); }
-    soffit(f, h0, h1, 4.9, 1.2, 8, { wall: -0.5, fall: 3.8 }), soffit(f, h0, h1, 4.9, 3.1, 8, { wall: -60 });
+    // (the roof over the drive: 15.6 m out, 13 m wide, on four round columns, a lit soffit)
+    const PD = 15.6;
+    f.box('metal', h0 - 1, h1 + 1, 4.9, 5.5, 0, PD, L(rgb(166, 168, 164), 1.4, 0), true), f.box('metal', h0 - 1.05, h1 + 1.05, 5.5, 5.58, 0, PD + 0.05, L(rgb(100, 104, 104)), true);
+    for (const c of [h0 - 0.2, h1 + 0.2]) for (const d of [3.8, PD - 0.9]) { const q = f.xz(c, d); k.tube('stone', q[0], q[1], 0.34, -0.3, 4.9, g, 14), k.tube('stone', q[0], q[1], 0.44, -0.3, 0.3, L(rgb(110, 106, 98)), 14); }
+    soffit(f, h0, h1, 4.9, 1.2, 8, { wall: -0.5, fall: 3.8 }); for (const d of [4.6, 8, 11.4, 14.4]) soffit(f, h0, h1, 4.9, d, 5, { wall: -60 });
     for (const u of [C + 1, h0 - 0.8, h1 + 0.8, W - C - 1]) f.wash(u - 0.7, u + 0.7, 0.3, 5, 0.08, rgb(52, 48, 38));
     camera(f, h0 - 1.6, 4.9, 0.06), camera(f, h1 + 1.6, 4.9, 0.06), notice(f, c1 - 1, 1.5, 0.5, 0.7, -0.58);
     for (const [u, v] of [[C + 0.4, h0 - 1.6], [h1 + 1.6, W - C - 0.4]]) { bed(k, f, u, v, 0.9, 2, 600 + Math.round(u)); for (let p = u + 1.5; p < v - 1; p += 4.3) { const q = f.xz(p, 1.5); k.detail(() => k.pine(q[0], 0.3, q[1], 5.6 + (Math.round(p) % 3) * 0.8, 620 + Math.round(p))); } }
-    bollards(f, Array.from({ length: 8 }, (_, i) => h0 + 0.4 + (i * (h1 - h0 - 0.8)) / 7), 5.4);
+    bollards(f, Array.from({ length: 8 }, (_, i) => h0 + 0.4 + (i * (h1 - h0 - 0.8)) / 7), 3.2);
     // a cloth four storeys of windows wide and eight high, down the middle of the upper floors
     const t0 = u + 4 * p - 0.5, t1 = u + 6 * p + 2.55;
     k.detail(() => {
@@ -211,7 +214,7 @@ export function govTower(k: Kit) {
   const f = facing(k, ring, 1, 0);
   k.detail(() => { const p = f.xz(33.8, -3); k.tube('metal', p[0], p[1], 0.12, T, T + 4, L(rgb(196, 196, 192)), 6); });
   roofPlant(k, f, 5, 36, -30, -14, T, 60, 2.6);
-  f.letters('gov2', 32.7, 88.3, 0.95, { col: rgb(92, 96, 100), side: rgb(70, 72, 76), d: -0.7, t: 0.1, day: 0, night: 0.8 });
+  f.letters('gov2', 30.6, 88.25, 1.35, { col: rgb(92, 96, 100), side: rgb(70, 72, 76), d: -0.7, t: 0.1, day: 0, night: 0.8 }), f.letters('mofa_en', 36.6, 88.6, 0.42, { col: rgb(92, 96, 100), side: rgb(70, 72, 76), d: -0.7, t: 0.06, day: 0, night: 0.6 });
   flagpole(k, f, 12, 7, 14), flagpole(k, f, 14.5, 7, 14, 'gb_gov');
   k.detail(() => { for (const u of [6, 36]) for (const d of [-6, -24]) f.box('metal', u, u + 0.1, T, T + 1.1, d, d + 12, L(STEEL), true); });
 }

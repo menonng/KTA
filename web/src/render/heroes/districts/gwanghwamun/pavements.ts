@@ -1,0 +1,2 @@
+// Where the things of the foreign ministry's court have their floors (places.ts `on`), for their builders too.
+export const ANNEX_ON: [number, number] = [4375, -1852], BRIDGE_ON: [number, number] = [4393, -1868], COURT_ON: [number, number] = [4412, -1812], WALL_ON: [number, number] = [4486, -1916], DORY_ON: [number, number] = [4317, -1822], POINT_ON: [number, number] = [4330, -1742], CHURCH_ON: [number, number] = [4267, -1847];
