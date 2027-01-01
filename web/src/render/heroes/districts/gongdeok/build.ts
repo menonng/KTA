@@ -1,12 +1,13 @@
 // 공덕·마포·애오개: its hand-built buildings (docs/districts/gongdeok.md).
 import type { Kit } from '../../kit';
+import { blueBank } from './bluebank';
 import { bands, mirror, soil } from './crossing';
 import { court, prosecutors } from './courts';
 import { blackBlock, clinics, gardenHotel } from './east';
 import glyphs from './glyphs.json';
 import names from './names.json';
 import { hub, whitePost } from './north';
-import { archClinics, blueBank, riverHotel } from './river';
+import { archClinics, riverHotel } from './river';
 import { dawnStay, greenHub, noeul } from './west';
 
 export { glyphs, names };

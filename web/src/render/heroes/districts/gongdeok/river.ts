@@ -101,60 +101,6 @@ export function riverHotel(k: Kit) {
   F.letters('gongdeok_yeoul', 5.4, T - 3, 1.5, { col: WHITE, side: rgb(140, 144, 148), d: 0.35, t: 0.2, day: 0.14, night: 1.3 });
 }
 
-/** 마포대로 38: sheer blue glass ruled with one pale line a storey, on two floors of red-brown granite. */
-export function blueBank(k: Kit) {
-  const N: V2 = [1873.6, 1954.4], W: V2 = [1850.6, 1977.2], S0: V2 = [1854.6, 1986.1], S1: V2 = [1865.45, 1997.2], E1: V2 = [1879.75, 1982.05], E0: V2 = [1880.7, 1959.55], N2: V2 = [1876.15, 1953.65], ring = [N, W, S0, S1, E1, E0, N2];
-  const F = new Face(k, N, W), w = F.len, G = 10.6, H = 3.95, n = 12, T = G + 0.6 + n * H, red = L(rgb(116, 80, 70), 1.05, 0.7), trim = L(rgb(166, 140, 122), 1.4, 0), pane = rgb(50, 82, 138), line = L(rgb(204, 208, 210));
-  const fs = k.faces(ring);
-  for (const [i, f] of fs.entries()) {
-    const back0 = i === 3 || i === 4;
-    skin(f, 0, f.len, G + 0.6, T, 3, H, pane, { line: 0.012, dark: false });
-    for (let j = 1; j <= n; j++) slat(f, 0, f.len, G + 0.6 + j * H - 0.09, G + 0.6 + j * H + 0.09, 0, 0.13, line);
-    if (back0) k.detail(() => {
-      for (let u = 3; u < f.len; u += 3) fin(f, u, 0.08, G + 0.6, T, 0, 0.06, L(rgb(70, 84, 104)));
-    });
-    // the granite foot: a moulded cornice over it
-    f.box('stone', -0.15, f.len + 0.15, G - 0.5, G, -0.1, 0.35, trim);
-    f.box('stone', -0.3, f.len + 0.3, G, G + 0.6, -0.3, 0.6, trim);
-  }
-  // a dark groove down the front, a bay in from its left end; a few lights stand open
-  F.rect('metal', 2.4, 3.3, G + 0.6, T, 0.02, L(rgb(30, 38, 52)));
-  k.detail(() => {
-    const r = rng(6);
-    for (let i = 0; i < 9; i++) {
-      const u = 4.5 + Math.floor(r() * 16) * 1.5, y = G + 1.2 + Math.floor(r() * n) * H + 2;
-      k.quad('metal', F.at(u, y, 0.4), F.at(u + 1.4, y, 0.4), F.at(u + 1.4, y + 0.7, 0.03), F.at(u, y + 0.7, 0.03), L(rgb(36, 48, 70)));
-    }
-  });
-  const bays = (f: Face, c: number, sd: number, door: boolean) => {
-    const cols = spans(0, f.len, c, f.len / c - 1.1);
-    f.wall('stone', 0, f.len, 0, G - 0.5, cols.flatMap(([a, b]) => [{ u0: a, u1: b, y0: 0, y1: 4.3 }, { u0: a, u1: b, y0: 5, y1: 9 }]), red);
-    for (const [i, [a, b]] of cols.entries()) {
-      f.reveal('stone', { u0: a, u1: b, y0: 5, y1: 9 }, 0.45, red);
-      f.reveal('stone', { u0: a, u1: b, y0: 0, y1: 4.3 }, 0.45, red);
-      f.glass(a, b, 5, 9, -0.45, { nu: 4, nv: 3, col: rgb(48, 60, 78), line: 0.05, use: 3 });
-      const lobby = door && i === c - 1;
-      fitOut(k, f, a, b, 0.1, 4.3, -0.45, [lobby ? 'lobby' : i === 2 ? 'bank' : (['office', 'books', 'bank', 'office'] as const)[(i + sd) % 4]], lobby || i === 2 ? 2 : 0);
-    }
-    k.detail(() => {
-      for (const [a, b] of cols) f.box('stone', a - 0.14, b + 0.14, 4.35, 4.6, 0, 0.1, trim);
-    });
-    return cols;
-  };
-  const cols = bays(F, 5, 0, true);
-  bays(fs[1], 2, 1, false);
-  bays(fs[2], 3, 2, false);
-  bays(fs[5], 1, 0, false);
-  bays(fs[6], 1, 0, false);
-  for (const i of [3, 4]) grid(k, fs[i], 0, fs[i].len, 0, G - 0.5, spans(1, fs[i].len - 1, 4, 2.4), [[1.4, 3.4], [5.4, 8.4]], { look: red, r: 0.3, out: 0, glass: () => ({ nu: 2, nv: 1, col: rgb(48, 60, 78), line: 0.05 }) });
-  topGear(k, inset(parapet(k, 'metal', ring, T, 1.2, 0.35, L(rgb(108, 120, 136))), 3), T - 1.2, 72, { col: rgb(132, 140, 150), h: 3.4, mast: 4 });
-  const c2 = (cols[2][0] + cols[2][1]) / 2, c4 = (cols[4][0] + cols[4][1]) / 2;
-  F.box('metal', cols[2][0], cols[2][1], 4.45, 5.25, 0.05, 0.3, L(rgb(70, 64, 58)));
-  F.letters('gongdeok_neohui', c2, 4.6, 0.5, { col: rgb(236, 196, 92), d: 0.3, t: 0.05, day: 0.14, night: 1.2 });
-  F.box('stone', cols[4][0] - 0.3, cols[4][1] + 0.3, 4, 4.9, 0, 0.9, trim);
-  F.letters('gongdeok_ilsaem', c4, 4.16, 0.5, { col: rgb(196, 158, 92), side: rgb(120, 92, 50), d: 0.9, t: 0.08, day: 0, night: 0.6 });
-}
-
 /** 마포대로 47: tall strips of blue glass between beige piers, over three storeys of arches carrying a clinic each; a round corner with a café. */
 export function archClinics(k: Kit) {
   const N: V2 = [1911.15, 1901.25], W: V2 = [1888.6, 1921.6], arc: V2[] = [[1917.3, 1901.95], [1915.9, 1901], [1914.55, 1900.55], [1913, 1900.6], N], E: V2 = [1924.6, 1910.2], S0: V2 = [1908.65, 1925.15], S1: V2 = [1902.3, 1927.15], w1: V2[] = [[1899.35, 1929.1], [1895.75, 1928.9], [1894.25, 1927.9]];
