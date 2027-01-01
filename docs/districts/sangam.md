@@ -81,7 +81,7 @@
 
 ## 6. 그림 확인
 
-`hero.sh`는 땅을 0에 평평하게 놓으므로 그릴 때만 `land.ts`의 `FLAT`을 `true`로 바꿉니다. 커밋할 때는 `false`입니다.
+그림은 모두 `Q=high`로 찍었습니다(최상으로는 아직 안 봤습니다). `hero.sh`는 땅을 0에 평평하게 놓으므로 그릴 때만 `land.ts`의 `FLAT`을 `true`로 바꿉니다. 커밋할 때는 `false`입니다.
 
 삼각형(늘/가까이): prism 3.5천/3만 3천, hq 4.7천/5만 2천, hqfoot 3.8천/4만 8천, hqwhite 2.2천/2만, studios 9.8천/4만 5천, shell 6.1천/5만 4천, news 6.7천/4만 1천, cube 5.7천/4만 3천, sail 6.7천/5만 7천, screen 2.8천/3만 1천, press 8.7천/4만 6천, gallery 6.1천/1만 6천, square 1만/8천, park 9.7천/1만 2천, garden 1.4천/1만 3천, plot 1.5천/2천, streets 7천/8천, trees 4.2천/6천.
 
