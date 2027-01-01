@@ -26,6 +26,8 @@ export const OUTSIDE: number[] = [
   ...boxAt([2290.2, 1525.35], [2271.35, 1554.65], 19.5, 32, 3.4, 5, 0.55),
   // gongdeok_bluebank: the bed of shrubs under the hall's window
   ...boxAt([1873.4, 1954.6], [1851, 1976.55], 0.2, 7.6, 0.15, 1.7, 1.25),
+  // gongdeok_arches: the barrel over the stairs down at its south end
+  ...boxAt([1910.95, 1901.44], [1888.6, 1921.6], 25.4, 30, 0, 1.55, 2.3),
   // gongdeok_mirror: the stairs in the plaza (seen, not climbed)
   ...boxAt([2274.75, 1573.03], [2259.95, 1597.8], 3.4, 11.6, 0.2, 12, 5.6),
   // gongdeok_bands: the bed beside its canopy
