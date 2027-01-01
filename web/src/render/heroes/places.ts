@@ -53,6 +53,22 @@ const HONGDAE_OUTSIDE: number[] = [
   // foldedNet: the foot of its leg and the rubble wall of its garden
   ...boxAt([-187.5, 602.7], [-183.9, 589.45], 3, 4.8, -0.5, 0, 3),
   ...boxAt([-195.4, 600.55], [-187.5, 602.7], 0.4, 6.6, -0.35, 0.05, 1),
+  // stripeTower: the troughs of green under its canopy
+  ...[2.2, 8.2, 11.2, 20.8].flatMap((u) => boxAt([-253.6, 107.8], [-235, 91.5], u, u + 1.5, 0.45, 0.95, 0.9)),
+  // dottedBox: benches and tubs before its veil
+  ...[[6, 8.1, 1.1, 1.55, 0.5], [15.4, 17.5, 1.1, 1.55, 0.5], [3.05, 3.75, 1, 1.7, 1], [10.35, 11.05, 1, 1.7, 1], [17.65, 18.35, 1, 1.7, 1]].flatMap(([a, b, c, d, h]) => boxAt([-132.35, -4.9], [-103.75, -30.75], a, b, c, d, h)),
+  // coffeeHall: the tubs by its door and down the lane
+  ...[15.7, 21.3].flatMap((u) => boxAt([-278.66, 131.58], [-261.8, 116.22], u - 0.3, u + 0.3, 0.7, 1.3, 0.9)), ...[0, 1, 2, 3].flatMap((i) => boxAt([-262, 116.4], [-278.1, 98.7], 5.9 + i * 3.4, 6.5 + i * 3.4, 0.45, 1.05, 0.9)),
+  // redCorner: the piles of books under its awnings
+  ...boxAt([520.84, 55.89], [519.11, 48.64], 1.2, 7.1, 0.1, 0.85, 1), ...boxAt([519.11, 48.64], [510.4, 45.03], 0.8, 3.1, 0.1, 0.85, 1), ...boxAt([519.11, 48.64], [510.4, 45.03], 4.3, 8.4, 0.1, 0.85, 1),
+  // ilex: the tubs before its hall
+  ...[8.6, 12.3, 22.4].flatMap((u) => boxAt([-298.35, 152.15], [-279.9, 138.4], u - 0.28, u + 0.28, 0.25, 0.85, 1)),
+  // squareGrid: the tubs before its shops
+  ...[1.2, 16, 20, 27.4].flatMap((u) => boxAt([-76.15, 13.45], [-97, 32.9], u - 0.3, u + 0.3, 0.25, 0.85, 1)),
+  // pierTower: the stands of bicycles and the tubs before its porch
+  ...boxAt([-166.0, 27.2], [-146.1, 8.5], 0.9, 6.6, 0.9, 2.2, 1), ...[9, 18.2].flatMap((u) => boxAt([-166.0, 27.2], [-146.1, 8.5], u - 0.32, u + 0.32, 0.4, 1.1, 1)),
+  // gate: the beds of pines before it, the porch of its near wing
+  ...boxAt([-24.5, 483.1], [-97.9, 557.9], 24, 41.5, 1.3, 3.9, 1.2), ...boxAt([-24.5, 483.1], [-97.9, 557.9], 97.5, 104.8, 1.3, 4.3, 1.2), ...boxAt([-24.5, 483.1], [-97.9, 557.9], 43, 50.4, 0, 1.6, 3),
   // archTop: the deck before its café and the round booth
   ...boxAt([-197.7, 623.95], [-193.95, 610.35], 0.1, 8.6, 0, 5.4, 0.42),
   ...boxAt([-196.2, 609.6], [-194.12, 601.6], 4.5, 6.9, -0.2, 2.2, 4),

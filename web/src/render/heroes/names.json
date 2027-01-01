@@ -53,5 +53,22 @@
   "nbank": {"t": "너희은행", "f": "black"},
   "pc": {"t": "PC방", "f": "black"},
   "song": {"t": "노래연습장", "f": "black"},
-  "hof": {"t": "호프", "f": "black"}
+  "hof": {"t": "호프", "f": "black"},
+  "park": {"t": "주차", "f": "black"},
+  "h21": {"t": "2.1", "f": "black"},
+  "czv": {"t": "CZV", "f": "black"},
+  "spark": {"t": "SPAKO", "f": "cond"},
+  "spa": {"t": "SHOES 창고형 매장", "f": "semi"},
+  "tentop": {"t": "TENTOP 10", "f": "black"},
+  "bill": {"t": "1010 DAY 1+1", "f": "black"},
+  "gym": {"t": "GYM 근육운동", "f": "black"},
+  "book_a": {"t": "골목의 모든", "f": "black"},
+  "book_m": {"t": "책", "f": "black"},
+  "book_b": {"t": "이 모인 곳", "f": "black"},
+  "book_c": {"t": "골목서점 새 책 헌 책", "f": "black"},
+  "row_a": {"t": "도수치료임플란트", "f": "extra"},
+  "goun": {"t": "고운의원", "f": "extra"},
+  "hippo": {"t": "QUIET HIPPO", "f": "black"},
+  "sangin": {"t": "SANGHWA", "f": "slab"},
+  "hongye": {"t": "홍예관", "f": "extra"}
 }
