@@ -52,8 +52,9 @@ python3 -m venv $S/py && $S/py/bin/pip install fonttools brotli skia-pathops
 - [됨] 파크원 백화점 쪽(`yeouido_store*` 여덟)과 호텔, 숙명여대 부근(새 구역 `sookdae`, 이름은 숙정여자대학교)
 - [됨] 상암 DMC(새 구역 `sangam`, 열한 동과 광장). 지도가 끝나던 곳이라 길과 집 508채를 타일 하나(`seoul_x_sangam.bin`)로 더했습니다. 방법은 `docs/districts/README.md` '지도 밖에 지을 때'
 - [됨] 한국은행 옛 본관·본관, 롯데·신세계 자리, 소공로(`sogong_*`, 기록 `docs/districts/sogong.md` 6절). 옛 모델 `lm_bok`은 뺐습니다
-- [하는 중] 여의도 금융가와 국회 둘레(`up/ydp`), 신촌 대학병원과 신촌역(`up/sinchon`), 진관동과 불광역(`up/jingwan`). 작업 폴더는 스크래치패드의 `wt/`라 세션이 끝나면 사라지니, 이어받을 때 원격에 그 병합이 없으면 다시 시작합니다
-- 그다음: `docs/districts/gaps.md`의 순서대로(⑤ 용산 박물관·한남동 호텔부터)
+- [됨] 여의도 금융가와 방송사(`yeouido_{krx*,bitdeul*,pension,post,teachers,tv_*,statebank,green_*,phone,sail}`), 신촌 대학병원·백화점·통일로(`sinchon_{hosp*,store*,pipe,police*,rib_*,bent}`), 은평한옥마을과 혁신파크(`eunpyeong_{hanok*,gate,twintop,…}`)
+- [하는 중] 종각·신문로·순화동(`up/jonggak`), 용산 박물관·한남동(`up/hannam`), 합정·마포역·당산(`up/hapjeong`). 작업 폴더는 스크래치패드의 `wt/`라 세션이 끝나면 사라지니, 이어받을 때 원격에 그 병합이 없으면 다시 시작합니다
+- 그다음: `docs/districts/gaps.md`의 순서대로(⑨ 안양천 건너·보라매·구로디지털단지)
 
 ## 그다음 할 일
 

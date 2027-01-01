@@ -267,7 +267,8 @@ pub const HEIGHTS: &[([f32; 2], f32, f32, u8)] = &[
     ([1213.2, 4107.0], 46.8, 7.8, 1),
     ([233.4, 3432.5], 27.0, 47.0, 8), // the store beside the red towers (one block: SHAPES, GONE)
     ([317.6, 3547.2], 111.0, 101.0, 30),
-    ([1359.8, -558.0], 104.0, 90.5, 21), ([1344.0, -479.7], 66.6, 25.5, 6), // the university hospital's ward over its street, a lift wall behind the children's
+    ([-312.1, -6863.6], 3.9, 5.2, 1), ([836.6, -5602.7], 26.3, 27.2, 8), ([818.8, -5700.7], 28.7, 15.2, 4), ([847.5, -5680.4], 9.3, 19.4, 5), ([734.1, -5667.9], 17.1, 26.6, 7), ([825.5, -5531.9], 17.1, 24.6, 7), ([793.2, -5632.4], 17.1, 12.0, 3), // 은평: the old research park and the stores
+    ([1359.8, -558.0], 104.0, 79.8, 20), ([1344.0, -479.7], 66.6, 25.5, 6), // the university hospital's ward (over the top of its slope, 9.4 m up from its front), a lift wall behind the children's
     ([227.0, 3793.0], 103.8, 24.0, 5), ([71.0, 3857.0], 156.8, 172.0, 33), // the exchange's low hall (its towers are hand-built), the post office's tower
     ([-280.0, 2851.8], 6.6, 35.0, 1),
     ([-274.6, 2854.3], 6.6, 35.0, 1),
@@ -312,6 +313,7 @@ pub const GONE: &[[f32; 2]] = &[
     [-734.0, 3505.0], [-788.0, 3560.0], [-787.0, 3548.0], [-469.0, 3389.0], [-484.0, 3370.0], // the broadcaster's yard: a roof cars pass under, links over its lanes, trees and beds
     [227.5, 3513.2], [174.6, 3473.2], [168.8, 3463.7], [214.2, 3525.4], [204.7, 3513.5], [228.1, 3545.1], [220.0, 3534.7], [156.5, 3455.5], [161.2, 3461.6], [160.3, 3452.8], [141.7, 3437.3], [131.0, 3423.4], [120.2, 3409.7], [164.9, 3458.8], [164.8, 3466.4], [294.4, 3603.7], [277.0, 3605.1], [265.3, 3595.3], [288.6, 3606.3],
     [1149.0, -408.0], [1203.5, -426.7], [1120.0, -390.0], [1294.8, -519.8], [1376.5, -444.7], [3726.0, -680.0], // the hospital: lift towers inside its cancer centre, a roof cars stop under, a bed, a house no photograph shows; the police's porch
+    [747.9, -5755.2], [752.1, -5670.2], [722.5, -5557.1], [785.6, -5557.4], [726.8, -5706.8], [818.0, -5578.3], [817.0, -5521.2], [788.3, -5613.8], [721.2, -5606.9], [815.5, -5532.5], [821.3, -5629.9], [702.2, -5743.9], [791.2, -5592.4], [775.9, -5577.6], [772.8, -5601.9], [851.3, -5737.6], [777.0, -5748.3], [869.7, -5732.2], [734.3, -5541.8], [841.5, -5730.8], [1270.8, -9431.6], [1749.8, -9032.6], [1243.9, -9418.6], // 은평: research park buildings pulled down or inside the new ones, empty plots of the hanok village, the temple's gate one walks through
     [3458.1, 1326.8], [3426.9, 1324.1], // 청파동: beds and a wall beside the university's gate
     [4123.9, 326.5], [4077.0, 249.5], // 서울역: a black block of shops no photograph shows before it; the square's round glass roof one walks under
     [4318.8, -1759.6], [4324.5, -1735.4], [4326.4, -1717.1], [4325.1, -1753.7], [4324.0, -1703.6], // houses pulled down for the glass tower south-west of the 외교부
