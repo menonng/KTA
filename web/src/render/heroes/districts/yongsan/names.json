@@ -46,5 +46,14 @@
   "yongsan_b4": {"t": "한터부동산", "f": "extra"},
   "yongsan_g1": {"t": "푸르누리 타워", "f": "extra"},
   "yongsan_g2": {"t": "밤물결 타워", "f": "extra"},
-  "yongsan_g3": {"t": "결옷집", "f": "extra"}
+  "yongsan_g3": {"t": "결옷집", "f": "extra"},
+  "yongsan_yo": {"t": "용", "f": "extra"},
+  "yongsan_sa": {"t": "산", "f": "extra"},
+  "yongsan_ye": {"t": "역", "f": "extra"},
+  "yongsan_railmall": {"t": "RAILPARK MALL", "f": "semi"},
+  "yongsan_exit": {"t": "출입구", "f": "extra"},
+  "yongsan_one": {"t": "1", "f": "extra"},
+  "yongsan_info": {"t": "안내 INFORMATION", "f": "extra"},
+  "yongsan_way": {"t": "타는 곳", "f": "extra"},
+  "yongsan_gate": {"t": "공사 차량 출입문", "f": "extra"}
 }

@@ -7,6 +7,7 @@ import type { Trade } from '../../trades';
 export const L = (r: number, g: number, b: number, ju = 0, jv = 0, bond = 0): Look => ({ col: rgb(r, g, b), aux: [ju, jv, bond] });
 export const DARK = L(44, 46, 49), STEEL = L(150, 153, 155), WHITE = L(208, 209, 206), SOOT = L(24, 25, 27);
 
+export { shade as shade3 } from '../../kit';
 /** From a along the unit t by u, and to its left (out of a Face on that line) by d. */
 export const off = (a: V2, t: V2, u: number, d = 0): V2 => [a[0] + t[0] * u - t[1] * d, a[1] + t[1] * u + t[0] * d];
 export const dir = (a: V2, b: V2): V2 => {
