@@ -6,6 +6,8 @@ const BD_ON: [number, number] = [318, 3690];
 const TV_ON: [number, number] = [-728, 3652];
 const EX_ON: [number, number] = [176, 3757];
 const STORE_ON: [number, number] = [180, 3480];
+/** Along both long sides of the store and at its ends, just outside. */
+const BESIDE: [number, number][] = [uv(53, -34), ...[-20, 4, 26, 44, 60, 78, 100, 124].flatMap((v) => [uv(-1.5, v), uv(107, v)]), uv(53, 133.5)];
 
 export const HEROES: HeroPlace[] = [
   { id: 'yeouido_golden', at: [[1300, 4141], [1287.7, 4124.4], [1314.6, 4159.3]], on: [1236, 4084], show: 6000 },
@@ -23,10 +25,15 @@ export const HEROES: HeroPlace[] = [
   // the department store in eight parts (storeplan.ts): walls, roof, what one sees inside, both feet, the roof between the towers, garden, plaza
   { id: 'yeouido_store', at: [[256, 3464], [233.4, 3432.5], [278.6, 3494.2]], on: STORE_ON, show: 3000 },
   { id: 'yeouido_store_roof', at: [[262, 3468]], on: STORE_ON, show: 3000 },
-  { id: 'yeouido_store_in', at: [[259, 3472]], on: STORE_ON, show: 900 },
-  { id: 'yeouido_store_front', at: [uv(9, 52)], on: STORE_ON, show: 1500 },
+  // (the points of what follows lie on the pavement beside the store: let go far off, a point inside would bring the map's own block back)
+  { id: 'yeouido_store_in', at: [uv(-1.5, 52), uv(107, 52)], on: STORE_ON, show: 900 },
+  // what stands in its storeys: only while one is in it or before its doors
+  ...['f1', 'f2', 'f3', 'f4', 'f5', 'f6'].flatMap((f) => [{ id: `yeouido_store_${f}a`, at: BESIDE.slice(0, 9), on: STORE_ON, show: 72 }, { id: `yeouido_store_${f}b`, at: BESIDE.slice(9), on: STORE_ON, show: 72 }]),
+  { id: 'yeouido_store_fall', at: BESIDE, on: STORE_ON, show: 160 },
+  { id: 'yeouido_store_garden', at: BESIDE, on: STORE_ON, show: 250 },
+  { id: 'yeouido_store_front', at: [uv(-1.5, 40)], on: STORE_ON, show: 1500 },
   // (#59 of the map, a shed 100 m long where the ramp for cars is, goes with this one)
-  { id: 'yeouido_store_east', at: [uv(98, 52), [344.5, 3464.4]], on: STORE_ON, show: 1500 },
+  { id: 'yeouido_store_east', at: [uv(107, 40), [344.5, 3464.4]], on: STORE_ON, show: 1500 },
   { id: 'yeouido_store_link', at: [uv(54.5, -52)], on: STORE_ON },
   // (and the map's rows of little houses along the kerb, which are beds and hedges)
   { id: 'yeouido_store_yard', at: [uv(-9, 52), [227.5, 3513.2], [212, 3523.7], [204.6, 3513.5], [220, 3534.7], [174.6, 3473.2], [231.6, 3544.1], [228.1, 3545.1], [168.8, 3463.7], [164.8, 3466.4], [164.9, 3458.8], [161.2, 3461.6], [160.3, 3452.8], [156.5, 3455.5]], on: STORE_ON },
@@ -98,11 +105,11 @@ export const OUTSIDE: number[] = [
   ...box(...REDA, 61, 67, 6.9, 11.1, 1), ...box(...REDA, 57, 58.2, 4.1, 5.1, 4), ...box(...REDA, 70, 71.2, 4.1, 5.1, 4),
   // the black hotel's beds
   ...beds([103.8, 3490.05], [142.15, 3538.75], [[2, 21.99], [39.99, 59.98]]), ...beds([105.5, 3567.15], [67.5, 3518.9], [[2, 21.9], [39.8, 59.4]]),
-  // the store: what the map's two outlines leave out of it; brackets, white houses, the posts of its canopies
-  ...ubox(3, 29, -32, -13, 47), ...ubox(78, 104, -32, -13, 47), ...ubox(29, 78, -28, -16, 30), ...ubox(2.6, 104.4, 40, 66, 47), ...ubox(3, 29, 124, 136, 47), ...ubox(78, 104, 124, 136, 47), ...ubox(29, 78, 120, 132, 30),
+  // the store (its walls are walk.ts's: one walks in): brackets, white houses, the posts of its canopies
   ...CRANES.flatMap((v) => [-1, 1].flatMap((g) => [...ubox(1, 3.2, v + g * 4.7 - 0.5, v + g * 4.7 + 0.5, 9), ...ubox(103.8, 106, v + g * 4.7 - 0.5, v + g * 4.7 + 0.5, 9)])),
   ...CRANES.flatMap((v, i) => { const o = i < 2 ? 1.1 : -1.1; return [...ubox(2, 3.2, v + o - 2.7, v + o + 2.7, 4), ...ubox(103.8, 105, v + o - 2.7, v + o + 2.7, 4)]; }),
   ...[45.2, 49.6, 54.4, 58.8].flatMap((v) => [...ubox(-1.5, -1.2, v - 0.14, v + 0.14, 4), ...ubox(108.2, 108.5, v - 0.14, v + 0.14, 4)]),
+  ...[-6.8, -2.45, 2.45, 6.8].flatMap((o) => ubox(53.5 + o - 0.14, 53.5 + o + 0.14, -32.05, -31.77, 4)),
   // the roof between the towers: posts, boxes of glass, booth, the pavilion's walls (the slide in the middle stays open)
   ...[-50, -60.5].flatMap((v) => [51.4, 57.6].flatMap((u) => ubox(u - 0.42, u + 0.42, v - 0.42, v + 0.42, 4))), ...ubox(46.3, 49, -63, -52.5, 6), ...ubox(60, 62.6, -63, -52.5, 6), ...ubox(50.1, 52.1, -52.1, -50.5, 2.5),
   ...[-54, -68.6].flatMap((v) => [...ubox(49.3, 53.25, v - 0.15, v + 0.15, 8), ...ubox(55.75, 59.7, v - 0.15, v + 0.15, 8)]), ...[49.3, 59.7].flatMap((u) => ubox(u - 0.12, u + 0.12, -68.6, -54, 8)), ...[47.6, 61.4].flatMap((u) => [-45.4, -49.6].flatMap((v) => ubox(u - 0.12, u + 0.12, v - 0.12, v + 0.12, 2.7))),

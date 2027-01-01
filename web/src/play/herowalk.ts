@@ -3,11 +3,12 @@
 import { terrainT } from '../render/terrain';
 import { WALK as SEOULSTN } from '../render/heroes/districts/seoulstn/walk';
 import { WALK as YONGSAN } from '../render/heroes/districts/yongsan/walk';
+import { WALK as STORE } from '../render/heroes/districts/yeouido/walk';
 import type { HeroWalk } from '../render/heroes/walk';
 import type { Game } from '../wasm/kta_wasm.js';
 import { polySurface, type Climb, type Surface } from './climb';
 
-const WALKS: HeroWalk[] = [SEOULSTN, YONGSAN];
+const WALKS: HeroWalk[] = [SEOULSTN, YONGSAN, STORE];
 
 export function openHeroes(game: Game) {
   for (const w of WALKS) {

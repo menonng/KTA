@@ -1,114 +1,201 @@
-// What one sees of the store's inside through the glass of its roof, its ends and its doors: the two long halls with their white
-// balconies, the garden on the fifth floor with its arbours and the café in a cage of white hoops, and the round pools into which
-// water falls 12 m from the third floor.
-import { guest } from '../../indoors';
-import { Face, rgb, rng, type Kit, type Look, type RGB, type V2, type V3 } from '../../kit';
-import { tree } from '../itaewon/extras';
+// The department store's inside, the part one sees from far: six storeys of white balconies round a boat-shaped island, their ceilings,
+// the walls of the shops (what stands in them: storegoods.ts), cores, piers, moving stairs, rails. All measures from storefloors.ts, which
+// the walker uses too (walk.ts).
+import * as THREE from 'three';
+import { disc } from '../../indoors';
+import { Face, rgb, rng, shade, type Kit, type Look, type RGB, type V2, type V3 } from '../../kit';
 import { escalator } from '../seoulstn/station';
-import { both, plan, q3 } from './storeparts';
-import { C0, C1, V1, W0, W1, X0, X1 } from './storeplan';
+import { both, plan, q3, qd } from './storeparts';
+import { A0, A5, B6, BANKS, CAFE, CEIL, CORES, E6, F6, FL, GREAT, H6, holes, LIFTS, LOBBY, MID, outline, ov, PIERS, POSTS, S, SIX, T6, VOIDS, WAY, Z0 } from './storefloors';
+import { bays, toward } from './storeshops';
+import { C0, C1, V1, W1, X0 } from './storeplan';
 
-const FL = [8, 14.5, 21, 27.5], BAL = rgb(218, 216, 210), STONE = rgb(196, 184, 166), WOOD = rgb(170, 128, 88);
-const lit = (c: RGB, deep = 0.9, glow = 0.34): Look => ({ col: c, aux: [glow, deep, 1] });
-/** A rounded hole in the floors. */
-const hole = (u0: number, u1: number, v0: number, v1: number, r: number, n = 3): V2[] => ([[u1 - r, v1 - r, 0], [u0 + r, v1 - r, 1], [u0 + r, v0 + r, 2], [u1 - r, v0 + r, 3]] as const).flatMap(([a, b, q]) => Array.from({ length: n + 1 }, (_, i) => { const w = ((q + i / n) * Math.PI) / 2; return [a + r * Math.cos(w), b + r * Math.sin(w)] as V2; }));
+export const lit = (c: RGB, deep = 0.9, glow = 0.34): Look => ({ col: c, aux: [glow, deep, 1] });
+export const WHITE = rgb(216, 214, 209), OAK = rgb(188, 134, 84), STEEL = rgb(150, 154, 156);
+/** A point of the plan at height y. */
+export const P3 = (o: number, y: number, v: number): V3 => { const q = ov(o, v); return [q[0], y, q[1]]; };
+export const ring = (r: V2[]): V2[] => r.map(([o, v]) => ov(o, v));
+/** The turn of things that stand square in the plan (Kit.box: first half size along u). */
+export const YAW = (() => { const a = ov(0, 0), b = ov(1, 0); return Math.atan2(-(b[1] - a[1]), b[0] - a[0]); })();
+/** A floor laid in slabs in the building's own directions (mats.ts: 1000 a floor). */
+export function paved(k: Kit, pts: V2[], y: number, l: Look, hs: V2[][] = [], big = 2) {
+  const v2 = (r: V2[], cw: boolean) => { const q = r.map(([o, v]) => new THREE.Vector2(o, v)); if (THREE.ShapeUtils.isClockWise(q) !== cw) q.reverse(); return q; }, c = v2(pts, false), h = hs.map((r) => v2(r, true)), all = [...c, ...h.flat()];
+  for (const t of THREE.ShapeUtils.triangulateShape(c, h)) {
+    const q = t.map((i) => P3(all[i].x, y, all[i].y)) as [V3, V3, V3], uv = t.map((i) => [1000 + (all[i].x + 60) / big, (all[i].y + 60) / big]) as [V2, V2, V2], up = (q[1][2] - q[0][2]) * (q[2][0] - q[0][0]) - (q[1][0] - q[0][0]) * (q[2][2] - q[0][2]) > 0;
+    if (up) k.tri('inn', q[0], q[1], q[2], l, uv); else k.tri('inn', q[0], q[2], q[1], l, [uv[0], uv[2], uv[1]]);
+  }
+}
+/** The white band of a storey round an opening: it swells over the hall and runs back to the ceiling below. `r` in map points, `mid` a point of the opening. */
+export function band(k: Kit, r: V2[], y: number, low: number, mid: (i: number) => V2, closed = true, l = lit(WHITE, 0.7, 0.46)) {
+  for (let i = 0; i + (closed ? 0 : 1) < r.length; i++) {
+    const a = r[i], b = r[(i + 1) % r.length], m = mid(i);
+    let f = new Face(k, a, b);
+    if ((m[0] - a[0]) * f.n[0] + (m[1] - a[1]) * f.n[1] < 0) f = new Face(k, b, a);
+    const h = y - low, n = (e: number): V3 => [f.n[0], e, f.n[1]], Q = (y0: number, d0: number, y1: number, d1: number, e: number, q = l) => q3(k, 'inn', f.at(-0.02, y0, d0), f.at(f.len + 0.02, y0, d0), f.at(f.len + 0.02, y1, d1), f.at(-0.02, y1, d1), n(e), q);
+    Q(y + 0.14, 0.16, y + 0.14, -0.14, 8), Q(y - 0.3, 0.3, y + 0.14, 0.16, 0.3), Q(y - h * 0.68, 0.36, y - 0.3, 0.3, 0), Q(low, 0.02, y - h * 0.68, 0.36, -0.8, lit(WHITE, 1.1, 0.4));
+  }
+}
+/** Glass on the band and a rail on it: of oak on the floors below, of dark steel with posts round the garden. */
+export function rail(k: Kit, r: V2[], y: number, closed = true, steel = false) {
+  const c = steel ? lit(rgb(62, 74, 80), 1, 0.06) : lit(OAK, 0.8, 0.12);
+  for (let i = 0; i + (closed ? 0 : 1) < r.length; i++) {
+    const a = r[i], b = r[(i + 1) % r.length], A = (h: number): V3 => [a[0], y + h, a[1]], B = (h: number): V3 => [b[0], y + h, b[1]], l = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    both(k, 'pane', A(0.12), B(0.12), B(1.06), A(1.06), { col: [1, 1, 1], aux: [0.07, 0.22, 0] }); { const n = [(b[1] - a[1]) / l, (a[0] - b[0]) / l], e = (q: V2, h: number, t: number): V3 => [q[0] + n[0] * t, y + h, q[1] + n[1] * t]; qd(k, e(a, 1.13, -0.04), e(b, 1.13, -0.04), e(b, 1.13, 0.04), e(a, 1.13, 0.04), c), qd(k, e(a, 1.06, 0.04), e(b, 1.06, 0.04), e(b, 1.13, 0.04), e(a, 1.13, 0.04), c), qd(k, e(a, 1.06, -0.04), e(b, 1.06, -0.04), e(b, 1.13, -0.04), e(a, 1.13, -0.04), c); }
+    if (steel && l > 0.8) k.bar('inn', A(0.1), A(1.1), 0.05, 0.05, c);
+  }
+}
+/** A bank lane with its white skirt below (one sees them from the halls). */
+function lane(k: Kit, a: V3, b: V3) {
+  escalator(k, a, b, 1.05);
+  const d = [b[0] - a[0], b[2] - a[2]], l = Math.hypot(d[0], d[1]), t = [d[0] / l, d[1] / l], s = [-t[1], t[0]], P = (e: number, u: number, y: number): V3 => [a[0] + t[0] * u + s[0] * e, y, a[2] + t[1] * u + s[1] * e], e = 0.72, line: V2[] = [[0, a[1]], [1.2, a[1]], [l - 1.4, b[1]], [l, b[1]]];
+  for (let i = 0; i < 3; i++) { const [u, y] = line[i], [v, z] = line[i + 1]; for (const g of [-1, 1]) q3(k, 'inn', P(g * e, u, y - 1.15), P(g * e, v, z - 1.15), P(g * e, v, z + 0.14), P(g * e, u, y + 0.14), [s[0] * g, 0, s[1] * g], lit(WHITE, 0.9, 0.36)); q3(k, 'inn', P(-e, u, y - 1.15), P(e, u, y - 1.15), P(e, v, z - 1.15), P(-e, v, z - 1.15), [0, -1, 0], lit(WHITE, 1.4, 0.34)); }
+  q3(k, 'inn', P(-0.1, 1.4, a[1] - 1.17), P(0.1, 1.4, a[1] - 1.17), P(0.1, l - 1.4, b[1] - 1.17), P(-0.1, l - 1.4, b[1] - 1.17), [0, -1, 0], lit(rgb(255, 244, 222), 2, 1.5));
+}
+/** Colours of the storeys: floor, ceiling over the mall, ceiling over the shops, walls between them. */
+const TONE: [RGB, RGB, RGB, RGB][] = [
+  [rgb(208, 198, 184), rgb(216, 207, 192), rgb(206, 198, 184), rgb(196, 182, 160)],
+  [rgb(196, 189, 179), rgb(216, 210, 200), rgb(210, 207, 200), rgb(204, 200, 192)],
+  [rgb(184, 181, 175), rgb(212, 209, 203), rgb(54, 57, 62), rgb(150, 152, 152)],
+  [rgb(196, 184, 166), rgb(212, 208, 200), rgb(70, 70, 70), rgb(192, 180, 160)],
+  [rgb(188, 176, 168), rgb(214, 208, 196), rgb(90, 88, 84), rgb(206, 196, 180)],
+  [rgb(186, 177, 165), rgb(198, 188, 172), rgb(84, 78, 72), rgb(150, 128, 104)],
+];
+const WARM = rgb(255, 240, 214);
+/** A wall with its skirting and joints (mats.ts: 2000 a wall), from the floor y0 up. */
+const panel = (f: Face, u0: number, u1: number, y0: number, y1: number, d: number, l: Look) => f.k.quad('inn', f.at(u0, y0, d), f.at(u1, y0, d), f.at(u1, y1, d), f.at(u0, y1, d), l, [[2001 + u0, 0], [2001 + u1, 0], [2001 + u1, y1 - y0], [2001 + u0, y1 - y0]]);
+/** A slim tree of several stems with thin boughs, leaves only at their ends: one sees through it. */
+export function slim(k: Kit, p: V3, h: number, seed: number) {
+  const r = rng(seed * 31), bark: Look = { col: rgb(118, 104, 90), aux: [0.08, 0.8, 1] };
+  for (let s = 0; s < 3; s++) {
+    const a = s * 2.1 + r(), e: V3 = [p[0] + Math.cos(a) * 0.35, p[1] + h * (0.5 + 0.12 * r()), p[2] + Math.sin(a) * 0.35], t: V3 = [e[0] + Math.cos(a) * 0.45, p[1] + h * (0.86 + 0.1 * r()), e[2] + Math.sin(a) * 0.45];
+    k.bar('inn', [p[0] + Math.cos(a) * 0.08, p[1], p[2] + Math.sin(a) * 0.08], e, 0.075, 0.075, bark), k.bar('inn', e, t, 0.045, 0.045, bark), k.shrub(t[0], t[1] - 0.15, t[2], 0.42, seed * 9 + s);
+    for (let j = 0; j < 3; j++) { const w = a + (j - 1) * 1.1 + r() * 0.5, m = 0.3 + 0.6 * (j / 3), b: V3 = [e[0] + (t[0] - e[0]) * m, e[1] + (t[1] - e[1]) * m, e[2] + (t[2] - e[2]) * m], q: V3 = [b[0] + Math.cos(w) * h * 0.17, b[1] + h * 0.1, b[2] + Math.sin(w) * h * 0.17]; k.bar('inn', b, q, 0.03, 0.03, bark); k.detail(() => k.shrub(q[0], q[1] - 0.12, q[2], 0.34 + 0.12 * r(), seed * 9 + 5 + s * 3 + j)); }
+  }
+}
 
 export function storeInside(k: Kit) {
-  const p = plan(k), R = rng(77), M = (r: V2[]) => r.map(([u, v]) => p.xz(u, v)), yaw = p.yaw;
-  // four long openings beside the island and the great one of the waterfall
-  const side: V2[][] = [hole(31, 40.5, -8, 34, 3.5), hole(31, 40.5, 41, 80, 3.5), hole(66.5, 76, -8, 34, 3.5), hole(66.5, 76, 41, 80, 3.5)];
-  const fall = (i: number): V2[] => { const e = [0, 2, 1, -1.5][i]; return [[33, 88], [36, 84 + e], [44, 84 + e], [49, 88 + e], [53.5, 90 + e], [58, 88 + e], [63, 84 + e], [71, 84 + e], [74, 88], [74, 112], [71, 115], [36, 115], [33, 112]]; };
-  const all: V2[] = [[W1, C0], [X0, C0], [X0, C1], [W1, C1]];
-  k.cap('inn', M([[W1, C0 - 11.5], [X0, C0 - 11.5], [X0, V1 - 4.3], [W1, V1 - 4.3]]), 0.06, lit(rgb(202, 194, 182), 1.2, 0.32));
-  k.detail(() => { for (let i = 0; i < 56; i++) { const u = 31 + R() * 45, v = -14 + R() * 144, w = 0.5 + R() * 0.5, l = 1.5 + R() * 2.5, c = p.p(u, 0.07, v); k.cap('inn', [p.xz(u - w, v - l), p.xz(u + w, v - l), p.xz(u + w, v + l), p.xz(u - w, v + l)], c[1], lit([rgb(168, 148, 126), rgb(206, 198, 184), rgb(150, 132, 114)][i % 3], 1.2, 0.1)); } });
-  FL.forEach((y, i) => {
-    const H = [...side, fall(i)].map(M), top = i === 3;
-    k.cap('inn', M(all), y, lit(top ? rgb(188, 176, 164) : rgb(202, 194, 182), top ? 0.7 : 1.2, top ? 0.22 : 0.32), false, H);
-    k.cap('inn', M(all), y - 0.9, lit(rgb(222, 220, 214), 2.4, 0.2), true, H);
-    for (const r of H) {
-      const A = new Face(k, r[0], r[1]), mid = r.reduce((q, c) => [q[0] + c[0] / r.length, q[1] + c[1] / r.length] as V2, [0, 0] as V2), inw = A.n[0] * (mid[0] - r[0][0]) + A.n[1] * (mid[1] - r[0][1]) > 0, L = inw ? r : [...r].reverse();
-      L.forEach((a, j) => {
-        const b = L[(j + 1) % L.length], f = new Face(k, a, b);
-        // the white band of each floor bulges a little over the hall; glass and a rail of brass on it
-        f.rect('inn', -0.1, f.len + 0.1, y - 1, y + 0.35, 0.35, lit(BAL, 0.8, 0.5)), q3(k, 'inn', f.at(0, y + 0.35, 0.35), f.at(f.len, y + 0.35, 0.35), f.at(f.len, y + 0.35, 0), f.at(0, y + 0.35, 0), [0, 1, 0], lit(BAL, 0.5)), q3(k, 'inn', f.at(0, y - 1, 0), f.at(f.len, y - 1, 0), f.at(f.len, y - 1, 0.35), f.at(0, y - 1, 0.35), [0, -1, 0], lit(BAL, 2, 0.1));
-        k.detail(() => { both(k, 'pane', f.at(0, y + 0.35, 0.15), f.at(f.len, y + 0.35, 0.15), f.at(f.len, y + 1.15, 0.15), f.at(0, y + 1.15, 0.15), { col: [1, 1, 1], aux: [0.1, 1, 0] }), k.bar('inn', f.at(0, y + 1.18, 0.15), f.at(f.len, y + 1.18, 0.15), 0.07, 0.06, lit(rgb(190, 150, 104), 0.8)); });
+  const p = plan(k), R = rng(77), mid = (r: V2[]): V2 => r.reduce((q, c) => [q[0] + c[0] / r.length, q[1] + c[1] / r.length] as V2, [0, 0] as V2);
+  // ---- floors and ceilings
+  for (let i = 0; i < 5; i++) {
+    const day = i === 4 ? 0.7 : 1.5;
+    paved(k, outline(i, true), FL[i], lit(TONE[i][0], day, i === 4 ? 0.2 : 0.3), holes(i), i === 4 ? 0.55 : 2);
+    if (i < 4) {
+      // (the ceiling follows the openings of the floor above; over the first strip there is a roof)
+      k.cap('inn', ring(outline(i + 1, false)), CEIL[i], lit(TONE[i][1], 2.4, 0.3), true, holes(i + 1).map(ring));
+      if (i === 3) k.cap('inn', ring([[-S(A0), A0], [S(A0), A0], [S(A5), A5], [-S(A5), A5]]), CEIL[i], lit(TONE[i][1], 2.4, 0.3), true);
+    }
+  }
+  for (const q of LOBBY) paved(k, q, FL[0], lit(TONE[0][0], 1.5, 0.3)), k.cap('inn', ring(q), CEIL[0], lit(TONE[0][1], 2.4, 0.34), true);
+  // (the first floor's marble: long slabs of other veins laid among the pale ones)
+  k.detail(() => { const q = rng(19); for (let i = 0; i < 110; i++) { const v = A0 + 2 + q() * 143, o = (q() * 2 - 1) * (S(v) - 1.6), a = 0.7 + q() * 1.1, b = 0.28 + (i % 2) * 0.3; if (CORES.some(([e, c, d]) => Math.abs(o) < e + 1.9 && v > c - 1 && v < d + 1)) continue; paved(k, [[o - a, v - b], [o + a, v - b], [o + a, v + b], [o - a, v + b]], FL[0] + 0.012, lit([rgb(194, 184, 171), rgb(201, 191, 178), rgb(214, 205, 193), rgb(187, 177, 164)][i % 4], 1.5, 0.29), [], 5); } });
+  // ---- the bands round the openings, the plain skirts of the stair wells
+  for (let i = 1; i < 5; i++) {
+    for (const h of VOIDS) { const r = ring(h), c = mid(r); band(k, r, FL[i], CEIL[i - 1], (j) => (h === GREAT ? ov(h[j][0] > 3 ? 11 : h[j][0] < -3 ? -11 : 0, Math.abs(h[j][0]) < 8.1 && h[j][1] > 104 ? 102 : 101) : c)); }
+    for (const h of holes(i).slice(VOIDS.length)) { const r = ring(h), c = mid(r); for (let j = 0; j < 4; j++) { const f = new Face(k, r[j], r[(j + 1) % 4]), g = (c[0] - r[j][0]) * f.n[0] + (c[1] - r[j][1]) * f.n[1] > 0 ? f : new Face(k, f.b, f.a); g.rect('inn', 0, g.len, CEIL[i - 1], FL[i], 0, lit(WHITE, 1.5, 0.3)); } }
+  }
+  k.detail(() => {
+    for (let i = 1; i < 5; i++) {
+      for (const h of VOIDS) { const r = ring(h); if (h !== GREAT) { rail(k, r, FL[i], true, i === 4); continue; } const cut = h.findIndex((q, j) => q[0] === 8 && h[(j + 1) % h.length][0] === -8); rail(k, [...r.slice(cut + 1), ...r.slice(0, cut + 1)].slice(1, -1), FL[i], false, i === 4), rail(k, [r[cut], r[cut + 1]], FL[i], false, i === 4); }
+      for (const b of [BANKS[0], ...(i < 4 ? [BANKS[1]] : [])]) for (const v of [b.v0, b.v1]) rail(k, [ov(-8, v), ov(8, v)], FL[i], false, i === 4);
+    }
+    // moving stairs
+    for (const b of BANKS) for (let f = b.from; f < b.to; f++) for (const v of b.lanes) lane(k, P3(-8, FL[f], v), P3(8, FL[f + 1], v));
+    for (const o of CAFE.o) lane(k, P3(o, FL[4], CAFE.v0), P3(o, FL[5], CAFE.v1));
+  });
+  // ---- the shops' walls, their ceilings, the dark board over each front with the name on it
+  for (let i = 0; i < 6; i++) {
+    const [, , dark, wall] = TONE[i];
+    for (const b of bays(k, i)) {
+      const { f, w, deep, y, top } = b, tint = shade(i === 5 ? [wall, rgb(104, 112, 102), rgb(128, 78, 62), rgb(84, 78, 74), rgb(176, 160, 138), rgb(166, 130, 90)][Math.floor(R() * 6)] : [wall, rgb(170, 160, 146), rgb(204, 198, 188), rgb(150, 146, 138), rgb(176, 184, 180), rgb(196, 176, 158)][Math.floor(R() * 6)], 0.9 + 0.2 * R());
+      panel(f, -0.2, w + 0.2, y, top, -deep, lit(tint, 3, 0.34));
+      for (const u of [0, w]) q3(k, 'inn', f.at(u, y, 0), f.at(u, y, -deep), f.at(u, top, -deep), f.at(u, top, 0), [f.t[0] * (u ? -1 : 1), 0, f.t[1] * (u ? -1 : 1)], lit(shade(tint, 0.94), 3, 0.28));
+      const C = top - 0.05; q3(k, 'inn', f.at(-0.3, C, 0), f.at(w + 0.3, C, 0), f.at(w + 0.3, C, -deep), f.at(-0.3, C, -deep), [0, -1, 0], lit(dark, 3, 0.2));
+      const lintel = i === 0 ? 4.3 : 3.5, face = i === 0 ? [rgb(40, 38, 38), rgb(196, 184, 164), rgb(58, 50, 44), rgb(206, 202, 194), rgb(30, 34, 40)][b.n % 5] : i === 5 ? rgb(66, 58, 52) : i === 2 ? rgb(96, 98, 100) : rgb(200, 196, 188);
+      f.box('inn', 0, w, y + lintel, top, -0.35, 0.06, lit(face, 2.2, 0.26));
+      for (const u of [0, w - 0.35]) f.box('inn', u, u + 0.35, y, y + lintel, -0.4, 0.05, lit(i === 0 ? face : TONE[i][3], 2.2, 0.28));
+      // a picture on the wall one comes to first
+      if (i && deep > 6) k.detail(() => { const g = new Face(k, f.xz(w - 0.01, 0), f.xz(w - 0.01, -deep)), h = g.n[0] * f.t[0] + g.n[1] * f.t[1] < 0 ? g : new Face(k, g.b, g.a), id = i === 5 ? (b.n % 2 ? 'store_art1' : 'store_art2') : ['store_led1', 'store_art2', 'store_led2', 'store_cos'][b.n % 4], m = h.len / 2, e = i === 5 ? 0.6 : 1; h.box('inn', m - e - 0.06, m + e + 0.06, y + 0.94, y + 3.06, 0, 0.05, lit(rgb(52, 48, 46), 3, 0.1)), h.pic(id, m - e, m + e, y + 1, y + 3, 0.06, 0.6, 2); });
+      // (two lines of lamps in each: what lights it, by night too)
+      for (const d of [-2.2, -5]) if (-d < deep - 0.4) q3(k, 'inn', f.at(0.9, C - 0.03, d), f.at(w - 0.9, C - 0.03, d), f.at(w - 0.9, C - 0.03, d - 0.14), f.at(0.9, C - 0.03, d - 0.14), [0, -1, 0], lit(WARM, 3, 2.2));
+      if (b.shop[0]) k.detail(() => {
+        const dk = face[0] < 0.2;
+        if (i) { const q = k.page.at(`store_n${i}_${b.n}`), h = 0.62, e = Math.min(w - 1, h * q.w) / 2; f.pic(`store_n${i}_${b.n}`, w / 2 - e, w / 2 + e, y + lintel + 0.14, y + lintel + 0.14 + h, 0.07, i === 5 || i === 2 ? 0.9 : 0.1, 1.5); }
+        else f.letters(`yeouido_s_0_${b.n}`, w / 2, y + lintel + 0.62, 0.52, { col: dk ? rgb(226, 206, 168) : rgb(44, 42, 42), d: 0.09, t: 0, day: dk ? 0.75 : 0.25, night: dk ? 1.1 : 0.25, track: 0.06 });
       });
     }
-  });
-  // the wings' walls along the court, floor by floor: fronts with lit goods, white pleated panels over the garden
-  for (const [u, f] of [[W1, p.face(W1, C1, W1, C0)], [X0, p.face(X0, C0, X0, C1)]] as const) {
-    const g = (f.n[0] * p.t[0] + f.n[1] * p.t[1]) * (u === W1 ? 1 : -1) > 0 ? f : u === W1 ? p.face(W1, C0, W1, C1) : p.face(X0, C1, X0, C0), w = g.len;
-    g.rect('inn', 0, w, 33.2, 44.9, 0.02, lit(rgb(218, 218, 214), 0.9, 0.34));
-    k.detail(() => { for (let q = 0.5; q < w; q += 1) g.box('inn', q - 0.09, q + 0.09, 34, 44.6, 0.02, 0.16, lit(rgb(226, 228, 226), 0.8, 0.36)); for (let q = 9; q < w; q += 21) g.box('inn', q - 1, q + 1, 35, 42, 0.2, 0.26, lit([rgb(52, 74, 104), rgb(120, 92, 70), rgb(70, 92, 84)][Math.floor(q / 21) % 3], 0.9, 0.2)), g.box('inn', q + 5, q + 8, 38, 40.5, 0.02, 0.1, lit(rgb(96, 116, 126), 2)); });
-    for (const [j, y] of [0.06, ...FL].entries()) {
-      const top = (FL[j] ?? 33.2) - 0.9;
-      for (const [e0, e1, h] of j ? [[0, w, y]] : [[0, 58, y], [78, w, y], [58, 78, 6.6]]) g.rect('inn', e0, e1, h, top, 0.03, lit(rgb(186, 176, 162), 3.5, 0.2));
-      // (the ways in from the streets cut through the ground floor's)
-      for (let q = 1.5, n = 0; q < w - 7; q += 9.1, n++) { if (!j && q + 7.4 > 58 && q < 78) continue; const c = [rgb(226, 204, 166), rgb(206, 210, 212), rgb(178, 150, 120), rgb(222, 212, 196), rgb(120, 128, 138)][(n * 3 + j) % 5]; g.rect('inn', q, q + 7.4, y + 0.1, y + 3.7, 0.06, lit(c, 3, 0.5)); k.detail(() => { g.box('inn', q, q + 7.4, y + 3.7, y + 4.5, 0.05, 0.3, lit(rgb(40, 42, 46), 3)); for (const e of [0, 3.7, 7.4]) g.box('inn', q + e - 0.05, q + e + 0.05, y, y + 3.7, 0.05, 0.16, lit(rgb(58, 56, 54), 3)); for (let e = 0; e < 3; e++) g.box('inn', q + 0.5 + e * 2.3, q + 1.9 + e * 2.3, y + 0.2, y + 0.9 + 0.8 * R(), 0.1, 0.45, lit(rgb(120 + R() * 60, 112 + R() * 56, 104 + R() * 56), 3, 0.15)); }); }
-    }
-    // a gallery over the garden with plants along it
-    const gal = 2.6; g.box('inn', 0, w, 32.3, 33.3, 0.05, gal, lit(BAL, 0.9, 0.2), true); k.detail(() => { k.bar('inn', g.at(0, 34.4, gal - 0.1), g.at(w, 34.4, gal - 0.1), 0.06, 0.06, lit(rgb(120, 130, 132), 1)); for (let q = 1.4; q < w; q += 2.6) { const c = g.at(q, 33.3, gal - 0.5); k.box('inn', c[0], c[1], c[2], 0.3, 0.42, 0.3, yaw, lit(rgb(170, 128, 104), 1)), k.shrub(c[0], c[1] + 0.35, c[2], 0.55, 4000 + Math.round(q * 9) + u); } });
   }
-  // columns of the island
-  for (const u of [44, 63]) for (let v = -6; v < 84; v += 14.6) { const q = p.xz(u, v); k.box('inn', q[0], 0.06, q[1], 0.55, 27, 0.55, yaw, lit(rgb(190, 186, 178), 2, 0.1)); }
-  // ---- the garden: lawns, trees in them, arbours of blue-grey steel, tables, lamps (d00 of the doc's list)
-  const Y = 27.5, lawn = (q: V2[]) => k.cap('inn', M(q), Y + 0.1, { col: rgb(82, 104, 56), aux: [0.3, 0.5, 1] });
-  lawn([[44, 77], [63, 77], [62.6, 81.4], [58, 85.4], [53.5, 87.3], [49, 85.4], [44.4, 81.4]]), lawn([[42, 60], [47, 62], [46, 74], [42, 75]]), lawn([[65, 60], [60, 62], [61, 74], [65, 75]]), lawn([[42, 36], [47, 37], [46, 48], [42, 49]]), lawn([[65, 36], [60, 37], [61, 48], [65, 49]]), lawn([[48, 32], [59, 32], [58, 37], [49, 37]]);
-  const spots: V2[] = [[46, 79], [49.5, 82.4], [53, 80], [56.5, 84], [61, 79], [59.4, 81.8], [44, 63], [44.5, 70], [63, 64], [62.6, 71.5], [44, 40], [44, 46], [63, 39], [62.8, 46], [51, 34.5], [56, 34.5], [53.5, 35.5]];
-  spots.forEach(([u, v], i) => { const q = p.p(u, Y, v), h = 3.4 + R() * 2.2; if (i % 3) { k.bar('conc', q, [q[0], Y + h * 0.5, q[2]], 0.12, 0.12, { col: rgb(84, 70, 56), aux: [0, 0, 0] }); for (let j = 0; j < 4; j++) k.shrub(q[0], Y + h * (0.2 + j * 0.2), q[2], 1.05 - j * 0.2, 700 + i * 7 + j); } else tree(k, q[0], Y, q[2], h + 1, 800 + i, 1.5); });
+  // the lobbies of the lifts: two doors of steel in a stone wall
+  for (let i = 0; i < 5; i++) for (const s of [-1, 1]) for (const [a, b] of LIFTS) {
+    const e = S((a + b) / 2) + 7.6, y = FL[i], f = toward(k, [s * e, a], [s * e, b], [0, (a + b) / 2]), w = f.len;
+    f.rect('inn', 0, w, y, CEIL[i], 0, lit(rgb(176, 168, 156), 3, 0.34)), q3(k, 'inn', P3(s * S(a), CEIL[i] - 0.02, a), P3(s * S(a), CEIL[i] - 0.02, b), P3(s * e, CEIL[i] - 0.02, b), P3(s * e, CEIL[i] - 0.02, a), [0, -1, 0], lit(WHITE, 3, 0.34));
+    for (const v of [a, b]) { const g = toward(k, [s * S(v), v], [s * e, v], [s * e, (a + b) / 2]); g.rect('inn', 0, g.len, y, CEIL[i], 0.01, lit(rgb(188, 180, 168), 3, 0.3)); }
+    k.detail(() => { for (const u of [w * 0.27, w * 0.73]) { f.box('inn', u - 0.62, u + 0.62, y, y + 2.45, 0, 0.06, lit(rgb(96, 98, 100), 3, 0.1)), f.rect('inn', u - 0.52, u - 0.01, y + 0.02, y + 2.3, 0.07, lit(rgb(176, 180, 182), 2, 0.26)), f.rect('inn', u + 0.01, u + 0.52, y + 0.02, y + 2.3, 0.07, lit(rgb(170, 174, 176), 2, 0.26)), f.box('inn', u - 0.25, u + 0.25, y + 2.6, y + 2.75, 0, 0.05, lit(rgb(255, 170, 90), 2, 0.9)); } f.letters('yeouido_s_f' + (i + 1), w / 2, y + 3.2, 0.7, { col: rgb(70, 66, 62), d: 0.02, t: 0, day: 0.2, night: 0.3 }); });
+  }
+  // ---- the island's cores, piers of stone, white posts
+  for (let i = 0; i < 4; i++) for (const [n, [o, a, b]] of CORES.entries()) {
+    const r = ring([[-o, a], [o, a], [o, b], [-o, b]]), c = [rgb(190, 180, 164), rgb(206, 202, 196), rgb(168, 172, 176), rgb(176, 158, 134)][i];
+    k.ring('inn', r, FL[i], CEIL[i], lit(i === 0 && n === 2 ? rgb(34, 34, 36) : c, 2.6, 0.34));
+  }
+  k.detail(() => { for (const [o, v] of PIERS) for (let i = 0; i < 4; i++) { const q = P3(o, FL[i], v); k.box('inn', q[0], q[1], q[2], 0.5, CEIL[i] - FL[i], 0.5, YAW, lit(rgb(178, 172, 162), 2, 0.26)); } });
+  for (const [o, v] of POSTS) { const q = ov(o, v); k.ring('inn', Array.from({ length: 12 }, (_, j): V2 => [q[0] + Math.cos(j * 0.5236) * 0.3, q[1] + Math.sin(j * 0.5236) * 0.3]), FL[0], CEIL[4], lit(WHITE, 1.2, 0.36)); }
+  // the walls at both ends of the storeys
+  for (let i = 0; i < 5; i++) {
+    const v = i === 4 ? A5 + 0.08 : A0 + 0.08, e = S(v), f = toward(k, [-e - 5.6, v], [e + 5.6, v], [0, 20]), y = FL[i];
+    if (i) f.rect('inn', 0, f.len, y, i === 4 ? 30.5 : CEIL[i], 0, lit(WHITE, 1.6, 0.34)); else for (const [a, b] of [[0, f.len / 2 - 7.2], [f.len / 2 + 7.2, f.len]]) f.rect('inn', a, b, y, CEIL[i], 0, lit(rgb(186, 176, 160), 2, 0.34));
+    if (i === 4) toward(k, [-18.5, Z0 - 0.08], [18.5, Z0 - 0.08], [0, 20]).rect('inn', 0, 37, y, 30.5, 0, lit(WHITE, 1.6, 0.34));
+    if (i) for (const s of [-1, 1]) { const g = toward(k, [s * 18.5, 114.4], [s * 18.5, Z0], [0, 117]); g.rect('inn', 0, g.len, y, CEIL[i], 0, lit(WHITE, 1.6, 0.34)); }
+  }
+  // the white wall with windows at the end of the great hall, on the side of the flats (2F to 4F)
+  { const a: V2 = [S(86) - 4.3, 86.4], b: V2 = [S(103) - 4.3, 103]; for (const f of [new Face(k, ov(...a), ov(...b)), new Face(k, ov(...b), ov(...a))]) f.wall('inn', 0, f.len, FL[1] - 0.2, FL[4] - 0.2, [1, 2, 3].flatMap((i) => [0.06, 0.55].map((t) => ({ u0: f.len * t, u1: f.len * (t + 0.38), y0: FL[i] + 0.14, y1: FL[i] + 3.1 }))), lit(WHITE, 0.8, 0.42), 0.38); }
+  // ---- the first floor's ways in: stone walls, lamps like discs under the ceiling
+  for (const s of [-1, 1]) {
+    const e = S(45.6);
+    for (const v of WAY) { const f = toward(k, [s * 44, v], [s * e, v], [s * 40, 52]); panel(f, 0, f.len, FL[0], CEIL[0], 0.02, lit(rgb(198, 184, 164), 2.4, 0.38)); k.detail(() => { for (let u = 0; u < f.len; u += 2.4) f.box('inn', u - 0.02, u + 0.02, FL[0], CEIL[0], 0.02, 0.035, lit(rgb(146, 132, 112), 3, 0.2)); f.box('inn', 1.2, 4.2, FL[0] + 0.5, FL[0] + 3.4, 0.03, 0.16, lit(rgb(30, 30, 32), 2, 0.1)), f.pic(v < 50 ? 'store_led1' : 'store_led2', 1.3, 4.1, FL[0] + 0.6, FL[0] + 3.3, 0.17, 1.1, 2); f.box('inn', 6.2, 8, FL[0] + 0.9, FL[0] + 2.4, 0.03, 0.1, lit(rgb(60, 58, 56), 2, 0.1)), f.pic('store_guide', 6.3, 7.9, FL[0] + 1, FL[0] + 2.3, 0.11, 0.9, 2); }); }
+    for (const v of [42.35, 61.65]) { const f = toward(k, [s * 50.6, v], [s * 44, v], [s * 47, 52]); f.rect('inn', 0, f.len, 0, CEIL[0], 0, lit(rgb(194, 180, 158), 1.6, 0.34)); }
+    for (const [v, w] of [[42.3, 45.6], [61.7, 58.6]]) { const f = toward(k, [s * 44, v], [s * 44, w], [s * 50, 52]); f.rect('inn', 0, f.len, 0, CEIL[0], 0, lit(rgb(194, 180, 158), 1.6, 0.34)); }
+    k.cap('inn', ring([[s * 44, 42.3], [s * 50.9, 42.3], [s * 50.9, 61.7], [s * 44, 61.7]]), CEIL[0], lit(TONE[0][1], 2, 0.34), true);
+    // the slanting way to the corner by the hotel
+    const A: [V2, V2][] = [[[18.4, 122.4], [24.35, 129.4]], [[24.35, 129.4], [24.35, 135.6]], [[18.5, 114.5], [33.7, 129.5]], [[33.7, 129.5], [35.5, 131.3]], [[35.5, 131.3], [35.5, 135.6]]];
+    for (const [a, b] of A) { const f = toward(k, [s * a[0], a[1]], [s * b[0], b[1]], [s * 27, 128]); f.rect('inn', 0, f.len, -0.1, CEIL[0], 0, lit(rgb(194, 180, 158), 2, 0.36)); k.detail(() => { if (f.len > 8) for (let u = 1; u < f.len - 3; u += 5) f.box('inn', u, u + 3.6, 0.6, 3.6, 0, 0.1, lit(rgb(40, 38, 38), 2, 0.1)), f.pic(u < 5 ? 'store_led2' : 'store_led1', u + 0.1, u + 3.5, 0.7, 3.5, 0.11, 0.9, 2); }); }
+    k.cap('inn', ring([[s * 24.4, 129.4], [s * 33.7, 129.4], [s * 35.5, 131.3], [s * 35.5, 135.9], [s * 24.4, 135.9]]), CEIL[0], lit(TONE[0][1], 2, 0.34), true);
+    const r0 = P3(s * 24.4, FL[0], 129.6), r1 = P3(s * 35.4, FL[0], 129.6), r2 = P3(s * 35.4, -0.08, 136.2), r3 = P3(s * 24.4, -0.08, 136.2); q3(k, 'inn', r0, r1, r2, r3, [0, 1, 0], lit(TONE[0][0], 1, 0.26));
+  }
+  q3(k, 'inn', P3(-44, FL[0], 42.3), P3(-44, FL[0], 61.7), P3(-50.8, 0.02, 61.7), P3(-50.8, 0.02, 42.3), [0, 1, 0], lit(TONE[0][0], 1, 0.28));
+  q3(k, 'inn', P3(-7.2, FL[0], -28.3), P3(7.2, FL[0], -28.3), P3(7.2, 0.18, -33), P3(-7.2, 0.18, -33), [0, 1, 0], lit(rgb(150, 142, 132), 0.6, 0.1)), paved(k, [[-16, -28.4], [16, -28.4], [16, A0], [-16, A0]], FL[0], lit(TONE[0][0], 1, 0.28));
+  // lamps: round discs hung over the first floor, small lights in the ceilings of the others
   k.detail(() => {
-    for (let i = 0; i < 38; i++) { const a = [[45, 62, 77, 82.4], [42, 46.5, 61, 74], [60.5, 65, 61, 74], [42, 46.5, 37, 48], [60.5, 65, 37, 48]][i % 5], q = p.p(a[0] + 0.7 + R() * (a[1] - a[0] - 1.4), Y + 0.08, a[2] + 0.7 + R() * (a[3] - a[2] - 1.4)); k.shrub(q[0], q[1], q[2], 0.35 + R() * 0.3, 1500 + i); }
-    const blue = lit(rgb(92, 112, 128), 0.8, 0.12);
-    for (const [u, v] of [[47, 66], [60, 66], [48, 75], [59, 75.5], [47.5, 43], [59.5, 43]]) { // arbours: four posts, hoops, a half-round end
-      for (const a of [-1.3, 1.3]) for (const b of [-2, 2]) k.bar('inn', p.p(u + a, Y, v + b), p.p(u + a, Y + 2.3, v + b), 0.1, 0.1, blue);
-      for (const b of [-2, -1, 0, 1, 2]) for (let i = 0; i < 6; i++) { const c = (w: number): V3 => p.p(u + Math.cos(w) * 1.3, Y + 2.3 + Math.sin(w) * 1.3, v + b); k.bar('inn', c((i * Math.PI) / 6), c(((i + 1) * Math.PI) / 6), 0.07, 0.07, blue); }
-      for (const a of [-1.3, 0, 1.3]) k.bar('inn', p.p(u + a, Y + (a ? 2.3 : 3.6), v - 2), p.p(u + a, Y + (a ? 2.3 : 3.6), v + 2), 0.07, 0.07, blue);
-      k.box('inn', ...p.p(u, Y, v), 1.2, 0.45, 0.3, yaw, lit(rgb(92, 112, 128), 0.9)), k.shrub(...p.p(u - 0.9, Y + 0.4, v + 1.2), 0.5, 900 + u), k.shrub(...p.p(u + 0.9, Y + 0.4, v - 1.2), 0.45, 930 + u);
+    const open = (o: number, v: number, hs: V2[][]) => !hs.some((h) => { let c = false; for (let i = 0, j = h.length - 1; i < h.length; j = i++) if (h[i][1] > v !== h[j][1] > v && o < ((h[j][0] - h[i][0]) * (v - h[i][1])) / (h[j][1] - h[i][1]) + h[i][0]) c = !c; return c; });
+    for (let i = 0; i < 5; i++) {
+      const hs = i < 4 ? holes(i + 1) : [], big = i === 0, st = big ? 3.3 : 3.6;
+      for (let v = A0 + 3; v < Z0; v += st) for (let o = -24; o <= 24; o += st) {
+        if (i === 4 && (v < A5 || Math.abs(o) < E6(v) + 0.5)) continue;
+        if (Math.abs(o) > S(v) - 0.7 || !open(o, v, hs) || !open(o + 0.9, v, hs) || !open(o - 0.9, v, hs) || (i < 4 && CORES.some(([e, a, b]) => Math.abs(o) < e + 0.6 && v > a - 0.6 && v < b + 0.6))) continue;
+        const c = P3(o, CEIL[i] - (big ? 0.42 + 0.3 * R() : 0.02), v);
+        if (big) disc(k, c, 0.5, lit(WARM, 3, 1.5), 9); else disc(k, c, 0.11, lit(WARM, 3, 3), 5);
+      }
     }
-    for (let i = 0; i < 12; i++) { const u = 50 + (i % 3) * 3.4, v = 42 + Math.floor(i / 3) * 8.6, c = p.p(u, Y, v); k.tube('inn', c[0], c[2], 0.42, Y + 0.7, Y + 0.74, lit(rgb(64, 84, 78), 0.8), 10), k.tube('inn', c[0], c[2], 0.04, Y, Y + 0.7, lit(rgb(50, 60, 58)), 6); for (const s of [-1, 1]) { const q = p.p(u + s * 0.8, Y, v); k.box('inn', q[0], Y + 0.42, q[2], 0.2, 0.05, 0.2, yaw, lit(rgb(64, 84, 78), 0.8), true); if (i % 4 === 0 && s > 0) guest(k, q[0], Y + 0.46, q[2], yaw + 1.57 - s * 1.57, true, rgb(90 + R() * 90, 84 + R() * 80, 80 + R() * 80), rgb(30, 25, 22), 0.8); } }
-    for (const [u, v] of [[52, 72], [56, 50], [51, 58]]) { const c = p.xz(u, v); k.tube('inn', c[0], c[1], 0.05, Y, Y + 3, lit(rgb(44, 48, 50)), 6), k.tube('inn', c[0], c[1], 0.16, Y + 3, Y + 3.35, lit(rgb(255, 240, 210), 1, 1.6), 8); }
-    for (let i = 0; i < 6; i++) { const q = p.p(48 + R() * 11, Y, 38 + R() * 38); guest(k, q[0], Y + 0.01, q[2], R() * 6.28, false, rgb(70 + R() * 120, 70 + R() * 100, 74 + R() * 90), rgb(28, 24, 22), 0.8); }
+    for (const s of [-1, 1]) for (let o = 30; o < 50; o += 3.4) for (let v = 47.3; v < 58; v += 3.2) disc(k, P3(s * o, CEIL[0] - 0.5, v), 0.55, lit(WARM, 3, 1.5), 10);
   });
-  // the café in its cage of hoops at the towers' end of the garden, its upper deck hung with green
-  {
-    const u = 53.5, v = 16, a = 9.5, b = 12, cage = lit(rgb(200, 206, 200), 0.7, 0.1);
-    k.cap('inn', hole(u - a, u + a, v - b, v + b, 7, 5).map(([x, y]) => p.xz(x, y)), Y + 5, lit(rgb(176, 166, 148), 0.7)), k.ring('inn', hole(u - a, u + a, v - b, v + b, 7, 5).map(([x, y]) => p.xz(x, y)), Y + 4.2, Y + 5.1, lit(rgb(196, 202, 196), 0.8, 0.15));
-    k.box('inn', ...p.p(u, Y, v), 4.6, 4.2, 6, yaw, lit(WOOD, 1.6, 0.25)), k.box('inn', ...p.p(u, Y + 5, v), 4, 3, 4.4, yaw, lit(rgb(206, 176, 130), 1, 0.3));
-    for (let i = 0; i < 9; i++) { const q = v - b + 1.2 + (i * (2 * b - 2.4)) / 8, pt = (w: number): V3 => p.p(u - Math.cos(w) * a, Y + 6.6 + Math.sin(w) * 5.6, q); for (const s of [-1, 1]) k.bar('inn', p.p(u + s * a, Y, q), p.p(u + s * a, Y + 6.6, q), 0.14, 0.14, cage); for (let j = 0; j < 8; j++) k.bar('inn', pt((j * Math.PI) / 8), pt(((j + 1) * Math.PI) / 8), 0.14, 0.14, cage); }
+  // ---- the sixth floor: decks, their white edge, the wall of white folds over its rooms
+  const y6 = FL[5], sl = (r: V2[]) => { paved(k, r, y6, lit(TONE[5][0], 0.8, 0.22)), k.cap('inn', ring(r), CEIL[4], lit(WHITE, 1.4, 0.34), true); };
+  for (const r of [...SIX.wings, SIX.towers, SIX.hotel, SIX.bridge]) sl(r);
+  const edge = (r: V2[], to: V2, closed = false) => band(k, ring(r), y6, CEIL[4], () => ov(...to), closed, lit(WHITE, 0.6, 0.42));
+  for (const s of [-1, 1]) {
+    const e = SIX.edges[s < 0 ? 0 : 1]; for (let i = 0; i + 1 < e.length; i++) edge([e[i], e[i + 1]], [0, e[i][1]]);
+    edge([[s * 5, T6], [s * E6(T6), T6]], [s * 8, 30]), edge([[s * 5, T6], [s * 5, 4.1]], [s * 20, 0]), edge([[s * 8, H6], [s * E6(H6), H6]], [s * 8, 60]), edge([[s * 8, H6], [s * 8, 109.6]], [0, 107]);
+    k.detail(() => { rail(k, ring(e), y6, false), rail(k, ring([[s * 5, 4.1], [s * 5, T6], [s * E6(T6), T6]]), y6, false), rail(k, ring([[s * E6(H6), H6], [s * 8, H6]]), y6, false); });
+    // the wall over the fronts: white blades, grey panels where the trusses come through
+    const f = toward(k, [s * 24.5, C0], [s * 24.5, C1], [0, 50]), w = f.len; f.rect('inn', 0, w, CEIL[5], 44.9, 0, lit(rgb(212, 213, 211), 0.9, 0.3));
+    q3(k, 'inn', P3(s * 24.5, CEIL[5], C0), P3(s * 24.5, CEIL[5], C1), P3(s * F6, CEIL[5], C1), P3(s * F6, CEIL[5], C0), [0, -1, 0], lit(TONE[5][1], 1.6, 0.34));
     k.detail(() => {
-      for (const w of [0, 0.79, 1.57, 2.36, 3.14]) k.bar('inn', p.p(u - Math.cos(w) * a, Y + 6.6 + Math.sin(w) * 5.6, v - b + 1.2), p.p(u - Math.cos(w) * a, Y + 6.6 + Math.sin(w) * 5.6, v + b - 1.2), 0.1, 0.1, cage);
-      for (let i = 0; i < 26; i++) { const s = i % 2 ? 1 : -1, q = p.p(i < 20 ? u + s * (a + 0.1) : u + (i - 23) * 2.4, Y + 4.5 - R() * 0.4, i < 20 ? v - b + 2 + Math.floor(i / 2) * 2.2 : v + b); k.shrub(q[0], q[1], q[2], 0.7, 1700 + i); }
-      for (let i = 0; i < 6; i++) { const s = i % 2 ? 1 : -1, q = p.p(u + s * 7, Y, v - 8 + Math.floor(i / 2) * 4); k.tube('inn', q[0], q[2], 0.45, Y + 0.7, Y + 0.74, lit(rgb(150, 116, 80)), 10), guest(k, ...p.p(u + s * 7.8, Y + 0.45, v - 8 + Math.floor(i / 2) * 4), yaw + (s > 0 ? 3.14 : 0), true, rgb(80 + R() * 100, 74 + R() * 90, 76 + R() * 80), rgb(28, 24, 22), 0.8); }
+      for (let q = 0.6; q < w; q += 1.2) if (![4, 47, 89, 132].some((c) => Math.abs(q - c) < 4)) f.box('inn', q - 0.1, q + 0.1, CEIL[5] + 0.15, 44.7, 0, 0.16, lit(rgb(222, 224, 222), 0.8, 0.34));
+      for (const c of [4, 47, 89, 132]) { f.box('inn', c - 3.6, c + 3.6, CEIL[5] + 0.1, 44.7, 0, 0.05, lit(rgb(186, 190, 190), 1, 0.24)); for (const q of [-1.7, 1.7]) f.box('inn', c + q - 0.9, c + q + 0.9, 41.5, 43.4, 0.05, 0.09, lit(rgb(70, 78, 82), 1, 0.1)); }
+      f.rect('inn', 0, w, CEIL[5], CEIL[5] + 0.12, 0.18, lit(WARM, 1, 0.9));
     });
   }
-  // ---- the waterfall: a round pool on the ground, two lobed decks with trees over it, water from the third floor
-  {
-    const disc = (u: number, v: number, a: number, b: number, n = 26): V2[] => Array.from({ length: n }, (_, i) => { const w = (i / n) * 6.28319, q = 1 + 0.07 * Math.sin(w * 3 + u); return p.xz(u + a * q * Math.cos(w), v + b * q * Math.sin(w)); });
-    const basin = (u: number, v: number, a: number, b: number, y: number, h: number, under: boolean) => {
-      const o = disc(u, v, a, b), i = disc(u, v, a - 0.9, b - 0.9);
-      k.ring('inn', o, y - (under ? 0.7 : 0), y + h, lit(rgb(224, 222, 216), 0.8, 0.2)), k.cap('inn', o, y + h, lit(rgb(228, 226, 220), 0.5, 0.15), false, [i]), k.cap('inn', i, y + h - 0.25, { col: rgb(24, 30, 32), aux: [0.05, 0.6, 1] });
-      if (under) k.cap('inn', o, y - 0.7, lit(rgb(206, 202, 194), 2), true);
-      k.detail(() => i.forEach((q, j) => { const r = i[(j + 1) % i.length]; k.bar('inn', [q[0], y + h - 0.2, q[1]], [r[0], y + h - 0.2, r[1]], 0.14, 0.05, lit(rgb(255, 226, 170), 1, 1.4)); }));
-    };
-    basin(56, 104, 9.5, 7, 0.06, 0.55, false), basin(50, 99.5, 7, 4.4, 8.2, 0.9, true), basin(62.5, 107, 5.4, 4.2, 8.2, 0.9, true);
-    for (const [u, v] of [[52, 99.6], [63, 107]]) { const q = p.xz(u, v); k.tube('inn', q[0], q[1], 0.7, 0.06, 7.6, lit(rgb(216, 214, 208), 1.2), 14); }
-    // green islands in the basins, three slim trees
-    for (const [u, v, a, y] of [[49, 99.5, 2.6, 8.9], [63, 107.2, 2, 8.9], [60, 105, 1.8, 0.5], [52.5, 102.5, 1.5, 0.5]] as const) { k.block('inn', disc(u, v, a, a * 0.8, 16), y, y + 0.35, lit(rgb(200, 198, 190), 0.8)), k.cap('inn', disc(u, v, a * 0.9, a * 0.7, 16), y + 0.36, { col: rgb(66, 92, 46), aux: [0.1, 0.6, 1] }); k.detail(() => { for (let i = 0; i < 6; i++) { const w = i * 1.05, q = p.p(u + Math.cos(w) * a * 0.55, y + 0.3, v + Math.sin(w) * a * 0.45); k.shrub(q[0], q[1], q[2], 0.5, 2000 + i + Math.round(u * 3)); } }); }
-    tree(k, ...p.p(49, 9.2, 99.5), 6.5, 61, 1.9, 3), tree(k, ...p.p(63, 9.2, 107.2), 5.6, 62, 1.6, 3), tree(k, ...p.p(60, 0.8, 105), 4, 63, 1.2, 2);
-    // the fall: a bright curtain in strands from a lip under the third floor's edge into the pool
-    const lip = 12.6, bright = (c: number): Look => ({ col: rgb(c, c + 6, c + 8), aux: [0.3, 0.5, 1] });
-    for (let i = 0; i < 40; i++) { const w = 0.05 + 0.13 * R(), e = 3.2 + 0.5 * Math.sin(i), z = p.p(66 - (i * 0.55 + 0.6), 0, 90.5 + 1.1 + e * 0.1); both(k, 'inn', [z[0] - p.t[0] * w, 0.7, z[2] - p.t[1] * w], [z[0] + p.t[0] * w, 0.7, z[2] + p.t[1] * w], [z[0] + p.t[0] * w * 0.7, lip, z[2] + p.t[1] * w * 0.7], [z[0] - p.t[0] * w * 0.7, lip, z[2] - p.t[1] * w * 0.7], bright(190 + Math.floor(R() * 40))); }
-    k.box('inn', ...p.p(53.5, lip - 0.1, 91.3), 12.9, 0.5, 0.5, yaw, lit(rgb(222, 220, 214), 0.8, 0.25), true);
-    const pool = p.rect(40, 67, 90.6, 93.4); k.ring('inn', pool, 0.06, 0.6, lit(rgb(222, 220, 214), 0.9)), k.cap('inn', pool, 0.5, { col: rgb(40, 52, 54), aux: [0.1, 0.6, 1] });
-    k.detail(() => { for (let i = 0; i < 40; i++) { const q = p.p(41.5 + R() * 24, 0.55, 91.3 + R() * 0.8); k.box('inn', q[0], q[1], q[2], 0.14, 0.05 + 0.18 * R(), 0.14, R() * 3, bright(214)); } });
-    // moving stairs up through the great opening, in green sides
-    for (let i = 0; i < 4; i++) { const y = [0.06, ...FL][i], z = FL[i], u = 70.5, a = i % 2 ? 113 : 92, b = i % 2 ? 97 : 108; k.detail(() => escalator(k, p.p(u, y, a), p.p(u, z, b), 1.1)); }
-    k.detail(() => { for (let i = 0; i < 7; i++) { const q = p.p(34 + R() * 38, 0.08, i < 6 ? 112 + R() * 17 : 84 + R() * 5); guest(k, q[0], q[1], q[2], R() * 6.28, false, rgb(60 + R() * 130, 60 + R() * 110, 66 + R() * 100), rgb(28, 24, 22), 1); } });
-  }
-  // the way through from the main doors to the halls, and its walls
-  for (const [u0, u1] of [[W0 - 0.5, W1], [X0, X1 + 0.5]]) {
-    k.cap('inn', p.rect(u0, u1, 42, 62), 0.05, lit(STONE, 2, 0.16)), k.cap('inn', p.rect(u0, u1, 42, 62), 6.6, lit(rgb(222, 220, 214), 3, 0.25), true);
-    for (const v of [42, 62]) { both(k, 'inn', p.p(u0, 0.05, v), p.p(u1, 0.05, v), p.p(u1, 6.6, v), p.p(u0, 6.6, v), lit(rgb(200, 184, 158), 3, 0.3)); k.detail(() => { for (let i = 0; i < 3; i++) { const g = v === 42 ? p.face(u0 + 2 + i * 8, v + 0.05, u0 + 8.4 + i * 8, v + 0.05) : p.face(u0 + 8.4 + i * 8, v - 0.05, u0 + 2 + i * 8, v - 0.05); g.box('inn', 0, g.len, 0.2, 4.2, 0, 0.12, lit([rgb(232, 214, 180), rgb(214, 216, 218), rgb(226, 206, 190)][i], 2, 0.6)), g.box('inn', -0.1, g.len + 0.1, 4.2, 4.9, 0, 0.3, lit(rgb(44, 44, 46), 2)); for (let j = 0; j < 4; j++) g.box('inn', 0.6 + j * 1.5, 1.4 + j * 1.5, 0.2, 1.3, 0.3, 0.8, lit(rgb(190, 186, 178), 2, 0.2)); } }); }
-    k.detail(() => { for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) { const q = p.p(u0 + 2.5 + i * 4.2, 6.57, 45.5 + j * 6.5); k.cap('inn', Array.from({ length: 14 }, (_, n) => [q[0] + Math.cos(n * 0.4488) * 1.1, q[2] + Math.sin(n * 0.4488) * 1.1] as V2), q[1], lit(rgb(255, 246, 228), 2, 1.5), true); } for (let i = 0; i < 5; i++) { const q = p.p(u0 + 3 + R() * 21, 0.06, 45 + R() * 14); guest(k, q[0], q[1], q[2], R() * 6.28, false, rgb(60 + R() * 130, 60 + R() * 110, 66 + R() * 100), rgb(28, 24, 22), 2); } });
-  }
+  edge([[-8, 109.6], [8, 109.6]], [0, 100]); k.detail(() => rail(k, [ov(-8, 109.6), ov(8, 109.6)], y6, false));
+  for (const [v, t] of [[A5 + 0.06, 20], [Z0 - 0.06, 20]]) { for (const s of [-1, 1]) { const f = toward(k, [s * 24.5, v], [s * B6, v], [s * 26, t]); f.rect('inn', 0, f.len, y6, CEIL[5], 0, lit(WHITE, 1.4, 0.34)); } }
+  // what one sees through the glass towards the hotel: a wall of stone with pictures, a floor
+  { const v = V1 - 7.9, f = toward(k, [-23.8, v], [23.8, v], [0, 140]); f.rect('inn', 0, f.len, 0, CEIL[0] + 3, 0, lit(rgb(190, 176, 154), 1.4, 0.36)), k.cap('inn', p.rect(W1, X0, V1 - 8, V1 - 4.3), 0.05, lit(TONE[0][0], 1, 0.28)); k.detail(() => { for (let u = 3; u < f.len - 4; u += 6.4) f.box('inn', u, u + 4, 0.5, 4, 0, 0.12, lit(rgb(44, 42, 42), 1, 0.1)), f.pic(Math.round(u) % 2 ? 'store_led1' : 'store_led2', u + 0.1, u + 3.9, 0.6, 3.9, 0.13, 0.9, 1); }); }
+  void MID, void SIX.cafe;
 }

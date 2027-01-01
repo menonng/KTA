@@ -6,7 +6,7 @@ import { rgb, rng, shade, type Face, type Kit, type V3 } from '../../kit';
 import { DARK as BLACKISH, door, L } from './parts';
 import { bench, camera, turning } from './street';
 import { CREAM, DARK, ends, FRAME, front, PALE, plan, q3, rear, RED, rod, WHITE, type Side } from './storeparts';
-import { CRANES, V1, W1, X0, Y1 } from './storeplan';
+import { CRANES, V0, V1, W1, X0, Y1 } from './storeplan';
 
 const D = -0.6, T = 4.7, red = L(RED), CLOTH = rgb(150, 126, 78);
 /** Glass from the ground to the screens: shops below, cloth in folds above. */
@@ -32,13 +32,17 @@ function glazing(k: Kit, f: Face, a: number, b: number, trades: readonly Trade[]
 /** A way in: real depth behind it, doors that turn and doors that swing, a thin white canopy on round posts, the name on its edge. */
 function entrance(k: Kit, f: Face, a: number, b: number, o: { canopy: [number, number]; name?: boolean; deep?: boolean }) {
   const c = L(FRAME), m = (a + b) / 2, n = Math.round((b - a) / 2), [e0, e1] = o.canopy;
-  f.pane(a, b, 0.05, Y1, D, 0.08, 1.05);
-  if (o.deep) { q3(k, 'inn', f.at(a, T + 1.9, D - 4), f.at(b, T + 1.9, D - 4), f.at(b, Y1, D - 4), f.at(a, Y1, D - 4), [f.n[0], 0, f.n[1]], { col: CREAM, aux: [0.22, 1.8, 1] }), q3(k, 'inn', f.at(a, Y1, D - 4), f.at(b, Y1, D - 4), f.at(b, Y1, D), f.at(a, Y1, D), [0, -1, 0], I(rgb(200, 192, 178), 2, 0.15)), q3(k, 'inn', f.at(a, 0.04, D - 3), f.at(b, 0.04, D - 3), f.at(b, 0.04, D), f.at(a, 0.04, D), [0, 1, 0], I(rgb(190, 180, 164), 1)); for (const u of [a, b]) q3(k, 'inn', f.at(u, 0, D - 4), f.at(u, 0, D), f.at(u, Y1, D), f.at(u, Y1, D - 4), [f.t[0] * (u === a ? 1 : -1), 0, f.t[1] * (u === a ? 1 : -1)], I(CREAM, 2, 0.1)); }
+  const gap = b - a > 12 ? 1.7 : 1.45;
+  // (the middle stands open: one walks in, walk.ts)
+  f.pane(a, m - gap, 0.05, 2.9, D, 0.08, 1.05), f.pane(m + gap, b, 0.05, 2.9, D, 0.08, 1.05), f.pane(a, b, 2.9, Y1, D, 0.08, 1.05);
+  if (o.deep) { q3(k, 'inn', f.at(a, T + 1.9, D - 4), f.at(b, T + 1.9, D - 4), f.at(b, Y1, D - 4), f.at(a, Y1, D - 4), [f.n[0], 0, f.n[1]], { col: CREAM, aux: [0.22, 1.8, 1] }), q3(k, 'inn', f.at(a, Y1, D - 4), f.at(b, Y1, D - 4), f.at(b, Y1, D), f.at(a, Y1, D), [0, -1, 0], I(rgb(200, 192, 178), 2, 0.15)); for (const u of [a, b]) q3(k, 'inn', f.at(u, 0, D - 4), f.at(u, 0, D), f.at(u, Y1, D), f.at(u, Y1, D - 4), [f.t[0] * (u === a ? 1 : -1), 0, f.t[1] * (u === a ? 1 : -1)], I(CREAM, 2, 0.1)); }
   f.box('metal', a, b, Y1 - 0.25, Y1, D - 0.1, D + 0.12, c), f.box('metal', a, b, 2.9, 3.15, D - 0.14, D + 0.14, c);
   k.detail(() => {
-    for (let i = 0; i <= n; i++) { const u = a + ((b - a) * i) / n, over = Math.abs(u - m) < 5.2; f.box('metal', u - 0.04, u + 0.04, over ? 3 : 0, Y1, D - 0.14, D + 0.1, c); }
+    for (let i = 0; i <= n; i++) { const u = a + ((b - a) * i) / n, over = Math.abs(u - m) < (b - a > 12 ? 7.1 : 4); f.box('metal', u - 0.04, u + 0.04, over ? 3 : 0, Y1, D - 0.14, D + 0.1, c); }
     for (const y of [5.4, 7.8]) f.box('metal', a, b, y - 0.03, y + 0.03, D - 0.08, D + 0.06, c);
-    if (b - a > 12) { turning(f, m - 1.7, 0, D), turning(f, m + 1.7, 0, D); for (const u of [m - 4.2, m + 4.2]) door(f, u, 0.03, D + 0.04); } else for (let u = a + 1.6; u < b - 0.8; u += 2.2) door(f, u, 0.03, D + 0.04);
+    // leaves slid to both sides of the open middle; turning and swinging doors beside them
+    for (const g of [-1, 1]) { const e = m + g * (gap + 0.05), q = m + g * (gap + 0.9); f.box('metal', Math.min(e, q), Math.max(e, q), 2.5, 2.9, D - 0.1, D + 0.12, c); for (const u of [e, q]) f.box('metal', u - 0.03, u + 0.03, 0, 2.9, D - 0.16, D - 0.06, c); f.pane(Math.min(e, q), Math.max(e, q), 0.05, 2.5, D - 0.12, 0.1, 1); }
+    if (b - a > 12) for (const g of [-1, 1]) turning(f, m + g * 4, 0, D), door(f, m + g * 6.3, 0.03, D + 0.04); else for (const g of [-1, 1]) door(f, m + g * 3.3, 0.03, D + 0.04);
     f.box('metal', a + 0.2, b - 0.2, 0, 0.03, D + 0.1, D + 2.2, L(rgb(66, 68, 70), 0, 0.1));
     camera(f, a + 1, 6.4, D), camera(f, b - 1, 6.4, D);
   });
@@ -101,6 +105,8 @@ export function storeEast(k: Kit) {
   // between them, back to the hotel's hall: clear glass before the great pool
   const g = p.face(W1, V1 - 4.3, X0, V1 - 4.3); g.pane(0, g.len, 0.05, Y1, 0, 0.08, 1.05);
   k.detail(() => { for (let u = 0; u <= g.len + 0.01; u += g.len / 20) g.box('metal', u - 0.04, u + 0.04, 0, Y1, -0.12, 0.1, L(FRAME)); for (const y of [0.06, 3, 6.5, Y1 - 0.1]) g.box('metal', 0, g.len, y - 0.06, y + 0.06, -0.08, 0.08, L(FRAME)); });
+  // the door of the towers' side, back between the wings: glass, doors under a canopy, show windows beside them
+  { const f = p.face(X0, V0 + 4, W1, V0 + 4), m = f.len / 2; entrance(k, f, m - 7.2, m + 7.2, { canopy: [m - 7.2, m + 7.2], name: true, deep: true }), glazing(k, f, 0.2, m - 7.2, MIX[1], 761, { shops: false }), glazing(k, f, m + 7.2, f.len - 0.2, MIX[1], 763, { shops: false }); for (const [a, b] of [[0.2, m - 7.2], [m + 7.2, f.len - 0.2]]) f.pane(a, b, 0.12, T - 0.25, D, 0.1, 1.05), f.rect('inn', a, b, 0, T - 0.25, D - 0.5, I(rgb(150, 112, 82), 0.6, 0.3)), k.detail(() => { for (let u = a + 1.4; u < b - 2; u += 4.2) f.pic('store_led1', u, u + 2.6, 0.6, 3.9, D - 0.46, 0.8, 0.5); }); }
   // the end by the towers: a loading bay with three shutters in the one wing, the cars' way down in the other, glass between
   for (const [i, f] of [C, E].entries()) {
     f.wall('metal', 0, f.len, 0, Y1, [[2, 8], [9.6, 15.6], [17.2, 23.2]].map(([a, b]) => ({ u0: a, u1: b, y0: 0, y1: 4.9 })), L(PALE, 2.6, 1.3), -0.6);

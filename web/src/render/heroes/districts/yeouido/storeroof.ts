@@ -118,7 +118,7 @@ export function storeRoof(k: Kit) {
       const S = (t: number, y: number, e: number): V3 => { const x = [r0[0] + (r1[0] - r0[0]) * t, r0[1] + (r1[1] - r0[1]) * t], z = [s0[0] + (s1[0] - s0[0]) * t, s0[1] + (s1[1] - s0[1]) * t]; return [x[0] + (z[0] - x[0]) * e, y, x[1] + (z[1] - x[1]) * e]; };
       for (let i = 0; i < 4; i++) q3(k, 'inn', S(0, EDGE - 1.1 + i * 0.95, i / 4), S(1, EDGE - 1.1 + i * 0.95, i / 4), S(1, EDGE - 1.1 + (i + 1) * 0.95, (i + 0.94) / 4), S(0, EDGE - 1.1 + (i + 1) * 0.95, (i + 0.94) / 4), [0, -1, 0], { col: rgb(206, 206, 202), aux: [0.12, 1.1, 1] });
       k.bar('metal', up(r0, EDGE + 0.15), up(s0, TOP + 0.15), 1, 0.35, wb), k.bar('metal', up(r0, EDGE), up(r1, EDGE), 0.7, 1.2, wb);
-      k.bar('inn', up(r0, EDGE - 1.2), up(s0, TOP - 1), 0.4, 0.4, { col: RED, aux: [0.1, 1, 1] });
+      k.bar('inn', up(r0, EDGE - 1.2), up(s0, TOP - 1), 0.4, 0.4, { col: shade(RED, 0.62), aux: [0.04, 1.4, 1] });
       const ma = up(half(r0, r1), EDGE + 0.2), mb = up(half(s0, s1), TOP + 0.2); k.bar('metal', ma, mb, 0.9, 0.12, L(rgb(150, 156, 158), 0.4, 0.4));
       k.detail(() => { const n: V3 = [(mb[2] - ma[2]) / 12.3, 0, -(mb[0] - ma[0]) / 12.3]; for (const g of [-0.45, 0.45]) for (const h of [0.5, 1]) k.bar('metal', [ma[0] + n[0] * g, ma[1] + h, ma[2] + n[2] * g], [mb[0] + n[0] * g, mb[1] + h, mb[2] + n[2] * g], 0.05, 0.05, L(rgb(180, 184, 186))); });
       // the light: an upstand and a low pyramid of glass

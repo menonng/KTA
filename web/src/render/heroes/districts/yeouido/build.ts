@@ -15,6 +15,9 @@ import { twinEast, twinHall, twinWest } from './twins';
 import { pension, postTower, teachers } from './offices';
 import { redA, redB, redHotel } from './redframe';
 import { storeEast, storeFront } from './storefoot';
+import { storeFall } from './storefall';
+import { storeGarden } from './storegarden';
+import { floor1, floor2, floor3, floor4, floor5, floor6, half } from './storegoods';
 import { storeInside } from './storein';
 import { storeLink } from './storelink';
 import { storeRoof } from './storeroof';
@@ -40,6 +43,9 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   yeouido_store: storeShell,
   yeouido_store_roof: storeRoof,
   yeouido_store_in: storeInside,
+  ...Object.fromEntries([floor1, floor2, floor3, floor4, floor5, floor6].flatMap((f, i) => [[`yeouido_store_f${i + 1}a`, half(f, false)], [`yeouido_store_f${i + 1}b`, half(f, true)]])),
+  yeouido_store_fall: storeFall,
+  yeouido_store_garden: storeGarden,
   yeouido_store_front: storeFront,
   yeouido_store_east: storeEast,
   yeouido_store_link: storeLink,
