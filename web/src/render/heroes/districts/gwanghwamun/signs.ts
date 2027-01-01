@@ -166,9 +166,9 @@ export function drawSigns(p: SignPage) {
   // pierced sheet: twelve by eight square holes, some with light glass behind them
   p.put('holes', 192, 128, (g, w, h) => {
     const r = rng(5);
-    g.fillStyle = '#766244';
+    g.fillStyle = '#79684f';
     g.fillRect(0, 0, w, h);
-    g.fillStyle = '#6a583c';
+    g.fillStyle = '#6c5c45';
     for (let i = 0; i < 12; i += 3) g.fillRect(i * 16, 0, 1, h);
     for (let j = 0; j < 8; j++)
       for (let i = 0; i < 12; i++) {

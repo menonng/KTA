@@ -53,6 +53,8 @@ export const OUTSIDE: number[] = [
   ...[[1.5, 9], [25.5, 33.8]].flatMap(([u, v]) => boxAt([4491.55, -1494.45], [4490.1, -1530.25], u, v, 2.2, 3.3, 1)),
   ...boxAt([4490.1, -1530.25], [4450.95, -1528.9], 21, 28, 2, 3.1, 1),
   ...[5.5, 15.5].flatMap((u) => boxAt([4490.1, -1530.25], [4450.95, -1528.9], u - 0.1, u + 0.1, 3, 3.2, 4.3)),
+  // stacks: the granite walls with green behind them along the lane (the wall runs from the north)
+  ...[[3, 14], [17, 30], [58, 69], [73, 88]].flatMap(([u, v]) => boxAt([4699.1, -1567.5], [4699.1, -1463.8], u, v, 2.3, 4.1, 0.9)),
   // hotel: all of it (the map has seven scraps of old houses here)
   ...boxAt([4395.6, -1453.9], [4433.8, -1453.9], 2.2, 36, -11.9, -2.2, 24),
   ...boxAt([4395.6, -1453.9], [4433.8, -1453.9], 0, 38.2, -46.1, -11.9, 24),
