@@ -20,9 +20,9 @@ const box = (f: Face, u0: number, u1: number, y0: number, y1: number, d0: number
 export function doll(k: Kit, p: V3, yaw: number, top: RGB, low: RGB, r: R) {
   const C = Math.cos(yaw), s = Math.sin(yaw), at = (a: number, h: number, b: number): V3 => [p[0] + a * C + b * s, p[1] + h, p[2] - a * s + b * C], skirt = r() < 0.4, pale = lit(rgb(206, 202, 194), 1.5, 0.22), L = [lit(low, 1.5, 0.16), lit(top, 1.5, 0.16)];
   const loft = (q: [number, number, number][], l: Look) => { for (let i = 0; i + 1 < q.length; i++) for (let j = 0; j < 5; j++) { const P = (e: [number, number, number], n: number) => at(Math.cos(n * 1.2566) * e[1], e[0], Math.sin(n * 1.2566) * e[2]); qd(k, P(q[i], j + 1), P(q[i], j), P(q[i + 1], j), P(q[i + 1], j + 1), l); } };
-  for (const e of [-0.09, 0.09]) k.bar('inn', at(e, 0.02, e * 0.6), at(e, 0.95, 0), 0.1, 0.11, skirt ? pale : L[0]);
+  for (const e of [-0.09, 0.09]) k.bar('inn', at(e, 0.02, e * 0.6), at(e, 0.95, 0), 0.085, 0.1, skirt ? pale : L[0]);
   loft(skirt ? [[0.42, 0.3, 0.26], [1.02, 0.15, 0.11]] : [[0.84, 0.17, 0.12], [1.02, 0.15, 0.11]], L[0]), loft([[1, 0.16, 0.12], [1.3, 0.19, 0.13], [1.47, 0.1, 0.08]], L[1]), loft([[1.45, 0.05, 0.05], [1.58, 0.08, 0.1], [1.74, 0.065, 0.08], [1.79, 0.01, 0.01]], pale);
-  for (const e of [-1, 1]) k.bar('inn', at(e * 0.2, 1.42, 0), at(e * 0.26, 0.9, 0.06), 0.08, 0.09, L[1]);
+  for (const e of [-1, 1]) k.bar('inn', at(e * 0.2, 1.42, 0), at(e * 0.25, 0.92, 0.05), 0.055, 0.065, L[1]);
 }
 /** Clothes on a rail along the face at depth d, from wires or on two posts. */
 export function hang(k: Kit, f: Face, u0: number, u1: number, y: number, d: number, r: R, o: { up?: number; post?: boolean; pal?: RGB[] } = {}) {

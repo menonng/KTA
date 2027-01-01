@@ -87,7 +87,7 @@ export function storeInside(k: Kit) {
   }
   for (const q of LOBBY) paved(k, q, FL[0], lit(TONE[0][0], 1.5, 0.3)), k.cap('inn', ring(q), CEIL[0], lit(TONE[0][1], 2.4, 0.34), true);
   // (the first floor's marble: long slabs of other veins laid among the pale ones)
-  k.detail(() => { const q = rng(19); for (let i = 0; i < 110; i++) { const v = A0 + 2 + q() * 143, o = (q() * 2 - 1) * (S(v) - 1.6), a = 0.7 + q() * 1.1, b = 0.28 + (i % 2) * 0.3; if (CORES.some(([e, c, d]) => Math.abs(o) < e + 1.9 && v > c - 1 && v < d + 1)) continue; paved(k, [[o - a, v - b], [o + a, v - b], [o + a, v + b], [o - a, v + b]], FL[0] + 0.012, lit([rgb(178, 160, 140), rgb(190, 178, 162), rgb(214, 206, 194), rgb(164, 150, 134)][i % 4], 1.5, 0.28), [], 5); } });
+  k.detail(() => { const q = rng(19); for (let i = 0; i < 110; i++) { const v = A0 + 2 + q() * 143, o = (q() * 2 - 1) * (S(v) - 1.6), a = 0.7 + q() * 1.1, b = 0.28 + (i % 2) * 0.3; if (CORES.some(([e, c, d]) => Math.abs(o) < e + 1.9 && v > c - 1 && v < d + 1)) continue; paved(k, [[o - a, v - b], [o + a, v - b], [o + a, v + b], [o - a, v + b]], FL[0] + 0.012, lit([rgb(194, 184, 171), rgb(201, 191, 178), rgb(214, 205, 193), rgb(187, 177, 164)][i % 4], 1.5, 0.29), [], 5); } });
   // ---- the bands round the openings, the plain skirts of the stair wells
   for (let i = 1; i < 5; i++) {
     for (const h of VOIDS) { const r = ring(h), c = mid(r); band(k, r, FL[i], CEIL[i - 1], (j) => (h === GREAT ? ov(h[j][0] > 3 ? 11 : h[j][0] < -3 ? -11 : 0, Math.abs(h[j][0]) < 8.1 && h[j][1] > 104 ? 102 : 101) : c)); }
