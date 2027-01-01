@@ -663,11 +663,6 @@ const LAYOUTS: Record<Kind, Layout> = {
   },
 };
 
-/** One trade's furniture alone, in a room someone else builds (render/aqmall.ts). */
-export function furnish(kind: Kind, B: Builder, R: Room, door: Rect) {
-  LAYOUTS[kind](B, R, door);
-}
-
 /** Build a shop's inside. */
 export function buildInterior(R: Room): Interior {
   return atOnce(buildInteriorSteps(R));

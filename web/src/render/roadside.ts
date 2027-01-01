@@ -9,10 +9,9 @@
 // Built after the first frames from the core's lines (x, y, z per point: y is the road surface,
 // a deck's parapet stands on it); every part has a procedural texture of its own, drawn when
 // this is built, so nothing is downloaded and the first screen compiles nothing new. The core
-// already holds the same lines as solid boxes (contact BARRIER). Grouped in 400 m cells that
-// drop out past 700 m (render/farcells.ts).
+// already holds the same lines as solid boxes (contact BARRIER). Grouped in 400 m cells, each a
+// LOD that drops out past 700 m.
 import * as THREE from 'three';
-import { farCell } from './farcells';
 import { snowTop } from './topsnow';
 
 type Game = { roadside(): Float32Array };
@@ -196,20 +195,6 @@ export class Geo {
     this.uv.push(u, v);
     return this.pos.length / 3 - 1;
   }
-  /** The quad a, b (across) and c, d (across, further on), wound to be seen from the side its normal
-   *  points to (a line's sides are mirrored: the order of the points alone does not say). */
-  quad(a: number, b: number, c: number, d: number) {
-    const P = this.pos, N = this.nrm;
-    let dot = 0;
-    // (both halves: one of them may have no area)
-    for (const [i, j, k] of [[a, b, c], [c, b, d]]) {
-      const ux = P[j * 3] - P[i * 3], uy = P[j * 3 + 1] - P[i * 3 + 1], uz = P[j * 3 + 2] - P[i * 3 + 2];
-      const vx = P[k * 3] - P[i * 3], vy = P[k * 3 + 1] - P[i * 3 + 1], vz = P[k * 3 + 2] - P[i * 3 + 2];
-      dot += (uy * vz - uz * vy) * N[a * 3] + (uz * vx - ux * vz) * N[a * 3 + 1] + (ux * vy - uy * vx) * N[a * 3 + 2];
-    }
-    if (dot >= 0) this.idx.push(a, b, c, c, b, d);
-    else this.idx.push(a, c, b, c, d, b);
-  }
   build() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
@@ -262,7 +247,7 @@ export function sweep(G: Geo, L: Line, sec: [number, number][], closed: boolean,
       const nx = L.nx[i], nz = L.nz[i];
       const a = G.vert(L.x[i] + nx * o0, L.y[i] + y0, L.z[i] + nz * o0, nx * no, ny, nz * no, L.s[i] / uLen, v0);
       G.vert(L.x[i] + nx * o1, L.y[i] + y1, L.z[i] + nz * o1, nx * no, ny, nz * no, L.s[i] / uLen, v1);
-      if (prev >= 0) G.quad(prev, prev + 1, a, a + 1);
+      if (prev >= 0) G.idx.push(prev, prev + 1, a, a, prev + 1, a + 1);
       prev = a;
     }
   }
@@ -349,8 +334,12 @@ export class Roadside {
         im.computeBoundingSphere();
         g.add(im);
       }
-      this.group.add(g);
-      farCell(g, (cx + 0.5) * CELL, (cz + 0.5) * CELL, FAR);
+      const lod = new THREE.LOD();
+      lod.position.set((cx + 0.5) * CELL, 0, (cz + 0.5) * CELL);
+      g.position.set(-lod.position.x, 0, -lod.position.z);
+      lod.addLevel(g, 0);
+      lod.addLevel(new THREE.Object3D(), FAR);
+      this.group.add(lod);
       this.stats.cells++;
     }
     this.group.name = 'roadside';
