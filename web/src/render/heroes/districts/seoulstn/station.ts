@@ -1,13 +1,15 @@
 // 서울역, the station house of 2003: a crescent hall of clear glass under a wide thin roof, and north of it the block of shops with
 // its round corner, both on a deck one climbs to from the square. Plan from the map and a satellite picture; heights from three
 // street photographs whose cameras were fitted together (docs/districts/seoulstn.md 8). y 0 is the square at `KTX_ON`.
-import { guest, I } from '../../indoors';
+import { I } from '../../indoors';
 import { Face, rgb, rng, shade, type Kit, type Look, type RGB, type V2, type V3 } from '../../kit';
 import { fitOut, type Trade } from '../../trades';
 import { bench, camera, coping, door, notice, pipe, planter, tree } from '../itaewon/extras';
 import { landFrom } from './land';
 import { KTX_ON } from './pavements';
 import { DARK, L, STEEL, every, rail } from './parts';
+import { bridge } from './trackside';
+import { slabs } from './upstairs';
 
 /** The square, the deck, the hall's floor. */
 export const DECK = 4.75, FLOOR = 5.35;
@@ -98,14 +100,14 @@ const blue = rgb(40, 62, 124), fr = L(rgb(158, 166, 166)), black = L(rgb(40, 43,
 
 /** The hall. */
 export function ktx(k: Kit) {
-  const R = rng(405);
   // ---- the crescent hall: its glass and its roof, sixteen bays from west to east
   const LOW = 22, rows = [8.5, 11.3, 14.1, 16.9, 19.6], ROOF = [25.4, 26.9, 27.5, 27.2, 26.5];
   const south = Array.from({ length: N }, (_, i) => new Face(k, gO[i], gO[i + 1])), east = new Face(k, gO[N], gI[N]), west = new Face(k, gI[0], gO[0]);
   for (const f of [...south, east, west]) {
     const e = f === east || f === west;
     // the lower glass, a beam of steel, the upper glass further in under the roof
-    clear(f, 0, f.len, e && f === east ? FLOOR : FLOOR, LOW, e ? 2.45 : f.len / 4, rows, fr, 0, 0.3, 2);
+    // (over the two doorways to the tracks it begins higher)
+    clear(f, 0, f.len, f === south[5] || f === south[11] ? FLOOR + 2.75 : FLOOR, LOW, e ? 2.45 : f.len / 4, rows, fr, 0, 0.3, 2);
     f.box('metal', -0.15, f.len + 0.15, LOW, LOW + 0.75, -2.6, 0.22, GREY, true);
     clear(f, 0.02, f.len - 0.02, LOW + 0.75, e ? 26.2 : 26.1, f.len / (e ? 8 : 4), [], fr, -2.3, 0.3, 1.5);
     f.box('conc', 0, f.len, FLOOR - 1.5, FLOOR, -0.3, 0.12, L(rgb(150, 150, 146), 2.4, 0), true);
@@ -127,53 +129,32 @@ export function ktx(k: Kit) {
   const bl = L(rgb(58, 84, 132)), pale = L(rgb(198, 200, 198));
   for (let i = 0; i <= N; i++) for (let j = 0; j < 4; j++) k.bar('metal', P(i, j, -1.05), P(i, j + 1, -1.05), 0.2, 0.4, pale);
   k.detail(() => {
-    for (let i = 0; i < N; i++) for (let j = 0; j < 4; j++) for (const t of [0.15, 0.5, 0.85]) { const m = (p: V3, q: V3): V3 => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]; k.bar('metal', m(P(i, j, -0.75), P(i, j + 1, -0.75)), m(P(i + 1, j, -0.75), P(i + 1, j + 1, -0.75)), 0.1, 0.2, bl); }
+    for (let i = 0; i < N; i++) for (let j = 0; j < 4; j++) for (const t of [0.15, 0.5, 0.85]) { const m = (p: V3, q: V3): V3 => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]; k.bar('metal', m(P(i, j, -0.75), P(i, j + 1, -0.75)), m(P(i + 1, j, -0.75), P(i + 1, j + 1, -0.75)), 0.2, 0.36, bl); }
+    // the trusses under every rib: a lower chord that sinks towards the middle, struts and ties between the two
+    const low = [-1.3, -2.7, -3, -2.6, -1.3], Q = (i: number, u: number, a: number, b: number): V3 => { const j = Math.min(3, Math.floor(u)), t = u - j, p = P(i, j, a + (b ? low[j] : 0)), q = P(i, j + 1, a + (b ? low[j + 1] : 0)); return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]; };
+    for (let i = 0; i <= N; i++) { for (let j = 0; j < 4; j++) k.bar('metal', Q(i, j, 0, 1), Q(i, j + 0.999, 0, 1), 0.16, 0.16, pale); for (let n = 0; n < 12; n++) { const u = n / 3; k.bar('metal', Q(i, n % 2 ? u : u + 0.001, n % 2 ? -1.1 : 0, n % 2 ? 0 : 1), Q(i, Math.min(3.999, u + 1 / 3), n % 2 ? 0 : -1.1, n % 2 ? 1 : 0), 0.1, 0.1, pale); } }
     for (let i = 0; i < N; i++) for (const j of [1, 3]) { const a = P(i, j, -1.3), b = P(i + 1, j, -1.3), c: V3 = [(a[0] + b[0]) / 2, a[1] - 0.03, (a[2] + b[2]) / 2]; k.bar('lamp', [c[0] - 0.9, c[1], c[2]], [c[0] + 0.9, c[1], c[2]], 0.3, 0.06, { col: rgb(255, 250, 238) }); }
   });
-  // ---- inside it: a polished floor, the shops and ticket windows along the block, screens over them, the crowd, the gates to the tracks
+  // ---- inside it, as far as it is seen from the square too (the rest: hallin.ts, upstairs.ts): a polished floor of granite, the floors
+  // of the gallery, along the south a white wall with the long screens, glass over and behind it
   for (let i = 0; i < N; i++)
     for (let j = 0; j < 3; j++) {
-      const q = (a: number, b: number) => at3(mix(gI[i + a], gO[i + a], (j + b) / 3), FLOOR), deep = j === 1 ? 6 : 2.5;
-      const uv = (v: V3): V2 => [1000 + (v[0] - 3900), v[2] - 300], A = q(0, 0), B = q(0, 1), C = q(1, 1), D = q(1, 0);
-      k.quad('inn', A, B, C, D, I(rgb(184, 176, 166), deep, 0.16), [uv(A), uv(B), uv(C), uv(D)]);
+      const q = (a: number, b: number) => at3(mix(gI[i + a], gO[i + a], (j + b) / 3), FLOOR), uv = (v: V3): V2 => [1000 + (v[0] - 3900), v[2] - 300], A = q(0, 0), B = q(0, 1), C = q(1, 1), D = q(1, 0);
+      k.quad('inn', A, B, C, D, I(rgb(108, 105, 100), j === 1 ? 6 : 2.5, 0.05), [uv(A), uv(B), uv(C), uv(D)]);
     }
-  const TR: Trade[] = ['bakery', 'cafe', 'bank', 'market', 'cafe', 'clothes', 'bakery', 'bank'], AD: [RGB, RGB][] = [[rgb(74, 52, 128), rgb(170, 70, 120)], [rgb(28, 74, 132), rgb(80, 150, 176)], [rgb(26, 28, 34), rgb(120, 90, 190)], [rgb(150, 54, 40), rgb(206, 150, 70)]];
-  for (let i = 0; i < N; i++) {
-    const f = new Face(k, gI[i], gI[i + 1]), w = f.len, near = i > 9;
-    if (near) fitOut(k, f, 0.15, w - 0.15, FLOOR, FLOOR + 3.3, 0.02, [TR[i % 8]], i * 7 + 2);
-    else f.rect('inn', 0, w, FLOOR, FLOOR + 3.3, 0.05, I(rgb(196, 176, 140), 3, 0.5));
-    f.rect('inn', 0, w, FLOOR + 3.3, FLOOR + 4.3, 0.1, I(rgb(214, 214, 210), 3, 0.25)), f.rect('inn', 0, w, FLOOR + 4.3, FLOOR + 7.2, 0.2, I(rgb(20, 21, 25), 3));
-    f.rect('inn', 0, w, FLOOR + 7.2, 24.2, 0.02, I(rgb(190, 191, 188), 5, 0.22)), f.box('inn', 0, w, FLOOR + 7.15, FLOOR + 7.35, 0, 1.6, I(rgb(216, 216, 212), 4, 0.1));
-    k.detail(() => {
-      for (let s = 0; s < 2; s++) { // the long screens over the shops, each with its picture in flat shapes
-        const a = 0.15 + (s * w) / 2, b = a + w / 2 - 0.3, [c, e] = AD[(i * 2 + s * 3) % 4], y = FLOOR + 4.5;
-        f.rect('face', a, b, y, y + 2.5, 0.23, { col: shade(c, 0.8), aux: [0.5, 0.75, 0] }), f.plate('face', [[a, y], [a + (b - a) * 0.5, y], [a + (b - a) * 0.8, y + 2.5], [a, y + 2.5]], 0.24, 0.24, { col: shade(e, 0.7), aux: [0.5, 0.75, 0] });
-      }
-      f.pane(0.1, w - 0.1, FLOOR + 7.35, FLOOR + 8.3, 1.6, 0.1, 1);
-      if (i % 3 === 1) for (let t = 0; t < 5; t++) f.rect('face', 1 + t * 0.9, 1.6 + t * 0.9, FLOOR + 3.55, FLOOR + 4.05, 0.13, { col: [rgb(52, 84, 140), rgb(150, 60, 50), rgb(190, 150, 60), rgb(60, 110, 90), rgb(90, 70, 60)][t], aux: [0.3, 0.9, 0] });
-    });
+  slabs(k);
+  const AD: [RGB, RGB, string][] = [[rgb(74, 52, 128), rgb(150, 70, 120), 'ad4'], [rgb(28, 74, 132), rgb(80, 140, 166), 'ad3'], [rgb(26, 28, 34), rgb(96, 84, 150), 'ad4'], [rgb(140, 62, 44), rgb(196, 146, 76), 'ad1'], [rgb(40, 92, 84), rgb(150, 166, 110), 'ad5'], [rgb(70, 46, 36), rgb(160, 120, 84), 'ad2'], [rgb(150, 50, 52), rgb(196, 150, 140), 'ad6']], Y = FLOOR, wh = I(rgb(184, 184, 181), 3, 0.1);
+  for (let i = 1; i < N - 1; i++) {
+    const a = mix(gI[i], gO[i], 0.83), b = mix(gI[i + 1], gO[i + 1], 0.83), f = new Face(k, b, a), w = f.len, c = mix(gI[i], gO[i], 0.985), d = mix(gI[i + 1], gO[i + 1], 0.985);
+    f.rect('inn', 0, w, Y + 3.3, Y + 5.45, 0, wh, 2000 + i * 12), k.quad('inn', at3(a, Y + 5.45), at3(b, Y + 5.45), at3(d, Y + 5.45), at3(c, Y + 5.45), I(rgb(176, 176, 172), 3, 0.2)), f.box('inn', 0, w, Y + 8.45, Y + 8.6, -0.25, 0.1, I(rgb(150, 152, 152), 4, 0.15), true);
+    if (i !== 5 && i !== 11) { const g = new Face(k, c, d); g.rect('inn', 0, g.len, Y, Y + 5.45, 0, I(rgb(170, 172, 170), 2, 0.1), 2000); }
+    f.box('inn', 0, w, Y + 5.6, Y + 8.45, -0.3, 0, I(rgb(20, 21, 25), 3, 0.02), true);
+    const [p, q, id] = AD[(i * 3) % 7], y = Y + 5.72; // each screen with its picture in flat shapes and a few words
+    f.rect('face', 0.12, w - 0.12, y, y + 2.6, 0.01, { col: shade(p, 0.7), aux: [0.3, 0.75, 0] }), f.plate('face', [[0.12, y], [w * 0.42, y], [w * 0.6, y + 2.6], [0.12, y + 2.6]], 0.02, 0.02, { col: shade(q, 0.55), aux: [0.3, 0.75, 0] });
+    k.detail(() => f.letters(`seoulstn_in_${id}`, w * 0.66, y + 1.15, 0.78, { col: rgb(216, 216, 220), d: 0.03, t: 0, day: 0.45, night: 1, fit: Math.min(w * 0.56, 6) })), f.rect('face', w * 0.45, w * 0.72, y + 0.6, y + 0.72, 0.03, { col: rgb(190, 190, 196), aux: [0.6, 0.9, 0] });
+    k.detail(() => { for (const u of [w * 0.25, w * 0.75]) k.bar('inn', f.at(u, Y + 5.5, 0), f.at(u, Y + 5.5, 0.5), 0.05, 0.05, I(rgb(120, 122, 122), 3, 0.1)), k.bar('lamp', f.at(u, Y + 5.45, 0.5), f.at(u, Y + 5.37, 0.6), 0.16, 0.16, { col: rgb(255, 236, 200) }); });
   }
-  k.detail(() => {
-    // boards of the trains, hung before the gates; the gates themselves; seats in rows; people
-    for (const i of [3, 7, 11, 14]) {
-      const f = new Face(k, mix(gI[i], gO[i], 0.62), mix(gI[i + 1], gO[i + 1], 0.62));
-      for (const t of [1, -1]) {
-        const g = t > 0 ? f : new Face(k, f.b, f.a), y = FLOOR + 5.2;
-        g.box('metal', 1.5, 9, y - 0.1, y + 2.4, 0, 0.14, black, true), g.rect('face', 1.7, 8.8, y + 1.95, y + 2.3, 0.15, { col: rgb(30, 60, 120), aux: [0.4, 0.9, 0] });
-        for (let r = 0; r < 7; r++) for (const [a, b, c] of [[1.9, 2.9, rgb(206, 190, 90)], [3.2, 4.8, rgb(110, 190, 120)], [5.1, 6.2, rgb(206, 190, 90)], [6.6, 8.5, rgb(200, 110, 80)]] as const) g.rect('face', a, b - ((r * 7) % 4) * 0.12, y + 0.05 + r * 0.26, y + 0.19 + r * 0.26, 0.15, { col: c, aux: [0.5, 1, 0] });
-      }
-      for (const u of [2, 8.5]) k.bar('metal', f.at(u, FLOOR + 7.5, 0), f.at(u, 25, 0), 0.06, 0.06, black);
-    }
-    for (let i = 1; i < N; i++) {
-      const f = new Face(k, mix(gI[i], gO[i], 0.9), mix(gI[i + 1], gO[i + 1], 0.9)), b = new Face(k, f.b, f.a);
-      b.box('inn', 0.3, b.len - 0.3, FLOOR + 2.7, FLOOR + 3.3, 0, 0.3, I(rgb(36, 60, 108), 2, 0.4)), b.rect('face', 0.8, 3.4, FLOOR + 2.8, FLOOR + 3.2, 0.32, { col: rgb(206, 166, 60), aux: [0.4, 0.9, 0] });
-      for (let u = 0.9; u < b.len - 0.5; u += 1.9) b.box('inn', u - 0.12, u + 0.12, FLOOR, FLOOR + 1, -0.8, 0.8, I(rgb(170, 174, 176), 2));
-      if (i % 2 && i > 6) for (let s = 0; s < 6; s++) { const u = 2 + s * 0.62; f.box('inn', u - 0.25, u + 0.25, FLOOR + 0.4, FLOOR + 0.46, -7, -6.5, I(rgb(70, 92, 120), 6)), f.box('inn', u - 0.25, u + 0.25, FLOOR + 0.46, FLOOR + 0.9, -7.05, -7, I(rgb(70, 92, 120), 6)); }
-    }
-    const C = [rgb(40, 44, 54), rgb(120, 104, 88), rgb(196, 190, 180), rgb(96, 44, 48), rgb(54, 72, 110), rgb(90, 100, 84)], H = [rgb(26, 22, 21), rgb(44, 33, 28), rgb(70, 52, 40)];
-    // (who walks here is the street's own crowd: kta-core sim/aloft.rs; only those at the ticket machines and the seats stand for good)
-    for (let i = 0; i < 5; i++) { const a = 9 + R() * 6.6, e = Math.floor(a), p = mix(mix(gI[e], gI[e + 1], a - e), mix(gO[e], gO[e + 1], a - e), 0.14 + R() * 0.72); guest(k, p[0], FLOOR, p[1], R() * 6.28, false, C[i % 6], H[i % 3], 4); }
-  });
+  for (const i of [1, N - 1]) for (const s of [0, 1]) { const a = mix(gI[i], gO[i], 0.83), b = mix(gI[i], gO[i], 0.985), f = s ? new Face(k, a, b) : new Face(k, b, a); f.rect('inn', 0, f.len, Y, Y + 5.45, 0, wh, 2000); }
   for (let i = 1; i < N; i += 1) { const p = mix(gI[i], gO[i], 0.95); k.tube('metal', p[0], p[1], 0.3, FLOOR, 25.6, L(rgb(206, 207, 204)), 10); }
   // the names on the glass, east over the square and south-west towards 청파로
   for (const [f, u] of [[east, 18.3], [south[0], 4.6]] as const) f.letters('seoulstn_st_ko', u, 19.7, 2.5, { col: f === east ? blue : rgb(196, 200, 204), side: rgb(60, 70, 110), d: 0.2, t: 0.25, day: 0.1, night: 1.3 }), f.letters('seoulstn_st_en', u, 18, 1.15, { col: f === east ? blue : rgb(196, 200, 204), side: rgb(60, 70, 110), d: 0.2, t: 0.2, day: 0.1, night: 1.3 });
@@ -250,10 +231,12 @@ export function mall(k: Kit) {
   const SHOP: Trade[][] = [['clothes'], ['clothes', 'beauty', 'cafe', 'clothes'], ['cafe'], ['lobby'], ['lobby'], ['bakery'], ['books']];
   back.slice(0, -1).forEach((a, i) => {
     const f = new Face(k, a, back[i + 1]), Y = DECK, y1 = Y + 3.6, w = f.len;
-    fitOut(k, f, 0.2, w - 0.2, Y, y1, 0, SHOP[i], i * 5 + 1), f.box('metal', 0, w, y1, LO - 0.3, -0.2, 0.3, black), f.box('metal', 0, w, Y, Y + 0.12, -0.1, 0.06, black);
-    for (const u of every(0.1, w - 0.1, Math.max(1, Math.round(w / 2)))) f.box('metal', u - 0.05, u + 0.05, Y, y1, -0.05, 0.1, black);
+    if (i === 3) { for (const [p, q] of [[0, 3.1], [6.85, w]]) f.box('metal', p, q, Y, y1, -0.1, 0.05, L(rgb(70, 74, 76), 1.2, 0)); f.box('stone', 3.1, 6.85, Y, Y + 0.3, -0.3, 0.3, TILE), f.box('stone', 3.1, 6.85, Y, Y + 0.6, -0.5, -0.02, TILE); }
+    else fitOut(k, f, 0.2, w - 0.2, Y, y1, 0, SHOP[i], i * 5 + 1);
+    f.box('metal', 0, w, y1, LO - 0.3, -0.2, 0.3, black), f.box('metal', 0, w, Y, Y + 0.12, -0.1, 0.06, black);
+    for (const u of every(0.1, w - 0.1, Math.max(1, Math.round(w / 2)))) if (i !== 3 || u < 3 || u > 7) f.box('metal', u - 0.05, u + 0.05, Y, y1, -0.05, 0.1, black);
     k.detail(() => {
-      door(k, f, w / 2 - 0.95, w / 2 + 0.95, Y, Y + 2.5, 0.02, { leaves: 2, col: rgb(60, 62, 64) });
+      if (i !== 3) door(k, f, w / 2 - 0.95, w / 2 + 0.95, Y, Y + 2.5, 0.02, { leaves: 2, col: rgb(60, 62, 64) });
       for (const u of every(1, w - 1, Math.max(1, Math.round(w / 3)), true)) f.box('lamp', u - 0.14, u + 0.14, LO - 0.36, LO - 0.31, 2.2, 2.48, { col: rgb(255, 238, 206) }, true);
       if (i === 1) { f.letters('seoulstn_st_cafe', 5, y1 + 0.3, 0.5, { col: rgb(214, 206, 190), d: 0.31, t: 0.05, day: 0.4, night: 1.2 }), f.letters('seoulstn_st_mart', 17, y1 + 0.28, 0.6, { col: rgb(196, 70, 62), d: 0.31, t: 0.05, day: 0.3, night: 1.2 }); }
       if (i === 3) f.letters('seoulstn_st_out2', w / 2, y1 + 0.3, 0.62, { col: rgb(226, 222, 214), d: 0.31, t: 0.05, day: 0.4, night: 1.2 });
@@ -299,7 +282,7 @@ export function deckOf(k: Kit) {
   // ---- the deck before them, its walls, its stairs to the square
   const S1: [V2, V2] = [[4096, 280.5], [4096, 267.5]], S2: [V2, V2] = [[4106.4, 311.2], [4102.4, 302.2]], S3: [V2, V2] = [[4079, 233], [4079, 222]];
   const deck: V2[] = [[4029, 205], [4066, 205], [4066, 238], [4062.5, 243], [4064, 262], [4072, 267.1], [4083, 267.1], [4083, 281], [4083.6, 300], [4091, 303.6], [4095.2, 313.5], [4090.3, 318], [4086.6, 321], [4092.7, 328.9], [4091, 334.3], [4098, 335.6], [4118, 334.8], [4117.8, 339.4], [4083.3, 364.6], [4069.5, 373.7], [4052, 372], [4060, 315], [4050, 309], [4050, 282], [4036, 258], [4029, 241]];
-  k.cap('stone', deck, DECK, TILE);
+  k.cap('stone', deck, DECK, TILE), bridge(k);
   deck.slice(0, 17).forEach((a, i) => { const b = deck[i + 1], f = new Face(k, b, a); const g = Math.min(T(...a), T(...b)) - 0.5, shop = i === 3 ? { u0: 2.4, u1: 11, y0: -0.2, y1: 2.9 } : i === 5 ? { u0: 5.6, u1: 10.7, y0: -0.1, y1: 2.9 } : null; if (i < 13) f.wall('conc', 0, f.len, g, DECK, shop ? [shop] : [], BEIGE), f.box('stone', 0, f.len, DECK - 0.25, DECK + 0.02, -0.3, 0.06, TILE);
     if (i !== 13) return;
     // (here the way down to the cars under the deck goes in)

@@ -41,18 +41,18 @@ export function tracks(k: Kit) {
   // platforms (edges where the map has them at the middle of the hall), branching posts, girders across
   const PF: [number, number, string][] = [[3941.6, 3950.9, '13·14'], [3959.2, 3967.8, '11·12'], [3975.5, 3984.8, '9·10'], [3993, 4004.5, '7·8'], [4017.5, 4027, '5·6'], [4042.2, 4052.5, '3·4']];
   for (const [x0, x1] of PF) {
-    k.block('stone', xy(x0, x1, 384, 640), -0.6, 1.1, L(rgb(112, 110, 105), 0.6, 0.6));
+    k.block('stone', xy(x0, x1, 384, x0 > 4040 ? 569 : 640), -0.6, 1.1, L(rgb(112, 110, 105), 0.6, 0.6));
     const m = (x0 + x1) / 2;
     k.detail(() => { for (const x of [x0 + 1, x1 - 1]) k.cap('stone', xy(x - 0.15, x + 0.15, 385, 640), 1.112, L(rgb(172, 138, 62), 0.3, 0.3)); for (const x of [x0, x1]) k.box('stone', x, 0.85, 512, 0.06, 0.26, 128, 0, L(rgb(168, 166, 160), 2, 0)); });
-    for (let j = 0; j < 11; j++) { const z = 393 + j * 15; k.tube('metal', m, z, 0.34, 1.1, 8.4, BEAM, 12); for (const [u, v] of [[-3.6, -3.4], [3.6, -3.4], [-3.6, 3.4], [3.6, 3.4]]) k.bar('metal', [m, 8.3, z], [m + u, TOP - 0.7, z + v], 0.18, 0.18, BEAM); }
+    for (let j = 0; j < 11; j++) { const z = 393 + j * 15; if (j === 1 || j === 2) continue; k.tube('metal', m, z, 0.34, 1.1, 8.4 + (j ? 0 : 2.6), BEAM, 12); if (!j) { for (const u of [-3, 3]) k.bar('metal', [m, 11, z], [m + u, TOP - 0.7, z], 0.18, 0.18, BEAM); continue; } for (const [u, v] of [[-3.6, -3.4], [3.6, -3.4], [-3.6, 3.4], [3.6, 3.4]]) k.bar('metal', [m, 8.3, z], [m + u, TOP - 0.7, z + v], 0.18, 0.18, BEAM); }
     // the long roof south of the great one
     for (let j = 0; j < 6; j++) { const z = 552 + j * 15.5; k.tube('metal', m, z, 0.2, 1.1, 5.1, BEAM, 10); for (const s of [-1, 1]) k.bar('metal', [m, 4.9, z], [m + s * 3.9, 5.5, z], 0.14, 0.3, BEAM); }
     for (const s of [-1, 1]) { const q: V3[] = [[m, 5.2, 640], [m + 4.4 * s, 5.75, 640], [m + 4.4 * s, 5.75, 547.5], [m, 5.2, 547.5]], u: [V2, V2, V2, V2] = [[0, 0], [4, 0], [4, 92], [0, 92]]; if (s < 0) q.reverse(); k.quad('metal', q[0], q[1], q[2], q[3], L(rgb(164, 168, 168), 0, 0.9), u); const w = q.map((p) => [p[0], p[1] - 0.14, p[2]] as V3).reverse(); k.quad('metal', w[0], w[1], w[2], w[3], L(rgb(146, 150, 150), 0, 0.9), u), k.bar('metal', [m + 4.4 * s, 5.68, 547.5], [m + 4.4 * s, 5.68, 640], 0.12, 0.3, BEAM); }
     k.detail(() => {
       const f = new Face(k, [m, 560], [m, 388]);
-      for (let j = 0; j < 4; j++) { bench(k, f, 20 + j * 38, 22.4 + j * 38, 0.6, 1.1), bench(k, f, 28 + j * 38, 30.4 + j * 38, -0.6, 1.1); }
-      for (const z of [400, 440, 500]) for (const s of [1, -1]) { const g = s > 0 ? new Face(k, [m - 1.6, z + 0.12], [m + 1.6, z + 0.12]) : new Face(k, [m + 1.6, z - 0.12], [m - 1.6, z - 0.12]); g.box('metal', 0, 3.2, 4.4, 5.4, -0.12, 0, BLACK), g.rect('face', 0.1, 1.1, 4.5, 5.3, 0.01, { col: rgb(44, 84, 150), aux: [0.2, 0.8, 0] }), g.rect('face', 1.3, 3, 4.95, 5.1, 0.01, { col: rgb(206, 190, 110), aux: [0.4, 0.9, 0] }), g.rect('face', 1.3, 2.6, 4.65, 4.8, 0.01, { col: rgb(110, 180, 120), aux: [0.4, 0.9, 0] }), k.bar('metal', [m - s * 1.2, 5.4, z], [m - s * 1.2, TOP - 0.6, z], 0.04, 0.04, BLACK); }
-      for (let i = 0; i < 4; i++) guest(k, x0 + 1.6 + R() * (x1 - x0 - 3.2), 1.1, 395 + R() * 150, R() * 6.3, false, [rgb(40, 44, 54), rgb(120, 104, 88), rgb(96, 44, 48), rgb(54, 72, 110)][i], rgb(30, 25, 23), 1);
+      for (let j = 0; j < 3; j++) { bench(k, f, 20 + j * 38, 22.4 + j * 38, 0.6, 1.1), bench(k, f, 28 + j * 38, 30.4 + j * 38, -0.6, 1.1); }
+      for (const z of [470, 530]) for (const s of [1, -1]) { const g = s > 0 ? new Face(k, [m - 1.6, z + 0.12], [m + 1.6, z + 0.12]) : new Face(k, [m + 1.6, z - 0.12], [m - 1.6, z - 0.12]); g.box('metal', 0, 3.2, 4.4, 5.4, -0.12, 0, BLACK), g.rect('face', 0.1, 1.1, 4.5, 5.3, 0.01, { col: rgb(44, 84, 150), aux: [0.2, 0.8, 0] }), g.rect('face', 1.3, 3, 4.95, 5.1, 0.01, { col: rgb(206, 190, 110), aux: [0.4, 0.9, 0] }), g.rect('face', 1.3, 2.6, 4.65, 4.8, 0.01, { col: rgb(110, 180, 120), aux: [0.4, 0.9, 0] }), k.bar('metal', [m - s * 1.2, 5.4, z], [m - s * 1.2, TOP - 0.6, z], 0.04, 0.04, BLACK); }
+      for (let i = 0; i < 4; i++) guest(k, x0 + 1.6 + R() * (x1 - x0 - 3.2), 1.1, 442 + R() * 100, R() * 6.3, false, [rgb(40, 44, 54), rgb(120, 104, 88), rgb(96, 44, 48), rgb(54, 72, 110)][i], rgb(30, 25, 23), 1);
     });
   }
   for (let j = 0; j < 12; j++) { const z = 393 + j * 13.6; k.bar('metal', [X0 + 0.5, TOP - 1, z], [X1 - 0.5, TOP - 1, z], 0.2, 0.7, BEAM); }

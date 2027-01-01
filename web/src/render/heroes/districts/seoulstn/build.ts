@@ -17,6 +17,9 @@ import { eastWing, mart, railOffice, tracks, westWing } from './complex';
 import { deckOf, ktx, mall, north } from './station';
 import { shell, twin } from './south';
 import { westGate } from './westgate';
+import { hallNorth, hallSouth, outlet } from './hallin';
+import { gallery, restaurants } from './upstairs';
+import { overTracks, platforms } from './trackside';
 
 export { glyphs, names };
 export const BUILD: Record<string, (k: Kit) => void> = {
@@ -54,4 +57,11 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   seoulstn_saw: sawHouse,
   seoulstn_sea: seaTower,
   seoulstn_pit: pitSite,
+  seoulstn_in_south: hallSouth,
+  seoulstn_in_north: hallNorth,
+  seoulstn_in_outlet: outlet,
+  seoulstn_in_gallery: gallery,
+  seoulstn_in_food: restaurants,
+  seoulstn_in_bridge: overTracks,
+  seoulstn_in_platforms: platforms,
 };

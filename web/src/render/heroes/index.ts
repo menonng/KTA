@@ -264,6 +264,8 @@ export class Heroes {
     });
     this.up.delete(s.h.id);
     delete this.stats[s.h.id];
+    // (an inside, drawn from near only, stands in for nothing: its shell does, which is still there)
+    if ((s.h.show ?? HERO_SHOW) < 120) return;
     const dirty = this.d.game.show_buildings(new Float32Array(s.h.at.flat()));
     if (dirty.length) this.d.refresh(dirty);
   }
