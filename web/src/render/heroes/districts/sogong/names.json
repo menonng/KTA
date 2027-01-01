@@ -1,6 +1,42 @@
 {
- "sogong_eastin": { "t": "THE EASTIN SOGONG", "f": "semi" },
- "sogong_eastin_s": { "t": "SEOUL", "f": "semi" },
- "sogong_plaza": { "t": "THE GWANGJANG", "f": "semi" },
- "sogong_resident": { "t": "HOTEL RESIDENT", "f": "extra" }
+ "sogong_eastin": {
+  "t": "THE EASTIN SOGONG",
+  "f": "semi"
+ },
+ "sogong_eastin_s": {
+  "t": "SEOUL",
+  "f": "semi"
+ },
+ "sogong_plaza": {
+  "t": "THE GWANGJANG",
+  "f": "semi"
+ },
+ "sogong_resident": {
+  "t": "HOTEL RESIDENT",
+  "f": "extra"
+ },
+ "sogong_hangyeol": {
+  "t": "한결",
+  "f": "extra"
+ },
+ "sogong_samo": {
+  "t": "소공세모빌딩",
+  "f": "extra"
+ },
+ "sogong_clinic": {
+  "t": "바른숨의원 7층",
+  "f": "extra"
+ },
+ "sogong_saegyeol": {
+  "t": "새결소재",
+  "f": "extra"
+ },
+ "sogong_kong": {
+  "t": "콩볶는오후",
+  "f": "extra"
+ },
+ "sogong_bapsang": {
+  "t": "소공밥상",
+  "f": "extra"
+ }
 }

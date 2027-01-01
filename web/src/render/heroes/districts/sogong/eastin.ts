@@ -34,9 +34,9 @@ export function eastin(k: Kit) {
     for (let i = 0; i < N; i++) {
       const y = B + i * FH;
       f.rect('stone', 0, w, y, y + 0.86, 0, BAND, b * w), k.quad('stone', f.at(0, y + 0.86, 0), f.at(w, y + 0.86, 0), f.at(w, y + 0.86, -0.42), f.at(0, y + 0.86, -0.42), BAND), k.quad('stone', f.at(0, y, -0.42), f.at(w, y, -0.42), f.at(w, y, 0), f.at(0, y, 0), BAND);
-      f.glass(0.1, w - 0.1, y + 0.86, y + FH, -0.4, { nu: 2, nv: 1, col: shade(GLASS, 0.9 + 0.2 * (((i * 7 + b * 3 + ci) % 5) / 5)), line: 0.03, use: 1 });
+      f.glass(-0.03, w + 0.03, y + 0.86, y + FH, -0.4, { nu: 2, nv: 1, col: shade(GLASS, 0.9 + 0.2 * (((i * 7 + b * 3 + ci) % 5) / 5)), line: 0.03, use: 1 });
     }
-    f.box('stone', -0.13, 0.13, B, LT, -0.42, 0.05, FIN);
+    f.box('stone', -0.13, 0.13, B, LT, -0.7, 0.05, FIN);
     // the deep band over them, the glass of the lounge, the roof's edge
     f.rect('stone', 0, w, LT, LT + 1.1, 0.03, BAND, b * w), k.quad('stone', f.at(0, LT + 1.1, 0.03), f.at(w, LT + 1.1, 0.03), f.at(w, LT + 1.1, -0.4), f.at(0, LT + 1.1, -0.4), BAND);
     f.glass(0, w, LT + 1.1, TOP - 0.5, -0.35, { nu: 2, nv: 1, col: rgb(104, 122, 128), line: 0.045, dark: false, use: 2 }), f.box('metal', 0, w, TOP - 0.5, TOP, -0.45, 0.06, L(rgb(176, 158, 144)));
@@ -83,7 +83,7 @@ function house(k: Kit) {
     const f = new Face(k, p[i], p[i + 1]), w = f.len, g = Math.min(T(...p[i]), T(...p[i + 1])), a = 0.36, b = w - 0.36;
     f.box('stone', 0, w, Math.min(lo, g - 0.3), 0.55, -0.6, 0.06, STONED), f.box('stone', 0, w, 4.55, 5.75, -0.6, 0, STONE), f.box('stone', 0, w, 8.75, H, -0.6, 0.05, STONE), f.box('stone', -0.36, 0.36, 0, 8.8, -0.6, 0.12, STONE), f.box('stone', b, w + 0.36, 0, 8.8, -0.6, 0.12, STONE);
     // rooms: the restaurant below, a hall for feasts over it
-    if (i % 3 === 1) coffee(k, f, [a, b, 0.55, 4.55], -0.42, 730 + i); else fitOut(k, f, a, b, 0.55, 4.55, -0.42, [i % 2 ? 'lobby' : 'cafe'], 700 + i);
+    if (i > 9) room(k, f, a, b, 0.55, 4.55, -0.48, 6, { floor: rgb(110, 84, 64), wall: rgb(150, 118, 90), ceil: rgb(90, 78, 68), lamps: 'spots' }), f.pane(a, b, 0.55, 4.55, -0.42, 0.24, 1.4); else if (i % 3 === 1) coffee(k, f, [a, b, 0.55, 4.55], -0.42, 730 + i); else fitOut(k, f, a, b, 0.55, 4.55, -0.42, [i % 2 ? 'lobby' : 'cafe'], 700 + i);
     room(k, f, a, b, 5.75, 8.75, -0.48, 7, { floor: rgb(120, 92, 70), wall: rgb(196, 176, 150), ceil: rgb(220, 210, 194), lamps: 'discs' }), f.pane(a, b, 5.75, 8.75, -0.42, 0.2, 1.5);
     k.detail(() => {
       for (const [y0, y1, m] of [[0.55, 4.55, 3.1], [5.75, 8.75, 0]]) { f.frame({ u0: a, u1: b, y0, y1 }, -0.42, 0.06, 0.09, L(rgb(58, 46, 44)), { u: [a + (b - a) / 3, a + ((b - a) * 2) / 3], y: m ? [m] : [] }); }
@@ -105,11 +105,11 @@ function low(k: Kit) {
     for (const [u0, u1] of [[0, a], [b, w]]) f.box('stone', u0, u1, 0.3, 8, -0.7, 0.03, STONE);
     if (i === 0) f.rect('stone', a, b, 5, 8, -0.1, L(rgb(188, 186, 178), 1.6, 0)); // (one is blind, painted white)
     else room(k, f, a, b, 5, 8, -0.56, 8, { floor: rgb(132, 104, 80), wall: rgb(190, 178, 156), ceil: rgb(212, 204, 190), lamps: 'spots' }), f.pane(a, b, 5, 8, -0.5, 0.34, 1.8);
-    if (i % 2) fitOut(k, f, a, b, 0.3, 3.7, -0.5, ['lobby'], 760 + i); else room(k, f, a, b, 0.3, 3.7, -0.56, 7, { floor: rgb(96, 82, 72), wall: rgb(112, 92, 78), ceil: rgb(150, 138, 124), lamps: 'spots' }), f.pane(a, b, 0.3, 3.7, -0.5, 0.42, 1.6);
+    if (i % 4 === 1) fitOut(k, f, a, b, 0.3, 3.7, -0.5, ['lobby'], 760 + i); else room(k, f, a, b, 0.3, 3.7, -0.56, 7, { floor: rgb(96, 82, 72), wall: rgb(112, 92, 78), ceil: rgb(150, 138, 124), lamps: 'spots' }), f.pane(a, b, 0.3, 3.7, -0.5, 0.42, 1.6);
     k.detail(() => {
       f.frame({ u0: a, u1: b, y0: 0.3, y1: 3.7 }, -0.5, 0.06, 0.09, BLACK, { u: big ? [w * 0.35, w * 0.65] : [] }), f.frame({ u0: a, u1: b, y0: 5, y1: 8 }, -0.5, 0.05, 0.08, L(rgb(66, 50, 48)), { u: big && i ? [w * 0.5] : [] });
       // curtains drawn to the sides
-      if (big && i) for (const s of [a + 0.1, b - 1.3]) for (let j = 0; j < 8; j++) f.box('inn', s + j * 0.15, s + j * 0.15 + 0.11, 5.05, 7.95, -0.74 - (j % 2) * 0.05, -0.66 - (j % 2) * 0.05, { col: rgb(174, 184, 178), aux: [0, 0.3, 1] });
+      if (big && i) for (const s of [a + 0.1, b - 1.3]) for (let j = 0; j < 6; j++) f.box('inn', s + j * 0.15, s + j * 0.15 + 0.11, 5.05, 7.95, -0.74 - (j % 2) * 0.05, -0.66 - (j % 2) * 0.05, { col: rgb(174, 184, 178), aux: [0, 0.3, 1] });
       if (big && i % 2 === 0) f.box('metal', 0.2, w - 0.2, 3.5, 3.72, 0, 1.7, BLACK, true);
       for (const u of [w * 0.25, w * 0.75]) f.box('metal', u - 0.015, u + 0.015, 8.1, 9.8, 0.04, 0.05, L(shade(STONE.col, 0.6)));
       f.box('metal', 0, w, H, H + 0.06, -0.72, 0.1, L(rgb(110, 84, 78)));
@@ -133,12 +133,12 @@ function ballroom(k: Kit) {
 
 /** The way in on the west: a flat black roof over the drive with the name along its edge, lamps in its ceiling, the lobby's glass, flags. */
 function drive(k: Kit) {
-  const A: V2 = [4773.2, -786.6], U: V2 = [-0.105, -0.9945], W: V2 = [0.9945, -0.105], Q = (u: number, v: number): V2 => [A[0] + U[0] * u + W[0] * v, A[1] + U[1] * u + W[1] * v], y0 = 4.1, y1 = 5.9, r = [Q(-1.5, -1.6), Q(19.5, -1.6), Q(19.5, 10.6), Q(-1.5, 8.6)];
+  const A: V2 = [4773.2, -786.6], U: V2 = [-0.105, -0.9945], W: V2 = [0.9945, -0.105], Q = (u: number, v: number): V2 => [A[0] + U[0] * u + W[0] * v, A[1] + U[1] * u + W[1] * v], y0 = 4.1, y1 = 5.9, r = [Q(-1.5, -4.9), Q(19.5, -4.9), Q(19.5, 10.6), Q(-1.5, 8.6)];
   k.block('metal', r, y0, y1, BLACK, false, L(rgb(70, 70, 70), 1.2, 1.2)), k.cap('metal', r, y0, L(rgb(44, 42, 42), 0.6, 0.6), true);
-  const f = new Face(k, Q(-1.5, -1.6), Q(19.5, -1.6)), street = k.faces(r).sort((a, b) => a.n[0] - b.n[0])[0], south = k.faces(r).sort((a, b) => b.n[1] - a.n[1])[0]; void f;
+  const street = k.faces(r).sort((a, b) => a.n[0] - b.n[0])[0], south = k.faces(r).sort((a, b) => b.n[1] - a.n[1])[0];
   for (const g of [street, south]) g.letters('sogong_eastin', g.len / 2, 4.72, 0.5, { col: rgb(226, 226, 222), d: 0.04, t: 0.07, day: 0.45, night: 1.5, fit: Math.min(6.4, g.len * 0.7), track: 0.06 });
-  k.detail(() => { for (let u = 0; u < 19; u += 1.9) for (let v = 0; v < 8.6; v += 1.7) { const p = Q(u, v); k.box('lamp', p[0], y0 - 0.02, p[1], 0.08, 0.03, 0.08, 0.1, { col: rgb(255, 226, 180) }, true); } for (const g of k.faces(r)) g.box('metal', 0, g.len, y1 - 0.05, y1 + 0.05, -0.1, 0.06, L(rgb(70, 68, 68))); });
-  for (const u of [0.6, 6.6, 12.6]) { const p = Q(u, 0); k.box('stone', p[0], T(...p) - 0.4, p[1], 0.42, y0 - T(...p) + 0.4, 0.42, 0.1, STONED); }
+  k.detail(() => { for (let u = 0; u < 19; u += 1.9) for (let v = -3.6; v < 8.6; v += 1.7) { const p = Q(u, v); k.box('lamp', p[0], y0 - 0.02, p[1], 0.08, 0.03, 0.08, 0.1, { col: rgb(255, 226, 180) }, true); } for (const g of k.faces(r)) g.box('metal', 0, g.len, y1 - 0.05, y1 + 0.05, -0.1, 0.06, L(rgb(70, 68, 68))); });
+  for (const u of [0.6, 6.6, 12.6]) { const p = Q(u, -4.1); k.box('stone', p[0], T(...p) - 0.4, p[1], 0.42, y0 - T(...p) + 0.4, 0.42, 0.1, STONED); }
   // the lobby's front under it
   const e = new Face(k, [4783.7, -801.3], [4781.75, -783.4]), w = e.len;
   fitOut(k, e, 0.5, w - 0.5, 0.05, 3.9, 0.06, ['lobby'], 771), e.rect('stone', 0, w, 3.9, B, 0.08, STONE), e.rect('metal', 0, w, y0 - 0.3, y0, 0.1, BLACK);

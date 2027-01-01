@@ -6,13 +6,13 @@ import * as THREE from 'three';
 import { Face, rgb, rng, shade, type Kit, type V2, type V3 } from '../../kit';
 import { room } from '../../indoors';
 import { fitOut } from '../../trades';
-import { bollard, condenserOf, door, planter, roofKit } from './street';
+import { bollard, condenserOf, door, glass, planter, roofKit } from './street';
 import { landFrom } from './land';
 import { PLAZA_ON } from './pavements';
 import { L, pic } from './timber';
 
 const T = landFrom(PLAZA_ON);
-const CREAM = L(rgb(188, 166, 142)), CREAM2 = L(rgb(164, 143, 121)), BROWN = L(rgb(70, 52, 47), 0, 0.4), DARK = L(rgb(36, 34, 34)), GLASS = rgb(54, 58, 62);
+const CREAM = L(rgb(188, 166, 142)), CREAM2 = L(rgb(164, 143, 121)), BROWN = L(rgb(56, 45, 41), 0, 0.4), DARK = L(rgb(36, 34, 34)), GLASS = rgb(54, 58, 62);
 const TOP = 86.4, FH = 3.08;
 /** The hollow front, left to right from the square: from its east end to its west end. */
 const A: V2 = [4676.6, -826.4], B: V2 = [4612.6, -827.6], SAG = 3.4, N = 24;
@@ -33,7 +33,7 @@ export function gwangjang(k: Kit) {
       f.rect('stone', 0, w, y - 0.22, y + 0.5, 0, CREAM, i * w), k.quad('stone', f.at(0, y + 0.5, 0), f.at(w, y + 0.5, 0), f.at(gr, a, dp), f.at(gl, a, dp), CREAM2);
       k.tri('stone', f.at(0, y + 0.5, 0), f.at(gl, a, dp), f.at(0, b, 0), CREAM2), k.tri('stone', f.at(gl, a, dp), f.at(gl, b, dp), f.at(0, b, 0), CREAM2);
       k.quad('stone', f.at(gr, a, dp), f.at(w, y + 0.5, 0), f.at(w, b, 0), f.at(gr, b, dp), CREAM), k.quad('stone', f.at(gl, b, dp), f.at(gr, b, dp), f.at(w, b, 0), f.at(0, b, 0), CREAM2);
-      f.glass(gl, gr, a, b, dp, { nu: 1, nv: 1, col: shade(GLASS, 0.8 + 0.5 * R()), line: 0.03, use: 1 });
+      glass(f, gl, gr, a, b, dp, { nu: 1, nv: 1, col: shade(GLASS, 0.8 + 0.5 * R()), line: 0.03, use: 1 });
     }
     f.box('stone', 0, w, y0 + rows * FH - 0.22, TOP, -0.6, 0.06, CREAM2);
     k.detail(() => f.box('metal', 0, w, TOP, TOP + 0.08, -0.7, 0.14, L(rgb(120, 104, 92))));
@@ -48,7 +48,9 @@ function foot(k: Kit, f: Face, i: number) {
   for (const [a, b, p, q, h, out, n] of belts) {
     if (n === 3 && i < 15) continue;
     const l = climb(i, a, b, p, q), r = climb(i + 1, a, b, p, q), X = (u: number, y: number, d: number) => f.at(u, y, d);
-    pic(k, 'so_green', X(0, l, out), X(w, r, out), X(w, r + h, out), X(0, l + h, out), 1, undefined, 0.1);
+    pic(k, 'so_green', X(0, l, out), X(w, r, out), X(w, r + h, out), X(0, l + h, out), 0.8, undefined, 0.02);
+    if (i === N - 1) pic(k, 'so_green', X(w, r, out), X(w, r, -0.4), X(w, r + h, -0.4), X(w, r + h, out), 0.8, [0, 0.6, 0, 1], 0.02);
+    if (!i) pic(k, 'so_green', X(0, l, -0.4), X(0, l, out), X(0, l + h, out), X(0, l + h, -0.4), 0.8, [0, 0.6, 0, 1], 0.02);
     k.quad('metal', X(0, l + h, out), X(w, r + h, out), X(w, r + h, -0.8), X(0, l + h, -0.8), L(rgb(58, 62, 58))), k.quad('metal', X(0, l, -0.8), X(w, r, -0.8), X(w, r, out), X(0, l, out), L(rgb(176, 156, 134)));
     k.detail(() => { for (const e of [l - 0.05, l + h]) k.quad('metal', X(0, e, out + 0.05), X(w, e + r - l, out + 0.05), X(w, e + r - l + 0.07, out + 0.05), X(0, e + 0.07, out + 0.05), L(rgb(150, 132, 112))); });
   }
@@ -75,7 +77,7 @@ function screen(k: Kit, P: V2[]) {
     if (i >= 22) { f.rect('stone', 0, w, lo, hi, d, CREAM); continue; }
     for (let q = 0; q < 2; q++) for (let c = 0; c < 4; c++) {
       // (set in a loose honeycomb so that no two touch)
-      const u = ((c + 0.5 + (q ? 0.16 : -0.12) + (R() - 0.5) * 0.16) * w) / 4, y = lo + (hi - lo) * (q ? 0.72 : 0.28) + (R() - 0.5) * 0.16, rx = (w / 8) * (0.62 + 0.22 * R()), ry = (hi - lo) * (0.17 + 0.05 * R()), a = (R() - 0.5) * 1.1, s = R() * 6;
+      const u = ((c + 0.5 + (q ? 0.16 : -0.12) + (R() - 0.5) * 0.16) * w) / 4, y = lo + (hi - lo) * (q ? 0.72 : 0.28) + (R() - 0.5) * 0.16, rx = (w / 8) * (0.5 + 0.42 * R()), ry = (hi - lo) * (0.12 + 0.1 * R()), a = (R() - 0.5) * 2.4, s = R() * 6;
       hs.push(Array.from({ length: 10 }, (_, j) => { const t = (j / 10) * 6.28319, r = 1 + 0.16 * Math.sin(2 * t + s), x = Math.cos(t) * rx * r, v = Math.sin(t) * ry * r; return [u + x * Math.cos(a) - v * Math.sin(a) * 0.5, y + x * Math.sin(a) * 0.5 + v * Math.cos(a)] as V2; }));
     }
     const all = [[0, lo], [w, lo], [w, hi], [0, hi]] as V2[], pts = [...all, ...hs.flat()], tri = THREE.ShapeUtils.triangulateShape(all.map(([x, y]) => new THREE.Vector2(x, y)), hs.map((h) => [...h].reverse().map(([x, y]) => new THREE.Vector2(x, y)))), ord = [...all, ...hs.flatMap((h) => [...h].reverse())];
@@ -92,14 +94,14 @@ function ends(k: Kit) {
     for (let i = 0; i + 1 < P.length; i++) {
       const f = new Face(k, P[i], P[i + 1]), w = f.len, g = Math.min(T(...P[i]), T(...P[i + 1])) - 0.4, groove = w < 2;
       f.rect('stone', 0, w, g, TOP + 0.6, 0, groove ? L(rgb(40, 31, 29), 0, 0.4) : BROWN);
-      if (!groove) k.detail(() => { for (let y = 1; y < 24; y += 0.4) f.box('metal', 0.03, w - 0.03, y, y + 0.045, 0, 0.045, L(rgb(88, 68, 61))); for (const e of [0, w - 0.1]) f.box('metal', e, e + 0.1, 0, TOP + 0.6, -0.02, 0.06, L(rgb(58, 44, 40))); });
+      if (!groove) k.detail(() => { for (let y = 1; y < 24; y += 0.4) f.box('metal', 0.03, w - 0.03, y, y + 0.045, 0, 0.045, L(rgb(84, 67, 60))); for (const e of [0, w - 0.1]) f.box('metal', e, e + 0.1, 0, TOP + 0.6, -0.02, 0.06, L(rgb(58, 44, 40))); });
     }
 }
 
 /** The back towards the lanes: dull brown, a small square window to every room, the kitchens' louvres and doors below. */
 function back(k: Kit) {
   const f = new Face(k, [4626, -803.6], [4666, -802.4]), w = f.len, n = 15, s = w / n, R = rng(33), wall = L(rgb(122, 102, 92), s, 3.08);
-  for (let j = 0; j < 22; j++) { const y = 14.6 + j * 3.08; for (let i = 0; i < n; i++) { const a = i * s, h = { u0: a + 0.6, u1: a + s - 0.6, y0: y + 0.85, y1: y + 2.45 }; f.rect('stone', a, a + 0.6, y, y + 3.08, 0, wall), f.rect('stone', h.u1, a + s, y, y + 3.08, 0, wall), f.rect('stone', h.u0, h.u1, y, h.y0, 0, wall), f.rect('stone', h.u0, h.u1, h.y1, y + 3.08, 0, wall), f.glass(h.u0, h.u1, h.y0, h.y1, -0.2, { nu: 1, nv: 1, col: shade(rgb(150, 156, 158), 0.6 + 0.5 * R()), line: 0.03, use: 1 }); if (y < 40) k.detail(() => f.reveal('stone', h, 0.2, wall)); } }
+  for (let j = 0; j < 22; j++) { const y = 14.6 + j * 3.08; for (let i = 0; i < n; i++) { const a = i * s, h = { u0: a + 0.6, u1: a + s - 0.6, y0: y + 0.85, y1: y + 2.45 }; f.rect('stone', a, a + 0.6, y, y + 3.08, 0, wall), f.rect('stone', h.u1, a + s, y, y + 3.08, 0, wall), f.rect('stone', h.u0, h.u1, y, h.y0, 0, wall), f.rect('stone', h.u0, h.u1, h.y1, y + 3.08, 0, wall), glass(f, h.u0, h.u1, h.y0, h.y1, -0.2, { nu: 1, nv: 1, col: shade(rgb(150, 156, 158), 0.6 + 0.5 * R()), line: 0.03, use: 1 }); if (y < 40) k.detail(() => f.reveal('stone', h, 0.2, wall)); } }
   f.rect('stone', 0, w, 14.6 + 22 * 3.08, TOP, 0, wall), f.rect('stone', 0, w, -0.6, 14.6, 0.5, L(rgb(108, 86, 77), 1.6, 0.9)), f.k.quad('stone', f.at(0, 14.6, 0.5), f.at(w, 14.6, 0.5), f.at(w, 14.6, 0), f.at(0, 14.6, 0), wall);
   k.detail(() => { for (let i = 0; i < 6; i++) { const a = 2 + i * 6.3; f.box('metal', a, a + 3.6, 5.2, 7.6, 0.5, 0.56, L(rgb(70, 64, 60), 0, 0.14)), i % 2 ? f.box('metal', a + 0.6, a + 2.9, 0, 2.7, 0.5, 0.57, L(rgb(92, 92, 90), 0, 0.12)) : f.glass(a, a + 3.6, 0.9, 3.4, 0.52, { nu: 3, nv: 1, col: rgb(66, 74, 78), line: 0.04, use: 2 }); condenserOf(f, a + 4.6, 0.2, 0.55); } });
 }

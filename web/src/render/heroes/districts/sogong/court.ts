@@ -151,7 +151,7 @@ function rails(k: Kit) {
 
 /** The three drums of stone on their plot, a chain from post to post round them, stairs up to it. */
 function drums(k: Kit) {
-  const c: V2 = [4763.5, -832.9], d: V2 = [-0.24, 0.971], n: V2 = [0.971, 0.24], Q = (u: number, v: number): V2 => [c[0] + d[0] * u + n[0] * v, c[1] + d[1] * u + n[1] * v], ring = (u: number, v0: number, v1: number): V2[] => [Q(-u, v0), Q(u, v0), Q(u, v1), Q(-u, v1)];
+  const c: V2 = [4756.9, -827.3], d: V2 = [-0.24, 0.971], n: V2 = [0.971, 0.24], Q = (u: number, v: number): V2 => [c[0] + d[0] * u + n[0] * v, c[1] + d[1] * u + n[1] * v], ring = (u: number, v0: number, v1: number): V2[] => [Q(-u, v0), Q(u, v0), Q(u, v1), Q(-u, v1)];
   const y = T(...c) + 0.5, lo = y - 1.1, yaw = Math.atan2(-d[1], d[0]);
   k.block('stone', ring(7.4, -4.6, 4.6), lo, y - 0.02, L(rgb(158, 148, 128), 1.5, 0.5)), k.cap('conc', ring(7.15, -4.35, 4.35), y + 0.02, L(rgb(84, 98, 52)));
   k.block('stone', ring(4.9, -1.35, 1.35), y - 0.1, y + 0.2, SLAB);
@@ -211,9 +211,9 @@ function boards(k: Kit) {
     for (const [a, b, r] of [[-3.2, 15.5, 0.5], [7.6, 12.6, -0.6]]) { const p = P(a, b); both(p, 0.72, 0.5, T(...p) + 0.72, r, 'so_board'), k.tube('metal', p[0], p[1], 0.035, T(...p), T(...p) + 0.74, L(IRON), 6); }
     for (const [x, z, r] of [[4771.8, -828.1, 1.3], [4778.0, -825.2, 0.3]]) both([x, z], 0.66, 1.9, T(x, z), r, 'so_board');
     // garden lamps along the western way: a lantern on a post
-    for (const [x, z] of [[4769.8, -842.0], [4769.0, -852.1], [4771.4, -864.2], [4777.0, -874.1]]) { const y = T(x, z); k.tube('metal', x, z, 0.05, y, y + 2.9, L(IRON), 7), k.tube('metal', x, z, 0.1, y, y + 0.35, L(IRON), 8), lathe(k, 'metal', x, y + 3.3, z, [[0.24, 0], [0.16, 0.14], [0.001, 0.24]], L(IRON), 8), lathe(k, 'lamp', x, y + 2.9, z, [[0.09, 0], [0.19, 0.08], [0.21, 0.28], [0.14, 0.4]], { col: rgb(255, 232, 190) }, 8); }
+    for (const [x, z] of [[4763.2, -836.4], [4762.4, -846.5], [4764.8, -858.6], [4770.4, -868.5]]) { const y = T(x, z); k.tube('metal', x, z, 0.05, y, y + 2.9, L(IRON), 7), k.tube('metal', x, z, 0.1, y, y + 0.35, L(IRON), 8), lathe(k, 'metal', x, y + 3.3, z, [[0.24, 0], [0.16, 0.14], [0.001, 0.24]], L(IRON), 8), lathe(k, 'lamp', x, y + 2.9, z, [[0.09, 0], [0.19, 0.08], [0.21, 0.28], [0.14, 0.4]], { col: rgb(255, 232, 190) }, 8); }
   });
-  for (const pts of [[[4769.2, -839.1], [4767.5, -844.1], [4766.6, -850.9], [4767.4, -856.4], [4769.4, -863.3], [4771.9, -866.9], [4773.7, -870.4], [4774.2, -874.2]], [[4778.8, -821.3], [4777.1, -824.8], [4773.9, -831.5], [4772.2, -832.5], [4769.2, -839.1]]] as V2[][]) for (let i = 0; i + 1 < pts.length; i++) { const [p, q] = [pts[i], pts[i + 1]], l = Math.hypot(q[0] - p[0], q[1] - p[1]), n: V2 = [(-(q[1] - p[1]) / l) * 1.25, ((q[0] - p[0]) / l) * 1.25]; drape(k, 'stone', [[p[0] + n[0], p[1] + n[1]], [p[0] - n[0], p[1] - n[1]], [q[0] - n[0], q[1] - n[1]], [q[0] + n[0], q[1] + n[1]]], T, 0.05, L(rgb(140, 138, 132), 0.45, 0.3, 2)); }
+  for (const pts of [[[4762.6, -833.5], [4760.9, -838.5], [4760.0, -845.3], [4760.8, -850.8], [4762.8, -857.7], [4765.3, -861.3], [4767.1, -864.8], [4767.6, -868.6]], [[4772.2, -815.7], [4770.5, -819.2], [4767.3, -825.9], [4765.6, -826.9], [4762.6, -833.5]]] as V2[][]) for (let i = 0; i + 1 < pts.length; i++) { const [p, q] = [pts[i], pts[i + 1]], l = Math.hypot(q[0] - p[0], q[1] - p[1]), n: V2 = [(-(q[1] - p[1]) / l) * 1.25, ((q[0] - p[0]) / l) * 1.25]; drape(k, 'stone', [[p[0] + n[0], p[1] + n[1]], [p[0] - n[0], p[1] - n[1]], [q[0] - n[0], q[1] - n[1]], [q[0] + n[0], q[1] + n[1]]], T, 0.05, L(rgb(140, 138, 132), 0.45, 0.3, 2)); }
 }
 /** Two old ginkgos behind the hall, junipers and a hedge along the east, maples in the west. */
 function green(k: Kit) {
