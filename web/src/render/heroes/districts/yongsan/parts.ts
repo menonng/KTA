@@ -1,5 +1,6 @@
 // What 용산's buildings share: shop fronts, louvres, railings, posters, planted edges.
 import { inset, outward, rgb, rng, type Face, type Kit, type Look, type Pane, type RGB, type V2, type V3 } from '../../kit';
+import { guest } from '../../indoors';
 import { fitOut } from '../../trades';
 import type { Trade } from '../../trades';
 
@@ -88,6 +89,56 @@ export function curtain(f: Face, u0: number, u1: number, y0: number, y1: number,
     f.rect('metal', u0, u1, y0 + i * h, y0 + i * h + b, d, o.bandLook ?? STEEL);
     f.glass(u0, u1, y0 + i * h + b, y0 + (i + 1) * h, d, p);
   }
+}
+/** A hinged leaf pair with long handles and a sill plate, its middle at u, each leaf w wide. */
+export function doors(f: Face, u: number, w: number, y: number, h: number, d: number, frame: Look = DARK) {
+  for (const e of [u - w, u, u + w]) f.box('metal', e - 0.05, e + 0.05, y, y + h, d - 0.04, d + 0.07, frame);
+  f.box('metal', u - w, u + w, y + h - 0.05, y + h + 0.06, d - 0.04, d + 0.08, frame);
+  for (const e of [u - 0.16, u + 0.16]) f.box('metal', e - 0.02, e + 0.02, y + 0.75, y + 1.75, d + 0.07, d + 0.11, L(188, 190, 190), true);
+  f.box('metal', u - w, u + w, y, y + 0.03, d - 0.2, d + 0.3, L(96, 98, 98));
+}
+export interface Front {
+  /** The name on its fascia (names.json), the fascia's and the letters' colour. */
+  name?: string;
+  fascia?: Look;
+  ink?: RGB;
+  /** Where its doors stand: 0 the left end, 1 the right, -1 none. */
+  door?: number;
+  frame?: Look;
+  /** How far its fascia stands out, and a cloth awning's reach. */
+  out?: number;
+  awning?: Look;
+  lights?: number;
+}
+/** One room with its shop front in an opening of a wall: glass, frames, doors, fascia, letters, awning. */
+export function front(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: number, d: number, trades: Trade[], seed: number, o: Front = {}) {
+  const fr = o.frame ?? DARK, t = y1 - (o.name ? 0.7 : 0), n = o.lights ?? Math.max(2, Math.round((u1 - u0) / 1.5)), w = (u1 - u0) / n;
+  k.detail(() => {
+    fitOut(k, f, u0, u1, y0, t, d, trades, seed);
+    for (let i = 0; i <= n; i++) f.box('metal', u0 + w * i - 0.03, u0 + w * i + 0.03, y0, t, d - 0.04, d + 0.06, fr);
+    f.box('metal', u0, u1, t - 0.08, t, d - 0.04, d + 0.07, fr), f.box('metal', u0, u1, y0, y0 + 0.1, d - 0.04, d + 0.07, fr);
+    if (t - y0 > 2.9) f.box('metal', u0, u1, y0 + 2.42, y0 + 2.49, d - 0.04, d + 0.07, fr);
+    if ((o.door ?? 0) >= 0) doors(f, u0 + 1 + (u1 - u0 - 2) * (o.door ?? 0), 0.86, y0, 2.42, d + 0.01, fr);
+    if (o.name) f.letters(o.name, (u0 + u1) / 2, t + 0.17, 0.38, { col: o.ink ?? rgb(208, 206, 198), d: (o.out ?? 0.12) + 0.01, t: 0.05, day: 0.12, night: 1 });
+    if (o.awning) {
+      const a = (y: number, e: number) => [f.at(u0 + 0.1, y, e), f.at(u1 - 0.1, y, e)] as const, [p, q] = a(t - 0.05, 0.02), [r, s] = a(t - 0.55, 1.05), [v, x] = a(t - 0.78, 1.05);
+      k.quad('metal', r, s, q, p, o.awning), k.quad('metal', p, q, s, r, o.awning), k.quad('metal', v, x, s, r, o.awning);
+    }
+  });
+  if (o.name) f.box('metal', u0, u1, t, y1, d, o.out ?? 0.12, o.fascia ?? DARK, true);
+}
+/** People standing about: x, z, the way they look, their coats. */
+export function people(k: Kit, at: [number, number, number][], y = 0.02) {
+  const C = [rgb(58, 64, 76), rgb(112, 98, 82), rgb(74, 82, 74), rgb(128, 124, 118), rgb(86, 58, 56)];
+  k.detail(() => at.forEach(([x, z, t], i) => guest(k, x, y, z, t, false, C[(i * 3 + Math.round(x)) % 5], rgb(26, 22, 20), 0.4)));
+}
+/** A raised bed: kerb, soil, shrubs along its middle. */
+export function bed(k: Kit, r: V2[], h: number, seed: number, size = 0.5, c: Look = L(126, 125, 121, 1, 0)) {
+  k.block('stone', r, 0, h, c, false, c), k.cap('pic', inset(r, 0.14), h + 0.01, L(70, 62, 50));
+  const m = (a: V2, b: V2): V2 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const l = Math.hypot(r[1][0] - r[0][0], r[1][1] - r[0][1]), w = Math.hypot(r[2][0] - r[1][0], r[2][1] - r[1][1]);
+  const [a, b] = l > w ? [m(r[3], r[0]), m(r[1], r[2])] : [m(r[0], r[1]), m(r[2], r[3])], e = (size * 0.9) / Math.max(l, w);
+  hedge(k, [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e], [b[0] - (b[0] - a[0]) * e, b[1] - (b[1] - a[1]) * e], h - 0.05, size, seed, size * 2.2);
 }
 export { inset, outward, rgb };
 export type { V2, V3 };
