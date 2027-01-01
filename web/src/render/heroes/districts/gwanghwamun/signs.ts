@@ -240,6 +240,40 @@ export function drawSigns(p: SignPage) {
     g.fillStyle = '#a5563f';
     g.fillRect(12, 300, 38, 15);
   });
+  // the long cloth over the newspaper's colonnade: two programmes, no faces
+  p.put('gb_news', 620, 76, (g, w, h) => {
+    g.fillStyle = '#a38d57';
+    g.fillRect(0, 0, w / 2, h);
+    g.fillStyle = '#93abb4';
+    g.fillRect(w / 2, 0, w / 2, h);
+    g.fillStyle = '#746440';
+    for (let i = 0; i < 7; i++) {
+      g.beginPath();
+      g.moveTo(i * 26, h);
+      g.lineTo(i * 26 + 20, h - 26 - ((i * 17) % 34));
+      g.lineTo(i * 26 + 46, h);
+      g.fill();
+    }
+    g.fillStyle = '#33302a';
+    g.font = `900 30px ${FONT}`;
+    g.fillText('산을 오르다', 150, 42);
+    g.font = `600 11px ${FONT}`;
+    g.fillText('매주 화요일 밤 10시', 154, 60);
+    for (let i = 0; i < 9; i++) {
+      g.fillStyle = ['#a5563f', '#39506e', '#cfc8b4'][i % 3];
+      g.fillRect(w / 2 + 16 + i * 14, h - 20 - ((i * 23) % 40), 11, 60);
+    }
+    g.fillStyle = '#2f4058';
+    g.beginPath();
+    g.roundRect(w - 150, 10, 112, 38, 9);
+    g.fill();
+    g.fillStyle = '#d6d2c4';
+    g.font = `900 24px ${FONT}`;
+    g.fillText('책상머리', w - 142, 38);
+    g.fillStyle = '#2f4058';
+    g.font = `600 11px ${FONT}`;
+    g.fillText('일요일 저녁 7시 50분', w - 150, 64);
+  });
   // a ministry's flag: a round badge of our own on white
   p.put('gb_gov', 180, 120, (g, w, h) => {
     g.fillStyle = '#dedcd6';

@@ -55,6 +55,11 @@ export const OUTSIDE: number[] = [
   ...[5.5, 15.5].flatMap((u) => boxAt([4490.1, -1530.25], [4450.95, -1528.9], u - 0.1, u + 0.1, 3, 3.2, 4.3)),
   // stacks: the granite walls with green behind them along the lane (the wall runs from the north)
   ...[[3, 14], [17, 30], [58, 69], [73, 88]].flatMap(([u, v]) => boxAt([4699.1, -1567.5], [4699.1, -1463.8], u, v, 2.3, 4.1, 0.9)),
+  // media: the low walls of its terrace
+  ...[[4, 9.8], [17, 36]].flatMap(([u, v]) => boxAt([4613.8, -1349.05], [4658.2, -1344.6], u, v, 3.2, 3.45, 1.2)),
+  // phoneE: the bowls, the boxes of evergreens and the boulders of its garden (the wall runs from the north)
+  ...[[3.2, 1.6, 1.3], [6.6, 3.4, 1.05], [9.6, 1.4, 1.2], [33.6, 2, 1.25], [37, 3.6, 1], [45.5, 2.4, 1.3]].flatMap(([u, d, q]) => boxAt([4691.95, -1650.6], [4692.65, -1600], u - q * 0.8, u + q * 0.8, d - q * 0.8, d + q * 0.8, 1.1)),
+  ...[11.6, 14, 40, 42.4].flatMap((u) => boxAt([4691.95, -1650.6], [4692.65, -1600], u, u + 2, 4.6, 5.26, 1.4)),
   // hotel: all of it (the map has seven scraps of old houses here)
   ...boxAt([4395.6, -1453.9], [4433.8, -1453.9], 2.2, 36, -11.9, -2.2, 24),
   ...boxAt([4395.6, -1453.9], [4433.8, -1453.9], 0, 38.2, -46.1, -11.9, 24),

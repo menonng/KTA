@@ -3,7 +3,7 @@ import type { Kit } from '../../kit';
 import glyphs from './glyphs.json';
 import names from './names.json';
 import { cornerBlock } from './corner';
-import { media } from './cross';
+import { media } from './media';
 import { dutyFree } from './dutyfree';
 import { hotel } from './hotel';
 import { post, press } from './halls';

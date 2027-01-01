@@ -90,7 +90,7 @@ export function stacks(k: Kit) {
       if (i0 >= m) continue;
       const a = i0 * s + 0.3, b = Math.min(i1, m) * s - 0.3, mid = (a + b) / 2, wide = i1 - i0 > 1;
       for (let i = i0; i < i1; i++) done.add(i);
-      if (kind === 'coffee') coffee(k, f, [a, b, F, c1], -0.1, 17, { deep: 6, people: 0.5 });
+      if (kind === 'coffee') coffee(k, f, [a, b, F, c1], -0.1, 17, { deep: 6, people: 0.25 });
       else parlour(k, f, [a, b, F, c1], -0.1, 6.5, kind, 17 + i0 * 3 + Math.round(W));
       f.pane(a, b, F, c1, -0.1, 0.1, 1.15), front(f, a, b, F, c1, -0.1, { doors: wide ? [mid - 2.95, mid - 0.95, mid + 1.05] : [mid - 0.95], transom: 2.7, step: 1.5, col: rgb(84, 76, 68) });
       if (wide) f.box('metal', mid - 5, mid + 5, 3.9, 4.15, 0, 2, iron, true), soffit(f, mid - 4.5, mid + 4.5, 3.9, 1.1, 5, { wall: -0.06, fall: 3.2 }), k.detail(() => f.box('conc', mid - 3, mid + 3, 0.1, 0.13, 0.1, 1.8, L(rgb(58, 56, 54))));

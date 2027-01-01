@@ -295,3 +295,28 @@ export function revolver(f: Face, u: number, y0: number, h: number, d: number, r
     k.tube('metal', c[0], c[1], r + 0.06, y0 + h, y0 + h + 0.35, l, 20), k.tube('metal', c[0], c[1], 0.05, y0, y0 + h, l, 8);
   });
 }
+
+/** A turned thing standing at x, z: rings of (radius, height) from its foot up, smooth between. */
+export function lathe(k: Kit, m: Mat, x: number, z: number, P: V2[], l: Look, seg = 18) {
+  const at = (i: number, j: number): V3 => [x + Math.cos((j / seg) * 6.2832) * P[i][0], P[i][1], z + Math.sin((j / seg) * 6.2832) * P[i][0]];
+  const nrm = (i: number, j: number): V3 => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], dy = b[1] - a[1], dr = b[0] - a[0], q = Math.hypot(dy, dr) || 1; return [(Math.cos((j / seg) * 6.2832) * dy) / q, -dr / q, (Math.sin((j / seg) * 6.2832) * dy) / q]; };
+  for (let i = 0; i + 1 < P.length; i++) for (let j = 0; j < seg; j++) {
+    k.tri(m, at(i, j + 1), at(i, j), at(i + 1, j), l, undefined, [nrm(i, j + 1), nrm(i, j), nrm(i + 1, j)]);
+    k.tri(m, at(i, j + 1), at(i + 1, j), at(i + 1, j + 1), l, undefined, [nrm(i, j + 1), nrm(i + 1, j), nrm(i + 1, j + 1)]);
+  }
+}
+/** A great white bowl of concrete with a bush in it. */
+export function bowl(k: Kit, p: V2, r: number, seed: number) {
+  k.detail(() => {
+    lathe(k, 'conc', p[0], p[1], [[r * 0.55, 0], [r * 0.8, r * 0.16], [r, r * 0.42], [r * 0.98, r * 0.62], [r * 0.82, r * 0.86], [r * 0.76, r * 0.86], [r * 0.74, r * 0.74]], L(rgb(176, 174, 166)));
+    k.cap('conc', Array.from({ length: 14 }, (_, i) => [p[0] + Math.cos(i * 0.4488) * r * 0.76, p[1] + Math.sin(i * 0.4488) * r * 0.76] as V2), r * 0.76, L(rgb(88, 74, 58)));
+    for (let i = 0; i < 3; i++) k.shrub(p[0] + Math.cos(i * 2.1) * r * 0.34, r * 0.7, p[1] + Math.sin(i * 2.1) * r * 0.34, r * 0.5, seed + i);
+  });
+}
+/** Three clipped conical evergreens in a white box, along the wall from u. */
+export function cones(f: Face, u: number, d: number, seed: number) {
+  f.k.detail(() => {
+    f.box('conc', u, u + 2, 0, 0.5, d, d + 0.66, L(rgb(178, 177, 172)), true);
+    for (let i = 0; i < 3; i++) { const p = f.xz(u + 0.36 + i * 0.64, d + 0.33); for (const [y, r] of [[0.46, 0.34], [0.8, 0.27], [1.12, 0.19]]) f.k.shrub(p[0], y, p[1], r, seed + i * 5 + Math.round(y * 3)); }
+  });
+}
