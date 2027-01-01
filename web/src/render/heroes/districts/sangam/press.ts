@@ -7,7 +7,7 @@ import { landFrom } from './land';
 import { ON } from './pavements';
 
 const W: V2 = [-2870.35, -2304.24], T: V2 = [-2835.19, -2348.01], X: V2 = [-2887.9, -2318.04], X2: V2 = [-2852.5, -2361.9], P: V2 = [-2907.05, -2343.36], Q: V2 = [-2871.53, -2387.39], R: V2 = [-2860.59, -2378.42], S: V2 = [-2865.41, -2372.28];
-const BLUES = [rgb(80, 106, 120), rgb(88, 116, 128), rgb(72, 98, 114), rgb(98, 126, 134), rgb(78, 104, 119), rgb(64, 87, 103)];
+const BLUES = [rgb(70, 91, 105), rgb(77, 99, 111), rgb(63, 83, 99), rgb(87, 108, 117), rgb(68, 89, 103), rgb(56, 74, 90)];
 export function press(k: Kit) {
   const H = 83.8, H2 = 69, F = face(k, W, T), B = face(k, X, W), G = face(k, T, X2), rnd = rng(77), rib = L(rgb(88, 92, 92), 0, 2), land = landFrom(ON.press);
   /** Panes of three widths set storey by storey, each its own blue. */
@@ -59,7 +59,7 @@ export function press(k: Kit) {
     // (round the corner: along this side as far as the swelling stands out, and the same distance back on the street's)
     const P = (side: 0 | 1, e: 0 | 1, q: [number, number], o = 0): V3 => (side ? F.at(e ? E1 : -q[0] - o, q[1], q[0] + o) : B.at(e ? B.len + q[0] + o : E0, q[1], q[0] + o));
     for (let i = 0; i < M; i++) {
-      const a = sw(i / M), b = sw((i + 1) / M), g = L(i < 12 ? rgb(78, 98, 102) : rgb(54, 64, 66), -0.012, 0.02, i < 12 ? 2 : -1);
+      const a = sw(i / M), b = sw((i + 1) / M), g = L(i < 12 ? rgb(70, 88, 93) : rgb(78, 88, 90), -0.012, 0.02, i < 12 ? 2 : -1);
       for (const side of [0, 1] as const) k.quad('glass', P(side, 0, b), P(side, 1, b), P(side, 1, a), P(side, 0, a), g, [[0, -i - 1], [side ? 6 : 16, -i - 1], [side ? 6 : 16, -i], [0, -i]]);
       k.quad('glass', B.at(E0, a[1], 0), B.at(E0, b[1], 0), P(0, 0, b), P(0, 0, a), L(rgb(60, 84, 88), 0, 0, -1)), k.quad('glass', F.at(E1, a[1], 0), P(1, 1, a), P(1, 1, b), F.at(E1, b[1], 0), L(rgb(60, 84, 88), 0, 0, -1));
       for (const u of every(E0, B.len, 8)) k.bar('metal', B.at(u, a[1], a[0] + 0.25), B.at(u, b[1], b[0] + 0.25), 0.3, 0.6, rib, [B.n[0], 0, B.n[1]]);

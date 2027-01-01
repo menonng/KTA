@@ -13,7 +13,7 @@ export function shell(k: Kit) {
   // along the axis s (0 at the cut, 1 at the nose), round it a: half width, height of the middle, half height
   const prof = (s: number) => { const t = (s - 0.27) / 0.73; return s < 0.27 ? 1 - 0.11 * ((0.27 - s) / 0.27) ** 2 : Math.sqrt(Math.max(0, 1 - Math.abs(t) ** 2.7)); };
   const at = (s: number, a: number): V3 => { const p = prof(s), y = 3.7 + 5.2 * s, r = 12.3 * p, w = (W + 1.6) * p, q = M.xz(W + Math.cos(a) * w, -s * LEN + 0.3); return [q[0], y + Math.sin(a) * r, q[1]]; };
-  const NS = 22, NA = 44, rim = (s: number) => 8 * Math.max(0, (s - 0.36) / 0.64) ** 0.8; // (the shell ends over the walk along this line)
+  const NS = 22, NA = 44, rim = (s: number) => 10.4 * Math.max(0, (s - 0.36) / 0.64) ** 0.72; // (the shell ends over the walk along this line)
   const skin = L(rgb(164, 168, 171), 0, 0), seam = L(rgb(66, 69, 72));
   const nrm = (s: number, a: number): V3 => { const e = 0.01, p = at(Math.min(0.999, s + e), a), q = at(Math.max(0, s - e), a), u = at(s, a + e), v = at(s, a - e), x = [p[0] - q[0], p[1] - q[1], p[2] - q[2]], y = [u[0] - v[0], u[1] - v[1], u[2] - v[2]], n = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]], l = Math.hypot(n[0], n[1], n[2]) || 1, c = at(s, 0), d = at(s, Math.PI), o = at(s, a), g = (o[0] - (c[0] + d[0]) / 2) * n[0] + (o[1] - (c[1] + d[1]) / 2) * n[1] + (o[2] - (c[2] + d[2]) / 2) * n[2] < 0 ? -1 : 1; return [(n[0] / l) * g, (n[1] / l) * g, (n[2] / l) * g]; };
   // the angle at which the shell meets the ground or the rim
