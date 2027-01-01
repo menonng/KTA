@@ -78,6 +78,11 @@ export const CORES: [number, number, number][] = [[5.4, 1, 14], [5.6, 22.5, 37],
 /** The pool of the first floor and its smaller sister (o, v, half sizes). */
 export const POOLS: [number, number, number, number][] = [[-7, 96.5, 7.6, 5.4], [8.8, 98.2, 4.4, 3.5]];
 
+/** The islands of the makers of cosmetics on the first floor (o, v, half sizes). */
+export const STANDS: [number, number, number, number][] = [
+  ...[-8, -3.5, 17.5, 20, 40.5, 44].flatMap((v) => (v < -5 ? [-5, 0, 5] : v < 0 ? [-7, 0, 7] : v < 30 ? [-9.5, 9.5] : [-9, -3, 3, 9]).map((o): [number, number, number, number] => [o, v, 1.5, 0.55])),
+  ...[4, 11, 26, 33].flatMap((v) => [-1, 1].map((s): [number, number, number, number] => [s * (v < 15 ? 9.3 : 10.6), v, 1.2, 0.6])), ...[59.4, 62.6].flatMap((v) => [-9.5, -3.2, 3.2, 9.5].map((o): [number, number, number, number] => [o, v, 1.5, 0.6])),
+];
 /** A shape with holes as four-cornered pieces without any (cut along v): floors for play/climb.ts. */
 export function pieces(outer: P2[], holes: P2[][]): P2[][] {
   const rings = [outer, ...holes], cuts = [...new Set(rings.flat().map((p) => Math.round(p[1] * 10) / 10))].sort((a, b) => a - b), out: P2[][] = [];

@@ -2,7 +2,7 @@
 // plain shapes that come again and again, so that six storeys of them stay near 200,000 triangles.
 import { guest, shelves, table } from '../../indoors';
 import { Face, rgb, rng, shade, type Kit, type Look, type RGB, type V2, type V3 } from '../../kit';
-import { A0, BAYS6, CEIL, CORES, FL, ov, POOLS, S } from './storefloors';
+import { A0, BAYS6, CEIL, CORES, FL, ov, POOLS, S, STANDS } from './storefloors';
 import { lit, OAK, P3, paved, ring, STEEL, WHITE, YAW } from './storein';
 import { drum, qd } from './storeparts';
 import { bays, toward, type Bay, type Kind } from './storeshops';
@@ -142,9 +142,7 @@ function cosmetics(k: Kit) {
     k.box('inn', a[0], y + 0.97, a[2], 0.75, 1.5, 0.09, YAW, lit(c, 2, 0.2)); for (const s of [-1, 1]) { const g = toward(k, [o + 0.7, v + s * 0.1], [o - 0.7, v + s * 0.1], [o, v + s * 20]); g.pic('store_cos', 0.06, g.len - 0.06, y + 1.5, y + 2.4, 0.01, 0.9, 1.5), mark(g, n % 8, g.len / 2, y + 1.08, 0.3, 0.012); }
   };
   let n = 0;
-  for (const v of [-8, -3.5, 17.5, 20, 40.5, 44]) for (const o of v < -5 ? [-5, 0, 5] : v < 0 ? [-7, 0, 7] : v < 30 ? [-9.5, 9.5] : [-9, -3, 3, 9]) stand(o, v, 1.5, 0.55, n++);
-  for (const v of [4, 11, 26, 33]) for (const s of [-1, 1]) stand(s * (v < 15 ? 9.3 : 10.6), v, 1.2, 0.6, n++);
-  for (const v of [59.4, 62.6]) for (const o of [-9.5, -3.2, 3.2, 9.5]) stand(o, v, 1.5, 0.6, n++);
+  for (const q of STANDS) stand(...q, n++);
   // what stands against the cores: lit shelves all round
   for (const [o, a, b] of CORES.slice(0, 2)) for (const [p, q, to] of [[[-o, a], [-o, b], [-20, 9]], [[o, a], [o, b], [20, 9]], [[-o, a], [o, a], [0, a - 9]], [[-o, b], [o, b], [0, b + 9]]] as [V2, V2, V2][]) { const f = toward(k, p, q, to), m = Math.max(1, Math.round(f.len / 4)); for (let j = 0; j < m; j++) { const u0 = (f.len * j) / m + 0.25, u1 = (f.len * (j + 1)) / m - 0.25; shelves(k, f, u0, u1, y + 0.5, y + 2.5, 0.03, 4, 'g_beauty', n + j, rgb(210, 200, 186), 0.6, 1.6), f.box('inn', u0 - 0.15, u1 + 0.15, y + 2.6, y + 3.3, 0, 0.3, lit((j + n) % 2 ? rgb(44, 40, 42) : rgb(190, 176, 158), 2, 0.3)), mark(f, (j + n) % 8, (u0 + u1) / 2, y + 2.72, 0.46, 0.312); } n += 3; }
   for (const [o, v] of [[-7, 18.8], [8, 42.2], [-2, 42.2], [7.4, -5.6], [6, 61], [-6, 61], [-10.8, 29.5]]) guest(k, ...P3(o, y, v), r() * 6.28, false, rgb(40, 40, 44), SKINS[0], 1.6);
