@@ -52,6 +52,6 @@ export function jongnoTown(k: Kit) {
   T[0].letters('jongno_townbig', T[0].len / 2, H - 5.4, 1.9, { col: rgb(208, 204, 192), d: 0.12, t: 0.16, night: 1.3 });
   // ---- before it
   yard(p, -3, 64, 0, 12.6, land, rgb(154, 150, 142), { slab: 0.6, band: 7 });
-  drape(k, land, () => { for (const [i, u] of [4, 15, 25, 38, 50, 60].entries()) boxTree(k, ...p.xz(u, 9.2), 8 + (i % 2), 44 + i, { w: 2, d: 1.6 }); k.detail(() => { racks(k, p.xz(43, 7), p.xz(46.5, 7), 5), bollards(k, p.xz(-2.5, 1), p.xz(-2.5, 11.5), 6); for (const u of [8, 20, 55]) bench(k, p.xz(u, 7), p.xz(u + 2, 7), { wood: true }); }); });
+  drape(k, land, () => { for (const [i, u] of [4, 15, 25, 38, 50, 60].entries()) boxTree(k, ...p.xz(u, 9.2), 8 + (i % 2), 44 + i, { w: 2, d: 1.6 }); k.detail(() => { racks(k, p.xz(43, 7), p.xz(46.5, 7), 4), bollards(k, p.xz(-2.5, 1), p.xz(-2.5, 11.5), 6); for (const u of [20, 55]) bench(k, p.xz(u, 7), p.xz(u + 2, 7), { wood: true }); }); });
   void STEEL;
 }
