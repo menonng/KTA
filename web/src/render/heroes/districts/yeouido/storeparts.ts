@@ -13,6 +13,8 @@ export const ends = (p: Plan): [Face, Face, Face, Face] => [p.face(W0, V1, W1, V
 /** Plain: no pattern of floor, wall or ceiling on it (mats.ts tells them by the UVs, and metres of the map would count as one). */
 export const NONE: [V2, V2, V2, V2] = [[0, 0], [0, 0], [0, 0], [0, 0]];
 export const qd = (k: Kit, a: V3, b: V3, c: V3, d: V3, l: Look) => k.quad('inn', a, b, c, d, l, NONE);
+/** An upright round thing indoors. */
+export const drum = (k: Kit, x: number, z: number, r: number, y0: number, y1: number, l: Look, n = 12) => { const q = Array.from({ length: n }, (_, i): V2 => [x + Math.cos((i / n) * 6.28319) * r, z + Math.sin((i / n) * 6.28319) * r]); k.ring('inn', q, y0, y1, l), k.cap('inn', q, y1, l); };
 /** A quad that faces n, whichever way its corners were given. */
 export function q3(k: Kit, m: Parameters<Kit['quad']>[0], a: V3, b: V3, c: V3, d: V3, n: V3, l: Look, uv: [V2, V2, V2, V2] | undefined = m === 'inn' ? NONE : undefined) {
   const e = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], f = [d[0] - b[0], d[1] - b[1], d[2] - b[2]];

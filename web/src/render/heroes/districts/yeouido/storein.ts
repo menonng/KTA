@@ -106,13 +106,15 @@ export function storeInside(k: Kit) {
   for (let i = 0; i < 6; i++) {
     const [, , dark, wall] = TONE[i];
     for (const b of bays(k, i)) {
-      const { f, w, deep, y, top } = b, tint = shade(i === 5 ? wall : [wall, rgb(170, 160, 146), rgb(204, 198, 188), rgb(150, 146, 138), rgb(176, 184, 180), rgb(196, 176, 158)][Math.floor(R() * 6)], 0.9 + 0.2 * R());
+      const { f, w, deep, y, top } = b, tint = shade(i === 5 ? [wall, rgb(104, 112, 102), rgb(128, 78, 62), rgb(84, 78, 74), rgb(176, 160, 138), rgb(166, 130, 90)][Math.floor(R() * 6)] : [wall, rgb(170, 160, 146), rgb(204, 198, 188), rgb(150, 146, 138), rgb(176, 184, 180), rgb(196, 176, 158)][Math.floor(R() * 6)], 0.9 + 0.2 * R());
       panel(f, -0.2, w + 0.2, y, top, -deep, lit(tint, 3, 0.34));
       for (const u of [0, w]) q3(k, 'inn', f.at(u, y, 0), f.at(u, y, -deep), f.at(u, top, -deep), f.at(u, top, 0), [f.t[0] * (u ? -1 : 1), 0, f.t[1] * (u ? -1 : 1)], lit(shade(tint, 0.94), 3, 0.28));
       const C = top - 0.05; q3(k, 'inn', f.at(-0.3, C, 0), f.at(w + 0.3, C, 0), f.at(w + 0.3, C, -deep), f.at(-0.3, C, -deep), [0, -1, 0], lit(dark, 3, 0.2));
       const lintel = i === 0 ? 4.3 : 3.5, face = i === 0 ? [rgb(40, 38, 38), rgb(196, 184, 164), rgb(58, 50, 44), rgb(206, 202, 194), rgb(30, 34, 40)][b.n % 5] : i === 5 ? rgb(66, 58, 52) : i === 2 ? rgb(96, 98, 100) : rgb(200, 196, 188);
       f.box('inn', 0, w, y + lintel, top, -0.35, 0.06, lit(face, 2.2, 0.26));
       for (const u of [0, w - 0.35]) f.box('inn', u, u + 0.35, y, y + lintel, -0.4, 0.05, lit(i === 0 ? face : TONE[i][3], 2.2, 0.28));
+      // a picture on the wall one comes to first
+      if (i && deep > 6) k.detail(() => { const g = new Face(k, f.xz(w - 0.01, 0), f.xz(w - 0.01, -deep)), h = g.n[0] * f.t[0] + g.n[1] * f.t[1] < 0 ? g : new Face(k, g.b, g.a), id = i === 5 ? (b.n % 2 ? 'store_art1' : 'store_art2') : ['store_led1', 'store_art2', 'store_led2', 'store_cos'][b.n % 4], m = h.len / 2, e = i === 5 ? 0.6 : 1; h.box('inn', m - e - 0.06, m + e + 0.06, y + 0.94, y + 3.06, 0, 0.05, lit(rgb(52, 48, 46), 3, 0.1)), h.pic(id, m - e, m + e, y + 1, y + 3, 0.06, 0.6, 2); });
       // (two lines of lamps in each: what lights it, by night too)
       for (const d of [-2.2, -5]) if (-d < deep - 0.4) q3(k, 'inn', f.at(0.9, C - 0.03, d), f.at(w - 0.9, C - 0.03, d), f.at(w - 0.9, C - 0.03, d - 0.14), f.at(0.9, C - 0.03, d - 0.14), [0, -1, 0], lit(WARM, 3, 2.2));
       if (b.shop[0]) k.detail(() => {
