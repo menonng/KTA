@@ -23,10 +23,6 @@
   "t": "안전한 서울역",
   "f": "extra"
  },
- "seoulstn_police_ban": {
-  "t": "마약 신고",
-  "f": "black"
- },
  "seoulstn_police_ban2": {
   "t": "국번 없이 112",
   "f": "extra"
@@ -121,6 +117,10 @@
  },
  "seoulstn_mk_job": {
   "t": "직업소개소 4F",
+  "f": "black"
+ },
+ "seoulstn_police_led": {
+  "t": "의심되면 끊자",
   "f": "black"
  }
 }
