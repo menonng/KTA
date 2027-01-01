@@ -22,6 +22,8 @@ export const drawSkip = {
   paused: false,
   /** Empty draws skipped since the start (debug: __kta.drawSkip). */
   skipped: 0,
+  /** Programs may be waited for at all (the browser says when one is done). */
+  gated: false,
   /** The scene whose things may wait. */
   scene: null as THREE.Scene | null,
   /** The game's own frame is being drawn: things may wait for their program (?nogate: never). A picture asked for by a tool waits for everything. */
@@ -35,6 +37,13 @@ export const drawSkip = {
   /** A shadow caster was among them: the shadow map is to be drawn again. */
   shadow: false,
 };
+
+const standIns = new WeakMap<THREE.Material, THREE.Material>();
+/** Draw with `s` instead of leaving things of `m` out while its program is not done (render/standin.ts). */
+export const standFor = (m: THREE.Material, s: THREE.Material) => (standIns.set(m, s), m);
+
+/** ?standin: the stand-ins all the time, to look at them. */
+const HOLD = typeof location !== 'undefined' && new URLSearchParams(location.search).has('standin');
 
 /** Main loop, before anything is drawn. */
 export function newFrame() {
@@ -63,6 +72,7 @@ export function skipEmptyDraws(renderer: THREE.WebGLRenderer) {
   const orig = r.renderBufferDirect;
   const programs = renderer.info.programs as unknown as Prog[] | null;
   const gated = !!programs && !!renderer.extensions.get('KHR_parallel_shader_compile') && !new URLSearchParams(location.search).has('nogate');
+  drawSkip.gated = gated;
   if (gated)
     // (every program three makes is put on this list as it is made)
     programs.push = function (this: Prog[], ...ps: Prog[]) {
@@ -88,13 +98,21 @@ export function skipEmptyDraws(renderer: THREE.WebGLRenderer) {
     if (scene === null) material.colorWrite = !SAVING.shadowColor;
     const m = material as Drawn, form = formOf(object as THREE.InstancedMesh & THREE.SkinnedMesh);
     // (passes over the picture have no scene of their own to be missing from)
-    if (((m.ktaForms ?? 0) & form) === 0 && gated && drawSkip.live && !drawSkip.paused && (scene === null || drawSkip.scene === scene)) {
+    if (((m.ktaForms ?? 0) & form) === 0 && (gated || HOLD) && drawSkip.live && !drawSkip.paused && (scene === null || drawSkip.scene === scene)) {
+      const s = scene && standIns.get(material);
       const wait = () => {
+        if (s) {
+          // (not counted as missing; its own program is a few lines and is waited for)
+          mayWait = false;
+          s.side = material.side;
+          orig.call(this, camera, scene, geometry, s, object, group);
+          return;
+        }
         drawSkip.waiting++;
         drawSkip.put++;
         if (scene === null) drawSkip.shadow = true;
       };
-      if (drawSkip.firstMs > drawSkip.budget) return wait();
+      if (drawSkip.firstMs > drawSkip.budget || (HOLD && s)) return wait();
       const t0 = performance.now();
       mayWait = true;
       try {

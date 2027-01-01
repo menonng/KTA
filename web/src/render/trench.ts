@@ -106,8 +106,9 @@ export class CutField {
   readonly blocks = new Map<number, Float32Array>();
   private last = NaN;
   private hit: Float32Array | undefined;
-  constructor(cuts: number[]) {
+  *fill(cuts: number[]): Generator<void, void> {
     for (let q = 0; q < cuts.length; q += 6) {
+      if (q % 192 === 0) yield;
       const [cx, cz, ux, uz, hl, hw] = [cuts[q], cuts[q + 1], cuts[q + 2], cuts[q + 3], cuts[q + 4], cuts[q + 5]];
       const r = Math.hypot(hl, hw) + 2;
       for (let j = Math.floor(cz - r); j <= Math.ceil(cz + r); j++)
@@ -135,9 +136,10 @@ export class CutField {
     const a = this.texel(i, j) * (1 - u) + this.texel(i + 1, j) * u, b = this.texel(i, j + 1) * (1 - u) + this.texel(i + 1, j + 1) * u;
     return a * (1 - v) + b * v > AT;
   }
-  /** Every square between four texels with any of them inside. */
-  each(f: (i: number, j: number, a: number, b: number, c: number, d: number) => void) {
+  /** Every square between four texels with any of them inside, a block of them at a time. */
+  *each(f: (i: number, j: number, a: number, b: number, c: number, d: number) => void): Generator<void, void> {
     for (const k of this.blocks.keys()) {
+      yield;
       const bi = Math.floor(k / 10007) - 5000, bj = (k % 10007) - 5000;
       // (a square belongs to the block of its first texel, or to the one after it where that has none)
       const i0 = this.blocks.has(key(bi - 1, bj)) ? 0 : -1, j0 = this.blocks.has(key(bi, bj - 1)) ? 0 : -1;
@@ -157,7 +159,7 @@ const clear = (half: number) => (half <= 4.6 ? 3.75 : 4.7);
 /** The skin of the cuttings: from the edge of every hole in the ground down past the road in it, open
  *  where the road goes on under the street; and the floor between roads that part. `bed`: how high the
  *  ground of a stream's channel lies at a point (NaN outside one): there the skin shows from both sides. */
-export function curtains(field: CutField, halls: Halls, cell: Cells, bed: (x: number, z: number) => number) {
+export function* curtains(field: CutField, halls: Halls, cell: Cells, bed: (x: number, z: number) => number): Generator<void, { wall: number; floor: number }> {
   const stats = { wall: 0, floor: 0 };
   /** From where down to where it hangs at (x, z); null: nowhere. */
   const foot = (x: number, z: number, gx: number, gz: number): [number, number] | null => {
@@ -221,7 +223,7 @@ export function curtains(field: CutField, halls: Halls, cell: Cells, bed: (x: nu
     G.quad(vert(0, 1, ys[3]), vert(0, 0, ys[0]), vert(1, 1, ys[2]), vert(1, 0, ys[1]));
     stats.floor++;
   };
-  field.each((i, j, a, b, c, d) => {
+  yield* field.each((i, j, a, b, c, d) => {
     const x = i + 0.5, z = j + 0.5;
     // the edge of the hole through this square
     if (Math.min(a, b, c, d) <= AT) {

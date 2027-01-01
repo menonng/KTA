@@ -17,6 +17,7 @@
 // (33)). Built after the first frames; every part has a procedural texture drawn here, so
 // nothing is downloaded and the first screen compiles nothing new. 400 m cells (render/farcells.ts).
 import * as THREE from 'three';
+import { atOnce } from './slices';
 import { farCell } from './farcells';
 import { Geo, lineOf, sweep, along, JERSEY, type Line, barrierTexture, canvas, rng, tex, speckle } from './roadside';
 import { brows, CutField, Halls, curtains, hull, risers, soffit, steps, tunnelEnd } from './trench';
@@ -340,8 +341,15 @@ export class Overpass {
   private streams: { active: boolean; maskInto(d: Uint8Array, x0: number, z0: number, n: number, cell: number): void } | null = null;
 
   build(game: Game, scene: THREE.Scene) {
+    atOnce(this.building(game, scene));
+  }
+
+  /** `build` in pieces (render/slices.ts): seconds of work over the whole map. */
+  *building(game: Game, scene: THREE.Scene): Generator<void, void> {
     const lv = game.road_levels();
     if (!lv.length) return;
+    const made: number[] = []; // (the cuts, handed over when all stands: a hole without its walls shows the sky)
+    let turn = 0;
     const nr = game.road_count();
     const profs: Prof[] = [];
     const vkey = (x: number, z: number) => Math.round(x * 20) * 2097152 + Math.round(z * 20);
@@ -364,6 +372,7 @@ export class Overpass {
     const met = new Map<number, number>();
     for (const p of profs) p.x.forEach((x, k) => met.set(vkey(x, p.z[k]), (met.get(vkey(x, p.z[k])) ?? 0) + 1));
     for (const p of profs) {
+      if (++turn % 16 === 0) yield;
       if (p.wi < nr) continue;
       for (const last of [true, false]) {
         const at = (k: number) => (last ? p.x.length - 1 - k : k), d = (a: number, b: number) => [p.x[at(a)] - p.x[at(b)], p.z[at(a)] - p.z[at(b)]];
@@ -386,6 +395,7 @@ export class Overpass {
     const RC = 24;
     const raised = new Map<number, number[]>();
     for (const p of profs) {
+      if (++turn % 16 === 0) yield;
       if (p.wi >= nr) continue;
       for (let k = 0; k + 1 < p.x.length; k++) {
         const pad = p.half + 1;
@@ -440,6 +450,7 @@ export class Overpass {
     const uses = new Map<number, number>();
     const endsAt = new Map<number, number[]>();
     for (let i = 0, ri = 0; i < roads.length; ri++) {
+      if (ri % 256 === 0) yield;
       const n = roads[i], kind = roads[i + 1] & 0x7f, width = roads[i + 2];
       const at = i + 3;
       i += 3 + n * 2;
@@ -551,6 +562,7 @@ export class Overpass {
       return 0;
     };
     for (const [i, [ax, az, bx, bz, w]] of slabs.entries()) {
+      yield;
       const c = cellOf((ax + bx) / 2, (az + bz) / 2), len = Math.hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / len, uz = (bz - az) / len;
       const m0 = mitre(i, false), m1 = mitre(i, true), e0 = Math.abs(m0) * w, e1 = Math.abs(m1) * w;
       // (every other one a hair lower, or they would flicker where they lie on each other)
@@ -592,6 +604,7 @@ export class Overpass {
     }
     setSky(profs.filter((p) => sky.has(p.wi)).map((p) => ({ half: p.half, x: p.x, y: p.y, z: p.z })), skyEdges);
     for (const [way, side, pts] of runs) {
+      yield;
       const n = pts.length / 3;
       const L = lineOf(pts, side);
       const mid = Math.floor(n / 2);
@@ -637,6 +650,7 @@ export class Overpass {
     // (the core has no wall there either). Their segments by 32 m cell.
     const bores = new Map<string, [Prof, number][]>();
     for (const p of profs) {
+      if (++turn % 16 === 0) yield;
       if (p.wi < nr) continue;
       for (let k = 0; k + 1 < p.x.length; k++) {
         const r = p.half + 1, lo = (a: number, b: number) => Math.floor((Math.min(a, b) - r) / 32), hi = (a: number, b: number) => Math.floor((Math.max(a, b) + r) / 32);
@@ -706,6 +720,7 @@ export class Overpass {
     const halls = new Halls(profs, river), ends: ((f: CutField) => void)[] = [];
     const pieces: { p: Prof; kind: 'road' | 'bore' | 'cut'; mouth: [boolean, boolean] }[] = [];
     for (const p of profs) {
+      if (++turn % 16 === 0) yield;
       if (p.x.length < 2 || river.has(p.wi)) continue;
       if (p.wi < nr) {
         pieces.push({ p, kind: 'road', mouth: [false, false] });
@@ -744,6 +759,7 @@ export class Overpass {
       }
     }
     for (const { p, kind, mouth } of pieces) {
+      yield;
       const n = p.x.length;
       const tx: number[] = [], tz: number[] = [];
       for (let k = 0; k < n; k++) {
@@ -941,7 +957,7 @@ export class Overpass {
             // as far as the barrier on top of the wall covers; with no wall, to the kerb's face
             const reach = [1, -1].map((s) => (hasWall(p.wi, s, x + uz * s * (p.half + WALL_OUT), z - ux * s * (p.half + WALL_OUT)) ? W : p.half + WALL_OUT - 0.03));
             const hw = (reach[0] + reach[1]) / 2, o = (reach[0] - reach[1]) / 2;
-            this.cuts.push(x + uz * o, z - ux * o, ux, uz, L / steps / 2 + 0.05, hw);
+            made.push(x + uz * o, z - ux * o, ux, uz, L / steps / 2 + 0.05, hw);
             this.stats.cutM2 += (L / steps) * 2 * hw;
           }
         }
@@ -949,11 +965,13 @@ export class Overpass {
     }
 
     // behind all of it, so that no gap between them opens into nothing
-    const t1 = performance.now(), field = new CutField(this.cuts);
+    const t1 = performance.now(), field = new CutField();
+    yield* field.fill(made);
     // (a ramp that goes in under a building: its ground floor is the ceiling there, or one looks up into the
     // empty shell. Seen from below only)
-    const q = this.cuts, ends3 = [-0.8, 0, 0.8], roofed = game.roofed(new Float32Array(Array.from({ length: q.length / 6 }, (_, i) => ends3.flatMap((e) => [q[i * 6] - q[i * 6 + 3] * q[i * 6 + 5] * e, q[i * 6 + 1] + q[i * 6 + 2] * q[i * 6 + 5] * e])).flat()));
+    const q = made, ends3 = [-0.8, 0, 0.8], roofed = game.roofed(new Float32Array(Array.from({ length: q.length / 6 }, (_, i) => ends3.flatMap((e) => [q[i * 6] - q[i * 6 + 3] * q[i * 6 + 5] * e, q[i * 6 + 1] + q[i * 6 + 2] * q[i * 6 + 5] * e])).flat()));
     for (let i = 0; i < q.length; i += 6) {
+      if (i % 384 === 0) yield;
       if (!roofed.subarray(i / 2, i / 2 + 3).some(Boolean)) continue;
       const [x, z, ux, uz, hl, hw] = q.slice(i, i + 6), G = cellOf(x, z).deck;
       const v = (a: number, b: number) => G.vert(x + ux * hl * a - uz * hw * b, 0.03, z + uz * hl * a + ux * hw * b, 0, -1, 0, (a * hl) / 4, (b * hw) / 4);
@@ -963,7 +981,7 @@ export class Overpass {
     for (const f of ends) f(field);
     const at = new Float32Array(2);
     const bed = (x: number, z: number) => (game.stream_void(x, z) ? ((at[0] = x), (at[1] = z), game.stream_heights(at, false)[0]) : NaN);
-    Object.assign(this.stats, curtains(field, halls, cellOf, bed), { skinMs: Math.round(performance.now() - t1) });
+    Object.assign(this.stats, yield* curtains(field, halls, cellOf, bed), { skinMs: Math.round(performance.now() - t1) });
 
     // Piers with cap beams (one column under a narrow deck, two under a wide one).
     const pr = game.level_piers();
@@ -981,6 +999,7 @@ export class Overpass {
     }
 
     for (const [k, c] of cells) {
+      yield;
       const [cx, cz] = k.split(',').map(Number);
       const g = new THREE.Group();
       for (const key of Object.keys(mats) as (keyof typeof mats)[]) {
@@ -998,6 +1017,8 @@ export class Overpass {
       this.stats.cells++;
     }
     scene.add(this.group);
+    this.cuts = made;
+    this.maskAt = null; // (drawn again by the next `focus`)
   }
 
   /** What closes a road off the ground at its sides, underneath and at its ends, all along it:

@@ -9,6 +9,7 @@
 // are.
 import { padTree, terrainT } from './terrain';
 import * as THREE from 'three';
+import { afterStart } from './afterstart';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadGlb } from '../net';
 import { dropTreeAfterUpload } from './lean';
@@ -396,8 +397,9 @@ export class Landmarks {
     // 덕수궁's and 경복궁's walls (data/<region>.downtown.json)
     const extras = await downtown;
     if (extras) {
-      obstacles.push(...buildDeoksu(extras, this.plazas).obstacles);
-      obstacles.push(...buildGyeongbok(extras, raw.landmarks.find((l) => l.id === 'gwanghwamun'), this.plazas).obstacles);
+      // (4 km from where a new game begins: after the first frames, render/afterstart.ts)
+      afterStart(() => this.game.add_obstacles(new Float32Array(buildDeoksu(extras, this.plazas).obstacles)));
+      afterStart(() => this.game.add_obstacles(new Float32Array(buildGyeongbok(extras, raw.landmarks.find((l) => l.id === 'gwanghwamun'), this.plazas).obstacles)));
     }
     if (obstacles.length) this.game.add_obstacles(new Float32Array(obstacles));
     return this.list;

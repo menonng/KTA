@@ -91,8 +91,11 @@ export function streetTrades(data: Float32Array, art: Artwork[]) {
   for (const S of STREETS) {
     const by = new Map<string, number[]>();
     const kinds = new Set(S.mix.flatMap((m) => m[1]));
+    beside(S, 0, 0); // (its box)
+    const [bx0, bz0, bx1, bz1] = S.box!;
     for (let o = 0; o + 7 < data.length; o += 8) {
       const x = data[o], z = data[o + 2];
+      if (x < bx0 || x > bx1 || z < bz0 || z > bz1) continue;
       const near = beside(S, x, z);
       // (a shop's own fascia: flat on the wall over the ground floor, as main.ts takes the shops)
       if (!near || Math.round(data[o + 7]) !== 0 || data[o + 1] > 5.5 || data[o + 1] - data[o + 5] / 2 < 2 || data[o + 4] < 1.5) continue;

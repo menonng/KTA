@@ -85,7 +85,8 @@ export function packFiles() {
     },
     async buildEnd(err) {
       if (err || !core || core.pieces) return;
-      const t = Date.now(), b = await bakeCore({ web, id: 'seoul', map: core.map, plans: core.plans ?? '' });
+      const t = Date.now(), b = await bakeCore({ web, id: 'seoul', map: core.map, plans: core.plans ?? '' }).catch((e) => void this.warn(`no core state: ${e?.stack ?? e}`));
+      if (!b) return void (core = null); // (the game sets itself up as it did before)
       const name = (head, body, ext) => `assets/${head}-${createHash('sha256').update(body).digest('base64url').slice(0, 8)}${ext}`;
       const list = b.pieces.map(([i, z]) => {
         const f = name(`core${i}`, z, '.binz');

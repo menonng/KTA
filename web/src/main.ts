@@ -152,6 +152,7 @@ import { createRenderer, watchContext, showNoWebGL, NoWebGL } from './platform/g
 import { BUS_ROUTES } from './render/busRoutes';
 import { freedom } from './play/freedom';
 import { StreetKinds, streetCrowd, MOST as CROWD_MOST } from './sim/streetkinds';
+import { afterStart, pumpStart } from './render/afterstart';
 import { bakedGame, coreBaked } from './corestate';
 import { records, restoreRecords } from './play/jobrecords';
 import type { Tumble } from './play/tumble';
@@ -383,10 +384,14 @@ async function boot() {
   const bootTimes: [string, number][] = [['코어', Math.round(tFetched - t0)], ['렌더러', Math.round(performance.now() - tFetched)]];
   (window as unknown as { __bootTimes: typeof bootTimes }).__bootTimes = bootTimes;
   let stepT = performance.now();
+  /** Draws the street while the rest of the start goes on (set once it stands). */
+  let firstLook: (() => void) | null = null;
+  const START_PITCH = 0.16;
   const pause = async (what: string) => {
     const now = performance.now();
     bootTimes.push([what, Math.round(now - stepT)]);
     if (loadEl && !loadEl.classList.contains('hidden')) loadEl.textContent = `${regionName} 준비 중… ${what}`;
+    firstLook?.();
     await yieldNow();
     stepT = performance.now();
   };
@@ -398,9 +403,11 @@ async function boot() {
   await pause('역 출입구');
   // Exits of every station in the region; nearest to 홍대입구역 first, so lookups by exit number
   // (spawn, bike docks, missions) find this station's exits.
-  const entrances = buildEntrances(game, scene, env.night).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
+  const startAt: [number, number] = resumeHere ? [resumeHere.x, resumeHere.z] : [0, 0];
+  const entrances = buildEntrances(game, scene, env.night, startAt).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
   await pause('건물 링');
   const spawnAt = entrances.find((e) => e.no === 9) ?? entrances[0] ?? { x: 0, z: 0, yaw: 0 };
+  const startYaw = (at: { x: number; z: number }) => (resumeHere ? resumeHere.yaw : spawnAt.no === 9 ? vistaYaw(at.x, at.z) : spawnAt.yaw + Math.PI * 0.5);
   // Buildings stream in around the camera: the full ring at the start, a few chunks a frame after.
   world.stream.far = Q.far + 150;
   world.stream.near = Math.min(700, Math.max(300, Q.far * 0.4));
@@ -447,6 +454,38 @@ async function boot() {
   fill.visible = env.night.value > 0.01;
   if (world.spill) world.spill.visible = fill.visible;
   void post.compileAsync(scene, camera).catch(() => undefined);
+  // The street as the first frame will have it, as soon as it stands (walls, ground, sky): the cover goes, and the
+  // rest of the start goes on behind this picture, drawn again at every step. Not from a station or a car.
+  let lookMs = 0;
+  const look = () => {
+    if (lookMs > 120) return; // (a slow machine: one picture is enough)
+    const a = performance.now();
+    newFrame();
+    renderer.info.reset();
+    // (the sky's own program may not be done: its colour at the horizon instead of black)
+    renderer.setClearColor(env.uniforms.uHorizon.value as THREE.Color, 1);
+    post.render(scene, camera, env.grade);
+    renderer.setClearColor(0x000000, 0);
+    lookMs = performance.now() - a;
+  };
+  if (!BENCH && drawSkip.gated && !resume?.down && !resume?.car) {
+    const at = resumeHere ?? (spawnAt.no === 9 ? { x: spawnAt.x + VISTA_START[0], z: spawnAt.z + VISTA_START[1] } : { x: spawnAt.x + Math.cos(spawnAt.yaw) * 4, z: spawnAt.z - Math.sin(spawnAt.yaw) * 4 });
+    const y = Math.max(resumeHere?.y ?? 0, game.ground_y(at.x, at.z)), yaw = startYaw(at), P = START_PITCH, want = 5.2;
+    const o = [Math.sin(yaw) * Math.cos(P), Math.sin(P), Math.cos(yaw) * Math.cos(P)];
+    const clear = game.camera_clear(at.x, 1.45 + y, at.z, at.x + o[0] * (want + 0.5), 1.6 + y + o[1] * (want + 0.5), at.z + o[2] * (want + 0.5));
+    const d = Math.max(0.6, clear * (want + 0.5) - 0.5);
+    camera.position.set(at.x + o[0] * d, 1.6 + y + o[1] * d, at.z + o[2] * d);
+    camera.lookAt(at.x, 1.45 + y, at.z);
+    setFocus(at.x, 1.45 + y, at.z);
+    env.follow(at.x, at.z);
+    drawSkip.scene = scene;
+    drawSkip.budget = 40;
+    renderer.shadowMap.needsUpdate = true;
+    look();
+    firstLook = look;
+    bootTimes.push(['첫 그림(시작부터)', Math.round(performance.now() - t0)]);
+    document.getElementById('loading')?.classList.add('hidden');
+  }
   await pause('지하철역');
   // The stations under the street, drawn from the core's layout and entered by the canopies.
   // Building every hall takes seconds, so it runs a slice at a time once the game is up
@@ -663,6 +702,7 @@ async function boot() {
     heads,
     new Float32Array(game.stop_lines()),
     (x, z) => headY.get(`${x},${z}`) ?? game.ground_y(x, z),
+    startAt,
   );
   scene.add(markSurface(signals.group, 'signals'));
   traffic.setSignals(signals);
@@ -1302,8 +1342,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const input = new Input(canvas);
   // (out of exit 9 one looks down the avenue, at what stands at its end: render/vista.ts)
   installVista(scene, game, env.night);
-  input.yaw = resumeHere ? resumeHere.yaw : spawnAt.no === 9 ? vistaYaw(spawnAt.x + VISTA_START[0], spawnAt.z + VISTA_START[1]) : spawnAt.yaw + Math.PI * 0.5;
-  input.pitch = 0.16;
+  input.yaw = startYaw(resumeHere ?? { x: spawnAt.x + VISTA_START[0], z: spawnAt.z + VISTA_START[1] });
+  input.pitch = START_PITCH;
   input.dist = 5.2;
   {
     const sp = new Float32Array(memory.buffer, game.player_ptr(), 6);
@@ -1321,6 +1361,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const turns = new Turns();
   let onFrames: () => void = () => {};
   const framesDrawn = new Promise<void>((r) => (onFrames = r));
+  // (one layer after the other, a few frames between them, as soon as the street is on the screen)
+  let before: Promise<unknown> = framesDrawn;
+  const inTurn = () => (before = before.then(() => nextFrame()).then(() => nextFrame()));
   void framesDrawn.then(() => import('./render/streetstage')).then((m) => scene.add((stages = new m.StreetStages(game, gather)).group));
   // Surface relief's height maps (render/relief.ts), after the first frames (flat until then).
   void framesDrawn.then(() => loadReliefHeights(renderer)).catch((e) => console.warn('relief heights', e));
@@ -1338,7 +1381,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     rs.build(game, scene);
     // Decks, piers, cuttings and tunnels of the roads off the ground (render/overpass.ts).
     overpass = new Overpass();
-    overpass.build(game, scene);
+    afterStart(overpass.building(game, scene));
     mapLayers.setTunnels(game.road_levels(), game.road_count());
     // Painted lanes near the player from the core's lane plan (render/lanemarks.ts).
     laneMarks = new LaneMarks();
@@ -1376,8 +1419,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // combinations (lms.onModel) before they are shown.
   let surfDecals: import('./render/surfacedecals').SurfaceDecals | null = null;
   if (Q.relief >= 2)
-    void framesDrawn
-      .then(() => new Promise((r) => setTimeout(r, 7000)))
+    void inTurn()
       .then(() => import('./render/surfacedecals'))
       .then(async (m) => {
         const d = new m.SurfaceDecals();
@@ -1389,8 +1431,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // Housing-alley props and the villa door lamps (render/alleyprops.ts; 높음·최상, ?noalley: off): 8 s in.
   let alley: import('./render/alleyprops').AlleyProps | null = null;
   if (kit && Q.kit > 0 && !params.has('noalley'))
-    void framesDrawn
-      .then(() => new Promise((r) => setTimeout(r, 8000)))
+    void inTurn()
       .then(() => import('./render/alleyprops'))
       .then(async (m) => {
         alley = await m.AlleyProps.load({ game, scene, renderer, kitLayer: kit.layer, kitProps: (fn) => kit.alley.setModels(fn), season: () => climate.season, compile: lms.onModel, addCar: (c) => carLayer.addParked(c) });
@@ -1398,8 +1439,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       });
   // Menu boards, clothes rails, crates and lit panels before the shops (높음·최상, ?nofront: off): 6 s in.
   if (kit && Q.kit > 0 && Q.relief > 0 && !params.has('nofront'))
-    void framesDrawn
-      .then(() => new Promise((r) => setTimeout(r, 6000)))
+    void inTurn()
       .then(() => import('./render/frontage'))
       .then((m) => {
         frontage = new m.Frontage(game, scene, shops, free.climb, { ring: Math.max(60, Q.kit * 1.1), px: Q.interiors ? 512 : 256, shadows: Q.shadow > 0, density: Q.clutter });
@@ -1434,8 +1474,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // in; it draws with the kit's program.
   let streetSet: import('./render/streetset').StreetSet | null = null;
   if (kit && Q.kit > 0 && !params.has('nostreetset'))
-    void framesDrawn
-      .then(() => new Promise((r) => setTimeout(r, 8500)))
+    void inTurn()
       .then(() => import('./render/streetset'))
       .then((m) => {
         const s = (streetSet = new m.StreetSet(game, scene, () => [models.list(MODEL.shelter), models.list(MODEL.stoppole)], (k, l) => (models.set(k, l), models.flush())));
@@ -1444,8 +1483,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       });
   // What the photographs of 어울마당로 show beyond the rules (render/redroad.ts; ?noredroad: off).
   if (kit && Q.kit > 0 && !params.has('noredroad'))
-    void framesDrawn
-      .then(() => new Promise((r) => setTimeout(r, 7500)))
+    void inTurn()
       .then(() => import('./render/redroad'))
       .then((m) => {
         const r = new m.RedRoad(game, env.night);
@@ -1456,8 +1494,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // 높음·최상, ?nolanelife: off): 9.5 s in.
   let laneLife: import('./render/lanelife').LaneLife | null = null;
   if (kit && Q.kit > 0 && !params.has('nolanelife'))
-    void framesDrawn
-      .then(() => new Promise((r) => setTimeout(r, 9500)))
+    void inTurn()
       .then(() => import('./render/lanelife'))
       .then((m) => {
         laneLife = new m.LaneLife(game, scene, env.night, shops, kit, { ring: Math.max(80, Q.kit * 1.6), shadows: Q.shadow > 0, mural: Q.interiors ? 512 : 256 });
@@ -1467,8 +1504,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // pavement (render/cityface.ts; 높음·최상, ?nocityface: off): 10.5 s in.
   let cityFace: import('./render/cityface').CityFace | null = null;
   if (kit && Q.kit > 0 && !params.has('nocityface'))
-    void framesDrawn
-      .then(() => new Promise((r) => setTimeout(r, 10500)))
+    void inTurn()
       .then(() => import('./render/cityface'))
       .then((m) => {
         cityFace = new m.CityFace(game, scene, env.night, { near: Math.max(110, Q.kit * 1.8), far: Q.interiors ? 900 : 600, shadows: Q.shadow > 0, px: Q.interiors ? 4096 : 2048 });
@@ -2386,7 +2422,10 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   if (loadEl) loadEl.textContent = `${regionName} 준비 중… 셰이더`;
   bootTimes.push(['셰이더', Math.round(performance.now() - stepT)]);
   stepT = performance.now();
-  await post.compileAsync(scene, camera).catch(() => undefined);
+  // (not waited for where a thing can be left out or stood in for until its program is done, render/drawskip.ts:
+  // a Windows driver may be at them for a minute on a first visit)
+  const asked = post.compileAsync(scene, camera).catch(() => undefined);
+  if (!drawSkip.gated) await asked;
   const loadPrograms = renderer.info.programs?.length ?? 0;
   bootTimes.push(['끝', Math.round(performance.now() - stepT)]);
   const loadMs = performance.now() - t0;
@@ -2501,6 +2540,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     streetSound: () => streetSound?.stats() ?? null,
     seasonLife: { raw: weatherLife, state: () => weatherLife.state(), brake: (kmh: number, grip?: number, t?: number) => play.brakeTest(kmh, grip, t) },
     teleport: (x: number, z: number) => {
+      pumpStart(Infinity);
       game.spawn(x, z);
       renderer.shadowMap.needsUpdate = true;
       post.resetHistory();
@@ -2532,6 +2572,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     },
     terrain: terrainDebug,
     shot: (ex: number, ey: number, ez: number, tx: number, ty: number, tz: number, fov = 60) => {
+      pumpStart(Infinity);
       const cam = new THREE.PerspectiveCamera(fov, renderer.domElement.width / renderer.domElement.height, 0.5, 9000);
       cam.position.set(ex, ey, ez);
       // (aimed at the target as drawn: the eye and the target are each lifted by the land)
@@ -4494,8 +4535,9 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     mark('render');
     frameCount++;
     if (shown) {
+      pumpStart(shown < 200 ? 6 : 3);
       if (++shown === 4) onFrames();
-    } else if (frameCount >= 2 && (drawSkip.waiting === 0 || performance.now() - loadEnd > 6000)) {
+    } else if (frameCount >= 2 && (drawSkip.waiting === 0 || performance.now() - loadEnd > (drawSkip.gated ? 700 : 6000))) {
       shown = 1;
       uncover();
     }

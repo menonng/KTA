@@ -6,6 +6,7 @@
 // Local frame per entrance (matches the core): x across the stair, z down it (open end at
 // -OPEN/2, portal at +OPEN/2), y up. Every surface carries its own texture (no flat colours).
 import * as THREE from 'three';
+import { nearFirst } from './afterstart';
 import { Builder, canvasTex, rng } from './station';
 import { glass as glazing } from './weathering';
 import { dropAfterUpload, splitByCell } from './lean';
@@ -247,7 +248,7 @@ export function updateEntrances(cx: number, cz: number) {
 }
 
 // ------------------------------------------------------------------ build
-export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: number }): EntranceInfo[] {
+export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: number }, from: readonly [number, number] = [0, 0]): EntranceInfo[] {
   const e = game.entrances();
   const list: EntranceInfo[] = [];
   const halves = game.entrance_halves();
@@ -327,7 +328,6 @@ export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: n
       .replace('#include <common>', '#include <common>\nuniform float uNight;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= mix(0.35, 2.4, uNight);');
   };
-  const B = Object.fromEntries(Object.keys(M).map((k) => [k, new Builder()])) as Record<keyof typeof M, Builder>;
 
   const floorAt = (lz: number) => -Math.max(0, lz + OPEN / 2) * 0.5; // 1:2 stair from the open end
   const zF = -OPEN / 2 - FRONT, zB = OPEN / 2 + WALL + BACK;
@@ -349,9 +349,17 @@ export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: n
   const up = new Set<number>();
   const U = game.up_exits();
   for (let k = 0; k < U.length; k += 4) up.add(U[k]);
-  for (const i of order) {
+  const group = new THREE.Group();
+  group.name = 'entrances';
+  scene.add(group);
+  // (those round the start at once, the others square by square after the first frames: render/afterstart.ts)
+  const all = list.slice(); // (the caller sorts its own)
+  const raise = (ids: number[]) => {
+  const B = Object.fromEntries(Object.keys(M).map((k) => [k, new Builder()])) as Record<keyof typeof M, Builder>;
+  for (const id of ids) {
+    const i = order[id];
     if (up.has(i)) continue;
-    const en = list[i];
+    const en = all[i];
     const HW = en.hw;
     const ox = HW + WALL / 2; // parapet / column line
     const RW = ox + 0.28; // roof half width
@@ -519,8 +527,6 @@ export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: n
     }
   }
 
-  const group = new THREE.Group();
-  group.name = 'entrances';
   for (const k of Object.keys(M) as (keyof typeof M)[]) {
     const g = B[k].geometry();
     // (the builder's number lists are several times the size of the mesh made from them)
@@ -543,10 +549,12 @@ export function buildEntrances(game: Game, scene: THREE.Scene, night: { value: n
       }
     }
   }
-  scene.add(group);
-  // The road index served the heights asked above. Closures made here (material hooks) outlive
+  };
+  // The road index serves the heights asked above. Closures made here (material hooks) outlive
   // this call and hold its variables with them: emptied, not just dropped (29 MB on the full map).
-  seg.clear();
-  roads.length = 0;
+  nearFirst(order.length, (n) => all[order[n]].x, (n) => all[order[n]].z, from, raise, () => {
+    seg.clear();
+    roads.length = 0;
+  });
   return list;
 }

@@ -15,6 +15,7 @@
 // 8 s. Sites are offset so neighbouring junctions do not switch together.
 
 import * as THREE from 'three';
+import { nearFirst } from './afterstart';
 import { detail } from './detail';
 import { objTex, layerAlpha, TEX } from './objtex';
 import { ST, styleAt } from './streetstyle';
@@ -161,6 +162,7 @@ export class Kit {
   }
 }
 
+interface LampAt { p: THREE.Vector3; yaw: number; size: number; cell: number; lamp: Lamp }
 interface Lamp {
   site: number;
   group: number;
@@ -199,11 +201,12 @@ export class Signals {
     heads: Float32Array,
     stops: Float32Array,
     groundY: (x: number, z: number) => number,
+    from: readonly [number, number] = [0, 0],
   ) {
     for (let i = 0; i < sites.length; i += 4) this.sites.push({ x: sites[i], z: sites[i + 1], axis: sites[i + 2], offset: (sites[i + 3] * 13.7) % CYCLE });
     for (let i = 0; i < points.length; i += 4) this.points.push({ x: points[i], z: points[i + 1], half: points[i + 2], site: points[i + 3] });
     for (let i = 0; i < stops.length; i += 4) this.stopLines.push({ x: stops[i], z: stops[i + 1], hx: -Math.sin(stops[i + 2]), hz: -Math.cos(stops[i + 2]), w: stops[i + 3] });
-    this.build(heads, stops, groundY);
+    this.build(heads, stops, groundY, from);
   }
 
   /** The clock the lamps run by (s, within one cycle): the core's pedestrians go by it too. */
@@ -236,13 +239,13 @@ export class Signals {
     return d < Math.PI / 4 || d > (3 * Math.PI) / 4 ? 0 : 1;
   }
 
-  private build(heads: Float32Array, stops: Float32Array, groundY: (x: number, z: number) => number) {
-    const kit = new Kit();
-    const lampAt: { p: THREE.Vector3; yaw: number; size: number; cell: number; lamp: Lamp }[] = [];
+  private build(heads: Float32Array, stops: Float32Array, groundY: (x: number, z: number) => number, from: readonly [number, number]) {
+    const lampAt: LampAt[] = [];
     const POLE = 0x7f8488;
     const HOUSING = 0x22262a;
     const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-    for (let i = 0; i < heads.length; i += 7) {
+    // (once over all of them for the lamps, then the poles and housings where they stand: near the start first)
+    const over = (kit: Pick<Kit, 'box' | 'cyl'>, lampAt: { push(l: LampAt): void }, i: number) => {
       const [kind, x, z, yaw, group, site, reach] = [heads[i], heads[i + 1], heads[i + 2], heads[i + 3], heads[i + 4], heads[i + 5], heads[i + 6]];
       const y0 = groundY(x, z);
       const fx = Math.sin(yaw);
@@ -289,10 +292,14 @@ export class Signals {
           lampAt.push({ p: v(cc.x + rx * off + fx * 0.085, cc.y, cc.z + rz * off + fz * 0.085), yaw, size: 0.16, cell: CELL_BLANK, lamp: { site, group, role: k } });
         }
       }
-    }
-    if (kit.parts.length) {
+    };
+    const none = { box: () => {}, cyl: () => {} };
+    for (let i = 0; i < heads.length; i += 7) over(none, lampAt, i);
+    const mat = signalMaterial();
+    nearFirst(heads.length / 7, (i) => heads[i * 7 + 1], (i) => heads[i * 7 + 2], from, (ids) => {
+      const kit = new Kit();
+      for (const i of ids) over(kit, { push() {} }, i * 7);
       const g = mergeGeometries(kit.parts)!;
-      const mat = signalMaterial();
       // In pieces by map cell (render/lean.ts): every pole on the map as one mesh was drawn whole
       // in every frame and shadow pass.
       for (const piece of splitByCell(g)) {
@@ -303,7 +310,7 @@ export class Signals {
         mesh.matrixAutoUpdate = false;
         this.group.add(mesh);
       }
-    }
+    });
 
     // Lamp faces: instanced quads sampling the glyph atlas, unlit, HDR colour.
     const n = lampAt.length;

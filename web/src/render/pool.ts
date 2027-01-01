@@ -176,7 +176,15 @@ export class Pool {
       const a = this.layout[k], n = BYTES[a.array];
       geo.setAttribute(k, new THREE.GLBufferAttribute(make(VERTS * a.size * n), kind[a.array] as THREE.AttributeGPUType, a.size, n as 1 | 2 | 4, VERTS, a.norm) as unknown as THREE.BufferAttribute);
     }
-    geo.setIndex(new THREE.GLBufferAttribute(make(INDS * 4), c.UNSIGNED_INT, 1, 4, INDS) as unknown as THREE.BufferAttribute);
+    // (the target a buffer is first bound to is what it may be for good: one begun as anything but an index is
+    // refused as one by the browser, and every wall drawn from it is missing. Out of three.js's vertex array.)
+    const was = c.getParameter(c.VERTEX_ARRAY_BINDING) as WebGLVertexArrayObject | null, ib = c.createBuffer()!;
+    c.bindVertexArray(null);
+    c.bindBuffer(c.ELEMENT_ARRAY_BUFFER, ib);
+    c.bufferData(c.ELEMENT_ARRAY_BUFFER, INDS * 4, c.STATIC_DRAW);
+    c.bindBuffer(c.ELEMENT_ARRAY_BUFFER, null);
+    c.bindVertexArray(was);
+    geo.setIndex(new THREE.GLBufferAttribute(ib, c.UNSIGNED_INT, 1, 4, INDS) as unknown as THREE.BufferAttribute);
     c.bindBuffer(c.COPY_WRITE_BUFFER, null);
     const p: Page = { geo, verts: new Room(VERTS), inds: new Room(INDS), list: [], done: 0, pool: this };
     this.pages.push(p);

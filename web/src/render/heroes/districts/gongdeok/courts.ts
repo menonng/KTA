@@ -245,12 +245,12 @@ export function prosecutors(k: Kit) {
   for (const u of [1.3, w - 1.3]) drain(F, u, 0, T - 3, 0.32, rgb(150, 150, 146), 0.045);
   camera(F, 9, 8.2), camera(F, 42, 8.2), camera(SS, 3, 7), camera(NN, 20, 7);
 
-  // ---- the yard: a bank of shrubs and pines beside the doors, the long fence and the gate with its guard's niche by the pavement
+  // ---- the yard: a bank of shrubs and pines beside the doors (this side of the drive that goes round the house), the long fence and the gate with its guard's niche by the pavement
   for (const [a, b] of [[7.5, 16.8], [34.6, 43.2]]) {
-    F.box('stone', a, b, 0, 0.45, 5.2, 7.9, slab, true), k.quad('conc', F.at(a + 0.2, 0.46, 7.7), F.at(b - 0.2, 0.46, 7.7), F.at(b - 0.2, 0.46, 5.4), F.at(a + 0.2, 0.46, 5.4), L(rgb(72, 66, 48)));
-    k.detail(() => { const r = rng(Math.round(a * 10)); for (let u = a + 0.6; u < b - 0.4; u += 0.95) for (const d of [5.9, 7.2]) { const q = F.xz(u + r() * 0.2, d + r() * 0.2); k.shrub(q[0], 0.4, q[1], 0.5 + r() * 0.3, Math.round(u * 31 + d)); } });
+    F.box('stone', a, b, 0, 0.45, 2.5, 4.6, slab, true), k.quad('conc', F.at(a + 0.2, 0.46, 4.4), F.at(b - 0.2, 0.46, 4.4), F.at(b - 0.2, 0.46, 2.7), F.at(a + 0.2, 0.46, 2.7), L(rgb(72, 66, 48)));
+    k.detail(() => { const r = rng(Math.round(a * 10)); for (let u = a + 0.6; u < b - 0.4; u += 0.95) for (const d of [3.1, 4]) { const q = F.xz(u + r() * 0.2, d + r() * 0.2); k.shrub(q[0], 0.4, q[1], 0.5 + r() * 0.3, Math.round(u * 31 + d)); } });
   }
-  k.pine(...F.at(36.3, 0.4, 6.5), 4.6, 5), k.pine(...F.at(40.6, 0.4, 6.4), 3.8, 6), k.pine(...F.at(11, 0.4, 6.5), 5, 7);
+  k.pine(...F.at(36.3, 0.4, 3.5), 4.6, 5), k.pine(...F.at(40.6, 0.4, 3.6), 3.8, 6), k.pine(...F.at(11, 0.4, 3.5), 5, 7);
   const gs = L(rgb(150, 154, 148), 0.95, 0.72), q = F.part(0, w, 0);
   gate(q, 46, 50.2, 4.1, 26.2, 27.5, gs), gate(q, 42.4, 44.2, 2.9, 26.7, 27.5, gs), fence(q, 2, 42.4, 27.1);
   q.box('stone', 47.8, 48.45, 1.0, 3.3, 27.5, 27.57, L(rgb(186, 184, 174))), q.letters('gongdeok_pros', 48.12, 3.02, 0.18, { col: rgb(50, 50, 52), d: 27.575, t: 0.01, down: 1.25, day: 0, night: 0.12 });

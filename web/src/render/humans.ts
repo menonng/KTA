@@ -906,18 +906,21 @@ export async function loadHumans(renderer: THREE.WebGLRenderer, line: Promise<un
   const names = Object.keys(h.variants);
   const heroName = names.includes('hero') ? 'hero' : names[0];
   const hv = h.variants[heroName];
-  const heroTex = await Promise.all([load(hv.colourLo ?? hv.colour), load(hv.normalLo ?? hv.normal)]);
+  // (a plain grey for the moment they take: the start does not stand still for them)
+  const heroTex = Promise.all([load(hv.colourLo ?? hv.colour), load(hv.normalLo ?? hv.normal)]);
   const blank = (srgb: boolean) => {
     const t = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.needsUpdate = true;
     return t;
   };
-  const kinds = names.map((n) => (n === heroName ? new HumanKind(h, bin, anim, n, heroTex[0], heroTex[1]) : new HumanKind(h, bin, anim, n, blank(true), blank(false))));
+  const kinds = names.map((n) => new HumanKind(h, bin, anim, n, blank(true), blank(false)));
   const hero = kinds.find((k) => k.variant === heroName)!;
   const crowd = kinds.filter((k) => k !== hero);
   for (const k of crowd) k.ready = false;
+  const heroIn = heroTex.then(([c, nm]) => hero.setTextures(c, nm));
   const texturesReady = (async () => {
+    await heroIn;
     await line; // (25 MB sharing the line with the map held the start up)
     // A few at a time so the first variants show up early.
     let next = 0;

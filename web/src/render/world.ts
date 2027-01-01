@@ -2,6 +2,8 @@
 // Building facades (windows, shopfronts, colors, lit windows at night) are
 // computed in the fragment shader, so the city uses no textures at all.
 
+import { standFor } from './drawskip';
+import { groundStandIn, wallStandIn } from './standin';
 import { DRESS_ON, WINDOW_DRESS } from './windowdress';
 import { Q } from '../settings';
 /** Second claddings on part of a wall (FACADE fMatW); `?nofacmix` leaves them out (to compare). */
@@ -2519,7 +2521,8 @@ export function setShopPlans(shops: { x: number; z: number; yaw: number; w: numb
     for (const s of shops) {
       const code = planOf(s.cat);
       const ax = Math.cos(s.yaw), az = -Math.sin(s.yaw), nx = Math.sin(s.yaw), nz = Math.cos(s.yaw);
-      const half = s.w / 2 + margin;
+      const half = s.w / 2 + margin, far = (half + 8) / cell, cgx = (s.x - x0) / cell, cgz = (s.z - z0) / cell;
+      if (cgx - far > n || cgz - far > n) continue; // (beyond the picture: it holds 4 km a side at most)
       for (let a = -half; a <= half; a += cell * 0.5) {
         for (let d = -5; d <= 5; d += cell * 0.5) {
           const gx = Math.floor((s.x + ax * a + nx * d - x0) / cell), gz = Math.floor((s.z + az * a + nz * d - z0) / cell);
@@ -3291,7 +3294,8 @@ export class GroundStream {
 
 export function buildWorld(game: Game, memory: WebAssembly.Memory, scene: THREE.Scene, night: { value: number }, tex: TextureSet, sky: SkyUniforms): WorldStats {
   const stats: WorldStats = { chunks: 0, buildings: 0, buildingTris: 0, roadTris: 0, gpuBytes: 0, spill: null, stream: null as unknown as ChunkStream };
-  const bmat = createBuildingMaterial(night, tex, sky);
+  const bmat = standFor(createBuildingMaterial(night, tex, sky), wallStandIn(night, sky));
+  const floor = groundStandIn(night, sky);
   setDowntown(game);
   setStreetStyles(game);
   const n = game.chunk_count();
@@ -3306,7 +3310,7 @@ export function buildWorld(game: Game, memory: WebAssembly.Memory, scene: THREE.
 
   // Roads and pavements, wall contact shadows and night light spill: streamed per ground cell
   // (GroundStream) around the camera, like the building chunks.
-  const ground0 = new GroundStream(game, memory, scene, createRoadMaterial(tex), createSkirtMaterial(), createSpillMaterial(night), stats);
+  const ground0 = new GroundStream(game, memory, scene, standFor(createRoadMaterial(tex), floor), createSkirtMaterial(), createSpillMaterial(night), stats);
   stream.ground = ground0;
   stats.spill = ground0.spillGroup;
   for (const [x, z, r] of ground0.extents()) used.push([x, z, r]);
@@ -3314,7 +3318,7 @@ export function buildWorld(game: Game, memory: WebAssembly.Memory, scene: THREE.
   game.free_meshes();
 
   // Ground.
-  const gmat = createGroundMaterial(tex);
+  const gmat = standFor(createGroundMaterial(tex), floor);
   // 50 m cells, not one giant quad: depth interpolated across a giant triangle is not exact enough
   // to stay under the road surface 5-8 cm above it (the ground showed through at some resolutions).
   // It spans the whole map (whatever its extent) and 1 km beyond.
