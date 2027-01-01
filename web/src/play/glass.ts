@@ -27,7 +27,6 @@ import { CAR_HALF, type CarInst } from '../render/traffic';
 import { blankBay, homeWin, kHs, look, walls, type Bld, type Wall } from '../render/kit/facade';
 import { FACADE_ROWS } from '../render/facadetable';
 import { FACADE_GLASS, FACADE_GLASS_N, GlassDebris, GK, GS, PANEL_GLASS_N, breakableGlass, ensureCrackAtlas, panelUniforms, type PanelUniforms } from '../render/glassfx';
-import { massesOf, topAt, zoneAt } from '../render/massing';
 import { BLD_HEAD, storeyOf, storeysAt, storeyY } from '../render/storey';
 import { groundClass, groundPlanAt, groundWin } from '../render/groundfloor';
 
@@ -260,15 +259,12 @@ export class Glass {
     const key = `${cx},${cz}`;
     let list = this.cells.get(key);
     if (list) return list;
-    this.d.game.facade_whole(true); // (as the facade kit does)
     const d = this.d.game.facade_cell(cx, cz);
-    this.d.game.facade_whole(false);
     list = [];
-    const masses = massesOf(this.d.game, cx, cz);
     let o = 0;
     while (o < d.length) {
       const id = d[o], n = d[o + 1];
-      const b: Bld = { id, n, h: d[o + 2], seed: d[o + 3], zone: Math.floor(d[o + 3] / 8192), kind: d[o + 4], style: d[o + 5], ...storeysAt(d, o), gf: groundPlanAt(d, o), pts: new Float32Array(n * 2), shop: new Uint8Array(n), mass: masses.get(id), cx: 0, cz: 0, r: 0 };
+      const b: Bld = { id, n, h: d[o + 2], seed: d[o + 3], zone: Math.floor(d[o + 3] / 8192), kind: d[o + 4], style: d[o + 5], ...storeysAt(d, o), gf: groundPlanAt(d, o), pts: new Float32Array(n * 2), shop: new Uint8Array(n), cx: 0, cz: 0, r: 0 };
       o += BLD_HEAD;
       let sx = 0, sz = 0;
       for (let i = 0; i < n; i++) {
@@ -331,9 +327,6 @@ export class Glass {
     const fH = L.fH, floorH = L.floorH, gr = L.groundH, colW = L.colW;
     const u = w.u0 + (w.u1 - w.u0) * t, v = y;
     if (v > fH - 0.05 || v < 0.05) return null;
-    // (the other stretches of wall and what the terraces took away have no panes of their own)
-    const top = topAt(b.mass, b.pts, fH, w.ax + (w.bx - w.ax) * t - w.nx * 0.3, w.az + (w.bz - w.az) * t - w.nz * 0.3);
-    if (v > top - 0.05 || (v >= gr && zoneAt(b.mass, w.i, u - w.u0, v, fH))) return null;
     const shop = w.shop;
     // apartment blocks (world.ts fAptGab, aptCorr): blank gable ends, open corridors, flats on
     // the ground floor

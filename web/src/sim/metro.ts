@@ -29,26 +29,17 @@
 import * as THREE from 'three';
 import type { Station, StopBox } from '../render/station';
 import type { Walker } from '../render/humans';
-import type { DayType } from './regions';
-import { ARRIVE, BODY_W, CLOSE0, CLOSE1, LEAVE0, LEAVE1, OPEN0, OPEN1, RUN, Trains } from '../render/subwaytrain';
+import { ARRIVE, BODY_W, CLOSE0, LEAVE0, LEAVE1, OPEN1, RUN } from '../render/subwaytrain';
 import { CAR_H, CAR_HL, CAR_HW, DOOR_HW, DOOR_Z, PSD_X, SEAT_X, SEATS, TrainCar } from '../render/traininterior';
 import { carShell } from '../render/carshell';
-import { CAB_SEAT, CAB_Z0 } from '../render/drivecab';
 import { GANG_H, GANG_HALF, GANG_HW } from '../render/gangway';
 import { car_nearest_slot, car_pick_slot, car_slots } from '../wasm/kta_wasm';
-import { carShare, congestion, load } from './metrotime';
 import { OFF_SEATED, OFF_STANDING, seated, standing, type CarMoment } from './carfolk';
 import { RideTunnel } from '../render/ridetunnel';
 import { LINES, LINE_LOOP, seqOf, stationDef } from './stations';
 import { doorX, edgeOf } from './platform';
 import { boxToLocal as toLocal, chordAt, doorS } from './boxline';
-import { RailNet, carArc, carPoseAt, crossBackPath, hopPath, poseAt, straightPath, trackX, type HopPath, type Path, type Pose } from './metroroute';
-
-/** The views in a train, V one after the other. */
-export const RIDE_VIEWS = ['내 뒤', '객차 끝에서', '창가', '열차 앞 선로', '열차 밖', '1인칭'];
-/** The views from the cab while he drives, V one after the other: `placeView` modes 5 and 6 beside those above. */
-export const CAB_VIEWS: { mode: number; name: string }[] = [{ mode: 6, name: '운전실' }, { mode: 5, name: '운전석' }, { mode: 3, name: '열차 앞 선로' }, { mode: 4, name: '열차 밖' }];
-const UP = new THREE.Vector3(0, 1, 0);
+import { RailNet, carArc, carPoseAt, crossBackPath, hopPath, straightPath, trackX, type HopPath, type Path, type Pose } from './metroroute';
 
 /** Where the car's inside is simulated, off the map (the black market's room is at 9000, 9000). */
 export const RIDE_X = 9060, RIDE_Z = 9000;
@@ -116,46 +107,7 @@ interface StopRec { name: string; offPlan: number; off: number; handed: number; 
 interface Hop { nb: number; ni: number; seqDir: number; terminal: boolean }
 
 /** A passenger standing in the car (car frame): place, facing, by the doors, getting off next. */
-interface Stand {
-  x: number;
-  z: number;
-  yaw: number;
-  seed: number;
-  vest?: boolean;
-  off?: boolean;
-  /** Pushed aside by someone squeezing past (packed cars). */
-  ox?: number;
-  oz?: number;
-}
-
-/** More standing than this in a car: packed, in the close-set places (CRUSH), giving way to each other. */
-const PACKED = 48;
-/** Of a packed car, the share getting off at a stop. */
-const OFF_PACKED = 0.3;
-/**
- * Standing places of a car filled to the limit: rows across the aisle 0.28 m apart along the car,
- * three and two abreast in turn (everyone turned across the car, so shoulder follows chest), and
- * two deep to the doors in the vestibules. About 6.5 to the square metre of floor, clear of the
- * knees of those seated.
- */
-const CRUSH: readonly (readonly [number, number])[] = (() => {
-  const v: [number, number][] = [];
-  const rows = Math.floor((2 * CAR_HL - 0.7) / 0.28);
-  for (let k = 0; k <= rows; k++) {
-    const z = -CAR_HL + 0.35 + (k * (2 * CAR_HL - 0.7)) / rows;
-    for (const x of k % 2 ? [-0.25, 0.25] : [-0.5, 0, 0.5]) v.push([x, z]);
-  }
-  for (const d of DOOR_Z) for (const side of [-1, 1]) {
-    for (const o of [-0.48, -0.16, 0.16, 0.48]) v.push([side * 0.86, d + o]);
-    for (const o of [-0.36, 0, 0.36]) v.push([side * 1.16, d + o]);
-  }
-  return v;
-})();
-/** Any of the (x, z) in `t` within `gap` of (x, z). */
-const close = (t: number[], x: number, z: number, gap: number) => {
-  for (let k = 0; k < t.length; k += 2) if ((t[k] - x) ** 2 + (t[k + 1] - z) ** 2 < gap * gap) return true;
-  return false;
-};
+interface Stand { x: number; z: number; yaw: number; seed: number; vest?: boolean; off?: boolean }
 
 /**
  * One run along a path: from s = sFrom at speed vFrom to s = sTo at vTo (s of the train's middle),
@@ -165,26 +117,6 @@ interface Leg { hp: HopPath; sFrom: number; sTo: number; vFrom: number; vTo: num
 
 const legSpeed = (l: Leg, s: number) =>
   Math.max(0.6, Math.min(V_MAX, Math.sqrt(l.vFrom * l.vFrom + 2 * ACC * Math.max(0, s - l.sFrom)), Math.sqrt(l.vTo * l.vTo + 2 * ACC * Math.max(0, l.sTo - s))));
-
-/** The train's own top speed (m/s, some 100 km/h) and what its lever asks for: power at a stand, full brake, rolling (m/s²). */
-const TOP = 27.8, POWER = 1.15, BRAKE = 1.5, ROLL = 0.025;
-/** How near its mark a train must stand for its doors to be opened at a platform (m). */
-const NEAR_MARK = 2.5;
-
-/** The train in the player's hands (or in nobody's: `at` false, it brakes to a stand). */
-interface Hands {
-  /** Somebody sits at the controls. */
-  at: boolean;
-  /** -1 full brake .. +1 full power. */
-  lever: number;
-  /** In a station: how far past its mark the train stands (m, < 0: still short of it). */
-  d: number;
-  doors: 'shut' | 'open' | 'opening';
-  /** The doors have been open at this stop. */
-  served: boolean;
-  /** The clock this holds: box, track. */
-  hold: [number, number] | null;
-}
 
 /** Moments of a ride for the announcements (audio/announce.ts). side: +1 the doors open on the left. */
 export type RideCue =
@@ -211,11 +143,6 @@ export class Ride {
   private prevOff: number | null = null;
   private fy = 0;
   private boardedAt = -1;
-  /** Set while the player has the train (sim/drivecab.ts), and the place in the cab he is held at (car frame). */
-  private hands: Hands | null = null;
-  pin: [number, number] | null = null;
-  /** The cab's door, open by this much (its own hinge: the gangway leaves it alone else). */
-  cabOpen = 0;
   /** Speed outside the windows (m/s), for the tunnel walls and the rumble. */
   speed = 0;
   /** Small roll of the camera as the car sways (rad). */
@@ -224,15 +151,8 @@ export class Ride {
   lurch = 0;
   private lastSpeed = 0;
   private swayT = 0;
-  /** The kind of day and whether trains still run (set by main): how full the cars are (metrotime.ts). */
-  day: DayType = 'weekday';
-  serving = true;
-  /** Tests: this many percent of the rated load whatever the hour (null: by the clock). */
-  crowdPct: number | null = null;
-  /** Stops since the service day ended: a train still out runs on two stations, then empties. */
-  private endHops = 0;
-  /** The camera in the car's frame and how far from the head it is (cameraClamp). */
-  private cam = { x: 0, z: 0, d: 0 };
+  /** Street activity 0..1 (how full the trains are), set by main. */
+  activity = 0.5;
   /** Messages for the HUD and sounds for the mixer since the last frame (drained by main). */
   readonly toasts: string[] = [];
   readonly sounds: string[] = [];
@@ -735,7 +655,6 @@ export class Ride {
     this.others.clear();
     this.passes = 0;
     this.trainNo = 1 + Math.floor(this.rnd() * 49);
-    this.endHops = 0;
     this.cues.push({ k: 'board' });
     this.car.platSide = this.platSide(B, i);
     this.dressed = b;
@@ -744,14 +663,8 @@ export class Ride {
     this.toasts.push(`${L.ko} · ${to} · 빈자리에서 E: 앉기 · 문이 열려 있을 때 걸어 나가면 내립니다`);
   }
 
-  /** Out of the train wherever it is (play/testmode.ts puts the player elsewhere next). */
-  eject() {
-    if (this.inside) this.leave();
-  }
-
   /** Out on the platform: the car stays shown, with its people, until its train has gone. */
   private leave() {
-    this.release();
     this.inside = false;
     this.dropNext();
     this.shove = 0;
@@ -841,61 +754,21 @@ export class Ride {
     return 0.001 + this.rnd() * 0.998;
   }
 
-  /** How full this line's trains are now, percent of the rated load. */
-  pct(line = this.line) {
-    return this.crowdPct ?? congestion(line, this.hour, this.day);
-  }
-
-  /** Seated and standing for the car `pf` places back from the front. */
-  private want(pf: number) {
-    return load(this.pct() * carShare(Math.max(0, pf), this.att ? this.ncarNow() : 10, this.trainNo), SEATS.length, CRUSH.length - 6);
-  }
-
-  /** Everyone in a car: which seats are taken, and where people stand (`keep`: places already taken). */
-  private crowd(pf: number, seats: Float64Array, keep: number[] = []): Stand[] {
-    const w = this.want(pf), stands: Stand[] = [];
-    const occ = w.seated / SEATS.length;
-    for (let s = 0; s < SEATS.length; s++) seats[s] = this.rnd() < occ ? this.newSeed() : 0;
-    if (w.standing > PACKED) {
-      // Packed: the close-set places, a random share of them.
-      const free = CRUSH.filter(([x, z]) => !close(keep, x, z, 0.36));
-      for (let k = 0; k < w.standing && free.length; k++) {
-        const j = Math.floor(this.rnd() * free.length);
-        stands.push(this.crushSpot(free[j]));
-        free[j] = free[free.length - 1];
-        free.pop();
-      }
-      return stands;
-    }
-    const taken = [...keep];
-    for (let k = 0; k < w.standing; k++) {
-      const j = car_pick_slot(taken, 0.55, this.rnd());
-      if (j < 0) break;
-      const p = this.slot(j);
-      stands.push(p);
-      taken.push(p.x, p.z);
-    }
-    return stands;
-  }
-
   /** Seats and standing room filled for the hour. */
   private fill() {
+    const a = Math.max(0, Math.min(1, this.activity));
+    const occ = 0.25 + 0.65 * a;
+    for (let s = 0; s < SEATS.length; s++) this.seats[s] = this.rnd() < occ ? this.newSeed() : 0;
+    this.stands = [];
     this.movers = [];
     this.readied = false;
     this.nearStop = false;
-    this.stands = this.crowd(this.att?.c ?? this.pf, this.seats, this.hero && this.inside ? [...this.hero] : []);
-  }
-
-  /** So full that people stand body to body, and make way instead of blocking it. */
-  private get packed() {
-    return this.stands.length > PACKED;
-  }
-
-  /** Someone at one of the close-set places: turned across the car like the rest, or to the door. */
-  private crushSpot(c: readonly [number, number]): Stand {
-    const x = c[0] + (this.rnd() - 0.5) * 0.05, z = c[1] + (this.rnd() - 0.5) * 0.05;
-    const side = Math.abs(x) > 0.15 ? Math.sign(x) : this.rnd() < 0.5 ? -1 : 1;
-    return { x, z, yaw: side * Math.PI * 0.5 * (this.rnd() < 0.82 ? 1 : -1) + (this.rnd() - 0.5) * 0.7, seed: this.newSeed(), vest: Math.abs(x) > 0.75 };
+    const n = Math.round(Math.max(0, a - 0.35) * 26);
+    for (let k = 0; k < n; k++) {
+      const p = this.standSpot();
+      if (!p) break;
+      this.stands.push(p);
+    }
   }
 
   /** Where people are or are going in the car (car frame): standing, walking to a place, the player. */
@@ -927,36 +800,20 @@ export class Ride {
    */
   private standSpot(near?: [number, number]): Stand | null {
     const taken = this.takenPoints();
-    if (this.packed) {
-      // Room for one more among those standing close: the free place nearest, or any.
-      const free = CRUSH.filter(([x, z]) => !close(taken, x, z, 0.33));
-      if (!free.length) return null;
-      const at = near ? free.reduce((a, b) => (Math.hypot(b[0] - near[0], b[1] - near[1]) < Math.hypot(a[0] - near[0], a[1] - near[1]) ? b : a)) : free[Math.floor(this.rnd() * free.length)];
-      return this.crushSpot(at);
-    }
     const k = near ? car_nearest_slot(taken, 0.55, near[0], near[1]) : car_pick_slot(taken, 0.55, this.rnd());
     return k < 0 ? null : this.slot(k);
   }
 
   /** People waiting at the screen doors of the platform outside (platform frame). */
-  private waitersFor(b: number) {
+  private waitersFor(b: number, thin = false) {
     const B = this.boxes()[b];
+    const a = Math.max(0, Math.min(1, this.activity));
     this.waits = [];
-    if (!this.serving) return;
-    // Two lines at every door, either side of the opening, as deep as the hour makes them. At the
-    // doors of the player's own car as many as will fill it again once those getting off are out.
-    const pct = this.pct(), own = this.carIndex(B, this.track);
-    const w = this.want(this.pf), here = this.stands.length + this.seats.reduce((n, q) => n + (q > 0 ? 1 : 0), 0);
-    const need = Math.max(2, w.seated + w.standing - here * (this.packed ? 1 - OFF_PACKED : 0.7));
-    for (let c = 0; c < B.ncar; c++) {
-      for (const d of DOOR_Z) {
-        const mean = c === own ? need / 4 : (pct / 100) * 5.2;
-        const n = Math.min(14, Math.floor(mean * (0.6 + 0.8 * this.rnd()) + this.rnd()));
-        for (let k = 0; k < n; k++) {
-          const s = k % 2 ? 1 : -1, row = k >> 1;
-          this.waits.push({ x: PSD_X + 0.55 + row * 0.52 + this.rnd() * 0.12, z: (c + 0.5) * 20 - B.ncar * 10 + d + s * (0.78 + this.rnd() * 0.16 + (row > 3 ? 0.2 : 0)), yaw: -Math.PI / 2 + (this.rnd() - 0.5) * 0.5, seed: this.newSeed() });
-        }
-      }
+    const n = Math.round((2 + a * 16) * (B.ncar / 10) * (thin ? 0.4 : 1));
+    for (let k = 0; k < n; k++) {
+      const c = Math.floor(this.rnd() * B.ncar), d = DOOR_Z[Math.floor(this.rnd() * 4)];
+      const z = (c + 0.5) * 20 - B.ncar * 10 + d + (this.rnd() < 0.5 ? -1 : 1) * (0.7 + this.rnd() * 0.5);
+      this.waits.push({ x: PSD_X + 0.6 + this.rnd() * 0.9, z, yaw: -Math.PI / 2 + (this.rnd() - 0.5) * 0.6, seed: this.newSeed() });
     }
   }
 
@@ -972,10 +829,6 @@ export class Ride {
 
   /** Doors open at a stop: some get off, those waiting get on. */
   private turnover(side: number, watched = false) {
-    const ending = !this.serving && this.endHops > 1;
-    const packed = this.packed;
-    // (out through each door in turn, the nearest first)
-    const outAt = new Map<number, number>();
     const rec: StopRec = { name: this.nameOf(this.inside ? this.box : (this.att?.b ?? -1)), offPlan: 0, off: 0, handed: 0, onPlan: 0, on: 0 };
     this.stopRec = rec;
     this.stops.push(rec);
@@ -1003,26 +856,15 @@ export class Ride {
     const k = !watched && (this.boardedAt === this.box || this.readied) ? 0 : 1;
     this.readied = false;
     for (let s = 0; s < SEATS.length; s++) {
-      if (this.seats[s] <= 0 || (!ending && this.rnd() > OFF_SEATED * k)) continue;
-      off(SEATS[s].side * 1.0, SEATS[s].z, this.seats[s], this.rnd() * 3 + (packed ? 5 : 0));
+      if (this.seats[s] <= 0 || this.rnd() > OFF_SEATED * k) continue;
+      off(SEATS[s].side * 1.0, SEATS[s].z, this.seats[s], this.rnd() * 3);
       this.seats[s] = 0;
     }
-    const near0 = (p: Stand) => Math.hypot(side * CAR_HW - p.x, doorFor(p.z) - p.z);
-    if (packed) this.stands.sort((a, b) => near0(a) - near0(b));
     this.stands = this.stands.filter((p) => {
-      if (!p.off && !ending && this.rnd() > (packed ? OFF_PACKED : OFF_STANDING * k)) return true;
-      let delay = p.off ? this.rnd() * 0.8 : this.rnd() * 2.5;
-      if (packed) {
-        const d = doorFor(p.z), n = outAt.get(d) ?? 0;
-        outAt.set(d, n + 1);
-        delay = 0.2 + n * 0.3 + this.rnd() * 0.2;
-      }
-      off(p.x, p.z, p.seed, delay, !!p.off);
+      if (!p.off && this.rnd() > OFF_STANDING * k) return true;
+      off(p.x, p.z, p.seed, p.off ? this.rnd() * 0.8 : this.rnd() * 2.5, !!p.off);
       return false;
     });
-    if (ending) return;
-    const inAt = new Map<number, number>(), queue = Math.max(2.5, ...[...outAt.values()].map((n) => 1.2 + n * 0.3));
-    const left: typeof this.waits = [];
     // Those waiting outside get on (after the others are off), at the nearest door.
     for (const q of this.waits) {
       const w = this.walker(q.seed, 0, 0);
@@ -1035,8 +877,7 @@ export class Ride {
       // the platform-frame point at that door (or at the nearest screen door of another car)
       const [, pzDoor] = this.car.carToPlat(0, dzCar);
       const pzTo = ownCar ? pzDoor : Math.round((q.z - 2.5) / 5) * 5 + 2.5;
-      const m = this.mover(w, { plat: true, then: 'gone', seat: -1, delay: queue + (inAt.get(pzTo) ?? 0) * 0.32 + this.rnd() * (this.waits.length > 60 ? 0.4 : 4), path: [[PSD_X + 0.35, pzTo], [PSD_X - 0.2, pzTo]] });
-      inAt.set(pzTo, (inAt.get(pzTo) ?? 0) + 1);
+      const m = this.mover(w, { plat: true, then: 'gone', seat: -1, delay: 2.5 + this.rnd() * 4, path: [[PSD_X + 0.35, pzTo], [PSD_X - 0.2, pzTo]] });
       w.x = q.x;
       w.z = q.z;
       if (ownCar) {
@@ -1050,10 +891,7 @@ export class Ride {
           m.inside = [[side * (CAR_HW - 0.4), dzCar], [SEATS[s].side * 0.5, (dzCar + SEATS[s].z) / 2], [SEATS[s].side * 0.72, SEATS[s].z]];
         } else {
           const p = this.standSpot([side * 1.05, dzCar]);
-          if (!p) {
-            left.push(q); // full: they wait for the next train
-            continue;
-          }
+          if (!p) continue; // full: they wait for the next train
           m.then = 'stand';
           m.face = p.yaw;
           m.inside = [[side * (CAR_HW - 0.4), dzCar], [p.x, p.z]];
@@ -1062,7 +900,7 @@ export class Ride {
       this.movers.push(m);
       if (m.inside) rec.onPlan++;
     }
-    this.waits = left;
+    this.waits = [];
   }
 
   /**
@@ -1092,8 +930,7 @@ export class Ride {
       if (goTo(w, [q.side * 0.9, q.z], 0.5 + this.rnd() * 6)) this.seats[s] = 0;
     }
     this.stands = this.stands.filter((p) => {
-      // (packed in, only those by the doors turn to them; the rest push out as they open)
-      if (this.rnd() > OFF_STANDING || (this.packed && !(p.vest && Math.sign(p.x) === side))) return true;
+      if (this.rnd() > OFF_STANDING) return true;
       // Already by these doors: just turn to them.
       if (p.vest && Math.sign(p.x) === side) {
         p.off = true;
@@ -1112,7 +949,6 @@ export class Ride {
   }
 
   private moveAll(dt: number, side: number) {
-    this.jostle(dt);
     this.folkT += dt;
     for (let k = this.movers.length - 1; k >= 0; k--) {
       const m = this.movers[k], w = m.w;
@@ -1193,7 +1029,7 @@ export class Ride {
             w.z = oz + (ez / e) * 0.42;
           }
         };
-        if (!this.packed) for (const p of this.stands) keep(p.x, p.z);
+        for (const p of this.stands) keep(p.x, p.z);
         if (this.hero) keep(this.hero[0], this.hero[1]);
         if (m.then === 'gone' && Math.abs(tgt[0]) > CAR_HW) {
           // The last leg, out through the open door: kept between its posts, not to the aisle
@@ -1263,8 +1099,6 @@ export class Ride {
       const b = this.box, i = this.track, s = B[b];
       const st = this.station.train(b, i);
       side = this.platSide(s, i);
-      // The day's service over: at its last stop it stands with its doors open till the player is off.
-      if (!this.hands && !this.serving && this.endHops > 1 && st.t > CLOSE0 - 1.5 && st.t < CLOSE0) this.station.trainPhase(b, i, OPEN1 + 0.5);
       const c = this.carIndex(s, i);
       const t = st.t, t0 = this.prevT;
       const crossed = (m: number) => (t0 <= t ? t0 < m && t >= m : t0 < m || t >= m);
@@ -1308,10 +1142,7 @@ export class Ride {
         if (!this.legs.length) this.buildLegs();
         this.legI = 0;
         this.s = this.legs[0].sFrom;
-        if (this.hands) {
-          this.s += Math.max(0, this.hands.d - RUN);
-          this.holdClock(false);
-        } else this.v = V;
+        this.v = V;
         this.dwell = 0;
         // (a rough figure for the debug panel: the length run at the mean speed)
         this.runLen = this.legs.reduce((a, l) => a + (l.sTo - l.sFrom) / ((V + V_MAX) / 2), 0);
@@ -1360,7 +1191,6 @@ export class Ride {
           this.dwell = -1;
           this.go(() => {
             const A = B[this.box];
-            if (this.hands) return this.changeEnds(A.ncar);
             this.pf = Math.max(0, A.ncar - 1 - this.pf);
             // the driver at the other end: the cars count from the other end now
             this.others = new Map([...this.others].map(([k, v]) => [A.ncar - 1 - k, v]));
@@ -1371,12 +1201,9 @@ export class Ride {
         } else if (this.dwell <= 0) this.dwell = 0.01;
       } else if (this.dwell < 0) this.v = 0;
       else if (leg) {
-        // (driven: as he drives it, but braked for him before the end of the line)
-        if (!this.hands) this.v = legSpeed(leg, this.s);
-        else if (leg.vTo === 0) this.v = Math.min(this.v, Math.max(0.6, Math.sqrt(2 * ACC * Math.max(0, leg.sTo - this.s))));
+        this.v = legSpeed(leg, this.s);
         this.s = Math.min(leg.sTo, this.s + this.v * dt);
-        // (driven: stopped just short of the turn-back's end is there too)
-        if (this.s >= leg.sTo - 1e-3 || (this.hands && leg.vTo === 0 && this.v === 0 && leg.sTo - this.s < 3)) {
+        if (this.s >= leg.sTo - 1e-3) {
           if (this.legI + 1 < this.legs.length) {
             this.dwell = 5;
             this.v = 0;
@@ -1409,11 +1236,6 @@ export class Ride {
         // braking in alongside the next platform: that box's train is this one
         const nb = h.nb, ni = h.ni;
         this.station.trainPhase(nb, ni, 0);
-        if (this.hands) {
-          Object.assign(this.hands, { d: -RUN, doors: 'shut', served: false });
-          this.hands.hold = [nb, ni];
-          this.station.trainHold(nb, ni, true);
-        }
         this.box = nb;
         this.track = ni;
         this.phase = 'station';
@@ -1425,10 +1247,6 @@ export class Ride {
         this.hop = this.hopFrom(nb, ni, this.line, this.seqDir);
         this.arr = this.legs[this.legs.length - 1] ?? null;
         this.buildLegs();
-        if (!this.serving) {
-          this.endHops++;
-          this.toasts.push(this.endHops > 1 ? '오늘 운행을 마치는 열차입니다 · 모두 내려 주세요' : '이 열차는 다음 역까지만 운행합니다');
-        }
         if (this.dressed !== nb) this.dressStation(nb);
         this.dressed = nb;
         const s = B[nb];
@@ -1468,7 +1286,6 @@ export class Ride {
     if (tp) carPoseAt(tp, tunnelS, this.pose);
     this.setFrame();
     this.tunnel.setPath(tp);
-    this.at = tp ? { p: tp, s: tunnelS } : null;
     this.tunnel.update(tunnelS, IDENT, this.busy);
     this.tunnel.stepPasser(dt, tunnelS);
     const pa = this.tunnel.passerAt;
@@ -1477,7 +1294,7 @@ export class Ride {
       this.sounds.push('trainIn');
     }
     // speed past the windows
-    if (this.phase === 'run' || this.hands) this.speed = this.v;
+    if (this.phase === 'run') this.speed = this.v;
     else if (off !== null && this.prevOff !== null) this.speed = Math.abs(off - this.prevOff) / Math.max(dt, 1e-3);
     else this.speed = 0;
     this.prevOff = off;
@@ -1541,170 +1358,27 @@ export class Ride {
   }
 
   /** People for a car not walked into yet on this ride (as `fill` does for the player's). */
-  private makeFolk(pf: number) {
+  private makeFolk() {
+    const a = Math.max(0, Math.min(1, this.activity));
+    const occ = 0.25 + 0.65 * a;
     const seats = new Float64Array(SEATS.length);
-    return { seats, stands: this.crowd(pf, seats) };
+    for (let s = 0; s < SEATS.length; s++) seats[s] = this.rnd() < occ ? this.newSeed() : 0;
+    const stands: Stand[] = [], taken: number[] = [];
+    const n = Math.round(Math.max(0, a - 0.35) * 26);
+    for (let k = 0; k < n; k++) {
+      const j = car_pick_slot(taken, 0.55, this.rnd());
+      if (j < 0) break;
+      const p = this.slot(j);
+      stands.push(p);
+      taken.push(p.x, p.z);
+    }
+    return { seats, stands };
   }
 
   private folkOf(pf: number) {
     let o = this.others.get(pf);
-    if (!o) this.others.set(pf, (o = this.makeFolk(pf)));
+    if (!o) this.others.set(pf, (o = this.makeFolk()));
     return o;
-  }
-
-  // ------------------------------------------------------------------ at the controls
-
-  /** In the first car: its front end is the driver's cab. */
-  get front() {
-    return this.inside && this.pf === 0;
-  }
-
-  /** The cab is drawn ahead of the car (render/drivecab.ts): the painted end behind its door goes. */
-  private cabShown = false;
-  showCab(room: THREE.Object3D | null, on: boolean) {
-    if (room && !room.parent) this.car.group.add(room);
-    if (room) room.visible = on;
-    this.cabShown = Trains.openCab = on;
-  }
-
-  /** Whether the train is out of its driver's hands. */
-  get taken() {
-    return this.hands !== null;
-  }
-
-  /** The train is taken: from here it goes as `lever` says (sim/drivecab.ts), at the speed it has. */
-  take() {
-    if (!this.inside || this.hands) return;
-    const h: Hands = (this.hands = { at: false, lever: -1, d: 0, doors: 'shut', served: false, hold: null });
-    if (this.phase === 'run') return;
-    const s = this.boxes()[this.box], st = this.station.train(this.box, this.track);
-    h.d = st.z === null ? RUN : (st.z - s.stopZ) * s.run[this.track];
-    this.v = st.t < ARRIVE ? V * (1 - st.t / ARRIVE) : st.t > LEAVE0 ? (V * (st.t - LEAVE0)) / (LEAVE1 - LEAVE0) : 0;
-    if (st.t >= OPEN0 && st.t < CLOSE1) h.doors = 'open';
-    h.served = st.t >= OPEN0;
-    h.hold = [this.box, this.track];
-    this.holdClock(h.doors === 'shut');
-  }
-
-  /** Someone at the controls or nobody (the train brakes by itself to a stand); the lever -1..1. */
-  control(at: boolean, lever: number) {
-    if (this.hands) (this.hands.at = at), (this.hands.lever = at ? lever : -1);
-  }
-
-  private holdClock(on: boolean) {
-    const h = this.hands?.hold;
-    if (h) this.station.trainHold(h[0], h[1], on);
-    if (!on && this.phase === 'run' && this.hands) this.hands.hold = null;
-  }
-
-  /** The railway has its train back: its timetable runs on. */
-  private release() {
-    if (!this.hands) return;
-    this.holdClock(false);
-    this.hands = null;
-    this.pin = null;
-    this.cabOpen = 0;
-    this.showCab(null, false);
-  }
-
-  /** The doors, from the cab: open at a platform, standing at the mark; or shut. Why not, else ''. */
-  doorsCmd(): string {
-    const h = this.hands;
-    if (!h) return '';
-    if (h.doors === 'open') {
-      const [b, i] = h.hold!;
-      if (this.station.train(b, i).t < OPEN1) return '';
-      this.closedAt = -1;
-      this.station.trainPhase(b, i, CLOSE0 - 0.02);
-      this.prevT = CLOSE0 - 0.02;
-      this.holdClock(false);
-      return '';
-    }
-    if (this.v > 0.05) return '열차가 서야 문을 열 수 있습니다';
-    if (this.phase !== 'station') return '승강장이 아닙니다';
-    if (Math.abs(h.d) > NEAR_MARK) return h.d < 0 ? `정차 위치까지 ${Math.ceil(-h.d)} m 남았습니다` : '정차 위치를 지나쳐 문을 열 수 없습니다';
-    h.doors = 'opening';
-    return '';
-  }
-
-  /** What the cab's display and the HUD show. */
-  driveInfo() {
-    const h = this.hands, B = this.boxes();
-    if (!h) return null;
-    const run = this.phase === 'run', leg = this.legs[this.legI], last = this.legs[this.legs.length - 1];
-    let to = 0, name = '';
-    if (run && leg && last) {
-      to = leg.sTo - this.s + (leg === last ? RUN : 0);
-      name = leg === last ? B[this.hop!.nb].name : '회차선';
-    } else if (h.d <= NEAR_MARK) {
-      to = -h.d;
-      name = B[this.box].name;
-    } else if (this.hop) {
-      to = RUN - h.d + this.legs.reduce((a, l) => a + l.sTo - l.sFrom, 0) + RUN;
-      name = this.hop.nb === this.box ? '회차선' : B[this.hop.nb].name;
-    }
-    return { kmh: this.v * 3.6, to, name, doors: h.doors, at: !run && Math.abs(h.d) <= NEAR_MARK, served: h.served, turning: run && this.dwell !== 0, lever: h.lever };
-  }
-
-  /** Round at the end of the line: he walks through to the cab at the other end. */
-  private changeEnds(ncar: number) {
-    const o = this.folkOf(ncar - 1);
-    this.seats.set(o.seats);
-    this.stands = o.stands;
-    this.movers = [];
-    this.others.clear();
-    this.legI++;
-    this.s = this.legs[this.legI].sFrom;
-    // (first again the way it now runs: as far ahead of the train's middle as before)
-    this.legs[this.legI].offFrom = this.legs[this.legI].offTo = Math.abs(this.legs[this.legI].offFrom);
-    this.dwell = 0;
-    this.v = 0;
-  }
-
-  /** Each frame before the stations' trains move: the train driven on. */
-  pre(dt: number) {
-    const h = this.hands;
-    if (!h) return;
-    const turning = this.phase === 'run' && this.dwell !== 0;
-    if (h.doors !== 'shut' || turning) this.v = turning ? this.v : 0;
-    else {
-      const a = h.lever > 0 ? h.lever * POWER * Math.min(1, (TOP - this.v) / 9) : h.lever * BRAKE;
-      this.v = Math.max(0, Math.min(TOP, this.v + (a - (this.v > 0 ? ROLL : 0)) * dt));
-    }
-    if (this.phase !== 'station') return;
-    const b = this.box, i = this.track, st = this.station.train(b, i);
-    const set = (t: number) => {
-      // (a step back in the timetable is no new turn of it)
-      if (t < this.prevT) this.prevT = t;
-      this.station.trainPhase(b, i, t);
-    };
-    if (h.doors === 'open') {
-      // the timetable's own opening and closing, stopped in between until he shuts them
-      if (st.t >= CLOSE0 - 3 && st.t < CLOSE0 - 0.5) this.holdClock(true);
-      if (st.t >= CLOSE1 + 0.2) {
-        h.doors = 'shut';
-        h.served = true;
-        h.d = 0;
-        this.holdClock(true);
-      }
-      return;
-    }
-    if (h.doors === 'opening') {
-      h.d -= Math.sign(h.d) * Math.min(Math.abs(h.d), 0.8 * dt);
-      if (h.d === 0) {
-        h.doors = 'open';
-        set(OPEN0 - 0.05);
-        this.holdClock(false);
-        return;
-      }
-    }
-    // nobody at the controls: stood at a platform it opens up by itself
-    else if (!h.at && this.v === 0 && Math.abs(h.d) <= NEAR_MARK) h.doors = 'opening';
-    const was = h.d;
-    h.d += this.v * dt;
-    if (was <= 0 && h.d > 0 && this.v > 0.4 && !h.served) this.openedAt = this.closedAt = b; // run through without a stop
-    const f = Math.min(1, Math.abs(h.d) / RUN);
-    set(Math.abs(h.d) < 0.02 ? (h.served ? CLOSE1 + 1 : ARRIVE + 1) : h.d < 0 ? ARRIVE * (1 - Math.sqrt(f)) : LEAVE0 + (LEAVE1 - LEAVE0) * Math.sqrt(f));
   }
 
   /** The next car's inside hidden (off the train, or no car shown beyond). */
@@ -1726,11 +1400,10 @@ export class Ride {
     const e = Math.abs(this.camZ) > CAR_HL - 0.2 ? Math.sign(this.camZ) : Math.abs(h[1]) > 0.5 ? Math.sign(h[1]) : this.nextEnd || 1;
     for (const E of [-1, 1]) {
       const near = Math.abs(h[1] - E * CAR_HL) < 1.4 && Math.abs(h[0]) < 0.95;
-      const cab = E > 0 && this.front;
-      const want = cab ? this.cabOpen : near && this.coupled(E) && this.canPass() && this.heroSeat < 0 ? 1 : 0;
+      const want = near && this.coupled(E) && this.canPass() && this.heroSeat < 0 ? 1 : 0;
       const i = E > 0 ? 1 : 0, cur = this.car.gangOpen[i];
       this.car.setGang(E, cur + Math.sign(want - cur) * Math.min(Math.abs(want - cur), dt * 2.4));
-      this.car.setEnd(E, cab && this.cabShown ? 'open' : !this.coupled(E) ? 'cab' : E === e ? 'open' : 'far');
+      this.car.setEnd(E, !this.coupled(E) ? 'cab' : E === e ? 'open' : 'far');
     }
     this.car.setPlate(this.plateOf(this.pf));
     this.car.setAds(this.pf);
@@ -1911,10 +1584,6 @@ export class Ride {
   /** Keep the player in the car (out through a door only while it is open). Room coordinates. */
   clamp(x: number, z: number): [number, number] | null {
     if (!this.inside) return null;
-    if (this.pin) {
-      this.hero = [this.pin[0], this.pin[1]];
-      return [RIDE_X + this.pin[0], RIDE_Z + this.pin[1]];
-    }
     let lx = x - RIDE_X, lz = z - RIDE_Z;
     if (this.heroSeat >= 0) {
       // Seated: held on the seat, whatever pushes (passengers, the doors, a jump).
@@ -1923,14 +1592,6 @@ export class Ride {
       return Math.abs(lx - sx) > 1e-4 || Math.abs(lz - sz) > 1e-4 ? [RIDE_X + sx, RIDE_Z + sz] : null;
     }
     const ox = lx, oz = lz;
-    if (this.packed && this.hero && Math.hypot(lx - this.hero[0], lz - this.hero[1]) < 0.6) {
-      // Shoving through a packed car: a step gets a third as far, less where they stand closest.
-      let n = 0;
-      for (const p of this.stands) if (Math.abs(p.z - lz) < 0.55 && Math.abs(p.x - lx) < 0.55) n++;
-      const k = 1 / (1 + 0.35 * n);
-      lx = this.hero[0] + (lx - this.hero[0]) * k;
-      lz = this.hero[1] + (lz - this.hero[1]) * k;
-    }
     this.hero = [lx, lz];
     const side = this.car.platSide, sx = side * ox, d = nearDoor(oz);
     if (this.doorway() && sx > CAR_HW - 0.35 && Math.abs(oz - d) < (sx > BODY_HW ? 0.9 : 0.62)) {
@@ -1954,58 +1615,15 @@ export class Ride {
         return [RIDE_X + lx, RIDE_Z + lz];
       }
     } else [lx, lz] = this.car.clamp(lx, lz);
-    // standing passengers are solid (packed in, they give way: jostle())
-    if (!this.packed) for (const p of this.stands) {
+    // standing passengers are solid
+    for (const p of this.stands) {
       const dx = lx - p.x, dz = lz - p.z, dd = Math.hypot(dx, dz);
       if (dd < 0.5 && dd > 1e-4) {
         lx = p.x + (dx / dd) * 0.5;
         lz = p.z + (dz / dd) * 0.5;
       }
     }
-    this.hero = [lx, lz];
     return lx !== ox || lz !== oz ? [RIDE_X + lx, RIDE_Z + lz] : null;
-  }
-
-  /** Those standing lean and shuffle out of the way of the player and of people pushing past, then back. */
-  private jostle(dt: number) {
-    const A: number[] = [];
-    if (this.packed) {
-      if (this.inside && this.hero && this.heroSeat < 0) A.push(this.hero[0], this.hero[1], 0.4);
-      for (const m of this.movers) if (!m.plat && m.delay <= 0) A.push(m.w.x, m.w.z, 0.36);
-    }
-    const e = Math.min(1, dt * 9);
-    for (const p of this.stands) {
-      let x = 0, z = 0;
-      for (let k = 0; k < A.length; k += 3) {
-        const dz = p.z - A[k + 1];
-        if (dz > 0.45 || dz < -0.45) continue;
-        const dx = p.x - A[k], d = Math.hypot(dx, dz), R = A[k + 2];
-        if (d >= R) continue;
-        const g = (R - d) / Math.max(d, 0.05);
-        x += dx * g;
-        z += dz * g;
-      }
-      const l = Math.hypot(x, z), q = l > 0.32 ? 0.32 / l : 1;
-      p.ox = (p.ox ?? 0) + (x * q - (p.ox ?? 0)) * e;
-      p.oz = (p.oz ?? 0) + (z * q - (p.oz ?? 0)) * e;
-    }
-  }
-
-  /**
-   * One of the station's walkers steps onto the train (world position): into the car shown if it is
-   * that one, to a seat or a place to stand. False: another car.
-   */
-  boardFrom(x: number, z: number, w: Walker): boolean {
-    if (!this.att || this.inside || this.doorOpen() < 0.4) return false;
-    const q = this.wv.set(x, 0, z).applyMatrix4(this.fromW);
-    if (Math.abs(q.z) > CAR_HL || Math.abs(q.x) > EDGE + 1.6) return false;
-    const side = this.car.platSide, d = nearDoor(q.z), n = this.walker(w.seed, side * (CAR_HW - 0.05), d);
-    if (!n) return false;
-    if (w.kind !== undefined) (n.kind = w.kind), (n.scale = w.scale);
-    const p = this.standSpot([side * 0.9, d]);
-    if (!p) return false;
-    this.movers.push(this.mover(n, { plat: false, then: 'stand', seat: -1, delay: 0, face: p.yaw, path: [[side * (CAR_HW - 0.4), d], [p.x, p.z]] }));
-    return true;
   }
 
   /** A point to the car frame (breakable windows, play/glass.ts): from the room while inside, from the world outside. */
@@ -2113,9 +1731,7 @@ export class Ride {
       this.fromCar(c, p);
       return c.distanceTo(t);
     }
-    // (at the height of the luggage racks: clear of them)
-    const rack = c.y > 1.5 && tIn ? Math.min(1, (c.y - 1.5) / 0.15) * 0.42 : 0;
-    c.x = cl(c.x, x0 + rack, x1 - rack);
+    c.x = cl(c.x, x0, x1);
     // (in the next car: within its walls, as far as its far end)
     c.z = gang ? cl(c.z, -(CAR_STEP + z1), CAR_STEP + z1) : cl(c.z, z0, z1);
     this.camZ = c.z;
@@ -2129,11 +1745,8 @@ export class Ride {
       }
     }
     c.y = cl(c.y, 0.4, CAR_H - 0.16);
-    this.cam.x = c.x;
-    this.cam.z = c.z;
-    this.cam.d = c.distanceTo(t);
     this.fromCar(c, p);
-    return this.cam.d;
+    return c.distanceTo(t);
   }
 
   /** Room to world while riding (the frame the camera is carried in, for the TAA history), else null. */
@@ -2143,82 +1756,6 @@ export class Ride {
   }
 
   /** The camera, placed in the room while riding, carried to the car's real place (call last). */
-  /** The path the train is on and where the player's car's middle is along it (m). */
-  private at: { p: Path; s: number } | null = null;
-  private post = { mode: 0, x: 0, z: 0 };
-  /** The view last drawn from (placeView; 0 round the player). */
-  private viewMode = 0;
-
-  /** A view (RIDE_VIEWS) is turned to: the yaw to begin looking with (the car's room's), null: as it was. */
-  startView(mode: number): number | null {
-    this.post.mode = mode;
-    const h = this.hero ?? [0, 0];
-    if (mode === 1) {
-      // from the end of the car the player is further from, under the ceiling, along the whole of it
-      const e = h[1] > 0 ? -1 : 1;
-      this.post.x = 0;
-      this.post.z = e * (CAR_HL - 0.55);
-      return e > 0 ? 0 : Math.PI;
-    }
-    if (mode === 2) {
-      // at the window between two doors on the side away from the platforms
-      const w = -this.car.platSide || 1;
-      this.post.x = w * (CAR_HW - 0.34);
-      this.post.z = Math.max(-5, Math.min(5, Math.round(h[1] / 5) * 5)) + 0.85; // (beside the post between its two panes)
-      return w > 0 ? -Math.PI / 2 : Math.PI / 2;
-    }
-    if (mode === 3) return Math.PI;
-    if (mode === 4) return 0.3; // (from before it)
-    return null;
-  }
-
-  /**
-   * The views that do not go round the player (RIDE_VIEWS 1 to 4), once a frame after everything
-   * else has set the camera: `yaw`, `pitch` where he looks. Returns whether it is such a view.
-   */
-  placeView(mode: number, yaw: number, pitch: number, cam: THREE.Camera): boolean {
-    const at = this.at, out = mode === 3 || mode === 4;
-    this.viewMode = mode;
-    const L = LINES[this.line] ?? LINES[2], ncar = this.ncarNow();
-    this.tunnel.showOwn(this.inside && out && mode === 4 && at && this.phase === 'run'
-      ? { s: at.s + this.pf * 20, ncar, skip: this.nextEnd ? [this.pf, this.pf - this.nextEnd] : [this.pf], color: this.line === 2 ? '#2f9a48' : L.color, badge: `${L.badge}  ${L.dest[0].replace(/행$/, '')}` }
-      : null);
-    if (!this.inside || mode < 1 || mode > 6 || (out && !at)) return false;
-    const cp = Math.cos(pitch), d = this.wv.set(-Math.sin(yaw) * cp, -Math.sin(pitch), -Math.cos(yaw) * cp), e = this.cv1;
-    if (!out) {
-      if (mode === 5) e.set(RIDE_X + CAB_SEAT[0], this.fy + 1.33, RIDE_Z + CAB_SEAT[2] + 0.12).applyMatrix4(this.toW);
-      else if (mode === 6) e.set(RIDE_X - 0.42, this.fy + 1.68, RIDE_Z + CAB_Z0 + 0.12).applyMatrix4(this.toW);
-      else e.set(RIDE_X + this.post.x, this.fy + (mode === 1 ? 1.98 : 1.5), RIDE_Z + this.post.z).applyMatrix4(this.toW);
-      d.transformDirection(this.toW);
-    } else {
-      const { p, s } = at!, front = Math.min(p.len - 1, s + this.pf * 20 + 9.75), tail = Math.max(1, front - ncar * 20 + 0.5);
-      if (mode === 3) {
-        // the driver's window
-        const q = poseAt(p, front);
-        e.set(q.x + Math.sin(q.yaw) * 0.5, q.y + 1.75, q.z + Math.cos(q.yaw) * 0.5);
-        d.applyAxisAngle(UP, q.yaw);
-      } else if (this.pose.y < -2.5) {
-        // in a tunnel there is room only before and behind the train
-        const ahead = Math.cos(yaw) > 0, q = poseAt(p, ahead ? Math.min(p.len - 1, front + 11) : Math.max(0, tail - 11));
-        e.set(q.x + Math.cos(q.yaw) * Math.sin(yaw) * 1.2, q.y + 1.6 + Math.max(-1.6, Math.min(2.2, Math.sin(pitch) * 6)), q.z - Math.sin(q.yaw) * Math.sin(yaw) * 1.2);
-        const t = poseAt(p, ahead ? front : tail);
-        d.set(t.x - e.x, t.y + 1.3 - e.y, t.z - e.z).normalize();
-      } else {
-        // in the open: round the player's car
-        const r = 17;
-        d.applyAxisAngle(UP, this.pose.yaw);
-        e.set(this.pose.x, this.pose.y + 1.6, this.pose.z).addScaledVector(d, -r);
-        e.y = Math.max(e.y, this.pose.y - 1);
-        d.set(this.pose.x - e.x, this.pose.y + 1.6 - e.y, this.pose.z - e.z).normalize();
-      }
-    }
-    cam.position.copy(e);
-    cam.up.set(0, 1, 0);
-    cam.lookAt(e.x + d.x, e.y + d.y, e.z + d.z);
-    cam.updateMatrixWorld(true);
-    return true;
-  }
-
   viewCamera(cam: THREE.Camera) {
     if (!this.inside) return;
     cam.updateMatrix();
@@ -2441,16 +1978,6 @@ export class Ride {
     return [RIDE_X + lx, RIDE_Z + lz];
   }
 
-  /** Someone standing between the camera and the player's back, in the way of the picture. */
-  private between(x: number, z: number) {
-    const h = this.hero, c = this.cam;
-    if (!this.inside || this.viewMode > 0 || !h || c.d < 0.8) return false;
-    const dx = h[0] - c.x, dz = h[1] - c.z, l = Math.hypot(dx, dz);
-    if (l < 0.6) return false;
-    const m = ((x - c.x) * dx + (z - c.z) * dz) / l;
-    return m > 0 && m < l - 0.25 && Math.abs((x - c.x) * dz - (z - c.z) * dx) / l < 0.4;
-  }
-
   /** Seated and standing passengers and those waiting outside, into the rider buffer from slot n (world positions). */
   riders(buf: Float32Array, n: number) {
     if (!this.att) return n;
@@ -2482,12 +2009,8 @@ export class Ride {
       put(q.side * 1.2, 0.52, q.z, q.side > 0 ? -Math.PI / 2 : Math.PI / 2, this.seats[s], seated(this.seats[s], mo, mate, mateLeft));
     }
     for (const p of this.stands) {
-      const x = p.x + (p.ox ?? 0), z = p.z + (p.oz ?? 0);
-      // (a head right at the lens would fill the picture)
-      if (this.inside && Math.hypot(x - this.cam.x, z - this.cam.z) < (this.cam.d > 0.35 ? 0.42 : 0.2)) continue;
-      if (this.between(x, z)) continue;
-      const mate = this.stands.length < 60 && this.stands.some((o) => o !== p && Math.hypot(o.x - p.x, o.z - p.z) < 0.8);
-      put(x, 0, z, p.yaw, p.seed, standing(p.seed, mo, !!p.vest, !!p.off, mate));
+      const mate = this.stands.some((o) => o !== p && Math.hypot(o.x - p.x, o.z - p.z) < 0.8);
+      put(p.x, 0, p.z, p.yaw, p.seed, standing(p.seed, mo, !!p.vest, !!p.off, mate));
     }
     // the next car's people, through the gangway (seated and standing; nobody walks there)
     const nx = this.nextShown() && this.nextEnd ? this.others.get(this.pf - this.nextEnd) : undefined;

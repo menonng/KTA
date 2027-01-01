@@ -7,8 +7,7 @@
 //    own value takes over (the guided filter's weighting), so no glow runs round the edges;
 //  - a curve that is straight up to the middle and then rolls off to a white point well over 1,
 //    partly along the brightest channel, so bright brick stays brick and does not turn yellow-white;
-//  - the day's colour (tint, split tone, contrast, saturation) is not set here but in environment.ts
-//    GRADE alone: two places multiplied into one another had each to undo part of the other's work.
+//  - the warm cast of the day's grade taken back a little: the sky is blue again, grey stays grey.
 // By night the old path runs as it was (uTone 0); at dusk the two are mixed.
 import { Q } from '../settings';
 
@@ -17,38 +16,23 @@ export const TONE_ON = Q.tone && Q.bloom > 0;
 /** The numbers, in one place. EV = stops (powers of two). */
 export const TONE = {
   /** What the metered average should come to after exposure. */
-  target: 0.33,
+  target: 0.26,
   /** Share of the way there the exposure goes, and its limits (EV). */
-  follow: 0.56, evMin: -1.6, evMax: 2.7,
-  /**
-   * Under a high sun the eye gets used to a lane in the shade: once the average is under this (log2), the exposure
-   * goes this much further per EV, up to so many EV (a lane at noon must not be darker than the same one at dusk).
-   */
-  shadeAt: -3.15, shadeFollow: 1.4, shadeMax: 1.3,
-  /** EV taken from the streets while the sun is low in a clear sky. */
-  dusk: 0.9,
-  /** EV taken from all that stands under a clear sky while one looks towards the sun (a photograph against the light), by day and with it low. */
-  against: 1.1, againstLow: 1.0,
+  follow: 0.5, evMin: -1.6, evMax: 1.3,
   /** Seconds to get used to a darker place (the picture brightens) and to a brighter one. */
   brighten: 0.9, darken: 0.45,
   /** Weight of the meter at the picture's edge and on the sky (1 in the middle). */
   edge: 0.35, sky: 0.3,
-  /**
-   * The sky (and what fades into it) is exposed as if the picture's average were this (log2), whatever the street in
-   * front is: its colours are those of photographs (render/skycolor.ts), where a dark street does not wash the
-   * blue out. `skyHold`: how strictly.
-   */
-  skyAt: -0.2, skyHold: 0.92, skyExposure: 1.02, skyContrast: 1.32,
-  /** EV the sky is given with the sun low, and its tint then: measured beside the table (tools/checks/skypage.entry.ts). */
-  skyLow: 0.62, skyLowTint: [0.985, 1.03, 1.06],
   /** Local tone: EV held back per EV over the average, lifted per EV under it, and the limits. */
-  hold: 0.16, lift: 0.14, localMin: -0.8, localMax: 1.4,
+  hold: 0.2, lift: 0.28, localMin: -0.8, localMax: 1.4,
   /** Variance (EV squared) round a pixel at which half of its own value counts as surroundings. */
   mixed: 0.6,
   /** The curve: straight up to here, white at this many times white; share of the hue-keeping one. */
-  knee: 0.25, white: 3, hue: 0.55, toe: 0.012,
-  /** The value on the screen that the day's contrast (environment.ts GRADE) turns about. */
-  pivot: 0.42,
+  knee: 0.25, white: 3, hue: 0.55, toe: 0.004,
+  /** Share of the grade's colour cast taken back. */
+  whiteBalance: 0.4,
+  /** Over the day's saturation and contrast (environment.ts DAY); contrast turns about `pivot` on the screen. */
+  sat: 0.918, contrast: 1.182, pivot: 0.42,
 };
 
 const f = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
@@ -106,8 +90,6 @@ export const toneGlsl = /* glsl */ `
 uniform sampler2D tWide;
 uniform vec2 uWideSize;
 uniform float uTone;
-uniform vec3 uDayTint, uDayShadow, uDayHigh;
-uniform vec4 uDayGrade; // contrast, saturation, 1 under a high clear sun, 1 under a clear sky
 // Cubic B-spline over a coarse grid in four bilinear lookups: no cell shows.
 vec2 wideAt(vec2 uv) {
   vec2 p = uv * uWideSize - 0.5, i = floor(p), t = p - i, t2 = t * t, t3 = t2 * t;
@@ -124,35 +106,26 @@ vec3 toneCurve(vec3 x) {
   vec3 lo = x * x / (x + T) * ((A + T) / A);
   return min(mix(lo, hi, step(A, x)), 1.0);
 }
-/** Scene light to picture (sRGB, before the vignette's dither). metered: the average, log2; skyK: 1 on the sky, 0 in the street; against: 1 with the open sun before one. */
-vec3 tonePicture(vec3 c, vec2 uv, float metered, float skyK, float against) {
-  metered = mix(metered, ${f(TONE.skyAt)}, skyK * ${f(TONE.skyHold)} * uDayGrade.w);
+/** Scene light to picture (sRGB, before the vignette's dither). metered: the average, log2. */
+vec3 tonePicture(vec3 c, vec2 uv, float metered) {
   c = max(c, 0.0);
   vec2 wide = wideAt(uv);
   float own = log2(dot(c, vec3(0.2126, 0.7152, 0.0722)) + 1e-4) + 3.0;
   float var = max(wide.y - wide.x * wide.x, 0.0);
   float d = mix(wide.x, own, var / (var + ${f(TONE.mixed)})) - 3.0 - metered;
-  // (what does not change over the sky: the exposure, tint and contrast its table was made with)
-  float base = mix(uExposure, ${f(TONE.skyExposure)}, skyK * uDayGrade.w) / 0.6;
+  float base = uExposure / 0.6;
   float ev = clamp((log2(${f(TONE.target)} / base) - metered) * ${f(TONE.follow)}, ${f(TONE.evMin)}, ${f(TONE.evMax)});
-  ev += uDayGrade.z * clamp((${f(TONE.shadeAt)} - metered) * ${f(TONE.shadeFollow)}, 0.0, ${f(TONE.shadeMax)});
-  // (against a clear evening sky the city stands darker, towards a silhouette)
-  ev -= ${f(TONE.dusk)} * (1.0 - uDayGrade.z) * uDayGrade.w * (1.0 - skyK);
-  ev -= mix(${f(TONE.againstLow)}, ${f(TONE.against)}, uDayGrade.z) * against * uDayGrade.w * (1.0 - skyK);
   ev += clamp(-d * (d > 0.0 ? ${f(TONE.hold)} : ${f(TONE.lift)}), ${f(TONE.localMin)}, ${f(TONE.localMax)});
-  float low = skyK * uDayGrade.w * min(1.4 * (1.0 - uDayGrade.z), 1.0);
-  c *= base * exp2(ev + ${f(TONE.skyLow)} * low) * mix(vec3(1.0), vec3(${TONE.skyLowTint.map(f).join()}), low);
-  vec3 tint = uDayTint * mix(uDayShadow, uDayHigh, smoothstep(0.02, 0.8, dot(c, vec3(0.2126, 0.7152, 0.0722))));
-  // (the table's colours are for the noon's tint: the evening's would yellow them a second time)
-  c *= mix(tint, vec3(1.025, 1.008, 0.92), skyK * uDayGrade.w);
+  c *= base * exp2(ev) * pow(uTint, vec3(${f(1 - TONE.whiteBalance)}));
+  c *= mix(uShadow, uHigh, smoothstep(0.02, 0.8, dot(c, vec3(0.2126, 0.7152, 0.0722))));
   float m = max(max(c.r, c.g), max(c.b, 1e-6));
   c = mix(toneCurve(c), c / m * toneCurve(vec3(m)).x, ${f(TONE.hue)});
   float g = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  return clamp(mix(vec3(g), c, uDayGrade.y), 0.0, 1.0);
+  return clamp(mix(vec3(g), c, uSat * ${f(TONE.sat)}), 0.0, 1.0);
 }
 /** Contrast on the screen's own scale, about its middle: neither end is cut off. */
-vec3 toneContrast(vec3 s, float skyK) {
+vec3 toneContrast(vec3 s) {
   const float P = ${f(TONE.pivot)};
-  float k = mix(uDayGrade.x, ${f(TONE.skyContrast)}, skyK * uDayGrade.w);
+  float k = uContrast * ${f(TONE.contrast)};
   return mix(P * pow(s / P, vec3(k)), 1.0 - (1.0 - P) * pow((1.0 - s) / (1.0 - P), vec3(k)), step(P, s));
 }`;
