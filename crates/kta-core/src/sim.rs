@@ -1041,6 +1041,22 @@ impl Crowd {
         self.agents.len()
     }
 
+    /// Only the first `n` people are kept: a start made ahead of time (web/scripts/bakecore.mjs)
+    /// has as many as any quality tier asks for. (A group's leader has the lowest number of it.)
+    pub fn keep(&mut self, n: usize) {
+        if n >= self.agents.len() {
+            return;
+        }
+        self.agents.truncate(n);
+        self.out.truncate(n * 4);
+        self.trips.truncate(n);
+        self.rests.truncate(n);
+        self.asides.truncate(n);
+        self.halted.truncate(n);
+        self.info.truncate(n);
+        (self.target, self.active) = (n, n);
+    }
+
     /// How many pedestrians are out (the first `n`; time of day and place set it).
     pub fn set_active(&mut self, n: usize) {
         self.target = n;

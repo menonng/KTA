@@ -62,6 +62,7 @@ export const game_ground_ys: (a: number, b: number, c: number) => [number, numbe
 export const game_hide_buildings: (a: number, b: number, c: number) => [number, number];
 export const game_hill_layout: (a: number) => [number, number];
 export const game_hill_top: (a: number, b: number, c: number) => number;
+export const game_keep_crowd: (a: number, b: number) => void;
 export const game_lamps: (a: number) => [number, number];
 export const game_lane_cell_size: (a: number) => number;
 export const game_lane_marks_cell: (a: number, b: number, c: number) => [number, number];

@@ -223,6 +223,10 @@ export class Game {
      */
     hill_top(x: number, z: number): number;
     /**
+     * Keep the first `n` people only (kta_core::sim::Crowd::keep), before the first step.
+     */
+    keep_crowd(n: number): void;
+    /**
      * Street lamp light pools: x, z.
      */
     lamps(): Float32Array;
@@ -978,6 +982,7 @@ export interface InitOutput {
     readonly game_hide_buildings: (a: number, b: number, c: number) => [number, number];
     readonly game_hill_layout: (a: number) => [number, number];
     readonly game_hill_top: (a: number, b: number, c: number) => number;
+    readonly game_keep_crowd: (a: number, b: number) => void;
     readonly game_lamps: (a: number) => [number, number];
     readonly game_lane_cell_size: (a: number) => number;
     readonly game_lane_marks_cell: (a: number, b: number, c: number) => [number, number];

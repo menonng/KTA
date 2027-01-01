@@ -1242,6 +1242,11 @@ impl Game {
         self.w.crowd.pair_child(i as usize, l as usize)
     }
 
+    /// Keep the first `n` people only (kta_core::sim::Crowd::keep), before the first step.
+    pub fn keep_crowd(&mut self, n: u32) {
+        self.w.keep_crowd(n as usize);
+    }
+
     pub fn crowd_count(&self) -> u32 {
         self.w.crowd.len() as u32
     }

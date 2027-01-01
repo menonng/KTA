@@ -569,6 +569,13 @@ export class Game {
         return ret;
     }
     /**
+     * Keep the first `n` people only (kta_core::sim::Crowd::keep), before the first step.
+     * @param {number} n
+     */
+    keep_crowd(n) {
+        wasm.game_keep_crowd(this.__wbg_ptr, n);
+    }
+    /**
      * Street lamp light pools: x, z.
      * @returns {Float32Array}
      */

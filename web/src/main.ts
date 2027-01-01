@@ -152,6 +152,7 @@ import { createRenderer, watchContext, showNoWebGL, NoWebGL } from './platform/g
 import { BUS_ROUTES } from './render/busRoutes';
 import { freedom } from './play/freedom';
 import { StreetKinds, streetCrowd, MOST as CROWD_MOST } from './sim/streetkinds';
+import { bakedGame, coreBaked } from './corestate';
 import { records, restoreRecords } from './play/jobrecords';
 import type { Tumble } from './play/tumble';
 
@@ -322,9 +323,9 @@ async function boot() {
           .catch(() => '');
   // the streams' channels (kta_core::channel, render/streams.ts; ?nostreams: as before them)
   const streamsP = params.has('nostreams') ? Promise.resolve(null) : fetch(packed(`data/${here.id}.streams.json`)).then((r) => (r.ok ? (r.json() as Promise<{ names: string[]; flat: number[] }>) : null)).catch(() => null);
-  const [wasm, bin, atlas] = await Promise.all([
+  const fromBake = coreBaked(CROWD_POOL);
+  const [wasm, atlas] = await Promise.all([
     init({ module_or_path: wasmUrl }),
-    loadRegion(here.id),
     fetch(packed(`data/${here.signs ?? `${here.id}.signs.json`}`)).then((r) => r.json() as Promise<SignAtlas>),
     font.load().then((f) => document.fonts.add(f)),
     loadStopNames(here.id),
@@ -332,36 +333,44 @@ async function boot() {
   const tFetched = performance.now();
   void Promise.allSettled([texP, carModelsP, terrainP]).then(startFilesIn);
   const memory = wasm.memory as WebAssembly.Memory;
+  const yieldNow = () => new Promise<void>((r) => setTimeout(r, 0));
   // The whole map takes seconds to set up: a stage at a time, yielding between them, so the page
   // keeps answering (one long call made browsers report it as unresponsive).
-  const gb = new GameBoot(new Uint8Array(bin), 20261127, CROWD_POOL);
-  const yieldNow = () => new Promise<void>((r) => setTimeout(r, 0));
+  const setUp = async (): Promise<Game> => {
+    const gb = new GameBoot(new Uint8Array(await loadRegion(here.id)), 20261127, CROWD_POOL);
+    {
+      // (the road decks are laid over the land: kta_core::roadlevel lay_over_land)
+      const land = await terrainP;
+      if (land) gb.set_land(...terrainForCore(land));
+      // (stations with a plan of their real shape: kta_core::station_shape)
+      const plans = await stationPlansP, bad = plans && gb.set_stations(plans);
+      if (plans.includes('"surface"')) setPlanRings(JSON.parse(plans));
+      if (bad) console.warn('station plans left out:', bad);
+      const s = await streamsP;
+      if (s) gb.set_streams(new Float32Array(s.flat));
+      const u = await realP;
+      if (u) (gb.set_real_uses(new Float32Array(u.flat)), gb.set_grounds(new Float32Array(u.grounds ?? [])));
+    }
+    for (;;) {
+      if (loadEl) loadEl.textContent = `${regionName} 짓는 중… ${gb.done()}/${gb.stages()}`;
+      await yieldNow();
+      if (gb.step()) break;
+    }
+    return gb.finish();
+  };
+  // (a build holds the state this leaves, src/corestate.ts)
+  const baked = fromBake ? await bakedGame(memory, CROWD_POOL, (n, of) => loadEl && (loadEl.textContent = `${regionName} 펴는 중… ${Math.round((n / of) * 100)}%`)) : null;
+  const game: Game = baked ?? (await setUp());
   {
-    // (the road decks are laid over the land: kta_core::roadlevel lay_over_land)
-    const land = await terrainP;
-    if (land) gb.set_land(...terrainForCore(land));
-    // (stations with a plan of their real shape: kta_core::station_shape)
-    const plans = await stationPlansP, bad = plans && gb.set_stations(plans);
+    const plans = baked ? await stationPlansP : '';
     if (plans.includes('"surface"')) setPlanRings(JSON.parse(plans));
-    if (bad) console.warn('station plans left out:', bad);
-    const s = await streamsP;
-    if (s) gb.set_streams(new Float32Array(s.flat));
-    const u = await realP;
-    if (u) (gb.set_real_uses(new Float32Array(u.flat)), gb.set_grounds(new Float32Array(u.grounds ?? [])));
   }
-  for (;;) {
-    if (loadEl) loadEl.textContent = `${regionName} 짓는 중… ${gb.done()}/${gb.stages()}`;
-    await yieldNow();
-    if (gb.step()) break;
-  }
-  const game: Game = gb.finish();
   {
     // The land's heights: the screen lifts the world by them; the core gives each building its pad.
     const td = await terrainP;
     if (td) {
       setTerrain(td);
-      const [head, t] = terrainForCore(td);
-      game.set_terrain(head, t);
+      if (!baked) game.set_terrain(...terrainForCore(td));
       setCorePad((x, z) => game.pad_of(x, z));
       setCoreWallPad((x, z) => game.pad_at(x, z));
     }
@@ -497,7 +506,7 @@ async function boot() {
   // Signs (shop signs, directories, banners, exit signs) from the map data.
   // The artwork streams in after the first frames (about 15 MB of KTX2).
   const [cxDoc, useDoc, campusDoc, facDoc, frontsDoc] = await overlayP;
-  game.settle_signs(new Float32Array(cxDoc?.flat ?? []), new Float32Array((!params.has('nouses') && useDoc?.restyle) || []), new Float32Array((!params.has('nocampus') && campusDoc?.flat) || []));
+  if (!baked) game.settle_signs(new Float32Array(cxDoc?.flat ?? []), new Float32Array((!params.has('nouses') && useDoc?.restyle) || []), new Float32Array((!params.has('nocampus') && campusDoc?.flat) || []));
   // (what the hand-built buildings round 홍대입구 stand in for: render/heroes; ?noheroes: off)
   const heroesOn = (heroSet.on = here.id === 'seoul' && !params.has('noheroes'));
   if (heroesOn) game.clear_buildings(new Float32Array(HEROES.flatMap((h) => h.at.flat()))), game.add_obstacles(new Float32Array(OUTSIDE));

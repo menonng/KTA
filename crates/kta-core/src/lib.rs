@@ -762,6 +762,12 @@ impl World {
         order
     }
 
+    /// See `sim::Crowd::keep`.
+    pub fn keep_crowd(&mut self, n: usize) {
+        self.crowd.keep(n);
+        self.ped_y.truncate(n);
+    }
+
     /// Setting up is over: walking-surface cells far from the player may be dropped now.
     pub fn release_boot(&mut self) {
         self.ground.boot.set(false);
