@@ -1,7 +1,9 @@
 // The entertainment company's two houses by the river road (희우정로1길): the silver shell of 2020 and the
 // bare concrete one of 2010 beside it (docs/districts/hapjeong.md 1, 2).
+import { guest, I, room } from '../../indoors';
 import { Face, rgb, shade, type Kit, type Look, type V2, type V3 } from '../../kit';
 import { DARK, G, L, line, mix, pine, sheet, skin } from './parts';
+import { ALU, bed, bench, bin, bollard, cable, caged, camera, can, fit, grate, guard, INK, leaf, louvre, manhole, pipe, pot, power, sheetOf, shopfront, spots, vent } from './street';
 
 const SILVER = rgb(150, 151, 160), FRAME = rgb(84, 86, 98), PALE = rgb(206, 200, 194), LINE = rgb(222, 216, 204), PAVE = rgb(126, 120, 114);
 /** Street front, its east end first (the map's frame, 6.4 m north of OSM's as its neighbours are). */
@@ -306,22 +308,35 @@ export function soundOld(k: Kit) {
   const slab = (pts: V2[], y0: number, y1: number, l: Look = Q) => k.block('conc', pts.map(([u, d]) => f.xz(u, d)), y0, y1, l, true);
   // the tower: its side wall, the slab standing forward of the corner, the notch with the balconies between them
   w.wall('conc', 2.6, w.len - 6, 0, H, [{ u0: 9.6, u1: 11.6, y0: 19.9, y1: 20.5 }, { u0: 10.8, u1: 11.3, y0: 12.4, y1: 16.6 }, { u0: 9.4, u1: 11.2, y0: 8.4, y1: 9 }, { u0: 11, u1: 11.4, y0: 4.4, y1: 6 }], Q);
-  for (const h of [{ u0: 9.6, u1: 11.6, y0: 19.9, y1: 20.5 }, { u0: 10.8, u1: 11.3, y0: 12.4, y1: 16.6 }, { u0: 9.4, u1: 11.2, y0: 8.4, y1: 9 }, { u0: 11, u1: 11.4, y0: 4.4, y1: 6 }]) w.reveal('conc', h, 0.3, R), w.glass(h.u0, h.u1, h.y0, h.y1, -0.3, { nu: 1, nv: 1, col: rgb(52, 60, 66), line: 0.03, use: 0 });
+  for (const h of [{ u0: 9.6, u1: 11.6, y0: 19.9, y1: 20.5 }, { u0: 10.8, u1: 11.3, y0: 12.4, y1: 16.6 }, { u0: 9.4, u1: 11.2, y0: 8.4, y1: 9 }, { u0: 11, u1: 11.4, y0: 4.4, y1: 6 }]) w.reveal('conc', h, 0.3, R), w.glass(h.u0, h.u1, h.y0, h.y1, -0.3, { nu: 1, nv: Math.max(1, Math.round((h.y1 - h.y0) / 1.5)), col: rgb(52, 60, 66), line: 0.03, use: 0 }), k.detail(() => (w.frame(h, -0.3, 0.05, 0.08, dark, { u: h.u1 - h.u0 > 1.5 ? [h.u0 + 0.7] : [], y: h.y1 - h.y0 > 3 ? [h.y0 + 1.4, h.y0 + 2.8] : [] }), w.box('metal', h.u0 - 0.04, h.u1 + 0.04, h.y0 - 0.03, h.y0, -0.3, 0.05, dark)));
   slab([[10.4, 0], [14.4, 0], [14.4, -0.9], [10.4, -0.9]], 0, H + 0.4);
   slab([[10.4, -0.9], [12.6, -0.9], [12.6, -2.6], [10.4, -2.6]], 0, H);
   slab([[10.4, -2.6], [14.4, -2.6], [14.4, -7], [10.4, -7]], H - 0.35, H + 0.4);
   slab([[10.4, -0.9], [14.4, -0.9], [14.4, -2.6], [10.4, -2.6]], H - 0.35, H + 0.4);
   const n = new Face(k, f.xz(12.6, -2.6), f.xz(14.4, -2.6));
   n.rect('conc', 0, 1.8, 0, H, 0, R);
-  w.box('metal', 1.1, 2.6, 0.2, 8.6, -0.35, -0.25, dark);
+  // (at its foot a stair hall behind dark glass, a long lamp burning in it)
+  const sh = { u0: 0.9, u1: 2.6, y0: 0.15, y1: 8.55 };
+  room(k, w, sh.u0, sh.u1, sh.y0, sh.y1, -0.14, 1.6, { floor: rgb(120, 118, 114), wall: rgb(150, 146, 138), ceil: rgb(190, 188, 182), lamps: 'spots' });
+  w.pane(sh.u0, sh.u1, sh.y0, sh.y1, -0.08, 0.42, 1.5);
+  w.box('inn', 1.62, 1.68, 1.2, 5.2, -1.2, -1.14, I(rgb(255, 206, 120), 1, 3));
+  k.detail(() => {
+    w.frame(sh, -0.1, 0.07, 0.14, dark, { u: [1.75], y: [2.45, 4.5, 6.5] });
+    for (let q = 0; q < 2; q++) for (let j = 0; j < 9; j++) w.box('inn', 0.95 + (q ? 8 - j : j) * 0.17, 1.14 + (q ? 8 - j : j) * 0.17, 0.4 + q * 2.9 + j * 0.3, 0.46 + q * 2.9 + j * 0.3, -1.66, -0.95, I(rgb(168, 164, 156), 1.2));
+    w.box('metal', 1.68, 1.71, 1, 2.1, 0.05, 0.08, ALU);
+  });
   for (let i = 0; i < 6; i++) {
     const y = 8.8 + i * 3.05;
     slab([[12.6, -0.9], [14.4, -0.9], [14.4, -2.6], [12.6, -2.6]], y - 0.18, y);
     // (a pale board closes half of each balcony)
-    w.box('metal', 1.75, 2.6, y + 0.05, y + 2.1, -0.12, -0.04, L(rgb(196, 200, 204)), true);
+    w.box('metal', 1.75, 2.6, y + 0.05, y + 2.1, -0.12, -0.04, L(rgb(184, 188, 192), 0.1, 0), true);
     k.detail(() => {
       for (const q of [0.35, 0.7, 1.05]) w.wire('metal', [[0.95, y + q, -0.06], [1.75, y + q, -0.06]], 0.04, dark);
-      w.box('metal', 0.95, 1.0, y, y + 1.05, -0.09, -0.04, dark);
+      for (let u = 0.95; u < 1.76; u += 0.115) w.box('metal', u, u + 0.018, y, y + 1.05, -0.08, -0.05, dark);
+      w.wire('metal', [[0.95, y + 1.07, -0.06], [1.75, y + 1.07, -0.06]], 0.06, dark);
+      // (the way out on to it, a round lamp, a drain spout)
+      n.box('metal', 0.35, 1.2, y + 0.02, y + 2.1, 0, 0.05, L(rgb(92, 96, 98)), true), n.box('metal', 1.06, 1.1, y + 0.95, y + 1.1, 0.05, 0.12, ALU), n.box('lamp', 1.4, 1.56, y + 2.2, y + 2.3, 0, 0.07, L(rgb(255, 222, 176)), true);
+      w.box('metal', 2.45, 2.5, y - 0.12, y - 0.07, -0.05, 0.14, ALU);
     });
   }
   // the middle block behind the shell
@@ -330,7 +345,21 @@ export function soundOld(k: Kit) {
   const g = new Face(k, f.xz(0, -3.4), f.xz(10.4, -3.4));
   g.rect('conc', 0, 10.4, 22.2, 24.4, 0, Q);
   g.glass(0, 10.4, 5, 22.2, 0, { nu: 7, nv: 12, col: rgb(38, 50, 52), line: 0.04, use: 0 });
-  g.rect('conc', 0, 10.4, 0, 5, 0, R);
+  // the way in under the shell: a desk and seats behind clear glass, a small café beside them
+  const gh = { u0: 0.5, u1: 9.9, y0: 0.16, y1: 3.5 };
+  g.wall('conc', 0, 10.4, 0, 5, [gh], Q);
+  shopfront(k, g, gh, { trades: ['cafe', 'lobby'], seed: 4, d: -0.3, lining: R, posts: [2.1, 3.7, 5.3, 6.15, 7.0, 8.45], bars: [2.55], doors: [[5.3, 6.15, 'l'], [6.15, 7.0, 'r']], tint: rgb(176, 170, 160) });
+  k.detail(() => {
+    g.letters('hapjeong_old_no', 4.0, 3.9, 0.55, { col: rgb(206, 204, 198), d: 0.03, t: 0.06, day: 0.06, night: 1 });
+    sheetOf(k, g, 'hj_hours', 7.6, 1.1, 0.72, -0.285, { rim: null, night: 0.2 });
+    sheetOf(k, g, 'hj_n3', 10.15, 1.75, 0.24, 0), sheetOf(k, g, 'hj_cctv', 0.25, 1.5, 0.32, 0);
+    // card reader and bell beside the doors, a standing notice
+    g.box('metal', 9.98, 10.08, 1.05, 1.3, 0, 0.04, INK), g.rect('face', 10.0, 10.06, 1.2, 1.24, 0.045, G(rgb(110, 176, 138), 0.2, 1));
+  });
+  louvre(k, g, 7.2, 9.9, 3.9, 4.7);
+  camera(k, g, 10.1, 3.3), camera(k, g, 0.25, 3.3, 0, 1);
+  k.block('stone', [[0, 0.9], [10.3, 0.9], [10.3, -3.4], [0, -3.4]].map(([u, d]) => f.xz(u, d)), 0, 0.15, L(rgb(138, 136, 132), 0.9, 0.45));
+  for (let i = 0; i < 2; i++) f.box('stone', 3.6, 7.8, 0, 0.15 - 0.075 * (i + 1) + 0.0, 0.9 + i * 0.3, 1.2 + i * 0.3, L(rgb(150, 148, 144), 0.9, 0));
   k.cap('conc', mid.map(([u, d]) => f.xz(u, d)), 24.4, L(rgb(120, 118, 112)));
   k.block('conc', [[0, -26], [0.4, -26], [0.4, -31], [0, -31]].map(([u, d]) => f.xz(u, d)), 24.4, 25.4, Q);
   // the shell: leans out going down, then rolls under onto two piers
@@ -347,7 +376,10 @@ export function soundOld(k: Kit) {
   }
   k.bar('metal', f.at(edge(15) - 0.2, 15.4, 0.12), f.at(edge(15) - 1.5, 15, 0.12), 0.36, 0.14, L(rgb(196, 200, 202)));
   k.bar('metal', f.at(1.2, 11.4, 0.75), f.at(3.4, 11.1, 0.75), 0.36, 0.14, L(rgb(196, 200, 202)));
-  for (const u of [2, 6]) k.tube('conc', ...f.xz(u, -1.8), 0.4, 0, 5.6, Q, 14);
+  for (const u of [2, 6]) k.tube('conc', ...f.xz(u, -1.8), 0.4, 0, 5.6, Q, 18);
+  // (lamps in the shell's curled foot, and at the foot of its piers)
+  spots(k, [0.9, 3, 4.5, 7.2].flatMap((u) => [f.at(u, 5.28, -2.9)]));
+  k.detail(() => { for (const u of [2, 6]) { const p = f.part(u - 0.5, u + 0.5, -1.38); p.wash(0.15, 0.85, 0.2, 3.4, 0, rgb(84, 62, 38)); k.box('lamp', ...f.at(u, 0.16, -1.2), 0.07, 0.02, 0.07, 0, L(rgb(255, 226, 180))); } });
   // river side: piers, a deep ledge, four floors of glass in a frame of pale metal, the roof that flies past it
   const P2 = L(rgb(206, 206, 204));
   s.box('metal', 0, s.len, 8, 8.7, -6, 0.5, P2, true);
@@ -362,7 +394,24 @@ export function soundOld(k: Kit) {
     k.detail(() => { for (let j = 1; j < 9; j++) s.box('metal', 0.5 + j * 1.5 - 0.04, 0.5 + j * 1.5 + 0.04, y, y + 3.875, -0.1, 0.05, steel); });
   }
   for (const u of [0.6, 5, 9.6, s.len - 1.1]) s.box('conc', u, u + 0.7, 0, 8, -2, -1.2, Q);
-  s.glass(0.4, s.len - 0.4, 0, 8, -6, { nu: 8, nv: 3, col: rgb(74, 82, 84), line: 0.05, use: 0 });
+  // (behind the piers two floors of glass: a canteen, offices over it)
+  for (const [a, b, tr] of [[0.12, 3.25, ['cafe', 'lobby']], [3.75, 7.9, ['office', 'office']]] as const) {
+    const hh = { u0: 0.4, u1: s.len - 0.4, y0: a, y1: b };
+    fit(k, s, hh.u0, hh.u1, a, b, -6, tr, 11);
+    k.detail(() => s.frame(hh, -6, 0.06, 0.12, dark, { u: Array.from({ length: 8 }, (_, i) => 0.4 + ((i + 1) * (s.len - 0.8)) / 9), y: a < 1 ? [2.5] : [4.8] }));
+  }
+  s.rect('conc', 0, s.len, 3.25, 3.75, -5.98, R), s.rect('conc', 0, s.len, 7.9, 8, -5.98, R);
+  leaf(k, s, 6.47, 7.96, 0.12, 2.5, -6, INK);
+  for (const [a, b] of [[s.xz(0, -6), s.xz(0, 0)], [s.xz(s.len, 0), s.xz(s.len, -6)]] as [V2, V2][]) { const q = new Face(k, b, a); q.rect('conc', 0, 5, 3.5, 8, 0, R); }
+  spots(k, [1.9, 4.4, 7.3, 10, 12.6].flatMap((u) => [s.at(u, 7.96, -3.4), s.at(u, 3.28, -3.6)]));
+  k.block('stone', [[0, 0.6], [s.len, 0.6], [s.len, -6], [0, -6]].map(([u, d]) => s.xz(u, d)), 0, 0.1, L(rgb(142, 138, 132), 0.9, 0.9));
+  bed(k, s, 0.8, 4.6, -0.3, 0.6, 0.5, 31), bed(k, s, 10, 13.6, -0.3, 0.6, 0.5, 37);
+  for (const u of [6.2, 8.6]) bench(k, ...s.xz(u, -2.6), Math.atan2(s.n[0], s.n[1]), 1.7, 0.1, true);
+  pot(k, ...s.xz(5.5, -4.9), 0.34, 0.5, 51, undefined, 0.1, 1.4), pot(k, ...s.xz(9, -4.9), 0.34, 0.5, 52, undefined, 0.1, 1.4);
+  // the offices' rails and blinds rolled at different heights
+  k.detail(() => {
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 9; j++) { const y = 8.7 + i * 3.875 + 3.875, q = ((i * 5 + j * 3) % 7) * 0.22; if (q > 0.3) s.rect('metal', 0.62 + j * ((s.len - 1) / 9), 0.38 + (j + 1) * ((s.len - 1) / 9), y - 0.2 - q, y - 0.12, -0.72, L(rgb(186, 184, 176), 0.05, 0)); }
+  });
   s.box('metal', -0.4, s.len + 0.4, 3.3, 3.5, -5, 0.2, steel, true);
   w.rect('conc', w.len - 6, w.len, 8.7, H - 3, 0, Q), w.rect('conc', w.len - 6, w.len - 5, 0, 8.7, 0, Q);
   const roof = [[s.len - 5.5, 1.6], [s.len + 0.6, 1.6], [s.len + 0.6, -15], [s.len - 2.4, -15]] as V2[];
@@ -371,8 +420,31 @@ export function soundOld(k: Kit) {
   // plant on the tower's roof: a row of coolers behind a thin rail
   k.block('conc', [[10.4, -7], [14.4, -7], [14.4, -24], [10.4, -24]].map(([u, d]) => f.xz(u, d)), 24.4, H, Q);
   k.detail(() => {
-    for (let i = 0; i < 9; i++) w.box('metal', 4.2 + i * 1.25, 5.25 + i * 1.25, H, H + 1.35, -1.6, -0.7, L(rgb(120, 122, 124)));
-    for (const q of [0.5, 1.0]) w.wire('metal', [[0.2, H + 0.4 + q, -0.1], [21, H + 0.4 + q, -0.1]], 0.04, steel);
-    for (let u = 0.2; u < 21.4; u += 1.75) w.box('metal', u - 0.02, u + 0.02, H, H + 1.4, -0.12, -0.08, steel);
+    for (const [i, u] of [3.4, 4.55, 6.3, 7.45, 9.2, 10.35, 12.1, 13.25, 16].entries()) caged(k, w, u, H + 0.02, -0.35 - (i % 2) * 0.02);
+    // pipes from them to a riser, a steel ladder up the stair head, two masts, lamps
+    for (const q of [0.12, 0.22]) w.wire('metal', [[3.4, H + q, -1.42 - q], [19, H + q, -1.42 - q]], 0.07, L(rgb(188, 186, 178)));
+    for (const [u, d, h] of [[1.2, -1.2, 2.6], [20, -1.8, 3.4]]) { const p = w.xz(u, d); k.tube('metal', p[0], p[1], 0.025, H, H + h, steel, 6); for (const y of [0.7, 0.85, 0.95]) k.bar('metal', w.at(u - 0.35 * y, H + h * y, d), w.at(u + 0.35 * y, H + h * y, d), 0.015, 0.015, steel); }
   });
+  guard(k, [f.at(14.3, H + 0.4, -6.9), f.at(14.3, H + 0.4, -0.1), f.at(10.5, H + 0.4, -0.1), f.at(10.5, H + 0.4, -6.9)], 1.05, steel, 1.4);
+  guard(k, [f.at(14.3, H, -7.1), f.at(14.3, H, -23.9), f.at(10.5, H, -23.9), f.at(10.5, H, -7.1)], 1.1, steel, 1.5);
+  // the stair head on the lower roof, its door, a tank, a drum of cable, the parapet's coping
+  k.block('conc', [[4.4, -9], [9, -9], [9, -14], [4.4, -14]].map(([u, d]) => f.xz(u, d)), 24.4, 27.3, Q);
+  { const q = new Face(k, f.xz(4.4, -9), f.xz(9, -9)); leaf(k, q, 1.6, 2.5, 24.45, 26.5, 0, L(rgb(96, 102, 104))); can(k, q, 3.1, 26.5, 0); }
+  k.roof('conc', mid.map(([u, d]) => f.xz(u, d)), 25, 0.58, 0.22, Q, L(rgb(118, 120, 112), 1.5, 1.5)), k.ring('conc', mid.map(([u, d]) => f.xz(u, d)), 24.35, 25, Q);
+  k.detail(() => { const p = f.xz(3, -20); k.tube('metal', p[0], p[1], 0.95, 24.8, 26.9, L(rgb(178, 182, 180), 0.5, 0.5), 16); for (let i = 0; i < 4; i++) k.box('metal', ...f.at(2.1 + (i % 2) * 1.8, 24.4, -19.1 - (i >> 1) * 1.8), 0.06, 0.45, 0.06, 0, INK); });
+  // the blind east side: rain pipes, vents, louvres and a door for goods
+  pipe(k, e, 9, 0, 24.2), pipe(k, e, 21.5, 0, 24.2);
+  louvre(k, e, 10.5, 13.5, 0.5, 2.6), louvre(k, e, 15, 16.6, 9.2, 10), louvre(k, e, 15, 16.6, 15.4, 16.2);
+  e.box('metal', 17.2, 19.2, 0.05, 2.5, 0, 0.06, L(rgb(108, 112, 112), 0, 0.12)), e.box('metal', 17.1, 19.3, 2.62, 2.7, 0, 0.9, steel, true);
+  for (let i = 0; i < 6; i++) vent(k, e, 23.2, 4.2 + i * 3.1), vent(k, e, 7.4, 4.2 + i * 3.1);
+  can(k, e, 20, 2.9), power(k, e, 24.6, 1.1, 3), camera(k, e, 26.6, 3.4), cable(k, e.at(24.9, 3.1, 0.06), e.at(9.1, 3.3, 0.06), 0.06, 0.03);
+  pipe(k, w, 21.6, 0, 20), vent(k, w, 7.2, 10.6), vent(k, w, 7.2, 13.7), vent(k, w, 7.2, 16.8), camera(k, w, 3.2, 3.6), can(k, w, 4.2, 3.2, 0, { down: 2.6 });
+  // before the tower: the bed in dark boards with a wire fence round it, paving, posts
+  bed(k, f, 9.9, 14.3, 0.9, 2.3, 0.8, 61, { l: L(rgb(74, 66, 62), 0, 0.16), m: 'metal', r: 0.48 });
+  guard(k, [f.at(9.8, 0, 2.5), f.at(14.5, 0, 2.5), f.at(14.5, 0, 0.9)], 1.15, L(rgb(84, 84, 84)), 1.2, 4);
+  k.block('stone', [[-0.3, 3], [14.6, 3], [14.6, 0], [-0.3, 0]].map(([u, d]) => f.xz(u, d)), 0, 0.05, L(rgb(128, 124, 118), 0.6, 0.3));
+  for (const u of [0.3, 2, 8.4]) bollard(k, ...f.xz(u, 2.6));
+  grate(k, ...f.xz(5.7, 2.2), Math.atan2(-f.t[1], f.t[0]), 4.4), manhole(k, ...f.xz(1.4, 2)), bin(k, ...f.xz(9.2, 0.2), 0.05);
+  bed(k, f, 0.2, 3, 0.95, 1.7, 0.45, 67);
+  k.detail(() => { const p = f.xz(7.6, -2.5); guest(k, p[0], 0.15, p[1], 0.4, false, rgb(60, 64, 70), rgb(24, 21, 20), 0.5); });
 }

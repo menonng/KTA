@@ -3,7 +3,7 @@
 import { Face, inset, outward, rgb, rng, shade, type Kit, type Look, type V2, type V3 } from '../../kit';
 import { DARK, L, mix } from './parts';
 
-const TEAL = rgb(88, 130, 133), LINE = L(rgb(164, 176, 174)), TAN = rgb(180, 171, 157), STONE = L(TAN, 1.2, 0.6, 2), LAWN = L(rgb(66, 74, 42)), CAP = L(shade(TAN, 1.03), 1.2, 0.6);
+export const TEAL = rgb(88, 130, 133), LINE = L(rgb(164, 176, 174)), TAN = rgb(180, 171, 157), STONE = L(TAN, 1.2, 0.6, 2), LAWN = L(rgb(66, 74, 42)), CAP = L(shade(TAN, 1.03), 1.2, 0.6);
 
 /** The south-east tower's outline (the other two are the same shape further west and north). */
 const T: V2[] = [[-1010.3, 695.65], [-1006.05, 700.3], [-1006.6, 702.35], [-1000.25, 704.3], [-1001.45, 708.4], [-999.1, 709.1], [-998.2, 704.85], [-991.9, 706.7], [-991.45, 704.5], [-985.5, 703.05], [-984.7, 706.85], [-981.9, 706.15], [-979.95, 714.4], [-983.55, 715.35], [-981.9, 722.25], [-1004.65, 743.5], [-1016.05, 739.75], [-1018.35, 736.15], [-1022.5, 722.8], [-1023.7, 709.95], [-1018.5, 705.1], [-1021.2, 702.2], [-1015.05, 696.35], [-1013.15, 698.35]];
@@ -83,7 +83,7 @@ export const mallWest = (k: Kit) => {
 export const mallNorth = (k: Kit) => tower(k, -17.35, -79.3, 29, 7);
 
 /** Points on a smooth closed line through p. */
-function smooth(p: V2[], n = 4): V2[] {
+export function smooth(p: V2[], n = 4): V2[] {
   const o: V2[] = [];
   for (let i = 0; i < p.length; i++) {
     const [a, b, c, d] = [-1, 0, 1, 2].map((j) => p[(i + j + p.length) % p.length]);
@@ -95,11 +95,11 @@ function smooth(p: V2[], n = 4): V2[] {
   return o;
 }
 /** Glass round a ring, one pane a stretch. */
-function ribbon(k: Kit, pts: V2[], y0: number, y1: number, col = rgb(52, 62, 62), use = 2, w = 1.5) {
+export function ribbon(k: Kit, pts: V2[], y0: number, y1: number, col = rgb(52, 62, 62), use = 2, w = 1.5) {
   for (const f of k.faces(pts)) f.glass(0, f.len, y0, y1, 0, { nu: Math.max(1, Math.round(f.len / w)), nv: 1, col, line: 0.04, use });
 }
 /** Planting on a roof. */
-function garden(k: Kit, pts: V2[], y: number, n: number, r: number, seed: number) {
+export function garden(k: Kit, pts: V2[], y: number, n: number, r: number, seed: number) {
   const R = rng(seed), x = pts.map((p) => p[0]), z = pts.map((p) => p[1]), lo = [Math.min(...x), Math.min(...z)], hi = [Math.max(...x), Math.max(...z)];
   k.cap('conc', pts, y, LAWN);
   k.detail(() => {
@@ -143,61 +143,6 @@ function westBase(k: Kit) {
     for (let u = 1.5; u + 6 < f.len; u += 8) f.box('metal', u, u + 6, 5.9, 8, -0.05, 0.04, L(rgb(118, 104, 92), 6, 0.2));
     f.glass(1.2, f.len - 1.2, 0.1, 3.4, 0.03, { nu: Math.round((f.len - 2.4) / 1.8), nv: 1, col: rgb(52, 60, 60), line: 0.05, use: 2 });
   }
-}
-
-/** The kidney-shaped pavilion with a lawn on it, and the round court with its lattice roof. */
-export function mallCourt(k: Kit) {
-  const P: V2[] = [[-1083, 732.15], [-1086.05, 733.3], [-1091.8, 721], [-1094.55, 713.25], [-1092, 716.5], [-1078.6, 720.95], [-1072.55, 719.6], [-1067.15, 719.15], [-1060.1, 719.95], [-1053.6, 722.55], [-1049.6, 726.25], [-1047, 731.2], [-1046.35, 735.1], [-1047.6, 738.95], [-1050.4, 740.65], [-1054, 741.2], [-1059.2, 740.05], [-1061.8, 737.75], [-1063.15, 730.75], [-1065.9, 726.15], [-1070.85, 724.85], [-1079.9, 730.3]];
-  const r = outward(P), g = inset(r, 0.9);
-  ribbon(k, g, 0, 3.6), k.cap('metal', r, 3.6, L(rgb(120, 112, 100)), true);
-  k.ring('stone', r, 3.6, 5.6, STONE), k.cap('stone', r, 5.6, CAP, false, [g]), ribbon(k, g, 5.6, 7.7, rgb(58, 66, 64));
-  k.cap('metal', r, 7.7, L(rgb(120, 112, 100)), true), k.ring('stone', r, 7.7, 11.2, STONE), k.cap('stone', r, 11.2, CAP, false, [inset(r, 0.5)]);
-  for (const y of [4.55, 9.4]) k.ring('metal', inset(r, -0.01), y, y + 0.05, L(rgb(66, 60, 54)));
-  garden(k, inset(r, 0.45), 10.7, 46, 0.9, 12);
-  // the round court: decks of shops behind sea-green balustrades, pale columns, curved ribs over it
-  const c: V2 = [-1032.9, 680.35], ring = (a: number, n = 40): V2[] => Array.from({ length: n }, (_, i) => [c[0] + Math.cos((i / n) * 6.28319) * a, c[1] + Math.sin((i / n) * 6.28319) * a]);
-  const o = ring(16.8), i = ring(15.2), hole = ring(10.5), jade = { col: rgb(118, 176, 164), aux: [0.02, 0.02, 4] as V3 };
-  ribbon(k, i, 0, 9.6, rgb(60, 70, 68)), k.ring('stone', o, 3.7, 4.3, L(TAN)), k.ring('glass', o, 4.3, 5.4, jade);
-  k.ring('stone', o, 8.4, 9, L(TAN)), k.ring('glass', o, 9, 10.1, jade);
-  for (const y of [3.7, 8.4]) k.cap('metal', o, y, L(rgb(150, 142, 128)), true, [i]);
-  k.cap('stone', o, 9, L(TAN, 0.6, 0.6), false, [hole]), k.cap('stone', o, 4.3, L(TAN, 0.6, 0.6), false, [i]);
-  // (down inside: two more decks and the court's floor)
-  const down = [...hole].reverse(), back = (y0: number, y1: number, m: 'glass' | 'stone', l: Look) => down.forEach((p, j) => { const f = new Face(k, outward(down)[(j + 1) % down.length], outward(down)[j]); void p; f.rect(m, 0, f.len, y0, y1, 0, l); });
-  back(7.4, 10.1, 'glass', jade), back(4.6, 7.4, 'glass', { col: rgb(70, 78, 72), aux: [0.001, 0.02, 2] }), back(3.4, 4.6, 'stone', L(TAN)), back(0.1, 3.4, 'glass', { col: rgb(70, 78, 72), aux: [0.001, 0.02, 2] });
-  k.cap('stone', hole, 0.1, L(rgb(150, 142, 130), 0.8, 0.8));
-  for (let j = 0; j < 12; j++) {
-    const a = (j / 12) * 6.28319, wood = j % 2 ? rgb(196, 198, 194) : rgb(108, 76, 52);
-    k.tube('metal', c[0] + Math.cos(a) * 16.1, c[1] + Math.sin(a) * 16.1, 0.34, 0, 12.5, L(wood), 10);
-  }
-  const pipe = L(rgb(204, 208, 206)), seg = (q: V3[], w: number) => { for (let j = 0; j + 1 < q.length; j++) k.bar('metal', q[j], q[j + 1], w, w * 1.3, pipe); };
-  const arc = (a: number, y: number, n = 40): V3[] => Array.from({ length: n + 1 }, (_, j) => [c[0] + Math.cos((j / n) * 6.28319) * a, y, c[1] + Math.sin((j / n) * 6.28319) * a]);
-  seg(arc(16.6, 12.9), 0.42), seg(arc(17.2, 12.5), 0.2);
-  // straight joists one way, waving ribs the other
-  for (let j = -4; j <= 4; j++) {
-    const s = j * 3.6, h = Math.sqrt(Math.max(0, 16.5 ** 2 - s * s));
-    seg([[c[0] - h, 12.8, c[1] + s], [c[0] + h, 12.8, c[1] + s]], 0.2);
-    seg(Array.from({ length: 13 }, (_, q) => { const t = -h + (2 * h * q) / 12; return [c[0] + s + Math.sin(t * 0.33 + j) * 1.7 * (1 - (t / 16.6) ** 2), 12.95, c[1] + t] as V3; }), 0.24);
-  }
-}
-
-/** The hall behind dark timber slats, a sloping lawn over it. */
-export function mallHall(k: Kit) {
-  const p: V2[] = [[-987.85, 696.5], [-992.35, 696.85], [-995.45, 696.45], [-997.65, 695.5], [-999.35, 694], [-1000.6, 691.95], [-1002.9, 687.85], [-1004.55, 685.65], [-1007.35, 683.95], [-1011.35, 682.65], [-1008.8, 678.35], [-1001.7, 669.85], [-994.8, 663.95], [-986.65, 658.9], [-979.6, 655.95], [-974.85, 661.5], [-971.35, 666.15], [-968.65, 671], [-967.05, 674.8], [-965.1, 681.1], [-963.7, 686.75], [-969.75, 690.5], [-975, 692.9], [-982.1, 695.45]];
-  const top = (x: number, z: number) => 10.5 + 5.5 * Math.min(1, Math.max(0, ((x + 1010) * 0.7 + (700 - z) * 0.7) / 60)), g = inset(p, 1.1);
-  ribbon(k, g, 0.1, 9.8, rgb(126, 104, 66), 3, 2.2);
-  const wood = L(rgb(74, 58, 48)), post = L(rgb(52, 46, 42));
-  for (const f of k.faces(p)) {
-    const a = top(...f.a), b = top(...f.b);
-    // slats: thick ones always, one between them near by
-    const row = (i: number) => { const t = i / 26; if (t < 0.13) return; k.bar('metal', f.at(0, a * t), f.at(f.len, b * t), 0.16, 0.24, wood); };
-    for (let i = 0; i < 26; i += 2) row(i);
-    k.detail(() => { for (let i = 1; i < 26; i += 2) row(i); });
-    for (let u = 0; u < f.len; u += 3) k.bar('metal', f.at(u, 0, -0.35), f.at(u, mix(a, b, u / f.len), -0.35), 0.24, 0.3, post);
-    k.quad('metal', f.at(0, a - 0.5, 0.15), f.at(f.len, b - 0.5, 0.15), f.at(f.len, b + 0.25, 0.15), f.at(0, a + 0.25, 0.15), L(rgb(96, 82, 68)));
-  }
-  // the lawn on its slope
-  const r = outward(p), m = r.reduce((s, q) => [s[0] + q[0] / r.length, s[1] + q[1] / r.length] as V2, [0, 0] as V2);
-  r.forEach((q, i) => { const n = r[(i + 1) % r.length]; k.tri('conc', [m[0], top(...m) + 0.6, m[1]], [q[0], top(...q) + 0.2, q[1]], [n[0], top(...n) + 0.2, n[1]], LAWN); k.tri('conc', [m[0], top(...m) + 0.6, m[1]], [n[0], top(...n) + 0.2, n[1]], [q[0], top(...q) + 0.2, q[1]], LAWN); });
 }
 
 /** Offices, 164 m: slabs of blue and pale glass pushed past one another, a two-storey gap with columns part way up, all on

@@ -37,6 +37,24 @@ export const OUTSIDE: number[] = [
   ...boxAt(...SOUND, 25, 62, 2.2, 6, 0.75),
   ...boxAt(...SOUND, -1, 5, 2.6, 6, 0.75),
   ...boxAt(...SOUND, 6.9, 9.9, 0.1, 2.3, 2.5),
+  // soundOld: the fenced bed before its tower, the small one by its door
+  ...boxAt([-1516.65, 918.15], [-1531.05, 917.0], 9.8, 14.5, 0.9, 2.5, 1.1),
+  ...boxAt([-1516.65, 918.15], [-1531.05, 917.0], 0.2, 3, 0.95, 1.7, 0.45),
+  // shrine: the flight up to its gallery, the beds and the name before its front
+  ...boxAt([-1181.8, 1438.3], [-1200.25, 1427.05], -2.2, 10.1, 0, 2.4, 3),
+  ...boxAt([-1198.1, 1467.45], [-1181.8, 1438.3], 2.4, 11.9, 0, 3.4, 0.6),
+  ...boxAt([-1198.1, 1467.45], [-1181.8, 1438.3], 20, 31, 0, 3.95, 0.8),
+  // mallCourt: its moving stairs and their landing's column, the leaf of water, two beds
+  -1029.4, 699.55, 0, 5.2, 1.5, 4,
+  -1037.4, 713.6, 0, 2.3, 9.3, 0.45,
+  ...boxAt([-1049.3, 704], [-1047.9, 712.6], 0.3, 8.4, -0.55, 0.55, 0.6),
+  ...boxAt([-1030.8, 726.9], [-1039.8, 726.9], 0.3, 8.7, -0.55, 0.55, 0.6),
+  // mallHall: two beds at the lane
+  ...boxAt([-965.1, 681.1], [-967.05, 674.8], 0.4, 5.4, 1.2, 2.1, 0.5),
+  ...boxAt([-982.1, 695.45], [-975, 692.9], 0.6, 6.9, 1.2, 2.1, 0.5),
+  // squareNorth: four beds along the avenue; squareSouth: three under its bands
+  ...[5, 12, 19, 26].flatMap((u) => boxAt([-1157.4, 697.75], [-1166.4, 660.95], u - 1.3, u + 1.3, 2, 3.1, 0.5)),
+  ...([[[-1208.15, 779.8], [-1224.95, 783.85]], [[-1149.1, 775.85], [-1156.65, 769.45]], [[-1166.6, 845.95], [-1156.4, 841.2]]] as [P2, P2][]).flatMap(([a, b]) => { const m = Math.hypot(b[0] - a[0], b[1] - a[1]) / 2; return boxAt(a, b, m - 1.5, m + 1.5, 1.5, 2.4, 0.5); }),
   // mallEast: the curved terrace of shops before the south-east tower
   ...boxAt([-1002, 757], [-971, 736], 2, 35, -11, 2.6, 12),
 ];

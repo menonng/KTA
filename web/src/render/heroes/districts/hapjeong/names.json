@@ -30,5 +30,33 @@
   "hapjeong_square": {
     "t": "빛뜰스퀘어",
     "f": "extra"
+  },
+  "hapjeong_shine_ko": {
+    "t": "절두산순교성지",
+    "f": "extra"
+  },
+  "hapjeong_shine_mu": {
+    "t": "한국천주교순교자박물관",
+    "f": "semi"
+  },
+  "hapjeong_hall": {
+    "t": "HAPJEONG HALL",
+    "f": "jost"
+  },
+  "hapjeong_hall_ko": {
+    "t": "합정홀",
+    "f": "extra"
+  },
+  "hapjeong_old_no": {
+    "t": "소리결",
+    "f": "extra"
+  },
+  "hapjeong_abc": {
+    "t": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-&",
+    "f": "semi"
+  },
+  "hapjeong_tkt": {
+    "t": "매표소입구출구주차장안내화실",
+    "f": "extra"
   }
 }

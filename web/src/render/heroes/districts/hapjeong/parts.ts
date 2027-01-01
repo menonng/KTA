@@ -73,23 +73,8 @@ export function sheet(k: Kit, f: Face, m: Mat, pts: V2[], holes: V2[][], d: numb
     k.tri(m, f.at(q[0].x, q[0].y, d), f.at(q[1].x, q[1].y, d), f.at(q[2].x, q[2].y, d), l, q.map((w) => [w.x, w.y]) as [V2, V2, V2]);
   }
 }
-/** A garden pine: a leaning trunk and flat cushions of needles. */
-export function pine(k: Kit, x: number, z: number, h: number, seed: number, y = 0) {
-  const R = rng(seed), bark = L(rgb(92, 70, 54)), a = R() * 6.28;
-  let p: V3 = [x, y, z];
-  for (let i = 1; i <= 4; i++) {
-    const q: V3 = [x + Math.cos(a) * Math.sin(i * 1.3) * 0.35, y + (h * 0.8 * i) / 4, z + Math.sin(a) * Math.sin(i * 1.3) * 0.35];
-    k.bar('conc', p, q, 0.26 - i * 0.035, 0.26 - i * 0.035, bark);
-    p = q;
-    if (i < 2) continue;
-    for (let j = 0; j < 3; j++) {
-      const b = R() * 6.28, r = (h * (0.3 - i * 0.03)) * (0.7 + R() * 0.5), e: V3 = [q[0] + Math.cos(b) * r, q[1] + 0.25 + R() * 0.3, q[2] + Math.sin(b) * r];
-      k.bar('conc', q, e, 0.08, 0.08, bark);
-      k.shrub(e[0], e[1] - 0.2, e[2], h * 0.13, seed * 7 + i * 5 + j);
-    }
-  }
-  k.shrub(p[0], p[1] - 0.3, p[2], h * 0.16, seed + 91);
-}
+/** A garden pine on the street's height y. */
+export const pine = (k: Kit, x: number, z: number, h: number, seed: number, y = 0) => k.pine(x, y, z, h, seed);
 /** Mix of two numbers. */
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 /** A broken line through [x, y] points. */
