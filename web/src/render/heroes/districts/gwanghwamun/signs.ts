@@ -3,7 +3,7 @@
 import type { SignPage } from '../../mats';
 import { rng } from '../../kit';
 
-export const PAGE: [number, number] = [2048, 1024];
+export const PAGE: [number, number] = [2048, 1536];
 const FONT = 'Pretendard, "Noto Sans KR", sans-serif';
 
 export function drawSigns(p: SignPage) {
@@ -359,4 +359,20 @@ export function drawSigns(p: SignPage) {
     tri(Math.PI - a, [1, 0, 1]);
     g.restore();
   });
+  // 신문로: two banners of the museum of the city, three films that never were
+  const txt = (g: CanvasRenderingContext2D, s: string, x: number, y: number, px: number, c: string, w = 800, al: CanvasTextAlign = 'left', max?: number) => { g.font = `${w} ${px}px ${FONT}`, (g.fillStyle = c), (g.textAlign = al), (g.textBaseline = 'middle'), g.fillText(s, x, y, max); };
+  p.put('gw_hist1', 420, 350, (g, w, h) => {
+    g.fillStyle = '#3f7a68', g.fillRect(0, 0, w, h);
+    const r = rng(5); for (let i = 0; i < 26; i++) { const x = r() * w, y = h * (0.52 + r() * 0.42), s = 14 + r() * 26; g.fillStyle = ['#d9c48a', '#a4503c', '#e7ddc4', '#2c5548'][i % 4], g.beginPath(), g.moveTo(x - s, y), g.quadraticCurveTo(x, y - s * 0.7, x + s, y), g.lineTo(x + s * 0.8, y + 6), g.lineTo(x - s * 0.8, y + 6), g.fill(), g.fillRect(x - s * 0.62, y + 6, s * 1.24, s * 0.6); }
+    txt(g, '골목의', 30, 62, 66, '#efe2b6', 900), txt(g, '시간', 30, 134, 74, '#efe2b6', 900), txt(g, '특별전', w - 28, 46, 24, '#efe2b6', 700, 'right'), txt(g, '기획전시실', w - 28, 76, 18, '#dfe8dc', 600, 'right');
+  });
+  p.put('gw_hist2', 250, 390, (g, w, h) => {
+    g.fillStyle = '#c9c6bd', g.fillRect(0, 0, w, h), (g.fillStyle = '#9aa09c'), g.fillRect(0, h * 0.62, w, h * 0.38), (g.fillStyle = '#4d5a58');
+    for (let i = 0; i < 9; i++) g.fillRect(i * 30 - 6, h * (0.5 + 0.05 * ((i * 5) % 4)), 24, h * 0.3); g.fillStyle = '#2d3836', g.fillRect(w * 0.1, h * 0.78, w * 0.8, 26), (g.fillStyle = '#d8cfa8'); for (let i = 0; i < 7; i++) g.fillRect(w * 0.14 + i * 25, h * 0.79, 16, 12);
+    txt(g, '그때', 22, 58, 54, '#31453f', 900), txt(g, '그 거리', 22, 118, 54, '#31453f', 900), txt(g, '상설전시 무료', 22, 166, 20, '#4a4a46', 700);
+  });
+  const film = (id: string, t1: string, t2: string, a: string, b: string, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void) => p.put(id, 210, 315, (g, w, h) => { const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, a), q.addColorStop(1, b), (g.fillStyle = q), g.fillRect(0, 0, w, h), draw(g, w, h), txt(g, t1, w / 2, h * 0.78, 34, '#ece6d8', 900, 'center', w - 20), txt(g, t2, w / 2, h * 0.89, 15, '#d8d2c6', 600, 'center', w - 24); });
+  film('gw_film1', '새벽 네 시의 등대', '예술영화관 단독 개봉', '#1d2a3c', '#0d1118', (g, w, h) => { g.fillStyle = 'rgba(232,214,150,0.35)', g.beginPath(), g.moveTo(w * 0.5, h * 0.28), g.lineTo(0, h * 0.1), g.lineTo(0, h * 0.34), g.fill(), (g.fillStyle = '#c9c2b2'), g.beginPath(), g.moveTo(w * 0.44, h * 0.28), g.lineTo(w * 0.56, h * 0.28), g.lineTo(w * 0.6, h * 0.66), g.lineTo(w * 0.4, h * 0.66), g.fill(); });
+  film('gw_film2', '여름의 기척', '감독과의 대화 토요일', '#58724e', '#26362c', (g, w, h) => { const r = rng(9); for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(${150 + r() * 60},${170 + r() * 50},110,0.5)`, g.beginPath(), g.ellipse(r() * w, r() * h * 0.62, 12, 5, r() * 3, 0, 7), g.fill(); } g.fillStyle = '#22302a', g.beginPath(), g.arc(w * 0.5, h * 0.4, 26, 0, 7), g.fill(), g.fillRect(w * 0.38, h * 0.47, w * 0.24, h * 0.2); });
+  film('gw_film3', '건반 위의 눈', '다시 보는 명작', '#8a8c94', '#33363e', (g, w, h) => { for (let i = 0; i < 7; i++) (g.fillStyle = '#dedcd4'), g.fillRect(16 + i * 26, h * 0.42, 23, h * 0.24), i % 7 !== 2 && i < 6 && ((g.fillStyle = '#17181c'), g.fillRect(33 + i * 26, h * 0.42, 13, h * 0.14)); const r = rng(4); g.fillStyle = '#f0eee8'; for (let i = 0; i < 70; i++) g.fillRect(r() * w, r() * h * 0.66, 3, 3); });
 }

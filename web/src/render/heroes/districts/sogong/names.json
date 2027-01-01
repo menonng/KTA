@@ -98,5 +98,29 @@
  "sogong_maison": {
   "t": "MAISON DOSU",
   "f": "extra"
+ },
+ "sogong_post": {
+  "t": "서울중앙우체국",
+  "f": "extra"
+ },
+ "sogong_posten": {
+  "t": "POST TOWER",
+  "f": "jost"
+ },
+ "sogong_fin": {
+  "t": "HANDOL FINANCE TOWER",
+  "f": "jost"
+ },
+ "sogong_grill": {
+  "t": "GRILL SEOMHWA",
+  "f": "jost"
+ },
+ "sogong_grain": {
+  "t": "남산 결타워",
+  "f": "extra"
+ },
+ "sogong_grainen": {
+  "t": "GYEOL TOWER NAMSAN",
+  "f": "jost"
  }
 }

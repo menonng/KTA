@@ -1,7 +1,7 @@
 // 을지로·명동·시청: the page of printed signs, posters and screens (letters alone are cut solid: names.json, Face.letters).
 import type { SignPage } from '../../mats';
 
-export const PAGE: [number, number] = [1024, 1024];
+export const PAGE: [number, number] = [1024, 1280];
 const FONT = 'Pretendard, "Noto Sans KR", sans-serif';
 
 export function drawSigns(p: SignPage) {
@@ -154,5 +154,12 @@ export function drawSigns(p: SignPage) {
     for (let i = 0; i < 26; i++) g.beginPath(), g.ellipse(w - 24 - ((i * 47) % 70), 14 + ((i * 29) % 84), 13, 9, i, 0, 7), (g.fillStyle = ['#c3a498', '#a98b7f', '#d0c2b8'][i % 3]), g.fill();
     g.textAlign = 'left', g.fillStyle = '#7d726e', g.font = `800 20px ${FONT}`;
     g.fillText('겨울을 덮는 온기', 26, 44), (g.font = `600 11px ${FONT}`), g.fillText('명동 3층 이불 전시장', 27, 66);
+  });
+  // the round screen at 을지로's crossing: hills at dusk, a path of lamps, the bank's name
+  p.put('euljiro_dunaAd', 360, 380, (g, w, h) => {
+    const b = g.createLinearGradient(0, 0, 0, h); b.addColorStop(0, '#c9b6d2'), b.addColorStop(0.55, '#e6c8bb'), b.addColorStop(1, '#7c8f9c'), (g.fillStyle = b), g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 4; i++) { g.fillStyle = `rgba(${96 - i * 16},${120 - i * 18},${136 - i * 16},0.75)`, g.beginPath(), g.moveTo(0, h); for (let x = 0; x <= w; x += 12) g.lineTo(x, h * (0.5 + i * 0.11) + Math.sin(x * 0.018 * (1 + i * 0.3) + i * 2) * 22); g.lineTo(w, h), g.fill(); }
+    for (let i = 0; i < 9; i++) { const t = i / 9, x = w * (0.2 + 0.5 * t + 0.1 * Math.sin(t * 7)), y = h * (0.95 - 0.38 * t); g.fillStyle = 'rgba(250,232,180,0.9)', g.beginPath(), g.arc(x, y, 7 - 5 * t, 0, 7), g.fill(); }
+    g.textAlign = 'left', g.textBaseline = 'middle', (g.fillStyle = '#33424c'), (g.font = `900 46px ${FONT}`), g.fillText('내일을', 26, 60), g.fillText('모읍니다', 26, 112), (g.font = `700 22px ${FONT}`), g.fillText('두나은행', 28, 156);
   });
 }

@@ -5,6 +5,9 @@ import names from './names.json';
 import { cornerBlock } from './corner';
 import { media } from './media';
 import { dutyFree } from './dutyfree';
+import { concord } from './concord';
+import { hammer, hammerSquare } from './hammer';
+import { historyCourt, historyMuseum } from './history';
 import { hotel } from './hotel';
 import { post, press } from './halls';
 import { insurer } from './insurer';
@@ -36,4 +39,9 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   gwanghwamun_bridge: bridge,
   gwanghwamun_court: court,
   gwanghwamun_wall: wall,
+  gwanghwamun_hammer: hammer,
+  gwanghwamun_hammeryard: hammerSquare,
+  gwanghwamun_concord: concord,
+  gwanghwamun_history: historyMuseum,
+  gwanghwamun_historycourt: historyCourt,
 };

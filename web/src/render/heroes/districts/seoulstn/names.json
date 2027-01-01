@@ -418,5 +418,45 @@
  "seoulstn_wg_lift": {
   "t": "엘리베이터",
   "f": "extra"
+ },
+ "seoulstn_nuri": {
+  "t": "NURI TOWER",
+  "f": "black"
+ },
+ "seoulstn_nuriko": {
+  "t": "누리타워",
+  "f": "extra"
+ },
+ "seoulstn_due": {
+  "t": "두나은행",
+  "f": "extra"
+ },
+ "seoulstn_bab": {
+  "t": "소문난 밥상",
+  "f": "extra"
+ },
+ "seoulstn_farm": {
+  "t": "농업생명",
+  "f": "extra"
+ },
+ "seoulstn_farmtop": {
+  "t": "농업생명",
+  "f": "black"
+ },
+ "seoulstn_saebom": {
+  "t": "새봄재",
+  "f": "extra"
+ },
+ "seoulstn_sea": {
+  "t": "한바다타워",
+  "f": "extra"
+ },
+ "seoulstn_site1": {
+  "t": "함께 짓는 중구",
+  "f": "extra"
+ },
+ "seoulstn_site2": {
+  "t": "조심조심 안전하게",
+  "f": "extra"
  }
 }

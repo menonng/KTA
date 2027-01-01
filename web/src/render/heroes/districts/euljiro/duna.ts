@@ -1,0 +1,59 @@
+// 을지로1가: the bank's head house (2017, 25 storeys, 110 m), a sheet of blue glass whose head falls in a curve from the west corner, two thinner layers behind
+// it, a round screen at the crossing and a pale glass hall of three storeys at its foot (docs/districts/euljiro.md section 10).
+import { Face, rgb, rng, type Kit, type Look, type V2, type V3 } from '../../kit';
+import { ball } from '../../indoors';
+import { curtain, pad, tree } from '../yeouido/blocks';
+import { cap3, L, Plan, roofKit, STEEL } from '../yeouido/parts';
+import { bollards, camera, hall, poles, post } from '../yeouido/street';
+import { downlights, drape, shopFront, slats, yard } from '../jongno/downtown';
+import { landOf } from '../jongno/downland';
+import { DUNA_ON } from './pavements';
+
+const BLUE = rgb(34, 78, 112), DEEP = rgb(20, 42, 66), PALE = rgb(128, 148, 146), GREYL = rgb(84, 88, 90), GREEN = rgb(48, 128, 108);
+/** The head of the front at u metres from its west end: 110 m at the corner, down in an S to 97 at the crossing. */
+const head = (u: number) => { const t = Math.min(1, Math.max(0, (u - 3) / 33)); return 110 - 13 * (t * t * (3 - 2 * t)); };
+
+export function dunaHead(k: Kit) {
+  const p = new Plan(k, [4955, -992.6], [4996, -992.6]), U = 41, F0 = 13.6, land = landOf('duna', DUNA_ON), rnd = rng(19), FH = 4;
+  // the ring of the front layer: rounded at the west corner and, wider, at the crossing
+  const arc = (u: number, v: number, r: number, a0: number, a1: number, n: number): V2[] => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + ((a1 - a0) * i) / n; return [u + Math.cos(a) * r, v + Math.sin(a) * r]; });
+  const line: V2[] = [[0, -13], ...arc(3, -3, 3, Math.PI, Math.PI / 2, 4), ...arc(U - 8, -8, 8, Math.PI / 2, 0, 7), [U, -19.5]], B = -13, W = (a: V2, b: V2) => new Face(k, p.xz(...a), p.xz(...b));
+  // a wall under the curved head: storeys full to where it is cut, the last piece a slanting one
+  const sheet = (f: Face, ua: number, ub: number, y0: number, col: [number, number, number], d = 0) => {
+    const n = Math.max(1, Math.round(f.len / 1.5)), pieces = Math.max(1, Math.round(f.len / 4.5));
+    for (let i = 0; i < pieces; i++) { const a = (i * f.len) / pieces, b = ((i + 1) * f.len) / pieces, ha = head(ua + ((ub - ua) * i) / pieces), hb = head(ua + ((ub - ua) * (i + 1)) / pieces), lo = Math.floor((Math.min(ha, hb) - y0) / FH) * FH + y0, nu = Math.max(1, Math.round(n / pieces)); f.glass(a, b, y0, lo, d, { nu, nv: Math.round((lo - y0) / (FH / 2)), col, line: 0.022 }); k.quad('glass', f.at(a, lo, d), f.at(b, lo, d), f.at(b, hb, d), f.at(a, ha, d), { col, aux: [-0.02, 0.02, -1] }, [[0, 0], [nu, 0], [nu, (hb - lo) / 2], [0, (ha - lo) / 2]]); k.bar('metal', f.at(a, ha, d), f.at(b, hb, d), 0.5, 0.35, L(rgb(120, 140, 152)));
+      k.detail(() => { for (let q = 0; q < nu; q++) { const u = a + ((b - a) * q) / nu, h = ha + ((hb - ha) * q) / nu; f.rect('metal', u - 0.025, u + 0.025, y0, h, d + 0.08, L(rgb(92, 124, 144))); } for (let y = y0; y < lo; y += FH) f.box('metal', a, b, y - 0.06, y + 0.06, d, d + 0.08, L(rgb(84, 116, 138))); for (let q = 0; q < nu * 2; q++) if (rnd() < 0.16) { const u = a + Math.floor(rnd() * nu) * ((b - a) / nu), y = y0 + Math.floor(rnd() * ((lo - y0) / FH)) * FH; f.box('metal', u + 0.1, u + (b - a) / nu - 0.1, y + 1.1, y + 1.7, d, d + 0.07, L(rgb(20, 32, 44))); } }); }
+  };
+  for (let i = 0; i + 1 < line.length; i++) sheet(W(line[i], line[i + 1]), line[i][0], line[i + 1][0], F0, BLUE);
+  // ---- behind it: a slot of deep blue, then the grey layer of close blades, its head falling away to the north
+  const slotW = W([0.9, -16.4], [0.9, B]); curtain(slotW, 0, slotW.len, F0, 107, 0, { w: 1.13, h: 2, col: DEEP, fin: [0.05, 0.1] }); k.quad('metal', ...([p.p(0, F0, B), p.p(0.9, F0, B), p.p(0.9, 110, B), p.p(0, 110, B)] as [V3, V3, V3, V3]), L(rgb(70, 96, 114), 0, 4));
+  const back = (v: number) => 104 - ((-16.4 - v) * 9) / 22.6, rear: V2[] = [[40.3, -19.5], [40.3, -39.6], [0.2, -39.1], [0.2, -16.4]];
+  rear.slice(1).forEach((b, i) => { const a = rear[i], f = W(a, b), n = Math.max(1, Math.round(f.len / 4)); for (let q = 0; q < n; q++) { const u0 = (q * f.len) / n, u1 = ((q + 1) * f.len) / n, at = (t: number) => back(a[1] + (b[1] - a[1]) * t), h0 = at(q / n), h1 = at((q + 1) / n), lo = Math.floor(Math.min(h0, h1) / 4) * 4 - 0.4; f.glass(u0, u1, F0, lo, 0, { nu: 3, nv: Math.round((lo - F0) / 4), col: i === 2 ? rgb(40, 46, 50) : rgb(46, 74, 92), line: 0.03 }), k.quad('metal', f.at(u0, lo, 0), f.at(u1, lo, 0), f.at(u1, h1, 0), f.at(u0, h0, 0), L(GREYL, 1.3, 0)); if (i === 2) k.detail(() => slats(f, u0, 8, (u1 - u0) / 8, 0.1, F0, Math.min(h0, h1), 0, 0.4, L(GREYL))); } for (let y = F0; y < 92; y += 4) f.box('metal', 0, f.len, y - 0.45, y + 0.45, 0, 0.1, L(GREYL, 1.4, 0)); });
+  // the roofs: the curved one of the front laid in strips, the sloping one behind, plant on it
+  for (let i = 0; i < 12; i++) { const a = (i * U) / 12, b = ((i + 1) * U) / 12; k.quad('metal', p.p(a, head(a) - 1, 0 - (i === 0 ? 3 : i > 9 ? 3 : 0.2)), p.p(b, head(b) - 1, -(i > 9 ? 4 : 0.2)), p.p(b, head(b) - 1, B), p.p(a, head(a) - 1, B), L(rgb(104, 116, 122), 1.2, 0)); k.quad('metal', p.p(b, 90, B), p.p(a, 90, B), p.p(a, head(a), B), p.p(b, head(b), B), L(rgb(96, 108, 114), 1.5, 2)); }
+  cap3(k, 'metal', [p.p(0.3, back(-16.4) - 0.6, B), p.p(40.3, back(-16.4) - 0.6, B), p.p(40.3, back(-39.6) - 0.6, -39.6), p.p(0.3, back(-39.6) - 0.6, -39.6)], [0, 1, 0], L(rgb(112, 116, 116), 1.2, 1.2)); roofKit(p, 8, 30, -36, -18, 95, 61, rgb(140, 144, 144)), pad(k, p.xz(33, -28), 5.4, 101, p.yaw);
+  p.face(0, 0.02, U, 0.02).letters('euljiro_duna', U - 11.5, 92.6, 2.3, { col: rgb(208, 212, 212), d: 0.12, t: 0.2, night: 1.5 }), W([0.18, -39], [0.18, -16.4]).letters('euljiro_duna', 12, 90.5, 2.3, { col: rgb(208, 212, 212), d: 0.45, t: 0.2, night: 1.5 });
+  // ---- the screen round the corner at the crossing: dark case, a picture that runs over its seven sides
+  const sc = [[33, 0.32], ...arc(U - 8, -8, 8.32, Math.PI / 2, 0, 7).slice(1), [U + 0.32, -11]] as V2[], tot = sc.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - sc[i][0], q[1] - sc[i][1]), 0), pg = k.page.at('euljiro_dunaAd'); let run = 0;
+  sc.slice(1).forEach((b, i) => { const f = W(sc[i], b), u0 = pg.u0 + ((pg.u1 - pg.u0) * run) / tot, u1 = pg.u0 + ((pg.u1 - pg.u0) * (run + f.len)) / tot; run += f.len; f.rect('metal', 0, f.len, 20, 43, 0, L(rgb(36, 38, 42), 1, 1)); k.quad('sign', f.at(0, 21, 0.04), f.at(f.len, 21, 0.04), f.at(f.len, 42, 0.04), f.at(0, 42, 0.04), { col: [1, 1, 1], aux: [1.1, 0, 0] }, [[u0, pg.v0], [u1, pg.v0], [u1, pg.v1], [u0, pg.v1]]); });
+  for (const [y, dn] of [[20, true], [43, false]] as const) k.cap('metal', [...sc.map((q) => p.xz(...q)), p.xz(40.9, -11), p.xz(38, -3), p.xz(33, -0.1)], y, L(rgb(36, 38, 42)), dn);
+  // ---- the hall: glass from the pavement to 10.6 m, a belt of milk glass over it with the bank's name, round at the crossing
+  const ring: V2[] = [[-0.1, -2.6], [2.1, 0], [24, 0.1], [31, 1.3], [36.6, 0.6], [40.4, -1.8], [42, -5], [42.8, -21]], belt: Look = L(rgb(146, 154, 150), 1.5, 2.8);
+  ring.slice(1).forEach((b, i) => { const f = W(ring[i], b), big = f.len > 12; f.rect('metal', 0, f.len, 10.6, F0, 0.05, belt), f.rect('stone', 0, f.len, -1.4, 0.04, 0.05, L(rgb(110, 110, 106), 1.2, 0)), f.box('metal', 0, f.len, 10.45, 10.62, 0, 0.16, L(rgb(120, 132, 130)));
+    if (big) hall(f, 0.02, f.len - 0.02, 0.04, 10.45, { deep: 10, open: [i !== 1, true], doors: i === 1 ? [11.4] : [7.5], turn: i === 1 ? [14.2] : [], seed: 80 + i, wall: rgb(186, 176, 156), ceil: rgb(190, 184, 172), lights: 'lines', bars: [5.3], pane: 1.5, people: 3, seats: i === 1 ? [5] : [], lifts: i === 1 ? 2 : 0, gates: 0, desk: 18 }); else { f.pane(0, f.len, 0.04, 10.45, 0, 0.22, 1.2), f.rect('inn', -0.3, f.len + 0.3, 0.04, 10.45, -4, { col: rgb(186, 176, 156), aux: [0.14, 4, 1] }); }
+    k.detail(() => { const n = Math.max(1, Math.round(f.len / 1.5)); for (let q = 0; q <= n; q++) f.box('pane', (q * f.len) / n - 0.02, (q * f.len) / n + 0.02, 0.04, F0, 0, 0.42, { col: [1, 1, 1], aux: [0.42, 1.3, 0] }, true); if (i > 1) for (let q = 0; q < n; q++) f.rect('glass', ((q + 0.08) * f.len) / n, ((q + 0.92) * f.len) / n, 0.4, 10.3, 0.01, { col: PALE, aux: [0.02, 0.02, 4] }); }); });
+  k.cap('metal', [...ring, [42.8, -21], [0, -21]].map((q) => p.xz(q[0], q[1])), F0, L(rgb(120, 126, 124), 1.5, 1.5)), k.cap('inn', [...ring, [42.8, -21], [0, -21]].map((q) => p.xz(q[0], q[1])), 10.5, { col: rgb(190, 184, 172), aux: [0.1, 4, 1] }, true);
+  const s = W([2.1, 0], [24, 0.1]), e = W([42, -5], [42.8, -21]); s.letters('euljiro_dunako', 11, 11.35, 1.35, { col: GREEN, side: rgb(30, 78, 66), d: 0.3, t: 0.18, night: 1.3, day: 0.16 }), e.letters('euljiro_dunako', 8, 11.5, 1.1, { col: GREEN, side: rgb(30, 78, 66), d: 0.3, t: 0.18, night: 1.3, day: 0.16 });
+  // canopies: a thin sheet over the doors, the white one over the drive at the crossing (the map's small outline there) on two piers
+  s.box('metal', 3.5, 19.5, 4.5, 4.62, 0.4, 3, L(rgb(150, 156, 154)), true), k.detail(() => { for (let u = 4; u < 19.6; u += 2.2) k.bar('metal', s.at(u, 4.62, 3), s.at(u, 5.9, 0.1), 0.04, 0.04, L(STEEL)); downlights(s, 4, 19, 0.8, 2.6, 4.5, 6, 1); });
+  const can = [[4997.1, -1013.3], [5009.4, -1013.3], [5009.4, -1011], [4997.3, -997.6]] as V2[]; k.block('metal', can, 4.6, 5, L(rgb(196, 198, 194), 1.5, 1.5), true); for (const [x, z] of [[5008, -1012], [5002.6, -1004.6]]) k.box('stone', x, -0.6, z, 0.3, 5.2, 0.9, 0.8, L(rgb(176, 176, 170), 0.9, 1.3)); k.detail(() => { for (const [x, z] of [[5000, -1010], [5003, -1009], [5006, -1011], [5000, -1003]]) k.tube('lamp', x, z, 0.1, 4.56, 4.6, L(rgb(255, 240, 214)), 8); });
+  // ---- the other sides of the foot
+  const rw: [V2, V2, boolean][] = [[[42.8, -21], [40.3, -39.6], false], [[40.3, -39.6], [0.2, -39.1], true], [[0.2, -39.1], [-0.1, -2.6], false]]; for (const [a, b, n] of rw) { const f = W(a, b); f.rect('stone', 0, f.len, 4.8, F0, 0, L(rgb(96, 98, 98), 1.5, 0.9)), f.rect('stone', 0, f.len, -1.4, 0.05, 0.02, L(rgb(80, 80, 80), 1.2, 0)); n ? (f.rect('stone', 0, f.len, 0.05, 4.8, 0, L(rgb(96, 98, 98), 1.5, 0.9)), k.detail(() => { for (const [u, w] of [[4, 6], [14, 1.4], [20, 7], [32, 3]]) f.box('metal', u, u + w, 0.05, 3.5, 0, 0.08, L(rgb(120, 124, 124), 0, 0.12), true); })) : shopFront(f, 0.4, f.len - 0.4, 0.05, 4.8, -0.05, ['office', 'bank', 'cafe'], 31, { doors: [f.len * 0.4] }); k.detail(() => { for (let u = 2; u < f.len - 2; u += 3) f.glass(u, u + 1.8, 6.4, 12, 0.02, { nu: 1, nv: 3, col: rgb(40, 60, 74), line: 0.05 }); camera(f, 1.4, 4.5, 0.05); }); }
+  // ---- before it: pale slabs striped in grey, balls of clipped box in troughs, three flags, pines, posts
+  yard(p, -6, 52, 1.6, 14.6, land, rgb(178, 174, 164), { slab: 0.9, band: 5.4, bandCol: rgb(140, 138, 132), w: 1.2 });
+  drape(k, land, () => {
+    for (const [a, n] of [[3.2, 5], [25, 4], [34, 3]] as const) { k.block('stone', p.rect(a - 0.6, a + n * 1.15 - 0.4, 1.9, 2.9), -0.3, 0.3, L(rgb(120, 118, 112), 1, 0)); k.detail(() => { for (let i = 0; i < n; i++) { const q = p.xz(a + i * 1.15, 2.4); k.shrub(q[0], 0.2, q[1], 0.58, 400 + i + a), ball(k, 'conc', [q[0], 0.62, q[1]], 0.42, L(rgb(44, 58, 34)), 8); } }); }
+    for (const [i, [u, v]] of ([[-3.6, 11], [6.5, 13.4], [17, 13.2], [46.5, 8], [49, 3]] as const).entries()) { const q = p.xz(u, v); i > 2 ? k.pine(q[0], 0, q[1], 10 + i * 0.4, 420 + i) : tree(k, q[0], q[1], 8.5, 420 + i); }
+    k.detail(() => { poles(k, p.xz(-1, 5.4), p.xz(3.4, 6.2), 3, 10.5), bollards(k, p.xz(38, 13), p.xz(51, 1), 10, 0.1, 0.9), post(k, ...p.xz(12, 11), 7, p.yaw + 1.57, { twin: true }), post(k, ...p.xz(31, 11), 7, p.yaw + 1.57, { twin: true }); const t = p.xz(38.4, 3.4); k.box('metal', t[0], 0, t[1], 0.55, 3.6, 0.14, 0.5, L(GREEN)), k.box('metal', t[0], 3.6, t[1], 0.55, 0.3, 0.14, 0.5, L(rgb(196, 198, 194))); });
+  });
+}

@@ -1,5 +1,6 @@
 // 종로·인사동·익선동: where its hand-built buildings stand (docs/districts/jongno.md: photographs and measures).
 import type { HeroPlace } from '../../places';
+import { EIGHT_ON, SEORIN_ON, TOWN_ON } from './pavements';
 
 export const HEROES: HeroPlace[] = [
   { id: 'jongno_samil', at: [[5441, -1253]], on: [5441, -1237], show: 1800 },
@@ -16,6 +17,12 @@ export const HEROES: HeroPlace[] = [
   { id: 'jongno_mast', at: [[5460, -1738]], on: [5440, -1736], show: 1600 },
   { id: 'jongno_youth', at: [[5276, -1455], [5300, -1480]], on: [5276, -1442], show: 800 },
   { id: 'jongno_ribbon', at: [[5448, -1614]], on: [5466, -1626], show: 1200 },
+  // 종각 (section 7): the tower over 청계천 and its garden, the two of 청진동
+  { id: 'jongno_seorin', at: [[4837, -1383]], on: SEORIN_ON, show: 2200 },
+  { id: 'jongno_garden', at: [[4838, -1343]], on: SEORIN_ON },
+  { id: 'jongno_eight', at: [[4855, -1480]], on: EIGHT_ON, show: 1800 },
+  { id: 'jongno_well', at: [[4886, -1470]], on: EIGHT_ON },
+  { id: 'jongno_town', at: [[4795, -1500]], on: TOWN_ON, show: 1600 },
 ];
 /** A box on the wall a to b (seen from outside, a on the left), as ../../places.ts `boxAt`, which this file is read before. */
 function boxAt(a: [number, number], b: [number, number], u0: number, u1: number, d0: number, d1: number, h: number) {
@@ -24,6 +31,14 @@ function boxAt(a: [number, number], b: [number, number], u0: number, u1: number,
 }
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
+  // seorin: the boxes of trees towards 종로, its garden (the little theatre's wall, the kiosk, the flagstaffs' bed)
+  ...[3, 15, 27, 39, 50].flatMap((u) => boxAt([4811.4, -1366.7], [4862.7, -1366.3], u - 0.9, u + 0.9, -40.2, -38.4, 1)),
+  ...Array.from({ length: 9 }, (_, i) => 3 + (i + 0.5) * 0.389).flatMap((a) => boxAt([4811.4, -1366.7], [4862.7, -1366.3], 11 + Math.cos(a) * 8.9 - 0.9, 11 + Math.cos(a) * 8.9 + 0.9, 20 + Math.sin(a) * 8.9 - 0.9, 20 + Math.sin(a) * 8.9 + 0.9, 3)),
+  ...boxAt([4811.4, -1366.7], [4862.7, -1366.3], 36, 46, 27, 31, 3.2), ...boxAt([4811.4, -1366.7], [4862.7, -1366.3], 50, 55, 13.2, 16, 0.9),
+  // eight's square: the hut over the well, the round beds
+  ...boxAt([4831.9, -1451.3], [4880.8, -1451.3], 52.9, 57.1, -7.6, -3.4, 2.7), ...[[54, -15.5], [57.5, -20], [53, -24], [57.6, -29], [53.4, -34], [57.4, -39.5], [52.6, -44], [58, -46.5]].flatMap(([u, v]) => boxAt([4831.9, -1451.3], [4880.8, -1451.3], u - 1.5, u + 1.5, v - 1.3, v + 1.3, 1)),
+  // town: trees in boxes, the racks
+  ...[4, 15, 25, 38, 50, 60].flatMap((u) => boxAt([4764.9, -1466.4], [4825.2, -1466.2], u - 1, u + 1, 8.4, 10, 1)), ...boxAt([4764.9, -1466.4], [4825.2, -1466.2], 42.8, 46.8, 6.4, 7.6, 1),
   // samil: the wall and the bed of grass before its hall, the cheek of its steps
   ...boxAt([5421.6, -1242.3], [5461.3, -1241.6], 1.2, 33.8, 0, 2.95, 1),
   ...boxAt([5421.6, -1242.3], [5461.3, -1241.6], 33.8, 39.3, 0, 2.4, 1.3),

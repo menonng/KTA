@@ -11,6 +11,9 @@ import { tiltTower } from './tilt';
 import { bandOffice, brickHotel } from './royal';
 import { curtainBank } from './curtain';
 import { drumBank, theatre } from './myeong';
+import { dunaHead } from './duna';
+import { centreEast, centreHall, centreWest } from './centre';
+import { musoe } from './musoe';
 import glyphs from './glyphs.json';
 import names from './names.json';
 
@@ -31,4 +34,9 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   euljiro_brick: brickHotel,
   euljiro_band: bandOffice,
   euljiro_nethouse: netHouse,
+  euljiro_duna: dunaHead,
+  euljiro_centreW: centreWest,
+  euljiro_centreE: centreEast,
+  euljiro_centreHall: centreHall,
+  euljiro_musoe: musoe,
 };

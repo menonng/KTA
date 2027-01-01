@@ -1,6 +1,6 @@
 // 서울역·숭례문·남대문시장·회현: where its hand-built buildings stand (docs/districts/seoulstn.md: photographs and measures).
 import { boxAt, type HeroPlace } from '../../places';
-import { BUS_ON, KTX_ON, TAXI_ON } from './pavements';
+import { BUS_ON, KTX_ON, TAXI_ON, FARM_ON, NURI_ON, PIT_ON, SEA_ON, TEAL_ON } from './pavements';
 
 export const HEROES: HeroPlace[] = [
   { id: 'seoulstn_square', at: [[4255, 200]], on: [4218, 198], show: 700 },
@@ -38,9 +38,20 @@ export const HEROES: HeroPlace[] = [
   { id: 'seoulstn_railoffice', at: [[3886, 300]], on: [3864, 290], show: 800 },
   { id: 'seoulstn_busisland', at: [[4161, 205]], on: BUS_ON },
   { id: 'seoulstn_taxiisland', at: [[4135.4, 258], [4135.3, 219.7], [4133.7, 204.2], [4133.7, 194.3]], on: TAXI_ON },
+  // 통일로, 서소문 (section 9)
+  { id: 'seoulstn_nuri', at: [[3860, -698]], on: NURI_ON, show: 1600 },
+  { id: 'seoulstn_farmS', at: [[3806, -561]], on: FARM_ON, show: 1600 },
+  { id: 'seoulstn_farmN', at: [[3801, -607], [3814, -616]], on: FARM_ON, show: 1600 },
+  { id: 'seoulstn_saw', at: [[3796, -778]], on: TEAL_ON, show: 1400 },
+  { id: 'seoulstn_sea', at: [[4194, -449]], on: SEA_ON, show: 1600 },
+  { id: 'seoulstn_pit', at: [[4015, -470]], on: PIT_ON, show: 1000 },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
+  // 통일로: nuri's beds, the farm bank's (both houses), sea's two
+  ...[[14.5, 20, 5.4, 7], [31, 38, 3, 5]].flatMap(([a, b, c, d]) => boxAt([3836, -702.5], [3856.6, -666.9], a, b, c, d, 1)),
+  ...[[1, 10.8], [28, 37.8]].flatMap(([a, b]) => boxAt([3809.9, -586.2], [3829.6, -552.7], a, b, 2, 4, 1)), ...[[1, 9.6], [24.8, 33.5]].flatMap(([a, b]) => boxAt([3805.9, -630.5], [3822.6, -600.3], a, b, 2, 4, 1)),
+  ...[[1, 15], [31, 45]].flatMap(([a, b]) => boxAt([4182.7, -421.9], [4223.6, -443.6], a, b, 1.4, 3.9, 1.2)),
   // the police station: the second glass box, east of the map's outlines
   ...boxAt([4249.5, 296.6], [4258, 296.6], 0, 8.5, -28.5, 0, 8),
   // the shell: its two round posts before the entrance
