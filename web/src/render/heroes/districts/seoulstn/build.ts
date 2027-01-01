@@ -2,8 +2,9 @@
 import type { Kit } from '../../kit';
 import glyphs from './glyphs.json';
 import names from './names.json';
+import { twinOffices } from './offices';
 import { frames } from './frames';
-import { chamber, gold, headOffice, piers, twinOffices } from './gate';
+import { chamber, gold, headOffice, piers } from './gate';
 import { marketCorner } from './market';
 import { whiteBow } from './bow';
 import { cityTower } from './city';

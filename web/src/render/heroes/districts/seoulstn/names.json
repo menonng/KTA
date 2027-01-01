@@ -194,5 +194,21 @@
  "seoulstn_fr_let": {
   "t": "임대문의",
   "f": "black"
+ },
+ "seoulstn_of_a": {
+  "t": "역전그랜드 A",
+  "f": "extra"
+ },
+ "seoulstn_of_b": {
+  "t": "역전그랜드 B",
+  "f": "extra"
+ },
+ "seoulstn_of_c": {
+  "t": "밀밭베이커리",
+  "f": "extra"
+ },
+ "seoulstn_of_d": {
+  "t": "도원다방",
+  "f": "extra"
  }
 }

@@ -44,58 +44,6 @@ export function gold(k: Kit) {
   e.letters('seoulstn_gold', 9.5, top - 2.4, 2.3, { col: rgb(214, 216, 216), side: rgb(120, 126, 132), d: 0.3, t: 0.25, night: 1.1 });
 }
 
-/** 후암로98길: two dark slabs side by side, rows of deep square frames on their flanks, wide panes to the south. */
-export function twinOffices(k: Kit) {
-  const A: V2 = [4278.6, -62.5], f0 = new Face(k, A, [4334.7, -22.4]), H = 124, FH = 4.05, base = 13.4, N = 26;
-  const coal = L(rgb(46, 45, 47)), glass = rgb(66, 76, 88), blind = L(rgb(108, 111, 113)), top = base + N * FH;
-  const at = (a: number, b: number, d0: number, d1: number): V2[] => [f0.xz(a, d1), f0.xz(b, d1), f0.xz(b, d0), f0.xz(a, d0)];
-  for (const [a, b, d] of [[0, 29.5, -1], [33.5, 66, -3]] as const) {
-    const ring = at(a, b, -42, d);
-    for (const f of k.faces(ring)) {
-      const south = Math.abs(f.n[0] * f0.n[0] + f.n[1] * f0.n[1]) > 0.9, w = f.len;
-      f.glass(0, w, base, top, 0, { nu: Math.round(w / 1.45), nv: N * 2, col: glass, line: 0.02, use: 0 });
-      if (south) {
-        // four square frames up each edge, a sheet of panes with its blinds down between dark posts
-        const us = every(3.1, w - 3.1, 8);
-        fins('metal', f, us, 0.34, base, top, 0, 0.42, coal);
-        for (let i = 0; i <= N; i++) f.box('metal', 0, w, base + i * FH - 0.55, base + i * FH + 0.35, 0, 0.3, coal);
-        for (let i = 0; i < N; i++) {
-          f.rect('metal', 3.3, w - 3.3, base + i * FH + 2.4, base + i * FH + 3.5, 0.015, blind);
-          for (const e of [0, w - 3]) {
-            const h: Hole = { u0: e + 0.6, u1: e + 2.4, y0: base + i * FH + 1, y1: base + i * FH + 2.9 };
-            f.wall('metal', e, e + 3, base + i * FH + 0.35, base + (i + 1) * FH - 0.55, [h], coal, 0.3);
-            f.reveal('metal', h, 0.3, L(rgb(82, 82, 83)), 0.3);
-          }
-        }
-      } else {
-        const n = Math.round(w / 2.35), s = w / n;
-        fins('metal', f, every(0, w, n), 0.62, base, top, 0, 0.5, coal);
-        for (let i = 0; i <= N; i++) f.rect('metal', 0, w, base + i * FH - 0.7, base + i * FH + 0.65, 0.4, coal);
-        k.detail(() => {
-          for (let i = 0; i < N; i++) f.rect('metal', 0, w, base + i * FH + 0.6, base + i * FH + 0.72, 0.42, L(rgb(118, 116, 116)));
-          void s;
-        });
-      }
-      // an open crown
-      f.box('metal', 0, w, top + 3.4, H - 13.4 + 13.4, -0.8, 0.45, coal, true);
-      for (const u of every(0.4, w - 0.4, Math.round(w / 3))) f.box('metal', u - 0.3, u + 0.3, top, top + 3.5, -0.8, 0.4, coal, true);
-    }
-    k.cap('conc', ring, top, L(DECK));
-    const m = f0.xz((a + b) / 2, -22);
-    roofPlant(k, m[0], m[1], top, 16, 22, 3, 0.6, 8 + a);
-  }
-  // the glass hall they stand on
-  const hall = at(-0.5, 68, -44, 0);
-  for (const f of k.faces(hall)) {
-    f.glass(0, f.len, 5, base - 0.8, 0, { nu: Math.round(f.len / 1.5), nv: 4, col: rgb(64, 96, 102), line: 0.03, use: 2 });
-    f.box('metal', 0, f.len, base - 0.8, base, -0.3, 0.2, L(rgb(150, 154, 154)));
-    if (f.n[1] > 0.7) front(k, f, 0, f.len, 0, 5, Math.round(f.len / 6.5), 0.7, coal, ['lobby', 'cafe', 'office', 'bank'], 1, { d: -0.8, m: 'metal', door: [2, 6] });
-    else backs(f, 0, f.len, 0, 5, Math.round(f.len / 6.5), 0.7, coal, 'metal');
-  }
-  k.cap('conc', hall, base, L(DECK));
-  for (const u of [31.5]) f0.box('metal', u - 2, u + 2, 0, base + 3, -40, -5, L(rgb(90, 94, 96), 1.5, 1.5));
-}
-
 /** 세종대로 39: a glass front bowed to the gate under a loggia of stone posts, terraces behind it, a tower at the back. */
 export function chamber(k: Kit) {
   const stone = L(rgb(172, 166, 156), 0, 1.4), pale = L(rgb(186, 182, 172), 1.2, 0.8), glass = rgb(160, 170, 172), A: V2 = [4272.5, -345.15], B: V2 = [4299.55, -383.35], ax = new Face(k, A, B);
