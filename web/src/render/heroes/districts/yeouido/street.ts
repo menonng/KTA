@@ -224,3 +224,26 @@ export function racks(k: Kit, a: V2, b: V2, n: number) {
     k.bar('metal', P(q - 0.26, 0.98, 0.3), P(q + 0.26, 0.98, 0.3), 0.03, 0.03, ty), k.bar('metal', P(q, 0.87, -0.3), P(q, 0.87, -0.07), 0.13, 0.05, ty);
   }
 }
+/** A crane for the window cleaners: a turret on rails, its jib out over the edge, the cradle on its ropes. */
+export function crane(k: Kit, x: number, y: number, z: number, out: V2, reach: number, drop: number, col: RGB = rgb(196, 198, 194)) {
+  const l = L(col), s: V2 = [-out[1], out[0]], P = (e: number, h: number, g = 0): V3 => [x + out[0] * e + s[0] * g, y + h, z + out[1] * e + s[1] * g], yaw = Math.atan2(-out[1], out[0]);
+  k.box('metal', x, y, z, 1.5, 0.5, 1.2, yaw, L(DARK)), k.box('metal', x, y + 0.5, z, 1, 2.1, 0.9, yaw, l), k.tube('metal', x, z, 0.5, y + 2.6, y + 3.3, l, 12);
+  k.bar('metal', P(-2.2, 3.5), P(reach, 4.6), 0.42, 0.5, l), k.bar('metal', P(reach, 4.6, -1.3), P(reach, 4.6, 1.3), 0.16, 0.2, l), k.box('metal', ...P(-2.1, 2.9), 0.6, 0.9, 0.7, yaw, L(rgb(150, 152, 150)));
+  for (const g of [-1.2, 1.2]) k.bar('metal', P(reach, 4.5, g), P(reach, 4.5 - drop, g), 0.03, 0.03, L(DARK));
+  k.box('metal', ...P(reach, 3.4 - drop), 0.38, 1.05, 1.6, yaw, L(shade(col, 0.9), 0.5, 0));
+}
+/** A wall of dark granite that slopes along its head, blades of steel over its high end, the building's name standing in a niche. */
+export function wedge(k: Kit, a: V2, b: V2, id: 'yeouido_yfc1' | 'yeouido_yfc2' | 'yeouido_yfc3', h0 = 3.5, h1 = 1.7) {
+  const T = 1.1, f0 = new Face(k, a, b), n = f0.n, off = (p: V2, d: number): V2 => [p[0] + n[0] * d, p[1] + n[1] * d], g = L(rgb(84, 82, 81), 0.9, 0.45, 2);
+  const F = f0, B = new Face(k, off(b, -T), off(a, -T)), l = F.len, y = (u: number) => h0 + ((h1 - h0) * u) / l, n0 = l * 0.42, n1 = l - 0.35, y0 = 0.45, y1 = 1.28;
+  // the front round the niche, the niche, the back, the ends, the sloping head
+  F.plate('stone', [[0, 0], [l, 0], [l, y0], [0, y0]], -0.02, 0, g), F.plate('stone', [[0, y0], [n0, y0], [n0, y1], [0, y1]], -0.02, 0, g), F.plate('stone', [[n1, y0], [l, y0], [l, y1], [n1, y1]], -0.02, 0, g), F.plate('stone', [[0, y1], [l, y1], [l, h1], [0, h0]], -0.02, 0, g);
+  F.rect('stone', n0, n1, y0, y1, -0.28, L(rgb(52, 52, 54), 0, 0)), k.quad('stone', F.at(n0, y0, 0), F.at(n1, y0, 0), F.at(n1, y0, -0.28), F.at(n0, y0, -0.28), L(rgb(112, 110, 108)));
+  for (const [u, s] of [[n0, 1], [n1, -1]]) { const q: [V3, V3, V3, V3] = [F.at(u, y0, -0.28), F.at(u, y0, 0), F.at(u, y1, 0), F.at(u, y1, -0.28)]; if (s > 0) k.quad('stone', q[1], q[0], q[3], q[2], L(rgb(84, 82, 82))); else k.quad('stone', ...q, L(rgb(84, 82, 82))); }
+  k.quad('stone', F.at(n0, y1, -0.28), F.at(n1, y1, -0.28), F.at(n1, y1, 0), F.at(n0, y1, 0), L(rgb(70, 68, 68)));
+  B.plate('stone', [[0, 0], [l, 0], [l, h0], [0, h1]], -0.02, 0, g);
+  k.quad('stone', B.at(l, 0, 0), F.at(0, 0, 0), F.at(0, h0, 0), B.at(l, h0, 0), g), k.quad('stone', F.at(l, 0, 0), B.at(0, 0, 0), B.at(0, h1, 0), F.at(l, h1, 0), g);
+  k.quad('stone', F.at(0, h0, 0), F.at(l, h1, 0), B.at(0, h1, 0), B.at(l, h0, 0), L(rgb(112, 110, 108), 0.9, 0));
+  F.letters(id, (n0 + n1) / 2, y0 + 0.14, 0.52, { col: rgb(206, 206, 202), d: -0.26, t: 0.16, night: 1.5, day: 0.15, side: rgb(150, 150, 148), fit: Math.min(n1 - n0 - 0.4, 2.6) });
+  k.detail(() => { for (let i = 0; i < 9; i++) { const e = y(0) + 0.1 + i * 0.13, q = (l * 0.62 * (9 - i)) / 9 + 0.4; k.bar('metal', F.at(0.08, e, -T * 0.5), F.at(q, e, -T * 0.5), T - 0.14, 0.05, L(rgb(64, 66, 68))); } for (const u of [0.3, l * 0.3]) k.bar('metal', F.at(u, h0 - 0.6, -T * 0.5), F.at(u, h0 + 1.15 * (1 - u / l), -T * 0.5), 0.1, 0.1, L(DARK)); });
+}
