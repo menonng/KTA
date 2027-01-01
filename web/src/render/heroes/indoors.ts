@@ -27,7 +27,8 @@ export function room(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: nu
     const a = cuts[i], b = cuts[i + 1], m = (a + b) / 2;
     k.quad('inn', P(u0, y0, a), P(u1, y0, a), P(u1, y0, b), P(u0, y0, b), I(r.floor, m, 0, lit), T(1000, [u0, a], [u1, a], [u1, b], [u0, b]));
     k.quad('inn', P(u0, y1, b), P(u1, y1, b), P(u1, y1, a), P(u0, y1, a), I(r.ceil, m + 1, 0, lit), T(3000, [u0, b], [u1, b], [u1, a], [u0, a]));
-    for (const u of [u0, u1]) k.quad('inn', P(u, y0, a), P(u, y0, b), P(u, y1, b), P(u, y1, a), I(shade(r.wall, 0.9), m, 0, -lit), T(2000, [a, 0], [b, 0], [b, H], [a, H]));
+    // (each side wall faces into the room)
+    for (const [u, p, q] of [[u0, a, b], [u1, b, a]]) k.quad('inn', P(u, y0, p), P(u, y0, q), P(u, y1, q), P(u, y1, p), I(shade(r.wall, 0.9), m, 0, -lit), T(2000, [p, 0], [q, 0], [q, H], [p, H]));
   }
   k.quad('inn', P(u0, y0, deep), P(u1, y0, deep), P(u1, y1, deep), P(u0, y1, deep), I(r.wall, deep, 0, -lit), T(2000, [u0, 0], [u1, 0], [u1, H], [u0, H]));
   const L = r.lamp ?? rgb(255, 246, 230), w = u1 - u0;

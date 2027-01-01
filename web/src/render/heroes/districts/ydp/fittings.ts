@@ -9,18 +9,10 @@ const L = (col: RGB, x = 0, y = 0, z = 0): Look => ({ col, aux: [x, y, z] });
 export const RUST = rgb(98, 66, 50), IRON = rgb(86, 88, 92), ZINC = rgb(158, 163, 164), BLACK = rgb(30, 31, 34), BRIGHT = rgb(186, 190, 192);
 const WOOD = rgb(176, 138, 96), HAIR: RGB[] = [rgb(24, 21, 20), rgb(44, 33, 28), rgb(120, 116, 112)], COAT: RGB[] = [rgb(38, 42, 52), rgb(120, 104, 88), rgb(54, 72, 110), rgb(150, 144, 136)];
 
-/** A room with the wall at its u1 end as well, which `room` turns away from who looks in. */
-export function chamber(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: number, d: number, deep: number, r: Room) {
-  room(k, f, u0, u1, y0, y1, d, deep, r);
-  const H = y1 - y0, cuts = [0, 1.1, 2.6, deep];
-  for (let i = 0; i < 3; i++) { const a = cuts[i], b = cuts[i + 1], P = (v: number, y: number) => f.at(u1, y, d - v); k.quad('inn', P(b, y0), P(a, y0), P(a, y1), P(b, y1), I(shade(r.wall, 0.9), (a + b) / 2, 0, -(r.lit ?? 1)), [[2000 + b, 0], [2000 + a, 0], [2000 + a, H], [2000 + b, H]]); }
-}
-/** ../../trades.ts fitOut with the wall at each shop's u1 end, which its rooms leave open to who looks in. */
-export function shops(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: number, d: number, trades: readonly Trade[], seed: number, wall: RGB) {
-  fitOut(k, f, u0, u1, y0, y1, d, trades, seed, wall);
-  const n = Math.max(1, Math.round((u1 - u0) / 7)), s = (u1 - u0) / n, cuts = [0, 1.1, 2.6, 6.5], H = y1 - y0;
-  for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) { const u = u0 + (i + 1) * s - (i < n - 1 ? 0.06 : 0), a = cuts[j], b = cuts[j + 1], P = (v: number, y: number) => f.at(u, y, d - 0.06 - v); k.quad('inn', P(b, y0), P(a, y0), P(a, y1), P(b, y1), I(shade(wall, 0.9), (a + b) / 2, 0, -1), [[2000 + b, 0], [2000 + a, 0], [2000 + a, H], [2000 + b, H]]); }
-}
+/** A room behind a front (the shared `room`, by the name these files know it by). */
+export const chamber = room;
+/** ../../trades.ts fitOut. */
+export const shops = (k: Kit, f: Face, u0: number, u1: number, y0: number, y1: number, d: number, trades: readonly Trade[], seed: number, wall: RGB) => void fitOut(k, f, u0, u1, y0, y1, d, trades, seed, wall);
 /** A round bar between two points, closed at both ends. */
 export function roll(k: Kit, m: Mat, a: V3, b: V3, r: number, l: Look, seg = 10, cap: Look = l) {
   const un = (v: V3): V3 => { const q = Math.hypot(...v) || 1; return [v[0] / q, v[1] / q, v[2] / q]; }, x = (p: V3, q: V3): V3 => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
