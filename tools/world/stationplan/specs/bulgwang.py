@@ -1,7 +1,7 @@
 # 불광 lines 3 and 6 (map m197, seen from the south-west: up-left is north-west, 연신내; down-left is south-west, 역촌).
 # m063, line 3's own map, shows the same halls from the other side; its arrow to 독바위 points the wrong way
 {
-"name": "불광", "lines": [3, 6], "map": "OA-11984 6호선/3.-불광.jpg", "img": "m197.jpg", "photos": 14, "also": "m063 (line 3's own map, from the north-east); data.go.kr 15004974 3.-6호선-불광역.jpg of 2026-08: the lifts to line 3's platforms",
+"name": "불광", "lines": [3, 6], "map": "OA-11984 6호선/3.-불광.jpg", "img": "m197.jpg", "photos": 14, "also": "m063 (line 3's own map, from the north-east)",
 "frames": {
  # STATION_PLAN's centre and axis: s grows to the south-east (녹번), t to the south-west
  "P": {"px": [(1700,1145),(2700,1608)], "cross": (-1,1.08), "world": [(440.9,-5811.4),(497.7,-5729.1)],
@@ -81,8 +81,6 @@
  {"floor":"6-B1-N","line":6,"a":("m",-155.5,-42.1),"b":("m",-148.2,-42.1),"lanes":7,"into":("m",-149,-45)},
 ],
 "lifts": [
- {"at":("m",-47.8,8.7),"on":"3-B1","floors":["3-B2-S","3-B1"]},
- {"at":("m",-47.8,-8.7),"on":"3-B1","floors":["3-B2-N","3-B1"]},
  {"at":(1675,990,-75.3,-17.2),"on":"3-B1","floors":["3-B1","street"]},
  {"at":(1075,800,-158.3,-21),"on":"6-B1-N","floors":["6-B1-N","street"]},
  {"at":(1075,860,-155.4,-11.4),"on":"6-B1-N","floors":["6-P","6-B2-N","6-B1-N"]},
@@ -119,7 +117,6 @@
  "a further escalator and stair drawn at the south-western end of line 6's hall (no number, no entrance in OpenStreetMap, not on m063) is left out",
  "transfer passages 29 m from the ends of line 3's platforms (drawn 48 m), so that the escalators end in line 6's halls",
  "the walk between the lines is 45 m from the end of line 3's passages, which are one floor with its platforms; from the end of its screen doors it is about 74 m, and about 105 m on to the middle of line 6's platform (published: 100 m, its two ends not stated)",
- "the two lifts of line 3's platforms stand midway between the first two stairs of each side, as drawn",
  "columns: photographs show one row of round ones (yellow tiles, about 1.2 m) 3.7 m from line 6's doors; those in the halls and their spacing are guessed; the row of square ones between line 3's tracks is not a floor and left out", "what the grey rooms are used for (the map names the office of line 3, the information of line 6 and the toilets)",
 ],
 }
