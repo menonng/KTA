@@ -1,10 +1,10 @@
 // Small things of this district beside those it takes from 이태원's and 영등포's: a flag on its staff, aerials, a cooler in a yard.
 import { rgb, type Face, type Kit, type RGB, type V2 } from '../../kit';
-import { condenser } from '../ydp/fittings';
+import { cooler } from '../itaewon/parts';
 import { L } from './parts';
 
 export { ashtray, bench, bike, bollard, cable, camera, coping, door, grille, notice, number, pipe, planter, pot, racks, roofKit, sconce, tree, unit, win, easel, meters } from '../itaewon/extras';
-export const condenserUnit = (f: Face, u: number, y: number, big = true) => condenser(f, u, y, 0, big);
+export const condenserUnit = (f: Face, u: number, y: number, big = true, d = 0) => f.k.detail(() => cooler(f, u, y, d, big));
 
 /** A flag leaning out from a wall, its cloth in three folds. */
 export function flag(k: Kit, f: Face, u: number, y: number, c: RGB) {

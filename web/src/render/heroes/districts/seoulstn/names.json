@@ -122,5 +122,49 @@
  "seoulstn_police_led": {
   "t": "의심되면 끊자",
   "f": "black"
+ },
+ "seoulstn_mk_6": {
+  "t": "남문디지털",
+  "f": "extra"
+ },
+ "seoulstn_mk_7": {
+  "t": "중고 매입",
+  "f": "extra"
+ },
+ "seoulstn_mk_8": {
+  "t": "남문분식",
+  "f": "black"
+ },
+ "seoulstn_mk_9": {
+  "t": "갓구운호떡",
+  "f": "extra"
+ },
+ "seoulstn_mk_cue": {
+  "t": "당구클럽 CUE",
+  "f": "extra"
+ },
+ "seoulstn_mk_beef": {
+  "t": "한우 생고기 전문",
+  "f": "extra"
+ },
+ "seoulstn_mk_cold": {
+  "t": "함흥냉면",
+  "f": "extra"
+ },
+ "seoulstn_mk_bbq": {
+  "t": "KOREAN BARBECUE RESTAURANT",
+  "f": "jost"
+ },
+ "seoulstn_mk_down": {
+  "t": "온담정",
+  "f": "black"
+ },
+ "seoulstn_mk_lot": {
+  "t": "스포츠 · 연금 · 즉석",
+  "f": "extra"
+ },
+ "seoulstn_mk_10": {
+  "t": "시장열쇠",
+  "f": "extra"
  }
 }
