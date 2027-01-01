@@ -47,7 +47,7 @@ export function hotel(k: Kit) {
     }
   }
   // tall blank panels up the south side, folded a little out
-  for (let j = 0; j < 7; j++) s.box('metal', 1.2 + (j % 3) * 2.6, 3.4 + (j % 3) * 2.6, base + 4 + j * 8.6, base + 11.4 + j * 8.6, 0, 0.16, L(rgb(144, 143, 140)));
+  for (let j = 0; j < 7; j++) s.box('metal', 1.2 + (j % 3) * 2.6, 3.4 + (j % 3) * 2.6, base + 4 + j * 8.6, base + 11.4 + j * 8.6, 0, 0.16, L(rgb(122, 121, 118), 0, 1.9));
   // the rounded corner: glass bent round it in every row
   const q = Array.from({ length: 7 }, (_, i) => [W + R - Math.sin((i / 6) * Math.PI * 0.5) * R, N + R - Math.cos((i / 6) * Math.PI * 0.5) * R] as V2);
   for (const f of along(k, q))
@@ -74,7 +74,7 @@ export function hotel(k: Kit) {
   k.detail(() => { for (const [f, u] of [[w, 1], [w, 25.4], [e, 1], [e, 25.6]] as const) f.box('face', u - 0.1, u + 0.1, TOP, TOP + 0.24, -0.4, -0.2, G(rgb(190, 44, 38), 0.2, 1.4)); for (const f of [w, s]) for (let u = 1.3; u < f.len; u += 2.5) f.box('lamp', u, u + 0.3, CROWN + 1.6, CROWN + 1.66, -0.4, -0.1, L(rgb(255, 232, 190))); });
 
   // ---- the belt of glass, wider than the tower, behind level fins that crowd at its head and foot; its south end an open frame
-  const bw = W - 3.2, be = E - 2, bs = S + 6.6, bn = N - 3.4, b = oblong(k, bw, be, bs, bn), blue = rgb(34, 58, 74), conc = L(rgb(112, 110, 105)), fin = L(rgb(104, 116, 122));
+  const bw = W - 3.2, be = E - 2, bs = S + 6.6, bn = N - 3.4, b = oblong(k, bw, be, bs, bn), blue = rgb(30, 52, 64), conc = L(rgb(112, 110, 105)), fin = L(rgb(104, 116, 122));
   for (const [i, f] of b.entries()) {
     const a = i === 1 ? 5.4 : 0, o = i === 3 ? f.len - 5.4 : i === 0 ? 0 : f.len;
     if (o > a) f.glass(a, o, LOW, BELT, 0, { nu: Math.round((o - a) / 1.45), nv: 3, col: blue, line: 0.035, use: 0 });
@@ -89,7 +89,7 @@ export function hotel(k: Kit) {
   // (the steps of coloured light one sees through it: a stair of the lounge, lamps in its ceiling; beams of the open frame)
   k.detail(() => {
     const q = b[3];
-    for (const [u0, y0, u1, y1] of [[23, 14.4, 26.6, 15.9], [24, 13.2, 27.4, 14.6], [22.4, 12.9, 25.8, 13.5]]) k.bar('face', q.at(u0, y0, 0.02), q.at(u1, y1, 0.02), 0.16, 0.03, G(rgb(214, 168, 88), 0.5, 1.3), [q.n[0], 0, q.n[1]]);
+    for (const [u0, y0, u1, y1] of [[23, 14.4, 26.6, 15.9], [24, 13.2, 27.4, 14.6], [22.4, 12.9, 25.8, 13.5]]) k.bar('face', q.at(u0, y0, 0.02), q.at(u1, y1, 0.02), 0.16, 0.03, G(rgb(190, 152, 92), 0.4, 1.2), [q.n[0], 0, q.n[1]]);
     for (let u = 1; u < 31; u += 1.9) for (const y of [13.9, 17.8]) q.box('face', u, u + 0.5, y, y + 0.05, 0.012, 0.016, G(rgb(232, 220, 190), 0.12, 0.9));
     for (const z of [bs - 2.7]) for (const y of [LOW + 3, BELT - 3]) k.bar('metal', [bw, y, z], [be, y, z], 0.2, 0.3, fin);
     for (let x = bw + 1.6; x < be; x += 3) for (let z = bn + 1.4; z < bs; z += 3) if (x < W + 0.4 || z > S + 0.4) k.box('lamp', x, LOW - 0.37, z, 0.11, 0.03, 0.11, 0, L(rgb(255, 236, 200)), true);
@@ -97,10 +97,10 @@ export function hotel(k: Kit) {
   for (const f of b) k.detail(() => { f.box('metal', 0, f.len, BELT + 1, BELT + 1.06, -0.3, -0.24, L(STEEL)); for (let u = 0.1; u < f.len; u += 2.4) f.box('metal', u - 0.02, u + 0.02, BELT, BELT + 1, -0.29, -0.25, L(STEEL)); });
 
   // ---- under it on the avenue. The northern half: a skin of sea-green glass over the cafe, in it the restaurant's wide window under its name
-  const T0 = 4.3, MID = 17, teal = rgb(58, 86, 84), F2 = 5.4, sk = b[3].part(0, MID, -0.25), nk = b[2].part(0, b[2].len, -0.25), WN: V2 = [9.4, 16.2], brass = L(rgb(112, 92, 62));
+  const T0 = 4.3, MID = 17, teal = rgb(48, 66, 69), F2 = 5.4, sk = b[3].part(0, MID, -0.25), nk = b[2].part(0, b[2].len, -0.25), WN: V2 = [9.4, 16.2], brass = L(rgb(112, 92, 62));
   const skin = (f: Face, holes: V2[]) => { let u = 0; for (const [a, c] of [...holes, [f.len, f.len]]) { if (a - u > 0.3) f.glass(u, a, F2, LOW - 0.33, 0, { nu: Math.max(1, Math.round((a - u) / 1.5)), nv: 3, col: teal, line: 0.03, use: 0 }); u = c; } f.box('metal', 0, f.len, F2 - 0.3, F2, -0.3, 0.06, L(rgb(92, 98, 98))); };
   skin(sk, [WN]), skin(nk, []);
-  k.detail(() => { for (const [f, u, y] of [[nk, 14.3, 7.2], [nk, 20.4, 8.3], [sk, 3.1, 7.1]] as const) k.quad('metal', f.at(u, y, 0.02), f.at(u, y + 0.02, 0.5), f.at(u + 1.2, y + 0.02, 0.5), f.at(u + 1.2, y, 0.02), L(rgb(150, 156, 158))), k.quad('glass', f.at(u, y, 0.5), f.at(u + 1.2, y, 0.5), f.at(u + 1.2, y + 0.9, 0.03), f.at(u, y + 0.9, 0.03), { col: rgb(120, 140, 146), aux: [0.02, 0.02, -1] }); });
+  k.detail(() => { for (const [f, u, y] of [[nk, 14.3, 7.2], [nk, 20.4, 8.3], [sk, 3.1, 7.1]] as const) k.quad('metal', f.at(u, y, 0.02), f.at(u, y + 0.02, 0.5), f.at(u + 1.2, y + 0.02, 0.5), f.at(u + 1.2, y, 0.02), L(rgb(84, 92, 96))), k.quad('metal', f.at(u, y, 0.5), f.at(u + 1.2, y, 0.5), f.at(u + 1.2, y + 0.9, 0.03), f.at(u, y + 0.9, 0.03), L(rgb(62, 78, 84))); });
   { const f = sk; quiet(k, f.part(0, f.len), WN[0], WN[1], LOW - 1.5, ['eat'], 501, F2 + 0.1); f.box('metal', WN[0], WN[1], LOW - 1.5, LOW - 0.33, -0.06, 0.02, L(rgb(74, 62, 50))); k.detail(() => { for (const u of [WN[0], WN[0] + 2.27, WN[0] + 4.54, WN[1]]) f.box('metal', u - 0.05, u + 0.05, F2, LOW - 1.5, -0.05, 0.06, brass); }); }
   k.cap('metal', [[bw + 0.25, bn + 0.25], [W + 1, bn + 0.25], [W + 1, bn + MID], [bw + 0.25, bn + MID]], F2 - 0.28, soffit, true), k.cap('metal', [[W + 1, bn + 0.25], [be, bn + 0.25], [be, N + 0.4], [W + 1, N + 0.4]], F2 - 0.28, soffit, true);
   new Face(k, [bw + 0.25, bn + MID], [W + 0.1, bn + MID]).glass(0, 2.95, F2 - 0.3, LOW - 0.33, 0, { nu: 2, nv: 3, col: teal, line: 0.03, use: 0 });
@@ -133,12 +133,13 @@ export function hotel(k: Kit) {
     }); }
   curtain(k, g1, CF, g1.len, HH, 0, { ...bronze, bars: [], gates: [CF + 10.2] }), turning(k, g1, CF + 5.4, 0.3, L(rgb(132, 108, 68)), L(rgb(64, 52, 42), 0.6, 0));
   g1.box('metal', CF - 0.1, CF, 0, 4.9, -0.1, 0.1, brass), g1.box('metal', 0, CF, 4.9, F2 - 0.28, -0.1, 0.06, L(rgb(66, 54, 44)));
-  quiet(k, s1, 9.1, s1.len - 0.1, HH, ['desk', 'eat'], 551), s1.pane(0, 9.1, 0.06, HH, 0, 0.1, 1.1), curtain(k, s1, 0, s1.len, HH, 0, { ...bronze, dark: 0.02, mirror: 0.3, gates: [4.4, 17] });
+  const SE = s1.len - 3.6;
+  quiet(k, s1, 9.1, SE, HH, ['desk', 'eat'], 551), s1.pane(0, 9.1, 0.06, HH, 0, 0.1, 1.1), curtain(k, s1, 0, SE, HH, 0, { ...bronze, dark: 0.02, mirror: 0.3, gates: [4.4, 17] }), s1.rect('stone', SE, s1.len, 0, HH, 0.02, L(rgb(96, 92, 86), 1.2, 0.6));
   g1.part(CF, g1.len).box('metal', 0, g1.len - CF, HH, T0 - 0.24, -0.1, 0.1, L(rgb(66, 54, 44))), s1.box('metal', 0, s1.len, HH, T0 - 0.24, -0.1, 0.1, L(rgb(66, 54, 44)));
   k.cap('stone', ringOf(W, E, S, N), 0.05, L(rgb(114, 110, 104), 0.6, 0.6));
   for (const f of [g1, s1]) f.rect('stone', 0, f.len, -0.9, 0.08, 0.03, L(rgb(96, 92, 86), 1.2, 0));
   // round columns of bare concrete up to the belt, beams from the southern ones back to the wall at two heights
-  for (const [i, p] of COLUMNS.entries()) { const y = H(...p); k.tube('conc', p[0], p[1], 0.54, y - 0.3, LOW - 0.3, conc, 18); if (p[1] > -1048) for (const q of [DK + 1.9, LOW - 1.1]) k.box('conc', p[0], q, (p[1] + S - 0.4) / 2, 0.28, 0.62, (p[1] - S + 0.4) / 2, 0, conc, true); k.detail(() => k.tube('metal', p[0], p[1], 0.57, y, y + 0.12, L(rgb(84, 82, 78)), 18)); const a = new Face(k, [p[0] - 0.56, p[1] - 0.4], [p[0] - 0.56, p[1] + 0.4]); if (i < 3 || i > 3) a.wash(0, 0.8, y + 0.15, 5, 0.03, rgb(66, 54, 38)); }
+  for (const [i, p] of COLUMNS.entries()) { const y = H(...p); k.tube('conc', p[0], p[1], 0.54, y - 0.3, p[1] < bn + MID ? F2 - 0.3 : LOW - 0.3, conc, 18); if (p[1] > -1048) for (const q of [DK + 1.9, LOW - 1.1]) k.box('conc', p[0], q, (p[1] + S - 0.4) / 2, 0.28, 0.62, (p[1] - S + 0.4) / 2, 0, conc, true); k.detail(() => k.tube('metal', p[0], p[1], 0.57, y, y + 0.12, L(rgb(84, 82, 78)), 18)); const a = new Face(k, [p[0] - 0.56, p[1] - 0.4], [p[0] - 0.56, p[1] + 0.4]); if (i < 3 || i > 3) a.wash(0, 0.8, y + 0.15, 5, 0.03, rgb(66, 54, 38)); }
 
   // ---- the back: panels of grey sheet down to the lane, the way into the car park under a board with its rail, louvres, a goods door, units
   const grey = L(rgb(112, 115, 116), 1.5, 0.95), ew = new Face(k, [E, S - 0.4], [E, N]), nw = new Face(k, [E, N], [W + 0.9, N]), gate: V2 = [2.2, 9.2];
@@ -153,7 +154,7 @@ export function hotel(k: Kit) {
     k.tube('conc', ...ew.xz(gate[1] + 0.9, 2.1), 0.5, gy - 0.4, 4.1, conc, 16), ew.box('stone', 0.5, 1.7, -1, 4.1, 0, 2.9, L(rgb(70, 68, 66), 1.2, 0.5), true);
     k.detail(() => {
       for (let u = 0; u < t.len; u += 1.94) t.box('metal', u - 0.03, u + 0.03, 5.5, 6.8, -0.14, -0.06, L(rgb(70, 74, 76))); t.box('metal', 0, t.len, 6.75, 6.8, -0.15, -0.07, L(STEEL));
-      put(t, 'carpark', 3.4, 3.5, 0.38, { d: -0.05, t: 0.02, col: lt, day: 0.3 }), t.plate('face', Array.from({ length: 16 }, (_, i) => [6.1 + Math.cos(i * 0.3927) * 0.27, 3.69 + Math.sin(i * 0.3927) * 0.27] as V2), -0.05, -0.03, G(rgb(150, 56, 46), 0.3, 0.8)), put(t, 'limit', 6.1, 3.6, 0.17, { d: -0.03, t: 0, col: lt, day: 0.4 });
+      put(t, 'carpark', 3.4, 3.5, 0.38, { d: -0.05, t: 0.02, col: lt, day: 0.3 }), t.plate('face', Array.from({ length: 16 }, (_, i) => [6.1 + Math.cos(i * 0.3927) * 0.27, 3.69 + Math.sin(i * 0.3927) * 0.27] as V2), -0.05, -0.03, G(rgb(112, 44, 38), 0.2, 0.8)), put(t, 'limit', 6.1, 3.6, 0.17, { d: -0.018, t: 0, col: lt, day: 0.4 });
       for (let i = 0; i < 3; i++) t.box('lamp', 1.5 + i * 3.4, 2.1 + i * 3.4, 4.06, 4.09, -1.8, -1.6, L(rgb(250, 240, 220)));
       ew.box('metal', 10.6, 15.2, 0.5, 3.1, 0, 0.08, L(rgb(70, 74, 76), 0, 0.14)), ew.box('metal', 20.2, 21.3, 0, 2.1, 0, 0.05, L(rgb(86, 92, 94))), ew.box('metal', 21.1, 21.16, 1, 1.12, 0.05, 0.1, L(STEEL)), ew.box('metal', 15.9, 19.3, 2.9, 3.1, 0, 0.7, L(rgb(70, 74, 76)));
       for (const [a, c] of [[14, 19], [20, 25]]) ew.box('metal', a, c, 7.4, 9.2, 0, 0.07, L(rgb(72, 76, 78), 0, 0.14));
@@ -167,14 +168,14 @@ export function hotel(k: Kit) {
     });
     meters(nw, 2, 1.1, 4), camera(ew, 9.8, 3.7), camera(nw, 12, 4.4), camera(b[3], MID + 3, LOW - 0.6, -0.5), drain(ew, 26.6, -0.3, 19, 0, rgb(128, 130, 128)), drain(nw, 0.6, -0.4, 5, 0, rgb(128, 130, 128));
     k.detail(() => { nw.box('metal', 6.4, 7.5, -0.3, 2, 0, 0.05, L(rgb(86, 92, 94))), nw.box('metal', 9, 13, 2.6, 4.2, 0, 0.07, L(rgb(72, 76, 78), 0, 0.14)); for (let i = 0; i < 3; i++) roofUnit(nw, 15 + i * 1.2, H(...nw.xz(16, 0.5)), 0.1); }); }
-  for (const [f, id, u, y, h, c] of [[sk, 'saffron', 12.8, LOW - 1.2, 0.72, rgb(176, 58, 42)]] as [Face, string, number, number, number, RGB][]) k.detail(() => put(f, id, u, y, h, { d: 0.1, t: 0.1, col: c }));
+  for (const [f, id, u, y, h, c] of [[b[3], 'saffron', 11, LOW + 0.5, 0.95, rgb(160, 54, 40)]] as [Face, string, number, number, number, RGB][]) k.detail(() => put(f, id, u, y, h, { d: 0.42, t: 0.1, col: c }));
 
   // ---- outside, on the land: low hedges along the avenue, posts, a stack of turned slabs (made up for here), a cabinet, a lamp, a tub of red flowers
   for (const [x0, x1, z0, z1] of VERGES) {
     const n = Math.round((z1 - z0) / 2);
     for (let i = 0; i < n; i++) { const a = z0 + ((z1 - z0) * i) / n, c = z0 + ((z1 - z0) * (i + 1)) / n, y = H((x0 + x1) / 2, (a + c) / 2); k.box('stone', (x0 + x1) / 2, y - 0.4, (a + c) / 2, (x1 - x0) / 2, 0.58, (c - a) / 2, 0, L(rgb(112, 110, 105), 2, 0)), k.detail(() => { k.cap('conc', [[x0 + 0.14, a], [x1 - 0.14, a], [x1 - 0.14, c], [x0 + 0.14, c]], y + 0.19, L(rgb(44, 54, 26))); for (const e of [0.5, 1.4]) k.shrub(x0 + e + 0.05, y + 0.12, (a + c) / 2 + (e - 1) * 0.6, 0.6, 2800 + Math.round(a * 3 + e)); }); }
   }
-  { const [x, z] = STACK, y = H(x, z); k.box('stone', x, y - 0.3, z, 0.75, 0.75, 0.75, 0.3, L(rgb(44, 44, 45), 0, 0)); for (let i = 0; i < 11; i++) { const r = 0.62 - 0.16 * Math.sin(i * 0.62); k.box('metal', x + Math.sin(i * 0.5) * 0.1, y + 0.46 + i * 0.27, z + Math.cos(i * 0.5) * 0.1, r, 0.24, r * 0.72, i * 0.24, L(shade(rgb(128, 104, 70), 0.8 + (i % 3) * 0.14)), true); } }
+  { const [x, z] = STACK, y = H(x, z); k.box('stone', x, y - 0.3, z, 0.75, 0.75, 0.75, 0.3, L(rgb(44, 44, 45), 0, 0)); for (let i = 0; i < 11; i++) { const r = 0.62 - 0.16 * Math.sin(i * 0.62); k.box('metal', x + Math.sin(i * 0.5) * 0.1, y + 0.46 + i * 0.27, z + Math.cos(i * 0.5) * 0.1, r, 0.24, r * 0.72, i * 0.24, L(shade(rgb(92, 98, 96), 0.8 + (i % 3) * 0.14)), true); } }
   k.detail(() => {
     for (let i = 0; i < 6; i++) { const x = 5506.4, z = -1078 + i * 1.7, y = H(x, z); k.tube('metal', x, z, 0.06, y - 0.1, y + 0.85, L(rgb(120, 122, 122)), 8), k.tube('metal', x, z, 0.065, y + 0.64, y + 0.72, L(DARK), 8); }
     const [x, z] = CABINET, y = H(x, z); k.box('conc', x, y - 0.3, z, 1, 0.5, 0.5, 0, L(rgb(110, 108, 102))), k.box('metal', x, y + 0.2, z, 0.9, 1.15, 0.42, 0, L(rgb(104, 108, 104), 0.9, 0)); { const f = new Face(k, [x - 0.9, z + 0.43], [x + 0.9, z + 0.43]); f.box('metal', 0.1, 0.8, y + 0.9, y + 1.2, 0, 0.02, L(rgb(70, 74, 74), 0, 0.07)), f.box('metal', 1, 1.1, y + 0.7, y + 0.9, 0, 0.05, L(DARK)), f.rect('metal', 1.25, 1.6, y + 0.85, y + 1.15, 0.01, L(rgb(150, 128, 54))); }

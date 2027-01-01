@@ -20,8 +20,10 @@ export const HEROES: HeroPlace[] = [
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
-  // hotel: the round columns under its belt of glass
-  ...[[5510.6, -1046.6], [5510.6, -1055], [5522, -1046.6], [5533.6, -1046.6], [5510.6, -1064], [5510.6, -1073]].flatMap(([x, z]) => [x, z, 0, 0.4, 0.4, 10]),
+  // hotel: the round columns under its belt of glass, hedges along the avenue, the stack of slabs, cabinet, lamp and tub; at its back the
+  // pier and column of the car park's way in, its boards
+  ...[[5510.6, -1046.6], [5510.6, -1055], [5522, -1046.6], [5533.6, -1046.6], [5510.6, -1064], [5510.6, -1073], [5540.3, -1062.7]].flatMap(([x, z]) => [x, z, 0, 0.54, 0.54, 10]),
+  ...[[5500.2, -1077, 1, 5, 0.7], [5500.2, -1063, 1, 5.6, 0.7], [5505.2, -1050.6, 0.75, 0.75, 3.5], [5529.4, -1047.4, 1, 0.5, 1.4], [5526.6, -1047.4, 1.3, 0.45, 0.9], [5539.65, -1053.7, 1.45, 0.6, 4], [5542.6, -1053.6, 0.1, 0.45, 2.3], [5542, -1063.5, 0.15, 0.4, 1.3]].flatMap(([x, z, a, b, h]) => [x, z, 0, a, b, h]),
   // boneTowers: the mounds of turf along the avenue, the house over the steps to the shops under it, the cobbler's box, the tower's board
   ...[[5503.7, -1139.5, 2.9, 4.9, 0.6], [5503.7, -1125.8, 2.9, 4.2, 0.6], [5503.7, -1109.7, 2.9, 8.1, 0.6], [5502.8, -1153, 2.4, 6, 2.6], [5496.6, -1096.2, 1.05, 1.9, 2.5], [5498.6, -1119, 0.1, 0.6, 2.3]].flatMap(([x, z, a, b, h]) => [x, z, 0, a, b, h]),
   // officeTower: its beds, the ramp, the bowls along the lane, gates folded up, its post and stone
