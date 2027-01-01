@@ -5,7 +5,7 @@ import { Face, rgb, rng, shade, type Hole, type Kit, type V2, type V3 } from '..
 import { gallery } from '../itaewon/rooms';
 import { C, camera, drape, folk, glassRail, hedgeT, INK, pipe, sheet, slopeRail, tree, unit, ZINC } from './more';
 
-const B = C(rgb(122, 78, 62), 0.22, 0.072, 2), NEW = C(rgb(142, 86, 66), 0.22, 0.072, 2), BASE = C(rgb(112, 74, 60), 0.24, 0.08, 2), GREY = C(rgb(138, 144, 150), 0, 0), FR = C(rgb(176, 180, 180)), GL = rgb(78, 92, 98), F0 = 1.4, MID = 5.7, TOP = 10.9;
+const B = C(rgb(118, 82, 60), 0.22, 0.072, 2), NEW = C(rgb(138, 90, 66), 0.22, 0.072, 2), BASE = C(rgb(106, 78, 62), 0.24, 0.08, 2), GREY = C(rgb(138, 144, 150), 0, 0), FR = C(rgb(176, 180, 180)), GL = rgb(78, 92, 98), F0 = 1.4, MID = 5.7, TOP = 10.9;
 const flat = () => 0;
 
 export function oldClinic(k: Kit) {
