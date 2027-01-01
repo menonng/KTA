@@ -63,7 +63,9 @@ export function lattehotel(k: Kit) {
     f.rect('stone', 0, w, lo, Y, 0, north || f.n[0] > 0.5 ? STONE : L(rgb(154, 152, 146), 2.4, 1.2)), f.box('metal', -0.05, w + 0.05, Y - 0.35, Y + 0.1, 0, 0.25, L(rgb(86, 78, 66)));
     if (north) { // a board with bills, a thin bent line of bronze, the company's round sign
       f.box('metal', w * 0.2, w * 0.45, 3.4, 11.6, 0, 0.35, L(rgb(120, 122, 120))), f.pic('so_ad2', w * 0.2 + 0.2, w * 0.45 - 0.2, 3.6, 11.4, 0.37, 0.25, 0, 'sign');
-      k.detail(() => { f.wire('metal', [[w * 0.62, 10.5, 0.2], [w * 0.625, 7, 0.25], [w * 0.655, 3.8, 0.2]], 0.16, L(rgb(70, 50, 38))), f.wash(w * 0.15, w * 0.9, 0.3, 9, 0.02, rgb(110, 84, 50)); });
+      k.detail(() => { f.wire('metal', [[w * 0.62, 10.5, 0.2], [w * 0.625, 7, 0.25], [w * 0.655, 3.8, 0.2]], 0.16, L(rgb(70, 50, 38))), f.wash(w * 0.15, w * 0.9, 0.3, 9, 0.02, rgb(52, 40, 26)); });
+      // beds in steps along its foot, clipped bushes and pines
+      { const y = T(...f.xz(w / 2, 1.5)); planter(k, f, 2, w - 2, 0.05, 1.3, y - 0.3, 1.3, L(rgb(150, 140, 124), 1.2, 0.65), 4400, { r: 0.55, gap: 1 }), planter(k, f, 2, w - 2, 1.3, 2.5, y - 0.3, 0.75, L(rgb(150, 140, 124), 1.2, 0), 4500, { r: 0.45, gap: 0.9 }); for (const [u, h] of [[7, 5.6], [33, 6.4], [50, 5.2]]) { const p = f.xz(u, 1.5); k.pine(p[0], y + 0.5, p[1], h, Math.round(u)); } }
       f.letters('sogong_latteh', w * 0.79, 9.6, 1.5, { col: rgb(206, 196, 176), d: 0.05, t: 0.22, day: 0.06, night: 1.3 });
     }
     if (f.n[0] < -0.9) { for (let i = 0; i < 4; i++) { const u = 6 + i * 12.5; if (u + 4 > w) break; f.box('metal', u, u + 4, 7.5, 12.4, 0, 0.5, L(rgb(64, 70, 76), 0, 0.3)), f.box('stone', u + 5, u + 9, 3, 6.5, 0, 1.2, L(rgb(166, 164, 158), 2, 1.1)); } backs(f, 0, w, 0.02, 3, Math.round(w / 6), 1.2, L(rgb(140, 138, 132), 1.2, 0.8)); camera(k, f, 4, 4.6), camera(k, f, w - 4, 4.6); }

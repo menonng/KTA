@@ -22,7 +22,7 @@ export function bankhq(k: Kit) {
     const H: Hole[] = [];
     for (let j = 0; j < 11; j++) for (let i = 0; i < n; i++) H.push({ u0: c(i) - ww / 2, u1: c(i) + ww / 2, y0: LOW + j * ROW + 0.95, y1: LOW + j * ROW + 2.95 });
     f.wall('stone', a0 - 0.5, w - a0 + 0.5, LOW - 1.2, HIGH, H, L(W, s, ROW), O);
-    for (const h of H) { const q = (u: number, y: number, d: number) => f.at(u, y, O - d); k.quad('stone', q(h.u0, h.y0, 0), q(h.u0, h.y0, 0.75), q(h.u0, h.y1, 0.75), q(h.u0, h.y1, 0), DIM), k.quad('stone', q(h.u1, h.y0, 0.75), q(h.u1, h.y0, 0), q(h.u1, h.y1, 0), q(h.u1, h.y1, 0.75), DIM); }
+    (front ? (g: () => void) => g() : (g: () => void) => k.detail(g))(() => { for (const h of H) { const q = (u: number, y: number, d: number) => f.at(u, y, O - d); k.quad('stone', q(h.u0, h.y0, 0), q(h.u0, h.y0, 0.75), q(h.u0, h.y1, 0.75), q(h.u0, h.y1, 0), DIM), k.quad('stone', q(h.u1, h.y0, 0.75), q(h.u1, h.y0, 0), q(h.u1, h.y1, 0), q(h.u1, h.y1, 0.75), DIM); } });
     for (let j = 0; j < 11; j++) { const y = LOW + j * ROW, a = a0 - 0.4, b = w - a0 + 0.4; glass(f, a0, w - a0, y + 0.95, y + 2.95, O - 0.72, { nu: n, nv: 1, col: shade(BLUE, 0.8 + 0.45 * rnd()), line: 0.05, use: 0 }), k.quad('stone', f.at(a, y + 0.95, O), f.at(b, y + 0.95, O), f.at(b, y + 0.95, O - 0.75), f.at(a, y + 0.95, O - 0.75), PL), k.quad('stone', f.at(a, y + 2.95, O - 0.75), f.at(b, y + 2.95, O - 0.75), f.at(b, y + 2.95, O), f.at(a, y + 2.95, O), DIM); }
     // the slots beside it: dark glass, and a small balcony at every floor
     for (const [a, b] of [[e, a0 - 0.5], [w - a0 + 0.5, w - e]]) {
@@ -32,7 +32,7 @@ export function bankhq(k: Kit) {
     for (const u of [a0 - 0.5, w - a0 + 0.5]) k.quad('stone', f.at(u, LOW - 1.2, O), f.at(u, LOW - 1.2, -0.9), f.at(u, HIGH, -0.9), f.at(u, HIGH, O), PL), k.quad('stone', f.at(u, LOW - 1.2, -0.9), f.at(u, LOW - 1.2, O), f.at(u, HIGH, O), f.at(u, HIGH, -0.9), PL);
     // the upper hall of columns: two storeys of brown-grey glass behind them, feet like corbels, the plain band over it
     glass(f, e, w - e, HIGH, 62.4, -0.6, { nu: n + 2, nv: 4, col: rgb(74, 70, 68), line: 0.05, use: 0 }), f.box('stone', e - 0.2, w - e + 0.2, HIGH - 0.1, HIGH + 0.3, -0.6, O + 0.1, PL);
-    for (let i = 0; i <= n; i++) { const u = a0 + i * s, q = front ? 0.42 : 0.3, p = f.xz(u, O - 0.25); if (front) lathe(k, 'stone', p[0], HIGH + 0.3, p[1], [[q * 1.3, 0], [q * 1.3, 0.3], [q, 0.5], [q, 8.3], [q * 1.25, 8.6], [q * 1.25, 9]], PL, 8); else f.box('stone', u - q, u + q, HIGH + 0.3, 62.4, -0.5, O, PL); k.detail(() => f.plate('stone', [[u - 0.5, HIGH - 0.1], [u, HIGH - 0.75], [u + 0.5, HIGH - 0.1]], O, O + 0.3, DIM, DIM, 'stone')); }
+    for (let i = 0; i <= n; i++) { const u = a0 + i * s, q = front ? 0.42 : 0.3, p = f.xz(u, O - 0.25); if (front) lathe(k, 'stone', p[0], HIGH + 0.3, p[1], [[q * 1.3, 0], [q * 1.3, 0.3], [q, 0.5], [q, 8.3], [q * 1.25, 8.6], [q * 1.25, 9]], PL, 7); else f.box('stone', u - q, u + q, HIGH + 0.3, 62.4, -0.5, O, PL); k.detail(() => f.plate('stone', [[u - 0.5, HIGH - 0.1], [u, HIGH - 0.75], [u + 0.5, HIGH - 0.1]], O, O + 0.3, DIM, DIM, 'stone')); }
     f.box('stone', e - 0.5, w - e + 0.5, 62.4, TOP, -0.6, O + 0.5, L(W, 1.45, 0.95)), f.rect('stone', 0, w, TOP - 0.6, TOP, 0.02, ST);
     // the hall at its foot: columns two storeys high, clear glass behind them
     f.box('stone', e, w - e, LOW - 1.9, LOW - 1.2, -0.6, O, PL);

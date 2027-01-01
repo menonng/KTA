@@ -34,9 +34,9 @@ export function mainstore(k: Kit) {
         k.detail(() => { for (let e = 1; e < m; e++) f.box('stone', u + e * g - 0.09, u + e * g + 0.09, a, b, -0.34, -0.02, SM); f.box('stone', u - 0.1, v + 0.1, a - 0.14, a, -0.3, 0.12, SM); f.box('stone', u + 0.1, v - 0.1, y + 0.3, a - 0.3, 0, 0.05, SM); });
       }
     }
-    if (!back) for (let c = 0; c <= n; c++) { const u = Math.max(0, Math.min(w, c * s)); f.box('stone', Math.max(0, u - q + 0.1), Math.min(w, u + q - 0.1), Y + 0.6, Y + N * FH - 0.3, 0, 0.16, SM); k.detail(() => { if (!bend) for (const e of [-0.2, 0, 0.2]) if (u + e > 0.1 && u + e < w - 0.1) f.box('stone', u + e - 0.04, u + e + 0.04, Y + 1, Y + N * FH - 1, 0.16, 0.2, DEEP); }); }
+    if (!back) for (let c = 0; c <= n; c++) { const u = Math.max(0, Math.min(w, c * s)); f.box('stone', Math.max(0, u - q + 0.1), Math.min(w, u + q - 0.1), Y + 0.6, Y + N * FH - 0.3, 0, 0.16, SM); k.detail(() => { if (!bend) for (const e of [-0.15, 0.15]) if (u + e > 0.1 && u + e < w - 0.1) f.box('stone', u + e - 0.04, u + e + 0.04, Y + 1, Y + N * FH - 1, 0.16, 0.2, DEEP); }); }
     const t = Y + N * FH; f.rect('stone', 0, w, t, H, 0, ST), cornice(f, t + 0.2, 0.9, back ? 0.3 : 0.7, SM), f.box('stone', 0, w, H - 0.35, H, -0.4, 0.14, SM);
-    k.detail(() => { if (!back) for (let u = 0.3; u < w; u += 0.55) f.box('stone', u, u + 0.26, t - 0.1, t + 0.2, 0, 0.3, SM); });
+    k.detail(() => { if (!back) for (let u = 0.3; u < w; u += 0.8) f.box('stone', u, u + 0.4, t - 0.1, t + 0.2, 0, 0.3, SM); });
     f.box('stone', 0, w, Y - 1.1, Y - 0.1, 0, back ? 0.1 : 0.3, SM), f.rect('stone', 0, w, Y - 0.1, Y, 0, SM);
     if (back) { f.rect('stone', 0, w, 4, Y - 1.1, 0, ST), backs(f, 0, w, 0.5, 4, Math.round(w / 5), 1, L(shade(COL, 0.9), 1.2, 0.7)), pipe(k, f, w * 0.4, 0, H - 1); continue; }
     // the ground floor: shop windows under bronze lintels, two ways in: at the bend and in the middle of the long side
@@ -45,7 +45,7 @@ export function mainstore(k: Kit) {
       const u = c * s + q + 0.25, v = (c + 1) * s - q - 0.25; if (v - u < 0.5) continue;
       f.box('stone', u, v, 5.2, Y - 1.1, -0.9, 0, ST); const open = bend ? i % 2 === 0 : (i * 3 + c) % 5 === 2;
       if (bend) glass(f, u, v, 0.1, 5.2, -0.8, { nu: 1, nv: 2, col: rgb(50, 46, 42), line: 0.06, use: 2 }); else fitOut(k, f, u, v, open ? 0.05 : 0.5, 5.2, -0.8, [(['beauty', 'clothes', 'shoes', 'lobby'] as const)[(i + c) % 4]], 193 + i * 5 + c);
-      k.detail(() => { f.frame({ u0: u, u1: v, y0: 0.1, y1: 5.2 }, -0.8, 0.12, 0.16, BRONZE, { u: bend ? [] : [(u + v) / 2], y: [3.7] }); for (let e = 0; e < (v - u) / 0.4; e++) f.box('metal', u + 0.1 + e * 0.4, u + 0.13 + e * 0.4, 3.8, 5.1, -0.7, -0.66, BRONZE); if (open && !bend) door(k, f, (u + v) / 2 - 1, (u + v) / 2 + 1, 0.05, 2.7, -0.75, { leaves: 2, col: rgb(84, 70, 56) }); });
+      k.detail(() => { f.frame({ u0: u, u1: v, y0: 0.1, y1: 5.2 }, -0.8, 0.12, 0.16, BRONZE, { u: bend ? [] : [(u + v) / 2], y: [3.7] }); for (let e = 0; e < (v - u) / 0.6; e++) f.box('metal', u + 0.1 + e * 0.6, u + 0.13 + e * 0.6, 3.8, 5.1, -0.7, -0.66, BRONZE); if (open && !bend) door(k, f, (u + v) / 2 - 1, (u + v) / 2 + 1, 0.05, 2.7, -0.75, { leaves: 2, col: rgb(84, 70, 56) }); });
     }
     if (w > 6 && w < 9 && mid[0] > 4940) f.letters('sogong_shin', w / 2, Y - 0.95, 0.75, { col: rgb(80, 74, 66), d: 0.3, t: 0.12, day: 0, night: 1 });
     if (w > 20 && f.n[0] > 0.5) f.letters('sogong_shin', w * 0.5, Y - 0.95, 0.75, { col: rgb(80, 74, 66), d: 0.3, t: 0.12, day: 0, night: 1 });
@@ -54,7 +54,7 @@ export function mainstore(k: Kit) {
   k.roof('conc', R, H, 1, 0.5, ST, L(rgb(96, 92, 80), 1, 1));
   const g: [number, number, number, number][] = [[4892, -415, 4.6, 9], [4903, -421.5, 10, 2.4], [4920, -415, 3, 5], [4905, -388, 14, 2.4], [4934, -394, 3, 4]];
   for (const [x, z, a, b] of g) k.box('stone', x, H - 1, z, a, 0.5, b, 0, SM), k.cap('conc', [[x - a + 0.2, z - b + 0.2], [x + a - 0.2, z - b + 0.2], [x + a - 0.2, z + b - 0.2], [x - a + 0.2, z + b - 0.2]], H - 0.48, L(rgb(76, 96, 50), 0, 0));
-  k.detail(() => { for (const [x, z, a, b] of g) for (let i = 0; i < 9; i++) k.shrub(x - a * 0.8 + r() * a * 1.6, H - 0.55, z - b * 0.7 + r() * b * 1.4, 0.7 + 0.5 * r(), 3300 + Math.round(x) + i); });
+  k.detail(() => { for (const [x, z, a, b] of g) for (let i = 0; i < 6; i++) k.shrub(x - a * 0.8 + r() * a * 1.6, H - 0.55, z - b * 0.7 + r() * b * 1.4, 0.7 + 0.5 * r(), 3300 + Math.round(x) + i); });
   const C: V2[] = [[4909, -410], [4929, -408], [4928, -396], [4908, -397]]; for (const f of k.faces(C)) fitOutHigh(k, f, H - 1); k.block('conc', [[4907, -412], [4931, -410], [4930, -394.4], [4906, -395.4]], H + 3, H + 3.5, L(rgb(150, 128, 100), 2, 0), true, L(rgb(96, 118, 76)));
   roofPlant(k, 4897, -396, H - 1, 9, 6, 2.8, 0, 30);
 }
