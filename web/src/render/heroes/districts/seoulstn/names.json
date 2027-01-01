@@ -218,5 +218,137 @@
  "seoulstn_arcade": {
   "t": "무악아케이드",
   "f": "extra"
+ },
+ "seoulstn_st_ko": {
+  "t": "서울역",
+  "f": "extra"
+ },
+ "seoulstn_st_en": {
+  "t": "Seoul Station",
+  "f": "semi"
+ },
+ "seoulstn_st_out": {
+  "t": "나오는 곳  Way out",
+  "f": "extra"
+ },
+ "seoulstn_st_in": {
+  "t": "들어가는 곳  Entrance",
+  "f": "extra"
+ },
+ "seoulstn_st_mall": {
+  "t": "이음플레이스",
+  "f": "extra"
+ },
+ "seoulstn_st_cafe": {
+  "t": "새벽커피",
+  "f": "extra"
+ },
+ "seoulstn_st_mart": {
+  "t": "라떼마트",
+  "f": "black"
+ },
+ "seoulstn_st_plex": {
+  "t": "LATTE PLEX",
+  "f": "jost"
+ },
+ "seoulstn_st_out2": {
+  "t": "라떼아울렛",
+  "f": "black"
+ },
+ "seoulstn_st_hair": {
+  "t": "머리방 준",
+  "f": "extra"
+ },
+ "seoulstn_st_meal": {
+  "t": "온담정",
+  "f": "extra"
+ },
+ "seoulstn_st_pork": {
+  "t": "돌담 우동까스",
+  "f": "extra"
+ },
+ "seoulstn_st_rice": {
+  "t": "들밥상",
+  "f": "extra"
+ },
+ "seoulstn_st_burger": {
+  "t": "노네임 버거",
+  "f": "extra"
+ },
+ "seoulstn_st_noodle": {
+  "t": "밀밭칼국수",
+  "f": "extra"
+ },
+ "seoulstn_st_lounge": {
+  "t": "Lounge",
+  "f": "jost"
+ },
+ "seoulstn_st_cvs": {
+  "t": "CUZ",
+  "f": "black"
+ },
+ "seoulstn_st_all": {
+  "t": "LATTE OUTLET",
+  "f": "black"
+ },
+ "seoulstn_sq_way": {
+  "t": "지하철 1·4호선   공항철도   Subway",
+  "f": "extra"
+ },
+ "seoulstn_sq_one": {
+  "t": "1",
+  "f": "black"
+ },
+ "seoulstn_bus_taxi": {
+  "t": "택시 타는 곳  TAXI",
+  "f": "extra"
+ },
+ "seoulstn_bus_name": {
+  "t": "서울역버스환승센터",
+  "f": "extra"
+ },
+ "seoulstn_bus_1": {
+  "t": "1",
+  "f": "black"
+ },
+ "seoulstn_bus_2": {
+  "t": "2",
+  "f": "black"
+ },
+ "seoulstn_bus_3": {
+  "t": "3",
+  "f": "black"
+ },
+ "seoulstn_bus_4": {
+  "t": "4",
+  "f": "black"
+ },
+ "seoulstn_bus_5": {
+  "t": "5",
+  "f": "black"
+ },
+ "seoulstn_bus_6": {
+  "t": "6",
+  "f": "black"
+ },
+ "seoulstn_bus_7": {
+  "t": "7",
+  "f": "black"
+ },
+ "seoulstn_st_food": {
+  "t": "라떼리아",
+  "f": "black"
+ },
+ "seoulstn_st_pastry": {
+  "t": "밀밭베이커리",
+  "f": "extra"
+ },
+ "seoulstn_st_rail": {
+  "t": "철도 서울사무소",
+  "f": "extra"
+ },
+ "seoulstn_st_place": {
+  "t": "이음플레이스  CONNECTED PLACE",
+  "f": "extra"
  }
 }
