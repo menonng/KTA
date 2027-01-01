@@ -24,6 +24,20 @@ export const HEROES: HeroPlace[] = [
   { id: 'sinchon_hosp_child', at: [[1348, -450], [1305.3, -453.8], [1344, -479.7], [1376.5, -444.7]], on: [1426, -478], show: 1400 },
   // (the map has its basement's roof and two lift shafts here)
   { id: 'sinchon_hosp_cancer', at: [[1160, -410], [1149, -408.2], [1203.5, -426.7], [1120, -390]], on: [1128, -384], show: 2200 },
+  { id: 'sinchon_hosp_medical', at: [[1295, -387]], on: [1426, -478] },
+  { id: 'sinchon_hosp_round', at: [[1228, -357]], on: [1426, -478] },
+  { id: 'sinchon_hosp_dental', at: [[1433, -634]], on: [1427, -598] },
+  { id: 'sinchon_hosp_alumni', at: [[1508, -600], [1482, -622]], on: [1494, -571] },
+  // the department store on 신촌로터리, the round hall and the bridge behind it, the red pipe's square
+  { id: 'sinchon_store', at: [[912, 130]], on: [905, 168], show: 2000 },
+  { id: 'sinchon_store_hall', at: [[930, 88], [955.4, 77.1]], on: [925, 70] },
+  { id: 'sinchon_pipe', at: [[992.2, 32.4], [983, 37]], on: [992, 36] },
+  // 통일로 in 미근동: the police, two office towers, the bent apartment house
+  { id: 'sinchon_police', at: [[3710, -669]], on: [3728, -684], show: 1800 },
+  { id: 'sinchon_police_annexe', at: [[3710, -741], [3733.9, -754], [3718, -726.5]], on: [3738, -752] },
+  { id: 'sinchon_rib_north', at: [[3800, -607], [3815.4, -616.5]], on: [3818, -624], show: 1600 },
+  { id: 'sinchon_rib_south', at: [[3806, -561]], on: [3824, -574], show: 1600 },
+  { id: 'sinchon_bent', at: [[3765, -620]], on: [3782, -636] },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [

@@ -18,4 +18,4 @@ const ROAD = landAt(...ROAD_ON);
 export const T0 = (x: number, z: number) => landAt(x, z) - ROAD;
 /** The ground over what it is at `on`. */
 export const landFrom = (on: readonly [number, number]) => (x: number, z: number) => landAt(x, z) - landAt(on[0], on[1]);
-export const CANCER_ON: [number, number] = [1128, -384], DENT_ON: [number, number] = [1411, -592], HALL_ON: [number, number] = [1494, -571];
+export const CANCER_ON: [number, number] = [1128, -384], DENT_ON: [number, number] = [1427, -598], HALL_ON: [number, number] = [1494, -571];
