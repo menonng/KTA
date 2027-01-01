@@ -55,5 +55,12 @@
   "song": {"t": "노래연습장", "f": "black"},
   "hof": {"t": "호프", "f": "black"},
   "park": {"t": "주차", "f": "black"},
-  "h21": {"t": "2.1", "f": "black"}
+  "h21": {"t": "2.1", "f": "black"},
+  "czv": {"t": "CZV", "f": "black"},
+  "pizza": {"t": "피자창고", "f": "extra"},
+  "table": {"t": "자연밥상", "f": "extra"},
+  "shabu": {"t": "샤브샤브", "f": "black"},
+  "butter": {"t": "BUTTERY", "f": "jost"},
+  "grill": {"t": "고기 무제한 그릴뷔페 한마당", "f": "semi"},
+  "spa": {"t": "SHOES 창고형 매장", "f": "semi"}
 }

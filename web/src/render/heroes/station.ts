@@ -827,53 +827,6 @@ export function cinemaMall(k: Kit) {
   plant(k, inset(ring, 9), DECK, 176);
 }
 
-/**
- * 양화로 153: a tower wrapped in level bands of purple and white sheet, thirteen of each, over four storeys of glass; a red shop
- * front under them. Read off the picture whose camera ukdo.py solved (tools/photo/ilex2.py): bands from 23.4 m, 2.62 m apart.
- */
-export function stripeTower(k: Kit) {
-  const ring: V2[] = [[-235, 91.5], [-253.6, 107.8], [-270.1, 89.9], [-269.4, 89.2], [-270.7, 87.4], [-251, 67.8], [-248.2, 65.3], [-235.3, 79.1], [-240.9, 85]];
-  const Y0 = 23.4, P = 2.62, N = 13, H = Y0 + P * N, white = L(rgb(206, 204, 212), 2.6, 0), purple = L(rgb(90, 64, 122), 2.6, 0), blue = rgb(92, 134, 172), stone = L(rgb(150, 150, 154), 1.6, 0.8), dark = L(rgb(40, 40, 46), 1.4, 0);
-  const front = new Face(k, [-253.6, 107.8], [-235, 91.5]);
-  for (const f of k.faces(ring)) {
-    const c = f.n[0] * front.n[0] + f.n[1] * front.n[1], main = c > 0.99 && f.len > 20;
-    for (let i = 0; i < N; i++) {
-      f.rect('metal', 0, f.len, Y0 + i * P, Y0 + i * P + 1.42, 0, purple);
-      f.box('metal', 0, f.len, Y0 + i * P + 1.42, Y0 + (i + 1) * P, -0.05, 0.14, white);
-    }
-    if (main) {
-      // two storeys of clear glass in white frames, the red front, the doors
-      const n = 5, w = f.len / n;
-      for (const [y0, y1] of [[17.6, 23.1], [12.6, 17.2]] as V2[]) {
-        f.glass(0.2, f.len - 0.2, y0, y1, -0.4, { nu: 10, nv: 2, col: rgb(84, 112, 122), line: 0.025, use: 2 });
-        k.detail(() => { for (let j = 0; j <= n; j++) f.box('metal', Math.max(0, j * w - 0.22), Math.min(f.len, j * w + 0.22), y0, y1, -0.4, 0.1, L(rgb(208, 214, 218))); });
-      }
-      f.box('metal', 0, f.len, 23.1, Y0, -0.4, 0.2, L(rgb(208, 214, 218)));
-      f.box('metal', 0, f.len, 17.2, 17.6, -0.4, 0.2, L(rgb(208, 214, 218)));
-      f.box('metal', 0, f.len, 12.1, 12.6, -0.4, 0.5, L(rgb(226, 226, 226)));
-      f.box('metal', 0, f.len, 7, 12.1, -0.4, 0.42, L(rgb(186, 28, 36), 2.47, 2.55));
-      f.letters('sport', f.len / 2, 8.7, 1.5, { col: rgb(250, 248, 246), side: rgb(110, 20, 24), d: 0.46, t: 0.2, day: 0.3, night: 1.4 });
-      f.box('metal', 0, f.len, 6.4, 7, -0.6, 0.9, L(rgb(52, 50, 54)), true);
-      f.glass(0, f.len, 4.4, 6.4, -0.5, { nu: 12, nv: 1, col: rgb(70, 84, 92), line: 0.03, use: 2 });
-      fitOut(k, f, 0, f.len, 0.1, 4.4, -0.5, ['shoes', 'clothes'], 153);
-      for (let j = 0; j <= n; j++) f.box('metal', Math.max(0, j * w - 0.3), Math.min(f.len, j * w + 0.3), 0, 6.4, -0.6, 0.12, L(rgb(168, 170, 174)));
-    } else if (c > -0.9 && f.len > 12) {
-      f.glass(0, f.len, 7, Y0 - 0.2, 0, { nu: Math.round(f.len / 1.5), nv: 7, col: blue, line: 0.028, use: 1 });
-      f.box('metal', 0, f.len, Y0 - 0.2, Y0, 0, 0.12, L(rgb(120, 128, 136)));
-      f.box('metal', 0, f.len, 6.3, 7, -0.1, 0.35, dark);
-      f.rect('stone', 0, f.len, 0, 6.3, 0, stone);
-      k.detail(() => {
-        for (let j = 0; j < 4; j++) f.box('metal', 2 + j * 5.6, 5.4 + j * 5.6, 0.2, 3.1, 0, 0.08, L(rgb(96, 100, 106), 0, 0.12));
-        // the stair's windows, boxed out near the back corner
-        for (let j = 0; j < 9; j++) f.box('metal', 0.5, 1.7, 10 + j * 5.24, 12 + j * 5.24, 0, 0.45, L(rgb(58, 52, 78)));
-      });
-      if (c > -0.5 && f.a[0] < -260) f.letters('hongdae', f.len * 0.42, 54.6, 1.15, { col: rgb(204, 34, 48), side: rgb(110, 18, 28), d: 0.5, t: 0.3, day: 0.2, night: 1.4, down: 1.12 });
-    } else f.rect('stone', 0, f.len, 0, Y0, 0, stone);
-  }
-  k.roof('metal', ring, H, 1.0, 0.3, white);
-  plant(k, inset(ring, 5), H - 1, 153);
-}
-
 /** Pale stone in a deep square grid of windows beside it. */
 export function squareGrid(k: Kit) {
   const ring: V2[] = [[-97.0, 32.9], [-76.15, 13.45], [-65.4, 24.95], [-86.25, 44.35]];
