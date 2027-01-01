@@ -8,7 +8,13 @@ import { egg, facets } from './facets';
 import { blackHotel, ifc1, ifc2, ifc3 } from './finance';
 import { gateNorth, gateSouth } from './gates';
 import { twinEast, twinHall, twinWest } from './twins';
-import { redA, redB, redHotel, store } from './redframe';
+import { redA, redB, redHotel } from './redframe';
+import { storeEast, storeFront } from './storefoot';
+import { storeInside } from './storein';
+import { storeLink } from './storelink';
+import { storeRoof } from './storeroof';
+import { storeShell } from './storeshell';
+import { storePlaza, storeYard } from './storeyard';
 import { golden, museum } from './golden';
 
 export { glyphs, names };
@@ -25,7 +31,14 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   yeouido_gate_s: gateSouth,
   yeouido_reda: redA,
   yeouido_redb: redB,
-  yeouido_store: store,
+  yeouido_store: storeShell,
+  yeouido_store_roof: storeRoof,
+  yeouido_store_in: storeInside,
+  yeouido_store_front: storeFront,
+  yeouido_store_east: storeEast,
+  yeouido_store_link: storeLink,
+  yeouido_store_yard: storeYard,
+  yeouido_store_plaza: storePlaza,
   yeouido_redhotel: redHotel,
   yeouido_twin_w: twinWest,
   yeouido_twin_e: twinEast,
