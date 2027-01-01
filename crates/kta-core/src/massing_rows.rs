@@ -265,8 +265,8 @@ pub const HEIGHTS: &[([f32; 2], f32, f32, u8)] = &[
     ([6649.0, 2264.0], 17.5, 7.5, 2),
     ([1258.0, 4180.0], 249.6, 16.7, 3),
     ([1213.2, 4107.0], 46.8, 7.8, 1),
-    ([233.4, 3432.5], 27.0, 40.0, 7),
-    ([278.6, 3494.2], 27.0, 40.0, 7),
+    ([233.4, 3432.5], 27.0, 47.0, 8), // the store beside the red towers (one block: SHAPES, GONE)
+    ([317.6, 3547.2], 111.0, 101.0, 30),
     ([-280.0, 2851.8], 6.6, 35.0, 1),
     ([-274.6, 2854.3], 6.6, 35.0, 1),
     ([-1788.0, 4380.0], 94.8, 23.0, 5),
@@ -303,6 +303,10 @@ pub const TREELESS: &[[f32; 4]] = &[
 /// plots under a new building that has walls of its own): a point inside. They leave the map.
 #[rustfmt::skip]
 pub const GONE: &[[f32; 2]] = &[
+    // 여의도, round the store: its second half (SHAPES makes it one), the cars' way down, and beds and hedges given as houses
+    [278.6, 3494.2], [344.5, 3464.4],
+    [227.5, 3513.2], [174.6, 3473.2], [168.8, 3463.7], [214.2, 3525.4], [204.7, 3513.5], [228.1, 3545.1], [220.0, 3534.7], [156.5, 3455.5], [161.2, 3461.6], [160.3, 3452.8], [141.7, 3437.3], [131.0, 3423.4], [120.2, 3409.7], [164.9, 3458.8], [164.8, 3466.4], [294.4, 3603.7], [277.0, 3605.1], [265.3, 3595.3], [288.6, 3606.3],
+    [3458.1, 1326.8], [3426.9, 1324.1], // 청파동: beds and a wall beside the university's gate
     [4123.9, 326.5], [4077.0, 249.5], // 서울역: a black block of shops no photograph shows before it; the square's round glass roof one walks under
     [4318.8, -1759.6], [4324.5, -1735.4], [4326.4, -1717.1], [4325.1, -1753.7], [4324.0, -1703.6], // houses pulled down for the glass tower south-west of the 외교부
     [4454.4, -1807.0], [4452.9, -1766.6], [4407.1, -1950.6], // none in the photographs: on the park, before the main house
@@ -329,6 +333,8 @@ pub const GONE: &[[f32; 2]] = &[
 
 /// Outlines put right after photographs: a point inside, the height the map gives, the corners.
 pub const SHAPES: &[([f32; 2], f32, &[[f32; 2]])] = &[
+    // the store beside the red towers of 여의도: 168 m by 101 m, one block
+    ([233.4, 3432.5], 47.0, &[[170.2, 3432.3], [249.4, 3369.7], [353.6, 3501.5], [274.3, 3564.2]]),
     // the gate building's far pier (홍익로 end): the opening is over thirty metres wide
     ([-91.0, 560.0], 38.0, &[[-73.55, 561.95], [-76.9, 570.45], [-79.05, 569.3], [-80.4, 571.75], [-83.15, 570.25], [-83.75, 571.35], [-99.4, 562.8], [-96.35, 559.25], [-97.9, 557.9], [-89.3, 548.15]]),
     // the concrete net on 와우산로: the map's outline is five metres behind its front
