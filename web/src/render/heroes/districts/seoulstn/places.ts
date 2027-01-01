@@ -1,6 +1,9 @@
 // 서울역·숭례문·남대문시장·회현: where its hand-built buildings stand (docs/districts/seoulstn.md: photographs and measures).
 import { boxAt, type HeroPlace } from '../../places';
 
+/** The pavements the parts of 서울역 stand on. */
+export const KTX_ON: [number, number] = [4099, 262];
+export const TAXI_ON: [number, number] = [4119, 255], BUS_ON: [number, number] = [4161, 205];
 export const HEROES: HeroPlace[] = [
   { id: 'seoulstn_square', at: [[4255, 200]], on: [4218, 198], show: 700 },
   { id: 'seoulstn_police', at: [[4240, 280], [4224, 280]], on: [4216, 278] },
@@ -22,6 +25,19 @@ export const HEROES: HeroPlace[] = [
   { id: 'seoulstn_piers', at: [[4477, -230]], on: [4480, -264], show: 700 },
   { id: 'seoulstn_bow', at: [[4480, -400]], on: [4460, -412] },
   { id: 'seoulstn_market', at: [[4475.3, -303.7], [4468.2, -298.2], [4479.3, -312.1], [4488.3, -309.1]], on: [4464, -306] },
+  { id: 'seoulstn_ktx', at: [[4034, 313]], on: KTX_ON, show: 900 },
+  // (the map has one outline for the hall, the shops and the deck: the others have their points just outside it)
+  { id: 'seoulstn_ktx_mall', at: [[4067, 232]], on: KTX_ON, show: 900 },
+  { id: 'seoulstn_ktx_north', at: [[4064, 210]], on: KTX_ON, show: 900 },
+  { id: 'seoulstn_ktx_deck', at: [[4089, 292]], on: KTX_ON, show: 900 },
+  { id: 'seoulstn_plaza', at: [[4077, 249.5]], on: KTX_ON },
+  { id: 'seoulstn_tracks', at: [[3999, 466]], on: [4066, 470], show: 800 },
+  { id: 'seoulstn_ktx_east', at: [[4109, 346]], on: KTX_ON },
+  { id: 'seoulstn_ktx_west', at: [[3899, 400]], on: [3880, 405] },
+  { id: 'seoulstn_mart', at: [[3951, 155], [3879, 157], [3879, 204]], on: [3868, 150], show: 800 },
+  { id: 'seoulstn_railoffice', at: [[3886, 300]], on: [3864, 290], show: 800 },
+  { id: 'seoulstn_busisland', at: [[4161, 205]], on: BUS_ON },
+  { id: 'seoulstn_taxiisland', at: [[4135.4, 258], [4135.3, 219.7], [4133.7, 204.2], [4133.7, 194.3]], on: TAXI_ON },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
@@ -34,4 +50,12 @@ export const OUTSIDE: number[] = [
   ...boxAt([4219.7, 15.15], [4251.05, 53.05], 3, 19, 5.1, 7.1, 1.5),
   // the twin offices: the map has only slivers of them
   ...boxAt([4278.6, -62.5], [4334.7, -22.4], -0.5, 68, -44, 0, 13.4),
+  // 서울역: the three stairs of the deck, the moving stairs, the bed of pines between them, the clock
+  ...boxAt([4096, 280.5], [4096, 267.5], -0.5, 13.5, -13, 0, 3), ...boxAt([4106.4, 311.2], [4102.4, 302.2], -0.5, 10.3, -11.8, 0, 3), ...boxAt([4079, 233], [4079, 222], -0.5, 11.5, -13, 0, 3),
+  ...boxAt([4101.5, 300.4], [4099.9, 297.1], -0.3, 3.6, -13.6, 0, 3), ...boxAt([4077.4, 249.3], [4076, 252.9], -0.3, 3.6, -13, 0, 3), 4090, 290.8, 0, 6.6, 9.1, 2.5, 4099.6, 284.5, 0, 1.2, 1.2, 10,
+  // the posts of the round roof, the trees in boxes, the two posts with signs
+  ...Array.from({ length: 8 }, (_, i) => [4077.3 + Math.cos((i * Math.PI) / 4) * 9.8, 247.1 + Math.sin((i * Math.PI) / 4) * 9.8, (-i * Math.PI) / 4, 0.6, 0.6, 3]).flat(), ...[206, 219, 242, 253, 288].flatMap((z) => [4101.2, z, 0, 1, 1, 0.7]), 4092.3, 257.6, 0, 0.4, 0.25, 4, 4104.6, 296, 0, 0.4, 0.25, 4,
+  // the backs of the stops' roofs: taxis and platform 3, then 4 to 7 (three on each: metres from the south end of the platform)
+  ...[[4109.9, 262, 272], [4119.6, 262, 272], [4119.6, 242, 252], [4126.15, 260, 272], [4126.15, 238, 250]].flatMap(([x, a, b]) => boxAt([x, b], [x, a], 0, b - a, -1.25, -1.05, 2.9)),
+  ...([[[4153.6, 256.5], [4152.9, 160], 16, 0.7], [[4160.6, 243], [4159.7, 161], 4, 0.7], [[4169.3, 243], [4168.3, 160], 4, 0.85], [[4189.6, 259.5], [4188.6, 171], 6, -0.75]] as [[number, number], [number, number], number, number][]).flatMap(([a, b, u, d]) => [0, 1, 2].flatMap((i) => { const s = Math.sign(d), e = d - 1.35 * s, v = u + i * (u === 16 ? 23 : 24.5); return boxAt(a, b, v, v + 14, Math.min(e - 0.1, e + 0.1), e + 0.1, 2.9); })),
 ];

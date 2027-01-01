@@ -9,8 +9,11 @@ import { gold, headOffice, piers } from './gate';
 import { marketCorner } from './market';
 import { whiteBow } from './bow';
 import { cityTower } from './city';
+import { busStation, square as stationSquare, taxiIslands } from './square';
 import { folded, hospitalTower, square } from './plaza';
 import { police } from './police';
+import { eastWing, mart, railOffice, tracks, westWing } from './complex';
+import { deckOf, ktx, mall, north } from './station';
 import { shell, twin } from './south';
 
 export { glyphs, names };
@@ -30,4 +33,16 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   seoulstn_piers: piers,
   seoulstn_bow: whiteBow,
   seoulstn_market: marketCorner,
+  seoulstn_ktx: ktx,
+  seoulstn_ktx_mall: mall,
+  seoulstn_ktx_north: north,
+  seoulstn_ktx_deck: deckOf,
+  seoulstn_plaza: stationSquare,
+  seoulstn_tracks: tracks,
+  seoulstn_ktx_east: eastWing,
+  seoulstn_ktx_west: westWing,
+  seoulstn_mart: mart,
+  seoulstn_railoffice: railOffice,
+  seoulstn_busisland: busStation,
+  seoulstn_taxiisland: taxiIslands,
 };
