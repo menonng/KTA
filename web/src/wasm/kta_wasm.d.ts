@@ -304,6 +304,10 @@ export class Game {
      */
     on_level(): boolean;
     /**
+     * The player and the camera pass through the walls of the building round (x, z) (World::open_building).
+     */
+    open_building(x: number, z: number): boolean;
+    /**
      * The pad of the building over (x, z); NaN where none stands.
      */
     pad_at(x: number, z: number): number;
@@ -1001,6 +1005,7 @@ export interface InitOutput {
     readonly game_nodes: (a: number) => [number, number];
     readonly game_offices_near: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly game_on_level: (a: number) => number;
+    readonly game_open_building: (a: number, b: number, c: number) => number;
     readonly game_pad_at: (a: number, b: number, c: number) => number;
     readonly game_pad_of: (a: number, b: number, c: number) => number;
     readonly game_pair_child: (a: number, b: number, c: number) => number;

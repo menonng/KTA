@@ -783,6 +783,16 @@ export class Game {
         return ret !== 0;
     }
     /**
+     * The player and the camera pass through the walls of the building round (x, z) (World::open_building).
+     * @param {number} x
+     * @param {number} z
+     * @returns {boolean}
+     */
+    open_building(x, z) {
+        const ret = wasm.game_open_building(this.__wbg_ptr, x, z);
+        return ret !== 0;
+    }
+    /**
      * The pad of the building over (x, z); NaN where none stands.
      * @param {number} x
      * @param {number} z

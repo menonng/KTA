@@ -51,6 +51,8 @@ export interface LifeDeps {
   campus(x: number, z: number): boolean;
   /** Office district (more suits, coffee, calls). */
   offices(x: number, z: number): boolean;
+  /** How many of the people here have a suitcase with them, 0..1 (the railway stations; hardly any elsewhere). */
+  luggage?(x: number, z: number): number;
   /** Who is out with a child (sim/families.ts). */
   families?: Families;
   /** Seated at a table before a bar or a cafe (sim/seats.ts). */
@@ -77,8 +79,10 @@ export class StreetLife {
   private slowT = 0;
   /** Per pedestrian, cached place facts (refreshed slowly). */
   private near: Uint8Array;
+  private cases: Float32Array;
   constructor(private d: LifeDeps) {
     this.near = new Uint8Array(d.people.count);
+    this.cases = new Float32Array(d.people.count);
     // The upper-body clips arrive with the extra clip file (after the crowd's textures).
     void d.people.more();
   }
@@ -130,6 +134,7 @@ export class StreetLife {
       const x = cv[i * 4], z = cv[i * 4 + 1];
       if (!(x < 1e5)) continue;
       this.near[i] = (this.d.nightlife(x, z) ? 1 : 0) | (this.d.campus(x, z) ? 2 : 0) | (this.d.offices(x, z) ? 4 : 0);
+      this.cases[i] = this.d.luggage?.(x, z) ?? 0;
     }
     for (let i = 0; i < n; i++) {
       const x = cv[i * 4];
@@ -171,6 +176,7 @@ export class StreetLife {
         else if (what === STOP) act = grouped && r < 0.35 ? ACT.talk : r < (old ? 0.12 : 0.52) ? ACT.text : r < (old ? 0.2 : 0.6) ? ACT.buds : r < 0.66 ? ACT.packs : idleHands(r2);
         else act = grouped && r < 0.4 ? ACT.talk : r < 0.58 ? ACT.text : r < 0.7 ? ACT.call : r < 0.76 ? ACT.coffee : ACT.none;
       } else if (!(umb > 0) && !kid && !(inf & IN_GROUP) && st !== STAND_SIT && st !== STAND_SMOKE && hash(i, 977) < PUSHING) act = ACT.push;
+      else if (!(umb > 0) && !kid && st !== STAND_SIT && st !== STAND_SMOKE && hash(i, 1013) < this.cases[i]) act = ACT.roll;
       else if (umb > 0 && !kid && hash(i, 991) < umb) act = st === STAND_SMOKE ? ACT.smoke : ACT.umbrella;
       else if (st) {
         // Standing.

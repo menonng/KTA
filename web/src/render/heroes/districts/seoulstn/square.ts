@@ -73,7 +73,7 @@ export function square(k: Kit) {
     for (let i = 0; i < 16; i++) k.bar('metal', P(11.3, i, -0.95, 16), P(7.6, i, -1.1, 16), 0.06, 0.06, web), i % 2 || k.bar('metal', P(7.6, i, -1.1, 16), P(4, i / 2, -1.15, 8), 0.06, 0.06, web);
   });
   for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * 6.28319, x = c[0] + Math.cos(a) * 9.8, z = c[1] + Math.sin(a) * 9.8, y = T(x, z);
+    const a = ((i === 3 ? 2.42 : i) / 8) * 6.28319, x = c[0] + Math.cos(a) * 9.8, z = c[1] + Math.sin(a) * 9.8, y = T(x, z);
     k.tube('metal', x, z, 0.27, y, y + 3, L(rgb(176, 176, 166)), 14), k.box('stone', x, y - 0.3, z, 0.6, 0.68, 0.6, a, L(rgb(132, 126, 118)));
     k.tube('metal', x, z, 0.36, y + 2.95, y + 3.12, L(rgb(120, 122, 112)), 12);
     for (const [r, e] of [[11.3, 0.5], [11.3, -0.5], [7.6, 0.5], [7.6, -0.5]]) k.bar('metal', [x, y + 3.1, z], P(r, i * 2 + e, r > 9 ? -0.95 : -1.1, 16), 0.11, 0.11, web);

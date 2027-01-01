@@ -7,11 +7,12 @@
 //
 // Shares are estimates (what one sees along a Seoul shopping street), not counts.
 import * as THREE from 'three';
+import { ACT } from './acts';
 import type { HumanKind, NearBy, People } from './humans';
 import { DECADES } from '../sim/regions';
 
 const A = 512;
-const R = { hair: [0, 0, 256, 256], frame: [256, 0, 32, 32], mask: [320, 0, 128, 64], pack: [0, 256, 256, 256], tote: [256, 256, 256, 256], strap: [256, 64, 64, 64], cap: [320, 64, 192, 128] } as const;
+const R = { hair: [0, 0, 256, 256], frame: [256, 0, 32, 32], mask: [320, 0, 128, 64], pack: [0, 256, 256, 256], tote: [256, 256, 256, 256], strap: [256, 64, 64, 64], shell: [320, 192, 192, 64], cap: [320, 64, 192, 128] } as const;
 type Region = keyof typeof R;
 
 function paint() {
@@ -127,6 +128,20 @@ function paint() {
     g.fillStyle = 'rgba(30,30,34,.75)';
     g.fillRect(x + w * 0.3, y + h * 0.42, w * 0.4, h * 0.05);
     g.fillRect(x + w * 0.36, y + h * 0.52, w * 0.28, h * 0.035);
+  }
+  {
+    // Suitcase: a hard shell with upright ribs, scuffed, a seam round the middle.
+    flat('shell', '#cfcfcf', 0.05);
+    const [x, y, w, h] = R.shell;
+    for (let i = 0; i < 16; i++) {
+      const u = x + 8 + (i * (w - 16)) / 16;
+      g.fillStyle = 'rgba(0,0,0,.28)';
+      g.fillRect(u, y + 4, 2, h - 8);
+      g.fillStyle = 'rgba(255,255,255,.3)';
+      g.fillRect(u + 2, y + 4, 2, h - 8);
+    }
+    g.fillStyle = 'rgba(0,0,0,.5)';
+    g.fillRect(x, y, w, 2), g.fillRect(x, y + h - 2, w, 2);
   }
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -306,9 +321,23 @@ function soft(w: number, h: number, d: number, round: number) {
   return g;
 }
 /** Backpack about the middle of the back (+z ahead): the bag, its pocket, the straps over the shoulders. */
-function pack() {
-  const parts = [inRegion(soft(0.29, 0.42, 0.15, 0.95).rotateY(Math.PI).translate(0, -0.03, -0.085), 'pack'), inRegion(soft(0.23, 0.18, 0.06, 0.9).rotateY(Math.PI).translate(0, -0.13, -0.17), 'strap')];
+export function pack() {
+  // (narrower and flatter towards the top, its front bellied)
+  const shape = (g: THREE.BufferGeometry) => {
+    const p = g.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) { const t = Math.min(1, Math.max(0, (p.getY(i) + 0.24) / 0.42)), k = 1 - 0.24 * t * t, d = 1 - 0.42 * t * t; p.setX(i, p.getX(i) * k), p.setZ(i, (p.getZ(i) + 0.02) * d - 0.02); }
+    g.computeVertexNormals();
+    return g;
+  };
+  const parts = [inRegion(shape(soft(0.29, 0.42, 0.17, 1).rotateY(Math.PI).translate(0, -0.03, -0.09)), 'pack'), inRegion(shape(soft(0.22, 0.2, 0.07, 1).rotateY(Math.PI).translate(0, -0.13, -0.165)), 'pack')];
   parts.push(inRegion(new THREE.TorusGeometry(0.03, 0.005, 5, 10, Math.PI).translate(0, 0.17, -0.06), 'strap'));
+  return merged(parts);
+}
+/** Suitcase on four wheels, upright, its drawn-out handle at y 1 (the hand's height once scaled). */
+function suitcase() {
+  const rod = (x: number) => inRegion(new THREE.BoxGeometry(0.012, 0.36, 0.01).translate(x, 0.82, -0.075), 'frame');
+  const parts = [inRegion(soft(0.43, 0.6, 0.25, 0.62).translate(0, 0.37, 0), 'shell'), rod(0.075), rod(-0.075), inRegion(soft(0.19, 0.03, 0.035, 0.8).translate(0, 1, -0.075), 'strap'), inRegion(new THREE.TorusGeometry(0.05, 0.009, 5, 8, Math.PI).translate(0, 0.665, 0.03), 'strap')];
+  for (const x of [0.16, -0.16]) for (const z of [0.085, -0.085]) parts.push(inRegion(new THREE.CylinderGeometry(0.026, 0.026, 0.022, 9).rotateZ(Math.PI / 2).translate(x, 0.027, z), 'strap'));
   return merged(parts);
 }
 /** Cloth bag on the left shoulder, hanging by the hip from the strap at 0. */
@@ -332,10 +361,11 @@ const HAIR = ['#17140f', '#17140f', '#17140f', '#1d1712', '#2c1d13', '#3a281b', 
 const FRAMES = ['#141416', '#141416', '#3a2415', '#b08a3c', '#a9adb3', '#6d5647'];
 const MASKS = ['#f4f4f2', '#f4f4f2', '#f4f4f2', '#1b1b1e', '#1b1b1e', '#c9b7a5', '#8d949b'];
 const PACKS = ['#1c1d21', '#1c1d21', '#26304a', '#4b4f55', '#59604a', '#8a7a62', '#7d3036', '#d8d2c6'];
+const CASES = ['#2b2f36', '#2b2f36', '#a9adb3', '#31425c', '#7c3b3f', '#c9b79c', '#4f6b62', '#8f6d86', '#d9d6ce'];
 const CAPS = ['#1b1c20', '#1b1c20', '#1b1c20', '#26304a', '#4c5140', '#c8b894', '#e0ddd5', '#57595e'];
 const TOTES = ['#ddd6c4', '#ddd6c4', '#24262b', '#6f7a63', '#8b6a4c', '#4b5a75'];
 
-type Thing = 'bob' | 'long' | 'longbang' | 'perm' | 'fringe' | 'curls' | 'round' | 'square' | 'mask' | 'pack' | 'tote' | 'cap' | 'gat';
+type Thing = 'bob' | 'long' | 'longbang' | 'perm' | 'fringe' | 'curls' | 'round' | 'square' | 'mask' | 'pack' | 'tote' | 'cap' | 'gat' | 'case';
 interface Look {
   of: HumanKind;
   hair: Thing | null;
@@ -376,12 +406,15 @@ export class Extras {
   private b = new THREE.Matrix4();
   private c = new THREE.Color();
   private dayKey = '';
+  private g = new THREE.Vector3();
+  private f = new THREE.Vector3();
+  private q = new THREE.Vector3();
 
   constructor(private people: People, private ctx: ExtrasCtx, cap = 72) {
     const mat = new THREE.MeshStandardMaterial({ map: paint(), roughness: 0.62, metalness: 0, alphaTest: 0.5, side: THREE.DoubleSide });
     const geos: Record<Thing, THREE.BufferGeometry> = {
       bob: hair(STYLES.bob), long: hair(STYLES.long), longbang: hair(STYLES.longbang), perm: hair(STYLES.perm), fringe: hair(STYLES.fringe), curls: hair(STYLES.curls),
-      round: glasses(true), square: glasses(false), mask: mask(), cap: ballCap(), gat: gat(), pack: pack(), tote: tote(),
+      round: glasses(true), square: glasses(false), mask: mask(), cap: ballCap(), gat: gat(), pack: pack(), tote: tote(), case: suitcase(),
     };
     for (const [k, g] of Object.entries(geos) as [Thing, THREE.BufferGeometry][]) {
       const im = new THREE.InstancedMesh(g, mat, cap);
@@ -442,7 +475,7 @@ export class Extras {
     const styles = COVERS[kind.variant] ?? [];
     const cold = this.ctx.temp() < 5, dusty = this.ctx.dust() > 0.4, hour = this.ctx.hour();
     const student = (age === '10s' ? 0.75 : age === '20s' ? 0.3 : kid ? 0.4 : age === '30s' ? 0.16 : 0.07) * (hour > 21 ? 0.6 : 1);
-    const pk = !old60 && H(5) < student && !/padding|coat|f_long/.test(kind.variant);
+    const pk = !old60 && H(5) < student && !/padding|coat|f_long|suit/.test(kind.variant);
     const l: Look = {
       of: kind,
       // (the model's own style now and then)
@@ -490,7 +523,16 @@ export class Extras {
         if (l.glasses) this.put(l.glasses, M.makeTranslation(0, k.eye.p.y, h.glass).premultiply(B), pick(FRAMES, l.c[1]));
         if (l.mask) this.put('mask', M.makeTranslation(0, h.nose[0], h.nose[1] + 0.004).premultiply(B), pick(MASKS, l.c[2]));
       }
-      if ((l.pack || l.tote) && !p.costume) {
+      const act = P.actOf[p.i];
+      if (act === ACT.roll && !p.costume) {
+        // Upright under the left hand, a little out from the leg, turned as he goes.
+        P.holdHand(p.h, 0, this.g, this.f, this.q);
+        const e = p.h.m.elements, sc = Math.hypot(e[8], e[10]) || 1, up = Math.max(0.7, this.g.y - e[13]);
+        t.makeRotationY(Math.atan2(e[8] / sc, e[10] / sc) + (l.c[1] - 0.5) * 0.3).setPosition(this.g.x + (e[0] / sc) * 0.05, e[13], this.g.z + (e[2] / sc) * 0.05);
+        const big = 0.86 + 0.24 * l.c[2];
+        this.put('case', M.makeScale(big, up, big).premultiply(t), pick(CASES, l.c[3]));
+      }
+      if ((l.pack && act !== ACT.packs || l.tote) && !p.costume) {
         P.holdBone(p.h, 3, B);
         if (l.pack) this.put('pack', M.makeTranslation(0, k.pivot(3).y - 0.02, h.back - p.thick).premultiply(B), pick(PACKS, l.c[3]));
         else if (p.thick < 0.03) {

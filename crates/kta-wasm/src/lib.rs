@@ -559,6 +559,11 @@ impl Game {
         self.w.add_obstacles(b);
     }
 
+    /// The player and the camera pass through the walls of the building round (x, z) (World::open_building).
+    pub fn open_building(&mut self, x: f32, z: f32) -> bool {
+        self.w.open_building([x, z])
+    }
+
     /// Hand over the university campuses (the `flat` of <region>.campus.json): returns the
     /// building chunks to mesh again (World::set_campus).
     pub fn set_campus(&mut self, flat: &[f32]) -> Vec<u32> {

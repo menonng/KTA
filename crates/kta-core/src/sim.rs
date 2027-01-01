@@ -179,7 +179,8 @@ impl SegGrid {
         for (q, hgt) in obstacles {
             for i in 0..4 {
                 self.segs.push([q[i], q[(i + 1) % 4]]);
-                self.heights.push(*hgt);
+                // (under nothing: a stair the client draws; the player goes up it, the crowd and the cars keep off)
+                self.heights.push(if *hgt < 0.0 { f32::NEG_INFINITY } else { *hgt });
             }
         }
         let (mn, cell) = (self.min, self.cell);

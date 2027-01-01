@@ -20,6 +20,20 @@ pub mod kind {
 }
 
 impl World {
+    /// The walls of the building round `p` no longer stop the player or the camera (the client has decks,
+    /// stairs and walls of its own there: render/heroes); crowd and cars keep off it as before.
+    pub fn open_building(&mut self, p: P2) -> bool {
+        let mut first = 0;
+        for b in &self.map.buildings {
+            if crate::geom::point_in_polygon(p, &b.pts) {
+                self.grid.heights[first..first + b.pts.len()].fill(f32::NEG_INFINITY);
+                return true;
+            }
+            first += b.pts.len();
+        }
+        false
+    }
+
     /// Footprints within `r` metres of `p` that can be stood on, flattened: per surface
     /// [kind, contact tag (boxes; 0 for roofs), top height (m above the pavement), corner count n,
     /// x0, z0, .. x(n-1), z(n-1)]. Roofs higher than `max_top` are left out.
@@ -56,7 +70,7 @@ impl World {
         // a vehicle taken away has its sides cleared off the grid (`clear_footprint`).
         let first = (self.grid.walls + self.grid.signs) as usize;
         for (i, (q, h)) in self.props.obstacles.iter().enumerate() {
-            if *h > max_top || !near(q) {
+            if *h > max_top || *h <= 0.0 || !near(q) {
                 continue;
             }
             if self.grid.segs.get(first + i * 4).is_some_and(|s| s[0][0] > 1.0e6) {

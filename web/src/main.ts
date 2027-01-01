@@ -14,6 +14,7 @@ import { Environment } from './render/environment';
 import { buildWorld, focusGroundHoles, isDowntown, setGroundHoles, setShopPlans } from './render/world';
 import { buildEntrances, entranceList, updateEntrances } from './render/entrance';
 import { Turns } from './render/turns';
+import { openHeroes, walkHeroes } from './play/herowalk';
 import { loadPuffs } from './render/skypano';
 import { lineUp, programLine } from './render/programline';
 import { standInProbes } from './render/standin';
@@ -161,6 +162,8 @@ import { records, restoreRecords } from './play/jobrecords';
 import type { Tumble } from './play/tumble';
 
 const params = new URLSearchParams(location.search);
+/** The long-distance stations (x, z) and how many of the people on their squares have a suitcase. */
+const RAILWAYS: [number, number, number][] = [[4080, 262, 0.3], [3905, 380, 0.26], [3470, 3040, 0.2], [-1560, 4620, 0.12]];
 const BENCH = params.has('bench');
 // Frame-rate cap (design: 60 on high-refresh screens too); ?fps=0 draws on every refresh.
 const FPS_CAP = Number(params.get('fps') ?? 60);
@@ -578,7 +581,7 @@ async function boot() {
   if (!baked) game.settle_signs(new Float32Array(cxDoc?.flat ?? []), new Float32Array((!params.has('nouses') && useDoc?.restyle) || []), new Float32Array((!params.has('nocampus') && campusDoc?.flat) || []));
   // (what the hand-built buildings round 홍대입구 stand in for: render/heroes; ?noheroes: off)
   const heroesOn = (heroSet.on = here.id === 'seoul' && !params.has('noheroes'));
-  if (heroesOn) game.clear_buildings(new Float32Array(HEROES.flatMap((h) => h.at.flat()))), game.add_obstacles(new Float32Array(OUTSIDE));
+  if (heroesOn) game.clear_buildings(new Float32Array(HEROES.flatMap((h) => h.at.flat()))), game.add_obstacles(new Float32Array(OUTSIDE)), openHeroes(game);
   // (buildings drawn from a survey of their street keep none of the map's signs: render/fronts/)
   if (Q.kit > 0 && !params.has('nofronts')) SURVEYED.set(matchRows(frontsDoc, game));
   const signList = game.signs();
@@ -1159,6 +1162,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       return s.d < 650 && NIGHTLIFE.includes(s.name);
     }),
     campus: memo((x, z) => pins.fac.some((f) => (f.k === 'university' || f.k === 'school') && Math.abs(f.x - x) < 350 && Math.abs(f.z - z) < 350 && Math.hypot(f.x - x, f.z - z) < 350)),
+    // (서울역, 용산역, 청량리·영등포: about three in ten on the square before it; now and then by the other stations)
+    luggage: (x, z) => RAILWAYS.reduce((m, [a, b, k]) => Math.max(m, k * Math.min(1, Math.max(0, (330 - Math.hypot(x - a, z - b)) / 200))), 0.012),
     offices: memo((x, z) => {
       const s = stationNear(x, z);
       return s.d < 550 && OFFICES.includes(s.name);
@@ -1218,6 +1223,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // Entrance steps and portals of the façade kit: stood on, walked round (render/kit/facade.ts).
   kit?.facade?.attach(free.climb);
   free.climb.providers.push((x, z) => lms.surfaces(x, z));
+  if (heroesOn) walkHeroes(free.climb);
   // The delivery scooters at the restaurants (render/kit/alley.ts) ridden like the alley bikes.
   if (kit) free.bikes.addSource(kit.alley);
   // The protagonist thrown about as a ragdoll: long falls, cars, blasts, crashes (play/tumble.ts,

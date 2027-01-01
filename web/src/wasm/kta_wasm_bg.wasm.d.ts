@@ -81,6 +81,7 @@ export const game_new: (a: number, b: number, c: number, d: number) => [number, 
 export const game_nodes: (a: number) => [number, number];
 export const game_offices_near: (a: number, b: number, c: number, d: number, e: number) => number;
 export const game_on_level: (a: number) => number;
+export const game_open_building: (a: number, b: number, c: number) => number;
 export const game_pad_at: (a: number, b: number, c: number) => number;
 export const game_pad_of: (a: number, b: number, c: number) => number;
 export const game_pair_child: (a: number, b: number, c: number) => number;

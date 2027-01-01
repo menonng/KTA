@@ -1617,7 +1617,7 @@ export class People {
         if (this.upW[i] <= 0) this.upAct[i] = want;
       } else this.upW[i] = Math.min(1, this.upW[i] + dt * 2.5);
       // (a bicycle walked along is there from the first)
-      if (want === ACT.push) [this.upAct[i], this.upW[i]] = [want, 1];
+      if (want === ACT.push || want === ACT.roll) [this.upAct[i], this.upW[i]] = [want, 1];
       const act = this.upAct[i], uclip = ACT_CLIP[act];
       if (act === ACT.push && want === act) this.pushers.push({ i, x, y, z, yaw: pyaw });
       const uw = uclip && lod < 2 && layer.kind.clipFrames[uclip] ? this.upW[i] : 0;
