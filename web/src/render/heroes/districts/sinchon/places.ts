@@ -33,7 +33,7 @@ export const HEROES: HeroPlace[] = [
   { id: 'sinchon_store_hall', at: [[930, 88], [955.4, 77.1]], on: [925, 70] },
   { id: 'sinchon_pipe', at: [[992.2, 32.4], [983, 37]], on: [992, 36] },
   // 통일로 in 미근동: the police, two office towers, the bent apartment house
-  { id: 'sinchon_police', at: [[3710, -669]], on: [3728, -684], show: 1800 },
+  { id: 'sinchon_police', at: [[3710, -669], [3726.5, -680]], on: [3742, -690], show: 1800 },
   { id: 'sinchon_police_annexe', at: [[3710, -741], [3733.9, -754], [3718, -726.5]], on: [3738, -752] },
   { id: 'sinchon_rib_north', at: [[3800, -607], [3815.4, -616.5]], on: [3818, -624], show: 1600 },
   { id: 'sinchon_rib_south', at: [[3806, -561]], on: [3824, -574], show: 1600 },
