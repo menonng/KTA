@@ -33,6 +33,7 @@ export const BUILDERS: Record<string, () => Promise<Builders>> = {
   yeouido: () => import('./yeouido/build'),
   ydp: () => import('./ydp/build'),
   eunpyeong: () => import('./eunpyeong/build'),
+  sangam: () => import('./sangam/build'),
 };
 export const PAINTERS: Record<string, () => Promise<Painter>> = {
   hongdae: () => import('../signs'),
@@ -51,4 +52,5 @@ export const PAINTERS: Record<string, () => Promise<Painter>> = {
   yeouido: () => import('./yeouido/signs'),
   ydp: () => import('./ydp/signs'),
   eunpyeong: () => import('./eunpyeong/signs'),
+  sangam: () => import('./sangam/signs'),
 };

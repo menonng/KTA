@@ -1,0 +1,106 @@
+{
+ "sangam_prism": {
+  "t": "새빛방송",
+  "f": "black"
+ },
+ "sangam_prism_f": {
+  "t": "오늘도 새빛",
+  "f": "extra"
+ },
+ "sangam_hq": {
+  "t": "한울림방송",
+  "f": "black"
+ },
+ "sangam_studio": {
+  "t": "한울림 공개홀",
+  "f": "black"
+ },
+ "sangam_news": {
+  "t": "온종일뉴스",
+  "f": "black"
+ },
+ "sangam_news_f": {
+  "t": "온종일뉴스센터",
+  "f": "extra"
+ },
+ "sangam_nuri": {
+  "t": "꿈누리스퀘어",
+  "f": "black"
+ },
+ "sangam_expo": {
+  "t": "디지털전시관",
+  "f": "extra"
+ },
+ "sangam_ent": {
+  "t": "달토끼 이앤엠",
+  "f": "black"
+ },
+ "sangam_press": {
+  "t": "동녘미디어센터",
+  "f": "black"
+ },
+ "sangam_dmc": {
+  "t": "DMC홍보관",
+  "f": "black"
+ },
+ "sangam_dmc_en": {
+  "t": "digital media city gallery",
+  "f": "semi"
+ },
+ "sangam_play": {
+  "t": "PLAY LAB",
+  "f": "jost"
+ },
+ "sangam_cafe": {
+  "t": "물빛커피",
+  "f": "extra"
+ },
+ "sangam_bakery": {
+  "t": "새벽빵집",
+  "f": "extra"
+ },
+ "sangam_burger": {
+  "t": "둥근버거",
+  "f": "extra"
+ },
+ "sangam_noodle": {
+  "t": "메밀한그릇",
+  "f": "extra"
+ },
+ "sangam_store": {
+  "t": "GG24",
+  "f": "black"
+ },
+ "sangam_beauty": {
+  "t": "올리브정원",
+  "f": "extra"
+ },
+ "sangam_garlic": {
+  "t": "마늘과 화덕",
+  "f": "extra"
+ },
+ "sangam_wine": {
+  "t": "잔술집",
+  "f": "extra"
+ },
+ "sangam_bank": {
+  "t": "너희은행",
+  "f": "extra"
+ },
+ "sangam_hair": {
+  "t": "머리결 미용실",
+  "f": "extra"
+ },
+ "sangam_p": {
+  "t": "P",
+  "f": "black"
+ },
+ "sangam_place": {
+  "t": "상암문화광장",
+  "f": "extra"
+ },
+ "sangam_market": {
+  "t": "재미상점",
+  "f": "black"
+ }
+}
