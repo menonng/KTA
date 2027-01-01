@@ -1,7 +1,10 @@
 // Between the station and 숭례문: the insurer's gold and blue tower, the twin offices on 후암로, the dark frame tower behind
 // 서울로, then the chamber of commerce, the bank's head office, the white-piered tower, a white bowed block, the market's corner.
 import { Face, inset, outward, rgb, type Hole, type Kit, type RGB, type V2 } from '../../kit';
-import { backs, DARK, DECK, L, every, fins, front, rail, roofPlant, rounded, storeys } from './parts';
+import { fitOut } from '../../trades';
+import { bankHall } from '../ydp/fittings';
+import { ashtray, bench, bollard, camera, door, mast, notice, racks, sconce } from './bits';
+import { backs, DARK, DECK, L, STEEL, every, fins, front, kerb, rail, roofPlant, roofTop, rounded, storeys } from './parts';
 
 /** 세종대로 14: blue glass beside a slab of gold stone, a flared deck over the lifts. */
 export function gold(k: Kit) {
@@ -44,74 +47,9 @@ export function gold(k: Kit) {
   e.letters('seoulstn_gold', 9.5, top - 2.4, 2.3, { col: rgb(214, 216, 216), side: rgb(120, 126, 132), d: 0.3, t: 0.25, night: 1.1 });
 }
 
-/** 세종대로 39: a glass front bowed to the gate under a loggia of stone posts, terraces behind it, a tower at the back. */
-export function chamber(k: Kit) {
-  const stone = L(rgb(172, 166, 156), 0, 1.4), pale = L(rgb(186, 182, 172), 1.2, 0.8), glass = rgb(160, 170, 172), A: V2 = [4272.5, -345.15], B: V2 = [4299.55, -383.35], ax = new Face(k, A, B);
-  // the bow: a flat arc 2.6 m deep over the end wall, all but what the map has kept inside
-  const bow: V2[] = Array.from({ length: 13 }, (_, i) => ax.xz((ax.len * i) / 12, Math.sin((Math.PI * i) / 12) * 2.6 - 2.6));
-  const W: V2 = [4205.6, -391.95], back = (t: number): [V2, V2] => [[A[0] + (W[0] - A[0]) * t, A[1] + (W[1] - A[1]) * t], [B[0] + (4229.65 - B[0]) * t, B[1] + (-430.75 - B[1]) * t]];
-  const [p1, q1] = back(0.34), low: V2[] = [...bow, q1, p1], FH = 4.1, y0 = 8.6, N = 8, y1 = y0 + N * FH;
-  for (const f of k.faces(low)) {
-    const end = f.n[0] * ax.n[0] + f.n[1] * ax.n[1] > 0.5;
-    storeys(f, 0, f.len, y0, N, FH, { band: 0.36, out: 0.24, l: L(rgb(156, 164, 164)), col: glass, pane: end ? 1.9 : 1.6, nv: 2, line: 0.025 });
-    // the loggia: two storeys of posts before set-back glass, a double beam over it
-    const n = Math.max(1, Math.round(f.len / 1.9));
-    f.glass(0, f.len, y1, 48.6, -0.5, { nu: n, nv: 2, col: rgb(76, 92, 106), line: 0.03, use: 0 });
-    for (const u of every(0, f.len, n, true)) f.box('stone', u - 0.28, u + 0.28, y1, 48.6, -0.5, 0.42, stone);
-    f.box('stone', 0, f.len, y1 - 0.2, y1 + 0.3, -0.5, 0.5, stone);
-    f.box('stone', 0, f.len, 48.6, 49.3, -1, 0.6, stone);
-    f.box('stone', 0, f.len, 50.5, 51.2, -1, 0.6, stone);
-    for (const u of every(0, f.len, n, true)) f.box('stone', u - 0.15, u + 0.15, 49.3, 50.5, -0.6, 0.2, stone);
-    // aslant over the glass: pale ribbons, the storeys' floors hung lower towards the west
-    f.rect('stone', 0, f.len, 0, 0.5, 0, pale);
-  }
-  const rib = (i: number, y: number) => y + (1 - i / 12) * 1.5;
-  bow.slice(0, 12).forEach((p, i) => {
-    const f = new Face(k, p, bow[i + 1]);
-    for (const y of [36.6, 32.5, 28.4]) k.quad('metal', f.at(0, rib(i, y), 0.34), f.at(f.len, rib(i + 1, y), 0.34), f.at(f.len, rib(i + 1, y) + 0.7, 0.34), f.at(0, rib(i, y) + 0.7, 0.34), L(rgb(168, 176, 176)));
-  });
-  // the tall recess with close posts in the middle of the end
-  const m = new Face(k, bow[4], bow[9]);
-  m.box('metal', 0, m.len, y0 + 0.2, 29.6, -0.4, 0.42, L(rgb(58, 66, 70)));
-  fins('metal', m, every(0, m.len, 20), 0.09, y0 + 0.4, 29.2, 0.42, 0.62, L(rgb(118, 124, 124)));
-  k.detail(() => {
-    for (const y of every(y0 + 2, 29.4, 6)) m.box('metal', 0, m.len, y - 0.05, y + 0.05, 0.42, 0.6, L(rgb(120, 126, 126)));
-  });
-  k.cap('conc', low, 49.4, L(DECK));
-  // the foot: brown stone piers, glazed doors deep under the front
-  const e = new Face(k, bow[0], bow[12]);
-  k.ring('stone', inset(low, 10), 0, y0, L(rgb(120, 104, 94), 1.2, 0.8));
-  for (const [a, b] of [[0, 3], [e.len - 3, e.len]]) e.box('stone', a, b, 0, y0, -10, -3, L(rgb(120, 104, 94), 1.2, 0.8));
-  e.box('stone', 3, e.len - 3, 5, y0, -10, -2.8, L(rgb(120, 104, 94), 1.2, 0.8));
-  k.cap('metal', low, y0, L(rgb(140, 142, 140), 1.2, 1.2), true);
-  for (let i = 0; i < 13; i += 2) k.tube('stone', bow[i][0] - ax.n[0] * 0.8, bow[i][1] - ax.n[1] * 0.8, 0.55, 0, y0, L(rgb(134, 118, 106), 0, 1), 14);
-  front(k, e, 3, e.len - 3, 0, 5, 6, 0.6, L(rgb(120, 104, 94), 1.2, 0.8), ['lobby', 'office', 'cafe'], 1, { d: -2.9, door: [2, 3] });
-  // the long body and the tower
-  const tier = (t: number, y: number, h: number, d: number) => {
-    const [p, q] = back(t), r = inset([p, W, [4195.95, -404.8], [4200.75, -412], [4214.05, -422.15], [4229.65, -430.75], q], d), n = Math.round((h - y - 1.6) / FH), fh = (h - y - 1.6) / n;
-    for (const f of k.faces(r)) {
-      storeys(f, 0, f.len, y, n, fh, { band: 1.0, out: 0.16, l: pale, m: 'stone', col: rgb(70, 86, 98), pane: 1.6, line: 0.035 });
-      fins('stone', f, every(0, f.len, Math.max(1, Math.round(f.len / 3.2))), 0.7, y, h, 0, 0.4, pale);
-      f.box('stone', 0, f.len, h - 1.6, h, -0.6, 0.45, pale);
-    }
-    k.cap('conc', r, h - 1, L(DECK));
-  };
-  tier(0.34, 6.5, 45, 0);
-  const [bp, bq] = back(0.34);
-  k.ring('stone', inset(outward([bp, W, [4195.95, -404.8], [4200.75, -412], [4214.05, -422.15], [4229.65, -430.75], bq]), 0.3), 0, 6.5, L(rgb(120, 104, 94), 1.2, 0.8));
-  tier(0.4, 44, 60, 1.5);
-  tier(0.52, 59, 76.2, 3);
-  roofPlant(k, 4226, -404, 75.2, 18, 10, 3.6, 0.6, 9);
-  // the name, blue mark before it
-  const s = new Face(k, bow[4], bow[11]);
-  s.letters('seoulstn_chamber', 5.2, 46.4, 2.3, { col: rgb(214, 216, 216), side: rgb(130, 134, 136), d: 1.3, t: 0.25, night: 1.1, align: 'left' });
-  s.box('metal', 5, 17.5, 46.2, 46.4, 0.5, 1.5, stone);
-  s.box('metal', 1.8, 4.6, 46, 49.2, 0.6, 1.4, L(rgb(60, 118, 168)));
-}
-
 /** 세종대로9길 20: the bank's head office, travertine and glass in level bands, every edge rounded. */
 export function headOffice(k: Kit) {
-  const ring = rounded([[4297.2, -418.3], [4308.2, -449.6], [4369, -428.2], [4358, -396.9]], 3.2, 5), stone = L(rgb(200, 194, 182), 1.5, 0.95), glass = rgb(94, 120, 134), FH = 3.86, y0 = 13.2, N = 17, end = y0 + N * FH, top = 87.2;
+  const ring = rounded([[4297.2, -418.3], [4308.2, -449.6], [4369, -428.2], [4358, -396.9]], 3.2, 5), stone = L(rgb(200, 194, 182), 1.5, 0.95), glass = rgb(84, 100, 110), FH = 3.86, y0 = 13.2, N = 17, end = y0 + N * FH, top = 87.2;
   for (const f of k.faces(ring)) {
     const flat = f.len > 5;
     for (let i = 0; i < N; i++) {
@@ -125,7 +63,7 @@ export function headOffice(k: Kit) {
         }
       f.rect('stone', u, f.len - u, y, y + 2.02 + up, 0.3, stone);
       k.quad('stone', f.at(u, y + 2.02 + up, 0.3), f.at(f.len - u, y + 2.02 + up, 0.3), f.at(f.len - u, y + 2.02 + up, 0), f.at(u, y + 2.02 + up, 0), stone);
-      f.glass(u, f.len - u, y + 2.02 + up, y + FH, 0, { nu: Math.max(1, Math.round((f.len - 2 * u) / 1.45)), nv: 1, col: glass, line: 0.028, use: 0 });
+      f.glass(u, f.len - u, y + 2.02 + up, y + FH, 0, { nu: Math.max(1, Math.round((f.len - 2 * u) / 1.45)), nv: 1, col: glass, line: i < 7 ? 0.028 : 0.0118, use: 0 });
       k.quad('stone', f.at(0, y, 0), f.at(f.len, y, 0), f.at(f.len, y, 0.3), f.at(0, y, 0.3), stone);
     }
     // the plain head with one long slot
@@ -142,16 +80,38 @@ export function headOffice(k: Kit) {
   k.roof('stone', out, top, 2, 0.5, stone, L(DECK));
   k.cap('stone', out, 9.4, stone, true);
   roofPlant(k, 4333, -423, top - 2, 26, 12, 3.4, 0.34, 13);
-  // the hall under it: square posts, tall glass set back
-  const hall = inset(ring, 3.4);
+  // the hall under it: square posts, tall glass set back between bronze bars, a soffit in panels with lamps
+  const hall = inset(ring, 3.4), bronze = rgb(92, 84, 74), stoneD = L(rgb(150, 145, 136), 1.2, 0.8);
   const s = new Face(k, [4297.2, -418.3], [4358, -396.9]);
   for (const f of k.faces(hall)) {
-    f.glass(0, f.len, 5, 9.4, 0, { nu: Math.max(1, Math.round(f.len / 1.8)), nv: 2, col: rgb(74, 88, 92), line: 0.04, use: 2 });
-    if (f.len > 5 && f.n[1] < 0 && f.n[0] < 0.5) backs(f, 0, f.len, 0, 5, Math.round(f.len / 6), 0.5, stone);
-    else if (f.len > 5) front(k, f, 0, f.len, 0, 5, Math.round(f.len / 6), 0.5, stone, ['bank', 'lobby', 'bank', 'cafe'], 1, { d: -0.3, door: [2, 5] });
+    const back = f.n[0] < 0.5 && f.len < 62 && f.n[1] < 0.5 || f.n[1] < -0.5;
+    f.glass(0, f.len, 5.4, 9.4, 0, { nu: Math.max(1, Math.round(f.len / 1.8)), nv: 2, col: rgb(66, 80, 84), line: 0.04, use: 2 }), f.box('metal', 0, f.len, 4.95, 5.45, -0.3, 0.12, L(bronze, 2, 0));
+    if (f.len > 5 && back) backs(f, 0, f.len, 0, 5, Math.round(f.len / 6), 0.5, stone);
+    else if (f.len > 40) {
+      // the long front: the bank's own hall in its left half, the lobby in the middle, a cafe at the far end
+      const m = f.len * 0.24, bars = (a: number, b: number) => k.detail(() => f.frame({ u0: a, u1: b, y0: 0.12, y1: 4.98 }, 0, 0.07, 0.1, L(bronze), { u: every(a, b, Math.round((b - a) / 1.9)).slice(1, -1), y: [2.8] }));
+      bankHall(k, f, 0.4, m, 0.12, 4.98, -0.02, { deep: 8, col: rgb(62, 88, 138), name: 'seoulstn_bank', atm: 4, seed: 3 }), f.pane(0.4, m, 0.12, 4.98, 0, 0.1, 1.2), bars(0.4, m);
+      fitOut(k, f, m + 0.5, f.len - 0.4, 0.12, 4.98, 0, ['lobby', 'lobby', 'lobby', 'lobby', 'cafe'], 2), bars(m + 0.5, f.len - 0.4);
+      for (const u of [0, m, f.len - 0.4]) f.box('stone', u, u + (u === m ? 0.5 : 0.4), 0, 5, -0.4, 0.15, stone);
+      for (const u of [m * 0.6, m + 9.5, m + 13.5]) door(k, f, u, u + 1.9, 0.12, 2.75, 0.02, { leaves: 2, col: bronze }), notice(k, f, u + 2.1, 1.3, 0.24, 0.34, 0.02);
+      for (const [u, id] of [[m * 0.5, 'seoulstn_bank'], [m + 12.5, 'seoulstn_bank'], [f.len - 5, 'seoulstn_bank_cafe']] as const) f.letters(id as any, u, 5.02, 0.4, { col: rgb(206, 206, 198), d: 0.13, t: 0.07, day: 0.08, night: 1.1 });
+    } else if (f.len > 5) front(k, f, 0, f.len, 0, 5, Math.round(f.len / 6), 0.5, stone, ['lobby', 'office', 'lobby'], 1, { d: -0.3, door: [1], frame: bronze });
     else f.rect('stone', 0, f.len, 0, 5, 0, stone);
   }
-  for (const f of k.faces([[4297.2, -418.3], [4308.2, -449.6], [4369, -428.2], [4358, -396.9]])) for (const u of every(3.4, f.len - 3.4, Math.round(f.len / 7.6))) f.box('stone', u - 0.6, u + 0.6, 0, 9.4, -1.6, -0.4, stone, true);
+  for (const f of k.faces([[4297.2, -418.3], [4308.2, -449.6], [4369, -428.2], [4358, -396.9]])) {
+    const us = every(3.4, f.len - 3.4, Math.round(f.len / 7.6));
+    for (const u of us) f.box('stone', u - 0.6, u + 0.6, 0, 9.4, -1.6, -0.4, L(stone.col, 0, 0.95), true), sconce(k, f, u, 3.2, { d: -0.4, w: 0.08, up: true });
+    k.detail(() => { for (const u of every(2.4, f.len - 2.4, Math.round(f.len / 3.8))) f.box('lamp', u - 0.12, u + 0.12, 9.34, 9.38, -2.6, -2.36, { col: rgb(255, 232, 198) }, true); for (const u of us) f.box('stone', u - 0.68, u + 0.68, 0, 0.35, -1.68, -0.32, stoneD); });
+  }
+  k.cap('stone', inset(outward([[4297.2, -418.3], [4308.2, -449.6], [4369, -428.2], [4358, -396.9]]), 0.3), 0.1, L(rgb(140, 137, 130), 0.9, 0.9));
+  for (const f of k.faces(inset(outward([[4297.2, -418.3], [4308.2, -449.6], [4369, -428.2], [4358, -396.9]]), 0.3))) f.rect('stone', 0, f.len, 0, 0.1, 0, stoneD);
+  // the forecourt: a planted terrace wall with its hedge, steps through it, banners on posts, low spreading pines, seats
+  for (const [a, b] of [[1, 23], [30.5, 62]] as const) kerb(k, s, a, b, 60 + a, { beds: every(a, b, Math.round((b - a) / 7.4)).slice(0, -1).map((u) => [u, u + (b - a) / Math.round((b - a) / 7.4) - 0.3] as [number, number]), d: 2.2, l: stoneD });
+  k.detail(() => { for (const [u, h, q] of [[4, 6, 1], [18.5, 5.8, 7], [34, 6.4, 10], [42, 6.8, 13], [58, 6.5, 19]]) { const p = s.xz(u, 2.5); k.pine(p[0], 0.3, p[1], h, q + 70); }
+    for (const [u, c] of [[24, rgb(172, 74, 98)], [29.6, rgb(74, 98, 148)]] as const) { const p = s.xz(u, 2.6); k.tube('metal', p[0], p[1], 0.04, 0, 3.4, L(STEEL), 8), s.box('metal', u + 0.06, u + 0.86, 1, 3.3, 2.58, 2.61, L(c), true), s.box('metal', u + 0.16, u + 0.76, 2.1, 2.7, 2.575, 2.615, L(rgb(200, 200, 196)), true); } });
+  for (const u of [24.8, 27.4]) bench(k, s, u, u + 1.9, 2.4); ashtray(k, ...s.at(27, 0, 1)), racks(k, s, 12.5, 1.1, 4), camera(k, s, 3.4, 5.6, -0.4), camera(k, s, 57.4, 5.6, -0.4, -0.6);
+  for (let u = 24; u < 30.5; u += 1.6) { const p = s.xz(u, 4); bollard(k, p[0], 0, p[1]); }
+  roofTop(k, out, top + 0.01, top - 2, 21, { gear: 7, rail: true, out: 0.05, col: rgb(150, 146, 136) }), mast(k, [4330, -426], top + 1.4, 6, true), mast(k, [4338, -420], top + 1.4, 5);
   const e = new Face(k, [4358, -396.9], [4369, -428.2]), ink = { col: rgb(58, 82, 128), side: rgb(40, 54, 84), d: 0.32, t: 0.3, night: 1.2, day: 0.05 };
   s.letters('seoulstn_bank', 31.5, 82.6, 2.7, ink);
   e.letters('seoulstn_bank', e.len / 2, 82.6, 2.7, ink);

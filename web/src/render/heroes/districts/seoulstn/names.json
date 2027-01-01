@@ -210,5 +210,9 @@
  "seoulstn_of_d": {
   "t": "도원다방",
   "f": "extra"
+ },
+ "seoulstn_bank_cafe": {
+  "t": "CAFE 1층",
+  "f": "extra"
  }
 }
