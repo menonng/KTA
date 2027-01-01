@@ -38,5 +38,65 @@
  "sogong_bapsang": {
   "t": "소공밥상",
   "f": "extra"
+ },
+ "sogong_bokold": {
+  "t": "한국은행",
+  "f": "semi"
+ },
+ "sogong_boksign": {
+  "t": "한국은행 화폐박물관",
+  "f": "semi"
+ },
+ "sogong_bok": {
+  "t": "한국은행",
+  "f": "extra"
+ },
+ "sogong_boken": {
+  "t": "THE BANK OF KOREA",
+  "f": "semi"
+ },
+ "sogong_bok2": {
+  "t": "BANK OF KOREA",
+  "f": "extra"
+ },
+ "sogong_latteh": {
+  "t": "THE GRAND LATTE",
+  "f": "semi"
+ },
+ "sogong_latte": {
+  "t": "LATTE",
+  "f": "extra"
+ },
+ "sogong_lattedept": {
+  "t": "DEPARTMENT STORE",
+  "f": "semi"
+ },
+ "sogong_luxe": {
+  "t": "AVENUETTE",
+  "f": "semi"
+ },
+ "sogong_young": {
+  "t": "young SQUARE",
+  "f": "extra"
+ },
+ "sogong_residentko": {
+  "t": "레지던트호텔",
+  "f": "extra"
+ },
+ "sogong_sky": {
+  "t": "대한하늘항공",
+  "f": "extra"
+ },
+ "sogong_shin": {
+  "t": "SHINSEGI",
+  "f": "semi"
+ },
+ "sogong_studio": {
+  "t": "ON THE STITCH",
+  "f": "semi"
+ },
+ "sogong_maison": {
+  "t": "MAISON DOSU",
+  "f": "extra"
  }
 }
