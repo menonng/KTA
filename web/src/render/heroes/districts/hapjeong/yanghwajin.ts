@@ -32,7 +32,7 @@ export function graves(k: Kit) {
     [[415, 540], [600, 520], [640, 760], [420, 770], 2.5, 2.9, 0.8, [1, 2, 0, 6, 4, 2]], [[660, 440], [780, 430], [860, 660], [690, 690], 2.9, 2.3, 0.85, [0, 1, 6, 2]], [[400, 800], [800, 770], [815, 930], [470, 985], 2.4, 2.7, 0.84, [2, 0, 1, 5, 6, 3]],
     [[160, 830], [330, 810], [350, 1000], [250, 1010], 2.7, 2.5, 0.8, [0, 6, 1, 7]], [[850, 980], [910, 970], [940, 1100], [870, 1120], 1.9, 2.4, 0.95, [0, 5]],
   ];
-  const grass = L(rgb(96, 104, 58)), kerb = L(PALE, 0.9, 0);
+  const grass = L(rgb(74, 84, 46)), kerb = L(rgb(140, 138, 130), 0.9, 0);
   for (const [a, b, c, d, du, dv, full, kinds] of plots) {
     const A = px(...a), B = px(...b), C = px(...c), D = px(...d), at = (u: number, v: number): V2 => [(A[0] * (1 - u) + B[0] * u) * (1 - v) + (D[0] * (1 - u) + C[0] * u) * v, (A[1] * (1 - u) + B[1] * u) * (1 - v) + (D[1] * (1 - u) + C[1] * u) * v];
     const w = Math.hypot(B[0] - A[0], B[1] - A[1]), h = Math.hypot(D[0] - A[0], D[1] - A[1]), nu = Math.max(1, Math.round(w / du)), nv = Math.max(1, Math.round(h / dv)), yaw = Math.atan2(-(B[1] - A[1]), B[0] - A[0]);
@@ -58,13 +58,13 @@ export function graves(k: Kit) {
     for (const [u, v, q] of [[520, 760, 0.4], [660, 745, 3.4], [95, 620, 1.6], [700, 800, 2]]) { const p = px(u, v); guest(k, p[0], T(...p) + 0.06, p[1], q, false, [rgb(70, 78, 92), rgb(150, 136, 116), rgb(60, 60, 64), rgb(110, 84, 74)][Math.round(q) % 4], rgb(28, 24, 22), 0.3); }
   });
   // the wall of rough stones along the street to the south, the name cut in a block by the gate
-  const g = new Face(k, px(960, 1165), px(215, 1165)); for (let i = 0, n = 15; i < n; i++) { if (i === 3 || i === 4) continue; const f = g.part((i * g.len) / n, ((i + 1) * g.len) / n), y = T(f.a[0], f.a[1]); f.box('stone', 0, f.len, y - 1, y + 0.85 - (i % 2) * 0.06, -0.5, 0, L(rgb(128, 120, 108), 0.55, 0.32), true); }
+  const g = new Face(k, px(215, 1165), px(960, 1165)); for (let i = 0, n = 15; i < n; i++) { if (i === 3 || i === 4) continue; const f = g.part((i * g.len) / n, ((i + 1) * g.len) / n), y = T(f.a[0], f.a[1]); f.box('stone', 0, f.len, y - 1, y + 0.85 - (i % 2) * 0.06, -0.5, 0, L(rgb(128, 120, 108), 0.55, 0.32), true); }
   const nm = g.part((g.len * 5) / 15 + 0.6, (g.len * 5) / 15 + 5.8, 0.9), ny = T(nm.a[0], nm.a[1]); nm.box('stone', 0, nm.len, ny - 0.4, ny + 1.1, -0.45, 0, L(PALE, 1.5, 0.8), true), nm.letters('hapjeong_cemetery', nm.len / 2, ny + 0.36, 0.42, { col: rgb(52, 50, 48), d: 0.005, t: 0.02, day: 0.02, night: 0.3, fit: 4.4 });
 }
 
 /** The chapel: slabs of brown stone side by side, each a step higher and a hand further out than its neighbour up to the middle, where a slit of coloured glass runs the whole height under a cross. */
 export function chapel(k: Kit) {
-  const C: V2 = [-1246.17, 1194.05], ST = rgb(158, 138, 120), SD = rgb(132, 116, 102), N = 7, D0 = 8.2, H0 = 8.4, step = 0.78, W = 0.95, half = 0.62;
+  const C: V2 = [-1246.17, 1194.05], ST = rgb(150, 130, 114), SD = rgb(132, 116, 102), N = 7, D0 = 8.2, H0 = 8.4, step = 0.78, W = 0.95, half = 0.62;
   // (on each side of the slit seven slabs; the building is the same at both ends)
   for (let i = 0; i < N; i++) for (const s of [-1, 1]) {
     const u0 = half + i * W, u1 = half + (i + 1) * W, d = D0 + 3.3 - i * 0.5, h = H0 + (N - 1 - i) * step, x = (u: number) => C[0] + s * u, ring: V2[] = [[x(u0), C[1] - d], [x(u1), C[1] - d], [x(u1), C[1] + d], [x(u0), C[1] + d]];
@@ -72,8 +72,10 @@ export function chapel(k: Kit) {
     k.cap('stone', ring, h, L(shade(ST, 0.9), 1.4, 1.4));
   }
   const H = H0 + N * step + 0.1;
+  // (what closes the slit behind its glass)
+  k.block('stone', [[C[0] - half, C[1] - D0 - 2.8], [C[0] + half, C[1] - D0 - 2.8], [C[0] + half, C[1] + D0 + 2.8], [C[0] - half, C[1] + D0 + 2.8]], 3.4, H + 0.3, L(SD, 0.6, 1.05));
   for (const s of [-1, 1]) {
-    const f = new Face(k, [C[0] + s * 2, C[1] + s * (D0 + 3.9)], [C[0] - s * 2, C[1] + s * (D0 + 3.9)]), m = 2;
+    const f = new Face(k, [C[0] - s * 2, C[1] + s * (D0 + 3.9)], [C[0] + s * 2, C[1] + s * (D0 + 3.9)]), m = 2;
     // two posts of stone with the coloured glass between, behind it the pipes of steel the cross stands on
     for (const e of [-1, 1]) f.box('stone', m + e * 0.5 - 0.17, m + e * 0.5 + 0.17, -3, H + 0.5, -0.9, 0.16, L(shade(ST, 1.06), 0, 1.05)); f.box('stone', m - 0.66, m + 0.66, H + 0.5, H + 0.75, -0.9, 0.16, L(shade(ST, 1.05)));
     const n = 11, y = 3, h = (H + 0.3 - y) / n; for (let j = 0; j < n; j++) f.glass(m - 0.33, m + 0.33, y + j * h, y + (j + 0.94) * h, -0.1, { nu: 2, nv: 3, col: [rgb(48, 74, 104), rgb(92, 70, 74), rgb(58, 88, 94), rgb(104, 92, 62), rgb(44, 58, 92)][(j * 3 + (s > 0 ? 1 : 0)) % 5], use: 3, line: 0.04 }), f.box('metal', m - 0.34, m + 0.34, y + (j + 0.94) * h, y + (j + 1) * h, -0.1, -0.02, L(DARK));
@@ -84,7 +86,7 @@ export function chapel(k: Kit) {
   // small square windows along the two long sides, a gutter under each step
   for (const s of [-1, 1]) { const x = C[0] + s * (half + N * W), f = new Face(k, [x, C[1] - s * -8.5], [x, C[1] - s * 8.5]), g = f.n[0] * s > 0 ? f : new Face(k, f.b, f.a); for (let i = 0; i < 6; i++) { const u = 1.6 + i * 2.6, h = { u0: u, u1: u + 0.9, y0: 4.2, y1: 5.1 }; g.glass(h.u0, h.u1, h.y0, h.y1, 0.02, { nu: 1, nv: 1, col: rgb(40, 46, 52), line: 0.06 }); g.box('stone', h.u0 - 0.12, h.u1 + 0.12, h.y1, h.y1 + 0.12, 0, 0.16, L(SD)); } k.detail(() => { g.box('metal', 3, 4, -0.5, 1.7, 0, 0.06, L(rgb(70, 64, 58))), g.box('metal', 9, 11, 0.4, 1.3, 0, 0.3, L(rgb(186, 186, 180))), g.wash(1, 16, 0, 5, 0.04, rgb(66, 58, 44)); for (const u of [0.3, g.len - 0.3]) g.box('metal', u - 0.05, u + 0.05, -1, 7.4, 0, 0.1, L(rgb(112, 100, 88))); }); }
   // the forecourt: slabs, three steps, pots, a bed of azalea
-  const f = new Face(k, [C[0] + 7, C[1] + D0 + 4.4], [C[0] - 7, C[1] + D0 + 4.4]); paving(k, [f.xz(0.5, 0), f.xz(13.5, 0), f.xz(13.5, 5), f.xz(0.5, 5)], rgb(144, 134, 120), 0.9); k.detail(() => { bed(k, [f.xz(-2.5, 0.3), f.xz(0.2, 0.3), f.xz(0.2, 4.2), f.xz(-2.5, 4.2)], { seed: 2500, h: 0.3, dense: 1.3 }), bed(k, [f.xz(13.8, 0.3), f.xz(16.4, 0.3), f.xz(16.4, 4.2), f.xz(13.8, 4.2)], { seed: 2501, h: 0.3, dense: 1.3 }); bench(k, f.xz(2, 4), f.xz(4.2, 4), { wood: true }); const p = f.xz(11, 4.4); post(k, p[0], p[1], 3.6, 0); const q = f.xz(6, 2.6); guest(k, q[0], 0.04, q[1], 3, false, rgb(84, 78, 88), rgb(30, 26, 24), 0.3); });
+  const f = new Face(k, [C[0] - 7, C[1] + D0 + 4.4], [C[0] + 7, C[1] + D0 + 4.4]); paving(k, [f.xz(0.5, 0), f.xz(13.5, 0), f.xz(13.5, 5), f.xz(0.5, 5)], rgb(144, 134, 120), 0.9); k.detail(() => { bed(k, [f.xz(-2.5, 0.3), f.xz(0.2, 0.3), f.xz(0.2, 4.2), f.xz(-2.5, 4.2)], { seed: 2500, h: 0.3, dense: 1.3 }), bed(k, [f.xz(13.8, 0.3), f.xz(16.4, 0.3), f.xz(16.4, 4.2), f.xz(13.8, 4.2)], { seed: 2501, h: 0.3, dense: 1.3 }); bench(k, f.xz(2, 4), f.xz(4.2, 4), { wood: true }); const p = f.xz(11, 4.4); post(k, p[0], p[1], 3.6, 0); const q = f.xz(6, 2.6); guest(k, q[0], 0.04, q[1], 3, false, rgb(84, 78, 88), rgb(30, 26, 24), 0.3); });
 }
 
 /** The hall below the hill: four floors of raw concrete between ribs, a slab clad in dark red at its end, and round the corner a wall of granite that bends away from a slit of glass, a shell of steel over the door. */
@@ -102,7 +104,7 @@ export function memorialHall(k: Kit) {
   }
   k.cap('conc', ring, H, L(rgb(122, 122, 116))); k.detail(() => { for (let i = 0; i < 4; i++) k.box('metal', -1315 + i * 2.6, H, 1358 + i * 3.3, 0.7, 1.2, 0.5, -0.9, L(rgb(184, 186, 182))); k.bar('metal', [-1313, H, 1356], [-1313, H + 7.5, 1356], 0.08, 0.08, L(STEEL)); for (let i = 0; i < 4; i++) k.bar('metal', [-1313.5, H + 6.9 - i * 0.5, 1355.7], [-1312.5, H + 6.9 - i * 0.5, 1356.3], 0.04, 0.04, L(STEEL)); });
   // the tall slab at the north end, dark red on its outer side; a leaning plane of concrete beside it
-  const e = new Face(k, D, A); e.box('metal', 0.4, 2.3, -3, H + 4, -1.3, 0.35, L(rgb(94, 42, 46), 1.9, 1.5), true); e.box('conc', 2.3, 5.4, -3, H + 3.2, -1.6, 0.2, l, true); k.quad('conc', e.at(-1.6, -3, 0.5), e.at(0.3, -3, 0.1), e.at(0.3, H + 1, 0.1), e.at(-1.1, H - 0.4, 0.5), l), k.quad('conc', e.at(0.3, -3, -0.3), e.at(-1.6, -3, 0.1), e.at(-1.1, H - 0.4, 0.1), e.at(0.3, H + 1, -0.3), l); for (let j = 0; j < 4; j++) e.glass(5.6, e.len - 0.5, j * 3 + 0.8, j * 3 + 2.4, 0.03, { nu: 2, nv: 1, col: GL });
+  const e = new Face(k, A, D); e.box('metal', 0.4, 2.3, -3, H + 4, -1.3, 0.35, L(rgb(94, 42, 46), 1.9, 1.5), true); e.box('conc', 2.3, 5.4, -3, H + 3.2, -1.6, 0.2, l, true); k.quad('conc', e.at(-1.6, -3, 0.5), e.at(0.3, -3, 0.1), e.at(0.3, H + 1, 0.1), e.at(-1.1, H - 0.4, 0.5), l), k.quad('conc', e.at(0.3, -3, -0.3), e.at(-1.6, -3, 0.1), e.at(-1.1, H - 0.4, 0.1), e.at(0.3, H + 1, -0.3), l); for (let j = 0; j < 4; j++) e.glass(5.6, e.len - 0.5, j * 3 + 0.8, j * 3 + 2.4, 0.03, { nu: 2, nv: 1, col: GL });
   // the south part: the glass stair, the bent wall of granite before it, higher at its far end
   const P: V2[] = [[-1302.7, 1367.9], [-1299.4, 1368.35], [-1297.35, 1371.05], [-1292.75, 1367.6], [-1287.6, 1374.4], [-1294.55, 1379.65], [-1298.4, 1374.55], [-1303.9, 1374.45]], low = 8;
   for (const f of k.faces(P)) { const sea = f.n[1] > 0.3, big = f.len > 7; if (sea || !big) f.glass(0, f.len, 0.1, low, 0, { nu: Math.max(1, Math.round(f.len / 1.25)), nv: 5, col: GL, use: 3, line: 0.05 }); else f.rect('stone', 0, f.len, -3, low, 0, L(GR, 1.2, 0.8)); f.rect('stone', 0, f.len, -4, 0.1, 0.02, L(GR, 1.2, 0.8)); f.box('stone', 0, f.len, low, low + 0.5, -0.4, 0.2, L(CO, 1.2, 0)); } k.cap('conc', P, low + 0.2, L(rgb(126, 126, 120)));
@@ -110,7 +112,7 @@ export function memorialHall(k: Kit) {
   // behind the bend the slit of glass climbs between it and the block
   const sl = new Face(k, [-1299.6, 1379.6], [-1305.2, 1376.9]); sl.glass(0, sl.len, 0.1, 13, 0, { nu: 4, nv: 8, col: GL, use: 3, line: 0.06 }), new Face(k, sl.b, sl.a).glass(0, sl.len, low, 13, 0.1, { nu: 4, nv: 3, col: GL, use: 3, line: 0.06 });
   // the door under its shell, the terrace with a wall of slabs, steps down
-  const d = new Face(k, [-1287.6, 1374.4], [-1294.55, 1379.65]); hall(d, 1.2, 7, 0.1, 3, { d: 0.04, deep: 5, doors: [4.1], lifts: 0, gates: 0, desk: NaN, people: 2, floor: rgb(150, 140, 126), wall: rgb(176, 168, 152), ceil: rgb(206, 202, 194), lights: 'discs', col: rgb(60, 70, 70), pane: 1.4, seed: 2600 }); for (let i = 0; i < 6; i++) { const a = -0.9 + i * 0.3, b = a + 0.3, q = (t: number, r: number): V3 => d.at(4.1 + Math.sin(t) * (3.4 - r * 0.4), 3.3 + r * 0.55 + Math.cos(t) * 0.5, r * 2.8); k.quad('metal', q(a, 0), q(b, 0), q(b, 1), q(a, 1), L(rgb(176, 180, 182), 0.9, 0)), k.quad('metal', q(b, 0), q(a, 0), q(a, 1), q(b, 1), L(rgb(140, 144, 146), 0.9, 0)); }
+  const d = new Face(k, [-1294.55, 1379.65], [-1287.6, 1374.4]); hall(d, 1.2, 7, 0.1, 3, { d: 0.04, deep: 5, doors: [4.1], lifts: 0, gates: 0, desk: NaN, people: 2, floor: rgb(150, 140, 126), wall: rgb(176, 168, 152), ceil: rgb(206, 202, 194), lights: 'discs', col: rgb(60, 70, 70), pane: 1.4, seed: 2600 }); for (let i = 0; i < 6; i++) { const a = -0.9 + i * 0.3, b = a + 0.3, q = (t: number, r: number): V3 => d.at(4.1 + Math.sin(t) * (3.4 - r * 0.4), 3.3 + r * 0.55 + Math.cos(t) * 0.5, r * 2.8); k.quad('metal', q(a, 0), q(b, 0), q(b, 1), q(a, 1), L(rgb(176, 180, 182), 0.9, 0)), k.quad('metal', q(b, 0), q(a, 0), q(a, 1), q(b, 1), L(rgb(140, 144, 146), 0.9, 0)); }
   d.letters('hapjeong_hall', 4.1, 3.05, 0.3, { col: rgb(196, 198, 196), d: 0.1, t: 0.05, day: 0.1, night: 1.3 });
   const t: V2[] = [d.xz(-1, 0.1), d.xz(9.5, 0.1), d.xz(9.5, 6.4), d.xz(-1, 6.4)]; paving(k, t, rgb(150, 148, 142), 0.9); for (const f of k.faces(t)) if (f.n[0] * d.n[0] + f.n[1] * d.n[1] > -0.5) f.box('stone', 0, f.len, -4.5, 0, -0.4, 0, L(GR, 1.2, 0.8)), f.len > 8 ? (f.box('stone', 0, 5.6, 0, 0.95, -0.4, 0, L(CO, 1.3, 1), true), f.box('stone', 8.6, f.len, 0, 0.95, -0.4, 0, L(CO, 1.3, 1), true)) : f.box('stone', 0, f.len, 0, 0.95, -0.4, 0, L(CO, 1.3, 1), true);
   const T = landFrom(HALL_ON), s = k.faces(t).find((f) => f.len > 8 && f.n[0] * d.n[0] + f.n[1] * d.n[1] > 0.5)!; for (let i = 0; i < 9; i++) { const p = s.xz(7.1, (i + 0.5) * 0.36); k.box('stone', p[0], -4.5, p[1], 1.5, 4.5 - (i + 1) * 0.16, 0.19, Math.atan2(-s.t[1], s.t[0]), L(PALE, 1.5, 0)); } k.detail(() => { for (const u of [1.2, 3.2, 10]) { const p = s.xz(u, 1.6), y = T(...p); tree(k, p[0], p[1], 4.2, 2620 + Math.round(u * 3), { y }); } const p = d.xz(7.6, 3); guest(k, p[0], 0.04, p[1], 0.8, false, rgb(70, 82, 84), rgb(28, 24, 22), 0.3); });
@@ -118,22 +120,25 @@ export function memorialHall(k: Kit) {
 
 /** The rock the shrine stands on: bare brown stone falling to the river walk, retaining walls and pines on the side of the lawn. The shrine's floor is its top (places.ts has both on one point). */
 export function shrineRock(k: Kit) {
-  const T = landFrom(ROCK_ON), C: V2 = [-1226.7, 1469], R = rng(1866), N = 34, hash = (i: number, j: number) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
+  const T = landFrom(ROCK_ON), C: V2 = [-1226.7, 1469], R = rng(1866), N = 60, hash = (i: number, j: number) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
   // rings of points round the drum, from under its walk outwards and down; each step is broken up as the ledges of the rock are
-  const prof: V2[] = [[10.4, -0.1], [11.6, -1], [12.2, -4.2], [13.6, -5.6], [14.3, -9.2], [15.9, -11], [16.9, -14], [19, -16.4], [21.5, -19]], a0 = -0.35, a1 = 3.75, at = (i: number, j: number): V3 => { const a = a0 + ((a1 - a0) * i) / N, e = j ? 1 : 0, r = prof[j][0] + (hash(i, j) - 0.45) * 2.1 * e, x = C[0] + Math.cos(a) * r, z = C[1] + Math.sin(a) * r; return [x, Math.max(T(x, z) - 0.7, prof[j][1] + (hash(i + 50, j) - 0.5) * 1.9 * e), z]; };
-  const TONE: RGB[] = [rgb(124, 92, 62), rgb(108, 84, 62), rgb(138, 104, 68), rgb(96, 80, 64), rgb(116, 102, 82)];
+  const prof: V2[] = [[10.4, -0.1], [11.4, -0.8], [11.7, -2.6], [12.8, -3.5], [13, -5.4], [14.1, -6.4], [14.3, -8.6], [15.4, -9.6], [15.9, -11.8], [17.1, -13], [17.6, -14.8], [19.4, -16.4], [21.5, -19]], a0 = -0.35, a1 = 3.75, at = (i: number, j: number): V3 => { const a = a0 + ((a1 - a0) * i) / N, e = j ? 1 : 0, r = prof[j][0] + (hash(i, j) - 0.45) * 1.1 * e + (hash(Math.floor(i / 4), 1) - 0.5) * 1.8 * e, x = C[0] + Math.cos(a) * r, z = C[1] + Math.sin(a) * r; return [x, Math.max(T(x, z) - 0.7, prof[j][1] + (hash(i + 50, j) - 0.5) * 1 * e), z]; };
+  const TONE: RGB[] = [rgb(104, 84, 64), rgb(92, 78, 64), rgb(112, 90, 66), rgb(82, 74, 64), rgb(98, 92, 80)];
   for (let i = 0; i < N; i++) for (let j = 0; j + 1 < prof.length; j++) { const A = at(i, j), B = at(i + 1, j), D = at(i, j + 1), E = at(i + 1, j + 1), c = (q: number) => L(shade(TONE[Math.floor(hash(i * 3 + q, j * 7) * 5)], 0.85 + 0.3 * hash(i, j + 9 + q)), 1.7 + hash(i, j) * 1.4, 1.1 + hash(j, i)); if ((i + j) % 2) k.tri('stone', A, B, E, c(0)), k.tri('stone', A, E, D, c(1)); else k.tri('stone', A, B, D, c(0)), k.tri('stone', B, E, D, c(1)); }
   // ivy and bushes that hold on in the clefts
-  k.detail(() => { for (let n = 0; n < 46; n++) { const i = Math.floor(R() * N), j = 1 + Math.floor(R() * 7), p = at(i, j); k.shrub(p[0], p[1] - 0.2, p[2], 0.6 + R() * 0.7, 2700 + n); } });
+  k.detail(() => { for (let n = 0; n < 90; n++) { const i = Math.floor(R() * N), j = 1 + Math.floor(R() * 11), p = at(i, j); k.shrub(p[0], p[1] - 0.2, p[2], 0.6 + R() * 0.7, 2700 + n); } });
   // the terrace round the museum: a retaining wall of rough granite, its edge with a parapet, down to the slope on three sides
   const Q: V2[] = [[-1203.2, 1420.4], [-1176.6, 1436.6], [-1195.6, 1470.6], [-1205.5, 1478.4], [-1216.5, 1481.2], [-1226, 1479], [-1235, 1474], [-1238, 1464], [-1228, 1441], [-1216, 1446]];
   for (const f of k.faces(Q)) {
-    const n = Math.max(1, Math.round(f.len / 4)), w = f.len / n; for (let i = 0; i < n; i++) { const lo = Math.min(T(...f.xz(i * w)), T(...f.xz((i + 1) * w)), -0.2) - 1.2; f.rect('stone', i * w, (i + 1) * w, lo, -0.05, 0, L(shade(rgb(126, 118, 106), 0.94 + 0.1 * hash(i, 3)), 0.75, 0.42, 2), i * w); if (i) f.box('stone', i * w - 0.3, i * w + 0.3, lo, -0.6, 0, 0.35, L(rgb(116, 108, 98), 0.6, 0.42)); }
+    const n = Math.max(1, Math.round(f.len / 4)), w = f.len / n; for (let i = 0; i < n; i++) { const lo = Math.min(T(...f.xz(i * w)), T(...f.xz((i + 1) * w)), -0.2) - 1.2; f.rect('stone', i * w, (i + 1) * w, lo, -0.05, 0, L(shade(rgb(98, 92, 82), 0.9 + 0.16 * hash(i, 3)), 0.75, 0.42, 2), i * w); if (i) f.box('stone', i * w - 0.3, i * w + 0.3, lo, -0.6, 0, 0.35, L(rgb(92, 86, 78), 0.6, 0.42)); }
     f.box('conc', 0, f.len, -0.35, 0.0, -0.45, 0.16, L(rgb(160, 156, 146), 2, 0)); f.box('conc', 0, f.len, 0, 0.95, -0.35, -0.12, L(rgb(164, 160, 150), 2, 0), true); k.detail(() => f.wash(0.5, f.len - 0.5, -8, -1, 0.05, rgb(64, 54, 38)));
   }
   k.cap('stone', Q, -0.04, L(rgb(126, 112, 98), 0.5, 0.5));
   // below it on the side of the lawn: pines in rows that hide the wall, clipped azalea, the path up with its steps and rail
   const F = new Face(k, [-1195.6, 1470.6], [-1176.6, 1436.6]); for (let r = 0; r < 3; r++) for (let i = 0; i < 8 - r; i++) { const p = F.xz(1 + i * 5.1 + r * 2.2 + R(), 2.6 + r * 4.2 + R() * 1.4); k.pine(p[0], T(...p) - 0.15, p[1], 8 - r * 1.1 + R() * 1.6, 2800 + r * 10 + i); }
+  // (ivy hangs over the wall; more trees round the south end)
+  k.detail(() => { for (const f of k.faces(Q)) for (let u = 0.8; u < f.len; u += 1.3) { const p = f.xz(u, 0.35); k.shrub(p[0], -1.7 - R() * 3.5, p[1], 0.7 + R() * 0.5, 2900 + Math.round(u * 7 + f.len)); } });
+  k.detail(() => { for (const [x, z, h] of [[-1203, 1483, 9], [-1211, 1487, 8], [-1196, 1479, 9.5], [-1219, 1488, 7], [-1190, 1484, 8], [-1204, 1490, 7.5]]) tree(k, x, z, h, 2960 + Math.round(h * 7), { y: T(x, z) - 0.2 }); });
   k.detail(() => { for (let i = 0; i < 34; i++) { const p = F.xz(R() * 42 - 2, 14 + R() * 4); k.shrub(p[0], T(...p) - 0.15, p[1], 0.8 + R() * 0.5, 2850 + i); } });
   const st = F.part(F.len + 1.5, F.len + 5), up = (u: number, d: number): V3 => { const p = st.xz(u, d); return [p[0], 0, p[1]]; }; const far = 17, M = 40; for (let i = 0; i < M; i++) { const d = ((i + 0.5) / M) * far, g = T(up(1.7, far)[0], up(1.7, far)[2]), y = g + (0 - g) * (1 - (i + 0.5) / M), c = up(1.7, d); k.box('stone', c[0], Math.min(y - 0.5, T(c[0], c[2]) - 0.4), c[2], 1.7, Math.max(0.3, y - Math.min(y - 0.5, T(c[0], c[2]) - 0.4)), far / M / 2 + 0.03, Math.atan2(-st.t[1], st.t[0]), L(shade(PALE, 0.9 + (i % 2) * 0.05), 1.7, 0)); } k.detail(() => { for (const u of [0.1, 3.3]) for (let i = 0; i < 10; i++) { const d0 = (i / 10) * far, d1 = ((i + 1) / 10) * far, g = T(up(1.7, far)[0], up(1.7, far)[2]), h = (d: number) => g * (d / far), a = up(u, d0), b = up(u, d1); k.bar('metal', [a[0], h(d0) + 0.95, a[2]], [b[0], h(d1) + 0.95, b[2]], 0.05, 0.05, L(STEEL)), k.bar('metal', [b[0], h(d1), b[2]], [b[0], h(d1) + 0.95, b[2]], 0.05, 0.05, L(STEEL)); } });
 }

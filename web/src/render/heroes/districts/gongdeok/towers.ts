@@ -82,7 +82,7 @@ export function renaiTower(k: Kit) {
   const g = new Face(k, A, B); paving(k, [g.xz(0, 0.3), g.xz(g.len, 0.3), g.xz(g.len, 4), g.xz(0, 4)], rgb(144, 140, 132), 0.6); k.detail(() => { bed(k, [g.xz(1.5, 2.1), g.xz(6, 2.1), g.xz(6, 3.3), g.xz(1.5, 3.3)], { seed: 271, h: 0.45, dense: 1.4 }), racks(k, g.xz(15, 2.6), g.xz(20, 2.6), 6); });
 }
 
-const GOLD = rgb(62, 62, 48), BRONZE = rgb(104, 92, 66), CONC = rgb(166, 162, 154);
+const GOLD = rgb(58, 60, 54), BRONZE = rgb(90, 82, 66), CONC = rgb(150, 146, 138);
 /** One of the pair: four arms with bowed ends round a drum, the arms stopping short of it, all in green-gold glass with bronze lines; under it eight floors of pale balconies that follow the arms in a soft wave. */
 function castle(k: Kit, c: V2, yaw: number, H: number, seed: number, link?: V2) {
   const C = Math.cos(yaw), S = Math.sin(yaw), at = (u: number, v: number): V2 => [c[0] + u * C - v * S, c[1] + u * S + v * C], FOOT = 29, R = rng(seed);
@@ -93,7 +93,7 @@ function castle(k: Kit, c: V2, yaw: number, H: number, seed: number, link?: V2) 
       const bowed = f.len < 4.6; f.glass(0, f.len, y0, y1, 0, { nu: Math.max(1, Math.round(f.len / 1.6)), nv: n * 2, col: GOLD, use: 1, line: 0.03 }); const h = (y1 - y0) / n;
       for (let j = 0; j <= n; j++) f.rect('metal', 0, f.len, y0 + j * h - 0.16, y0 + j * h + 0.16, 0.1, L(BRONZE));
       // (the faces along the arms have open balconies behind bronze rails)
-      if (!bowed) for (let j = 0; j < n; j++) { f.rect('metal', f.len * 0.2, f.len * 0.62, y0 + j * h + 0.2, y0 + j * h + 1.2, 0.12, L(rgb(96, 78, 52), 0.14, 0)); k.detail(() => f.box('metal', f.len * 0.2, f.len * 0.62, y0 + j * h + 1.16, y0 + j * h + 1.26, 0.06, 0.2, L(rgb(132, 110, 74)))); }
+      if (!bowed) for (let j = 0; j < n; j++) { f.rect('metal', f.len * 0.2, f.len * 0.62, y0 + j * h + 0.2, y0 + j * h + 1.2, 0.12, L(rgb(88, 74, 56), 0.14, 0)); k.detail(() => f.box('metal', f.len * 0.2, f.len * 0.62, y0 + j * h + 1.16, y0 + j * h + 1.26, 0.06, 0.2, L(rgb(132, 110, 74)))); }
       k.detail(() => { for (const u of bowed ? [0] : [0, f.len * 0.2, f.len * 0.62]) f.box('metal', u - 0.07, u + 0.07, y0, y1, 0, 0.2, L(rgb(124, 106, 74))); });
       f.box('metal', 0, f.len, y1 - 0.2, y1 + 1, -0.3, 0.14, L(BRONZE, 2, 0));
     }
@@ -103,7 +103,7 @@ function castle(k: Kit, c: V2, yaw: number, H: number, seed: number, link?: V2) 
   const drum = (r: number, N = 18): V2[] => Array.from({ length: N }, (_, i) => at(Math.cos((i / N) * 6.2832) * r, Math.sin((i / N) * 6.2832) * r));
   for (const f of k.faces(drum(11.2))) f.glass(0, f.len, H * 0.84, H - 6.5, 0, { nu: 2, nv: 9, col: GOLD, use: 1 }), f.rect('metal', 0, f.len, H - 6.5, H, 0.1, L(rgb(72, 72, 68), 1.3, 2.2)), f.box('metal', 0, f.len, H - 6.7, H - 6.3, 0, 0.5, L(BRONZE)), f.box('metal', 0, f.len, H, H + 0.3, -0.4, 0.3, L(BRONZE)), k.detail(() => f.box('metal', -0.08, 0.08, H * 0.84, H - 6.5, 0, 0.2, L(BRONZE)));
   k.cap('conc', drum(11.2), H - 1, L(rgb(112, 118, 108))), pad(k, c, 6.4, H - 0.2, yaw); gear(k, at(4, -6), H - 1, yaw, 5, seed + 3);
-  for (const a of [0.9, 2.5]) { const f = new Face(k, at(Math.cos(a + 0.42) * 11.5, Math.sin(a + 0.42) * 11.5), at(Math.cos(a - 0.42) * 11.5, Math.sin(a - 0.42) * 11.5)); f.letters('gongdeok_latte', f.len / 2, H - 4.5, 2.6, { col: rgb(196, 188, 160), d: 0.55, t: 0.3, day: 0.1, night: 1.6 }); }
+  for (const a of [0.9, 2.5]) { const f = new Face(k, at(Math.cos(a + 0.42) * 11.5, Math.sin(a + 0.42) * 11.5), at(Math.cos(a - 0.42) * 11.5, Math.sin(a - 0.42) * 11.5)); f.letters('gongdeok_latte', f.len / 2, H - 4.5, 2.6, { col: rgb(196, 188, 160), d: 0.55, t: 0.3, day: 0.1, night: 1.6, fit: 8.4 }); }
   // the foot: eight floors of pale bands that wave round the arms, glass set back behind them
   const wave = outline(27.3, 9.4, 3.4, 4.4), back = outline(25, 8, 2.6, 3.4), fl = 3.5, GL = 4.6; 
   for (const f of k.faces(back)) f.glass(0, f.len, GL, FOOT, 0, { nu: Math.max(1, Math.round(f.len / 1.5)), nv: 14, col: rgb(46, 58, 56), use: 1, line: 0.03 });
