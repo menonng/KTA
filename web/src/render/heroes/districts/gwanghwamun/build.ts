@@ -9,6 +9,8 @@ import { hotel } from './hotel';
 import { post, press } from './halls';
 import { insurer } from './insurer';
 import { stacks } from './stacks';
+import { annex, bridge, court, wall } from './mofa';
+import { church, doryeomHouse, pointTower } from './doryeom';
 import { govSlab, govTower, mission, museum, phoneEast, phoneWest } from './plaza';
 
 export { glyphs, names };
@@ -27,4 +29,11 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   gwanghwamun_corner: cornerBlock,
   gwanghwamun_hotel: hotel,
   gwanghwamun_stacks: stacks,
+  gwanghwamun_doryeom: doryeomHouse,
+  gwanghwamun_point: pointTower,
+  gwanghwamun_church: church,
+  gwanghwamun_annex: annex,
+  gwanghwamun_bridge: bridge,
+  gwanghwamun_court: court,
+  gwanghwamun_wall: wall,
 };
