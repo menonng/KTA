@@ -267,6 +267,7 @@ pub const HEIGHTS: &[([f32; 2], f32, f32, u8)] = &[
     ([1213.2, 4107.0], 46.8, 7.8, 1),
     ([233.4, 3432.5], 27.0, 47.0, 8), // the store beside the red towers (one block: SHAPES, GONE)
     ([317.6, 3547.2], 111.0, 101.0, 30),
+    ([227.0, 3793.0], 103.8, 24.0, 5), ([71.0, 3857.0], 156.8, 172.0, 33), // the exchange's low hall (its towers are hand-built), the post office's tower
     ([-280.0, 2851.8], 6.6, 35.0, 1),
     ([-274.6, 2854.3], 6.6, 35.0, 1),
     ([-1788.0, 4380.0], 94.8, 23.0, 5),
@@ -307,6 +308,7 @@ pub const TREELESS: &[[f32; 4]] = &[
 pub const GONE: &[[f32; 2]] = &[
     // 여의도, round the store: its second half (SHAPES makes it one), the cars' way down, and beds and hedges given as houses
     [278.6, 3494.2], [344.5, 3464.4],
+    [-734.0, 3505.0], [-788.0, 3560.0], [-787.0, 3548.0], [-469.0, 3389.0], [-484.0, 3370.0], // the broadcaster's yard: a roof cars pass under, links over its lanes, trees and beds
     [227.5, 3513.2], [174.6, 3473.2], [168.8, 3463.7], [214.2, 3525.4], [204.7, 3513.5], [228.1, 3545.1], [220.0, 3534.7], [156.5, 3455.5], [161.2, 3461.6], [160.3, 3452.8], [141.7, 3437.3], [131.0, 3423.4], [120.2, 3409.7], [164.9, 3458.8], [164.8, 3466.4], [294.4, 3603.7], [277.0, 3605.1], [265.3, 3595.3], [288.6, 3606.3],
     [3458.1, 1326.8], [3426.9, 1324.1], // 청파동: beds and a wall beside the university's gate
     [4123.9, 326.5], [4077.0, 249.5], // 서울역: a black block of shops no photograph shows before it; the square's round glass roof one walks under
