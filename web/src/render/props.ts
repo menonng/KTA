@@ -1,7 +1,6 @@
 // Street kit rendering: streamed prop cells (merged meshes built by the Rust
 // core around the player), overhead wires, crosswalks, lamp light pools.
 
-import { SURVEYED } from './fronts/data';
 import { Q } from '../settings';
 import * as THREE from 'three';
 import { lampLighting, setLamps } from './lampgrid';
@@ -10,7 +9,6 @@ import { detail } from './detail';
 import { weather } from './weathering';
 import { objTex } from './objtex';
 import { snowTop } from './topsnow';
-import { snowOver } from './snowtracks';
 import type { Game } from '../wasm/kta_wasm.js';
 import { ModelLayer } from './models';
 import { instancedByCell, splitSegmentsByCell } from './lean';
@@ -31,53 +29,6 @@ export interface KitSink {
 
 function disposeArray(this: THREE.BufferAttribute) {
   (this as unknown as { array: unknown }).array = null;
-}
-
-/** The records (8 numbers: what, x, y, z, ...) without those on the walls of a building that
- * render/fronts/ draws from a survey: shutters, meters, pipes, outdoor units. */
-function offSurveyed(flat: Float32Array): Float32Array {
-  if (!SURVEYED.list.length) return flat;
-  let m = 0;
-  for (let i = 0; i + 7 < flat.length; i += 8)
-    if (!SURVEYED.near(flat[i + 1], flat[i + 3], 0.45)) {
-      if (m !== i) flat.copyWithin(m, i, i + 8);
-      m += 8;
-    }
-  return m === flat.length ? flat : flat.slice(0, m);
-}
-
-/** What the core still draws of a few primitives though the kit has the real thing: refuse bags
- * (three icosahedra a pile) and scooters along a wall (three boxes). Kit ids of their places. */
-export const K_HEAP = 100, K_SCOOTER = 101;
-/** Vertex alphas of the bag film and of the scooter's saddle (kta_core::props `tl`: 254 - layer). */
-const A_BAG = 254 - 40, A_SADDLE = 254 - 43;
-
-/** Those primitives taken out of a cell's triangles, and kit records for where they were. */
-function takeCrude(pos: Float32Array, nrm: Int8Array, col: Uint8Array, idx: Uint32Array): { idx: Uint32Array<ArrayBuffer>; recs: number[] } | null {
-  const n = pos.length / 3, dead = new Uint8Array(n), recs: number[] = [];
-  const mid = (a: number, b: number) => {
-    let x = 0, z = 0;
-    for (let v = a; v < b; v++) (x += pos[v * 3]), (z += pos[v * 3 + 2]);
-    return [x / (b - a), z / (b - a)];
-  };
-  for (let v = 0; v < n; ) {
-    const a = col[v * 4 + 3];
-    // (20 faces of 3 vertices a bag; 6 of 4 a box, the first two facing +z and -z of its own)
-    const len = a === A_BAG ? 180 : a === A_SADDLE ? 24 : 0;
-    if (!len || v + len > n || (a === A_SADDLE && (v < 24 || v + 48 > n))) {
-      v++;
-      continue;
-    }
-    const [x, z] = mid(v, v + len);
-    if (a === A_BAG) recs.push(K_HEAP, x, 0, z, 0, 0, 0, 0);
-    else recs.push(K_SCOOTER, x, 0, z, Math.atan2(nrm[v * 3], nrm[v * 3 + 2]), 0, 0, 0);
-    dead.fill(1, a === A_BAG ? v : v - 24, a === A_BAG ? v + len : v + 48);
-    v += a === A_BAG ? len : 48;
-  }
-  if (!recs.length) return null;
-  const out: number[] = [];
-  for (let i = 0; i < idx.length; i += 3) if (!dead[idx[i]]) out.push(idx[i], idx[i + 1], idx[i + 2]);
-  return { idx: Uint32Array.from(out), recs };
 }
 
 export class PropStreamer {
@@ -158,9 +109,9 @@ export class PropStreamer {
 
   private load(key: string) {
     const [cx, cz] = this.available.get(key)!;
-    const flat = offSurveyed(this.game.prop_cell_instances(cx, cz));
+    const flat = this.game.prop_cell_instances(cx, cz);
     // kit records (ids 64 and up) go to the kitbash layer, the rest are models
-    let nk = 0, recs: Float32Array | null = null;
+    let nk = 0;
     for (let i = 0; i + 7 < flat.length; i += 8) if (flat[i] >= 64) nk++;
     if (nk) {
       const kit = new Float32Array(nk * 8), rest = new Float32Array(flat.length - nk * 8);
@@ -170,13 +121,12 @@ export class PropStreamer {
         else rest.set(flat.subarray(i, i + 8), (b++) * 8);
       }
       this.models?.set('cell:' + key, ModelLayer.fromFlat(rest));
-      recs = kit;
+      this.kit?.load(key, kit);
     } else {
       this.models?.set('cell:' + key, ModelLayer.fromFlat(flat));
     }
     const d = this.game.build_prop_cell(cx, cz);
     if (d[1] === 0) {
-      if (recs) this.kit?.load(key, recs);
       this.loaded.set(key, { mesh: null, bytes: 0 });
       return;
     }
@@ -184,18 +134,7 @@ export class PropStreamer {
     const pos = new Float32Array(buf, d[0], d[1]).slice();
     const nrm = new Int8Array(buf, d[2], d[3]).slice();
     const col = new Uint8Array(buf, d[4], d[5]).slice();
-    let idx32: Uint32Array = new Uint32Array(buf, d[6], d[7]);
-    if (this.kit && Q.kit > 0) {
-      const t = takeCrude(pos, nrm, col, idx32);
-      if (t) {
-        const all = new Float32Array((recs?.length ?? 0) + t.recs.length);
-        if (recs) all.set(recs);
-        all.set(t.recs, recs?.length ?? 0);
-        recs = all;
-        idx32 = t.idx;
-      }
-    }
-    if (recs) this.kit?.load(key, recs);
+    const idx32 = new Uint32Array(buf, d[6], d[7]);
     const idx = pos.length / 3 < 65536 ? Uint16Array.from(idx32) : idx32.slice();
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -325,35 +264,14 @@ export function buildStreetDetails(game: Game, scene: THREE.Scene, night: { valu
   const cm = new THREE.MeshStandardMaterial({ color: 0xe8e8e2, roughness: 0.7 });
   cm.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aW;\nvarying float vX;\nvarying vec3 vCw;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvX = uv.x * aW;\nvCw = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nattribute float aW;\nvarying float vX;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvX = uv.x * aW;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>
-varying float vX;
-varying vec3 vCw;
-float cwH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-float cwN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(cwH(i), cwH(i + vec2(1.0, 0.0)), f.x), mix(cwH(i + vec2(0.0, 1.0)), cwH(i + 1.0), f.x), f.y); }`)
-      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-float cwP = max(length(dFdx(vCw.xz)), length(dFdy(vCw.xz)));
-if (fract(vX) > 0.5 + 0.03 * (cwN(vCw.xz * 9.0) - 0.5)) discard;
-// Worn paint: whole crossings differ in age; within one it goes first in patches where wheels run,
-// broken up at the asphalt's own grain, and what is left is filmed with rubber.
-float cwAge = 0.25 + 0.6 * cwH(floor(vCw.xz / 42.0) + 7.0);
-float cwPatch = 0.6 * cwN(vCw.xz * 0.9 + 3.0) + 0.4 * cwN(vCw.xz * 4.1);
-// (grain under a pixel: its share of the paint, dithered)
-float cwGrain = mix(0.15 + 0.7 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), 0.45 * cwN(vCw.xz * 38.0) + 0.55 * cwN(vCw.xz * 95.0), 1.0 - smoothstep(0.006, 0.03, cwP));
-float cwGone = cwAge * smoothstep(0.35, 0.85, cwPatch);
-if (cwGrain < cwGone * 0.85) discard;`)
+      .replace('#include <common>', '#include <common>\nvarying float vX;')
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (fract(vX / 1.0) > 0.5) discard;');
   };
-  const paint = cm.onBeforeCompile;
-  cm.onBeforeCompile = (s, r) => {
-    paint(s, r);
-    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-diffuseColor.rgb *= mix(vec3(1.0), vec3(0.5, 0.49, 0.47), clamp(0.8 * cwGone + 0.35 * smoothstep(0.4, 0.8, cwN(vCw.xz * 0.35 + 20.0)), 0.0, 0.85));`);
-  };
-  cm.customProgramCacheKey = () => 'kta-crosswalk-2';
+  cm.customProgramCacheKey = () => 'kta-crosswalk-1';
   detail(cm, { kind: 'concrete', scale: 2.2, amount: 0.9 });
-  snowOver(cm, true);
   const cross = new THREE.InstancedMesh(cg, cm, Math.max(1, nCw));
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -410,7 +328,6 @@ diffuseColor.rgb *= mix(vec3(1.0), vec3(0.5, 0.49, 0.47), clamp(0.8 * cwGone + 0
   };
   tm.customProgramCacheKey = () => 'kta-tactile-1';
   detail(tm, { kind: 'concrete', scale: 3, amount: 0.6 });
-  snowOver(tm, false);
   const tact = new THREE.InstancedMesh(tg, tm, Math.max(1, nT));
   for (let i = 0; i < nT; i++) {
     const o = i * 7;
