@@ -63,6 +63,8 @@ const HONGDAE_OUTSIDE: number[] = [
   ...boxAt([520.84, 55.89], [519.11, 48.64], 1.2, 7.1, 0.1, 0.85, 1), ...boxAt([519.11, 48.64], [510.4, 45.03], 0.8, 3.1, 0.1, 0.85, 1), ...boxAt([519.11, 48.64], [510.4, 45.03], 4.3, 8.4, 0.1, 0.85, 1),
   // ilex: the tubs before its hall
   ...[8.6, 12.3, 22.4].flatMap((u) => boxAt([-298.35, 152.15], [-279.9, 138.4], u - 0.28, u + 0.28, 0.25, 0.85, 1)),
+  // hoodTower: the tubs before its shops
+  ...[5.4, 14.9, 24.6].flatMap((u) => boxAt([-101.2, -33.45], [-79.35, -53.4], u - 0.3, u + 0.3, 0.25, 0.85, 1)),
   // squareGrid: the tubs before its shops
   ...[1.2, 16, 20, 27.4].flatMap((u) => boxAt([-76.15, 13.45], [-97, 32.9], u - 0.3, u + 0.3, 0.25, 0.85, 1)),
   // pierTower: the stands of bicycles and the tubs before its porch

@@ -5,7 +5,7 @@ import { landOf } from './hongdae/land';
 import { fitOut } from './trades';
 import { Face, inset, Kit, outward, rgb, rng, shade, type Hole, type Look, type RGB, type V2, type V3 } from './kit';
 import { plant } from './station';
-import { aBoard, cables, camera, coffee, cone, doors, drain, flat, gas, meters, outTable, put, roofUnit, tub } from './hongdae/parts';
+import { aBoard, cables, camera, coffee, cone, doors, drain, flat, gas, meters, outTable, put, roofUnit, seatIn, tub } from './hongdae/parts';
 import { ball, disc, I, room } from './indoors';
 
 const L = (col: RGB, x = 0, y = 0, z = 0): Look => ({ col, aux: [x, y, z] });
@@ -883,7 +883,7 @@ export function foldedNet(k: Kit) {
  */
 export function braceTower(k: Kit) {
   const P0: V2 = [519.89, 70.02], P1: V2 = [523.04, 64.86], T: V2 = [520.46, 59.89], P2: V2 = [519.51, 58.36], P3: V2 = [516.45, 56.55], SW: V2 = [510.8, 64.8], T3: V2 = [517.02, 57.86];
-  const c = rgb(178, 180, 178), C = L(c), IN = L(rgb(160, 158, 152)), S = (i: number) => 5.15 + 3.79 * (i - 1), th = 0.305, base = 1.24, W = L(rgb(224, 226, 226)), top3 = 28.63;
+  const c = rgb(188, 189, 186), C = L(c), IN = L(rgb(160, 158, 152)), S = (i: number) => 5.15 + 3.79 * (i - 1), th = 0.305, base = 1.24, W = L(rgb(224, 226, 226)), top3 = 28.63;
   const A = new Face(k, P0, P1), B = new Face(k, P1, T), D = new Face(k, T, P2), N = new Face(k, P2, P3), south = new Face(k, SW, P0), west = new Face(k, P3, SW);
   const ring: V2[] = [P0, P1, T, P2, P3, SW], upper: V2[] = [P0, P1, T, T3, [513.6, 60.1], SW];
   const roofAt: [V2, number][] = [[P0, 32.97], [P1, 34.43], [T, 35.8]];
@@ -917,6 +917,9 @@ export function braceTower(k: Kit) {
   // the last two run up under the roof beam
   strut(A, 1.7, 32.65, A.len, S(8));
   strut(B, 0, S(8), 3.6, 34.35);
+  // light from the floors on the undersides at night, up the plinth from lamps in the pavement
+  for (const [f, a, b] of [[A, A.len - 3.1, A.len], [B, 0.1, B.len - 0.1]] as const) f.wash(a, b, -0.05, base + 0.3, 0.02, rgb(92, 78, 56));
+  camera(south, south.len - 0.6, 3.4), camera(N, 0.5, 3.9);
   // roof beam and its dark coping, level with nothing: it climbs round the building
   const up = outward(upper), uf = up.map((p, i) => new Face(k, p, up[(i + 1) % up.length]));
   for (const f of uf) {
@@ -955,6 +958,17 @@ export function braceTower(k: Kit) {
   D.rect('conc', D.len - 0.36, D.len, base, top3, 0, C);
   k.quad('conc', D.at(D.len - 0.36, base, 0), D.at(D.len - 0.36, base, -0.4), D.at(D.len - 0.36, top3, -0.4), D.at(D.len - 0.36, top3, 0), C);
   new Face(k, N.xz(N.len, -0.3), N.xz(0, -0.3)).rect('conc', 0, N.len, base, top3, 0, IN);
+  // the joints between its pours, the ties' holes, pipes and meters towards the neighbours
+  k.detail(() => {
+    const dk = L(rgb(112, 114, 112));
+    for (const [f, y0] of [[south, 3], [west, 0], [N, 0]] as const) {
+      for (let i = 1; i <= 7; i++) f.box('conc', 0, f.len, S(i) - 0.012, S(i) + 0.012, 0, 0.004, dk);
+      for (let y = y0 + 1.2; y < top3 - 0.6; y += 1.9) for (let u = 0.9; u < f.len - 0.4; u += 1.8) f.plate('conc', Array.from({ length: 8 }, (_, i) => [u + 0.035 * Math.cos(i * 0.7854), y + 0.035 * Math.sin(i * 0.7854)] as V2), 0, 0.003, L(rgb(84, 86, 84)));
+    }
+    for (let i = 1; i < 8; i += 2) for (const u of [west.len - 1.1, west.len - 0.7]) west.box('metal', u, u + 0.24, S(i) + 2.2, S(i) + 2.44, 0, 0.1, L(rgb(168, 170, 170)));
+  });
+  drain(west, west.len - 0.25, 0, top3 - 0.4, 0, rgb(166, 168, 166)), meters(west, 1.2, 1.3, 5), gas(west, 3.6, 0.8, 3.4), cables(west, 0.5, west.len - 0.4, 4.1, 0, 3, 6);
+  west.box('metal', west.len - 2.9, west.len - 1.95, 0.02, 2.15, 0, 0.05, L(rgb(120, 124, 126))), k.detail(() => west.box('metal', west.len - 2.12, west.len - 2.07, 0.95, 1.15, 0.05, 0.12, L(rgb(170, 172, 172))));
   const wu = new Face(k, T3, [513.6, 60.1]), wv = new Face(k, [513.6, 60.1], SW);
   for (const f of [wu, wv]) full(f, S(7), roofY(f.a) - 1, roofY(f.b) - 1);
   k.cap('conc', outward([T, P2, P3, west.xz(west.len * 0.72), [513.6, 60.1], T3]), S(7) + th + 0.02, L(rgb(140, 142, 142)));
@@ -985,9 +999,30 @@ export function braceTower(k: Kit) {
       for (const d of [-1.7, -3.1]) k.bar('metal', f.at(0.2, y - 0.25, d), f.at(f.len - 0.2, y - 0.25, d), 0.07, 0.07, red);
       for (let u = 0.8; u < f.len; u += 1.7) k.bar('metal', f.at(u, y - 0.25, -3.1), f.at(u, y - 0.25, -1.7), 0.05, 0.05, red);
     });
+  // a floor as the photographs show them: bare concrete over a pale floor, beams across it, a cooler let in; on some a long table, a grey curtain
+  const bare = (f: Face, y0: number, y1: number, seed: number) => {
+    const H = y1 - y0, deep = Math.min(4.6, 2.2 + f.len * 0.5), con = rgb(158, 158, 153), q = put(k, f, y0, 0);
+    room(k, f, 0, f.len, y0, y1, -0.06, deep, { floor: rgb(190, 187, 179), wall: rgb(212, 205, 192), ceil: rgb(154, 150, 142), lamps: 'none', lit: 1 });
+    k.detail(() => {
+      for (let v = 0.95; v < deep; v += 1.5) q.box(0.02, f.len - 0.02, H - 0.34, H - 0.01, v, v + 0.22, con);
+      for (let u = f.len * 0.3; u < f.len; u += 1.9) q.box(u, u + 0.2, H - 0.34, H - 0.01, 0.2, deep, shade(con, 0.94));
+      if (f.len > 2.6) q.box(f.len * 0.5 - 0.42, f.len * 0.5 + 0.42, H - 0.44, H - 0.34, 1.5, 2.34, rgb(206, 207, 204)), q.box(f.len * 0.5 - 0.3, f.len * 0.5 + 0.3, H - 0.455, H - 0.44, 1.62, 2.22, rgb(120, 122, 122));
+      if (seed % 2 && f.len > 2.6) {
+        const c = f.len * 0.48, wd = rgb(112, 76, 54), ch = rgb(54, 52, 52);
+        q.box(c - 1.1, c + 1.1, 0.7, 0.75, 1.1, 1.9, wd); for (const u of [c - 1, c + 0.94]) for (const v of [1.15, 1.8]) q.box(u, u + 0.06, 0, 0.7, v, v + 0.05, BLACK);
+        for (const u of [c - 0.7, c, c + 0.7]) for (const [v, s] of [[0.78, 1], [2.2, 0]] as V2[]) seatIn(q, u, v, s, ch);
+        q.who(c + 0.7, s2(seed), 3.1, true, 0.44, seed), q.who(f.len - 0.6, 2.5, 1.2, false, 0, seed + 3);
+        for (let i = 0; i < 9; i++) q.box(0.05 + i * 0.1, 0.13 + i * 0.1, 0.03, H - 0.36, 0.1 + (i % 2) * 0.05, 0.17 + (i % 2) * 0.05, rgb(140, 140, 140));
+        const p = q.at(f.len - 0.45, 0, 0.5); k.tube('inn', p[0], p[2], 0.17, y0, y0 + 0.36, I(rgb(196, 194, 188), 0.5)), k.shrub(p[0], y0 + 0.35, p[2], 0.55, 600 + seed);
+      }
+    });
+    f.pane(0, f.len, y0, y1, 0, 0.08, 1.05);
+  };
+  const s2 = (seed: number) => (seed % 4 === 1 ? 2.2 : 0.78);
   const glaze = (p: V2, q: V2, y0: number, y1: number, n: number, kind: Parameters<typeof fitOut>[7], seed: number) => {
     const f = new Face(k, p, q);
-    fitOut(k, f, 0, f.len, y0, y1, 0, kind, seed);
+    if (kind[0] === 'cafe' && f.len > 3) coffee(k, f, [0, f.len, y0, Math.min(y1, y0 + 4.2)], 0, seed, { deep: 3.4, wall: rgb(196, 194, 188), floor: rgb(186, 180, 170), ceil: rgb(150, 150, 146), wood: rgb(122, 96, 76) }), f.pane(0, f.len, y0, y1, 0, 0.08, 1.05);
+    else bare(f, y0, y1, seed);
     k.detail(() => {
       for (let i = 1; i < n; i++) f.box('metal', (f.len * i) / n - 0.025, (f.len * i) / n + 0.025, y0, y1, -0.02, 0.05, W);
       f.box('metal', 0, f.len, y0, y0 + 0.07, -0.02, 0.05, W);
@@ -1056,6 +1091,14 @@ export function braceTower(k: Kit) {
   A.box('conc', 0, s0 - 0.16, -0.4, 0.1, -2.6, 0, L(rgb(150, 142, 134)), true);
   k.detail(() => {
     A.frame({ u0: 0.25, u1: s0 - 0.2, y0: 0.1, y1: 2.55 }, -2.6, 0.07, 0.08, L(rgb(120, 124, 126)), { y: [2.15] });
+    // a bell with its plate, post boxes, two lamps in the soffit, a mat
+    A.box('metal', 0.42, 0.62, 1.3, 1.62, -2.56, -2.52, L(rgb(70, 74, 78))), A.box('metal', s0 - 0.5, s0 - 0.46, 0.9, 1.5, -2.5, -2.46, L(rgb(190, 192, 192)));
+    for (const u of [0.55, 1.15]) disc(k, A.at(u, S(1) - th - 0.03, -1.2), 0.09, I(rgb(255, 236, 206), 0, 2.6), 10);
+    for (const d of [-1.4, -3]) A.box('lamp', s0 + 0.2, s0 + 0.9, S(1) - th - 0.05, S(1) - th - 0.01, d - 0.03, d + 0.03, L(rgb(255, 232, 198)));
+    A.box('conc', 0.35, s0 - 0.3, 0.1, 0.12, -2.4, -1.7, L(rgb(58, 56, 54)));
+    // steel nosings, the rail's feet
+    for (let i = 0; i < n; i++) A.box('metal', s0 + 0.04, s1 - 0.04, 0.17 * (i + 1) - 0.012, 0.17 * (i + 1) + 0.006, -0.28 * i - 0.045, -0.28 * i + 0.006, L(rgb(120, 122, 122)));
+    for (const [y, d] of [[0.6, -0.4], [1.9, -2.5], [2.6, -3.6]] as V2[]) k.bar('metal', A.at(s1 - 0.08, y - 0.2, d), A.at(s1 - 0.08, y + 0.75, d), 0.03, 0.03, L(rgb(200, 202, 202)));
     k.bar('metal', A.at(s1 - 0.08, 1.0, 0), A.at(s1 - 0.08, 3.4, -4), 0.04, 0.04, L(rgb(200, 202, 202)));
   });
 }

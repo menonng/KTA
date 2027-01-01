@@ -552,8 +552,37 @@ export function hoodTower(k: Kit) {
     if (f.len < 9) continue;
     const n = Math.max(2, Math.round(f.len / 4.95)), w = f.len / n;
     f.box('metal', 0, f.len, 8.75, 10.35, -0.1, 0.35, L(rgb(52, 54, 58), 2.4, 0));
-    for (let i = 0; i < n; i++) f.glass(i * w + 0.35, (i + 1) * w - 0.35, 5.05, 8.75, -0.12, { nu: 4, nv: 2, col: rgb(72, 88, 98), line: 0.03, use: 2 });
-    fitOut(k, f, 0, f.len, 0.1, 4.3, -0.12, ['cafe', 'lobby', 'bank'], Math.round(f.len));
+    const back = f !== se && f !== sw && f !== left, street = f === se, FR = L(rgb(56, 60, 64));
+    for (let i = 0; i < n; i++) {
+      const a = i * w + 0.35, b = (i + 1) * w - 0.35, up = { u0: a, u1: b, y0: 5.05, y1: 8.75 }, c = (a + b) / 2;
+      if (street && i % 3 === 1) fitOut(k, f, a, b, 5.05, 8.75, -0.12, [i % 2 ? 'cafe' : 'office'], i + 2);
+      else f.glass(a, b, 5.05, 8.75, -0.12, { nu: 4, nv: 2, col: rgb(72, 88, 98), line: 0.01, use: 2 });
+      k.detail(() => f.frame(up, -0.12, 0.07, 0.11, FR, { u: [1, 2, 3].map((q) => a + ((b - a) * q) / 4), y: [7.6] }));
+      // (a light standing open here and there)
+      if (i % 2) k.detail(() => { const e = a + (b - a) / 4; k.quad('glass', f.at(a + 0.04, 5.12, 0.26), f.at(e, 5.12, 0.26), f.at(e, 7.55, -0.02), f.at(a + 0.04, 7.55, -0.02), { col: rgb(70, 86, 94), aux: [0.03, 0.03, -1] }, [[0, 0], [1, 0], [1, 1], [0, 1]]), k.bar('metal', f.at(a, 5.12, 0.26), f.at(e, 5.12, 0.26), 0.05, 0.05, FR), k.bar('metal', f.at(a + 0.04, 5.12, 0.26), f.at(a + 0.04, 7.55, 0), 0.05, 0.05, FR), k.bar('metal', f.at(e, 5.12, 0.26), f.at(e, 7.55, 0), 0.05, 0.05, FR); });
+      if (back) {
+        // the yard's sides: shutters, doors, louvres in place of shops
+        f.rect('stone', a, b, 0, 4.3, -0.12, L(shade(st.col, 0.86), 1.5, 0.75));
+        if (i % 3 === 0) f.rect('metal', a + 0.2, b - 0.2, 0, 3.2, -0.08, L(rgb(122, 126, 128), 0, 0.12)), k.detail(() => f.frame({ u0: a + 0.2, u1: b - 0.2, y0: 0, y1: 3.2 }, -0.08, 0.1, 0.07, FR));
+        else if (i % 3 === 1) f.box('metal', a + 0.4, a + 1.4, 0, 2.15, -0.12, -0.05, L(rgb(96, 102, 104))), f.box('metal', b - 1.7, b - 0.3, 2.6, 3.9, -0.12, -0.03, L(rgb(108, 112, 112), 0, 0.14)), k.detail(() => (f.box('metal', a + 1.22, a + 1.27, 0.95, 1.15, -0.05, 0.03, L(rgb(176, 178, 178))), roofUnit(f, b - 1.5, 0, 0)));
+        else meters(f, a + 0.6, 1.3, 5, -0.1), gas(f, b - 0.8, 0.8, 4, -0.1), k.detail(() => roofUnit(f, a + 2.4, 0, 0));
+        continue;
+      }
+      // a shop a bay: its floor a step up, its door, its name on the dark fascia with a lamp over it, a mat
+      const t = (['cafe', 'bank', 'beauty', 'lobby', 'bakery', 'clothes'] as const)[(i + (street ? 0 : 3)) % 6], g = { u0: a, u1: b, y0: 0.12, y1: 4.3 }, d0 = i % 2 ? c - 0.95 : a + (b - a) * 0.5 - 0.95;
+      fitOut(k, f, a, b, 0.12, 4.3, -0.12, [t], i * 3 + Math.round(f.len));
+      f.box('stone', a, b, -0.4, 0.12, -0.3, 0.05, L(rgb(96, 94, 90), 0.9, 0)), doors(f, d0, d0 + 1.9, 0.12, 2.5, -0.1, FR);
+      k.detail(() => {
+        f.frame(g, -0.12, 0.08, 0.12, FR, { u: [d0, d0 + 1.9], y: [2.56] });
+        const [id, wide] = ([['cafe', 3.2], ['bank_ko', 1.6], ['cosme', 1.6], ['hongdae', 2.2], ['steak', 2.5], ['innis', 0.8]] as const)[(i + (street ? 0 : 3)) % 6]; f.letters(id, c, 4.48, 0.36, { col: rgb(212, 212, 204), side: rgb(84, 84, 84), d: 0.3, t: 0.06, day: 0.12, night: 1.1, fit: wide });
+        f.box('conc', d0 + 0.2, d0 + 1.7, 0.0, 0.02, 0.1, 0.9, L(rgb(58, 56, 54)));
+        for (const u of [a + 0.8, b - 0.8]) f.box('lamp', u - 0.2, u + 0.2, 4.24, 4.28, -0.02, 0.05, L(rgb(255, 236, 206)));
+      });
+      // the floors above on the dark band, two names a bay
+      if (street) k.detail(() => f.letters((['dental', 'oriental', 'edu', 'pilates', 'eye', 'clinic'] as const)[i % 6], c, 9.2, 0.62, { col: rgb(206, 208, 204), side: rgb(70, 72, 74), d: 0.35, t: 0.08, day: 0.14, night: 1.2, fit: b - a - 0.3 }));
+    }
+    if (!back) { f.wash(0.2, f.len - 0.2, 10.4, 11.9, 0.14, rgb(74, 66, 52)); for (let i = 0; i <= n; i++) f.wash(Math.max(0.02, i * w - 0.3), Math.min(f.len - 0.02, i * w + 0.3), 4.2, 0.4, 0.15, rgb(64, 56, 42)); camera(f, w * 1.5, 4.05, 0.1); }
+    else cables(f, 0.6, f.len - 0.6, 4.6, 0.3, 3, 5), drain(f, 0.2, 0, 10.2, 0.15, rgb(150, 148, 142)), f.wash(0.3, f.len - 0.3, 4.2, 1, 0.16, rgb(40, 36, 30));
     f.box('metal', 0, f.len, 4.3, 5.05, -0.12, 0.3, L(rgb(64, 66, 70), 1.4, 0));
     for (let i = 0; i <= n; i++) f.box('stone', Math.max(0, i * w - 0.35), Math.min(f.len, i * w + 0.35), 0, 10.35, -0.12, 0.14, st);
   }
@@ -580,4 +609,10 @@ export function hoodTower(k: Kit) {
     k.quad('metal', ...((s ? [t[2], t[3], t[0], t[1]] : [t[3], t[2], t[1], t[0]]) as [V3, V3, V3, V3]), green);
   }
   k.bar('metal', sw.at(-3.5, H - 0.5, -2.8), sw.at(-3.5, 63.2, -2.8), 0.35, 0.35, white);
+  // the machines on the roof, its rail; the hood lit from under; tubs, bollards and a board on the pavement
+  for (let i = 0; i < 7; i++) roofUnit(se, 15 + i * 1.5, H, -5);
+  k.detail(() => { for (const f of [se, nw]) { for (let u = 0.5; u < f.len; u += 2.4) f.box('metal', u - 0.02, u + 0.02, H, H + 1.05, -0.5, -0.46, fin); for (const y of [H + 0.55, H + 1.05]) k.bar('metal', f.at(0.5, y, -0.48), f.at(f.len - 0.3, y, -0.48), 0.035, 0.035, fin); } });
+  sw.wash(0.2, sw.len - 0.2, H, 51, 0.03, rgb(70, 76, 82));
+  for (const u of [5.4, 14.9, 24.6]) { const p = se.xz(u, 0.55); tub(k, p[0], 0, p[1], 0.3, 320 + Math.round(u), rgb(96, 96, 94), 0.5); }
+  k.detail(() => { for (let i = 0; i < 8; i++) { const p = sw.xz(0.6 + i * 1.2, 2.2); if (i < 7) k.tube('metal', p[0], p[1], 0.055, -0.15, 0.85, L(rgb(70, 72, 76)), 10), k.tube('metal', p[0], p[1], 0.058, 0.66, 0.74, L(rgb(168, 138, 64)), 10); } });
 }
