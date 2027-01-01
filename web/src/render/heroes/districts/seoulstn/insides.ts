@@ -5,9 +5,11 @@ import { Face, rgb, rng, shade, type Kit, type Look, type RGB, type V2, type V3 
 import { DOOR, fit, inRoom, type Room } from './inplan';
 
 export type Rnd = () => number;
+/** A colour less strong and darker (the picture's own curve puts both back). */
+const calm = (c: RGB, s: number, k: number): RGB => { const m = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; return [(m + (c[0] - m) * s) * k, (m + (c[1] - m) * s) * k, (m + (c[2] - m) * s) * k]; };
 /** Something indoors with its own share of the lamps' light. */
-export const g = (c: RGB, glow = 0.2, deep = 4): Look => I(shade(c, 0.86), deep, glow * 0.5);
-export const sh = (c: RGB, day = 0.45, night = 0.95): Look => ({ col: c, aux: [day * 0.62, night * 0.85, 0] });
+export const g = (c: RGB, glow = 0.2, deep = 4): Look => I(calm(c, 0.72, 0.78), deep, glow * 0.5);
+export const sh = (c: RGB, day = 0.45, night = 0.95): Look => ({ col: calm(c, 0.85, 0.9), aux: [day * 0.62, night * 0.85, 0] });
 export const WHITE = rgb(198, 198, 194), INK = rgb(34, 38, 48), WOOD = rgb(168, 130, 88), STEEL = rgb(164, 168, 170), DARK = rgb(44, 46, 50), BLUE = rgb(40, 64, 118), YELLOW = rgb(190, 150, 58);
 const COATS: RGB[] = [rgb(38, 42, 52), rgb(120, 104, 88), rgb(70, 86, 74), rgb(190, 184, 174), rgb(96, 44, 48), rgb(54, 72, 110)], HAIR: RGB[] = [rgb(24, 21, 20), rgb(44, 33, 28), rgb(74, 54, 40)];
 export const pick = <T,>(r: Rnd, l: readonly T[]) => l[Math.floor(r() * l.length) % l.length];

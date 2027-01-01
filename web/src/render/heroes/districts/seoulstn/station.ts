@@ -137,7 +137,7 @@ export function ktx(k: Kit) {
   for (let i = 0; i < N; i++)
     for (let j = 0; j < 3; j++) {
       const q = (a: number, b: number) => at3(mix(gI[i + a], gO[i + a], (j + b) / 3), FLOOR), uv = (v: V3): V2 => [1000 + (v[0] - 3900), v[2] - 300], A = q(0, 0), B = q(0, 1), C = q(1, 1), D = q(1, 0);
-      k.quad('inn', A, B, C, D, I(rgb(134, 130, 123), j === 1 ? 6 : 2.5, 0.06), [uv(A), uv(B), uv(C), uv(D)]);
+      k.quad('inn', A, B, C, D, I(rgb(108, 105, 100), j === 1 ? 6 : 2.5, 0.05), [uv(A), uv(B), uv(C), uv(D)]);
     }
   slabs(k);
   const AD: [RGB, RGB, string][] = [[rgb(74, 52, 128), rgb(150, 70, 120), 'ad4'], [rgb(28, 74, 132), rgb(80, 140, 166), 'ad3'], [rgb(26, 28, 34), rgb(96, 84, 150), 'ad4'], [rgb(140, 62, 44), rgb(196, 146, 76), 'ad1'], [rgb(40, 92, 84), rgb(150, 166, 110), 'ad5'], [rgb(70, 46, 36), rgb(160, 120, 84), 'ad2'], [rgb(150, 50, 52), rgb(196, 150, 140), 'ad6']], Y = FLOOR, wh = I(rgb(184, 184, 181), 3, 0.1);

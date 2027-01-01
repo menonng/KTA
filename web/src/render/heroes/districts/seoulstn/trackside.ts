@@ -8,7 +8,7 @@ import { BLUE, DARK, INK, STEEL, WHITE, WOOD, g, person, pick, sh, sheet, type R
 import { L, every, rail } from './parts';
 import { escalator } from './station';
 
-const PALE = L(rgb(182, 186, 186)), TILE = L(rgb(116, 114, 109), 0.6, 0.6), YEL = rgb(178, 138, 60), up = (p: V2, y: number): V3 => [p[0], y, p[1]];
+const PALE = L(rgb(182, 186, 186)), TILE = L(rgb(116, 114, 109), 0.6, 0.6), YEL = rgb(138, 112, 64), up = (p: V2, y: number): V3 => [p[0], y, p[1]];
 const both = (k: Kit, x0: number, x1: number, z: number, put: (f: Face, s: number) => void) => { put(new Face(k, [x0, z], [x1, z]), 0), put(new Face(k, [x1, z], [x0, z]), 1); };
 const num = (n: string) => `seoulstn_in_t${n}`;
 
@@ -74,7 +74,7 @@ export function overTracks(k: Kit) {
 
 /** A train that stands: its middle line, from its nose to the far end; livery 0 pale and blue, 1 grey and red. */
 function train(k: Kit, x: number, z0: number, z1: number, kind: number) {
-  const y = PFY - 0.75, S: V2[] = [[1.28, 0], [1.44, 0.55], [1.46, 1.75], [1.4, 2.5], [1.1, 3.05], [0.55, 3.3], [0, 3.36]], C = kind ? [rgb(90, 92, 96), rgb(90, 92, 96), rgb(56, 58, 62), rgb(150, 46, 44), rgb(150, 46, 44), rgb(120, 122, 124)] : [rgb(186, 188, 186), rgb(44, 74, 138), rgb(186, 188, 186), rgb(190, 192, 190), rgb(176, 178, 178), rgb(160, 163, 164)], car = 18.9;
+  const y = PFY - 0.75, S: V2[] = [[1.28, 0], [1.44, 0.55], [1.46, 1.75], [1.4, 2.5], [1.1, 3.05], [0.55, 3.3], [0, 3.36]], C = kind ? [rgb(90, 92, 96), rgb(90, 92, 96), rgb(56, 58, 62), rgb(112, 50, 48), rgb(112, 50, 48), rgb(120, 122, 124)] : [rgb(186, 188, 186), rgb(50, 68, 106), rgb(170, 172, 170), rgb(174, 176, 174), rgb(176, 178, 178), rgb(160, 163, 164)], car = 18.9;
   const ring = (za: number, zb: number, sa: [number, number], sb: [number, number]) => { for (const s of [-1, 1]) for (let i = 0; i + 1 < S.length; i++) { const V = (p: V2, z: number, q: [number, number]): V3 => [x + s * p[0] * q[0], y + p[1] * q[1], z], q = [V(S[i], za, sa), V(S[i], zb, sb), V(S[i + 1], zb, sb), V(S[i + 1], za, sa)]; if (s > 0) q.reverse(); k.quad('metal', q[0], q[1], q[2], q[3], L(C[i])); } };
   // the nose: five rings, a dark screen, lamps
   const N: [number, number, number][] = [[0, 0.3, 0.34], [0.7, 0.62, 0.5], [1.9, 0.84, 0.66], [3.6, 0.96, 0.9], [5.2, 1, 1]];
@@ -83,7 +83,7 @@ function train(k: Kit, x: number, z0: number, z1: number, kind: number) {
   for (let z = z0 + 5.2, c = 0; z < z1 - 2; z += car, c++) {
     const e = Math.min(z + car - 0.5, z1); ring(z, e, [1, 1], [1, 1]), k.box('metal', x, y + 0.1, e + 0.25, 1.2, 3, 0.26, 0, L(DARK)), k.box('metal', x, y - 0.5, (z + e) / 2, 1.2, 0.5, (e - z) / 2 - 0.6, 0, L(rgb(52, 54, 56)));
     for (const s of [-1, 1]) { const f = s > 0 ? new Face(k, [x + 1.47, e], [x + 1.47, z]) : new Face(k, [x - 1.47, z], [x - 1.47, e]), w = f.len; f.rect('glass', 2.2, w - 2.2, y + 1.55, y + 2.25, 0.005, { col: rgb(26, 32, 38), aux: [0.02, 0.02, -1] });
-      k.detail(() => { for (let u = 2.2; u < w - 2.2; u += 1.9) f.rect('face', u + 0.1, u + 1.75, y + 1.62, y + 2.18, 0.008, { col: rgb(120, 112, 96), aux: [0.12, 0.85, 0] }); for (const u of [1.3, w - 1.3]) { f.box('metal', u - 0.5, u + 0.5, y + 0.62, y + 2.5, 0, 0.03, L(kind ? rgb(170, 172, 172) : rgb(50, 132, 134))), f.rect('glass', u - 0.25, u + 0.25, y + 1.5, y + 2.2, 0.035, { col: rgb(26, 32, 38), aux: [0.02, 0.02, -1] }), f.rect('face', u + 0.6, u + 0.95, y + 1.3, y + 1.6, 0.01, sh(rgb(60, 92, 150), 0.1, 0.4)); } }); }
+      k.detail(() => { for (let u = 2.2; u < w - 2.2; u += 1.9) f.rect('face', u + 0.1, u + 1.75, y + 1.62, y + 2.18, 0.008, { col: rgb(120, 112, 96), aux: [0.12, 0.85, 0] }); for (const u of [1.3, w - 1.3]) { f.box('metal', u - 0.5, u + 0.5, y + 0.62, y + 2.5, 0, 0.03, L(kind ? rgb(170, 172, 172) : rgb(56, 106, 108))), f.rect('glass', u - 0.25, u + 0.25, y + 1.5, y + 2.2, 0.035, { col: rgb(26, 32, 38), aux: [0.02, 0.02, -1] }), f.rect('face', u + 0.6, u + 0.95, y + 1.3, y + 1.6, 0.01, sh(rgb(60, 92, 150), 0.1, 0.4)); } }); }
   }
 }
 
@@ -110,7 +110,7 @@ export function platforms(k: Kit) {
       // names of the station on posts, numbers hung, boards of the next train, seats back to back, machines, a booth on the broad ones
       for (let z = 446; z < end; z += 30) { both(k, m - 1.5, m + 1.5, z + 3, (f, i) => { f.box('face', 0, 3, y + 2.5, y + 3.3, 0, 0.06, sh(WHITE, 0.25, 0.6)), f.rect('face', 0, 3, y + 2.5, y + 2.66, 0.065, sh(rgb(44, 78, 140), 0.3, 0.6)), f.letters('seoulstn_in_seoul', 1.5, y + 2.86, 0.32, { col: INK, d: 0.065, t: 0, day: 0.15, night: 0.3 }), f.letters('seoulstn_in_seoul2', 1.5, y + 2.7, 0.12, { col: INK, d: 0.065, t: 0, day: 0.15, night: 0.3 }); void i; }); for (const e of [-1.3, 1.3]) k.bar('metal', [m + e, y + 3.3, z + 3], [m + e, y + 9.5, z + 3], 0.05, 0.05, L(STEEL)); }
       for (const z of [440, 500]) both(k, m - 1.9, m + 1.9, z, (f, i) => { f.box('face', 0, 3.8, y + 3.6, y + 4.15, 0, 0.06, sh(rgb(40, 62, 116), 0.4, 0.75)), f.letters('seoulstn_in_go', 1.9, y + 3.76, 0.22, { col: rgb(220, 222, 228), d: 0.065, t: 0, day: 0.5, night: 1.1 }), f.letters(num(i ? q : p), 0.5, y + 3.7, 0.34, { col: rgb(220, 222, 228), d: 0.065, t: 0, day: 0.5, night: 1.1 }), f.letters(num(i ? p : q), 3.3, y + 3.7, 0.34, { col: rgb(220, 222, 228), d: 0.065, t: 0, day: 0.5, night: 1.1 }); });
-      for (const z of [458, 488, 518]) { const e = (n % 2 ? 1 : -1) * 0.1; for (const [dx, c] of [[-0.55, rgb(160, 50, 46)], [0.55, rgb(44, 78, 140)]] as [number, RGB][]) { k.box('metal', m + e + dx, y, z, 0.45, 1.85, 0.36, 0, L(c)); both(k, m + e + dx - 0.4, m + e + dx + 0.4, z, (f) => f.rect('face', 0.06, 0.6, y + 0.75, y + 1.7, 0.37, sh(rgb(150, 160, 160), 0.35, 0.95))); } }
+      for (const z of [458, 488, 518]) { const e = (n % 2 ? 1 : -1) * 0.1; for (const [dx, c] of [[-0.55, rgb(112, 52, 48)], [0.55, rgb(48, 68, 104)]] as [number, RGB][]) { k.box('metal', m + e + dx, y, z, 0.45, 1.85, 0.36, 0, L(c)); both(k, m + e + dx - 0.4, m + e + dx + 0.4, z, (f) => f.rect('face', 0.06, 0.6, y + 0.75, y + 1.7, 0.37, sh(rgb(150, 160, 160), 0.35, 0.95))); } }
       if (n === 3) { const x = m, z = 491, f = k.faces([[x - 1.6, z - 3], [x + 1.6, z - 3], [x + 1.6, z + 3], [x - 1.6, z + 3]]); for (const e of f) { e.rect('inn', 0, e.len, y, y + 1, 0, g(rgb(130, 92, 60), 0.2)), e.rect('face', 0.1, e.len - 0.1, y + 1, y + 2.2, -0.02, sh(rgb(196, 166, 112), 0.35, 0.8)), e.box('face', 0, e.len, y + 2.2, y + 2.75, -0.1, 0.15, sh(rgb(54, 60, 50), 0.25, 0.5)), e.letters('seoulstn_in_hodu', e.len / 2, y + 2.35, 0.28, { col: rgb(224, 210, 170), d: 0.155, t: 0, day: 0.5, night: 1.1 }); } k.cap('inn', [[x - 1.7, z - 3.1], [x + 1.7, z - 3.1], [x + 1.7, z + 3.1], [x - 1.7, z + 3.1]], y + 2.76, g(DARK)); }
       for (let i = 0; i < 6; i++) { const c: V3 = [(gr() < 0.5 ? a + 1.3 : b - 1.3) + (gr() - 0.5) * 0.5, y, 440 + gr() * (end - 444)]; person(k, c, gr() * 6.28, R); if (gr() < 0.5) k.box('inn', c[0] + 0.4, y + 0.04, c[2], 0.2, 0.6, 0.13, gr() * 3, g(pick(R, [rgb(40, 92, 96), rgb(176, 170, 160), rgb(54, 60, 92)]), 0.2)); }
       for (const z of every(394, 414, 2)) k.box('lamp', m, FLOOR - 1.05, z, 0.9, 0.08, 0.12, 0, { col: rgb(255, 246, 226) }, true);

@@ -64,7 +64,7 @@ export function gallery(k: Kit) {
     for (const q of UP.filter((e) => e[6] === F3)) thing(k, q, R);
     spots(k, along(k, 1, 15, -0.03), 2, 120, F4 - 1.14, 0, 3.6, 3.4, 0.13);
     for (const [i, id, c] of [[8.6, 'seoulstn_in_exit1', INK], [5.6, 'seoulstn_in_exit3', INK]] as const) { const f = new Face(k, P(i, -0.02), P(i, 0.1)), b = new Face(k, f.b, f.a); for (const e of [f, b]) e.box('face', 0.3, e.len - 0.3, y + 3, y + 3.5, 0, 0.06, sh(YELLOW, 0.4, 0.75)), e.letters(id, e.len / 2, y + 3.14, 0.22, { col: c, d: 0.065, t: 0, day: 0.4, night: 0.8 }); for (const u of [0.6, f.len - 0.6]) k.bar('inn', f.at(u, y + 3.5), f.at(u, y + 4), 0.03, 0.03, g(STEEL)); }
-    for (let n = 0; n < 6; n++) { const p = P([1.8, 3.9, 5.2, 9, 9.7, 11.9, 13.9][n], [0.1, 0.1, 0.11, 0.1, 0.11, 0.17, 0.1][n]); person(k, up(p, y), (n % 3) * 0.5 - 0.4, R); } // (leaning on the rail, looking down)
+    for (let n = 0; n < 5; n++) { const p = P([1.8, 3.9, 5.2, 9, 9.7, 11.9, 13.9][n], [0.1, 0.1, 0.11, 0.1, 0.11, 0.17, 0.1][n]); person(k, up(p, y), (n % 3) * 0.5 - 0.4, R); } // (leaning on the rail, looking down)
     for (let i = 0; i < 12; i++) { const f = along(k, 1.3 + i * 1.1, 1.5 + i * 1.1, 0.131, false), w = f.len / 2; if (i % 4 === 3) continue; k.bar('inn', f.at(w, FLOOR + 4.5, 0), f.at(w, FLOOR + 4.45, 0.3), 0.13, 0.13, g(WHITE, 0.35)), k.bar('inn', f.at(w, FLOOR + 4.45, 0.3), f.at(w, FLOOR + 4.445, 0.33), 0.1, 0.1, g(INK, 0.05)); } // (cameras under the band)
   });
 }
