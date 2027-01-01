@@ -6,7 +6,7 @@ import { F3, F4, FLOOR, LANES, LOUNGE, P, ROOMS, UP, quad } from './inplan';
 import { DARK, INK, STEEL, WHITE, YELLOW, chair, facing, g, person, roomOf, sh, sheet, spots, strip } from './insides';
 import { escalator } from './station';
 
-const up = (p: V2, y: number): V3 => [p[0], y, p[1]], COPPER = rgb(112, 70, 48);
+const up = (p: V2, y: number): V3 => [p[0], y, p[1]], COPPER = rgb(88, 64, 50);
 /** Glass rail on a curve's edge, a round rail of steel on it. */
 function railing(k: Kit, i0: number, i1: number, t: number, y: number, h = 1.1) {
   const q = quad(i0, i1, t, t), n = q.length / 2;
@@ -44,7 +44,7 @@ export function gallery(k: Kit) {
   }
   // the members' lounge: a box of glass in a deep copper frame that leans out over the hall, lines of light in it, its door behind
   {
-    const L = LOUNGE, n = 5, H = 3.35, cop = g(COPPER, 0.28), dk = g(rgb(96, 54, 32), 0.2), F = Array.from({ length: n }, (_, i) => new Face(k, P(L.i0 + ((L.i1 - L.i0) * i) / n, L.t1), P(L.i0 + ((L.i1 - L.i0) * (i + 1)) / n, L.t1)));
+    const L = LOUNGE, n = 5, H = 3.35, cop = g(COPPER, 0.28), dk = g(rgb(70, 48, 36), 0.14), F = Array.from({ length: n }, (_, i) => new Face(k, P(L.i0 + ((L.i1 - L.i0) * i) / n, L.t1), P(L.i0 + ((L.i1 - L.i0) * (i + 1)) / n, L.t1)));
     for (const [i, f] of F.entries()) {
       const w = f.len; f.box('inn', 0, w, y, y + 0.35, -0.3, 0.25, cop), f.box('inn', 0, w, y + 2.7, y + 2.9, -0.2, 0.3, dk, true), f.pane(0, w, y + 0.35, y + 2.7, 0.06, 0.16, 1.1);
       k.quad('inn', f.at(0, y + 2.85, 0.28), f.at(w, y + 2.85, 0.28), f.at(w, y + 3.7, 0.75), f.at(0, y + 3.7, 0.75), cop), k.quad('inn', f.at(0, y + 3.7, 0.75), f.at(w, y + 3.7, 0.75), f.at(w, y + 3.75, -0.2), f.at(0, y + 3.75, -0.2), dk), k.quad('inn', f.at(w, y + 2.85, 0.2), f.at(0, y + 2.85, 0.2), f.at(0, y + 3.7, 0.66), f.at(w, y + 3.7, 0.66), dk);
@@ -52,7 +52,7 @@ export function gallery(k: Kit) {
     }
     strip(k, quad(L.i0, L.i1, L.t0, L.t1), y + 0.02, g(rgb(150, 152, 156), 0.2)), strip(k, quad(L.i0, L.i1, L.t0, L.t1), y + H, g(rgb(196, 194, 188), 0.3), true, 3000), strip(k, quad(L.i0, L.i1, L.t0, L.t1), y + H + 0.35, g(COPPER, 0.2));
     for (const i of [L.i0, L.i1]) for (const s of [0, 1]) { const a = P(i, L.t0), b = P(i, L.t1), f = s ? new Face(k, b, a) : new Face(k, a, b); f.rect('inn', 0, f.len, y, y + H + 0.35, 0, cop, 2000); }
-    const d0 = L.i0 + 0.48, back = (a: number, b: number) => { const f = new Face(k, P(b, L.t0), P(a, L.t0)), q = new Face(k, f.b, f.a); for (const e of [f, q]) { e.rect('inn', 0, e.len, y, y + H + 0.35, 0, e === f ? cop : g(WHITE, 0.24), 2000); } return f; };
+    const d0 = L.i0 + 0.48, back = (a: number, b: number) => { const f = new Face(k, P(b, L.t0), P(a, L.t0)), q = new Face(k, f.b, f.a); for (const e of [f, q]) { e.rect('inn', 0, e.len, y, y + H + 0.35, 0, e === f ? cop : g(WHITE, 0.24), 2000); } k.detail(() => { for (let u = 0.15; u < f.len; u += 0.36) f.box('inn', u - 0.05, u + 0.05, y, y + H + 0.35, 0.01, 0.1, dk); f.box('inn', 0, f.len, y, y + 0.14, 0.02, 0.13, g(DARK, 0.06), true); }); return f; };
     back(L.i0, d0), back(d0 + 0.3, L.i1); { const f = new Face(k, P(d0 + 0.3, L.t0), P(d0, L.t0)); f.box('inn', 0, f.len, y + 2.5, y + H + 0.35, -0.02, 0.02, cop, true), f.box('face', 0.1, f.len - 0.1, y + 2.6, y + 3.1, 0.02, 0.1, sh(rgb(40, 62, 110), 0.4, 0.8)), f.letters('seoulstn_in_member', f.len / 2, y + 2.74, 0.24, { col: rgb(218, 220, 224), d: 0.105, t: 0, day: 0.5, night: 1 }); }
     k.detail(() => {
       for (let i = L.i0 + 0.15; i < L.i1; i += 0.24) { const a = P(i, 0.02), b = P(i + 0.05, 0.11); k.bar('lamp', up(a, y + H - 0.03), up(b, y + H - 0.03), 0.1, 0.04, { col: rgb(250, 250, 255) }); }
@@ -61,6 +61,7 @@ export function gallery(k: Kit) {
     });
   }
   k.detail(() => {
+    for (const t of [-0.1, 0.118]) strip(k, quad(1, 15, t, t + 0.007), y + 0.012, g(rgb(128, 112, 96), 0.1)); for (let i = 1.5; i < 15; i += 1) strip(k, [P(i, -0.1), P(i + 0.035, -0.1), P(i + 0.035, 0.118), P(i, 0.118)], y + 0.01, g(rgb(128, 112, 96), 0.1));
     for (const q of UP.filter((e) => e[6] === F3)) thing(k, q, R);
     spots(k, along(k, 1, 15, -0.03), 2, 120, F4 - 1.14, 0, 3.6, 3.4, 0.13);
     for (const [i, id, c] of [[8.6, 'seoulstn_in_exit1', INK], [5.6, 'seoulstn_in_exit3', INK]] as const) { const f = new Face(k, P(i, -0.02), P(i, 0.1)), b = new Face(k, f.b, f.a); for (const e of [f, b]) e.box('face', 0.3, e.len - 0.3, y + 3, y + 3.5, 0, 0.06, sh(YELLOW, 0.4, 0.75)), e.letters(id, e.len / 2, y + 3.14, 0.22, { col: c, d: 0.065, t: 0, day: 0.4, night: 0.8 }); for (const u of [0.6, f.len - 0.6]) k.bar('inn', f.at(u, y + 3.5), f.at(u, y + 4), 0.03, 0.03, g(STEEL)); }
