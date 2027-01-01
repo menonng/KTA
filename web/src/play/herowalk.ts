@@ -2,11 +2,12 @@
 // play/climb.ts; its walls are the core's.
 import { terrainT } from '../render/terrain';
 import { WALK as SEOULSTN } from '../render/heroes/districts/seoulstn/walk';
+import { WALK as YONGSAN } from '../render/heroes/districts/yongsan/walk';
 import type { HeroWalk } from '../render/heroes/walk';
 import type { Game } from '../wasm/kta_wasm.js';
 import { polySurface, type Climb, type Surface } from './climb';
 
-const WALKS: HeroWalk[] = [SEOULSTN];
+const WALKS: HeroWalk[] = [SEOULSTN, YONGSAN];
 
 export function openHeroes(game: Game) {
   for (const w of WALKS) {
@@ -32,6 +33,31 @@ export function walkHeroes(climb: Climb) {
       return all.filter((s) => x > s.x0 - 3 && x < s.x1 + 3 && z > s.z0 - 3 && z < s.z1 + 3);
     });
   }
+}
+
+/** Past the line of a doorway by this much he changes over (both ways: he cannot flicker on it); by more than `FAR` he came another way. */
+const PAST = 0.3, FAR = 1.5;
+/** Through the doorways between a place's floors and a station's (HeroWalk.doors): before Climb.pre, while he walks. True: he changed over. */
+export function heroDoors(game: Game, climb: Climb, pv: Float32Array): boolean {
+  const x = pv[0], z = pv[2];
+  for (const w of WALKS) {
+    if (!w.doors || !near(w, x, z)) continue;
+    const under = game.underground(), up = terrainT(...(w.base as [number, number])) - terrainT(x, z);
+    for (const { a, b, y0, y } of w.doors) {
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], u = (x - a[0]) * t[0] + (z - a[1]) * t[1], d = (z - a[1]) * t[0] - (x - a[0]) * t[1];
+      if (u < 0 || u > l || Math.abs(d) > FAR) continue;
+      if (under && d < -PAST && Math.abs(pv[1] - y0) < 0.8) {
+        const yaw = pv[3], speed = pv[4];
+        game.spawn_at(x, z, 0);
+        // (the street's own walls down there pushed him: back to where he was)
+        game.place_player(x, z, yaw, speed);
+        climb.arrive(x, z, y + up);
+        return true;
+      }
+      if (!under && d > PAST && Math.abs(climb.floor - y - up) < 0.8 && game.place_under(x, z, y0)) return true;
+    }
+  }
+  return false;
 }
 
 /** The four corners of a box (boxAt's numbers from `i`). */

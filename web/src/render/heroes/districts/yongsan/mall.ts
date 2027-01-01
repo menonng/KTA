@@ -3,6 +3,7 @@
 // the round corner. Between them: drum.ts, steps.ts; behind them: roofs.ts; before them: square.ts.
 import { Face, type Kit, type V2 } from '../../kit';
 import { P } from './land';
+import { F1, F2, F3, F4, F5, F6 } from './mallplan';
 import { dir, hedge, L, louvres, off, plant, poster, rgb, shops, SOOT, STEEL } from './parts';
 
 const A: V2 = [3441.6, 3179.05], B: V2 = [3481.1, 3132.15], C: V2 = [3545.4, 3098.75], E: V2 = [3593.75, 3056.75];
@@ -31,7 +32,11 @@ function arcade(k: Kit, f: Face, u0: number, u1: number, out: number, top: numbe
       const u = a + ((b - a) * (j + 0.5)) / m;
       g.box('metal', u - 0.07, u + 0.07, y1 + 0.9, top - 2.1, -0.85, -0.35, BROWN);
     }
-    if (i === Math.floor(n / 2) - 1) {
+    if (i === Math.floor(n / 2) - 1 && seed === 350) {
+      // (walked through: mallin.ts) the leaves stand open to both sides, a lit head
+      k.detail(() => { for (const [p, q] of [[a, a + 0.9], [b - 0.9, b]]) g.pane(p, q, 0.15, 3, -0.8, 0.1), g.box('metal', p, q, 0.12, 0.24, -0.86, -0.74, STEEL), g.box('metal', p, q, 2.9, 3, -0.86, -0.74, STEEL); });
+      g.box('metal', a, b, 3, 3.5, -0.9, -0.6, STEEL), g.pane(a, b, 3.5, y1, -0.8, 0.2), g.rect('room', a, b, 3.5, y1, -0.95, { col: rgb(236, 226, 206), aux: [5, 1.9, 1] });
+    } else if (i === Math.floor(n / 2) - 1) {
       // the way in: glass doors under a lit head
       g.pane(a, b, 0, y1, -0.8, 0.25);
       g.rect('room', a, b, 0, y1, -0.9, { col: rgb(236, 226, 206), aux: [9, y1, 1] });
@@ -100,7 +105,8 @@ function left(k: Kit) {
   // --- its other sides
   for (const [i, y0] of [[0, 14], [2, 0]] as const) {
     const g = i === 0 ? new Face(k, r[3], r[0]) : new Face(k, r[1], r[2]);
-    g.rect('metal', 0, g.len, i ? 7 : y0, top, 0, PANEL);
+    // (beside the steps: open where the long hall of the upper floors comes in, mallplan.ts)
+    g.wall('metal', 0, g.len, i ? 7 : y0, top, i ? [F4, F5, F6].map((y) => ({ u0: 14.8, u1: 18.3, y0: y, y1: y + 2.85 })).concat({ u0: 19.9, u1: g.len, y0: F3, y1: F3 + 6.2 }) : [], PANEL);
     g.box('metal', 0, g.len, band - 0.35, band, 0, 0.5, COPE);
     if (i) {
       // beside the steps: glass at street level, the slats of the escalator hall over it
@@ -109,10 +115,13 @@ function left(k: Kit) {
       louvres(g, 3, 19, 30, 33, 0.02, 0.6, L(168, 170, 168), 4);
     } else for (const y of [16, 20.5, 25, 29.5, 34]) louvres(g, 9, g.len - 1.5, y, y + 1.9, 0.02, 0.5, L(150, 152, 150), 3);
   }
-  new Face(k, r[2], r[3]).rect('metal', 0, W, 0, top, 0, PANEL);
+  // (its back: over what stands behind it, which is one with it inside)
+  const bk = new Face(k, r[2], r[3]); bk.rect('metal', 0, W - 46.4, 23.5, top, 0, PANEL), bk.rect('metal', W - 46.4, W, 40, top, 0, PANEL);
   // the lower part behind, up to the blocks over the tracks; beside the garden only as high as its court
-  const back: V2[] = [r[3], f.xz(40, -D), P(-69, 30), P(-118, 30)], low: V2[] = [f.xz(40, -D), r[2], P(-50, 41), P(-69, 41)];
-  k.block('metal', back, 0, 40, WARM, false, L(126, 128, 122)), k.block('metal', low, 0, 23.5, WARM, false, L(150, 146, 136, 1.8, 0.45));
+  const back: V2[] = [r[3], f.xz(46.4, -D), P(-69.3, 41), P(-69.3, 30), P(-118, 30)], low: V2[] = [f.xz(46.4, -D), r[2], P(-54.2, 38.4), P(-54.2, 41), P(-69.3, 41)];
+  const roof = L(126, 128, 122), door = { u0: 5.4, u1: 8.6, y0: 23.5, y1: 26.35 };
+  for (const g of k.faces(back)) { if (Math.abs(g.len - 11) > 0.05) { if ([g.a, g.b].some((p) => Math.hypot(p[0] - back[1][0], p[1] - back[1][1]) < 0.1)) continue; g.rect('metal', 0, g.len, 0, 40, 0, WARM); continue; } const u = Math.hypot(g.a[0] - P(-69.3, 30)[0], g.a[1] - P(-69.3, 30)[1]) < 1, h = u ? door : { ...door, u0: g.len - door.u1, u1: g.len - door.u0 }; g.wall('metal', 0, g.len, 22.6, 40, [h], WARM), k.detail(() => g.frame(h, 0, 0.14, 0.14, SOOT)); }
+  k.cap('metal', back, 40, roof), k.cap('stone', low, 23.49, L(150, 146, 136, 1.8, 0.45));
 }
 
 function right(k: Kit) {
@@ -120,7 +129,8 @@ function right(k: Kit) {
   const r: V2[] = [f.xz(0), f.xz(W), f.xz(W, -D), f.xz(0, -D)];
   f.wall('metal', 0, W, 8.6, band, [], WARM);
   k.cap('metal', [f.xz(0), f.xz(W), f.xz(W, -5), f.xz(0, -5)], 8.6, L(70, 72, 74), true);
-  f.rect('metal', 0, W, 0, 8.6, -3, L(38, 40, 43));
+  for (const [a, b] of [[0, 29], [34, W]]) f.rect('metal', a, b, 0, 8.6, -3, L(38, 40, 43));
+  f.rect('metal', 29, 34, 4.1, 8.6, -3, L(38, 40, 43));
   for (const y of [2, 4.2, 6.4]) f.box('metal', 0, 12, y, y + 0.45, -3, -2.4, L(60, 62, 64));
   f.box('metal', 0, W, band - 0.3, band, 0, 0.6, COPE);
   f.rect('metal', 0, W, band, top, -0.4, WARM);
@@ -148,11 +158,19 @@ function right(k: Kit) {
   hedge(k, g.xz(1, -3), g.xz(10, -3), 38.2, 1.5, 88);
   // --- its left side, and what stands behind it: a terrace with trees, then the cinemas over the tracks
   new Face(k, r[3], r[0]).rect('metal', 0, D, 0, top, 0, WARM);
-  new Face(k, r[2], r[3]).rect('metal', 0, W, 30, top, 0, WARM);
+  // (towards the terrace on the low roof: glass doors and windows of its upper shops)
+  const tb = new Face(k, r[2], r[3]), du = W - 38.6, h6 = { u0: du - 2.4, u1: du + 2.4, y0: 33.4, y1: 36.3 }; tb.wall('metal', 0, W, 33, top, [h6, { u0: 4, u1: du - 4, y0: 34, y1: 36.6 }, { u0: du + 4, u1: W - 4, y0: 34, y1: 36.6 }], WARM);
+  for (const [a, b] of [[4, du - 4], [du + 4, W - 4]]) tb.glass(a, b, 34, 36.6, -0.1, { nu: Math.round((b - a) / 2), nv: 1, col: rgb(60, 84, 100), line: 0.04, use: 2 }); k.detail(() => tb.frame(h6, 0, 0.14, 0.16, SOOT));
   const low: V2[] = [r[3], r[2], [3581.5, 3041], [3580.8, 3029.6], [3595, 3015.4], [3585.2, 3005.6], [3519.3, 3066.9]];
-  k.block('metal', low, 0, 33, WARM, false, L(150, 148, 140));
-  hedge(k, [3534.5, 3079], [3560, 3056], 33, 1.9, 91);
-  hedge(k, [3529, 3070], [3548, 3053], 33, 1.6, 92);
+  // (its walls but the one it shares with the front; towards the drum open at each storey)
+  for (const g of k.faces(low)) {
+    const near = (p: V2, q: V2) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.1, is = (p: V2, q: V2) => (near(g.a, p) && near(g.b, q)) || (near(g.a, q) && near(g.b, p));
+    if (is(r[3], r[2])) continue;
+    const side = is(low[6], r[3]), flip = near(g.a, r[3]), U = (t: number) => (flip ? g.len - (t - 39) : t - 39), hole = (t0: number, t1: number, y: number, h = y === F3 ? 5.4 : 3.6) => ({ u0: Math.min(U(t0), U(t1)), u1: Math.max(U(t0), U(t1)), y0: y, y1: y + h });
+    g.wall('metal', 0, g.len, 0, 33.38, side ? [...[F1, F2, F3].map((y) => hole(44.4, 50.7, y)), ...[F4, F5].map((y) => hole(40.2, 46.1, y))] : [], WARM);
+  }
+  k.cap('metal', low, 33.38, L(150, 148, 140, 1.2, 1.2));
+  for (const [a, b, sd] of [[P(21.4, 58.2), P(47, 58.2), 91], [P(33.4, 47.8), P(46.6, 47.8), 92]] as [V2, V2, number][]) { const q = new Face(k, a, b); q.box('stone', 0, q.len, 33.38, 33.95, -0.6, 0.6, L(150, 146, 136, 1.2, 0), true); hedge(k, a, b, 33.9, 1.1, sd); }
   // --- the round corner: blue glass, the painted drum of the big shop below on top
   const [x, z, R] = CORNER, n = 28, ang = (i: number) => (i / n) * Math.PI * 2;
   for (let i = 0; i < n; i++) {

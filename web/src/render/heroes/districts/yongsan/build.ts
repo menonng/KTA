@@ -8,6 +8,8 @@ import glyphs from './glyphs.json';
 import { memorial } from './halls';
 import { hotels } from './hotels';
 import { mall } from './mall';
+import { inside } from './mallin';
+import { FLOORS } from './mallplan';
 import { museum } from './museum';
 import names from './names.json';
 import { hotel, music } from './row';
@@ -30,6 +32,7 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   yongsan_north: north,
   yongsan_west: west,
   yongsan_hall: hallIn,
+  ...Object.fromEntries(FLOORS.map((f) => [`yongsan_in_${f.id}`, inside(f.id)])),
   yongsan_square: squareOf,
   yongsan_yardnorth: yardNorth,
   yongsan_yardsouth: yardSouth,

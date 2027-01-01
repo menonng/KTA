@@ -15,7 +15,7 @@ import { buildWorld, focusGroundHoles, isDowntown, setGroundHoles, setShopPlans 
 import { buildEntrances, entranceList, updateEntrances } from './render/entrance';
 import { Turns } from './render/turns';
 import { loadWild } from './render/wildground';
-import { heroClear, openHeroes, walkHeroes } from './play/herowalk';
+import { heroClear, heroDoors, openHeroes, walkHeroes } from './play/herowalk';
 import { loadPuffs } from './render/skypano';
 import { lineUp, programLine } from './render/programline';
 import { standInProbes } from './render/standin';
@@ -3762,6 +3762,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     // Automatic weapons keep firing while the button is held.
     if (input.mouseL && play.arsenal.spec.auto) fire();
     sub('pre.start');
+    if (heroesOn && !play.driving && !ride.inside && !test.flying) heroDoors(game, free.climb, pv);
     if (!test.flying) free.pre(dt, pv);
     sub('pre.free');
     if (!test.flying) acts?.pre(dt, pv, input.bits);

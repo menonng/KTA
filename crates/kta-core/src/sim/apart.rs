@@ -161,6 +161,8 @@ impl Crowd {
         for (k, p) in at.iter().enumerate() {
             cells.entry(cell(*p)).or_default().push(k as u32);
         }
+        // (one floor over another: a storey's people are not in the way of the next one's)
+        let high: Vec<f32> = near.iter().map(|&i| self.aloft(i as usize).unwrap_or(-99.0)).collect();
         for (k, &i) in near.iter().enumerate() {
             let i = i as usize;
             let a = self.agents[i];
@@ -173,7 +175,7 @@ impl Crowd {
                     for dz in -1..=1 {
                         for &o in cells.get(&(cx + dx, cz + dz)).map_or(&[][..], |v| v) {
                             let (o, j) = (o as usize, near[o as usize] as usize);
-                            if o == k || self.up(a.path) != self.up(self.agents[j].path) {
+                            if o == k || (high[k] - high[o]).abs() > 1.6 {
                                 continue;
                             }
                             let b = &self.agents[j];

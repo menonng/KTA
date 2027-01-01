@@ -2,11 +2,11 @@
 // planted edge, the row of white columns, the moving stairs under glass at their left, the doors of exit 1 under a golden ceiling.
 // The middle 15 m are the flight one walks up (stations/yongsan.json, exit 1); the rest is laid to the same steps.
 import { Face, rng, type Kit, type V2, type V3 } from '../../kit';
-import { guest, I } from '../../indoors';
+import { guest } from '../../indoors';
 import { bench, tree } from '../itaewon/extras';
 import { COLS, MORE } from './lines';
 import { land, landAt, P, P3, slab, STN_ON, W } from './land';
-import { curtain, DARK, hedge, L, people, poster, railing, rgb, shade3, SOOT, STEEL } from './parts';
+import { DARK, hedge, L, people, poster, railing, rgb, shade3, SOOT, STEEL } from './parts';
 
 const GRAN = L(92, 95, 92, 1.2, 0), PALE = L(168, 168, 162, 1.2, 0.8), SKIN = L(178, 181, 181, 2.4, 0), COL = L(184, 183, 176);
 /** The flight's middle, its foot and head along t; the deck's two levels. */
@@ -145,7 +145,7 @@ function tower(k: Kit) {
 
 /** The moving stairs left of the steps: two lanes between steel cheeks under a roof of glass on steel arms. */
 function moving(k: Kit) {
-  const s0 = -53.6, s1 = -49.6, line: V2[] = [[78.6, 0], [75.2, 0], [60.2, 8.7], [57.2, 8.7]], b = (t: number) => land(...P(-51.5, t)), at = (s: number, h: number, t: number): V3 => { const p = P(s, t); return [p[0], h + b(t), p[1]]; }, dark = L(40, 42, 44, 0, 0.4);
+  const s0 = -53.6, s1 = -49.6, line: V2[] = [[78.6, 0], [75.2, 0], [60.2, 8.7], [57.2, 8.7]], b = (t: number) => (t > 75 ? land(...P(-51.5, 79)) : t < 60.5 ? YARD0 : land(...P(-51.5, 79)) + ((75.2 - t) / 15) * (YARD0 - land(...P(-51.5, 79)))), at = (s: number, h: number, t: number): V3 => { const p = P(s, t); return [p[0], h + b(t), p[1]]; }, dark = L(40, 42, 44, 0, 0.4);
   for (let i = 0; i < 3; i++) {
     const [t0, y0] = line[i], [t1, y1] = line[i + 1];
     for (const s of [s0, s0 + 1.95, s1 - 0.1]) for (const e of [1, -1]) { const w = s + (e > 0 ? 0.1 : 0), A = [at(w, y0 - 1.1, t0), at(w, y1 - 1.1, t1), at(w, y1 + 0.95, t1), at(w, y0 + 0.95, t0)]; if (e < 0) A.reverse(); k.quad('metal', A[0], A[1], A[2], A[3], L(150, 153, 153, 2.2, 0)); }
@@ -160,6 +160,8 @@ function moving(k: Kit) {
     k.bar('metal', at(-54.3, y0, t0), at(-48.9, y0, t0), 0.14, 0.2, STEEL);
     k.detail(() => { for (const s of [-54.2, -51.6, -49]) k.bar('metal', at(s, y0, t0), at(s, y1, t1), 0.1, 0.14, STEEL); for (const s of [-54, -49.4]) if (i % 2 === 0) k.bar('metal', at(s, i > 1 && i < 8 ? Math.max(0, y0 - 4.2) : 0, t0), at(s, y0, t0), 0.13, 0.13, STEEL), k.bar('metal', at(s, y0 - 1, t0), at(s + (s < -52 ? 0.8 : -0.8), y0, t0), 0.07, 0.07, STEEL); });
   }
+  // the landing at their head, back to the doors: a slab, a rail over the steps
+  slab(k, 'stone', -53.6, 41.2, -49.6, 57.4, 8.7 + YARD0 - 0.9, 8.7 + YARD0 - 0.005, L(150, 148, 142, 1.2, 1.2)), railing(k, [P(-49.65, 57.2), P(-49.65, 41.4)], 8.7 + YARD0, 1.1);
   // riders, and a yellow board at the foot
   k.detail(() => { for (const [s, t] of [[-52.6, 72], [-52.6, 68.5], [-52.4, 64], [-50.6, 70.5], [-50.6, 65]]) { const p = P(s, t); guest(k, p[0], ((75.2 - t) / 15) * 8.7 + b(t) + 0.1, p[1], Math.atan2(-0.674, -0.7388) + (s > -51 ? Math.PI : 0), false, rgb(66, 72, 84), rgb(26, 22, 20), 0.4); }
     const f = W(k, -49.9, 79.4, -49.2, 79.4), y = b(79); f.box('metal', 0, 0.6, y, y + 1, -0.04, 0, L(186, 150, 54), true); });
@@ -174,8 +176,10 @@ function doors(k: Kit) {
   const s = W(k, -47.5, 47.7, -24.7, 47.7); s.box('metal', 0, w, y + 8.3, D0, -0.6, 0, L(30, 32, 36)), poster(s, 'yongsan_led', 2.2, w - 2.2, y + 8.5, y + 8.5 + 0.001 + (D0 - y - 8.7), 0.22, { night: 1, frame: L(24, 25, 27) });
   f.rect('metal', 0, w, y + 3.7, y + 4.4, 0.12, L(60, 62, 64));
   // what closes it in: a dark wall over the ceiling up to the link, stone at both sides of the landing
-  W(k, -54, 36.8, -17, 36.8).rect('metal', 0, 37, y + 4.3, 24, 0, L(46, 48, 50, 2.4, 1.2));
-  for (const q2 of [W(k, -47.6, 47.7, -47.6, 36.8), W(k, -24.6, 36.8, -24.6, 47.7), W(k, -54, 41.2, -47.6, 41.2), W(k, -24.6, 42, -17, 42)]) q2.rect('stone', 0, q2.len, 0, 24, 0, L(150, 148, 140, 2, 1.1));
+  W(k, -47.6, 36.8, -20.4, 36.8).rect('metal', 0, 27.2, y + 4.3, 22.6, 0, L(46, 48, 50, 2.4, 1.2));
+  for (const q2 of [W(k, -47.6, 47.7, -47.6, 36.8), W(k, -24.6, 36.8, -24.6, 47.7), W(k, -24.6, 42, -20.4, 42)]) q2.rect('stone', 0, q2.len, 0, 22.6, 0, L(150, 148, 140, 2, 1.1));
+  // (behind the moving stairs' head: the doors of the joyful station, mallin.ts)
+  const jd = { u0: 2.6, u1: 5.6, y0: y + 0.01, y1: y + 2.85 }, jw = W(k, -55.6, 41.3, -47.6, 41.3); jw.wall('stone', 0, jw.len, y + 4, 22.6, [], L(150, 148, 140, 2, 1.1)), jw.wall('metal', 0, jw.len, 0, y + 4, [jd], L(86, 78, 69, 1.6, 0)), k.detail(() => { (['yongsan_i_fivef', 'yongsan_i_amor', 'yongsan_i_ninten', 'yongsan_i_plays'] as const).forEach((id, i) => jw.letters(id, 7, y + 2.4 - i * 0.34, 0.16, { col: [rgb(186, 70, 58), rgb(96, 156, 110), rgb(206, 200, 188), rgb(104, 140, 196)][i], d: 0.02, t: 0.03, day: 0.3, night: 1 })); jw.frame(jd, 0, 0.12, 0.12, DARK); jw.letters('yongsan_i_joy', 4.1, y + 3.2, 0.42, { col: rgb(222, 220, 214), d: 0.03, t: 0.06, day: 0.3, night: 1.1 }), jw.letters('yongsan_i_joyen', 4.1, y + 2.96, 0.16, { col: rgb(222, 220, 214), d: 0.03, t: 0.04, day: 0.3, night: 1 }); });
   f.box('metal', 7.4, 15.4, y + 2.95, y + 4.05, 0.1, 0.42, L(34, 72, 130), true);
   f.letters('yongsan_stn', 10.3, y + 3.36, 0.5, { col: rgb(230, 232, 232), d: 0.43, t: 0.03, day: 0.2, night: 1.1 }), f.letters('yongsan_stn_en', 10.3, y + 3.1, 0.16, { col: rgb(230, 232, 232), d: 0.43, t: 0.02, day: 0.2, night: 1.1 });
   f.letters('yongsan_exit', 13.6, y + 3.42, 0.24, { col: rgb(230, 232, 232), d: 0.43, t: 0.02, day: 0.2, night: 1.1 }), f.letters('yongsan_one', 14.8, y + 3.16, 0.62, { col: rgb(230, 232, 232), d: 0.43, t: 0.03, day: 0.2, night: 1.1 });
@@ -190,12 +194,21 @@ function doors(k: Kit) {
     }
     for (let i = 0; i < 9; i++) { const p = P3(-46 + i * 2.5, y + 4.75, 40.2); k.box('lamp', p[0], p[1], p[2], 0.1, 0.05, 0.1, 0, { col: rgb(255, 226, 180) }, true); const b0 = P3(-46 + i * 2.5, y + 5.2, 42.4), b1 = P3(-46 + i * 2.5, y + 7.2, 46.4); k.bar('metal', b0, b1, 0.07, 0.3, SOOT); }
   });
-  // --- the glass link over it, four storeys of blue glass between the left block and the drum
-  const g = new Face(k, P(-53.9, 41.2), P(-25.6, 41)), W1 = g.len;
-  g.box('metal', 0, W1, 23.2, 24.4, -8, 0.3, STEEL);
-  curtain(g, 0, W1, 24.4, 45, 0, { storeys: 4, bay: 2.3, glass: rgb(44, 84, 122), band: 1.1, bandLook: L(178, 182, 184, 2.3, 0), nv: 2, dark: false });
-  k.block('metal', [g.xz(0, -0.05), g.xz(W1, -0.05), g.xz(W1, -8), g.xz(0, -8)], 24.4, 45, L(170, 172, 170, 1.5, 1), false, L(126, 128, 122));
-  g.box('metal', 0, W1, 45, 46.1, -0.5, 0.2, STEEL);
-  void I, void bench;
+  // --- the glass link over it, storeys of blue glass between the left block and the drum, and on behind the drum to the right one: inside it
+  // is the long hall of the upper floors (mallin.ts)
+  const g = new Face(k, P(-53.9, 46.3), P(-24.2, 46.3)), W1 = g.len, top = 45, dr = { u0: 12.3, u1: 16.5, y0: 23.5, y1: 26.35 }, pane = (a: number, b: number, y0: number, y1: number, nv: number) => g.glass(a, b, y0, y1, 0, { nu: Math.max(1, Math.round((b - a) / 2.3)), nv, col: rgb(44, 84, 122), line: 0.035, use: 2, dark: false });
+  g.box('metal', 0, W1, 22.6, 23.5, -0.6, 0.3, STEEL), pane(0, dr.u0, 23.5, 27.5, 1), pane(dr.u1, W1, 23.5, 27.5, 1), pane(dr.u0, dr.u1, dr.y1, 27.5, 1), k.detail(() => g.frame(dr, 0, 0.12, 0.14, DARK));
+  for (const [y0, y1] of [[28.5, 32.5], [33.5, 38], [39, top]]) g.rect('metal', 0, W1, y0 - 1, y0, 0, L(178, 182, 184, 2.3, 0)), pane(0, W1, y0, y1, 1);
+  g.box('metal', 0, W1, top, 46.1, -0.5, 0.2, STEEL);
+  const e = L(170, 172, 170, 1.5, 1), low = L(70, 72, 74, 1.5, 1.5), back = W(k, 17.7, 38.3, -54, 38.3), gd = { u0: 61.8, u1: 69.6, y0: 23.5, y1: 26.35 };
+  back.wall('metal', 0, back.len, 22.6, top, [gd], e), k.detail(() => back.frame(gd, 0, 0.14, 0.14, DARK, { u: [64.4, 67] }));
+  W(k, 3.1, 46.3, 17.7, 46.3).rect('metal', 0, 14.6, 22.6, top, 0, e), W(k, 17.7, 46.3, 17.7, 38.3).rect('metal', 0, 8, 38.2, top, 0, e), W(k, -54, 38.3, -54, 46.3).rect('metal', 0, 8, 38.2, top, 0, e);
+  k.cap('metal', [P(-54, 46.3), P(17.7, 46.3), P(17.7, 38.3), P(-54, 38.3)], top, L(126, 128, 122)), k.cap('metal', [P(-54, 46.3), P(-20.3, 46.3), P(-20.3, 38.3), P(-54, 38.3)], 22.6, low, true);
+  W(k, -53.4, 46.35, -22.6, 46.35).rect('stone', 0, 30.8, D1 - 0.2, 22.6, 0, L(150, 148, 142, 1.5, 1.35));
+  // the stair down from the garden's storey to the deck, its walls of glass
+  const st = W(k, -41.6, 54.4, -37.4, 54.4), N = 21, rise = (23.5 - D1) / N, go = 6.6 / N; k.block('stone', [P(-41.6, 46.3), P(-37.4, 46.3), P(-37.4, 47.8), P(-41.6, 47.8)], D1, 23.5, L(108, 111, 107, 1.2, 1.2));
+  for (let i = 0; i < N; i++) st.box('stone', 0, 4.2, D1 + i * rise, D1 + (i + 1) * rise, -6.65, -i * go, L(112, 114, 110, 1.2, 0));
+  for (const u of [-0.1, 4.3]) k.detail(() => { const q = (d: number, h: number) => st.at(u, h, -d); for (const s of [0, 1]) { const A = [q(0, D1), q(6.6, 23.5), q(6.6, 24.5), q(0, D1 + 1)]; if (s) A.reverse(); k.quad('pane', A[0], A[1], A[2], A[3], { col: [1, 1, 1], aux: [0.12, 0.8, 0] }); } k.bar('metal', q(0, D1 + 1), q(6.6, 24.5), 0.07, 0.06, STEEL), k.bar('metal', q(6.6, 24.5), q(8.1, 24.5), 0.07, 0.06, STEEL); for (let i = 0; i <= 5; i++) { const d = (6.6 * i) / 5, h = D1 + ((23.5 - D1) * d) / 6.6; k.bar('metal', q(d, h), q(d, h + 1), 0.05, 0.05, STEEL); } });
+  void bench;
 }
 const YARD0 = landAt(...P(-39.8, 36)) - landAt(...STN_ON);

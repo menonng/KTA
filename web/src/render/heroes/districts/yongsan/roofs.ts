@@ -97,7 +97,7 @@ const xyz = (s: number, y: number, t: number): [number, number, number] => { con
 export function garden(k: Kit) {
   const y = 23.5, n = 16, A: V2[] = Array.from({ length: n + 1 }, (_, i) => { const a = ((118 + (124 * i) / n) * Math.PI) / 180; return [-52 + Math.cos(a) * 36, -15 + Math.sin(a) * 36]; });
   const pts = (q: V2[]) => q.map((p) => P(...p));
-  k.cap('stone', pts([[-69, 41], ...A, [-69, -62], [-38, -62], [-38, 41]]), y, L(172, 164, 150, 1.8, 0.45));
+  k.cap('stone', pts([[-69, 41], ...A, [-69, -62], [-38, -62], [-38, 38.25], [-54.1, 38.25], [-54.1, 41]]), y, L(172, 164, 150, 1.8, 0.45));
   // --- the glass wall: panes between white lines, leaning out a little, a belt of shops under a dark eave at its foot, slats of panels on top
   const top = 42.5, lean = (p: V2, e: number): V2 => { const d = Math.hypot(p[0] + 52, p[1] + 15); return [p[0] + ((p[0] + 52) / d) * e, p[1] + ((p[1] + 15) / d) * e]; };
   const wall: V2[] = [[-69, 34], ...A, [-69, -62]];
@@ -144,19 +144,27 @@ export function garden(k: Kit) {
     for (let i = 0; i < 9; i++) { const p = P(-39.6, 30 - i * 6.6); k.box('metal', p[0], y + 0.9, p[1], 0.55, 0.7, 0.55, 0.74, L(50, 52, 54)), tree(k, p[0], y + 1.55, p[1], 2.1, 600 + i, 0.8); }
     railing(k, [P(-38.3, 34), P(-38.3, -62)], y + 0.9, 1.1);
     // the red gates at the near end, over the walk to the link
-    for (const [s, t] of [[-62, 37], [-47, 38.5]]) { const g = W(k, s - 4.5, t, s + 4.5, t), r = L(150, 46, 44); for (const u of [0.3, 3.2, 5.9, 8.7]) g.box('metal', u - 0.16, u + 0.16, y, y + 3.4, -0.2, 0.2, r, true); g.box('metal', -0.2, 9.2, y + 2.9, y + 3.3, -0.25, 0.25, r, true), g.box('metal', -0.5, 9.5, y + 3.6, y + 4, -0.35, 0.35, r, true); }
+    for (const [s, t] of [[-61.8, 33.4], [-47, 35.6]]) { const g = W(k, s - 4.5, t, s + 4.5, t), r = L(150, 46, 44); for (const u of [0.3, 3.2, 5.9, 8.7]) g.box('metal', u - 0.16, u + 0.16, y, y + 3.4, -0.2, 0.2, r, true); g.box('metal', -0.2, 9.2, y + 2.9, y + 3.3, -0.25, 0.25, r, true), g.box('metal', -0.5, 9.5, y + 3.6, y + 4, -0.35, 0.35, r, true); }
     people(k, [[...P(-64, 8), 1], [...P(-63, 9), 4], [...P(-55, -2), 2], [...P(-70, -18), 5], [...P(-66, 30), 0.5], [...P(-52, 32), 3], [...P(-47, -22), 1.2], [...P(-60, -46), 2.6], [...P(-75, 2), 0.2], [...P(-79, -14), 1.7]], y + 0.06);
   });
-  for (const f2 of [W(k, -69, 41, -38, 41)]) railing(k, [f2.xz(0), f2.xz(f2.len)], y, 1.2);
+  for (const f2 of [W(k, -69, 41, -54.2, 41)]) railing(k, [f2.xz(0), f2.xz(f2.len)], y, 1.2);
 }
 
 /** North of the hall: the cinemas and the living shops, blocks of several heights with blue bands. */
 export function north(k: Kit) {
   const B: [number, number, number, number, number, number][] = [[17.4, -42, 62, 33, 12.5, 47], [62, -42, 98.4, 33, 12.5, 43.5], [17.4, -88, 98.4, -42, 12.5, 45], [98.4, -88, 160, 31, 9.2, 36.5]];
   B.forEach(([a, b, c, d, y0, y1], i) => {
-    box(k, a, b, c, d, y0, y1, i === 3 ? PALE : WARM, i % 2 ? GREYROOF : ROOF, true), coped(k, a, b, c, d, y1);
-    for (const f of k.faces(sq(a, b, c, d))) bands(k, f, i === 3 ? [[14, 15.4], [20, 21.2]] : [[24, 25.6], [33.4, 35.2], [39, 40.2]]);
+    const wl = i === 3 ? PALE : WARM, sq4 = sq(a, b, c, d); k.cap('metal', sq4, y1, i % 2 ? GREYROOF : ROOF), k.cap('metal', sq4, y0, wl, true), coped(k, a, b, c, d, y1);
+    for (const f of k.faces(sq4)) {
+      // (the first one's wall towards the eastern block: open where the lobby of glass goes into the cinema's hall, mallin.ts)
+      const way = i === 0 && f.n[0] * 0.674 + f.n[1] * 0.7388 > 0.7, h = { u0: 1.2, u1: 13, y0: 33.4, y1: 36.25 };
+      f.wall('metal', 0, f.len, y0, y1, way ? [h] : [], wl);
+      if (way) bands(k, f.part(13.4, f.len), [[33.4, 35.2]]), bands(k, f, [[24, 25.6], [39, 40.2]]); else bands(k, f, i === 3 ? [[14, 15.4], [20, 21.2]] : [[24, 25.6], [33.4, 35.2], [39, 40.2]]);
+    }
   });
+  // the lobby of glass between it, the terrace on the eastern block and the long hall behind the drum
+  const gb: [number, number, number, number] = [17.5, 33, 30.7, 46.3], dz = { u0: 5.2, u1: 9.2, y0: 33.4, y1: 36.25 }, zg = rgb(64, 96, 116); k.cap('metal', sq(...gb), 38.6, L(126, 128, 122)), k.cap('metal', sq(17.5, 33, 30.7, 40), 32.9, WARM, true);
+  { const q = W(k, 17.5, 46.3, 30.7, 46.3), e = W(k, 30.7, 46.3, 30.7, 33), w = W(k, 17.5, 33, 17.5, 38.3); for (const [g, u, v] of [[q, 0, 5.2], [q, 9.2, 13.2], [e, 0, 13.3], [w, 0, 5.3]] as [Face, number, number][]) g.glass(u, v, 33.4, 38.2, 0, { nu: Math.max(1, Math.round((v - u) / 2)), nv: 2, col: zg, line: 0.04, use: 2, dark: false }); q.glass(5.2, 9.2, 36.25, 38.2, 0, { nu: 2, nv: 1, col: zg, line: 0.04, use: 2 }); for (const g of [q, e, w]) g.box('metal', 0, g.len, 38.1, 38.9, -0.3, 0.3, COPE, true), g.rect('metal', 0, g.len, 32.9, 33.4, 0, COPE); k.detail(() => q.frame(dz, 0, 0.12, 0.14, DARK)); }
   // (towards the hall's roof a white wall with a screen and the names; towards the road, glass and louvres)
   const f = W(k, 17.4, -88, 17.4, 33); f.letters('yongsan_czv', 100, 42.4, 1.8, { col: rgb(176, 44, 42), t: 0.25, day: 0.1 }); poster(f, 'yongsan_screen', 82, 91, 27, 33, 0.25);
   const g = W(k, 160, 31, 160, -88); for (let i = 0; i < 3; i++) louvres(g, 8 + i * 34, 34 + i * 34, 26, 31, 0.05, 0.6, L(132, 134, 132), 6);

@@ -1772,6 +1772,7 @@ impl World {
         self.crowd.set_view([pp[0] - fwd[0] * 4.0, pp[1] - fwd[1] * 4.0], fwd);
         // (nobody in the street makes way for him, or jumps aside, when he is over or under them)
         self.crowd.player_off = !self.among_street();
+        self.crowd.player_y = if self.underground { f32::MAX } else { self.player.state[1] };
         if self.crowd.player_off {
             self.crowd.forget_player();
         }

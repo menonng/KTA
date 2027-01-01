@@ -508,6 +508,8 @@ pub struct Crowd {
     player_was: Option<P2>,
     /// The player is on another level than the street (over it, under it): nobody makes way.
     pub player_off: bool,
+    /// His height over the pavement (for who walks on a deck or an upper floor: sim/aloft.rs).
+    pub player_y: f32,
     /// Steps so far; who has a moving car right in their way (looked at in turn, every 4th step).
     tick: u32,
     halted: Vec<bool>,
@@ -1017,6 +1019,7 @@ impl Crowd {
             spaced: true,
             player_was: None,
             player_off: false,
+            player_y: 0.0,
             tick: 0,
             halted: vec![false; agents.len()],
             player_v: [0.0; 2],
@@ -2126,7 +2129,7 @@ impl Crowd {
         let n = [d[1] / len, -d[0] / len];
         let b = [p0[0] + d[0] * a.t + n[0] * a.lateral, p0[1] + d[1] * a.t + n[1] * a.lateral];
         let mut want = 0.0;
-        if let Some(pl) = player.filter(|_| !self.player_off) {
+        if let Some(pl) = player.filter(|_| self.with_player(a)) {
             let v = [pl[0] - b[0], pl[1] - b[1]];
             let along = v[0] * fw[0] + v[1] * fw[1];
             let lat = v[0] * n[0] + v[1] * n[1];

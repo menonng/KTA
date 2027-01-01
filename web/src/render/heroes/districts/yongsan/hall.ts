@@ -6,6 +6,7 @@ import { Face, rng, type Kit, type RGB, type V2, type V3 } from '../../kit';
 import { ball, guest, I, room, shelves, table } from '../../indoors';
 import { fitOut, type Trade } from '../../trades';
 import { P, P3, W, YARD } from './land';
+import { hallDoors } from './mallin';
 import { DARK, L, poster, rgb, SOOT, STEEL } from './parts';
 
 const Y = YARD + 8.7, COATS: RGB[] = [rgb(40, 44, 54), rgb(112, 98, 82), rgb(74, 82, 74), rgb(168, 160, 148), rgb(86, 58, 56), rgb(64, 78, 110)];
@@ -35,7 +36,7 @@ export function hallIn(k: Kit) {
   // --- departures over the walk to the trains and on the end wall, clocks, blue ways to the platforms
   for (const [s0, s1, t, back] of [[-33, -21, -26.4, true], [-9, 3, -26.4, true], [-22, -8, 34.5, false]] as [number, number, number, boolean][]) {
     for (const q of back ? [W(k, s0, t, s1, t), W(k, s1, t - 0.5, s0, t - 0.5)] : [W(k, s1, t, s0, t)]) {
-      const y = Y + 4.4; q.box('inn', -0.2, q.len + 0.2, y - 0.15, y + 3.1, -0.24, 0, IN(rgb(30, 32, 36)), true); q.pic('yongsan_board', 0, q.len, y, y + 2.95, 0.02, 1.25, 4);
+      const y = Y + (back ? 4.4 : 5.7); q.box('inn', -0.2, q.len + 0.2, y - 0.15, y + 3.1, -0.24, 0, IN(rgb(30, 32, 36)), true); q.pic('yongsan_board', 0, q.len, y, y + 2.95, 0.02, 1.25, 4);
       k.detail(() => { for (const u of [0.6, q.len - 0.6]) k.bar('inn', q.at(u, y + 3.1, -0.15), q.at(u, y + 9, -0.15), 0.08, 0.08, IN(rgb(150, 154, 156))); });
     }
   }
@@ -77,10 +78,11 @@ export function hallIn(k: Kit) {
     const a: V2 = [-4, 4]; slabIn(k, a[0] - 4, a[1] - 3, a[0] + 4, a[1] + 3, Y, Y + 0.1, rgb(206, 196, 178)), slabIn(k, a[0] - 4, a[1] - 3, a[0] + 4, a[1] - 2.7, Y + 0.1, Y + 2.7, rgb(224, 206, 170));
     const w = W(k, a[0] - 3.8, a[1] - 2.68, a[0] + 3.8, a[1] - 2.68); shelves(k, w, 0.3, 3.4, Y + 0.3, Y + 2.1, 0.02, 4, 'g_game', 51, rgb(232, 222, 204), 0.5, 3), shelves(k, w, 4.1, 7.3, Y + 0.3, Y + 2.1, 0.02, 4, 'g_beauty', 52, rgb(232, 222, 204), 0.5, 3);
     for (const d of [-2.4, 0, 2.4]) { const p = P(a[0] + d, a[1] + 1); k.box('inn', p[0], Y + 0.1, p[1], 0.9, 0.9, 0.5, 0.74, IN(rgb(214, 186, 140), 3)), table(k, p[0], Y + 1, p[1], 0.5, 0.06, rgb(226, 220, 206), 3); for (let i = 0; i < 4; i++) ball(k, 'inn', [p[0] + (i - 1.5) * 0.25, Y + 1.2, p[1] + (i % 2) * 0.2], 0.13, IN([rgb(206, 150, 90), rgb(190, 120, 130), rgb(130, 170, 150)][i % 3], 3)); }
-    for (const [s, t] of [[-26, 31], [-8, 32.5], [-31, 8], [2, 16], [-22, -3], [-10, -8], [-33, -20], [-25, 24], [-5, 27], [-19, 33], [-36, 26], [3, -20]]) { const p = P(s, t); guest(k, p[0], Y + 0.02, p[1], R() * 6.3, false, COATS[Math.floor(R() * 6)], rgb(26, 22, 20), 4); }
+    for (const [s, t] of [[-26, 31], [-8, 32.5], [-31, 8], [2, 16], [-22, -3], [-10, -8], [-33, -20], [-25, 24], [-5, 27], [-19, 33]]) { const p = P(s, t); guest(k, p[0], Y + 0.02, p[1], R() * 6.3, false, COATS[Math.floor(R() * 6)], rgb(26, 22, 20), 4); }
     for (const [s, t] of [[8, 20], [8, 8], [-45, 24], [-45, 12]]) { const p = P(s, t); k.tube('inn', p[0], p[1], 0.34, Y, Y + 0.75, IN(rgb(150, 152, 152)), 12), k.shrub(p[0], Y + 0.7, p[1], 0.7, Math.round(s * 7 + t)); }
     for (const t of [16, 4, -8, -20]) { const q = W(k, 7.9, t + 1.12, 10.1, t + 1.12); poster(q, 'yongsan_week', 0.4, 1.8, Y + 1, Y + 2.9, 0.2, { night: 0.8, frame: L(150, 152, 152) }); }
   });
+  hallDoors(k, Y);
   void DARK; void SOOT; void STEEL; void P3;
 }
 /** A level block indoors along the station's axes. */

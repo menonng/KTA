@@ -1,5 +1,6 @@
 // 용산·삼각지·남영: the page of printed signs, posters and screens (letters alone are cut solid: names.json, Face.letters).
 import type { SignPage } from '../../mats';
+import { drawMallPrints } from './mallprints';
 import { drawPrints } from './prints';
 
 export const PAGE: [number, number] = [1024, 2048];
@@ -61,4 +62,5 @@ export function drawSigns(p: SignPage) {
     say(g, '4F 옥상 마당', 24, 152, 17, '#dfe6e4', 'left', 600);
   });
   drawPrints(p);
+  drawMallPrints(p);
 }
