@@ -70,5 +70,7 @@
   "goun": {"t": "고운의원", "f": "extra"},
   "hippo": {"t": "QUIET HIPPO", "f": "black"},
   "sangin": {"t": "SANGHWA", "f": "slab"},
-  "hongye": {"t": "홍예관", "f": "extra"}
+  "hongye": {"t": "홍예관", "f": "extra"},
+  "screen": {"t": "겨울 항해 1월 개봉", "f": "black"},
+  "hotel_s": {"t": "HOTEL SEOUL 호텔", "f": "semi"}
 }

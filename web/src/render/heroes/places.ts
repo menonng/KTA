@@ -28,7 +28,7 @@ const HONGDAE: HeroPlace[] = [
   { id: 'cinemaMall', at: [[-42, 6]], on: [-60, -8] },
   { id: 'squareGrid', at: [[-81, 29]], on: [-87, 23] },
   { id: 'coralBank', at: [[-220, 341]], on: [-214, 354] },
-  { id: 'gate', at: [[-40, 520], [-88, 557]] },
+  { id: 'gate', on: [-38.15, 497.72], at: [[-40, 520], [-88, 557]] },
   { id: 'beigeHotel', at: [[-599, 15]], on: [-585, 11] },
   { id: 'brickHotel', at: [[-436, 387]], on: [-427, 397.5] },
   { id: 'foldedNet', at: [[-199, 592]], on: [-183.28, 595.56] },
@@ -63,6 +63,10 @@ const HONGDAE_OUTSIDE: number[] = [
   ...boxAt([520.84, 55.89], [519.11, 48.64], 1.2, 7.1, 0.1, 0.85, 1), ...boxAt([519.11, 48.64], [510.4, 45.03], 0.8, 3.1, 0.1, 0.85, 1), ...boxAt([519.11, 48.64], [510.4, 45.03], 4.3, 8.4, 0.1, 0.85, 1),
   // ilex: the tubs before its hall
   ...[8.6, 12.3, 22.4].flatMap((u) => boxAt([-298.35, 152.15], [-279.9, 138.4], u - 0.28, u + 0.28, 0.25, 0.85, 1)),
+  // hoodTower: the tubs before its shops
+  ...[5.4, 14.9, 24.6].flatMap((u) => boxAt([-101.2, -33.45], [-79.35, -53.4], u - 0.3, u + 0.3, 0.25, 0.85, 1)),
+  // beigeHotel: the shrubs in their stone trays before its piers, the steps and ramp of the restaurant round the corner
+  ...Array.from({ length: 9 }, (_, i) => boxAt([-568.55, 27.3], [-599.65, -5.2], 3.05 + i * 2.795, 3.75 + i * 2.795, 1.15, 1.85, 0.8)).flat(), ...boxAt([-599.65, -5.2], [-615.5, 0.2], 3, 11.6, 0.2, 2.1, 1),
   // squareGrid: the tubs before its shops
   ...[1.2, 16, 20, 27.4].flatMap((u) => boxAt([-76.15, 13.45], [-97, 32.9], u - 0.3, u + 0.3, 0.25, 0.85, 1)),
   // pierTower: the stands of bicycles and the tubs before its porch

@@ -5,6 +5,7 @@ import { Face, inset, rgb, rng, shade, type Hole, type Kit, type Look, type RGB,
 import { ball, disc, guest, I, room, shelves, table } from './indoors';
 import { plant } from './station';
 import { aBoard, bicycle, cables, camera, condenser, doors, drain, gas, meters, roofUnit, sash, tub } from './hongdae/parts';
+import { landOf } from './hongdae/land';
 import { fitOut } from './trades';
 
 const L = (col: RGB, x = 0, y = 0, z = 0): Look => ({ col, aux: [x, y, z] });
@@ -198,7 +199,7 @@ export function coffeeHall(k: Kit) {
       // the doctors' names again, one over the other by the corner; the bank's small box
       ([['clinic', 11.9, rgb(230, 222, 226)], ['dental', 10.9, rgb(224, 220, 206)], ['edu', 9.9, rgb(200, 220, 200)], ['oriental', 8.9, rgb(190, 212, 186)]] as const).forEach(([id, y, c]) => { f.box('metal', 0.6, 4.9, y - 0.1, y - 0.03, 0.2, 0.28, L(BLACK)), k.detail(() => { for (const u of [1, 4.5]) f.box('metal', u - 0.03, u + 0.03, y - 0.09, y - 0.04, 0, 0.2, L(BLACK)); }), k.detail(() => f.letters(id, 0.8, y, 0.46, { col: c, side: rgb(34, 34, 36), d: 0.2, t: 0.1, day: 0.2, night: 1.2, align: 'left', fit: 3.6 })); });
       lightbox(f, 0.7, 4.6, 6.9, 7.6, 0.12, 0.4, rgb(206, 208, 208), { rim: rgb(120, 122, 124), day: 0.1, night: 0.7 }), f.letters('bank_ko', 2.65, 7.02, 0.44, { col: rgb(24, 112, 104), d: 0.4, t: 0.01, day: 0.05, night: 0.3 });
-      for (let i = 0; i < 4; i++) { const q = f.xz(6.2 + i * 3.4, 0.75); tub(k, q[0], 0, q[1], 0.3, 150 + i, rgb(46, 48, 52), 0.5); }
+      for (let i = 0; i < 4; i++) { const q = f.xz(6.2 + i * 3.4, 0.75); tub(k, q[0], landOf('coffeeHall')(...q) - 0.02, q[1], 0.3, 150 + i, rgb(46, 48, 52), 0.5); }
       camera(f, E - 2.6, 3.3), meters(f, E - 2.2, 1.2, 4, 0), cables(f, E - 7, E - 0.3, 4.2, 0, 3, 8), drain(f, E - 0.3, 0, H - 0.3, 0, rgb(128, 120, 114));
       continue;
     }

@@ -3,6 +3,7 @@ import { disc, I } from '../indoors';
 import { Face, inset, rgb, shade, type Hole, type Kit, type Look, type V2, type V3 } from '../kit';
 import { plant } from '../station';
 import { fitOut, type Trade } from '../trades';
+import { landOf } from './land';
 import { BLACK, cables, camera, doors, drain, G, gas, L, meters, put, roofUnit, sash, STEEL, tub } from './parts';
 
 /**
@@ -58,16 +59,16 @@ export function cinemaMall(k: Kit) {
       f.glass(X(31), X(12.4), 27, 29, -0.1, { nu: 9, nv: 1, col: blue, line: 0.03 }), box('metal', 12.4, 31, 28.9, 29.3, D, 0.1, plain, true), f.glass(X(12.4), X(0.7), sf, 17, -0.1, { nu: 8, nv: 4, col: blue, line: 0.03 });
       k.detail(() => { for (let i = 0; i < 4; i++) k.shrub(...f.at(X(14 + i * 4.2), 29.3, -1.2), 0.7, 300 + i); });
       // ---- the soffit of timber slats, from the front's edge in over the pavement side of the shops
-      const IN = -3.2, wood = rgb(122, 84, 58);
+      const land = landOf('cinemaMall'), IN = -3.2, wood = rgb(122, 84, 58);
       k.quad('metal', f.at(0, sf - 0.04, IN), f.at(f.len, sf - 0.04, IN), f.at(f.len, sf - 0.04, od), f.at(0, sf - 0.04, od), L(rgb(60, 44, 34)));
-      k.detail(() => { for (let d = IN + 0.1; d < od; d += 0.28) f.box('metal', 0, f.len, sf - 0.22, sf - 0.05, d, d + 0.07, L(shade(wood, 0.85 + ((Math.round(d * 41) % 5) + 5) % 5 * 0.07))); for (let i = 0; i < 16; i++) for (const d of [-0.6, -2.2]) disc(k, f.at(1.6 + i * 3.25, sf - 0.23, d), 0.09, I(rgb(255, 236, 206), 0, 2.6), 10); });
+      k.detail(() => { for (let d = IN + 0.1; d < od; d += 0.28) f.box('metal', 0, f.len, sf - 0.22, sf - 0.05, d, d + 0.07, L(shade(wood, 0.85 + ((Math.round(d * 41) % 5) + 5) % 5 * 0.07))); for (let i = 0; i < 11; i++) for (const d of [-0.6, -2.2]) disc(k, f.at(1.6 + i * 4.86, sf - 0.23, d), 0.09, I(rgb(255, 236, 206), 0, 2.6), 10); });
       box('metal', 0, f.len, sf - 0.24, sf + 0.02, od - 0.06, od + 0.06, L(rgb(96, 68, 48)), true), box('metal', 0, e0, sf, sf + 0.35, -0.2, od, plain, true);
       // ---- two shop floors set back under it: a white edge between them, dark stone piers, a stair up through the gap
       const g1 = 4.5, g2 = 5.35, gap = [27.6, 32.4] as const, pier = L(rgb(62, 62, 66), 0.9, 1.2);
-      for (const [a, b, lo, hi, q] of [[0.3, gap[0], ['clothes', 'shoes', 'clothes', 'beauty'], ['clothes', 'market', 'clothes'], 7], [gap[1], f.len - 0.3, ['cafe', 'bakery'], ['clothes', 'clothes'], 3]] as [number, number, Trade[], Trade[], number][]) {
-        fitOut(k, f, X(b), X(a), 0.12, g1, IN, lo, q), a > 30 ? fitOut(k, f, X(b) + 6.6, X(a), g2, sf - 0.3, IN, hi, q + 1) : fitOut(k, f, X(b), X(b) + 6.6, g2, sf - 0.3, IN, hi, q + 1), f.glass(a > 30 ? X(b) : X(b) + 6.6, a > 30 ? X(b) + 6.6 : X(a), g2, sf - 0.3, IN, { nu: Math.max(3, Math.round((b - a - 6.6) / 2.05)), nv: 1, col: rgb(150, 160, 162), line: 0.01, use: 3 });
-        box('metal', a, b, g1, g2, IN - 0.1, IN + 0.5, L(rgb(178, 180, 178), 2.1, 0), true), box('conc', a, b, -0.5, 0.12, IN - 0.1, IN + 0.1, L(rgb(70, 70, 72)));
-        k.detail(() => { const n = Math.round((b - a) / 2.05); for (let i = 0; i <= n; i++) { const u = X(a + ((b - a) * i) / n); f.box('metal', u - 0.03, u + 0.03, 0.12, sf - 0.3, IN, IN + 0.1, L(rgb(58, 60, 64))); } for (const y of [0.16, 2.75, g2 + 0.04, sf - 0.34]) f.box('metal', X(b), X(a), y - 0.035, y + 0.035, IN, IN + 0.09, L(rgb(58, 60, 64)));
+      for (const [a, b, e, lo, hi, q] of [[0.3, gap[0], 0.12, ['clothes', 'shoes', 'clothes', 'beauty'], ['clothes', 'market', 'clothes'], 7], [gap[1], f.len - 0.3, 0.42, ['cafe', 'bakery'], ['clothes', 'clothes'], 3]] as [number, number, number, Trade[], Trade[], number][]) {
+        fitOut(k, f, X(b), X(a), e, g1, IN, lo, q), a > 30 ? fitOut(k, f, X(b) + 6.6, X(a), g2, sf - 0.3, IN, hi, q + 1) : fitOut(k, f, X(b), X(b) + 6.6, g2, sf - 0.3, IN, hi, q + 1), f.glass(a > 30 ? X(b) : X(b) + 6.6, a > 30 ? X(b) + 6.6 : X(a), g2, sf - 0.3, IN, { nu: Math.max(3, Math.round((b - a - 6.6) / 2.05)), nv: 1, col: rgb(150, 160, 162), line: 0.01, use: 3 });
+        box('metal', a, b, g1, g2, IN - 0.1, IN + 0.5, L(rgb(178, 180, 178), 2.1, 0), true), box('conc', a, b, -0.5, e, IN - 0.1, IN + 0.1, L(rgb(70, 70, 72)));
+        k.detail(() => { const n = Math.round((b - a) / 2.05); for (let i = 0; i <= n; i++) { const u = X(a + ((b - a) * i) / n); f.box('metal', u - 0.03, u + 0.03, e, sf - 0.3, IN, IN + 0.1, L(rgb(58, 60, 64))); } for (const y of [e + 0.04, e + 2.63, g2 + 0.04, sf - 0.34]) f.box('metal', X(b), X(a), y - 0.035, y + 0.035, IN, IN + 0.09, L(rgb(58, 60, 64)));
           f.rect('inn', X(b) + 0.1, X(a) - 0.1, g1 - 0.02, g1, IN + 0.45, I(rgb(255, 240, 214), 0, 1.4)); });
       }
       for (const u of [0.45, 9.4, 18.5, gap[0], gap[1], 42, f.len - 0.45]) box('stone', u - 0.45, u + 0.45, 0, sf - 0.25, IN + 0.1, IN + 1.05, pier, true);
@@ -85,10 +86,11 @@ export function cinemaMall(k: Kit) {
       box('metal', f.len - 1.2, f.len - 0.1, 2.2, 8.8, 0.1, 0.34, L(rgb(36, 38, 42)), true), f.letters({ t: 'GYM', f: 'black' }, X(f.len - 0.65), 7.5, 0.72, { col: rgb(200, 200, 196), d: 0.34, t: 0.03, day: 0.12, night: 0.9, down: 1.2 }), f.letters('pc', X(f.len - 0.65), 4.7, 0.6, { col: rgb(200, 200, 196), d: 0.34, t: 0.03, day: 0.12, night: 0.9, down: 1.2 });
       for (const [id, u, w] of [['tien', 37, 3.6], ['steak', 47, 4.2]] as const) k.detail(() => f.letters(id, X(u), g1 + 0.2, 0.46, { col: rgb(188, 150, 88), side: rgb(70, 54, 32), d: IN + 0.52, t: 0.1, day: 0.15, night: 1.1, fit: w }));
       k.detail(() => f.letters('hongdae', X(14), g1 + 0.22, 0.44, { col: rgb(60, 62, 64), d: IN + 0.52, t: 0.08, day: 0.1, night: 0.9 }));
-      doors(f, X(38.4), X(36.4), 0.12, 2.6, IN + 0.02, L(rgb(58, 60, 64))), doors(f, X(15), X(13), 0.12, 2.6, IN + 0.02, L(rgb(58, 60, 64))), doors(f, X(24), X(22), 0.12, 2.6, IN + 0.02, L(rgb(58, 60, 64))), camera(f, X(26.9), 4.3, IN + 1.05);
-      for (const u of [39.5]) { const p = f.xz(X(u), -0.9); tub(k, p[0], 0, p[1], 0.42, Math.round(u * 7), rgb(92, 92, 92), 0.6); }
+      box('stone', 36, 38.8, -0.3, 0.42, IN, IN + 0.55, L(rgb(112, 110, 106), 1.2, 0)), box('stone', 36, 38.8, -0.3, 0.26, IN + 0.55, IN + 0.9, L(rgb(112, 110, 106), 1.2, 0)), doors(f, X(38.4), X(36.4), 0.42, 2.9, IN + 0.02, L(rgb(58, 60, 64))), doors(f, X(15), X(13), 0.12, 2.6, IN + 0.02, L(rgb(58, 60, 64))), doors(f, X(24), X(22), 0.12, 2.6, IN + 0.02, L(rgb(58, 60, 64))), camera(f, X(26.9), 4.3, IN + 1.05);
+      for (const u of [39.5]) { const p = f.xz(X(u), -0.9); tub(k, p[0], land(...p), p[1], 0.42, Math.round(u * 7), rgb(92, 92, 92), 0.6); }
       for (const u of [8, 22.8, 36.2, 46.5]) f.wash(X(u) - 2, X(u) + 2, g2, g1 - 1.6, IN + 0.11, rgb(70, 58, 42));
-      k.cap('conc', [f.xz(0, IN), f.xz(f.len, IN), f.xz(f.len, 0), f.xz(0, 0)], 0.03, L(rgb(126, 124, 120), 0.6, 0.6));
+      // (the paving under it lies on the land, which rises 0.6 m along the front)
+      for (let i = 0; i < 8; i++) { const P = (u: number, d: number): V3 => f.at(u, land(...f.xz(u, d)) + 0.03, d), a = (f.len * i) / 8, b = (f.len * (i + 1)) / 8; k.quad('conc', P(a, 0), P(b, 0), P(b, IN), P(a, IN), L(rgb(126, 124, 120), 0.6, 0.6)); }
       // the open frame on the roof by the corner
       for (const u of [0.9, 6.5, 12]) k.bar('metal', f.at(X(u), DECK - 0.5, -7), f.at(X(u), H - 0.3, -7), 0.26, 0.26, post), k.bar('metal', f.at(X(u), H - 0.3, -0.4), f.at(X(u), H - 0.3, -7), 0.24, 0.3, post);
     } else if (same(f, sw)) {
