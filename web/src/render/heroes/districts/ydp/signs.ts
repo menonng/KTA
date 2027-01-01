@@ -2,7 +2,7 @@
 import { rng } from '../../kit';
 import type { SignPage } from '../../mats';
 
-export const PAGE: [number, number] = [1024, 1024];
+export const PAGE: [number, number] = [1024, 1536];
 type C = CanvasRenderingContext2D;
 const say = (g: C, t: string, x: number, y: number, px: number, fill: string, w = 800, al: CanvasTextAlign = 'center') => {
   g.font = `${w} ${px}px Pretendard, "Noto Sans KR", sans-serif`;
@@ -219,5 +219,20 @@ export function drawSigns(p: SignPage) {
     say(g, '소상공인', w / 2, 62, 19, '#2b2e34', 900), say(g, '새봄 적금', w / 2, 84, 19, '#a2503a', 900);
     g.fillStyle = '#6f9a74', g.beginPath(), g.ellipse(w * 0.4, 112, 7, 15, -0.7, 0, 7), g.fill(), g.beginPath(), g.ellipse(w * 0.6, 108, 7, 15, 0.7, 0, 7), g.fill(), fill(g, '#55774f', w / 2 - 1.5, 112, 3, 18), fill(g, '#b98f48', w / 2 - 16, 128, 32, 7);
     say(g, '창구에서 안내해 드립니다', w / 2, 147, 8, '#4a4d52', 600);
+  });
+  // the mart's tall picture of a wood in the morning
+  p.put('y_forest', 240, 296, (g, w, h) => {
+    const r = rng(71), q = g.createLinearGradient(0, 0, 0, h);
+    q.addColorStop(0, '#9fb8a0'), q.addColorStop(0.5, '#cfd8b4'), q.addColorStop(1, '#3d5a3c'), (g.fillStyle = q), g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 46; i++) { const d = i / 46, x = r() * w, t = 2 + d * 13; g.fillStyle = `rgba(${Math.round(104 - 76 * d)},${Math.round(122 - 74 * d)},${Math.round(100 - 68 * d)},${0.35 + 0.6 * d})`, g.fillRect(x, 0, t, h * (0.62 + 0.3 * d)); }
+    for (let i = 0; i < 400; i++) g.fillStyle = `rgba(${40 + r() * 70},${80 + r() * 80},${40 + r() * 40},0.4)`, g.beginPath(), g.arc(r() * w, h * (0.68 + r() * 0.32), 2 + r() * 8, 0, 7), g.fill();
+    g.fillStyle = '#f2f1e4', g.textAlign = 'center', g.textBaseline = 'middle', g.font = '700 21px Pretendard, sans-serif', g.fillText('도심 속 숲', w / 2, h * 0.3), g.font = '500 12px Pretendard, sans-serif', g.fillText('1층 쉼터가 열려 있습니다', w / 2, h * 0.38);
+  });
+  // the clock tower's picture of the season: coats
+  p.put('y_coat', 210, 292, (g, w, h) => {
+    g.fillStyle = '#5c2029', g.fillRect(0, 0, w, h);
+    const r = rng(83);
+    for (let i = 0; i < 3; i++) { const x = w * (0.24 + i * 0.27), c = ['#c9b79c', '#39424e', '#8a4a3a'][i]; g.fillStyle = c, g.beginPath(), g.moveTo(x - 22, h * 0.36), g.lineTo(x + 22, h * 0.36), g.lineTo(x + 34, h * 0.8), g.lineTo(x - 34, h * 0.8), g.fill(), (g.fillStyle = 'rgba(0,0,0,0.25)'), g.fillRect(x - 1, h * 0.38, 2, h * 0.42); for (let j = 0; j < 4; j++) g.fillStyle = '#e6dcc8', g.beginPath(), g.arc(x + 6, h * (0.46 + j * 0.08), 2.4, 0, 7), g.fill(); g.strokeStyle = '#d8d0c0', (g.lineWidth = 2), g.beginPath(), g.moveTo(x - 20, h * 0.35), g.lineTo(x, h * 0.3), g.lineTo(x + 20, h * 0.35), g.stroke(); }
+    void r, (g.fillStyle = '#eee4d4'), (g.textAlign = 'center'), (g.textBaseline = 'middle'), (g.font = '800 26px Pretendard, sans-serif'), g.fillText('겨울 외투', w / 2, h * 0.14), (g.font = '500 13px Pretendard, sans-serif'), g.fillText('2층 의류매장 · 이달 말까지', w / 2, h * 0.9);
   });
 }

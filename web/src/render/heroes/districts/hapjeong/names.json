@@ -40,8 +40,8 @@
     "f": "semi"
   },
   "hapjeong_hall": {
-    "t": "HAPJEONG HALL",
-    "f": "jost"
+    "t": "양화진기록관",
+    "f": "extra"
   },
   "hapjeong_hall_ko": {
     "t": "합정홀",
@@ -58,5 +58,29 @@
   "hapjeong_tkt": {
     "t": "매표소입구출구주차장안내화실",
     "f": "extra"
+  },
+  "hapjeong_cemetery": {
+    "t": "양화진외국인선교사묘원",
+    "f": "extra"
+  },
+  "hapjeong_chapel": {
+    "t": "선교기념관",
+    "f": "extra"
+  },
+  "hapjeong_dam": {
+    "t": "담솔타워",
+    "f": "black"
+  },
+  "hapjeong_audio": {
+    "t": "HAEON AUDIO",
+    "f": "semi"
+  },
+  "hapjeong_audio2": {
+    "t": "nurio",
+    "f": "semi"
+  },
+  "hapjeong_bath": {
+    "t": "물결욕실",
+    "f": "black"
   }
 }

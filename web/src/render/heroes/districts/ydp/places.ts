@@ -35,10 +35,19 @@ export const HEROES: HeroPlace[] = [
   { id: 'ydp_block', at: [[-2535, 4820]], on: [-2535, 4836], show: 900 },
   { id: 'ydp_row', at: [[-2553, 4818]], on: [-2560, 4826], show: 900 },
   { id: 'ydp_brickBank', at: [[-2583, 4775]], on: [-2590, 4789], show: 900 },
+  { id: 'ydp_homeshop', at: [[-2890, 2200], [-2856.8, 2221]], on: [-2852, 2214], show: 1500 },
+  { id: 'ydp_twin', at: [[-2397, 2928]], on: [-2415, 2950], show: 1500 },
+  { id: 'ydp_drum', at: [[-3000, 3460]], on: [-3036, 3470], show: 1100 },
+  { id: 'ydp_clock', at: [[-2602, 4314]], on: [-2676, 4320], show: 1100 },
+  { id: 'ydp_golf', at: [[-2735, 4290], [-2740, 4318]], on: [-2712, 4300], show: 1100 },
+  { id: 'ydp_loops', at: [[-3420, 4545], [-3401.5, 4566], [-3408.8, 4577.8], [-3455.5, 4539.5], [-3458.8, 4552.4], [-3419.4, 4594.3]], on: [-3432, 4600], show: 1200 },
   { id: 'ydp_corner', at: [[-2574, 4799.5]], on: [-2577, 4808], show: 600 },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [
+  // ydp_homeshop: the trees and drums before its hall; ydp_twin: the beds on the street; ydp_clock: its beds; ydp_golf: the posts of its cage at the street
+  ...[6, 16.4, 26.8, 37.2, 47.6].flatMap((u) => boxAt([-2868.1, 2234.9], [-2839.1, 2188.2], u - 0.2, u + 0.2, 5.2, 5.6, 3)), ...[10, 26, 74, 92].flatMap((u) => boxAt([-2459.35, 2913], [-2371.05, 2981.5], u, u + 7, 2.4, 4, 0.5)),
+  ...[[2, 13], [24, 46]].flatMap(([a, b]) => boxAt([-2662.95, 4284.95], [-2672.15, 4361.3], a, b, 3.6, 5.6, 0.8)),
   // ydp_station: the posts of its two arcades and the shop under the glass
   ...Array.from({ length: 6 }, (_, i) => boxAt([-1588.1, 4516.7], [-1622.1, 4534.4], 1.4 + i * 7, 3.55 + i * 7, -1.7, -0.7, 6)).flat(),
   ...[0.4, 19.6, 27.6, 34.6].flatMap((u) => boxAt([-1629.9, 4545.2], [-1661.2, 4562.3], u, u + 1.1, -1.5, -0.4, 6)),

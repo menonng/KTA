@@ -12,6 +12,8 @@ import { brickBank } from './brickbank';
 import { bendingWorks, brickBlock, brickCurve, brickRow } from './mullae';
 import { cornerShop } from './cornershop';
 import { departmentStore } from './store';
+import { homeShop, twinWorks } from './broadcast';
+import { clockMart, drumMart, golfNet, loopWorks } from './marts';
 
 export { glyphs, names };
 export const BUILD: Record<string, (k: Kit) => void> = {
@@ -32,4 +34,10 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   ydp_row: brickRow,
   ydp_brickBank: brickBank,
   ydp_corner: cornerShop,
+  ydp_homeshop: homeShop,
+  ydp_twin: twinWorks,
+  ydp_drum: drumMart,
+  ydp_clock: clockMart,
+  ydp_golf: golfNet,
+  ydp_loops: loopWorks,
 };

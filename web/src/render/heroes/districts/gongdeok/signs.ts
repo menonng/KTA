@@ -2,7 +2,7 @@
 import { rng } from '../../kit';
 import type { SignPage } from '../../mats';
 
-export const PAGE: [number, number] = [1024, 1024];
+export const PAGE: [number, number] = [1024, 1536];
 
 export function drawSigns(p: SignPage) {
   // the oil company's board of the season: a lane under tall trees, its line in white brush letters
@@ -111,4 +111,17 @@ export function drawSigns(p: SignPage) {
       g.fillText(gold ? '오늘도 너희 곁에' : '강가 마을의 오래된 은행', 24, 34);
       g.font = '500 11px Pretendard, sans-serif', g.fillText(gold ? '예금 · 대출 · 환전 · 전세 상담' : '상담은 두 번째 창구입니다', 24, 58);
     });
+  // the arts centre's banners and the long one over its doors: shapes of our own, no piece that was played there
+  const art = (id: string, w0: number, h0: number, c: [string, string, string], a: string, b: string, seed: number) =>
+    p.put(id, w0, h0, (q, w, h) => {
+      const r = rng(seed);
+      q.fillStyle = c[0], q.fillRect(0, 0, w, h);
+      for (let i = 0; i < 22; i++) q.fillStyle = i % 3 ? c[1] : c[2], q.globalAlpha = 0.25 + r() * 0.55, q.beginPath(), q.arc(w * (0.45 + r() * 0.6), r() * h, h * (0.06 + r() * 0.3), r() * 6, r() * 6 + 3.1), q.fill();
+      q.globalAlpha = 1, q.fillStyle = c[2], q.textBaseline = 'middle', q.font = `800 ${Math.round(h * 0.34)}px Pretendard, sans-serif`, q.fillText(a, h * 0.22, h * 0.4), q.font = `600 ${Math.round(h * 0.14)}px Pretendard, sans-serif`, q.fillText(b, h * 0.24, h * 0.74);
+    });
+  art('g_artbig', 560, 104, ['#e3dccb', '#4d8a66', '#2e4a63'], '저녁 일곱 시의 강', '마포아트센터 가을 무대', 61);
+  art('g_art1', 420, 60, ['#54407a', '#b98a4a', '#eee6d8'], '마루 위의 음악', '목요일 낮 한 시', 62);
+  art('g_art2', 420, 60, ['#b9b4a6', '#8c4a3e', '#2b3440'], '이웃 연극제', '주민 극단 여섯 팀', 63);
+  // what is pasted on the board of a shop being fitted out
+  p.put('g_notice', 180, 100, (q, w, h) => { q.fillStyle = '#d9dcda', q.fillRect(0, 0, w, h), (q.fillStyle = '#4d7c8c'), q.fillRect(14, 16, 54, 42), (q.fillStyle = '#35505c'), (q.textBaseline = 'middle'), (q.font = '700 17px Pretendard, sans-serif'), q.fillText('내부 공사 중', 78, 28), (q.font = '500 10px Pretendard, sans-serif'), q.fillText('불편을 드려 죄송합니다', 78, 50), q.fillText('문의는 관리실로 부탁드립니다', 14, 80); });
 }

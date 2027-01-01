@@ -5,9 +5,11 @@ import names from './names.json';
 import { blackBrick, stuccoCorner, wedgeHouse } from './houses';
 import { mallCourt, mallHall } from './court';
 import { mallEast, mallNorth, mallWest, officeTower } from './mall';
+import { bandedSlab, terraceHouse } from './offices';
 import { shrine } from './shrine';
 import { soundHouse, soundOld } from './sound';
 import { flatsN1, flatsN2, flatsS1, flatsS2, squareNorth, squareSouth } from './square';
+import { chapel, graves, memorialHall, shrineRock } from './yanghwajin';
 
 export { glyphs, names };
 export const BUILD: Record<string, (k: Kit) => void> = {
@@ -29,4 +31,10 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   hapjeong_flats_s1: flatsS1,
   hapjeong_flats_s2: flatsS2,
   hapjeong_shrine: shrine,
+  hapjeong_rock: shrineRock,
+  hapjeong_chapel: chapel,
+  hapjeong_memorial: memorialHall,
+  hapjeong_graves: graves,
+  hapjeong_slab: bandedSlab,
+  hapjeong_terrace: terraceHouse,
 };
