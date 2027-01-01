@@ -29,6 +29,14 @@ export function drawSigns(p: SignPage) {
     g.fillStyle = s;
     g.fillRect(0, 0, w, h * 0.34);
   });
+  // the store's great winter picture: a figure of light under snow; and a narrow one of a coat
+  for (const [id, w0, h0] of [['sc_winter', 220, 400], ['sc_winter2', 60, 400]] as const) p.put(id, w0, h0, (g, w, h) => {
+    const s = g.createLinearGradient(0, 0, 0, h), r = rng(41);
+    s.addColorStop(0, '#20233c'), s.addColorStop(1, '#3c4666'), (g.fillStyle = s), g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 260; i++) (g.fillStyle = `rgba(224,232,246,${0.15 + r() * 0.6})`), g.beginPath(), g.arc(r() * w, r() * h, 0.5 + r() * 1.6, 0, 7), g.fill();
+    (g.fillStyle = 'rgba(226,230,238,0.85)'), g.beginPath(), g.moveTo(w * 0.52, h * 0.3), g.quadraticCurveTo(w * 0.9, h * 0.66, w * 0.82, h * 0.86), g.lineTo(w * 0.2, h * 0.86), g.quadraticCurveTo(w * 0.34, h * 0.6, w * 0.48, h * 0.3), g.fill(), g.beginPath(), g.arc(w * 0.5, h * 0.27, w * 0.06, 0, 7), g.fill();
+    (g.strokeStyle = 'rgba(226,230,238,0.85)'), (g.lineWidth = w * 0.03), g.beginPath(), g.moveTo(w * 0.52, h * 0.36), g.quadraticCurveTo(w * 0.7, h * 0.24, w * 0.66, h * 0.14), g.stroke();
+  });
   // the poster on the white block: a bowl, a cat's tail over it, invented words
   p.put('cj_poster', 240, 384, (g, w, h) => {
     g.fillStyle = '#b4b2ac';
