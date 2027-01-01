@@ -2,9 +2,11 @@
 import type { Kit } from '../../kit';
 import glyphs from './glyphs.json';
 import names from './names.json';
-import { bellTower, church } from './church';
+import { bellTower } from './belltower';
+import { church } from './church';
 import { egg, facets } from './facets';
-import { blackHotel, gateNorth, gateSouth, ifc1, ifc2, ifc3 } from './finance';
+import { blackHotel, ifc1, ifc2, ifc3 } from './finance';
+import { gateNorth, gateSouth } from './gates';
 import { twinEast, twinHall, twinWest } from './twins';
 import { redA, redB, redHotel, store } from './redframe';
 import { golden, museum } from './golden';

@@ -1,6 +1,8 @@
 // The business federation's tower, every storey of it folded like a bellows, and the glass egg beside it.
 import { inset, outward, rgb, shade, type Kit, type RGB, type V2, type V3 } from '../../kit';
-import { BLACK, DARK, L, lobby, Plan, roofKit, skin } from './parts';
+import { guest, I } from '../../indoors';
+import { BLACK, cap3, DARK, L, lobby, Plan, roofKit, skin } from './parts';
+import { bed, bench, bollards, camera, hall, paving, post } from './street';
 
 const RING: V2[] = [[-528.65, 3888.5], [-476.7, 3847.7], [-452.75, 3878.45], [-504.85, 3919.1]];
 
@@ -84,6 +86,8 @@ const EGG: V2[] = [[-432.3, 3827.55], [-422.75, 3837.15], [-414.5, 3846.8], [-40
  * The hall: a glass egg 16 m high (the map's) that bulges over its foot, ribs of pale steel inside, grey panels over its
  * back and roof; at the park's end the shell runs on as a hood before a wall of glass with three lit floors behind.
  */
+/** Beds round the shell: from and to which of its 48 points. */
+export const EGGBEDS: [number, number][] = [[3, 8], [10, 15], [33, 38], [40, 45]];
 export function egg(k: Kit) {
   const c: V2 = [-432.2, 3857.4], p = new Plan(k, c, [c[0] + 0.614, c[1] + 0.789]), H = 16;
   const loc = EGG.map(([x, z]) => [(x - c[0]) * p.t[0] + (z - c[1]) * p.t[1], -(x - c[0]) * p.t[1] + (z - c[1]) * p.t[0]] as V2);
@@ -120,7 +124,7 @@ export function egg(k: Kit) {
       if (x < lim(y0)) continue;
       const roof = y0 >= 13 || (v < -4 && u < 26 && y0 >= 4.7) || (x < cut && y0 >= 11);
       const A = P(i + 1, y0), B = P(i, y0), C = P(i, y1), D = P(i + 1, y1), N: V3[] = [nrm(i + 1, y0), nrm(i, y0), nrm(i, y1), nrm(i + 1, y1)];
-      const lk = roof ? L(clad, 1.6, 1.2) : { col: g, aux: [0.03, 0.03, 3] as V3 }, m = roof ? 'metal' : 'glass';
+      const lk = roof ? L(clad, 1.6, 1.2) : { col: g, aux: [0.16, 1.35, 0] as V3 }, m = roof ? 'metal' : 'pane';
       const t: V2[] = roof ? [[i * 3.2, y0], [i * 3.2 + 3.2, y0], [i * 3.2 + 3.2, y1], [i * 3.2, y1]] : [[i * 2, j * 2], [i * 2 + 2, j * 2], [i * 2 + 2, j * 2 + 2], [i * 2, j * 2 + 2]];
       k.tri(m, A, B, C, lk, [t[0], t[1], t[2]], [N[0], N[1], N[2]]);
       if (j + 2 < ys.length) k.tri(m, A, C, D, lk, [t[0], t[2], t[3]], [N[0], N[2], N[3]]);
@@ -130,15 +134,37 @@ export function egg(k: Kit) {
         k.quad('metal', I(B), I(A), I(D), I(C), L(white, 0, 0.4));
       }
     }
-  // ribs seen through the glass, one to every second seam
-  k.detail(() => {
-    for (let i = 0; i < M; i += 2) for (let j = 0; j + 2 < ys.length; j++) {
-      const a = P(i, ys[j]), b = P(i, ys[j + 1]), x = R[i][0] * S(ys[j]);
-      if (x < lim(ys[j]) + 1) continue;
-      const o = (q: V3, s: number): V3 => [c[0] + (q[0] - c[0]) * s, q[1], c[1] + (q[2] - c[1]) * s];
-      k.bar('metal', o(a, 1.003), o(b, 1.003), 0.12, 0.12, L(rgb(120, 124, 128)), [a[0] - c[0], 0, a[2] - c[1]]);
+  // bars of steel in the seams of the glass: every second one from afar, all of them near by, and the levels between
+  const o = (q: V3, e: number): V3 => [c[0] + (q[0] - c[0]) * e, q[1], c[1] + (q[2] - c[1]) * e], steel = L(rgb(112, 117, 121));
+  const seam = (i: number, w: number) => { for (let j = 0; j + 2 < ys.length; j++) { const a = P(i, ys[j]), e = P(i, ys[j + 1]); if (R[i % M][0] * S(ys[j]) < lim(ys[j]) + 1) continue; k.bar('metal', o(a, 1.003), o(e, 1.003), w, 0.14, steel, [a[0] - c[0], 0, a[2] - c[1]]); } };
+  const level = (j: number, w: number) => { for (let i = 0; i < M; i++) { if (Math.min(R[i][0], R[(i + 1) % M][0]) * S(ys[j]) < lim(ys[j]) + 1) continue; const a = P(i, ys[j]), e = P(i + 1, ys[j]); k.bar('metal', o(a, 1.003), o(e, 1.003), w, 0.12, steel, [0, 1, 0]); } };
+  for (let i = 0; i < M; i += 2) seam(i, 0.13);
+  for (const j of [2, 4]) level(j, 0.1);
+  k.detail(() => { for (let i = 1; i < M; i += 2) seam(i, 0.08); for (const j of [1, 3, 5, 6, 7]) level(j, 0.08); });
+  // inside: a shell of warm boards round the hall, two galleries with rails before it, people on the stairs' side
+  const IN = (i: number, e: number, y: number): V3 => p.p(Math.max(-17.4, R[i % M][0] * S(y) * e), y, R[i % M][1] * S(y) * e), wood = rgb(164, 142, 114), slab = rgb(196, 190, 178);
+  for (let i = 0; i < M; i++) {
+    const t: V2[] = [[i * 3 + 3, 0], [i * 3, 0], [i * 3, 12], [i * 3 + 3, 12]], A = IN(i, 0.6, 0), B = IN(i + 1, 0.6, 0), up = (q: V3, y: number): V3 => [q[0], y, q[2]];
+    if (Math.hypot(A[0] - B[0], A[2] - B[2]) > 0.05) k.quad('inn', B, A, up(A, 12.6), up(B, 12.6), I(wood, 4, 0.05), t as [V2, V2, V2, V2]);
+    k.detail(() => {
+      // joints of the boards, a slot of light in every fourth, doors on the ground and by the galleries
+      const q = (e: number, h: number, t = 0): V3 => { const a = IN(i, e, h), b = IN(i + 1, e, h); return [a[0] + (b[0] - a[0]) * t, h, a[2] + (b[2] - a[2]) * t]; }, out = (d: V3): V3 => [d[0] - c[0], 0, d[2] - c[1]];
+      for (const t of [0, 0.5]) k.bar('inn', q(0.603, 0.06, t), q(0.603, 12.5, t), i % 4 || t ? 0.05 : 0.14, 0.04, i % 4 || t ? I(shade(wood, 0.55), 4) : I(rgb(255, 238, 208), 9, 1.8), out(A));
+      for (const h of [3.2, 7.7, 12]) k.bar('inn', q(0.603, h), q(0.603, h, 1), 0.05, 0.05, I(shade(wood, 0.6), 4), [0, 1, 0]);
+      if (i % 5 === 2) for (const h of [0.06, 4.6, 9]) { const a = q(0.606, h, 0.3), b = q(0.606, h, 0.7); k.bar('inn', [(a[0] + b[0]) / 2, h, (a[2] + b[2]) / 2], [(a[0] + b[0]) / 2, h + 2.4, (a[2] + b[2]) / 2], 1.3, 0.08, I(rgb(92, 74, 58), 4), out(A)); }
+    });
+    for (const y of [0.06, 4.6, 9]) {
+      const a = IN(i, 0.6, y), b = IN(i + 1, 0.6, y), d = IN(i + 1, y > 1 ? 0.9 : 0.985, y), e = IN(i, y > 1 ? 0.9 : 0.985, y);
+      if (Math.hypot(e[0] - d[0], e[2] - d[2]) < 0.05) continue;
+      const w = (q: V3, h: number): V3 => [q[0], q[1] + h, q[2]];
+      cap3(k, 'inn', [a, b, d, e], [0, 1, 0], I(slab, 2));
+      if (y < 1) continue;
+      cap3(k, 'inn', [w(a, -0.4), w(b, -0.4), w(d, -0.4), w(e, -0.4)], [0, -1, 0], I(rgb(206, 198, 184), 2, 0.2));
+      k.quad('inn', w(d, -0.4), w(e, -0.4), e, d, I(rgb(206, 200, 188), 1, 0.1));
+      k.detail(() => { k.bar('inn', w(e, 1.05), w(d, 1.05), 0.05, 0.06, I(rgb(120, 122, 122), 1)); k.bar('inn', w(e, 0), w(e, 1.05), 0.04, 0.04, I(rgb(120, 122, 122), 1)); if (i % 2) { const m = IN(i, 0.75, y); k.box('inn', m[0], y - 0.44, m[2], 0.5, 0.03, 0.06, i, I(rgb(255, 240, 214), 9, 3)); } });
     }
-  });
+  }
+  k.detail(() => { for (const [i, e, y] of [[3, 0.8, 0.06], [7, 0.82, 4.6], [10, 0.78, 0.06], [13, 0.8, 9], [33, 0.82, 0.06], [36, 0.8, 4.6], [39, 0.82, 9], [42, 0.8, 0.06], [45, 0.8, 4.6], [5, 0.8, 0.06]]) { const q = IN(i, e, y); guest(k, q[0], y, q[2], i * 1.7, false, [rgb(44, 48, 60), rgb(150, 144, 134), rgb(96, 62, 54)][i % 3], rgb(26, 23, 21), 2); } });
   // the mouth: a wall of glass across the egg, three floors behind it
   const f0 = p.face(cut + 3, 20, cut + 3, -20), f = f0.n[0] * p.t[0] + f0.n[1] * p.t[1] < 0 ? f0 : p.face(cut + 3, -20, cut + 3, 20);
   const wAt = (y: number) => {
@@ -153,13 +179,8 @@ export function egg(k: Kit) {
   const m = f.len / 2, floor = [0.1, 4.6, 9, 13.2];
   for (let i = 0; i < 3; i++) {
     const w = (Math.min(wAt(floor[i] + 0.5), wAt(floor[i + 1] - 0.2)) || 6) - 1;
-    f.k.quad('room', f.at(m - w, floor[i], 0), f.at(m + w, floor[i], 0), f.at(m + w, floor[i + 1] - 0.3, 0), f.at(m - w, floor[i + 1] - 0.3, 0), { col: rgb(206, 182, 148), aux: [w / 2, 4.2, 2] }, [[0, 0], [w * 2, 0], [w * 2, 4.2], [0, 4.2]]);
+    hall(f, m - w, m + w, floor[i], floor[i + 1] - 0.3, { deep: 6, floor: rgb(186, 174, 156), wall: wood, ceil: rgb(206, 200, 188), lights: i ? 'discs' : 'lines', col: DARK, pane: 1.5, bars: i ? [floor[i] + 1.1] : [], doors: i ? [] : [m - 3.4, m + 3.4], turn: i ? [] : [m], seed: 81 + i, people: i ? 2 : 5, desk: i ? NaN : m + 6, lifts: 0, gates: 0, seats: i ? [m - w * 0.5] : [], mirror: 1.15 });
     f.box('metal', m - w, m + w, floor[i + 1] - 0.35, floor[i + 1], -0.3, 0.08, L(rgb(190, 188, 182)));
-    k.detail(() => {
-      const n = Math.round((w * 2) / 1.5);
-      for (let q = 0; q <= n; q++) f.box('metal', m - w + (q * w * 2) / n - 0.025, m - w + (q * w * 2) / n + 0.025, floor[i], floor[i + 1] - 0.3, 0, 0.09, L(DARK));
-      for (const y of [1.5, 3]) f.box('metal', m - w, m + w, floor[i] + y - 0.025, floor[i] + y + 0.025, 0, 0.08, L(DARK));
-    });
   }
   // pale tubes that carry the hood down to the ground
   for (let i = 16; i <= 32; i++) {
@@ -176,4 +197,17 @@ export function egg(k: Kit) {
   }
   k.cap('metal', p.rect(u - w, u + w, 18, 28.4), 11.3, L(clad, 1.5, 1.5));
   k.cap('metal', p.rect(u - w, u + w, 18, 28.4), 7.2, L(white, 1.5, 1.5), true);
+  // the ground round it: slabs before the mouth, beds that follow the shell, seats, lamps, posts
+  paving(k, p.rect(-44, -23, -15, 15), rgb(150, 146, 138), 0.6, { lines: [-12, -6, 0, 6, 12].map((v) => [p.xz(-43.8, v), p.xz(-24, v)] as [V2, V2]), col: rgb(114, 110, 104), w: 0.3 });
+  const arc = (i: number, e: number): V2 => { const r = R[i % M], l = Math.hypot(...r); return p.xz(r[0] * (1 + e / l), r[1] * (1 + e / l)); };
+  for (const [a, b] of EGGBEDS) {
+    const n: number[] = []; for (let i = a; i <= b; i++) n.push(i);
+    bed(k, [...n.map((i) => arc(i, 1.2)), ...n.slice().reverse().map((i) => arc(i, 3.6))], { seed: 500 + a, h: 0.4, pines: [4.4, 3.6, 4], dense: 1, col: rgb(140, 137, 131) });
+  }
+  k.detail(() => {
+    for (const i of [6, 12, 36, 42]) { const q = arc(i, 5), e = arc(i + 1, 4.6); bench(k, q, [q[0] + (e[0] - q[0]) * 0.55, q[1] + (e[1] - q[1]) * 0.55], { wood: true }); }
+    bollards(k, p.xz(-43.4, -12), p.xz(-43.4, 12), 9, 0.1, 0.85, true);
+    for (const v of [-13.6, 13.6]) { const q = p.xz(-36, v); post(k, q[0], q[1], 4.6, p.yaw, { col: rgb(52, 54, 56) }); }
+    camera(f, m - 6.5, 4, 0.1), camera(f, m + 6.5, 4, 0.1);
+  });
 }
