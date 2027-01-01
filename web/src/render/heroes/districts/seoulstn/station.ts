@@ -8,6 +8,8 @@ import { bench, camera, coping, door, notice, pipe, planter, tree } from '../ita
 import { landFrom } from './land';
 import { KTX_ON } from './pavements';
 import { DARK, L, STEEL, every, rail } from './parts';
+import { onFloor, oval, person, ribs, rod, sh, trolleyCase, turned, g as ig } from './insides';
+import { P as GP, quad, TREES } from './inplan';
 import { bridge } from './trackside';
 import { slabs } from './upstairs';
 
@@ -74,7 +76,12 @@ export function escalator(k: Kit, p: V3, q: V3, w = 1.1) {
   const line: V2[] = [[0, p[1]], [1.2, p[1]], [l - 1.4, q[1]], [l, q[1]]], st = L(rgb(150, 154, 156)), bk = L(rgb(26, 27, 29));
   for (let i = 0; i < 3; i++) {
     const [u, y] = line[i], [v, z] = line[i + 1], e = w / 2;
-    k.quad('metal', P(-e, u, y + 0.02), P(e, u, y + 0.02), P(e, v, z + 0.02), P(-e, v, z + 0.02), L(rgb(64, 66, 68), 0, 0.4));
+    k.quad('metal', P(-e, u, y + (i === 1 ? -0.14 : 0.02)), P(e, u, y + (i === 1 ? -0.14 : 0.02)), P(e, v, z + (i === 1 ? -0.14 : 0.02)), P(-e, v, z + (i === 1 ? -0.14 : 0.02)), L(rgb(44, 46, 48), 0, 0.4));
+    if (i === 1) k.detail(() => { // (treads of grooved steel, a yellow line round each)
+      const n = Math.round(Math.abs(z - y) / 0.2), t0 = ig(rgb(96, 98, 100), 0.08), r0 = ig(rgb(58, 60, 62), 0.05), ye = ig(rgb(190, 150, 62), 0.12);
+      for (let j = 0; j < n; j++) { const a = u + ((v - u) * j) / n, b = u + ((v - u) * (j + 1)) / n, h0 = y + ((z - y) * j) / n, h1 = y + ((z - y) * (j + 1)) / n; k.quad('inn', P(-e, a, h0), P(e, a, h0), P(e, a, h1), P(-e, a, h1), r0), k.quad('inn', P(-e, a, h1), P(e, a, h1), P(e, b, h1), P(-e, b, h1), t0), k.quad('inn', P(-e, a, h1 + 0.003), P(e, a, h1 + 0.003), P(e, a + 0.035, h1 + 0.003), P(-e, a + 0.035, h1 + 0.003), ye); }
+    });
+    else k.detail(() => { const a = i ? v - 0.35 : u + 0.25; for (let j = 0; j < 5; j++) k.quad('inn', P(-e, a + j * 0.05, (i ? z : y) + 0.026), P(e, a + j * 0.05, (i ? z : y) + 0.026), P(e, a + j * 0.05 + 0.02, (i ? z : y) + 0.026), P(-e, a + j * 0.05 + 0.02, (i ? z : y) + 0.026), ig(rgb(190, 150, 62), 0.12)); });
     for (const g of [-1, 1]) {
       const o = g * (e + 0.16);
       for (const c of [1, -1]) { const A = [P(o, u, y - 0.9), P(o, v, z - 0.9), P(o, v, z + 0.1), P(o, u, y + 0.1)]; if (c < 0) A.reverse(); k.quad('metal', A[0], A[1], A[2], A[3], st); const B = [P(o, u, y + 0.1), P(o, v, z + 0.1), P(o, v, z + 0.95), P(o, u, y + 0.95)]; if (c < 0) B.reverse(); k.quad('pane', B[0], B[1], B[2], B[3], { col: [1, 1, 1], aux: [0.14, 1, 0] }); }
@@ -97,6 +104,24 @@ function round(k: Kit, text: string, f: string, c: V2, r: number, mid: number, y
 /** The hall's glass and roof in plan: outer and inner curves, sixteen bays from west to east. */
 const N = 16, gO = arc3([3908.5, 357.5], [3991, 380.5], [4081, 349], N), gI = arc3([3925, 320], [3991, 340.5], [4060.3, 315.2], N), rO = arc3([3901, 361.5], [3991, 387], [4089.3, 350.2], N), rI = arc3([3922, 319], [3991, 341.5], [4057.5, 312.6], N);
 const blue = rgb(40, 62, 124), fr = L(rgb(158, 166, 166)), black = L(rgb(40, 43, 46));
+
+/** One of the long screens: its picture in flat shapes, a few words. */
+function screen(k: Kit, f: Face, w: number, y: number, kind: number) {
+  const h = 2.5, a = 0.12, b = w - 0.12, W = b - a, l = (c: RGB, q = 0.34): Look => ({ col: c, aux: [q, q * 2, 0] }), R = (u0: number, u1: number, v0: number, v1: number, c: RGB, d = 0.02) => f.rect('face', a + W * u0, a + W * u1, y + h * v0, y + h * v1, d, l(c)), T = (t: string | { t: string; f: string }, u: number, v: number, s: number, c: RGB) => k.detail(() => f.letters(t as never, a + W * u, y + h * v, s, { col: c, d: 0.05, t: 0, day: 0.42, night: 0.95 })), hill = (pts: V2[], c: RGB, d: number) => f.plate('face', pts.map(([u, v]) => [a + W * u, y + h * v] as V2), d, d, l(c));
+  if (kind === 0) { // a telephone lying across the dark, its name
+    R(0, 1, 0, 1, rgb(17, 17, 22), 0.012), T({ t: 'PRO', f: 'jost' }, 0.5, 0.26, 1.15, rgb(126, 100, 168)), R(0.28, 0.73, 0.44, 0.56, rgb(50, 42, 62), 0.06), R(0.285, 0.725, 0.535, 0.56, rgb(150, 126, 186), 0.065), R(0.31, 0.37, 0.57, 0.6, rgb(120, 104, 150), 0.065), oval(f, a + W * 0.28, y + h * 0.5, 0.15, 0.15, 0.06, l(rgb(50, 42, 62)), 10), oval(f, a + W * 0.73, y + h * 0.5, 0.15, 0.15, 0.06, l(rgb(50, 42, 62)), 10), T('seoulstn_in_ad4', 0.9, 0.08, 0.16, rgb(150, 150, 156));
+  } else if (kind === 1) { // the university: pale violet, a brushed name, the town's outline
+    R(0, 1, 0, 1, rgb(176, 166, 196), 0.012), T('seoulstn_in_ad3', 0.4, 0.44, 0.82, rgb(96, 30, 66)), R(0.16, 0.5, 0.3, 0.33, rgb(150, 66, 84)); for (let i = 0; i < 15; i++) { const u = 0.6 + i * 0.026, t = [0.2, 0.34, 0.28, 0.5, 0.38, 0.22, 0.62, 0.4, 0.3, 0.44, 0.24, 0.36, 0.54, 0.3, 0.2][i]; R(u, u + 0.024, 0, t, i % 2 ? rgb(120, 104, 150) : rgb(136, 120, 164)); } hill([[0.752, 0.62], [0.762, 0.62], [0.758, 0.84]], rgb(120, 104, 150), 0.02);
+  } else if (kind === 2) { // autumn by train
+    R(0, 1, 0, 1, rgb(140, 168, 184), 0.012), hill([[0, 0], [0, 0.42], [0.14, 0.7], [0.3, 0.5], [0.44, 0.78], [0.64, 0.46], [0.8, 0.66], [1, 0.4], [1, 0]], rgb(112, 128, 120), 0.018), hill([[0, 0], [0, 0.3], [0.2, 0.46], [0.42, 0.3], [0.62, 0.42], [1, 0.24], [1, 0]], rgb(164, 104, 50), 0.024), R(0, 1, 0, 0.16, rgb(140, 116, 70), 0.03), R(0.04, 0.5, 0.15, 0.3, rgb(186, 188, 190), 0.036), R(0.05, 0.47, 0.2, 0.25, rgb(40, 60, 110), 0.04), hill([[0.5, 0.15], [0.57, 0.15], [0.5, 0.3]], rgb(186, 188, 190), 0.036), T('seoulstn_in_ad1', 0.76, 0.6, 0.55, rgb(206, 204, 196));
+  } else if (kind === 3) { // three cups on brown
+    R(0, 1, 0, 1, rgb(74, 54, 42), 0.012), R(0, 1, 0, 0.16, rgb(120, 88, 62), 0.018); for (const [i, c] of [rgb(190, 170, 140), rgb(150, 92, 66), rgb(196, 186, 166)].entries()) { const u = 0.13 + i * 0.13; hill([[u - 0.032, 0.12], [u + 0.032, 0.12], [u + 0.045, 0.66], [u - 0.045, 0.66]], c, 0.03), R(u - 0.05, u + 0.05, 0.66, 0.72, rgb(206, 200, 188), 0.034), R(u - 0.041, u + 0.041, 0.32, 0.5, rgb(44, 52, 48), 0.034); } T('seoulstn_in_ad2', 0.72, 0.42, 0.55, rgb(206, 192, 164));
+  } else if (kind === 4) { // the south by the sea
+    R(0, 1, 0, 1, rgb(120, 166, 184), 0.012), R(0, 1, 0, 0.42, rgb(48, 104, 128), 0.018), oval(f, a + W * 0.16, y + h * 0.72, 0.34, 0.34, 0.02, l(rgb(206, 190, 140)), 16), hill([[0.2, 0.4], [0.3, 0.62], [0.4, 0.4]], rgb(66, 104, 84), 0.024), hill([[0.34, 0.4], [0.46, 0.74], [0.58, 0.4]], rgb(54, 88, 74), 0.022), hill([[0.84, 0.4], [0.93, 0.58], [1, 0.4]], rgb(66, 104, 84), 0.024), T('seoulstn_in_ad5', 0.72, 0.52, 0.66, rgb(206, 210, 206)); for (let i = 0; i < 6; i++) R(0.08 + i * 0.15, 0.16 + i * 0.15, 0.1 + (i % 3) * 0.09, 0.12 + (i % 3) * 0.09, rgb(120, 160, 172), 0.024);
+  } else { // the sale: bags on white
+    R(0, 1, 0, 1, rgb(190, 184, 178), 0.012), R(0, 0.03, 0, 1, rgb(150, 44, 46), 0.02), R(0.97, 1, 0, 1, rgb(150, 44, 46), 0.02), T('seoulstn_in_ad6', 0.62, 0.4, 0.68, rgb(150, 40, 44)); for (const [i, c] of [rgb(150, 44, 46), rgb(44, 50, 62), rgb(176, 146, 92)].entries()) { const u = 0.08 + i * 0.075, t = 0.5 + (i % 2) * 0.12; R(u, u + 0.068, 0.12, t, c, 0.03 + i * 0.004), R(u + 0.018, u + 0.022, t, t + 0.16, c, 0.03), R(u + 0.046, u + 0.05, t, t + 0.16, c, 0.03), R(u + 0.018, u + 0.05, t + 0.14, t + 0.17, c, 0.03); }
+  }
+}
 
 /** The hall. */
 export function ktx(k: Kit) {
@@ -126,36 +151,78 @@ export function ktx(k: Kit) {
       k.quad('face', P(i + 1, j, -0.45), P(i + 1, j + 1, -0.45), P(i, j + 1, -0.45), P(i, j, -0.45), under, [[u + 3011.5, v], [u + 3011.5, v + 11], [u + 3000, v + 11], [u + 3000, v]]);
     }
   for (const [a, b] of [...Array.from({ length: N }, (_, i) => [P(i, 4, -0.2), P(i + 1, 4, -0.2)]), ...Array.from({ length: N }, (_, i) => [P(i, 0, -0.2), P(i + 1, 0, -0.2)]), ...[0, N].flatMap((i) => [0, 1, 2, 3].map((j) => [P(i, j, -0.2), P(i, j + 1, -0.2)]))] as V3[][]) k.bar('metal', a, b, 0.42, 0.62, L(rgb(128, 131, 131), 3, 0));
-  const bl = L(rgb(58, 84, 132)), pale = L(rgb(198, 200, 198));
-  for (let i = 0; i <= N; i++) for (let j = 0; j < 4; j++) k.bar('metal', P(i, j, -1.05), P(i, j + 1, -1.05), 0.2, 0.4, pale);
+  const bl = L(rgb(54, 76, 114)), pale = L(rgb(186, 188, 184)), R3 = (i: number, u: number, o: number): V3 => { const a = Math.min(N - 1, Math.floor(i)), j = Math.min(3, Math.floor(u)), e = i - a, t = u - j, m = (p: V3, q: V3, w: number): V3 => [p[0] + (q[0] - p[0]) * w, p[1] + (q[1] - p[1]) * w, p[2] + (q[2] - p[2]) * w]; return m(m(P(a, j, o), P(a, j + 1, o), t), m(P(a + 1, j, o), P(a + 1, j + 1, o), t), e); };
+  // (every rib a truss of three chords: the lowest a thick blue pipe that sags towards the middle, two white ones under the sheet)
+  const U0 = 0.42, U1 = 3.62, sag = (u: number) => -1.25 - 1.75 * Math.sin((Math.PI * Math.max(0, Math.min(1, (u - U0) / (U1 - U0))))), low = (i: number, u: number) => R3(i, u, sag(u)), D = (U1 - U0) / 6;
+  for (let i = 0; i <= N; i++) for (let j = 0; j < 6; j++) rod(k, 'metal', low(i, U0 + j * D), low(i, U0 + (j + 1) * D), 0.2, bl, 5);
   k.detail(() => {
-    for (let i = 0; i < N; i++) for (let j = 0; j < 4; j++) for (const t of [0.15, 0.5, 0.85]) { const m = (p: V3, q: V3): V3 => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]; k.bar('metal', m(P(i, j, -0.75), P(i, j + 1, -0.75)), m(P(i + 1, j, -0.75), P(i + 1, j + 1, -0.75)), 0.2, 0.36, bl); }
-    // the trusses under every rib: a lower chord that sinks towards the middle, struts and ties between the two
-    const low = [-1.3, -2.7, -3, -2.6, -1.3], Q = (i: number, u: number, a: number, b: number): V3 => { const j = Math.min(3, Math.floor(u)), t = u - j, p = P(i, j, a + (b ? low[j] : 0)), q = P(i, j + 1, a + (b ? low[j + 1] : 0)); return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]; };
-    for (let i = 0; i <= N; i++) { for (let j = 0; j < 4; j++) k.bar('metal', Q(i, j, 0, 1), Q(i, j + 0.999, 0, 1), 0.16, 0.16, pale); for (let n = 0; n < 12; n++) { const u = n / 3; k.bar('metal', Q(i, n % 2 ? u : u + 0.001, n % 2 ? -1.1 : 0, n % 2 ? 0 : 1), Q(i, Math.min(3.999, u + 1 / 3), n % 2 ? 0 : -1.1, n % 2 ? 1 : 0), 0.1, 0.1, pale); } }
-    for (let i = 0; i < N; i++) for (const j of [1, 3]) { const a = P(i, j, -1.3), b = P(i + 1, j, -1.3), c: V3 = [(a[0] + b[0]) / 2, a[1] - 0.03, (a[2] + b[2]) / 2]; k.bar('lamp', [c[0] - 0.9, c[1], c[2]], [c[0] + 0.9, c[1], c[2]], 0.3, 0.06, { col: rgb(255, 250, 238) }); }
+    const M = 11, d = (U1 - U0) / M, W = 0.13, top = (i: number, u: number, s: number) => R3(Math.max(0, Math.min(N, i + s * W)), u, -0.72);
+    for (let i = 0; i <= N; i++) {
+      for (const s of [-1, 1]) for (let j = 0; j < 8; j++) rod(k, 'metal', top(i, j / 2, s), top(i, Math.min(3.999, (j + 1) / 2), s), 0.085, pale, 4);
+      for (let j = 0; j <= M; j++) { const u = U0 + j * d, c = low(i, u); for (const s of [-1, 1]) { if (j > 0) rod(k, 'metal', c, top(i, u - d / 2, s), 0.05, pale, 4); if (j < M) rod(k, 'metal', c, top(i, u + d / 2, s), 0.05, pale, 4); } if (j < M) rod(k, 'metal', top(i, u + d / 2, -1), top(i, u + d / 2, 1), 0.045, pale, 3); }
+      for (const u of [0.95, 2, 3.05]) { const q = low(i, u); k.box('metal', q[0], q[1] - 0.52, q[2], 0.1, 0.24, 0.1, 0.4, L(rgb(34, 36, 38)), true), k.box('lamp', q[0], q[1] - 0.545, q[2], 0.075, 0.03, 0.075, 0.4, { col: rgb(255, 246, 228) }, true); rod(k, 'metal', [q[0], q[1] - 0.2, q[2]], [q[0], q[1] - 0.3, q[2]], 0.03, pale, 3); }
+    }
+    for (let i = 0; i < N; i++) { // between two: a thinner blue pipe under the sheet, white ones running zigzag to both sides, purlins, the folds of the sheet
+      for (let j = 0; j < 6; j++) rod(k, 'metal', R3(i + 0.5, 0.25 + j * 0.6, -1.1), R3(i + 0.5, 0.25 + (j + 1) * 0.6, -1.1), 0.12, bl, 5);
+      for (let j = 0; j < 9; j++) for (const s of [-1, 1]) { const u = 0.3 + j * 0.4, e = i + 0.5 + s * (0.5 - W); rod(k, 'metal', R3(i + 0.5, u, -1.05), R3(e, Math.min(3.99, u + 0.2), -0.75), 0.045, pale, 3), rod(k, 'metal', R3(e, Math.min(3.99, u + 0.2), -0.75), R3(i + 0.5, Math.min(3.99, u + 0.4), -1.05), 0.045, pale, 3); }
+      for (let j = 0; j <= 9; j++) k.bar('metal', R3(i, j * 0.44, -0.56), R3(i + 0.999, j * 0.44, -0.56), 0.1, 0.14, pale);
+      const dk: Look = { col: rgb(92, 97, 102), aux: [0.05, 0.3, 0] }; for (let j = 0; j < 34; j++) { const u = 0.06 + j * 0.116; k.quad('face', R3(i + 0.999, u, -0.46), R3(i + 0.999, u + 0.012, -0.46), R3(i, u + 0.012, -0.46), R3(i, u, -0.46), dk); }
+    }
   });
   // ---- inside it, as far as it is seen from the square too (the rest: hallin.ts, upstairs.ts): a polished floor of granite, the floors
   // of the gallery, along the south a white wall with the long screens, glass over and behind it
   for (let i = 0; i < N; i++)
     for (let j = 0; j < 3; j++) {
       const q = (a: number, b: number) => at3(mix(gI[i + a], gO[i + a], (j + b) / 3), FLOOR), uv = (v: V3): V2 => [1000 + (v[0] - 3900), v[2] - 300], A = q(0, 0), B = q(0, 1), C = q(1, 1), D = q(1, 0);
-      k.quad('inn', A, B, C, D, I(rgb(108, 105, 100), j === 1 ? 6 : 2.5, 0.05), [uv(A), uv(B), uv(C), uv(D)]);
+      k.quad('inn', A, B, C, D, I(rgb(122, 118, 109), 5, 0.02), [uv(A), uv(B), uv(C), uv(D)]);
     }
   slabs(k);
-  const AD: [RGB, RGB, string][] = [[rgb(74, 52, 128), rgb(150, 70, 120), 'ad4'], [rgb(28, 74, 132), rgb(80, 140, 166), 'ad3'], [rgb(26, 28, 34), rgb(96, 84, 150), 'ad4'], [rgb(140, 62, 44), rgb(196, 146, 76), 'ad1'], [rgb(40, 92, 84), rgb(150, 166, 110), 'ad5'], [rgb(70, 46, 36), rgb(160, 120, 84), 'ad2'], [rgb(150, 50, 52), rgb(196, 150, 140), 'ad6']], Y = FLOOR, wh = I(rgb(184, 184, 181), 3, 0.1);
+  const Y = FLOOR, wh = I(rgb(150, 150, 146), 5, 0.05), pipeL = I(rgb(136, 138, 138), 5, 0.05), BLACKS = I(rgb(16, 17, 20), 3, 0.01);
   for (let i = 1; i < N - 1; i++) {
     const a = mix(gI[i], gO[i], 0.83), b = mix(gI[i + 1], gO[i + 1], 0.83), f = new Face(k, b, a), w = f.len, c = mix(gI[i], gO[i], 0.985), d = mix(gI[i + 1], gO[i + 1], 0.985);
-    f.rect('inn', 0, w, Y + 3.3, Y + 5.45, 0, wh, 2000 + i * 12), k.quad('inn', at3(a, Y + 5.45), at3(b, Y + 5.45), at3(d, Y + 5.45), at3(c, Y + 5.45), I(rgb(176, 176, 172), 3, 0.2)), f.box('inn', 0, w, Y + 8.45, Y + 8.6, -0.25, 0.1, I(rgb(150, 152, 152), 4, 0.15), true);
-    if (i !== 5 && i !== 11) { const g = new Face(k, c, d); g.rect('inn', 0, g.len, Y, Y + 5.45, 0, I(rgb(170, 172, 170), 2, 0.1), 2000); }
-    f.box('inn', 0, w, Y + 5.6, Y + 8.45, -0.3, 0, I(rgb(20, 21, 25), 3, 0.02), true);
-    const [p, q, id] = AD[(i * 3) % 7], y = Y + 5.72; // each screen with its picture in flat shapes and a few words
-    f.rect('face', 0.12, w - 0.12, y, y + 2.6, 0.01, { col: shade(p, 0.7), aux: [0.3, 0.75, 0] }), f.plate('face', [[0.12, y], [w * 0.42, y], [w * 0.6, y + 2.6], [0.12, y + 2.6]], 0.02, 0.02, { col: shade(q, 0.55), aux: [0.3, 0.75, 0] });
-    k.detail(() => f.letters(`seoulstn_in_${id}`, w * 0.66, y + 1.15, 0.78, { col: rgb(216, 216, 220), d: 0.03, t: 0, day: 0.45, night: 1, fit: Math.min(w * 0.56, 6) })), f.rect('face', w * 0.45, w * 0.72, y + 0.6, y + 0.72, 0.03, { col: rgb(190, 190, 196), aux: [0.6, 0.9, 0] });
-    k.detail(() => { for (const u of [w * 0.25, w * 0.75]) k.bar('inn', f.at(u, Y + 5.5, 0), f.at(u, Y + 5.5, 0.5), 0.05, 0.05, I(rgb(120, 122, 122), 3, 0.1)), k.bar('lamp', f.at(u, Y + 5.45, 0.5), f.at(u, Y + 5.37, 0.6), 0.16, 0.16, { col: rgb(255, 236, 200) }); });
+    f.rect('inn', 0, w, Y + 3.3, Y + 5.2, 0, wh, 2000 + i * 12), k.quad('inn', at3(a, Y + 5.2), at3(b, Y + 5.2), at3(d, Y + 5.2), at3(c, Y + 5.2), I(rgb(138, 138, 134), 5, 0.06));
+    if (i !== 5 && i !== 11) { const g = new Face(k, c, d); g.rect('inn', 0, g.len, Y, Y + 5.2, 0, I(rgb(140, 142, 140), 3, 0.05), 2000); }
+    // (over the wall a gap with the air's round mouths, pipes and lamps, then the screens in one dark band)
+    f.rect('inn', 0, w, Y + 5.2, Y + 6, -0.9, I(rgb(112, 114, 112), 5, 0.04)), f.box('inn', 0, w, Y + 5.95, Y + 8.66, -0.34, 0, BLACKS, true), f.box('inn', 0, w, Y + 8.66, Y + 8.78, -0.34, 0.06, pipeL, true);
+    screen(k, f, w, Y + 6.05, [0, 1, 2, 3, 0, 4, 1, 5, 0, 2, 3, 1, 4, 5][i - 1]);
+    k.detail(() => {
+      for (let j = 0; j < 5; j++) { const u = w * (j + 0.5) / 5; oval(f, u, Y + 5.6, 0.17, 0.17, -0.89, I(rgb(70, 72, 72), 5, 0.02), 10, 'inn'), oval(f, u, Y + 5.6, 0.09, 0.09, -0.88, I(rgb(24, 25, 26), 5, 0), 8, 'inn'), f.box('inn', u + w * 0.1 - 0.05, u + w * 0.1 + 0.05, Y + 5.2, Y + 5.96, -0.5, -0.36, pipeL); }
+      rod(k, 'inn', f.at(0, Y + 5.44, -0.3), f.at(w, Y + 5.44, -0.3), 0.07, pipeL, 6), rod(k, 'inn', f.at(0, Y + 5.84, -0.42), f.at(w, Y + 5.84, -0.42), 0.045, pipeL, 5);
+      for (const u of [w * 0.25, w * 0.75]) { rod(k, 'inn', f.at(u, Y + 5.44, -0.3), f.at(u, Y + 5.56, 0.24), 0.02, pipeL, 3), k.bar('inn', f.at(u, Y + 5.6, 0.2), f.at(u, Y + 5.5, 0.5), 0.2, 0.15, I(rgb(60, 62, 62), 5, 0.02)), k.bar('lamp', f.at(u, Y + 5.49, 0.5), f.at(u, Y + 5.47, 0.54), 0.15, 0.11, { col: rgb(255, 232, 190) }); }
+    });
   }
-  for (const i of [1, N - 1]) for (const s of [0, 1]) { const a = mix(gI[i], gO[i], 0.83), b = mix(gI[i], gO[i], 0.985), f = s ? new Face(k, a, b) : new Face(k, b, a); f.rect('inn', 0, f.len, Y, Y + 5.45, 0, wh, 2000); }
-  for (let i = 1; i < N; i += 1) { const p = mix(gI[i], gO[i], 0.95); k.tube('metal', p[0], p[1], 0.3, FLOOR, 25.6, L(rgb(206, 207, 204)), 10); }
+  k.detail(() => {
+    // columns before the glass in pairs, tied like ladders, arms to the trusses; three pipes along the glass
+    const S = (i: number, t: number, y: number): V3 => at3(mix(gI[i], gO[i], t), y), wp = L(rgb(190, 192, 188));
+    for (let i = 1; i < N; i++) {
+      rod(k, 'metal', S(i, 0.984, Y + 5.3), S(i, 0.984, 25.6), 0.15, wp, 7); for (let y = 11.6; y < 22; y += 2.35) rod(k, 'metal', S(i, 0.95, y), S(i, 0.984, y), 0.08, wp, 5), rod(k, 'metal', S(i, 0.95, y), S(i, 0.984, y + 1.17), 0.04, wp, 3);
+      const h = S(i, 0.95, 21.6); for (const [e, u] of [[-0.42, 3.2], [0.42, 3.2], [-0.3, 3.62], [0.3, 3.62], [0, 2.75]]) rod(k, 'metal', h, R3(i + e, u, -0.8), 0.07, wp, 5);
+      for (const y of [13.9, 14.1]) k.box('metal', h[0], y, h[2], 0.33, 0.07, 0.33, 0, wp, true);
+    }
+    for (let i = 0; i < N; i++) for (const y of [14.1, 17.6, 21.2]) rod(k, 'metal', S(i, 0.97, y), S(i + 1, 0.97, y), 0.1, wp, 6);
+    // on the gallery's edge: clusters of four pipes that open like a tree under the roof
+    for (const i of TREES) {
+      const c = GP(i, 0.1), F3 = 10.95, n: V2[] = [[-0.34, -0.34], [0.34, -0.34], [0.34, 0.34], [-0.34, 0.34]], at = (q: V2, y: number): V3 => [c[0] + q[0], y, c[1] + q[1]];
+      for (const [j, q] of n.entries()) { rod(k, 'metal', at(q, F3), at(q, 19.6), 0.15, wp, 8), k.box('metal', c[0] + q[0], F3, c[1] + q[1], 0.22, 0.05, 0.22, 0, wp); for (let y = F3 + 1.6; y < 19.7; y += 1.35) rod(k, 'metal', at(q, y), at(n[(j + 1) % 4], y), 0.06, wp, 4); }
+      for (const [j, [e, u]] of ([[-0.62, 0.5], [0.62, 0.5], [0.62, 1.55], [-0.62, 1.55], [-0.14, 0.3], [0.14, 0.3], [0.14, 1.7], [-0.14, 1.7]] as V2[]).entries()) { const q = n[j % 4], t = R3(i + e, u, -0.9), h = at(q, 18.2 + (j > 3 ? 1.4 : 0)); rod(k, 'metal', h, t, 0.1, wp, 6, 0.07); const b: V3 = [(h[0] + t[0]) / 2, (h[1] + t[1]) / 2, (h[2] + t[2]) / 2]; rod(k, 'metal', b, R3(i + e * 0.3, u, -0.8), 0.05, wp, 4); }
+    }
+    // the floor: bands of brown granite along the curve and across it, yellow tiles for the blind, the line to the other railway, painted words
+    const band = I(rgb(104, 95, 85), 5, 0.02), flat = (q: V2[], y: number, l: Look) => { const n = q.length / 2, V = (p: V2): V3 => [p[0], y, p[1]]; for (let i = 0; i + 1 < n; i++) k.quad('inn', V(q[q.length - 1 - i]), V(q[q.length - 2 - i]), V(q[i + 1]), V(q[i]), l); };
+    for (const t of [0.135, 0.31, 0.49, 0.67, 0.8]) flat(quad(0.05, 15.95, t, t + 0.0085), Y + 0.006, band);
+    for (let i = 1; i < N; i++) flat([GP(i - 0.02, 0.01), GP(i + 0.02, 0.01), GP(i + 0.02, 0.82), GP(i - 0.02, 0.82)], Y + 0.005, band);
+    ribs(k, quad(1.5, 15, 0.775, 0.7825), Y + 0.014), ribs(k, quad(1, 15, 0.19, 0.1975), Y + 0.014);
+    for (const i of [5.25, 5.75, 11.25, 11.75]) ribs(k, [GP(i, 0.415), GP(i, 0.995), GP(i + 0.035, 0.995), GP(i + 0.035, 0.415)].reverse() as V2[], Y + 0.016);
+    for (let i = 0.6; i < 15.3; i += 0.5) { const c = i < 5 ? rgb(84, 112, 86) : i < 9 ? rgb(70, 104, 128) : rgb(58, 82, 118); flat(quad(i, i + 0.5, 0.4, 0.4125), Y + 0.011, I(c, 5, 0.05)); const f = new Face(k, GP(i + 0.1, 0.4055), GP(i + 0.35, 0.4055)); for (const u of [0.3, 0.75]) for (const s of [-1, 1]) k.quad('inn', f.at(u, Y + 0.013, 0), f.at(u + 0.22, Y + 0.013, s * 0.17), f.at(u + 0.34, Y + 0.013, s * 0.17), f.at(u + 0.12, Y + 0.013, 0), I(rgb(190, 192, 190), 5, 0.06)); }
+    for (const i of [5, 11]) { // before the doorways: what comes out on yellow, what goes in on blue
+      const f = new Face(k, GP(i + 1, 0.83), GP(i, 0.83)), w = f.len, Q = (u0: number, u1: number, d0: number, d1: number, l: Look) => k.quad('inn', f.at(u0, Y + 0.02, d1), f.at(u1, Y + 0.02, d1), f.at(u1, Y + 0.02, d0), f.at(u0, Y + 0.02, d0), l), no = (u: number, d: number) => { for (const [r, c] of [[0.34, rgb(160, 52, 44)], [0.27, rgb(186, 186, 180)]] as [number, RGB][]) for (let j = 0; j < 14; j++) { const a = (j / 14) * 6.2832, b = ((j + 1) / 14) * 6.2832, p = (t: number): V3 => f.at(u + Math.cos(t) * r * 1.3, Y + 0.02 + (0.34 - r) * 0.03, d + Math.sin(t) * r * 0.8); k.tri('inn', f.at(u, Y + 0.02 + (0.34 - r) * 0.03, d), p(a), p(b), I(c, 5, 0.06)); } Q(u - 0.2, u + 0.2, d - 0.04, d + 0.04, I(rgb(160, 52, 44), 5, 0.06)); };
+      Q(w * 0.26 - 1.9, w * 0.26 + 1.9, 1.9, 3.1, I(rgb(186, 158, 52), 5, 0.1)), onFloor(f, '나오는 곳', 'extra', w * 0.26, Y + 0.026, 2.5, 0.62, I(rgb(38, 38, 36), 5, 0.02));
+      Q(w * 0.74 - 1.9, w * 0.74 + 1.9, 1.9, 3.1, I(rgb(34, 56, 112), 5, 0.08)), onFloor(f, '타는 곳', 'extra', w * 0.74, Y + 0.026, 2.5, 0.62, I(rgb(196, 198, 200), 5, 0.1)), no(w * 0.26, 1.2), no(w * 0.9, 1.2), no(w * 0.12, 1.3);
+    }
+    // people who wait and meet on the open floor, their cases beside them
+    const r = rng(417); for (const [i, t, n] of [[14.3, 0.62, 2], [13.2, 0.36, 1], [12.5, 0.6, 3], [11.5, 0.66, 1], [10.6, 0.5, 2], [8.9, 0.6, 1], [5.6, 0.6, 2], [4.2, 0.45, 1]]) { const c = GP(i, t), a0 = r() * 6.28; for (let j = 0; j < n; j++) { const a = a0 + (j * 6.2832) / Math.max(2, n), p: V3 = [c[0] + Math.sin(a) * 0.55, Y, c[1] + Math.cos(a) * 0.55]; person(k, p, n > 1 ? a + Math.PI : a, r); if (r() < 0.75) trolleyCase(k, [p[0] + Math.cos(a) * 0.48, Y, p[2] - Math.sin(a) * 0.48], a, r); } }
+  });
+  for (const i of [1, N - 1]) for (const s of [0, 1]) { const a = mix(gI[i], gO[i], 0.83), b = mix(gI[i], gO[i], 0.985), f = s ? new Face(k, a, b) : new Face(k, b, a); f.rect('inn', 0, f.len, Y, Y + 5.2, 0, wh, 2000); }
+  for (let i = 1; i < N; i += 1) { const p = mix(gI[i], gO[i], 0.95); k.tube('metal', p[0], p[1], 0.27, FLOOR, 25.6, L(rgb(190, 192, 188)), 10); }
   // the names on the glass, east over the square and south-west towards 청파로
   for (const [f, u] of [[east, 18.3], [south[0], 4.6]] as const) f.letters('seoulstn_st_ko', u, 19.7, 2.5, { col: f === east ? blue : rgb(196, 200, 204), side: rgb(60, 70, 110), d: 0.2, t: 0.25, day: 0.1, night: 1.3 }), f.letters('seoulstn_st_en', u, 18, 1.15, { col: f === east ? blue : rgb(196, 200, 204), side: rgb(60, 70, 110), d: 0.2, t: 0.2, day: 0.1, night: 1.3 });
   // ---- the doors to the square: three steps, a glass roof on slanting posts, two lit frames

@@ -112,9 +112,12 @@ export const RACKS: [number, number, number, number, number][] = (() => {
   }
   for (const x of [4005.8, 4030.6]) for (const z of [276, 288, 300]) o.push([x, z, 0.45, 0.45, 2]);
   o.push([4018.2, 288, 1.6, 0.5, 3]);
+  for (const z of [318.4, 321.6, 324.8]) o.push([4009.6, z, 1.5, 0.45, 0], [4020, z, 1.5, 0.45, 0]); // (in the way to it)
   return o;
 })();
 
+/** Where the white pipes stand on the gallery's edge (bays; station.ts draws them, walk.ts keeps one off). */
+export const TREES = [2, 4, 9, 11, 13];
 // ---- moving stairs of the hall: foot, head, how they run (`up` the lane that goes up)
 export type Lane = { p: V; yp: number; q: V; yq: number; move: number };
 const pair = (i0: number, i1: number, t: number, s: number, yp: number, yq: number): Lane[] => [0, 1].map((e) => { const k = t + (e * 1.7 * s) / 40.6; return { p: P(i0, k), yp, q: P(i1, k), yq, move: e ? -0.5 : 0.5 }; });
