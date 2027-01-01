@@ -140,8 +140,8 @@ export const OUTSIDE: number[] = [
   // mallfront: the beds of the square, the plinth, the planters along the front, the pylon
   ...[0, 1].flatMap((i) => [-629.1 + i * 8.3, -9028 + (i % 2) * 5, 0, 2.7, 2.3, 0.9]), ...[0, 1, 2, 3, 4].flatMap((i) => [-683.6 + i * 8.3, -9027 + (i % 2) * 5, 0, 2.7, 2.3, 0.9]), -621.5, -9018, 0, 1.9, 1.9, 0.6,
   ...Array.from({ length: 9 }, (_, i) => [-633.5 + (i > 6 ? 4 : i > 3 ? 1.5 : -2.5), -8895 + i * 17.5, 0, 0.85, 2.2, 0.6]).flat(), -618.6, -9000.75, 0, 1.1, 0.25, 7,
-  // bigstore: the garden along its western side, the pylon, scooters and bicycles; nuri: the piers and the glass lobby under its porch; the two trees of the market
-  ...on([-482.45, -4783.25], [-510.2, -4759.05], [[0, 35.5, 0.3, 2.6, 1]]), ...on([-457.15, -4791.3], [-471.6, -4787.45], [[-7.4, -0.6, 1, 3, 1.1], [15.5, 20, 1.1, 2.1, 1.1], [21.8, 22.2, 1.4, 1.8, 7]]),
+  // bigstore: the garden along its glass, the pylon, scooters and bicycles; nuri: the piers and the glass lobby under its porch; the two trees of the market
+  ...on([-418.3, -4764], [-452.25, -4789.65], [[0, 41, 0.3, 2.6, 1]]), ...on([-457.15, -4791.3], [-471.6, -4787.45], [[-9.4, -2.6, 1, 3, 1.1], [15.5, 19.5, 1.1, 2.1, 1.1], [-4.2, -3.8, 0.7, 1.1, 7]]),
   ...on([294.2, -5846.6], [259.95, -5802.55], [...[0, 1, 2, 3, 4].map((i) => [7.45 + i * 9.7, 8.55 + i * 9.7, 1.3, 2.3, 6.3]), [22.9, 31.9, 0, 3.5, 3.7]]),
   ...on([-356.55, -6833.05], [-334, -6842.7], posts([[5, 2.9], [16, 2.9]], 0.18, 3)),
 ];

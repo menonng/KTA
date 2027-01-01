@@ -9,15 +9,15 @@ import { plainShop } from './foothold';
 import { cctv, cooler, DARK, G, L, lightbox, louvre, pipe, rack, roofGear, slimTree } from './parts';
 
 const TAN = rgb(146, 112, 80), BROWN = rgb(96, 64, 42);
-/** The store at 은평로: nine storeys of ribbed tan boards, blue glass at the western corner, the way in cut deep into the north side. */
+/** The store at 은평로: nine storeys of ribbed tan boards, blue glass beside the way in, the way in cut deep into the north side. */
 export function bigStore(k: Kit) {
   const r: V2[] = [[-471.6, -4787.45], [-457.15, -4791.3], [-456.55, -4788.9], [-452.25, -4789.65], [-418.3, -4764], [-428.85, -4753.05], [-502.95, -4732.55], [-510.2, -4759.05], [-482.45, -4783.25], [-471.25, -4786.2]], H = 41.5, T = L(TAN, 0.3, 0), R = rng(111);
   const seam = (f: Face, a: number, b: number, lo: number) => { for (let y = lo; y < H - 1; y += 5.2) f.box('metal', a, b, y - 0.16, y + 0.16, 0, 0.07, L(shade(TAN, 0.72))); };
   for (const f of k.faces(r)) {
-    const nw = f.n[0] < -0.5 && f.n[1] < -0.5, ne = f.n[0] > 0.5 && f.n[1] < -0.3 && f.len > 30, s = f.n[1] > 0.9, door0 = f.len > 14 && f.len < 16 && f.n[1] < -0.9;
+    const glass = f.n[0] > 0.5 && f.n[1] < -0.3 && f.len > 30, plain = f.n[0] < -0.5 && f.n[1] < -0.5, s = f.n[1] > 0.9, door0 = f.len > 14 && f.len < 16 && f.n[1] < -0.9;
     f.rect('stone', 0, f.len, -1.5, 0.6, 0.05, L(rgb(118, 104, 92), 0.9, 0.3));
     if (door0) { f.rect('metal', 0, f.len, 5.6, H, 0, T), seam(f, 0, f.len, 11); entrance(k, f); continue; }
-    if (nw) {
+    if (glass) {
       // blue glass over the whole height at the corner, tan beams across it
       const g1 = f.len, g0 = g1 - 11.5;
       f.glass(g0, g1, 5, H - 1.5, -0.15, { nu: 7, nv: 14, col: rgb(50, 78, 116), line: 0.05, use: 0 });
@@ -25,15 +25,15 @@ export function bigStore(k: Kit) {
       for (const u of [g0 - 0.5, g1 - 0.5]) f.box('metal', u, u + 0.9, 0, H, -0.2, 0.3, L(TAN));
       f.rect('metal', 0, g0, 4.6, H, 0, T), seam(f, 0, g0, 11), fitOut(k, f, 2, 16, 0.6, 4, -0.5, ['cafe', 'bakery'] as Trade[], 31), plainShop(k, f, 16, g1 - 1, 0.6, 4, -0.55, 8), f.rect('metal', 0, 2, 0.6, 4.6, 0, T), f.rect('metal', g1 - 1, g1, 0.6, 4.6, 0, T), f.box('metal', 2, g1 - 1, 4, 4.9, -0.5, 0.1, L(BROWN, 1.2, 0));
       k.detail(() => { for (let u = 2; u <= g1 - 1; u += 2.3) f.box('metal', u - 0.05, u + 0.05, 0.6, 4, -0.5, -0.36, L(DARK)); for (let i = 0; i < 26; i++) { const p = f.xz(1 + i * 1.3, 1 + (i % 2) * 0.7); k.shrub(p[0], -0.1, p[1], 0.65 + R() * 0.3, 700 + i); } });
-      for (const [u, h] of [[3, 8.5], [8, 7], [13, 9], [19, 7.6]] as const) { const p = f.xz(u, 1.9); k.pine(p[0], -0.1, p[1], h, Math.round(u)); }
+      for (const [u, h] of [[3, 8.5], [8, 7], [13, 9], [19, 7.6]] as const) { const p = f.xz(f.len - u, 1.9); k.pine(p[0], -0.1, p[1], h, Math.round(u)); }
       board(f, 8, 33);
     } else {
       const hs: Hole[] = [];
-      if (ne || s) for (let j = 0; j < 7; j++) for (let u = 5; u < f.len - 5; u += 11) if (R() < 0.62) hs.push({ u0: u, u1: u + 5.6, y0: 8.4 + j * 4.6, y1: 9.9 + j * 4.6 });
-      f.wall('metal', 0, f.len, s || ne ? 5 : 0.6, H, hs, T);
+      if (plain || s) for (let j = 0; j < 7; j++) for (let u = 5; u < f.len - 5; u += 11) if (R() < 0.62) hs.push({ u0: u, u1: u + 5.6, y0: 8.4 + j * 4.6, y1: 9.9 + j * 4.6 });
+      f.wall('metal', 0, f.len, s || plain ? 5 : 0.6, H, hs, T);
       for (const h of hs) f.reveal('metal', h, 0.3, L(shade(TAN, 0.6))), f.glass(h.u0, h.u1, h.y0, h.y1, -0.28, { nu: 5, nv: 1, col: rgb(54, 72, 92), line: 0.05, use: 0 });
       if (f.len > 10) seam(f, 0, f.len, 11);
-      if (s || ne) {
+      if (s || plain) {
         const n = Math.round(f.len / 9), q = f.len / n;
         for (let i = 0; i < n; i++) { const a = i * q + 0.8, b = (i + 1) * q - 0.8; f.rect('stone', i * q, a, 0.6, 5, 0, L(rgb(120, 92, 66), 1, 0.5)), f.rect('stone', b, (i + 1) * q, 0.6, 5, 0, L(rgb(120, 92, 66), 1, 0.5)); if (s && i === n - 2) { f.rect('metal', a, b, 0.05, 4.4, -2, L(rgb(42, 42, 44), 0.16, 0)), f.rect('metal', a, b, 4.4, 5, 0, L(rgb(180, 140, 60))), k.detail(() => f.letters('eunpyeong_park', (a + b) / 2, 4.5, 0.38, { col: rgb(40, 40, 42), d: 0.02, t: 0.03, day: 0.03, night: 0.5 })); } else (i % 3 ? plainShop(k, f, a, b, 0.6, 4.4, -0.4, 50 + i) : fitOut(k, f, a, b, 0.6, 4.4, -0.35, ['market', 'shoes', 'cafe'] as Trade[], 50 + i)), f.box('metal', a, b, 4.4, 5, -0.35, 0.3, L(BROWN)); k.detail(() => { door(k, f, (a + b) / 2 - 0.95, (a + b) / 2 + 0.95, 0.05, 2.6, -0.25, { leaves: 2, col: DARK, mat: true }); }); }
         k.detail(() => { for (let u = 3; u < f.len; u += 12) pipe(k, f, u, 0.6, H - 1, L(shade(TAN, 0.75))), cctv(f, u + 2, 5.3); });
@@ -67,14 +67,14 @@ function entrance(k: Kit, f: Face) {
     for (let i = 0; i < 4; i++) { const u = 1.6 + i * 3.8; f.wire('metal', [[u, 7.6, 0], [u, 7.9, 1.1]], 0.05, L(DARK)), f.box('metal', u - 0.28, u + 0.28, 7.6, 7.95, 1, 1.35, L(DARK), true), f.wash(u - 1.6, u + 1.6, 7.5, 12.5, 0.04, rgb(120, 92, 54)); }
     // carts pushed together, scooters, bicycles, notices
     for (let j = 0; j < 9; j++) { const u = 1.9 + j * 0.3, c = L(rgb(150, 152, 154)); f.wire('metal', [[u, 0.55, -3.4], [u, 1, -3.4], [u, 1, -2.6], [u, 0.55, -2.7]], 0.025, c, true), f.wire('metal', [[u, 0.15, -3.3], [u, 0.55, -3.3], [u, 0.3, -2.6]], 0.025, c); }
-    for (let i = 0; i < 5; i++) { const u = -7 + i * 1.5, c = L([rgb(122, 40, 36), rgb(44, 46, 50), rgb(160, 160, 154)][i % 3]), t = L(rgb(28, 28, 30)), wh = (d: number) => f.wire('metal', Array.from({ length: 10 }, (_, j) => [u, 0.27 + Math.sin(j * 0.628) * 0.24, d + Math.cos(j * 0.628) * 0.24] as V3), 0.1, t, true); wh(1.5), wh(2.7), f.box('metal', u - 0.16, u + 0.16, 0.35, 0.72, 1.3, 2.1, c, true), f.box('metal', u - 0.13, u + 0.13, 0.72, 0.8, 1.2, 2, t, true), f.wire('metal', [[u, 0.3, 2.7], [u, 1, 2.45]], 0.14, c), f.box('metal', u - 0.28, u + 0.28, 1, 1.04, 2.38, 2.44, t, true), f.box('metal', u - 0.17, u + 0.17, 0.25, 0.3, 1.9, 2.4, c, true); }
-    rack(k, f, W + 0.8, 1.6, 7, 0, 0.8, 9), notice(k, f, 2.4, 1.4, 0.6, 0.9, 0.12), notice(k, f, W - 0.65, 1.5, 0.7, 1, 0.12);
+    for (let i = 0; i < 5; i++) { const u = -9 + i * 1.5, c = L([rgb(122, 40, 36), rgb(44, 46, 50), rgb(160, 160, 154)][i % 3]), t = L(rgb(28, 28, 30)), wh = (d: number) => f.wire('metal', Array.from({ length: 10 }, (_, j) => [u, 0.27 + Math.sin(j * 0.628) * 0.24, d + Math.cos(j * 0.628) * 0.24] as V3), 0.1, t, true); wh(1.5), wh(2.7), f.box('metal', u - 0.16, u + 0.16, 0.35, 0.72, 1.3, 2.1, c, true), f.box('metal', u - 0.13, u + 0.13, 0.72, 0.8, 1.2, 2, t, true), f.wire('metal', [[u, 0.3, 2.7], [u, 1, 2.45]], 0.14, c), f.box('metal', u - 0.28, u + 0.28, 1, 1.04, 2.38, 2.44, t, true), f.box('metal', u - 0.17, u + 0.17, 0.25, 0.3, 1.9, 2.4, c, true); }
+    rack(k, f, W + 0.8, 1.6, 6, 0, 0.8, 9), notice(k, f, 2.4, 1.4, 0.6, 0.9, 0.12), notice(k, f, W - 0.65, 1.5, 0.7, 1, 0.12);
     for (let i = 0; i < 6; i++) { const p = f.xz(1 + i * 2.6, 3.4); bollard(k, p[0], 0, p[1], { h: 0.8 }); }
     // the round of setts before it, rings of two reds let into grey
     for (let n = 0; n < 4; n++) for (let i = 0; i < 20; i++) { const a = Math.PI * ((i + 0.5 * (n % 2)) / 20), q = 1.1 + n * 1.05, p = f.at(W / 2 + Math.cos(a) * q * 1.25, 0.055, 0.3 + Math.sin(a) * q * 0.55), c = (i + n * 3) % 7 < 2 ? rgb(138, 84, 66) : rgb(132, 130, 124); k.box('stone', p[0], 0.03, p[2], 0.16, 0.03, 0.1, a, L(c)); }
   });
   // the pylon by the street: amber box over a round clinic's board on a dark post
-  const p = f.xz(W + 7, 1.6), q = new Face(k, [p[0] - 0.05, p[1] - 1.1], [p[0] - 0.05, p[1] + 1.1]), h = new Face(k, [p[0] + 0.45, p[1] + 1.1], [p[0] + 0.45, p[1] - 1.1]), z = new Face(k, f.xz(W + 8.2, 1.9), f.xz(W + 5.8, 1.9));
+  const p = f.xz(-4, 0.9), q = new Face(k, [p[0] - 0.05, p[1] - 1.1], [p[0] - 0.05, p[1] + 1.1]), h = new Face(k, [p[0] + 0.45, p[1] + 1.1], [p[0] + 0.45, p[1] - 1.1]), z = new Face(k, f.xz(-2.8, 1.2), f.xz(-5.2, 1.2));
   void q, void h;
   k.box('metal', p[0], -0.4, p[1], 0.16, 7.6, 0.16, 0.25, L(rgb(52, 54, 58))); const b = new Face(k, z.b, z.a);
   for (const g of [z, b]) lightbox(g, 0, g.len, 4.9, 7, g === z ? -0.55 : 0, g === z ? 0.02 : 0.05, rgb(188, 142, 48), { night: 1.1 }), g.letters('eunpyeong_mart', g.len / 2, 5.6, 0.62, { col: rgb(40, 40, 42), d: g === z ? 0.03 : 0.06, t: 0.04, day: 0.02, night: 0.05, fit: 2 }), lightbox(g, 0.15, g.len - 0.15, 3.9, 4.7, g === z ? -0.5 : 0, g === z ? 0 : 0.04, rgb(70, 86, 110), { night: 0.8 }), g.letters('eunpyeong_b_hair', g.len / 2, 4.1, 0.36, { col: rgb(206, 206, 200), d: g === z ? 0.01 : 0.05, t: 0.03, night: 1, fit: 1.6 });
@@ -132,7 +132,7 @@ export function yeonseo(k: Kit, part: 0 | 1) {
   const R = rng(850), goods: RGB[] = [rgb(150, 62, 46), rgb(168, 120, 56), rgb(92, 118, 62), rgb(176, 168, 150), rgb(120, 54, 60), rgb(186, 142, 92)];
   /** An open shop of the market: a floor full of crates and trays under bare bulbs, somebody behind them. */
   const stall = (f: Face, a: number, b: number, h: number, seed: number) => {
-    const Q = rng(seed * 13 + 1); room(k, f, a, b, 0.05, h, -0.1, 4.5, { floor: rgb(96, 92, 88), wall: rgb(150, 146, 136), ceil: rgb(150, 148, 140), lamps: 'none' });
+    const Q = rng(seed * 13 + 1); room(k, f, a, b, 0.05, h, -0.1, 4.5, { floor: rgb(96, 92, 88), wall: rgb(112, 104, 92), ceil: rgb(120, 114, 104), lamps: 'none' });
     k.detail(() => {
       for (let d = 0; d < 2; d++) for (let u = a + 0.3; u < b - 0.9; u += 1.02) { const y = 0.45 + d * 0.22, c = goods[Math.floor(Q() * 6)], z = 0.45 - d * 0.75; f.box('metal', u, u + 0.78, 0.05, y, z - 0.6, z, L([rgb(150, 110, 50), rgb(60, 92, 120), rgb(140, 140, 134)][Math.floor(Q() * 3)], 0.1, 0.1), true); for (let i = 0; i < 4; i++) ball(k, 'conc', [f.at(u + 0.2 + (i % 2) * 0.36, 0, z - 0.16 - Math.floor(i / 2) * 0.27)[0], y + 0.05, f.at(u + 0.2 + (i % 2) * 0.36, 0, z - 0.16 - Math.floor(i / 2) * 0.27)[2]], 0.15, L(shade(c, 0.8 + Q() * 0.35)), 4, 0.8); }
       for (let i = 0; i < Math.round((b - a) / 1.9); i++) { const p = f.at(a + 0.6 + i * 1.9, h - 0.75, 0.3 - (i % 2)); ball(k, 'inn', p, 0.09, I(rgb(255, 232, 180), 0.5, 3), 6), k.bar('conc', p, [p[0], h, p[2]], 0.012, 0.012, L(DARK)); }
@@ -154,7 +154,7 @@ export function yeonseo(k: Kit, part: 0 | 1) {
     for (let i = 0; i < n; i++) stall(f, i * q + 0.15, (i + 1) * q - 0.15, 2.95, Math.round(f.len * 10) + i), f.box('conc', i * q - 0.15, i * q + 0.15, 0, 3.6, -0.1, 0.06, L(rgb(140, 136, 128)));
     f.box('conc', f.len - 0.15, f.len, 0, 3.6, -0.1, 0.06, L(rgb(140, 136, 128))), f.rect('metal', 0, f.len, 2.95, 3.6, 0, L(rgb(82, 80, 78)));
     awning(f, 0.1, f.len - 0.1, 3.55, 0.9, s ? 1.9 : 1.5, rgb(74, 108, 86));
-    if (f.len > 10) { ['eunpyeong_mk_ginseng', 'eunpyeong_mk_fish', 'eunpyeong_mk_eomuk', 'eunpyeong_mk_side'].slice(0, s ? 4 : 2).forEach((id, i) => f.letters(id as never, f.len * (0.13 + i * (s ? 0.24 : 0.5)), 3.85, 0.62, { col: rgb(206, 204, 196), side: rgb(120, 40, 40), d: 0.04, t: 0.08, night: 1 })); if (s) lightbox(f, f.len - 5.2, f.len - 1, 4.7, 6.9, 0.02, 0.22, rgb(196, 192, 184)), f.letters('eunpyeong_mk_pc', f.len - 3.1, 5.4, 0.8, { col: rgb(128, 40, 42), d: 0.23, t: 0.04, night: 0.8, fit: 3.5 }); }
+    if (f.len > 10) { ['eunpyeong_mk_ginseng', 'eunpyeong_mk_fish', 'eunpyeong_mk_eomuk', 'eunpyeong_mk_side'].slice(0, s ? 3 : 2).forEach((id, i) => f.letters(id as never, f.len * (0.13 + i * (s ? 0.24 : 0.5)), 3.85, 0.62, { col: rgb(206, 204, 196), side: rgb(120, 40, 40), d: 0.04, t: 0.08, night: 1 })); if (s) lightbox(f, f.len - 5.2, f.len - 1, 4.7, 6.9, 0.02, 0.22, rgb(196, 192, 184)), f.letters('eunpyeong_mk_pc', f.len - 3.1, 5.4, 0.8, { col: rgb(128, 40, 42), d: 0.23, t: 0.04, night: 0.8, fit: 3.5 }); }
     k.detail(() => { cooler(f, f.len * 0.45, 4.6, 0.02), pipe(k, f, 0.3, 0.1, HA, L(rgb(120, 122, 122))); for (let i = 0; i < 3; i++) { const y = HA - 0.2 - i * 0.13; f.wire('conc', Array.from({ length: 9 }, (_, j) => [(f.len * j) / 8, y - 0.22 * Math.sin((j / 8) * 3.14), 0.12 + i * 0.05]), 0.025, L(DARK)); } });
   }
   k.roof('conc', A, HA, 0.5, 0.25, L(BLUE, 1.2, 0), L(rgb(92, 112, 100)));
