@@ -297,3 +297,15 @@ export function ivyPost(k: Kit, x: number, z: number, y: number, h: number, r: n
     }
   });
 }
+/** The inside of a room behind a front: floor, ceiling and three walls between d0 and d1 (both negative). */
+export function chamber(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: number, d0: number, d1: number, wall: RGB, floor: RGB, ceil: RGB) {
+  const D = (d0 - d1) / 2;
+  k.quad('inn', f.at(u0, y0, d0), f.at(u1, y0, d0), f.at(u1, y0, d1), f.at(u0, y0, d1), In(floor, D), [[1000, 0], [1000 + u1 - u0, 0], [1000 + u1 - u0, d0 - d1], [1000, d0 - d1]]);
+  k.quad('inn', f.at(u0, y1, d1), f.at(u1, y1, d1), f.at(u1, y1, d0), f.at(u0, y1, d0), In(ceil, D));
+  inWall(k, f, u0, u1, y0, y1, d1, wall, D + 1), inWall(k, new Face(k, f.xz(u0, d0), f.xz(u0, d1)), 0, d0 - d1, y0, y1, 0, wall, D), inWall(k, new Face(k, f.xz(u1, d1), f.xz(u1, d0)), 0, d0 - d1, y0, y1, 0, wall, D);
+}
+/** A plant of leaf cards in a pot or a bed, for indoors and out. */
+export function plant(k: Kit, p: V3, h: number, seed: number, n = 9, lit = 1) {
+  const R = rng(seed);
+  for (let i = 0; i < n; i++) { const a = R() * 6.283, t = R(); card(k, 'eunpyeong_twig', [p[0] + Math.cos(a) * 0.16 * h * t, p[1] + h * 0.25 * t, p[2] + Math.sin(a) * 0.16 * h * t], a, h * (0.3 + 0.16 * R()), h * (0.5 + 0.45 * R()), (R() - 0.5) * 1.3, (0.55 + 0.35 * R()) * lit, [p[0], p[1] + h * 0.3, p[2]], false); }
+}

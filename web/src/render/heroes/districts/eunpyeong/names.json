@@ -230,5 +230,21 @@
  "eunpyeong_cloth": {
   "t": "기와, 물길을 그리다",
   "f": "extra"
+ },
+ "eunpyeong_civil": {
+  "t": "종합민원실",
+  "f": "semi"
+ },
+ "eunpyeong_council": {
+  "t": "은평구의회",
+  "f": "extra"
+ },
+ "eunpyeong_lounge": {
+  "t": "어울림라운지",
+  "f": "extra"
+ },
+ "eunpyeong_rest": {
+  "t": "쉼마루",
+  "f": "semi"
  }
 }
