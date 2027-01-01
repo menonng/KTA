@@ -290,6 +290,7 @@ pub const HEIGHTS: &[([f32; 2], f32, f32, u8)] = &[
 /// plots under a new building that has walls of its own): a point inside. They leave the map.
 #[rustfmt::skip]
 pub const GONE: &[[f32; 2]] = &[
+    [5464.6, -1075.6], // six square metres of 'building' before the door of 을지로's employment office: a shelter or a vent
     [2133.0, 1613.5], // the 90 m slab on the pavement before 마포대로's hotel
     [4384.0, -1466.0], [4383.0, -1456.5], [4391.0, -1457.0], // slices of the hotel at 세종대로's back
     [4305.4, -35.1], [4299.1, -40.0], [4292.4, -92.0], // houses pulled down for 서울역's twin offices
