@@ -1,7 +1,9 @@
 // 을지로·명동·시청: what several of its buildings have in common.
 import * as THREE from 'three';
 import { Face, rgb, type Hole, type Kit, type LetterLook, type Look, type Mat, type RGB, type V2, type V3 } from '../../kit';
+import { room } from '../../indoors';
 import { fitOut, type Trade } from '../../trades';
+import { inside, roofUnit } from '../ydp/fittings';
 import names from './names.json';
 
 const NAMES = names as Record<string, { t: string; f: string }>;
@@ -12,6 +14,9 @@ export const DARK = rgb(36, 38, 41), STEEL = rgb(158, 161, 163), PALE = rgb(206,
 
 /** A cut-out name of names.json on a wall. */
 export const put = (f: Face, id: string, u: number, y: number, h: number, o: Partial<LetterLook> = {}) => f.letters(NAMES[`euljiro_${id}`], u, y, h, { col: rgb(244, 245, 244), day: 0.14, night: 1.1, ...o });
+
+/** The same for what takes the name of a shared one (ydp/fittings.ts bankHall). */
+export const nameOf = (id: string) => NAMES[`euljiro_${id}`] as never;
 
 /** Mirror glass of any outline on a wall, its panes pw x ph metres counted from (u, y) = (0, y0). */
 export function glassPlate(k: Kit, f: Face, pts: V2[], d: number | ((u: number, y: number) => number), pw: number, ph: number, col: RGB, o: { line?: number; dark?: boolean; use?: number; y0?: number } = {}) {
@@ -110,3 +115,31 @@ export const rowOf = (f: Face, ids: string[], u: number, y: number, h: number, g
   for (const id of ids) u += put(f, id, u, y, h, { align: 'left', ...o }).w + gap;
   return u;
 };
+
+/** A room of nothing but cash machines behind a front, each between frosted screens, somebody at some of them; its glass is the caller's. */
+export function atmRoom(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: number, d: number, col: RGB, seed: number, deep = 3) {
+  const q = inside(k, f, y0, d, seed), H = y1 - y0, n = Math.max(1, Math.floor((u1 - u0 - 0.2) / 1)), w = (u1 - u0 - 0.2) / n, v = deep - 0.35;
+  room(k, f, u0, u1, y0, y1, d, deep, { floor: rgb(150, 148, 144), wall: rgb(206, 205, 200), ceil: rgb(214, 214, 210), lamps: 'spots' });
+  k.detail(() => {
+    q.box(u0, u1, 2.06, 2.56, v - 0.18, v, col, 0.5), q.box(u0, u1, 2.02, 2.06, v - 0.2, v, rgb(236, 236, 230), 1.2);
+    for (let i = 0; i < n; i++) {
+      const u = u0 + 0.1 + (i + 0.5) * w;
+      q.box(u - 0.35, u + 0.35, 0, 0.84, v - 0.36, v, rgb(176, 180, 184)), q.box(u - 0.35, u + 0.35, 0.84, 0.9, v - 0.52, v, rgb(64, 68, 74)), q.box(u - 0.35, u + 0.35, 0.9, 1.74, v - 0.16, v, rgb(196, 199, 202)), q.box(u - 0.35, u + 0.35, 1.76, 1.98, v - 0.13, v, col, 0.5);
+      q.box(u - 0.25, u + 0.1, 1.03, 1.35, v - 0.175, v - 0.16, rgb(70, 124, 168), 1), q.box(u - 0.2, u + 0.06, 1.23, 1.3, v - 0.182, v - 0.175, rgb(222, 228, 232), 1), q.box(u + 0.17, u + 0.3, 1.2, 1.25, v - 0.18, v - 0.16, DARK), q.box(u + 0.17, u + 0.3, 1.02, 1.12, v - 0.18, v - 0.16, DARK);
+      for (let p = 0; p < 9; p++) q.box(u - 0.06 + (p % 3) * 0.045, u - 0.025 + (p % 3) * 0.045, 0.9, 0.912, v - 0.44 + Math.floor(p / 3) * 0.05, v - 0.41 + Math.floor(p / 3) * 0.05, rgb(186, 190, 192));
+      q.box(u - w / 2 - 0.015, u - w / 2 + 0.015, 0.5, 1.95, v - 0.8, v, rgb(168, 184, 188), 0.1);
+      if (q.R() < 0.45) q.who(u, v - 1, false, 3.14);
+    }
+    q.box(u1 - 0.4, u1 - 0.12, 0, 0.72, 0.5, 0.78, DARK), q.box(u0 + 0.1, u0 + 0.7, 1.0, 1.05, 0.4, 0.8, rgb(150, 120, 88)), q.box(u0 + 0.36, u0 + 0.44, 0, 1, 0.56, 0.64, DARK);
+    q.box(u0 + w, u0 + w + 0.16, H - 0.16, H, 1, 1.16, rgb(40, 42, 44));
+  });
+}
+
+/** What stands on a flat roof: a run of outdoor units on rails, a water tank on legs, a stair house with its door, vents, pipes. `y` is the deck. */
+export function roofGear(k: Kit, f: Face, y: number, o: { units?: [number, number, number]; tank?: V2; house?: [number, number, number, number]; vents?: V2[]; duct?: [number, number, number] }) {
+  if (o.units) { const [u, d, n] = o.units; for (let i = 0; i < n; i++) k.detail(() => roofUnit(f, u + i * 1.25, y + 0.1, d)); k.detail(() => { for (const e of [0.16, 0.66]) f.box('metal', u - 0.2, u + n * 1.25, y, y + 0.1, d + e, d + e + 0.08, L(rgb(96, 100, 102))); f.wire('metal', [[u - 0.2, y + 0.3, d - 0.12], [u + n * 1.25 + 0.6, y + 0.3, d - 0.12], [u + n * 1.25 + 0.6, y + 0.02, d - 0.12]], 0.09, L(rgb(170, 170, 162))); }); }
+  if (o.house) { const [u0, u1, d0, d1] = o.house; f.box('conc', u0, u1, y, y + 2.7, d0, d1, L(rgb(134, 132, 126), 1.8, 0.9), true), f.box('conc', u0 - 0.15, u1 + 0.15, y + 2.7, y + 2.88, d0 - 0.15, d1 + 0.15, L(rgb(116, 115, 110)), true); k.detail(() => { f.box('metal', u0 + 0.5, u0 + 1.45, y + 0.1, y + 2.1, d1, d1 + 0.05, L(rgb(84, 96, 100))), f.box('metal', u0 + 1.3, u0 + 1.36, y + 1, y + 1.12, d1 + 0.05, d1 + 0.1, L(STEEL)); }); }
+  if (o.tank) { const [u, d] = o.tank, p = f.xz(u, d); k.tube('metal', p[0], p[1], 1.05, y + 0.5, y + 2.5, L(rgb(150, 156, 158), 0, 0.5), 14); k.detail(() => { for (const [a, b] of [[-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7], [0.7, 0.7]]) f.box('metal', u + a - 0.06, u + a + 0.06, y, y + 0.5, d + b - 0.06, d + b + 0.06, L(rgb(90, 94, 96)), true); k.tube('metal', p[0], p[1], 0.3, y + 2.5, y + 2.66, L(rgb(120, 126, 128)), 10), f.wire('metal', [[u + 1.1, y + 0.05, d], [u + 1.1, y + 2.3, d]], 0.07, L(rgb(160, 160, 154))); }); }
+  k.detail(() => { for (const [u, d] of o.vents ?? []) { const p = f.xz(u, d); k.tube('metal', p[0], p[1], 0.16, y, y + 0.8, L(rgb(168, 172, 172)), 8), k.tube('metal', p[0], p[1], 0.28, y + 0.8, y + 1.05, L(rgb(150, 154, 154)), 10); } });
+  if (o.duct) { const [u0, u1, d] = o.duct; f.box('metal', u0, u1, y + 0.35, y + 0.95, d, d + 0.7, L(rgb(160, 164, 164), 1.2, 0), true); k.detail(() => { for (let u = u0 + 0.4; u < u1; u += 2.2) f.box('metal', u, u + 0.08, y, y + 0.35, d + 0.05, d + 0.65, L(rgb(90, 94, 96)), true); }); }
+}

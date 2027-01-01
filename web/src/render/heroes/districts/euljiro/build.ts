@@ -4,7 +4,8 @@ import { bankHead, officeTower } from './cross';
 import { boneTowers, foldedTower, hotel, netTower, silverSlab, twinLines } from './towers';
 import { netHouse, tiltTower } from './slabs';
 import { bandOffice, brickHotel } from './royal';
-import { curtainBank, drumBank, theatre } from './myeong';
+import { curtainBank } from './curtain';
+import { drumBank, theatre } from './myeong';
 import glyphs from './glyphs.json';
 import names from './names.json';
 

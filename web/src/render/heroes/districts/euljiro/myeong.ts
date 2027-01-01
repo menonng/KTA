@@ -1,11 +1,11 @@
-// The crossing of 명동길 and 명동중앙로: the old theatre, the bank with the round tower, the bank behind a pleated curtain.
+// The crossing of 명동길 and 명동중앙로: the old theatre and the bank with the round tower (the bank behind the curtain: curtain.ts).
 // Measured on a 360° photograph of a June evening (docs/districts/euljiro.md), levelled by the theatre's own cornice.
 import * as THREE from 'three';
 import { Face, rgb, rng, type Hole, type Kit, type Look, type RGB, type V2, type V3 } from '../../kit';
 import { along, arc, column, G, hall, L, put, sunk } from './parts';
 
 /** From a to c round the corner b with radius r, d outside of it (left to right seen from outside). */
-function round(a: V2, b: V2, c: V2, r: number, n: number, d = 0): V2[] {
+export function round(a: V2, b: V2, c: V2, r: number, n: number, d = 0): V2[] {
   const u = (p: V2, q: V2): V2 => {
     const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
     return [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
@@ -289,86 +289,4 @@ export function drumBank(k: Kit) {
   mid.box('metal', -1.6, mid.len + 1.6, 2.5, 3.1, 0.25, 0.4, L(rgb(28, 28, 30)), true), put(mid, 'pals', mid.len / 2, 2.62, 0.36, { d: 0.41, t: 0.05 });
   fw.box('metal', fw.len - 5.4, fw.len - 4.2, 0.4, 3, 0.05, 0.3, L(rgb(178, 172, 170)), true), fw.box('face', fw.len - 5.25, fw.len - 4.35, 0.8, 2.8, 0.3, 0.32, G(rgb(150, 44, 40), 0.05, 0.9));
   put(fw, 'sbank', 3.6, 3.12, 0.38, { d: 0.12, t: 0.05, col: rgb(44, 66, 110) });
-}
-
-/**
- * A bank's branch behind a curtain: folded translucent sheets hang in four tiers from the roof, round the corner in a wide bow,
- * a line of light under each tier; at the crossing the lowest one is cut away for the entrance.
- */
-export function curtainBank(k: Kit) {
-  const e: V2 = [5238.55, -712.4], c: V2 = [5216.3, -708.45], s: V2 = [5218.55, -694.8], ne: V2 = [5240.15, -697.1], TOP = 24.7, tiers = [4.05, 8.4, 14.5, 20.45, 24.5];
-  const line = (d: number) => round(e, c, s, 4.6, 14, d), len = (p: V2[]) => p.slice(1).reduce((q, v, i) => q + Math.hypot(v[0] - p[i][0], v[1] - p[i][1]), 0);
-  /** The point t metres along a line of points, d out of it. */
-  const at = (p: V2[], t: number, d: number): V2 => {
-    for (let i = 0; i + 1 < p.length; i++) {
-      const l = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]);
-      if (t <= l || i + 2 === p.length) {
-        const u = [(p[i + 1][0] - p[i][0]) / l, (p[i + 1][1] - p[i][1]) / l];
-        return [p[i][0] + u[0] * t - u[1] * d, p[i][1] + u[1] * t + u[0] * d];
-      }
-      t -= l;
-    }
-    return p[0];
-  };
-  const O = line(0), full = len(O), n = Math.round(full / 0.25), open0 = 15.4, open1 = 26.4;
-  const tone: RGB[] = [rgb(118, 108, 116), rgb(116, 104, 118), rgb(110, 104, 122), rgb(106, 104, 126)], hue: RGB[] = [rgb(120, 26, 92), rgb(150, 24, 120), rgb(104, 34, 150), rgb(60, 40, 150)];
-  for (let j = 0; j < 4; j++)
-    for (let i = 0; i < n; i++) {
-      const a = (full * i) / n, b = (full * (i + 1)) / n, d = (q: number) => (q % 2 ? 0.13 : 0.02), p = at(O, a, d(i)), q = at(O, b, d(i + 1)), cut = a > open0 && b < open1;
-      const y0 = j ? tiers[j] : cut ? tiers[0] : 0.5, y1 = tiers[j + 1] - 0.1, v = i % 3 === 0 ? 0.94 : i % 2 ? 1 : 0.88, l: Look = { col: [tone[j][0] * v, tone[j][1] * v, tone[j][2] * v], aux: [0.02, 0.2 + 0.05 * ((i * 7) % 3), 0] };
-      k.quad('face', [p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]], l);
-    }
-  for (const f of along(k, line(0.24))) for (const y of [...tiers.slice(1), tiers[0] + 0.04]) f.box('metal', 0, f.len, y - 0.14, y + 0.12, -0.25, 0, L(rgb(140, 136, 142))), y > 5 && f.box('face', 0, f.len, y - 0.1, y + 0.05, 0, 0.05, G(rgb(206, 192, 214), 0.05, 1.25));
-  // the coloured light behind the sheets, strongest under each line; shapes cut out of the lower tiers
-  for (const [i, f] of along(k, line(0.16)).entries()) for (let j = 0; j < 4; j++) {
-    const lo = j ? tiers[j] : i ? tiers[0] : 1;
-    f.wash(0, f.len, tiers[j + 1] - 0.15, lo + (j ? 0.4 : 1.2), 0, hue[j]);
-    if (j) f.wash(0, f.len, lo + 0.15, lo + 2.6, 0, hue[j]);
-  }
-  k.detail(() => {
-    const white = G(rgb(186, 186, 190), 0.02, 0.7), R = rng(23);
-    for (const [t0, t1] of [[2, 14], [28, 34]]) for (let i = 0; i < 6; i++) {
-      const t = t0 + (t1 - t0) * R(), f = new Face(k, at(O, t, 0.2), at(O, t + 1, 0.2)), y = 5 + R() * 8, a = R() * 6, q = 0.4 + R() * 0.5;
-      const P = (e: number, g: number): V2 => [Math.cos(a + e) * (q + g), y + Math.sin(a + e) * (q + g)];
-      for (let j = 0; j < 7; j++) f.plate('face', [P(j * 0.3, 0), P(j * 0.3, 0.17 * Math.sin((j / 7) * 3.1)), P(j * 0.3 + 0.3, 0.17 * Math.sin(((j + 1) / 7) * 3.1)), P(j * 0.3 + 0.3, 0)], 0, 0.02, white, white);
-    }
-    const b = new Face(k, at(O, 12.9, 0.2), at(O, 13.9, 0.2));
-    b.box('metal', 0, 0.42, 5.4, 9, 0, 0.03, L(rgb(168, 150, 70)));
-  });
-  // the house behind, and its other two sides
-  for (const f of along(k, line(-0.9))) f.glass(0, f.len, 4.4, TOP - 0.4, 0, { nu: Math.max(1, Math.round(f.len / 1.5)), nv: 6, col: rgb(48, 50, 56), line: 0.03 });
-  for (const f of along(k, [s, ne, e])) f.rect('stone', 0, f.len, 0, TOP, 0, L(rgb(124, 122, 120), 1.5, 0.8));
-  sunk(k, new Face(k, s, ne), 'stone', 5, 23, [0, 1, 2, 3].flatMap((j) => [4, 9.6, 15.2].map((u) => ({ u0: u, u1: u + 2.6, y0: 6.3 + j * 4.2, y1: 8 + j * 4.2 }))), L(rgb(124, 122, 120), 1.5, 0.8), { col: rgb(46, 54, 60), d: 0.02, deep: 0.15 });
-  k.cap('conc', [...line(-0.4), ne], TOP - 0.5, L(rgb(112, 112, 112)));
-  for (const f of along(k, line(0.1))) f.box('metal', 0, f.len, TOP - 0.2, TOP, -0.35, 0.1, L(rgb(132, 130, 136)));
-  k.box('metal', 5230, TOP - 0.5, -703.5, 5, 2.6, 3.4, 0.17, L(rgb(134, 134, 134), 1.2, 0));
-  // ground floor: at the bow a white hall set back under a coffered ceiling, shops along the rest
-  const cutF = (t0: number, t1: number, d: number, m: number) => along(k, Array.from({ length: m + 1 }, (_, i) => at(O, t0 + ((t1 - t0) * i) / m, d)));
-  const [north] = cutF(0.2, open0, -0.8, 1), [west] = cutF(open1, full - 0.2, -0.8, 1);
-  hall(k, north, 0, north.len, 0.05, 4, 0, ['beauty', 'clothes'], 161, rgb(158, 152, 150), { fill: 14, bay: 1.6, bar: 2.8 });
-  hall(k, west, 0, west.len, 0.05, 4, 0, ['beauty', 'shoes'], 167, rgb(158, 152, 150), { fill: 7, bay: 1.6, bar: 2.8 });
-  const p0 = at(O, open0 + 0.2, -2.3), p1 = at(O, open1 - 0.2, -2.3), hallF = new Face(k, p0, p1);
-  hall(k, hallF, 0, hallF.len, 0.05, 3.5, 0, ['bank'], 171, rgb(170, 172, 166), { fill: hallF.len, bay: 1.45, bar: 2.6, col: rgb(120, 98, 66), door: hallF.len / 2 - 1.8 });
-  hallF.box('metal', 0, hallF.len, 3.5, 3.86, -0.2, 0.05, L(rgb(118, 96, 62)));
-  const bow = Array.from({ length: 9 }, (_, i) => at(O, open0 + ((open1 - open0) * i) / 8, 0.05));
-  k.cap('stone', [...bow, p1, p0], 3.86, L(rgb(172, 168, 158)), true), k.cap('stone', [...bow, p1, p0], 0.05, L(rgb(140, 137, 132), 0.8, 0.8));
-  k.detail(() => {
-    // coffers in the ceiling
-    const R = rng(3);
-    for (let i = 0; i < 5; i++) for (let j = 0; j < 9; j++) if (R() > 0.25) {
-      const u = 0.9 + j * ((hallF.len - 1.4) / 9) + (i % 2) * 0.3, p = hallF.xz(u, 0.5 + i * 0.5);
-      k.box('stone', p[0], 3.74, p[1], 0.2, 0.12, 0.2, Math.atan2(-hallF.t[1], hallF.t[0]), L(rgb(146, 141, 130)), true);
-    }
-  });
-  for (const [a, b] of [[at(O, open0, 0), p0], [p1, at(O, open1, 0)]] as [V2, V2][]) {
-    const f = new Face(k, a, b);
-    f.box('stone', 0, f.len, 0, 3.9, -0.12, 0.12, L(rgb(160, 156, 150), 1.4, 1.3), true);
-  }
-  put(hallF, 'wbank', hallF.len / 2, 3.55, 0.26, { d: 0.06, t: 0.04 });
-  // the branch's sign upright at the east end, small names on the west side
-  const nf = new Face(k, O[0], O[1]), up = new Face(k, nf.xz(2.2, 0.3), nf.xz(2.2, 1.35)), down = new Face(k, nf.xz(2.42, 1.35), nf.xz(2.42, 0.3));
-  for (const f of [up, down]) f.rect('metal', 0, f.len, 9.4, 15.6, 0, L(rgb(44, 58, 92))), put(f, 'wbank', f.len / 2, 14.5, 0.8, { down: 1.25, d: 0.01, t: 0.05 });
-  nf.box('metal', 2.2, 2.42, 9.4, 15.6, 0.28, 1.37, L(rgb(44, 58, 92)));
-  const wf = new Face(k, O[O.length - 2], O[O.length - 1]);
-  wf.box('face', wf.len - 1.9, wf.len - 0.9, 3.2, 4.4, 0.3, 0.36, G(rgb(176, 66, 104), 0.05, 1)), put(wf, 'glow', wf.len - 1.5, 2.3, 0.4, { d: 0.3, t: 0.04 }), put(wf, 'floor', wf.len - 3.6, 2.35, 0.32, { d: 0.3, t: 0.04 });
 }
