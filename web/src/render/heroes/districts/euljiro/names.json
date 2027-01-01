@@ -2,6 +2,7 @@
   "euljiro_bankMark": {"t": "너희", "f": "black"},
   "euljiro_bankLong": {"t": "너희은행 본점", "f": "extra"},
   "euljiro_labour": {"t": "중구일자리청", "f": "extra"},
+  "euljiro_slogan": {"t": "일과 사람을 잇습니다", "f": "extra"},
   "euljiro_jobs": {"t": "고용상담센터", "f": "extra"},
   "euljiro_erp": {"t": "세무톡톡", "f": "black"},
   "euljiro_erpLong": {"t": "세무톡톡 을지타워", "f": "extra"},
@@ -35,5 +36,12 @@
   "euljiro_t3": {"t": "보청기", "f": "extra"},
   "euljiro_t4": {"t": "한의원", "f": "extra"},
   "euljiro_t5": {"t": "여행사", "f": "extra"},
-  "euljiro_t6": {"t": "법무사", "f": "extra"}
+  "euljiro_t6": {"t": "법무사", "f": "extra"},
+  "euljiro_five": {"t": "FIVEFAST", "f": "black"},
+  "euljiro_health": {"t": "나란히헬스케어", "f": "extra"},
+  "euljiro_save": {"t": "두빛저축은행", "f": "extra"},
+  "euljiro_motors": {"t": "흔대모터스", "f": "extra"},
+  "euljiro_stream": {"t": "천변국수", "f": "black"},
+  "euljiro_cobbler": {"t": "구두수선", "f": "semi"},
+  "euljiro_parking": {"t": "주차장", "f": "extra"}
 }

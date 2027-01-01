@@ -1,7 +1,7 @@
 // 을지로·명동·시청: what several of its buildings have in common.
 import * as THREE from 'three';
 import { Face, rgb, shade, type Hole, type Kit, type LetterLook, type Look, type Mat, type RGB, type V2, type V3 } from '../../kit';
-import { disc, I, room } from '../../indoors';
+import { disc, I, room, shelves } from '../../indoors';
 import { fitOut, type Trade } from '../../trades';
 import { doors as leaves, inside, roofUnit } from '../ydp/fittings';
 import names from './names.json';
@@ -241,4 +241,33 @@ export function birch(k: Kit, x: number, z: number, h: number, seed: number) {
   k.tube('conc', x, z, 0.075, 0, h * 0.75, L(rgb(168, 166, 158)), 8);
   k.detail(() => { for (let i = 0; i < 9; i++) { const y = 0.3 + i * h * 0.075, t = i * 2.1 + a; k.box('conc', x + Math.cos(t) * 0.066, y, z + Math.sin(t) * 0.066, 0.02, 0.035 + (i % 3) * 0.02, 0.045, -t, L(rgb(52, 50, 46)), true); } });
   k.detail(() => { for (let i = 0; i < 9; i++) { const t = i / 9, b = i * 2.4 + a, r = h * (0.03 + 0.062 * Math.sin(0.5 + t * 2.4)); k.shrub(x + Math.cos(b) * r, h * (0.4 + 0.5 * t), z + Math.sin(b) * r, h * (0.1 - 0.03 * t), seed * 20 + i); } });
+}
+/** Plain rooms behind a side street's glass, one every 8 m or so: a counter and its board, tables, desks or shelves, here and there somebody. */
+export function quiet(k: Kit, g: Face, u0: number, u1: number, H: number, kinds: ('eat' | 'desk' | 'shelf')[], seed: number) {
+  const n = Math.max(1, Math.round((u1 - u0) / 8)), w = (u1 - u0) / n, deep = 6.4;
+  for (let i = 0; i < n; i++) {
+    const a = u0 + i * w + 0.05, b = a + w - 0.1, t = kinds[i % kinds.length], q = inside(k, g, 0.06, 0, seed + i), wall = { eat: rgb(146, 116, 88), desk: rgb(168, 166, 158), shelf: rgb(176, 172, 162) }[t], wood = rgb(120, 92, 66), R = q.R;
+    room(k, g, a, b, 0.06, H, -0.05, deep, { floor: t === 'eat' ? rgb(112, 96, 82) : rgb(132, 132, 128), wall, ceil: t === 'eat' ? rgb(58, 55, 52) : rgb(198, 198, 192), lamps: 'none' });
+    k.detail(() => {
+      for (const v of [1.2, 3, 4.8]) q.box(a + 0.5, b - 0.5, H - 0.12, H - 0.06, v, v + 0.14, rgb(255, 242, 214), 2.6);
+      q.box(a + 0.1, b - 0.1, 2.5, 3.5, deep - 0.14, deep - 0.06, shade(wall, 0.55), 0.05);
+      if (t === 'eat') {
+        q.box(a + w * 0.45, b - 0.3, 0, 1.06, 4.4, 5, wood), q.box(a + w * 0.45 - 0.05, b - 0.25, 1.06, 1.11, 4.34, 5.05, rgb(196, 190, 178)), g.pic('menu', a + w * 0.5, b - 0.5, 2.6, 3.4, -deep + 0.16, 0.9, deep), R() < 0.7 && q.who(a + w * 0.7, 5.5);
+        for (let j = 0; j < Math.floor(w / 2.5); j++) { const u = a + 1.3 + j * 2.5, v = 1.3 + (j % 2) * 1.5; q.box(u - 0.4, u + 0.4, 0.7, 0.74, v - 0.36, v + 0.36, rgb(170, 136, 98)), q.box(u - 0.04, u + 0.04, 0, 0.7, v - 0.04, v + 0.04, DARK); for (const s of [-0.72, 0.72]) q.box(u + s - 0.2, u + s + 0.2, 0.4, 0.45, v - 0.2, v + 0.2, DARK), q.box(u + s * 1.24 - 0.02, u + s * 1.24 + 0.02, 0, 0.84, v - 0.2, v + 0.2, DARK); if (R() < 0.14) q.who(u - 0.72, v, true, -1.57); }
+      } else if (t === 'desk') {
+        for (const v of [1.5, 4]) for (let u = a + 0.9; u + 1.5 < b; u += 2.3) { q.box(u, u + 1.5, 0.7, 0.74, v, v + 0.7, rgb(176, 170, 158)), q.box(u, u + 1.5, 0.3, 1.15, v + 0.7, v + 0.73, rgb(104, 114, 120)), q.box(u + 0.45, u + 1, 0.88, 1.2, v + 0.45, v + 0.48, DARK), q.box(u + 0.5, u + 0.96, 0.4, 0.95, v - 0.55, v - 0.45, rgb(50, 54, 60)); }
+        if (R() < 0.5) q.who(a + w * 0.3, 1.1, true, 0);
+        q.box(b - 1.5, b - 0.2, 0, 2, deep - 0.6, deep - 0.15, rgb(150, 152, 150));
+      } else {
+        shelves(k, g, a + 0.3, b - 0.3, 0.3, 2.4, -deep + 0.12, 4, 'g_game', seed + i, rgb(170, 168, 160), 0.25, deep), q.box(b - 2.2, b - 0.5, 0, 1, 1.6, 2.2, rgb(150, 146, 138)), R() < 0.6 && q.who(b - 1.3, 2.7);
+        for (let j = 0; j < 2; j++) { const u = a + 0.6 + j * 2.4; q.box(u, u + 1.9, 0.1, 1.3, 2.9, 3.5, rgb(140, 138, 132)); for (let h = 0; h < 3; h++) for (let m = 0; m < 3; m++) q.box(u + 0.08 + m * 0.6, u + 0.62 + m * 0.6, 0.2 + h * 0.4, 0.42 + h * 0.4, 2.8, 2.9, shade([rgb(150, 66, 50), rgb(70, 96, 120), rgb(170, 140, 80)][(h + m) % 3], 0.7 + R() * 0.4)); }
+      }
+    });
+  }
+  g.pane(u0, u1, 0.06, H, 0, 0.1, 1.15);
+}
+/** A small maple: three stems from one foot, a loose low crown in layers; `col` its bark, the leaves are the shrubs'. */
+export function maple(k: Kit, x: number, y: number, z: number, h: number, seed: number, col: RGB) {
+  for (let i = 0; i < 3; i++) { const a = seed + i * 2.1, t: V3 = [x + Math.cos(a) * h * 0.2, y + h * 0.62, z + Math.sin(a) * h * 0.2], m: V3 = [x + Math.cos(a) * h * 0.06, y + h * 0.3, z + Math.sin(a) * h * 0.06]; k.bar('conc', [x, y - 0.1, z], m, 0.1, 0.1, L(shade(col, 0.6))), k.bar('conc', m, t, 0.065, 0.065, L(shade(col, 0.6))); }
+  for (let i = 0; i < 9; i++) { const a = i * 2.4 + seed, r = h * (0.16 + 0.15 * ((i * 7) % 3) * 0.5); k.shrub(x + Math.cos(a) * r, y + h * (0.46 + 0.05 * (i % 5)), z + Math.sin(a) * r, h * 0.21, seed * 30 + i); }
 }

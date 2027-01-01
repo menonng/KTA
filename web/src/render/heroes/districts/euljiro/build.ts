@@ -1,7 +1,9 @@
 // 을지로·명동·시청: its hand-built buildings (docs/districts/euljiro.md).
 import type { Kit } from '../../kit';
-import { bankHead, officeTower } from './cross';
-import { boneTowers, foldedTower, hotel, netTower, twinLines } from './towers';
+import { bankHead } from './cross';
+import { officeTower } from './office';
+import { boneTowers } from './bone';
+import { foldedTower, hotel, netTower, twinLines } from './towers';
 import { silverSlab } from './silver';
 import { netHouse } from './slabs';
 import { tiltTower } from './tilt';
