@@ -820,8 +820,10 @@ impl World {
 
     /// Every building over one of the points (x, z each).
     fn over_points(&self, pts: &[f32]) -> Vec<u32> {
-        // (points by 200 m squares: a district's worth of them against every building of the map)
-        let sq = |p: geom::P2| ((p[0] / 200.0).floor() as i32, (p[1] / 200.0).floor() as i32);
+        // (points by 500 m squares: a district's worth of them against every building of the map; the longest
+        // outline, the national museum's, is 400 m from end to end)
+        const REACH: f32 = 500.0;
+        let sq = |p: geom::P2| ((p[0] / REACH).floor() as i32, (p[1] / REACH).floor() as i32);
         let mut near: std::collections::HashMap<(i32, i32), Vec<geom::P2>> = Default::default();
         for p in pts.chunks_exact(2) {
             let (a, b) = sq([p[0], p[1]]);
@@ -831,7 +833,7 @@ impl World {
                 }
             }
         }
-        let over = |b: &data::Building| b.pts.len() >= 3 && near.get(&sq(b.pts[0])).is_some_and(|l| l.iter().any(|&p| geom::dist2(p, b.pts[0]) < 200.0 * 200.0 && geom::point_in_polygon(p, &b.pts)));
+        let over = |b: &data::Building| b.pts.len() >= 3 && near.get(&sq(b.pts[0])).is_some_and(|l| l.iter().any(|&p| geom::dist2(p, b.pts[0]) < REACH * REACH && geom::point_in_polygon(p, &b.pts)));
         self.map.buildings.iter().enumerate().filter(|(_, b)| over(b)).map(|(i, _)| i as u32).collect()
     }
 

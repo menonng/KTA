@@ -22,7 +22,7 @@ const land = (x: number, z: number) => {
  * the walk in the south are on the map as a path only: their shape is a guess.
  */
 export function museum(k: Kit) {
-  const wall = L(170, 171, 170, 1.8, 0.9), pale = L(184, 183, 178, 1.8, 0.9), dim = L(150, 149, 146, 1.8, 0.9), R = rng(372), top = 43, y0 = 8.6, y1 = 34.4, x0 = 4758, x1 = 4818;
+  const wall = L(152, 153, 152, 1.8, 0.9), pale = L(168, 167, 163, 1.8, 0.9), dim = L(150, 149, 146, 1.8, 0.9), R = rng(372), top = 43, y0 = 8.6, y1 = 34.4, x0 = 4758, x1 = 4818;
   const roof = L(150, 150, 146, 3, 3), dark = L(58, 62, 64), rail = L(168, 172, 173), bronze = L(150, 148, 138);
   const quads = (pts: V3[], m: 'stone' | 'metal', l: ReturnType<typeof L>) => k.quad(m, pts[0], pts[1], pts[2], pts[3], l);
   // ---- the two long masses: big slabs, a coping, a clerestory down the spine of the eastern one
