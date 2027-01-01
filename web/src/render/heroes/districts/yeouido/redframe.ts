@@ -181,7 +181,7 @@ export function redA(k: Kit) {
   const oval = Array.from({ length: 20 }, (_, i) => p.xz(64 + 3.6 * Math.cos((i / 20) * 6.2832), 9 + 2.6 * Math.sin((i / 20) * 6.2832)));
   bed(k, oval, { seed: 151, h: 1.0, pines: [5.6, 4.2], dense: 1.1, col: rgb(112, 110, 108) });
   p.face(67, 6.3, 61, 6.3).letters('yeouido_maru', 3, 0.3, 0.62, { col: rgb(206, 206, 202), d: 0.06, t: 0.12, night: 1.5, day: 0.15, side: rgb(150, 150, 148) });
-  reeds(k, p, 57.6, 3.4), reeds(k, p, 70.6, 3.4);
+  reeds(k, p, 57.6, 4.6), reeds(k, p, 70.6, 4.6);
   k.detail(() => bollards(k, p.xz(56.5, 1.5), p.xz(71.5, 1.5), 9, 0.08, 0.8, true));
 }
 /** The lower, its shafts the other way round: 246 m, glass to 231. */

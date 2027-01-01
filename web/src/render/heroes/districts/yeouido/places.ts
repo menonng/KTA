@@ -53,7 +53,7 @@ export const OUTSIDE: number[] = [
   ...box(...GATE_S, 5.1, 5.5, 0, 1.4, 4), ...box(...GATE_S, 21.7, 22.1, 0, 1.4, 4), ...box(...GATE_S, 0.2, 2.1, -3.4, 1.2, 0.4), ...box(...GATE_S, 25.6, 31, -5.2, -3.1, 0.95), ...box(...GATE_S, 23.6, 26, 1, 1.6, 0.42),
   // the red towers: beds along the way between them, the wall with the name, the leaning poles
   ...box(...REDA, 54.9, 57, 9.2, 20.7, 0.42), ...box(...REDA, 54.9, 57, 33.2, 44.7, 0.42), ...box(...REDB, -1, 1.1, 14.7, 24.2, 0.42), ...box(...REDB, -1, 1.1, 35.2, 44.7, 0.42),
-  ...box(...REDA, 61, 67, 6.9, 11.1, 1), ...box(...REDA, 57, 58.2, 2.9, 3.9, 4), ...box(...REDA, 70, 71.2, 2.9, 3.9, 4),
+  ...box(...REDA, 61, 67, 6.9, 11.1, 1), ...box(...REDA, 57, 58.2, 4.1, 5.1, 4), ...box(...REDA, 70, 71.2, 4.1, 5.1, 4),
   // the black hotel's beds
   ...beds([103.8, 3490.05], [142.15, 3538.75], [[2, 21.99], [39.99, 59.98]]), ...beds([105.5, 3567.15], [67.5, 3518.9], [[2, 21.9], [39.8, 59.4]]),
   // store: the hall between the map's two halves, the arms its ropes pull on, the posts of the yellow roof
