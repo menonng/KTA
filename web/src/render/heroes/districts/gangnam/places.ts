@@ -1,0 +1,12 @@
+// 강남역·신논현: where its hand-built buildings stand (docs/districts/gangnam.md: photographs and measures).
+import { boxAt, type HeroPlace } from '../../places';
+
+export const HEROES: HeroPlace[] = [
+  { id: 'gangnam_elec', at: [[8962, 6742], [8950, 6712]], on: [8921, 6646], show: 2600 },
+  { id: 'gangnam_elecpod', at: [[8934, 6672]], on: [8921, 6646], show: 900 },
+  { id: 'gangnam_life', at: [[8850, 6692], [8866, 6693]], on: [8836, 6658], show: 2200 },
+  { id: 'gangnam_trade', at: [[8884, 6786]], on: [8876, 6762], show: 2200 },
+];
+/** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
+export const OUTSIDE: number[] = [];
+void boxAt;
