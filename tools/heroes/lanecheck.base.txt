@@ -2,7 +2,7 @@ land: web/public/data/seoul.terrain.bin
 station plans: 21
 entrances moved, added, taken away: (124, 8, 4)
 streams: [388, 743, 76] taken out
-park obstacles: +1693
+park obstacles: +1881
 parked cars 43571 and 5968 under covers
 road kind 1: 244789 samples, 30 blocked (0.01%), 2 blocked runs >= 4 m
 road kind 2: 189727 samples, 34 blocked (0.02%), 3 blocked runs >= 4 m
