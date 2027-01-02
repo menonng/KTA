@@ -2704,6 +2704,20 @@ if (vGP.y > KTA_CUT && vGP.y < 0.6 && kChannel(vGP.xz)) discard;`;
 // (KTA_CUT: in a cutting the ground goes, 8 cm down; the road that goes down into it stays, and only what
 // crosses it at street level, 3 cm up at least, is cut)
 
+/** The same wells through another material laid on the ground (a lawn's: render/parks.ts). */
+export function openWells<M extends THREE.Material>(m: M): M {
+  const was = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m);
+  m.onBeforeCompile = (s, r) => {
+    was(s, r);
+    Object.assign(s.uniforms, HOLES);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWell;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWell = (modelMatrix * vec4(position, 1.0)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWell;\nuniform vec4 uHole[${MAX_HOLES}];\nuniform vec2 uHoleH[${MAX_HOLES}];\nuniform int uHoleN;`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nfor (int i = 0; i < ${MAX_HOLES}; i++) {\n  if (i >= uHoleN) break;\n  vec4 h = uHole[i];\n  vec2 d = vWell.xz - h.xy, l = vec2(d.x * h.z - d.y * h.w, d.x * h.w + d.y * h.z);\n  if (abs(l.x) < uHoleH[i].x && abs(l.y) < uHoleH[i].y && abs(vWell.y) < 0.6) discard;\n}`);
+  };
+  m.customProgramCacheKey = () => key() + '-wells';
+  return m;
+}
+
 function groundShader(tex: TextureSet, body: string, extraVert: string) {
   return (s: THREE.WebGLProgramParametersWithUniforms) => {
     Object.assign(s.uniforms, HOLES, DOWNTOWN, STREET, RIVER, TRACKS, LANE, WILD);

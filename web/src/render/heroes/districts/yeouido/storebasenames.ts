@@ -20,7 +20,7 @@ export const DELIS: Eat[] = [...eat('bread', 'PARIS CRUST'), ...eat('sweet', '�
 export const TRUCKS8: [string, string][] = [['Oh my yummy', 'Gourmand'], ["Let's Delish", '한솔냉국수'], ['Enjoy your bite', 'GOOD MOOD'], ['So Delicious', '돌장각'], ['Hungry Alley', 'ROLL ON'], ['Night Snack', '전주선빔'], ['Yum Yum', '리앙롤'], ['One More Dish', '샤부미담']];
 export const YOUNGS: [string, Kind][] = [
   ['MATTIN', 'wear'], ['EMISS', 'bag'], ['THATNEVER', 'men'], ['INSILENT', 'men'], ['COOR DAY', 'men'], ['ROCKPISH', 'shoes'],
-  ['STEEL BOOKS', 'books'], ['POINT OF YOU', 'books'], ['UNIFORM B', 'men'], ['DEPOUN', 'wear'], ['STAND OYL', 'bag'],
+  ['STEEL BOOKS', 'books'], ['POINT OF YOU', 'books'], ['UNIFORM B', 'men'], ['STAND OYL', 'bag'],
   ['NIKKE RUSH', 'sport'], ['ADIDAD COURT', 'sport'], ['ARKAT', 'wear'], ['ARKAT HOME', 'kitchen'], ['CASE TEEFY', 'tech'], ['CROCO', 'shoes'], ['MARITHE S', 'wear'], ['O.I.SEA', 'men'], ['30CM GALLERY', 'wear'], ['GLOW YEON', 'wear'], ['VANS DAY', 'shoes'], ['FILM ROLL', 'art'], ['SOUND DONGNE', 'audio'], ['HALF MOON', 'wear'],
   ['COVERNOT', 'men'], ['LEE DENIM', 'wear'], ['LMOOD', 'men'], ['GARDEN OF MIND', 'wear'], ['CAP LAB', 'bag'],
   ['DRINK SHOP', 'cafe'], ['FOLT BURGER', 'burger'],
