@@ -7,6 +7,7 @@ import { P } from './land';
 import { CINE, DOORS, DRUM, F1, F4, F5, F6, fixtures, FLIGHTS, FOOT, FLOORS, LAID, lanes, pieces, PORCH, PORCH_Y, rails, type Floor, type Q, type R4, type Unit } from './mallplan';
 import { along, board, bush, card, flat, manne, poster, tiles } from './mallgoods';
 import type { Cell } from './mallprints';
+import { art } from './mallpop';
 import { deepOf, front, robot, thing } from './mallthings';
 
 const In = (c: RGB, glow = 0, deep = 6): Look => I(c, deep, glow);
@@ -16,6 +17,8 @@ const LOOK: Record<Floor['look'], { floor: RGB; wall: RGB; ceil: RGB; trim: RGB 
   white: { floor: rgb(166, 163, 156), wall: rgb(186, 183, 177), ceil: rgb(194, 192, 187), trim: rgb(164, 163, 158) },
   wood: { floor: rgb(138, 116, 90), wall: rgb(178, 170, 156), ceil: rgb(58, 52, 46), trim: rgb(92, 74, 56) },
   dark: { floor: rgb(148, 146, 141), wall: rgb(124, 120, 115), ceil: rgb(34, 35, 38), trim: rgb(60, 62, 66) },
+  slat: { floor: rgb(140, 134, 125), wall: rgb(184, 178, 168), ceil: rgb(40, 38, 36), trim: rgb(112, 92, 70) },
+  raft: { floor: rgb(137, 132, 125), wall: rgb(188, 185, 178), ceil: rgb(38, 39, 42), trim: rgb(150, 148, 143) },
   bright: { floor: rgb(170, 169, 164), wall: rgb(194, 195, 193), ceil: rgb(184, 186, 187), trim: rgb(176, 178, 178) },
 };
 const V = ([s, t]: Q, y: number): V3 => { const p = P(s, t); return [p[0], y, p[1]]; };
@@ -110,6 +113,12 @@ function ceiling(k: Kit, f: Floor, parts: Q[][]) {
   k.detail(() => {
     if (f.look === 'white') { for (let t = t0 + 1.5; t < t1; t += 3) for (let s = s0 + 1.5; s < s1; s += 3) if (ok(s, t)) disc(k, V([s, t], y - 0.02), 0.13, In(LAMP, 3, 9), 7); for (let t = t0 + 6; t < t1; t += 9) for (let s = s0 + 3; s < s1; s += 6) if (ok(s, t)) strip(s, t, 4.6, 0.14, 0.03, LAMP, 2.4); }
     else if (f.look === 'wood') { for (let t = t0 + 0.3; t < t1; t += 0.42) for (let s = s0; s < s1; s += 6) if (ok(s + 3, t) && ok(s + 0.2, t) && ok(s + 5.8, t)) strip(s + 3, t, 6, 0.17, 0.25, rgb(136, 108, 80), 0.1); for (let t = t0 + 2; t < t1; t += 4) for (let s = s0 + 2; s < s1; s += 4) if (ok(s, t)) disc(k, V([s, t], y - 0.27), 0.14, In(WARM, 3, 9), 7); }
+    else if (f.look === 'slat') { // slats of pale wood under the dark, lines of light let in between them
+      for (let t = t0 + 0.2, i = 0; t < t1; t += 0.3, i++) for (let s = s0; s < s1; s += 5) if (ok(s + 2.5, t) && ok(s + 0.2, t) && ok(s + 4.8, t)) { if (i % 11 === 5) strip(s + 2.5, t, 5, 0.07, 0.2, LAMP, 3); else strip(s + 2.5, t, 5, 0.09, 0.22, rgb(168, 130, 84), 0.14), k.quad('inn', V([s, t + 0.045], y - 0.22), V([s + 5, t + 0.045], y - 0.22), V([s + 5, t + 0.045], y - 0.08), V([s, t + 0.045], y - 0.08), In(rgb(124, 94, 60), 0.06)); }
+      for (let t = t0 + 2; t < t1; t += 3) for (let s = s0 + 2; s < s1; s += 4) if (ok(s, t)) disc(k, V([s, t], y - 0.24), 0.11, In(WARM, 4, 9), 7);
+    } else if (f.look === 'raft') { // the dark with ducts and lamps in tubes; the white rafts are its own (EXTRA)
+      for (let t = t0 + 1.7; t < t1; t += 3.4) for (let s = s0 + 1.6; s < s1; s += 3.2) if (ok(s, t) && !f.units.some((u) => inRect(u.r, s, t))) { const a = V([s, t], y - 0.12); k.box('inn', a[0], y - 0.3, a[2], 0.06, 0.25, 0.06, 0.74, In(rgb(150, 151, 150))), disc(k, [a[0], y - 0.302, a[2]], 0.055, In(LAMP, 5, 9), 6); }
+    }
     else if (f.id === 'cine') return;
     else if (f.look === 'dark') { for (let t = t0 + 2; t < t1; t += 4) for (let s = s0 + 2.5; s < s1; s += 5) if (ok(s, t)) strip(s, t, 4.4, 0.1, 0.5, LAMP, 3), ok(s + 2, t + 2) && disc(k, V([s + 2, t + 2], y - 0.45), 0.1, In(WARM, 4, 9), 6); }
     else { // pale pipes and ducts under an open slab, tracks of lamps
@@ -128,7 +137,7 @@ export const inside = (id: string) => (k: Kit) => {
     k.detail(() => { put(z.r, 0.006, shade(c, 0.62)), put([z.r[0] + 0.07, z.r[1] + 0.07, z.r[2] - 0.07, z.r[3] - 0.07], 0.012, c); if (z.k) for (let i = 0; i * 0.6 < z.r[2] - z.r[0] - 0.3; i++) for (let j = i % 2; j * 0.6 < z.r[3] - z.r[1] - 0.3; j += 2) { const s = z.r[0] + 0.07 + i * 0.6, t = z.r[1] + 0.07 + j * 0.6; level(k, b([s, t, Math.min(s + 0.6, z.r[2] - 0.07), Math.min(t + 0.6, z.r[3] - 0.07)]), f.y + 0.016, In(rgb(58, 58, 62)), 0); } });
   }
   const open = f.open ?? [], parts = pieces(f, open);
-  for (const p of parts) level(k, p, f.y + f.h, In(L.ceil, f.look === 'dark' ? 0 : 0.06), f.look === 'white' ? 3 : 0, true);
+  for (const p of parts) level(k, p, f.y + f.h, In(L.ceil, L.ceil[0] < 0.1 ? 0 : 0.06), f.look === 'white' ? 3 : 0, true);
   ceiling(k, f, parts);
   for (const h of open) { // what one sees up there: the edges of the slab, lit from below; where nothing is cut, the next floor's underside
     const y0 = f.y + f.h, up = over(f, h), y1 = up ?? y0 + 0.9, c: Q[] = [[h[0], h[1]], [h[2], h[1]], [h[2], h[3]], [h[0], h[3]]];
@@ -164,12 +173,12 @@ function bare(k: Kit, f: Floor, n: number) {
 }
 /** What hangs under every ceiling: air outlets, sprinklers, loudspeakers, cameras, printed hangings along the walks, green signs at the doors. */
 function overhead(k: Kit, f: Floor, parts: Q[][], n: number) {
-  const top = f.y + f.h, b = f.polys.flat(), s0 = Math.min(...b.map((p) => p[0])), s1 = Math.max(...b.map((p) => p[0])), t0 = Math.min(...b.map((p) => p[1])), t1 = Math.max(...b.map((p) => p[1])), ok = (s: number, t: number) => parts.some((p) => inPoly(p, s, t)) && !f.units.some((u) => inRect(u.r, s, t)), dark = f.look === 'dark', rim = In(dark ? rgb(70, 72, 76) : rgb(168, 168, 164)); let i = 0;
+  const top = f.y + f.h, b = f.polys.flat(), s0 = Math.min(...b.map((p) => p[0])), s1 = Math.max(...b.map((p) => p[0])), t0 = Math.min(...b.map((p) => p[1])), t1 = Math.max(...b.map((p) => p[1])), ok = (s: number, t: number) => parts.some((p) => inPoly(p, s, t)) && !f.units.some((u) => inRect(u.r, s, t)), dark = f.look === 'dark' || f.look === 'raft' || f.look === 'slat', rim = In(dark ? rgb(70, 72, 76) : rgb(168, 168, 164)); let i = 0;
   const tall = f.id === 'cine'; if (!tall) for (let s = s0 + 3; s < s1; s += 6) for (let t = t0 + 3.2; t < t1; t += 6, i++) { if (!ok(s, t)) continue;
     const c = V([s, t], top - (f.h > 5 ? 0.9 : 0.05)); disc(k, c, 0.36, rim, 10), disc(k, [c[0], c[1] - 0.02, c[2]], 0.24, In(dark ? rgb(44, 46, 50) : rgb(190, 190, 186)), 8), disc(k, [c[0], c[1] - 0.03, c[2]], 0.1, rim, 5);
     const q = V([s + 1.4, t + 1.1], top - 0.14); k.bar('inn', q, [q[0], top, q[2]], 0.03, 0.03, In(STEEL)), disc(k, q, 0.05, In(rgb(150, 60, 50)), 6);
     if (i % 3 === 0) { const e = V([s - 1.5, t + 1.5], top - 0.2); k.box('inn', e[0], e[1] - 0.1, e[2], 0.1, 0.2, 0.08, 0.7, In(BLACK)), k.bar('inn', e, [e[0], top, e[2]], 0.02, 0.02, In(BLACK)); } if (i % 5 === 1) { const e = V([s + 1.5, t - 1.5], top - 0.16); disc(k, [e[0], e[1] + 0.01, e[2]], 0.11, In(rgb(176, 176, 172)), 8), k.tube('inn', e[0], e[2], 0.07, e[1] - 0.07, e[1] + 0.1, In(rgb(30, 32, 36)), 7); } }
-  if (dark || f.look === 'bright') for (let t = t0 + 3.4; t < t1; t += 6) for (let s = s0; s < s1 - 4; s += 4) if (ok(s + 0.1, t) && ok(s + 3.9, t) && !tall) { const y = top - (dark ? 0.34 : 0.95); if (dark) k.bar('inn', V([s, t], y), V([s + 4, t], y), 0.34, 0.26, In(rgb(58, 60, 65))), k.bar('inn', V([s, t + 0.5], y + 0.14), V([s + 4, t + 0.5], y + 0.14), 0.09, 0.09, In(rgb(90, 60, 52))); for (const e of [0.9, 2.9]) { const a = V([s + e, t - 0.8], y); k.bar('inn', a, [a[0] + 0.05, a[1] - 0.17, a[2] + 0.04], 0.1, 0.1, In(dark ? rgb(34, 35, 38) : rgb(190, 190, 188))), disc(k, [a[0] + 0.05, a[1] - 0.175, a[2] + 0.04], 0.05, In(LAMP, 4), 5); } k.bar('inn', V([s, t - 0.8], y + 0.02), V([s + 4, t - 0.8], y + 0.02), 0.04, 0.04, In(BLACK)); }
+  if (f.look !== 'slat' && (dark || f.look === 'bright')) for (let t = t0 + 3.4; t < t1; t += 6) for (let s = s0; s < s1 - 4; s += 4) if (ok(s + 0.1, t) && ok(s + 3.9, t) && !tall) { const y = top - (dark ? 0.34 : 0.95); if (dark) k.bar('inn', V([s, t], y), V([s + 4, t], y), 0.34, 0.26, In(rgb(58, 60, 65))), k.bar('inn', V([s, t + 0.5], y + 0.14), V([s + 4, t + 0.5], y + 0.14), 0.09, 0.09, In(rgb(90, 60, 52))); if (f.look !== 'raft') for (const e of [0.9, 2.9]) { const a = V([s + e, t - 0.8], y); k.bar('inn', a, [a[0] + 0.05, a[1] - 0.17, a[2] + 0.04], 0.1, 0.1, In(dark ? rgb(34, 35, 38) : rgb(190, 190, 188))), disc(k, [a[0] + 0.05, a[1] - 0.175, a[2] + 0.04], 0.05, In(LAMP, 4), 5); } k.bar('inn', V([s, t - 0.8], y + 0.02), V([s + 4, t - 0.8], y + 0.02), 0.04, 0.04, In(BLACK)); }
   const L = HANG[f.id] ?? [[s0 + (s1 - s0) * 0.35, 47.8, 't'], [s0 + (s1 - s0) * 0.62, 47.8, 't'], [s0 + (s1 - s0) * 0.8, 47.8, 't']]; L.forEach(([s, t, o], j) => { if (ok(s, t)) hang(k, [s, t], o as 's' | 't', f.h > 5 ? f.y + 3.4 : top - 0.98, top, 'way', (j + n) % 3, 1.7); });
   for (const w of f.walls) for (const [a, c] of w.gaps ?? []) { const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), m = (a + c) / 2, p: Q = [w.a[0] + ((w.b[0] - w.a[0]) * m) / l, w.a[1] + ((w.b[1] - w.a[1]) * m) / l], q = face(k, w.a, w.b), e = q.len * (m / l); void p; for (const d of [0.19, -0.19]) q.box('inn', e - 0.24, e + 0.24, f.y + 2.58, f.y + 2.76, Math.min(d, 0), Math.max(d, 0), In(rgb(50, 140, 96), 0.9), true); }
 }
@@ -185,14 +194,53 @@ const sign = (k: Kit, q: Face, id: 'yongsan_i_mallin', u: number, y: number, h: 
 /** A board of directions hung from above: dark, white letters. */
 function way(k: Kit, a: Q, b: Q, y: number, top: number, id: string) { k.detail(() => { const q = face(k, a, b), r = face(k, b, a); for (const e of [q, r]) e.box('inn', 0, e.len, y, y + 0.5, -0.06, 0, In(rgb(38, 42, 50), 0.2)), e.letters(id as 'yongsan_i_way3', e.len / 2, y + 0.14, 0.24, { col: rgb(224, 222, 214), d: 0.005, t: 0.01, day: 0.8, night: 0.8, m: 'inn', ms: 'inn' }); for (const u of [0.3, q.len - 0.3]) k.bar('inn', q.at(u, y + 0.5, 0), q.at(u, top, 0), 0.03, 0.03, In(STEEL)); }); }
 
+/** What hangs over the eastern block's ground floor and its way in, drawn as a thing of its own (build.ts). */
+export const overGround = (k: Kit) => k.detail(() => { const f = FLOORS.find((q) => q.id === 'e1')!; porch(k, f.y), groundFloor(k, f.y, f.h); });
+/** A white raft under the dark: its belly, its edge, a line of light round it. */
+function raft(k: Kit, c: Q, a: number, b: number, y: number, n = 40, pow = 0.62) {
+  const at = (i: number, m: number, v: number): V3 => { const t = (i / n) * 6.2832, C = Math.cos(t), S = Math.sin(t); return V([c[0] + Math.sign(C) * Math.abs(C) ** pow * (a + m), c[1] + Math.sign(S) * Math.abs(S) ** pow * (b + m)], v); }, w = In(rgb(192, 190, 184), 0.1);
+  for (let i = 0; i < n; i++) k.tri('inn', at(i, 0, y), at(i + 1, 0, y), V(c, y), w), k.quad('inn', at(i + 1, 0, y), at(i, 0, y), at(i, 0, y + 0.24), at(i + 1, 0, y + 0.24), w), k.quad('inn', at(i, 0.02, y - 0.012), at(i + 1, 0.02, y - 0.012), at(i + 1, -0.07, y - 0.012), at(i, -0.07, y - 0.012), In(LAMP, 3, 9));
+  for (let s = c[0] - a + 1.2; s < c[0] + a - 0.8; s += 1.9) for (let t = c[1] - b + 0.9; t < c[1] + b - 0.6; t += 1.7) { const p = V([s, t], y - 0.02); k.box('inn', p[0], p[1], p[2], 0.1, 0.03, 0.1, 0.74, In(BLACK), true), disc(k, [p[0], p[1] - 0.005, p[2]], 0.06, In(LAMP, 5, 9), 6); }
+}
+/** A lamp of paper on its wire. */
+const paper = (k: Kit, s: number, t: number, y: number, r: number, top: number) => { const p = V([s, t], y); ball(k, 'inn', p, r, In(rgb(226, 204, 160), 0.75), r > 0.24 ? 10 : 8), k.bar('inn', [p[0], y + r, p[2]], [p[0], top, p[2]], 0.01, 0.01, In(BLACK)); };
+/** The ground floor of the eastern block over one's head: rafts and the name of the clothes' floor, white ducts and paper lamps over the bread, stars of tubes over the burgers. */
+function groundFloor(k: Kit, y: number, h: number) {
+  const top = y + h; raft(k, [35, 54.5], 9.8, 4.9, y + 2.92), raft(k, [28.4, 65.4], 3.8, 3.2, y + 2.92, 30), raft(k, [45.9, 70.6], 2.5, 4.4, y + 2.92, 30);
+  for (const [a, b] of [[[29.4, 59.7], [40.6, 59.7]], [[24.9, 49.6], [24.9, 59.4]]] as [Q, Q][]) { const q = face(k, a, b); q.box('inn', 0, q.len, y + 2.46, y + 2.5, -0.05, 0, In(BLACK), true), void q.letters('yongsan_i_fashion', q.len / 2 - 0.3, y + 2.5, q.len > 10.5 ? 0.5 : 0.44, { col: rgb(220, 220, 214), d: 0.02, t: 0.05, day: 1.1, night: 1.1, m: 'inn', ms: 'inn' }); for (let u = 0.5; u < q.len; u += 1.6) k.bar('inn', q.at(u, y + 2.48, -0.02), q.at(u, top, -0.02), 0.012, 0.012, In(STEEL)); const m = q.len - 1; q.plate('inn', [[m, y + 2.5], [m + 0.5, y + 2.5], [m + 0.44, y + 2.82], [m + 0.58, y + 2.78], [m + 0.62, y + 2.9], [m + 0.36, y + 3], [m + 0.14, y + 3], [m - 0.12, y + 2.9], [m - 0.08, y + 2.78], [m + 0.06, y + 2.82]], 0.02, 0.05, In(rgb(220, 220, 214), 1.1)); }
+  for (const s of [50.2, 54.4, 58.4]) { for (let t = 61.4; t < 75; t += 2.6) k.bar('inn', V([s, t], top - 0.3), V([s, t + 2.56], top - 0.3), s === 54.4 ? 0.9 : 0.55, 0.42, In(rgb(178, 177, 172), 0.07)); for (const t of [64, 69, 73.4]) { const p = V([s, t], top - 0.56); k.tube('inn', p[0], p[2], 0.17, p[1] - 0.1, p[1] + 0.1, In(rgb(170, 170, 166)), 9), disc(k, [p[0], p[1] - 0.101, p[2]], 0.14, In(rgb(52, 53, 56)), 9); } }
+  const R = rng(91); for (let i = 0; i < 36; i++) paper(k, 48.9 + ((i * 0.618) % 1) * 10.4, 61.6 + (i / 36) * 13.6, y + 2.42 + R() * 0.55, [0.15, 0.2, 0.27][i % 3], top);
+  for (const [s, t] of [[52, 51.6], [54.8, 53.6], [52.2, 55.8], [55, 57.8], [58.6, 52.6], [58.8, 56.6]]) for (let i = 0; i < 7; i++) { const a = i * 0.9, e = 0.45 + (i % 3) * 0.16, v = y + 2.66 + i * 0.07, c = Math.cos(a) * e, d = Math.sin(a) * e; k.bar('inn', V([s - c, t - d], v), V([s + c, t + d], v + (i % 2 ? 0.12 : -0.08)), 0.035, 0.035, In(LAMP, 3)); if (!i) k.bar('inn', V([s, t], v), V([s, t], top), 0.02, 0.02, In(BLACK)); }
+  { const q = face(k, [60.9, 46.2], [60.9, 56.8]); for (let i = 0; i < 8; i++) q.box('inn', 0, q.len, y + 1.98 + i * 0.08, y + 2.045 + i * 0.08, -0.06, 0.02, In(rgb(196, 196, 192), 0.1), true); for (let i = 0; i < 5; i++) { const u = 1.2 + i * 2.05, p = q.at(u, y + 1.8, 0.1); k.tube('inn', p[0], p[2], 0.1, p[1], p[1] + 0.14, In(WARM, 2), 7); } }
+  // steamers of bamboo in stacks on the counter of the dumplings, one with its lid off
+  for (let i = 0; i < 9; i++) { const p = V([61.75 + (i % 2) * 0.1, 67.2 + i * 0.94], 0), n = 2 + ((i * 7) % 4); for (let j = 0; j < n; j++) k.tube('inn', p[0], p[2], 0.17, y + 1.1 + j * 0.1, y + 1.19 + j * 0.1, In(shade(rgb(176, 140, 92), 0.9 + (j % 2) * 0.16), 0.05), 10); if (i % 3 === 1) for (let j = 0; j < 4; j++) ball(k, 'inn', [p[0] + Math.cos(j * 1.57) * 0.07, y + 1.12 + n * 0.1, p[2] + Math.sin(j * 1.57) * 0.07], 0.045, In(rgb(204, 198, 184), 0.1), 6, 0.8); }
+}
+/** The way in through the arcade: pictures in frames between slats, a counter of lamps along the foot, mats, leaves of glass folded back. */
+function porch(k: Kit, y: number) {
+  const [s0, t0, s1, t1] = PORCH; for (const q of [face(k, [s0 + 0.02, t1], [s0 + 0.02, t0]), face(k, [s1 - 0.02, t0], [s1 - 0.02, t1])]) { for (let u = 0.2; u < q.len; u += 0.14) if (Math.abs(((u + 0.35) % 2.4) - 1.2) > 0.72) q.box('inn', u - 0.025, u + 0.025, y + 0.1, y + 3.1, 0, 0.05, In(rgb(146, 116, 80), 0.04)); for (let i = 0; i < 3; i++) poster(q, 0.85 + i * 2.4 + (q.len - 6.6) / 2, y + 0.75, 1.2, (i * 2 + (q.n[0] > 0 ? 1 : 0)) % 6, 0, 0.9); q.box('inn', 0, q.len, y + 3.02, y + 3.06, 0, 0.08, In(WARM, 2.4), true), q.box('inn', 0, q.len, y, y + 0.1, 0, 0.06, In(rgb(70, 66, 60))); }
+  for (const s of [s0 + 0.1, s1 - 0.1]) for (const t of [t0 + 0.5, t1 - 1.4]) { const q = face(k, [s, t], [s, t + 1]); q.pane(0, 1, y + 0.05, y + 2.7, 0, 0.1, 1), q.box('inn', 0, 1, y + 1, y + 1.05, -0.04, 0.04, In(STEEL), true); }
+  for (let i = 0; i < 2; i++) { const t = t0 - 0.5 - i * 1.5; level(k, [[s0 + 0.5, t - 1.3], [s1 - 0.5, t - 1.3], [s1 - 0.5, t], [s0 + 0.5, t]], y + 0.014, In(i ? rgb(96, 92, 86) : rgb(70, 70, 72)), 0); }
+}
+/** The drum: long hangings in a ring, a ring of running words over the counter, paper and gilt balls under the lamps' rings, round lamps on a wire along the glass. */
+function drumFair(k: Kit, y: number) {
+  const top = 9.68, c = DRUM, at = (a: number, r: number, v: number): V3 => V([c[0] + Math.sin(a) * r, c[1] + Math.cos(a) * r], v);
+  for (let i = 0; i < 8; i++) { const a = -1.75 + i * 0.5, r = 8.3, w = 0.095, lo = 4.55, hi = lo + 4.72; for (const e of [1, -1]) art(k, [at(a + w * e, r, lo), at(a - w * e, r, lo), at(a - w * e, r, hi), at(a + w * e, r, hi)], 'tall', i % 4, 0.35); for (const v of [lo, hi]) k.bar('inn', at(a - w - 0.01, r, v), at(a + w + 0.01, r, v), 0.05, 0.05, In(rgb(120, 92, 62))); for (const e of [-1, 1]) k.bar('inn', at(a + e * w, r, hi), at(a + e * w, r, top), 0.01, 0.01, In(STEEL)); }
+  const m: Q = [c[0], 62.4], N = 36, e = (i: number, r: number, v: number): V3 => V([m[0] + Math.cos((i / N) * 6.2832) * r, m[1] + Math.sin((i / N) * 6.2832) * r], v); for (let i = 0; i < N; i++) { const a = (i % 6) / 6; card(k, [e(i + 1, 3.3, y + 3.5), e(i, 3.3, y + 3.5), e(i, 3.3, y + 4.05), e(i + 1, 3.3, y + 4.05)], 'tick', 0, 1, [1, 1, 1], 1 - a - 0.1666, 1 - a), k.quad('inn', e(i, 3.0, y + 3.5), e(i + 1, 3.0, y + 3.5), e(i + 1, 3.0, y + 4.05), e(i, 3.0, y + 4.05), In(STEEL, 0.1)), k.quad('inn', e(i, 3.3, y + 3.5), e(i + 1, 3.3, y + 3.5), e(i + 1, 3.0, y + 3.5), e(i, 3.0, y + 3.5), In(WARM, 1.6)), i % 9 === 0 && k.bar('inn', e(i, 3.15, y + 4.05), e(i, 3.15, top), 0.018, 0.018, In(STEEL)); }
+  { const q = face(k, [m[0] - 1, m[1] + 2.6], [m[0] + 1, m[1] + 2.6]); void q.letters('yongsan_info', 1, y + 0.42, 0.4, { col: rgb(150, 92, 58), d: 0.02, t: 0.03, day: 0.3, night: 0.4, m: 'inn', ms: 'inn' }); for (let i = 0; i < 10; i++) { const a = i * 0.63 + 0.3, p = V([m[0] + Math.cos(a) * 2.28, m[1] + Math.sin(a) * 2.28], y + 1.1), w = V([m[0] + Math.cos(a) * 3.28, m[1] + Math.sin(a) * 3.28], 0), l = Math.hypot(w[0] - p[0], w[2] - p[2]), n: Q = [(w[0] - p[0]) / l, (w[2] - p[2]) / l]; k.box('inn', p[0], p[1], p[2], 0.12, 0.03, 0.08, Math.atan2(n[0], n[1]), In(BLACK)); for (let j = 0; j < 2; j++) { const u = j ? 0.02 : -0.11, e2 = (x: number, v: number, z: number): V3 => [p[0] + n[1] * x - n[0] * z, p[1] + v, p[2] - n[0] * x - n[1] * z]; card(k, [e2(u, 0.02, -0.04), e2(u + 0.09, 0.02, -0.04), e2(u + 0.09, 0.2, 0.04), e2(u, 0.2, 0.04)], i % 3 === 2 ? 'cover' : 'post', (i + j * 2) % 6, 0.25); } } for (const a of [0.9, 3.4, 5.4]) { const p = V([m[0] + Math.cos(a) * 2.2, m[1] + Math.sin(a) * 2.2], y + 1.1); k.tube('inn', p[0], p[2], 0.09, p[1], p[1] + 0.16, In(WHITE), 8), bush(k, p[0], p[1] + 0.12, p[2], 0.22, Math.round(a * 9)); } }
+  const R = rng(12); for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 0.5 + 0.52 * Math.sqrt(i) * 1.05, p = V([m[0] + Math.cos(a) * r, m[1] + Math.sin(a) * r], 6.6 + R() * 2.3), q = 0.17 + R() * 0.24; ball(k, 'inn', p, q, i % 3 ? In(rgb(206, 196, 176), 0.35) : In(rgb(168, 128, 62), 0.12), 10), k.bar('inn', [p[0], p[1] + q, p[2]], [p[0], top, p[2]], 0.01, 0.01, In(STEEL)); }
+  const W = (i: number): V3 => { const a = -1.72 + (i / 34) * 3.44; return at(a, 10, y + 3.1 + 0.28 * Math.sin(i * 1.3)); }; for (let i = 0; i < 34; i++) k.bar('inn', W(i), W(i + 1), 0.014, 0.014, In(BLACK)), Math.abs(i - 16.5) > 2 && ball(k, 'inn', W(i), 0.11, In(LAMP, 2.2), 7);
+  // (the fair's picture laid on the floor where one turns to the moving stairs)
+  art(k, [V([-1.9, 48.9], y + 0.018), V([2.7, 48.9], y + 0.018), V([2.7, 47.54], y + 0.018), V([-1.9, 47.54], y + 0.018)], 'fest', 0, 0.02, 0, 1, [0.72, 0.72, 0.72]);
+  // (a mat and rows of pale stone on the way from the doors, a round of darker stone under the counter)
+  for (const [r0, r1, l] of [[3.2, 3.5, rgb(122, 96, 68)], [5.4, 5.6, rgb(150, 128, 98)], [7.6, 7.7, rgb(122, 116, 108)]] as [number, number, RGB][]) for (let i = 0; i < N; i++) k.quad('inn', e(i, r0, y + 0.012), e(i, r1, y + 0.012), e(i + 1, r1, y + 0.012), e(i + 1, r0, y + 0.012), In(l)); level(k, [[c[0] - 2.4, 69.4], [c[0] + 2.4, 69.4], [c[0] + 2.4, 71.4], [c[0] - 2.4, 71.4]], y + 0.014, In(rgb(78, 76, 74)), 0);
+}
 /** How far back a small shop's counter stands on the food floor. */
 const D1 = 1;
 const EXTRA: Partial<Record<string, (k: Kit, f: Floor) => void>> = {
   // the drum's door: a ramp up from the pavement inside the glass, the name over the counter, mats
   c1: (k, f) => {
     const q = face(k, [DRUM[0] - 2.6, 74.9], [DRUM[0] + 2.6, 74.9]); k.quad('inn', q.at(0, 0.36, 0), q.at(5.2, 0.36, 0), q.at(5.2, F1 + 0.01, -3.4), q.at(0, F1 + 0.01, -3.4), In(rgb(120, 118, 114)), [[1000, 0], [1005.2, 0], [1005.2, 3.4], [1000, 3.4]]);
-    k.detail(() => { for (let i = 0; i < 2; i++) { const s = DRUM[0] - 7.4 + i * 14.8 - 0.6; thing(k, { k: 'plant', r: [s, 64, s + 1.2, 65.2], o: 't+', h: 1 }, f.y, 70 + i); } });
-    way(k, [-18, 58.1], [-12.4, 58.1], f.y + 2.7, f.y + 4, 'yongsan_i_way3');
+    k.detail(() => drumFair(k, f.y)), way(k, [-18, 58.1], [-12.4, 58.1], f.y + 2.7, f.y + 4, 'yongsan_i_way3'), way(k, [1.4, 47.2], [1.4, 50.6], f.y + 2.62, f.y + f.h, 'yongsan_i_eat');
   },
   c2: (k, f) => { // the slab's edge and the ceiling over the door's two storeys, rings of lamps in it
     const fr = face(k, [-20, 58.15], [0, 58.15]); fr.rect('inn', 0, 20, f.y + f.h, 9.8, 0, In(rgb(170, 168, 162))), level(k, FOOT, 9.72, In(rgb(186, 182, 174), 0.05), 0, true);
@@ -213,6 +261,7 @@ const EXTRA: Partial<Record<string, (k: Kit, f: Floor) => void>> = {
     const [s0, t0, s1, t1] = PORCH, y = PORCH_Y[1]; const q = face(k, [s0, t1], [s1, t1]); k.quad('inn', q.at(0, y + 0.01, 0), q.at(q.len, y + 0.01, 0), q.at(q.len, F1 + 0.01, -(t1 - t0)), q.at(0, F1 + 0.01, -(t1 - t0)), In(rgb(122, 118, 112)), [[1000, 0], [1004, 0], [1004, 7], [1000, 7]]);
     for (const s of [s0, s1]) face(k, [s, t0], [s, t1]).rect('inn', 0, t1 - t0, -0.3, f.y + 0.02, 0, In(rgb(96, 92, 86)));
     level(k, [[s0, t0], [s1, t0], [s1, t1], [s0, t1]], f.y + 3.2, In(rgb(200, 190, 172), 0.1), 0, true); k.detail(() => { for (let t = t0 + 1; t < t1; t += 1.6) disc(k, V([(s0 + s1) / 2, t], f.y + 3.17), 0.22, In(WARM, 3, 9), 10); });
+    way(k, [44.4, 60.2], [48.2, 60.2], f.y + 2.62, f.y + f.h, 'yongsan_i_eat'), way(k, [24.4, 45.9], [24.4, 49.4], f.y + 2.62, f.y + f.h, 'yongsan_i_square');
   },
   e4: (k, f) => way(k, [19.6, 47], [19.6, 50], f.y + 2.7, f.y + f.h, 'yongsan_i_garden4'),
   // the garden's storey: a lantern of books on brass hung in the drum, ivy, a long table of plants

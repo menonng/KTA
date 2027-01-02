@@ -4,6 +4,7 @@ import { ball, I, shelves } from '../../indoors';
 import { Face, rgb, rng, shade, type Kit, type RGB, type V2, type V3 } from '../../kit';
 import { P } from './land';
 import { along, board, bush, card, DYE, flat, furnish, hung, lying, leaning, manne, pair, pile, shoe, shown, type Ware } from './mallgoods';
+import { pop } from './mallpop';
 import type { R4, Thing, Way } from './mallplan';
 
 export const COATS: RGB[] = [rgb(40, 44, 54), rgb(112, 98, 82), rgb(74, 82, 74), rgb(168, 160, 148), rgb(86, 58, 56), rgb(64, 78, 110)], HAIR = rgb(26, 22, 20), DOLL = rgb(214, 208, 200);
@@ -126,7 +127,7 @@ export function thing(k: Kit, q: Thing, y: number, seed: number) {
       if (q.g) for (let i = 0; i < 12; i++) { const a = i * 2.33 + 0.5, p = at(a, r - 0.14, h), yaw = Math.atan2(Math.cos((a / n) * 6.2832), Math.sin((a / n) * 6.2832)), F = new Face(k, [p[0], p[2]], [p[0] + Math.cos(yaw), p[2] - Math.sin(yaw)]); i % 3 === 0 ? flat(F, 'sale', 0, -0.11, 0.11, p[1], p[1] + 0.26, 0, 0.5) : (flat(F, 'boxes', i % 2, -0.16, 0.16, p[1], p[1] + 0.22, 0, 0.12, undefined, (i % 5) * 0.2, (i % 5) * 0.2 + 0.196), k.quad('inn', F.at(-0.16, p[1] + 0.22, 0), F.at(0.16, p[1] + 0.22, 0), F.at(0.16, p[1] + 0.22, -0.1), F.at(-0.16, p[1] + 0.22, -0.1), In(rgb(140, 146, 152)))); } break;
     }
     case 'stage': furnish(q.k, f, W, D, h, y, 0, seed), robot(k, f.at(W * 0.62, y + 0.28, -D * 0.52), yawOf(f) - 0.15, 2.45, [rgb(196, 197, 196), rgb(54, 82, 142)]); break;
-    default: furnish(q.k, f, W, D, h, y, q.g ?? 0, seed); break;
+    default: pop(q.k, f, W, D, h, y, q.g ?? 0, seed) || furnish(q.k, f, W, D, h, y, q.g ?? 0, seed); break;
     case 'plant': { const p = f.xz(W / 2, -D / 2); k.tube('inn', p[0], p[1], W * 0.42, y, y + 0.55, In(rgb(150, 146, 138)), 12); bush(k, p[0], y + 0.5, p[1], 0.75, seed), bush(k, p[0], y + 1.1, p[1], 0.6, seed + 1); break; }
     case 'desk': {
       if (q.g && W < 1.5) { box(0.1, W - 0.1, 0, h + 0.25, 0.3, D - 0.3, rgb(150, 44, 42), 0.15), flat(f, 'tap', 0, 0.18, W - 0.18, y + 0.8, y + h + 0.15, -0.29, 1), flat(f, 'post', seed % 6, 0.3, W - 0.3, y + 0.1, y + 0.72, -0.29, 0.3), box(W - 0.3, W - 0.14, h * 0.5, h * 0.62, 0.24, 0.3, BLACK); break; }
