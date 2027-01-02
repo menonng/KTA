@@ -406,9 +406,69 @@ export type HeroMats = Record<Mat, THREE.MeshStandardMaterial>;
 
 // Things indoors: lit by the shop's own ceiling and by what day comes in through the glass, not by
 // the sun and sky outside (nothing stands over them that would keep those out).
+const STUFF = /* glsl */ `
+// What a plain face indoors is made of, told by its paint: timber with boards and grain, brushed metal, woven cloth, grained leather,
+// polished stone underfoot, stippled plaster on walls, pinholed boards overhead. Each has a grain for the hand's distance (under a
+// centimetre), one for a room's (centimetres to a hand's breadth) and one for a hall's (a metre), so that it is not one tone from anywhere.
+// q: metres on the face; returns what the paint is multiplied by.
+vec3 hkStuff(vec3 c, vec3 p, vec3 n, float seams, out float shine) {
+  vec2 h = normalize(n.xz + vec2(1e-4, 0.0));
+  vec2 q = abs(n.y) > 0.5 ? p.xz : vec2(p.x * h.y - p.z * h.x, p.y);
+  vec2 w = fwidth(q) + 1e-5;
+  float px = max(w.x, w.y), fine = 1.0 - smoothstep(0.002, 0.012, px), mid = 1.0 - smoothstep(0.02, 0.14, px);
+  float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), sat = (mx - mn) / max(mx, 0.02), lum = dot(c, vec3(0.3, 0.55, 0.15));
+  float big = hkN(q * 0.9 + 11.0) * 0.6 + hkN(q * 2.7 + 5.0) * 0.4;
+  // (paint near white burns out under the lamps and shows nothing: taken down to a white that still has tones)
+  float knee = min(1.0, 0.62 / max(lum, 0.3));
+  shine = 0.3;
+  if (c.r > c.g * 1.05 && c.g > c.b * 1.08 && sat > 0.26 && sat < 0.82 && lum > 0.02 && lum < 0.5) {
+    // timber: boards 12 cm wide, each its own tone, rings drawn out along them, a dark joint
+    float v = q.y / 0.12, row = floor(v), ro = hkH(vec2(row, 7.0)), u = q.x + ro * 3.0;
+    float rings = hkN(vec2(u * 1.6, q.y * 42.0 + ro * 40.0)), streak = hkN(vec2(u * 11.0, q.y * 300.0));
+    float e = (0.5 - abs(fract(v) - 0.5)) * 0.12, jn = (1.0 - smoothstep(0.0015, 0.0015 + px, e)) * min(1.0, 0.006 / px);
+    shine = 0.24;
+    return vec3((0.74 + 0.5 * mix(0.5, ro, mid)) * (0.72 + 0.56 * mix(0.5, rings, mid)) * (0.9 + 0.2 * mix(0.5, streak, fine)) * (1.0 - 0.55 * jn) * (0.88 + 0.24 * big)) * vec3(1.0, 0.96 + 0.08 * rings, 0.88 + 0.2 * rings);
+  }
+  if (lum <= 0.03) {
+    // dark leather or moulded plastic: a pebbled grain that catches the light
+    float g = hkN(q * 210.0), g2 = hkN(q * 24.0);
+    shine = 0.5;
+    return vec3(0.7 + 0.6 * mix(0.5, g, fine) + 0.7 * mix(0.5, g2, mid) + 0.5 * big);
+  }
+  if (sat < 0.14 && lum < 0.42) {
+    // metal or grey laminate: brushed along its length, soft bands of wear
+    float br = hkN(vec2(q.x * 5.0, q.y * 520.0)), band = hkN(vec2(q.x * 0.7, q.y * 22.0));
+    shine = 0.62;
+    return vec3((0.88 + 0.24 * mix(0.5, br, fine)) * (0.86 + 0.28 * mix(0.5, band, mid)) * (0.9 + 0.2 * big));
+  }
+  if (sat >= 0.14) {
+    // cloth or a painted board: threads 3 mm apart both ways, ribs a finger apart, nap in patches
+    float wv = sin(q.x * 2094.0) * sin(q.y * 2094.0), rib = sin(q.y * 314.0) * 0.5 + 0.5, nap = hkN(q * 21.0), slub = hkN(vec2(q.x * 5.0, q.y * 160.0));
+    shine = 0.12;
+    return vec3(knee * (1.0 + 0.2 * wv * (1.0 - smoothstep(0.0007, 0.0022, px))) * (0.94 + 0.12 * rib * mid) * (0.78 + 0.44 * mix(0.5, nap, mid)) * (0.9 + 0.2 * mix(0.5, slub, mid)) * (0.86 + 0.28 * big));
+  }
+  if (n.y > 0.5) {
+    // polished stone: grains, clouds, veins
+    float sp = hkN(q * 300.0), sp2 = hkN(q * 34.0), cl = hkN(q * 4.0), vn = 1.0 - smoothstep(0.0, 0.03, abs(hkN(q * 1.1 + 3.0) - 0.5)), vn2 = 1.0 - smoothstep(0.0, 0.02, abs(hkN(q * 3.3 + 9.0) - 0.5));
+    shine = 0.5;
+    return vec3(knee * (0.92 + 0.16 * mix(0.5, sp, fine)) * (0.91 + 0.18 * mix(0.5, sp2, mid)) * (0.92 + 0.15 * cl) * (1.0 - 0.2 * vn) * (1.0 - 0.12 * vn2 * mid) * (0.94 + 0.12 * big)) * vec3(1.0, 0.99, 0.96 + 0.06 * cl);
+  }
+  if (n.y < -0.5) {
+    // ceiling board: boards of 60 cm, rows of pinholes, a soft unevenness
+    vec2 cell = q / 0.014, f = fract(cell) - 0.5, bd = (0.5 - abs(fract(q / 0.6) - 0.5)) * 0.6;
+    float pin = (1.0 - smoothstep(0.1, 0.22, length(f))) * step(0.35, hkH(floor(cell)));
+    float seam = (1.0 - smoothstep(0.003, 0.003 + px, min(bd.x, bd.y))) * min(1.0, 0.01 / px), tone = hkH(floor(q / 0.6));
+    return vec3(knee * (1.0 - 0.3 * pin * fine) * (1.0 - 0.3 * seam * seams) * (0.93 + 0.1 * tone * mid) * (0.86 + 0.26 * big) * (0.9 + 0.2 * mix(0.5, hkN(q * 30.0), mid)));
+  }
+  // plaster and paint: the roller's stipple, the trowel's broad strokes, the sheets' joints showing through
+  float peel = hkN(q * 120.0), tr = hkN(vec2(q.x * 2.2, q.y * 6.0)), tr2 = hkN(q * 19.0);
+  shine = 0.2;
+  return vec3(knee * (0.9 + 0.2 * mix(0.5, peel, fine)) * (0.87 + 0.24 * tr) * (0.9 + 0.2 * mix(0.5, tr2, mid)) * (0.92 + 0.16 * big));
+}
+`;
 const indoors = (key: string, map: THREE.Texture | null) =>
   patch(new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.8, alphaTest: map ? 0.4 : 0, side: THREE.DoubleSide }), key, (f) =>
-    f.replace(
+    (map ? f : f.replace('void main() {', `${STUFF}\nvoid main() {`)).replace(
       '#include <opaque_fragment>',
       `{
         vec3 n = normalize(vHkN);
@@ -442,10 +502,13 @@ const indoors = (key: string, map: THREE.Texture | null) =>
           vec2 e = (0.5 - abs(fract(iq / 0.6) - 0.5)) * 0.6, l = (1.0 - smoothstep(vec2(0.008), 0.008 + iw, e)) * clamp(0.016 / iw, 0.0, 1.0);
           diffuseColor.rgb *= 1.0 - 0.2 * max(l.x, l.y);
         }
+        vec3 stuff = vec3(1.0);
+        ${map ? '' : 'if (vAux.x < 1.25 && !(part == 1.0 && diffuseColor.b < diffuseColor.r * 0.7)) { float sh; stuff = hkStuff(diffuseColor.rgb, vHkP, n, part == 0.0 ? 1.0 : 0.0, sh); if (part == 0.0) shine = sh; }'}
         lit *= n.y > 0.4 ? 0.8 + 0.2 * hkN(vHkP.xz * 0.9) : 1.0;
         diffuseColor.rgb += step(0.4, n.y) * graze * shine;
         float day = 0.5 * exp(-max(vAux.y, 0.0) / 1.8) * (1.0 - uHeroNight) * clamp(0.55 + 0.45 * n.y, 0.2, 1.0);
         outgoingLight = diffuseColor.rgb * (own * lit + day + vAux.x * mix(0.62, 0.5 * shop + 0.1, uHeroNight));
+        ${map ? '' : '{ float L = dot(outgoingLight, vec3(0.3, 0.55, 0.15)), t = 0.42; if (L > t) outgoingLight *= (t + (L - t) / (1.0 + (L - t) * 1.5)) / L; outgoingLight *= stuff; }'}
       }
       #include <opaque_fragment>`,
     ),
