@@ -71,11 +71,19 @@ STREAMS = [
     # the restored brook in the old town, between walls of dressed granite (form 3)
     dict(name='청계천', city=True, form=3, low=4.9, berm=0.5, water=3.6, groove=0.45),
 ]
+# The south-east (docs/notes/southeast.md): without a river plan at hand. ESTIMATES from OSM's water (탄천 55 to 75 m, 양재천 12
+# to 18 m wide), the roads that bound them and the Han's level at the mouth.
+TANCHEON = [(0, 6.6, 26.0, 33.0, 72), (1500, 7.4, 30.0, 37.0, 78), (2900, 8.5, 34.0, 42.0, 84), (3900, 9.1, 38.0, 46.0, 88)]
+YANGJAE = [(0, 4.6, 6.0, 9.5, 36), (1600, 5.2, 7.5, 11.0, 38), (2600, 6.4, 9.0, 13.0, 42)]
+SOUTHEAST = [
+    dict(name='탄천', ways=[1], form=1, low=36.0, berm=2.0, water=32.0, groove=0.5, tab=TANCHEON, reach=100),
+    dict(name='양재천', ways=[2], form=1, low=11.0, berm=1.8, water=7.5, groove=0.4, tab=YANGJAE),
+]
 # 도림천 river plan (서울특별시 2002) read off its tables: metres from the mouth -> bank EL, bed EL, top width
 DORIM = [(2600, 14.9, 7.57, 64), (2910, 15.2, 8.21, 64), (3150, 15.3, 8.7, 64.3), (3300, 15.5, 8.6, 63), (3450, 15.8, 8.7, 61), (3700, 16.2, 9.31, 60), (3900, 16.6, 9.58, 62), (4000, 16.8, 9.8, 64.7), (4250, 17.2, 10.3, 71)]
 
 # Heads of flights where something of the street stands in the way (examples/streamcheck found them)
-AVOID = [(87.4, -8348.3), (1048.5, -10504.9)] + [(-709.0 - k * 0.6, -8733.0 - k * 12) for k in range(12)] + [(-3427.0, 2880.5), (-3957.2, 866.3), (-4066.6, 623.0), (-4036.9, 706.9)]
+AVOID = [(87.4, -8348.3), (1048.5, -10504.9)] + [(-709.0 - k * 0.6, -8733.0 - k * 12) for k in range(12)] + [(-3427.0, 2880.5), (-3957.2, 866.3), (-4066.6, 623.0), (-4036.9, 706.9), (12662.2, 5705.9), (12596.0, 4440.5)]
 
 BRIDGE = 16
 FOOT = 7
@@ -366,7 +374,58 @@ def verges(out, roads, blds, exits):
     return runs
 
 
+def join(a, b):
+    """Two flat lists as one: the second's streams numbered on from the first's."""
+    def parts(f):
+        i, n = 1, int(f[0])
+        for _ in range(n):
+            i += 2 + int(f[i + 1]) * 13
+        out, m = [(n, f[1:i])], int(f[i])
+        i += 1
+        s = i
+        for _ in range(m):
+            i += 5 + 2 * int(f[i + 4])
+        out.append((m, f[s:i]))
+        rest = f[i:]
+        return out, rest
+    (sa, da), ra = parts(a)
+    (sb, db), rb = parts(b)
+    n = sa[0]
+    d, i = list(db[1]), 0
+    while i < len(d):
+        d[i] += n
+        i += 5 + 2 * int(d[i + 4])
+    flat = [sa[0] + sb[0]] + sa[1] + sb[1] + [da[0] + db[0]] + da[1] + d
+    # stairs, stones, drop, verges, mouths: a count, then the rows (a verge's length is its fourth number)
+    i = j = 0
+    for name, w in (('stairs', 4), ('stones', 2), ('drop', 3), ('verges', 0), ('mouths', 3)):
+        rows = [[], []]
+        ends = []
+        for k, (f, at) in enumerate(((ra, i), (rb, j))):
+            m = int(f[at])
+            at += 1
+            for _ in range(m):
+                l = w or 4 + int(f[at + 3])
+                q = list(f[at:at + l])
+                if k and name != 'drop':
+                    q[0] += n
+                rows[k] += q
+                at += l
+            ends.append((m, at))
+        (p, i), (q, j) = ends
+        flat += [p + q] + rows[0] + rows[1]
+    assert i == len(ra) and j == len(rb)
+    return flat
+
+
 def main():
+    global STREAMS
+    add = None
+    if '--southeast' in sys.argv:  # only those of the south-east, put behind the others of an earlier output
+        k = sys.argv.index('--southeast')
+        add = json.load(open(sys.argv[k + 1]))
+        STREAMS = SOUTHEAST
+        del sys.argv[k:k + 2]
     water, survey, dumpf, stepsf, outf = sys.argv[1:6]
     base = os.path.join(os.path.dirname(outf), 'seoul.')  # (the heights and the Han's banks beside it)
     terr = heights(base + 'terrain.bin')
@@ -793,6 +852,9 @@ def main():
     for k in ('stairs', 'stones', 'drop', 'verges', 'mouths'):
         flat.append(len(out[k]))
         flat += [v for q in out[k] for v in q]
+    if add:
+        flat = join(add['flat'], flat)
+        out['streams'] = [{'name': n} for n in add['names']] + out['streams']
     json.dump({'version': 1, 'source': out['source'], 'names': [q['name'] for q in out['streams']], 'flat': flat}, open(outf, 'w'), ensure_ascii=False, separators=(',', ':'))
     print(json.dumps(rep, ensure_ascii=False, indent=1), 'drop', len(out['drop']), sorted(out['drop'], key=lambda v: -v[2])[:12])
 

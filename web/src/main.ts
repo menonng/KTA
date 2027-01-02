@@ -250,7 +250,7 @@ async function boot() {
   const resumeAt = !resume ? null : moved ? { ...resume, x: resume.x + moved[0], z: resume.z + moved[1] } : fromSave && saved!.map !== here.id ? null : resume;
   // Older builds kept the black market's basement 9 km off the map and could save the player
   // there: such a position is dropped (the game starts at the usual spot, the rest carries over).
-  const resumeHere = resumeAt && (Math.abs(resumeAt.x) > 8000 || Math.abs(resumeAt.z) > 8000) ? null : resumeAt;
+  const resumeHere = resumeAt && (resumeAt.x > 17000 || resumeAt.x < -6000 || resumeAt.z > 8600 || resumeAt.z < -12500) ? null : resumeAt;
   // Lamp light on every lit surface (기본 이상); the lowest tier keeps painted pools.
   installLampLighting(Q.shader >= 1);
   installHeadBeams(Q.beams); // 높음·최상: low beams as real lights (render/headbeams.ts)

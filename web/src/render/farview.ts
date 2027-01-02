@@ -37,15 +37,15 @@ if (uFarOn > 0.5) {
 
 const X0 = -21000, Z0 = -27000, STEP = 100, N = 520;
 /** The land's grid under the map (web/public/data/seoul.terrain.bin). */
-const LAND = [-5000, -12000, 9020, 9020];
+const LAND = [-5000, -12000, 17020, 9020];
 const FAR = 45000;
 const CHUNK = 5200;
 const CELL = 1000;
 /** Blocks are made up out to here from the eye; farther the land's own lights and roofs do. */
 const REACH = 13000;
 const WATER = -8.5;
-/** The map's main roads and the Han as a picture (red, green), 6.85 m a pixel. */
-const MASK = [2048, 3072];
+/** The map's main roads and the Han as a picture (red, green), 7 m a pixel. */
+const MASK = [3072, 3072];
 
 const h01 = (a: number, b: number, s: number) => {
   let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(s | 0, 0x9e3779b1);
@@ -134,7 +134,7 @@ void main() {
   vec3 alb = mix(field, town, built);
   alb = mix(alb, wood, tree * (1.0 - built * 0.6));
   // the streets and the river's own banks where the map knows them
-  vec2 mu = (vP.xz - vec2(-5000.0, -12000.0)) / vec2(14020.0, 21020.0);
+  vec2 mu = (vP.xz - vec2(${LAND[0].toFixed(1)}, ${LAND[1].toFixed(1)})) / vec2(${(LAND[2] - LAND[0]).toFixed(1)}, ${(LAND[3] - LAND[1]).toFixed(1)});
   vec2 mk = texture2D(tMap, mu).rg * step(0.0, min(min(mu.x, mu.y), min(1.0 - mu.x, 1.0 - mu.y)));
   alb = mix(alb, vec3(0.095, 0.095, 0.1), mk.x);
   alb = mix(alb, vec3(0.6, 0.62, 0.65), min(uSnow, 1.0) * mix(0.85, 0.45, tree) * smoothstep(0.55, 0.8, vN.y));

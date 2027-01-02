@@ -441,8 +441,11 @@ fn main() {
     for p in names {
         let stem = p.file_stem().unwrap().to_string_lossy().to_string();
         let f: Vec<&str> = stem.split('_').collect();
-        if f.len() == 3 {
-            tiles.insert((f[1].parse::<i32>().unwrap(), f[2].parse::<i32>().unwrap()));
+        if f.len() >= 3 {
+            // (the last two parts of the name: seoul_se_9_6)
+            if let (Ok(x), Ok(z)) = (f[f.len() - 2].parse::<i32>(), f[f.len() - 1].parse::<i32>()) {
+                tiles.insert((x, z));
+            }
         }
         parts.push(std::fs::read(&p).unwrap());
     }

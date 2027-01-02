@@ -34,6 +34,9 @@ pub struct SegGrid {
     pub gaps: Vec<([P2; 2], f32)>,
 }
 
+/// Room kept in a grid for the walls of what the client builds (`append_obstacles`).
+const ROOM: usize = 120_000;
+
 impl SegGrid {
     /// A grid over explicit wall segments (with heights for the camera ray).
     pub fn from_segments(segs: &[[P2; 2]], heights: &[f32], cell: f32) -> SegGrid {
@@ -120,8 +123,10 @@ impl SegGrid {
     /// Walls plus extra solid footprints (corner quads with a height), e.g.
     /// parked cars and street cabinets from the prop generator.
     pub fn with_obstacles(m: &MapData, cell: f32, obstacles: &[([P2; 4], f32)]) -> SegGrid {
-        let mut segs = Vec::new();
-        let mut heights = Vec::new();
+        // (millions of them: at their size and a little more, where doubling left half the room empty)
+        let n = m.buildings.iter().map(|b| b.pts.len()).sum::<usize>() + 4 * (m.signs.iter().filter(|s| s.mount == 3).count() + obstacles.len()) + ROOM;
+        let mut segs = Vec::with_capacity(n);
+        let mut heights = Vec::with_capacity(n);
         let mut mn = [f32::MAX, f32::MAX];
         let mut mx = [f32::MIN, f32::MIN];
         let mut walls = 0u32;
@@ -173,10 +178,64 @@ impl SegGrid {
         g
     }
 
+    /// Every wall that can be told again from the map and the obstacles: (place in `segs`, wall, height).
+    /// (What stands between them, the light boxes, may have left the map since.)
+    fn known(&self, m: &MapData, obstacles: &[([P2; 4], f32)], f: &mut dyn FnMut(usize, [P2; 2], f32)) {
+        let mut k = 0;
+        for b in &m.buildings {
+            let (n, h) = (b.pts.len(), b.height + if b.height > 5.0 { 0.9 } else { 0.0 });
+            for i in 0..n {
+                f(k, [b.pts[i], b.pts[(i + 1) % n]], h);
+                k += 1;
+            }
+        }
+        k = (self.walls + self.signs) as usize;
+        for (q, h) in obstacles {
+            for i in 0..4 {
+                f(k, [q[i], q[(i + 1) % 4]], if *h < 0.0 { f32::NEG_INFINITY } else { *h });
+                k += 1;
+            }
+        }
+    }
+
+    /// For the state a build keeps (web/scripts/bakecore.mjs): the walls that `unfold` can write again are
+    /// zeroed, a fifth of the whole state that need not be sent. False (and nothing done) where they are not
+    /// what the map and the obstacles say.
+    pub fn fold(&mut self, m: &MapData, obstacles: &[([P2; 4], f32)]) -> bool {
+        let walls: usize = m.buildings.iter().map(|b| b.pts.len()).sum();
+        if walls != self.walls as usize || walls + self.signs as usize + obstacles.len() * 4 != self.segs.len() {
+            return false;
+        }
+        let mut same = true;
+        self.known(m, obstacles, &mut |k, s, h| same &= self.segs[k] == s && (self.heights[k] == h || h == f32::NEG_INFINITY && self.heights[k] < 0.0));
+        if same {
+            let (a, b) = (walls, walls + self.signs as usize);
+            for v in [0..a, b..self.segs.len()] {
+                self.segs[v.clone()].fill([[0.0; 2]; 2]);
+                self.heights[v].fill(0.0);
+            }
+        }
+        same
+    }
+
+    /// The walls `fold` took out, back in.
+    pub fn unfold(&mut self, m: &MapData, obstacles: &[([P2; 4], f32)]) {
+        let (mut segs, mut heights) = (std::mem::take(&mut self.segs), std::mem::take(&mut self.heights));
+        self.known(m, obstacles, &mut |k, s, h| {
+            segs[k] = s;
+            heights[k] = h;
+        });
+        (self.segs, self.heights) = (segs, heights);
+    }
+
     /// More obstacle quads after the ones the grid has: the same grid as `with_obstacles` over
     /// the longer list, without going over every wall of the map again.
     pub fn append_obstacles(&mut self, obstacles: &[([P2; 4], f32)]) {
-        let first = self.segs.len();
+        let (first, more) = (self.segs.len(), obstacles.len() * 4);
+        if self.segs.capacity() - first < more {
+            self.segs.reserve_exact(more + ROOM);
+            self.heights.reserve_exact(more + ROOM);
+        }
         for (q, hgt) in obstacles {
             for i in 0..4 {
                 self.segs.push([q[i], q[(i + 1) % 4]]);
@@ -2269,6 +2328,21 @@ mod tests {
         assert!((p.vel[0] - 1.4).abs() < 1e-5 && p.vel[1].abs() < 1e-5, "{:?}", p.vel);
         p.turn_frame(-std::f32::consts::FRAC_PI_2);
         assert!(p.vel[0].abs() < 1e-5 && (p.vel[1] - 1.4).abs() < 1e-5, "{:?}", p.vel);
+    }
+
+    /// What `fold` takes out of the walls `unfold` puts back.
+    #[test]
+    fn walls_fold_and_unfold() {
+        let b = crate::data::Building { pts: vec![[0.0, 0.0], [9.0, 0.0], [9.0, 7.0]], height: 12.0, ..Default::default() };
+        let m = MapData { buildings: vec![b], ..Default::default() };
+        let obs = [([[20.0, 0.0], [21.0, 0.0], [21.0, 1.0], [20.0, 1.0]], 1.5)];
+        let mut g = SegGrid::with_obstacles(&m, 12.0, &obs);
+        let (segs, heights) = (g.segs.clone(), g.heights.clone());
+        assert!(g.fold(&m, &obs));
+        assert!(g.segs.iter().all(|s| *s == [[0.0; 2]; 2]));
+        g.unfold(&m, &obs);
+        assert!(g.segs == segs && g.heights == heights);
+        assert!(!g.fold(&m, &[]));
     }
 
     #[test]

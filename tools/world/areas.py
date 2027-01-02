@@ -9,7 +9,8 @@ Inputs (not committed):
   2. data-src/world/seoul_subway.json (OpenStreetMap, ODbL)
   3. tools/world/extent.json (구 outlines, OpenStreetMap via Nominatim, ODbL)
 
-Usage: python3 -I tools/world/areas.py <sangga.csv> <subway.json> <extent.json> <out.json>
+Usage: python3 -I tools/world/areas.py <sangga.csv> <subway.json> <extent.json> <out.json> [<before.json>]
+(<before.json>: an earlier output; only what it lacks is added, for a part of the city with an extent of its own)
 
 The area rule is kta-datatool's area_ix (and web/src/world/areas.ts areaAt): inside a 구
 outline, the nearest (square distance) of that 구's areas.
@@ -37,8 +38,17 @@ AREAS = [
     ('nokbeon', '녹번·불광', 37.6050, 126.9330, '은평구'),
     ('yeonsinnae', '연신내·갈현', 37.6190, 126.9180, '은평구'),
     ('jingwan', '진관·구파발', 37.6380, 126.9190, '은평구'),
+    # the south-east (docs/notes/southeast.md)
+    ('banpo', '반포·잠원', 37.5065, 127.0030, '서초구'),
+    ('seocho', '서초·교대', 37.4925, 127.0130, '서초구'),
+    ('sinsa', '신사·압구정', 37.5200, 127.0230, '강남구'),
+    ('cheongdam', '청담', 37.5220, 127.0470, '강남구'),
+    ('gangnam', '강남역·역삼', 37.5000, 127.0310, '강남구'),
+    ('samseong', '삼성·대치', 37.5080, 127.0600, '강남구'),
+    ('jamsil', '잠실', 37.5110, 127.0830, '송파구'),
+    ('seokchon', '석촌·송파', 37.5090, 127.1060, '송파구'),
 ]
-GU = {'영등포구', '용산구', '은평구'}
+GU = {'영등포구', '용산구', '은평구', '서초구', '강남구', '송파구'}
 KX = 111320 * math.cos(math.radians(ORIGIN[0]))
 KZ = 110574
 
@@ -134,6 +144,13 @@ def main():
         'stations': stations,
         'districts': [{'gu': p['gu'], 'ring': p['ring']} for p in ext['polys'] if p['gu'] in GU or p['gu'] == '마포구'],
     }
+    if len(sys.argv) > 5:
+        was = json.load(open(sys.argv[5], encoding='utf-8'))
+        gus = {p['gu'] for p in ext['polys']}
+        doc['areas'] = was['areas'] + [a for a in areas if a['gu'] in gus and a['id'] not in {q['id'] for q in was['areas']}]
+        doc['dongs'] = was['dongs'] + [d for d in dongs if d['gu'] in gus and d['area'] and d['code'] not in {q['code'] for q in was['dongs']}]
+        doc['stations'] = was['stations'] + [q for q in stations if q['name'] not in {w['name'] for w in was['stations']}]
+        doc['districts'] = was['districts'] + [q for q in doc['districts'] if q['gu'] in gus and q['gu'] not in {w['gu'] for w in was['districts']}]
     json.dump(doc, open(out, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     for a in areas:
         print(a['id'], a['stores'], len(a['dongs']), a['mix'])

@@ -793,7 +793,7 @@ const SAME_STATION: f32 = 350.0;
 
 /// Lines the game builds platforms for.
 fn line_built(l: u8) -> bool {
-    (1..=9).contains(&l) || l == 30 || l == 31
+    (1..=9).contains(&l) || (30..=33).contains(&l)
 }
 
 /// Platform floor of a line's stations. The order follows how deep the lines were dug (Line 1
@@ -811,6 +811,9 @@ pub fn platform_y(line: u8) -> f32 {
         7..=9 => -15.0,
         30 => -12.4,
         31 => -16.4,
+        // (신분당선 and 수인·분당선 run under the lines they cross here; no record of their depths: estimates)
+        32 => -21.0,
+        33 => -18.5,
         _ => Y_PLATFORM,
     }
 }

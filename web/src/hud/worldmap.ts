@@ -33,8 +33,8 @@ let PLACES: Place[] = [
   { name: '이태원', lat: 37.5345, lon: 126.9946, state: 'planned' },
   { name: '여의도', lat: 37.5219, lon: 126.9245, state: 'planned' },
   { name: '성수', lat: 37.5446, lon: 127.0557, state: 'planned' },
-  { name: '강남', lat: 37.4979, lon: 127.0276, state: 'planned' },
-  { name: '잠실', lat: 37.5133, lon: 127.1001, state: 'planned' },
+  { name: '강남', lat: 37.4979, lon: 127.0276, state: 'open' },
+  { name: '잠실', lat: 37.5133, lon: 127.1001, state: 'open' },
   { name: '김포공항', lat: 37.5583, lon: 126.7906, state: 'planned' },
   { name: '인천국제공항', lat: 37.4602, lon: 126.4407, state: 'planned' },
 ];

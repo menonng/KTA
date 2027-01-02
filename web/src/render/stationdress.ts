@@ -33,8 +33,8 @@ export function dressTex(): THREE.Texture {
   t.userData.shared = true;
   let s = 11;
   const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  const RW = W * 0.66, ROW = 82;
-  const rows = [1, 2, 3, 4, 5, 6, 7, 9, 31, 32].filter((l) => LINES[l] && LINE_SEQ[l]?.length > 1);
+  const RW = W * 0.66, ROW = 72;
+  const rows = [1, 2, 3, 4, 5, 6, 7, 8, 9, 31, 32, 33].filter((l) => LINES[l] && LINE_SEQ[l]?.length > 1);
   paintPartsOrQueue(t, [
     // every line with its stops, a row each
     (g) => {

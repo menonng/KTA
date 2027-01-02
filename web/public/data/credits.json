@@ -34,6 +34,7 @@
    {"what": "차량", "title": "City Bus", "author": "PolyLabs", "url": "https://sketchfab.com/3d-models/dd99ebfc07e54d4fa674fd07b4bbef92", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 차체·유리·바퀴로 나누고 텍스처를 합치고 폴리곤을 줄임"},
    {"what": "차량", "title": "Yamaha X Ride by Custom World", "author": "stanleyfebriyanto", "url": "https://sketchfab.com/3d-models/5095da65fa3845378fb2281e690ac801", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 차체·유리·바퀴로 나누고 텍스처를 합치고 폴리곤을 줄임"},
    {"what": "차량", "title": "Motorbike 03 Export", "author": "rogerhn", "url": "https://sketchfab.com/3d-models/18318634820b4fc2950d125788519f4d", "license": "CC BY 4.0", "changes": "실제 크기로 맞추고 차체·유리·바퀴로 나누고 텍스처를 합치고 폴리곤을 줄임"}
-  ] }
+  ] },
+    {"name": "강남·잠실의 지도 자료", "items": [{"what": "건물 윤곽", "title": "A first high-quality vector data of buildings in East Asian countries based on a comprehensive large-scale mapping framework", "author": "Qian Shi 외", "url": "https://doi.org/10.5281/zenodo.8174931", "license": "CC BY 4.0", "changes": "길에 걸친 곳을 자르고 높이와 쓰임새를 붙임"}, {"what": "건물 높이", "title": "3D-GloBFP", "author": "Yangzi Che 외", "url": "https://doi.org/10.5281/zenodo.15487037", "license": "CC BY 4.0", "changes": "다른 자료와 함께 층수를 추정하는 데 씀"}, {"what": "땅 높이", "title": "GEDTM30 v1.2", "author": "OpenGeoHub Foundation", "url": "https://doi.org/10.5281/zenodo.14900180", "license": "CC BY 4.0", "changes": "등고선이 있는 곳에 맞춰 고침"}]}
  ]
 }

@@ -8,6 +8,8 @@ interface Coming {
   ptr: number;
   bytes: number;
   people: number;
+  /** Left out of it, to be written again (kta_core::sim::SegGrid::fold). */
+  folded?: boolean;
   pieces: number;
   /** What has come in so far, and who to tell of more. */
   got: ([number, ArrayBuffer] | string)[];
@@ -35,6 +37,7 @@ export async function bakedGame(memory: WebAssembly.Memory, people: number, said
     said(++n, c.pieces);
   }
   const game = (Game as unknown as { __wrap(ptr: number): Game }).__wrap(c.ptr);
+  if (c.folded) game.unfold();
   game.keep_crowd(people);
   return game;
 }

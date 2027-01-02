@@ -185,6 +185,11 @@ export class Game {
      */
     floor_under(x: number, z: number, y: number): number;
     /**
+     * The walls the collision grid can tell again go out of the state a build keeps, and come back at the start
+     * (kta_core::sim::SegGrid::fold). True: `unfold` must follow.
+     */
+    fold(): boolean;
+    /**
      * Footways that go straight over an open cutting: from x, z, to x, z, half width.
      */
     foot_slabs(): Float32Array;
@@ -823,6 +828,7 @@ export class Game {
      */
     under_walls(): Float32Array;
     underground(): boolean;
+    unfold(): void;
     /**
      * Exits of elevated stations, whose stairs climb (kta_core::subway, the station's own spaces
      * and render/aboveground.ts draw them; entrance.ts leaves them out): entrance index, the
@@ -976,6 +982,7 @@ export interface InitOutput {
     readonly game_facade_cell: (a: number, b: number, c: number) => [number, number];
     readonly game_facade_whole: (a: number, b: number) => void;
     readonly game_floor_under: (a: number, b: number, c: number, d: number) => number;
+    readonly game_fold: (a: number) => number;
     readonly game_foot_slabs: (a: number) => [number, number];
     readonly game_free_meshes: (a: number) => void;
     readonly game_ground_cell_size: (a: number) => number;
@@ -1130,6 +1137,7 @@ export interface InitOutput {
     readonly game_under_wall_of: (a: number) => [number, number];
     readonly game_under_walls: (a: number) => [number, number];
     readonly game_underground: (a: number) => number;
+    readonly game_unfold: (a: number) => void;
     readonly game_up_exits: (a: number) => [number, number];
     readonly game_vehicle_deck: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly game_vehicle_under: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];

@@ -41,11 +41,15 @@ fn parse_num(s: &str) -> Option<f32> {
 }
 
 /// The line one station number belongs to: "626" Line 6, "K312" / "P..." Gyeongui-Jungang (30),
-/// "A02" AREX (31); anything else (GTX-A's "X106") 0.
+/// "A02" AREX (31), "D07" the Sinbundang line (32), "K210" to "K272" the Suin-Bundang line (33);
+/// anything else (GTX-A's "X106") 0.
 fn line_of_ref(r: &str) -> u8 {
-    match r.trim().chars().next() {
+    let r = r.trim();
+    match r.chars().next() {
+        Some('K') if r.len() == 4 && r.starts_with("K2") => 33,
         Some('K') | Some('P') => 30,
         Some('A') => 31,
+        Some('D') => 32,
         Some(c) if c.is_ascii_digit() => c.to_digit(10).unwrap() as u8,
         _ => 0,
     }
@@ -55,7 +59,7 @@ fn line_of_ref(r: &str) -> u8 {
 /// station's lines together ("529;626" 공덕, "238,622" 합정, "135;K110" 용산).
 fn lines_of_refs(r: &str) -> Vec<u8> {
     let mut out: Vec<u8> = Vec::new();
-    for l in r.split([';', ',']).map(line_of_ref) {
+    for l in r.split([';', ',', '/']).map(line_of_ref) {
         if l != 0 && !out.contains(&l) {
             out.push(l);
         }
@@ -69,7 +73,7 @@ use kta_core::data::rail_line;
 
 /// Lines the game builds platforms for.
 fn line_built(l: u8) -> bool {
-    (1..=9).contains(&l) || l == 30 || l == 31
+    (1..=9).contains(&l) || (30..=33).contains(&l)
 }
 
 /// The nearest point and direction of line `l`'s track within `reach` m of `p`: (d², point, yaw).
@@ -109,7 +113,7 @@ fn station_lines(rf: &str, station: &str, rails: &[(u8, Vec<P2>)], p: P2) -> (Ve
     near.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
     if near.is_empty() {
         let mut best = (f32::MAX, 0u8);
-        for l in [1u8, 2, 3, 4, 5, 6, 7, 8, 9, 30, 31] {
+        for l in [1u8, 2, 3, 4, 5, 6, 7, 8, 9, 30, 31, 32, 33] {
             if let Some((d, _, _)) = nearest_track(rails, p, l, 120.0) {
                 if d < best.0 {
                     best = (d, l);
@@ -766,6 +770,15 @@ const AREAS: &[(&str, f64, f64, &str)] = &[
     ("nokbeon", 37.6050, 126.9330, "은평구"),
     ("yeonsinnae", 37.6190, 126.9180, "은평구"),
     ("jingwan", 37.6380, 126.9190, "은평구"),
+    // the south-east (docs/notes/southeast.md), built by itself and joined by examples/mapjoin.rs
+    ("banpo", 37.5065, 127.0030, "서초구"),
+    ("seocho", 37.4925, 127.0130, "서초구"),
+    ("sinsa", 37.5200, 127.0230, "강남구"),
+    ("cheongdam", 37.5220, 127.0470, "강남구"),
+    ("gangnam", 37.5000, 127.0310, "강남구"),
+    ("samseong", 37.5080, 127.0600, "강남구"),
+    ("jamsil", 37.5110, 127.0830, "송파구"),
+    ("seokchon", 37.5090, 127.1060, "송파구"),
 ];
 const SQUARE_AREAS: usize = 3;
 
@@ -1557,7 +1570,7 @@ fn main() {
             };
             lv * 3.3 + 0.6
         };
-        let height = height.clamp(3.0, 250.0);
+        let height = height.clamp(3.0, 600.0);
         Some(Building {
             pts,
             height,
@@ -1601,10 +1614,10 @@ fn main() {
                 || t.get("area") == Some(&"yes")
                 || t.get("layer").and_then(|v| v.parse::<i32>().ok()).map_or(false, |l| l < 0);
             let rk = match hw {
-                "primary" | "trunk" => road::PRIMARY,
+                "primary" | "trunk" | "motorway" => road::PRIMARY,
                 "secondary" => road::SECONDARY,
                 "tertiary" => road::TERTIARY,
-                "primary_link" | "secondary_link" | "tertiary_link" | "trunk_link" => road::LINK,
+                "primary_link" | "secondary_link" | "tertiary_link" | "trunk_link" | "motorway_link" => road::LINK,
                 "residential" | "unclassified" | "living_street" => road::RESIDENTIAL,
                 "service" => road::SERVICE,
                 "pedestrian" => road::PEDESTRIAN,
@@ -1741,7 +1754,7 @@ fn main() {
                     .map(|b| b.height)
                     .unwrap_or(if area < 120.0 { 6.6 } else { 9.9 })
             };
-            let height = height.clamp(3.0, 250.0);
+            let height = height.clamp(3.0, 600.0);
             let levels = if fl > 0.0 { fl } else { (height / 3.3).round() };
             buildings.push(Building {
                 pts,
@@ -3324,7 +3337,8 @@ fn main() {
             // Korail calls 서울역 "서울": one station, one name.
             let name = match e["tags"]["name"].as_str().unwrap_or("") {
                 "서울" => "서울역",
-                n => n,
+                // (잠실(송파구청): without the second name)
+                n => n.split('(').next().unwrap_or(n).trim(),
             };
             let rf = e["tags"]["ref"].as_str().unwrap_or("");
             // Every line the node stands for: one node is often a transfer station's lines

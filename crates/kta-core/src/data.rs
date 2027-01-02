@@ -268,6 +268,8 @@ pub fn rail_line(kind: u8, name: &str) -> u8 {
         "경의선" | "용산선" | "경원선" | "경의중앙선" => 30,
         "인천국제공항선" | "공항철도" => 31,
         "경부선" => 1,
+        "신분당선" => 32,
+        "분당선" | "수인분당선" | "수인·분당선" => 33,
         _ => 0,
     }
 }
@@ -279,7 +281,7 @@ pub struct Station {
     pub z: f32,
     /// Direction of the tracks through the station.
     pub yaw: f32,
-    /// Line number (2, 5, 6, 9; 30 경의·중앙선, 31 공항철도).
+    /// Line number (1 to 9; 30 경의·중앙선, 31 공항철도, 32 신분당선, 33 수인·분당선).
     pub line: u8,
     pub name: u16,
 }
@@ -600,13 +602,37 @@ pub fn parse(bytes: &[u8]) -> Result<MapData, ParseError> {
         let n = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
         let mut p = 8 + 4 * n;
         let mut out: Option<MapData> = None;
+        let mut room = [0usize; 14];
+        {
+            // (how many of each there are in all, from the tiles' own headers: the lists are made at
+            // that size, where doubling them left a third of their room empty)
+            let mut q = p;
+            for i in 0..n {
+                let at = |k: usize| bytes.get(k..k + 4).map_or(0, |b| u32::from_le_bytes(b.try_into().unwrap()) as usize);
+                let ver = bytes.get(q + 4..q + 6).map_or(0, |b| u16::from_le_bytes([b[0], b[1]]));
+                for (k, r) in room.iter_mut().enumerate().take(if ver >= 6 { 14 } else if ver == 5 { 10 } else { 0 }) {
+                    *r += at(q + 32 + 4 * k);
+                }
+                q += at(8 + 4 * i);
+            }
+        }
         for i in 0..n {
             let a = 8 + 4 * i;
             let len = u32::from_le_bytes(bytes.get(a..a + 4).ok_or(ParseError("truncated tile table"))?.try_into().unwrap()) as usize;
             let t = parse_one(bytes.get(p..p + len).ok_or(ParseError("truncated tile"))?)?;
             p += len;
             match &mut out {
-                None => out = Some(t),
+                None => {
+                    let mut t = t;
+                    let more = |k: usize, have: usize| room[k].saturating_sub(have);
+                    t.buildings.reserve_exact(more(0, t.buildings.len()));
+                    t.roads.reserve_exact(more(1, t.roads.len()));
+                    t.signs.reserve_exact(more(3, t.signs.len()));
+                    t.trees.reserve_exact(more(4, t.trees.len()));
+                    t.road_ext.reserve_exact(more(1, t.road_ext.len()));
+                    t.tunnels.reserve_exact(more(11, t.tunnels.len()));
+                    out = Some(t);
+                }
                 Some(m) => m.merge(t),
             }
         }

@@ -95,7 +95,7 @@ export function packFiles() {
       });
       const js = readFileSync(join(web, 'scripts/coreworker.js')), worker = name('coreworker', js, '.js');
       files.set(worker, js);
-      core = { ptr: b.ptr, bytes: b.bytes, people: b.people, pieces: list, worker };
+      core = { ptr: b.ptr, bytes: b.bytes, people: b.people, folded: b.folded, pieces: list, worker };
       console.log(`core state: ${(b.bytes / 1e6).toFixed(0)} MB in ${list.length} pieces, ${(b.pieces.reduce((n, p) => n + p[1].length, 0) / 1e6).toFixed(0)} MB packed, ${((Date.now() - t) / 1000).toFixed(0)} s`);
     },
     generateBundle() {
@@ -111,7 +111,7 @@ export function packFiles() {
         const js = `window.__packed = ${JSON.stringify(table)}; for (const f of ${JSON.stringify(all)}) if (f !== ${JSON.stringify(table['data/seoul.map'])} || !window.__core && !/[?&]tiles=/.test(location.search)) document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: './' + f }));`;
         // The baked core (src/corestate.ts): unless the address asks for another map or another set-up.
         const baked = core?.pieces ? `if (!${OTHER}.test(location.search) && window.Worker && window.DecompressionStream) {
-  const c = ${JSON.stringify(core)}, k = window.__core = { ptr: c.ptr, bytes: c.bytes, people: c.people, pieces: c.pieces.length, got: [] };
+  const c = ${JSON.stringify(core)}, k = window.__core = { ptr: c.ptr, bytes: c.bytes, people: c.people, folded: c.folded, pieces: c.pieces.length, got: [] };
   const n = Math.max(2, Math.min(6, (navigator.hardwareConcurrency || 4) - 2)), say = (m) => (k.got.push(m), k.tell?.());
   for (let i = 0; i < n; i++) {
     const w = new Worker('./' + c.worker);
