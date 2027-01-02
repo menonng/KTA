@@ -31,12 +31,12 @@ export function middle(k: Kit) {
   /** A flat-roofed stretch of brick with a garden on it: lawn, a strip of red paving, rails. */
   const garden = (u0: number, u1: number, v0: number, v1: number, y: number, seed: number) => {
     const t = y + 3.9, n = Math.max(1, Math.round((u1 - u0) / 4.8));
-    P.walls(u0, u1, v0, v1).forEach((f, i) => { const q = i % 2 ? 2 : n; const H = grid(spread(0.4, f.len - 0.4, q), 3.4, [[y + 0.45, y + 2.75]]); f.wall('brick', 0, f.len, y, t, H, BRICK); for (const h of H) f.reveal('brick', h, 0.3, BRICK), f.rect('metal', h.u0, h.u1, h.y0, h.y0 + 0.85, -0.12, MESH), f.glass(h.u0, h.u1, h.y0 + 0.85, h.y1, -0.28, { nu: 3, nv: 1, col: PANE, line: 0.045 }); f.box('metal', -0.06, f.len + 0.06, t - 0.02, t + 0.1, -0.35, 0.07, L(rgb(94, 98, 100)), true), pickets(k, f, 0.1, f.len - 0.1, t + 0.05, -0.16, 1.3, 0.14, L(rgb(108, 112, 114))); });
+    P.walls(u0, u1, v0, v1).forEach((f, i) => { const q = i % 2 ? 2 : n; const H = grid(spread(0.4, f.len - 0.4, q), 3.4, [[y + 0.45, y + 2.75]]); f.wall('brick', 0, f.len, y, t, H, BRICK); for (const h of H) f.reveal('brick', h, 0.3, BRICK), f.rect('metal', h.u0, h.u1, h.y0, h.y0 + 0.85, -0.12, MESH), f.glass(h.u0, h.u1, h.y0 + 0.85, h.y1, -0.28, { nu: 3, nv: 1, col: PANE, line: 0.045 }); f.box('metal', -0.06, f.len + 0.06, t - 0.02, t + 0.1, -0.35, 0.07, L(rgb(94, 98, 100)), true), pickets(k, f, 0.1, f.len - 0.1, t + 0.05, -0.16, 1.3, 0.2, L(rgb(108, 112, 114))); });
     P.cap('stone', u0, u1, v0, v1, t, PAVE); const a = u0 + (u1 - u0) * (seed % 2 ? 0.28 : 0), b = seed % 2 ? u1 - 0.9 : u1 - (u1 - u0) * 0.28; P.block('conc', a + 0.9, b, v0 + 0.9, v1 - 0.9, t, t + 0.18, GREEN);
-    k.detail(() => { for (let i = 0; i < 26; i++) { const q = P.p(a + 1.2 + R() * (b - a - 1.6), v0 + 1.2 + R() * (v1 - v0 - 2.4)); k.shrub(q[0], t + 0.12, q[1], 0.16 + R() * 0.2, seed * 50 + i); } });
+    k.detail(() => { for (let i = 0; i < 11; i++) { const q = P.p(a + 1.2 + R() * (b - a - 1.6), v0 + 1.2 + R() * (v1 - v0 - 2.4)); k.shrub(q[0], t + 0.12, q[1], 0.16 + R() * 0.2, seed * 50 + i); } });
   };
   /** The white shelf: what stands on it is a storey up; its edge runs all round. */
-  const shelf = (u0: number, u1: number, v0: number, v1: number, y: number, rails = '') => { P.block('conc', u0, u1, v0, v1, y - 0.75, y, SLAB, true, PAVE); const w = P.walls(u0, u1, v0, v1); [...'NESW'].forEach((c, i) => rails.includes(c) && pickets(k, w[i], 0.05, w[i].len - 0.05, y, -0.1, 1.3, 0.14, L(rgb(108, 112, 114)))); };
+  const shelf = (u0: number, u1: number, v0: number, v1: number, y: number, rails = '') => { P.block('conc', u0, u1, v0, v1, y - 0.75, y, SLAB, true, PAVE); const w = P.walls(u0, u1, v0, v1); [...'NESW'].forEach((c, i) => rails.includes(c) && pickets(k, w[i], 0.05, w[i].len - 0.05, y, -0.1, 1.3, 0.2, L(rgb(108, 112, 114)))); };
   /** A ground floor under it: piers of rubble stone and classrooms behind glass. */
   const under = (u0: number, u1: number, v0: number, v1: number, y: number, h: number, seed: number, sides = 'NESW') => {
     P.walls(u0, u1, v0, v1).forEach((f, j) => {
@@ -82,7 +82,7 @@ export function middle(k: Kit) {
       for (let u = 10.8; u < 20; u += 0.2) f.box('metal', u - 0.045, u + 0.045, y(u) - 0.1, y(u) + 1.9, -0.25, -0.16, L(rgb(54, 52, 52)), true); });
     f.letters('boramae_middle', 8.6, y(8.6) + 1.72, 0.22, { col: rgb(56, 48, 44), side: rgb(40, 36, 34), d: 0.02, t: 0.04, day: 0.02, night: 0.1, track: 0.1 });
     for (let i = 0; i < 3; i++) { const q = P.p(14 + i * 2.1, 78.5); pole(k, q[0], land(...q), q[1], 8.5); }
-    const S: [number, number, number][] = [[13, 74, 6], [19, 76, 5.4], [25, 74, 6.4], [33, 74.6, 5.6], [41, 75, 6.2], [49, 74.4, 5.6], [57, 75, 6.4], [65, 74.2, 5.8], [73, 75, 6], [81, 74.6, 5.6]]; S.forEach(([u, v, h], i) => { const q = P.p(u, v); i % 3 === 1 ? k.pine(q[0], land(...q), q[1], h + 1, 500 + i) : tree(k, q[0], land(...q), q[1], h, 520 + i); });
+    const S: [number, number, number][] = [[13, 74, 6], [19, 76, 5.4], [25, 74, 6.4], [33, 74.6, 5.6], [41, 75, 6.2], [49, 74.4, 5.6], [57, 75, 6.4], [65, 74.2, 5.8], [73, 75, 6], [81, 74.6, 5.6]]; S.forEach(([u, v, h], i) => { const q = P.p(u, v); i % 3 === 1 ? k.pine(q[0], land(...q), q[1], h + 1, 500 + i) : i % 3 ? sapling(k, q[0], land(...q), q[1], h, 520 + i) : tree(k, q[0], land(...q), q[1], h, 520 + i); });
     k.detail(() => { bed(k, P.ring(11, 26, 78.6, 81.4), land, 0.5, 0.7, 61), bed(k, P.ring(28, 83, 72.6, 74), land, 0.45, 0.6, 62); const g = P.walls(-2, 20, 60, A1 + 3)[2]; racks(k, g, 21, 0.4, 6, land(...g.xz(21, 0.4))); }); }
   { const w = P.walls(0, 83, A0, A1); camera(k, w[2], 27, 3.3), camera(k, w[1], 4, 3.3); }
 }
