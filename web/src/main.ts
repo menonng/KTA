@@ -1,5 +1,6 @@
 import './platform/fastmath'; // before anything calls it
 import './render/singlepass'; // first: patches Material before any module makes one
+import './render/dfg'; // and the lit programs' chunks, before any is compiled
 import { fallDamage } from './play/durable';
 import { splitFreely, checkCulls, cullStats, viewTest, liftDuring, liftWith, loadTerrain, setCorePad, setCoreWallPad, setFocus, setTerrain, terrainDebug, terrainForCore, terrainOn, terrainT, terrainW, wallBase, warpCamera } from './render/terrain'; // also first: patches the shader chunks
 import './style.css';

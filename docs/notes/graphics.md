@@ -94,6 +94,6 @@
 컨테이너에서는 둘 다 재현되지 않습니다(GPU 없음). 사용자가 지난 배포 주소(`<해시>.kta-245.pages.dev`, 커밋의 check-runs 요약에 있음)를 차례로 열어 좁혔습니다. 이 방법을 다시 씁니다.
 
 - **연결 끊김**("Web page caused context loss and was blocked", 기본 화질은 괜찮음): 창문 안 방 셰이더 `kRoom`(`world.ts`)에서 서 있는 사람 모양을 지운 배포(1d96b3ca)부터 끊겼습니다. 그 모양을 코드에 되돌리고 유니폼 `uKtaFolk`(늘 0)로 꺼 두니 최상에서 다시 뜹니다(사용자 확인). 왜 덜어 낸 쪽이 끊기는지는 모릅니다. **`kRoom`의 그 갈래를 지우지 않습니다**
-- **바닥이 안 나옴**(`useProgram: program not valid`): 최상에서 지면·외벽 프로그램의 조각 셰이더 텍스처가 16개로 Direct3D 한도(단계당 16)에 꼭 찹니다. 경찰 헬기 탐조등(`policegear.ts`)이 그림자를 드리우는 스포트라이트라 보이는 동안 `spotShadowMap`이 하나 더 붙어 링크가 실패했습니다. 탐조등 그림자를 뺐습니다(사용자 확인 전). **지면·외벽에 텍스처를 더하거나 그림자 있는 조명을 더하려면 먼저 하나를 덜어야 합니다.** 세는 법: 콘솔에서 `__kta.samplers()` (링크에 실패한 프로그램은 목록에 나오지 않습니다)
+- **바닥이 안 나옴**(`useProgram: program not valid`, 사용자 콘솔 `__kta.broken()`: "FRAGMENT shader texture image units count exceeds MAX_TEXTURE_IMAGE_UNITS(16)"): 주 지면 프로그램의 조각 셰이더가 텍스처 17개를 썼습니다(지면 12 + envMap·tKtaLamps·tKtaBeams·dfgLUT + directionalShadowMap). Mesa(softgl)는 안 쓰는 `tBusText`를 덜어 내 16으로 통과해 여기서는 보이지 않았습니다. three의 `dfgLUT`를 계산식으로 바꿔(`render/dfg.ts`, 모든 조명 재질에서 한 장 덜어 냄) 16이 됐습니다. 경찰 헬기 탐조등(`policegear.ts`)의 그림자도 뺐습니다(켜지면 `spotShadowMap`이 하나 더 붙음). **여유는 0입니다: 지면에 텍스처를 더하거나 그림자 있는 조명을 더하려면 먼저 하나를 합쳐 덜어야 합니다**(후보: `tTrackN`+`tTrackF`, `tStreet`+`tDowntown`, `tKtaLamps`+`tKtaBeams`). 세는 법: 콘솔에서 `__kta.samplers()`(링크된 것), `__kta.broken()`(링크에 실패한 것과 드라이버의 말)
 - 실내 질감 `hkStuff`의 `fwidth`를 조건문 밖으로 뺀 것은 원인이 아니었지만 그대로 둡니다. 새 셰이더에서 미분·`texture()`는 반복문뿐 아니라 조건문 안에서도 쓰지 않습니다
 - 차단된 뒤에는 `chrome://restart`를 해야 다시 시험할 수 있습니다
