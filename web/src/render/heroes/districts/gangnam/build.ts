@@ -2,6 +2,8 @@
 import type { Kit } from '../../kit';
 import glyphs from './glyphs.json';
 import names from './names.json';
+import { monaca } from './monaco';
+import { waveTower } from './wave';
 import { elecPodium, elecTower, lifeTower, tradeTower } from './town';
 
 export { glyphs, names };
@@ -10,4 +12,6 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   gangnam_elecpod: elecPodium,
   gangnam_life: lifeTower,
   gangnam_trade: tradeTower,
+  gangnam_wave: waveTower,
+  gangnam_monaca: monaca,
 };

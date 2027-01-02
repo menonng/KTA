@@ -8,5 +8,10 @@
   "gn_cafe": {"t": "HOLLOS COFFEE", "f": "jost"},
   "gn_bank": {"t": "너희은행", "f": "black"},
   "gn_gg24": {"t": "GG24", "f": "extra"},
-  "gn_park": {"t": "주차장 입구", "f": "semi"}
+  "gn_park": {"t": "주차장 입구", "f": "semi"},
+  "gn_wave": {"t": "너울타워", "f": "black"},
+  "gn_wave2": {"t": "NEOUL", "f": "extra"},
+  "gn_salad": {"t": "샐러드 한그릇", "f": "semi"},
+  "gn_monaca": {"t": "부띠크 모나카", "f": "extra"},
+  "gn_monaca2": {"t": "MONACA ATELIER", "f": "jost"}
 }
