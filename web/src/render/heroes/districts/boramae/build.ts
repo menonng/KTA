@@ -1,0 +1,14 @@
+// 보라매·대방동: its hand-built buildings (docs/districts/boramae.md).
+import type { Kit } from '../../kit';
+import glyphs from './glyphs.json';
+import names from './names.json';
+import { air } from './air';
+import { salim, salimTower, salimYard } from './salim';
+
+export { glyphs, names };
+export const BUILD: Record<string, (k: Kit) => void> = {
+  boramae_salim: salim,
+  boramae_salimyard: salimYard,
+  boramae_salimtower: salimTower,
+  boramae_air: air,
+};
