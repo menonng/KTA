@@ -104,7 +104,8 @@ export function crown(k: Kit) {
       if (j < GL) for (let i = 0; i < m; i++) { const q = (i + 1) % m; glass(k, A[i], A[q], B[q], B[i], rgb(188, 196, 200), 1.5, 3.5, 3, 0.11, 0.11); }
       // the lattice: diagonals both ways and a ring at each level; over the glass it stands alone, and finer
       const st = j < GL ? 2 : 1, w = j < GL ? 0.34 : 0.22;
-      for (let i = 0; i < m; i += st) { const e = (i + st) % m; k.bar('metal', A[i], B[e], w, w, lat), k.bar('metal', A[e], B[i], w, w, lat), k.bar('metal', B[i], B[e], w, w, lat); }
+      // (on the glass one diagonal a piece, leaning one way and the other in turn: a zigzag)
+      for (let i = 0; i < m; i += st) { const e = (i + st) % m, z = j < GL && (i / st + j) % 2; if (!z) k.bar('metal', A[i], B[e], w, w, lat); if (j >= GL || z) k.bar('metal', A[e], B[i], w, w, lat); k.bar('metal', B[i], B[e], w, w, lat); }
       if (j < GL) for (let i = 0; i < m; i += 7) k.bar('face', A[i], B[i], 0.4, 0.4, { col: rgb(250, 250, 244), aux: [0.3, 2.2, 0] });
     }
     // where the glass stops: a deck inside the lattice; at the tip the light
