@@ -1,6 +1,13 @@
 // The tower's shape as numbers (no drawing here: the walker's first script may read it too): the outlines of towershape.ts, which
 // are the building parts of OpenStreetMap at eight heights, joined up the tower by a curve that overshoots nowhere.
-import { AX, BX, MID, RS, YS } from './towershape';
+import { AX, BX, MID, RS as RS0, YS as YS0 } from './towershape';
+
+// Two things the mapped parts do not have, taken from photographs (docs/districts/jamsil.md). The storeys 1 to 42 are one part there,
+// a prism 170 m tall; the tower swells from the pavement to about a fifth of its height and narrows from there on. And the two
+// corners with the seam are drawn to a point; they are round like the other two, a little prouder only.
+const PROW = 0.3, FOOT: [number, number][] = [[0, 0.93], [45, 0.985], [100, 1]];
+const soft = (r: number[]) => r.map((v, i) => { const d = Math.min(i % 36, 36 - (i % 36)); if (d > 9) return v; const round = r[(i + 18) % 72]; return round + PROW * (v - round); });
+const YS = [...FOOT.map(([y]) => y), ...YS0.slice(1)], RS = [...FOOT.map(([, k]) => soft(RS0[0]).map((v) => v * k)), ...RS0.slice(1).map(soft)];
 
 export type P2 = [number, number];
 /** a along the seam (towards the east-south-east corner), b across it: a point of the map. */

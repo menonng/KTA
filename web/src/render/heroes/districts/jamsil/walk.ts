@@ -35,7 +35,7 @@ for (const [a0, a1, b0, b1] of blocks(CORE1)) { const [p, q, l, h] = box(a0, a1,
 // that stay within the wall), and the floor carries him there
 const inside = (() => { const P = R0.filter((p) => p.k === 0); return (a: number, b: number) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if (P[i].b > b !== P[j].b > b && a < ((P[j].a - P[i].a) * (b - P[i].b)) / (P[j].b - P[i].b) + P[i].a) c = !c; return c; }; })();
 const pits: NonNullable<HeroWalk['pits']> = [];
-for (const [ha, hb] of [[34.2, 14], [14, 34.2], [33, 18], [18, 33], [31, 22], [22, 31], [27.5, 27.5]]) {
+for (const [ha, hb] of [[32, 13], [13, 32], [30.5, 18], [18, 30.5], [28, 23], [23, 28]]) {
   if (![[1, 1], [1, -1], [-1, 1], [-1, -1]].every(([i, j]) => inside(i * (ha + 0.3), j * (hb + 0.3)))) throw new Error(`jamsil lobby: a cut of the ground ${ha} x ${hb} reaches outside the wall`);
   const o = uv(0, 0), e = uv(1, 0); pits.push([o[0], o[1], Math.atan2(-(e[1] - o[1]), e[0] - o[0]), ha, hb]);
 }
