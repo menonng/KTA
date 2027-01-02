@@ -10,5 +10,17 @@
  "boramae_air": {
   "t": "공군회관",
   "f": "extra"
+ },
+ "boramae_noodle": {
+  "t": "농담식품",
+  "f": "black"
+ },
+ "boramae_bank": {
+  "t": "너희은행",
+  "f": "extra"
+ },
+ "boramae_middle": {
+  "t": "신길중학교",
+  "f": "extra"
  }
 }

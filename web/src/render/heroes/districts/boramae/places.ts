@@ -7,6 +7,10 @@ export const HEROES: HeroPlace[] = [
   { id: 'boramae_salimyard', at: [[150, 4980], [140, 4963], [131, 4979.5], [98.3, 4993]], on: ON.salim, show: 900 },
   { id: 'boramae_salimtower', at: [[205, 4960]], on: ON.salim, show: 1000 },
   { id: 'boramae_air', at: [[-150, 5208]], on: ON.air, show: 1100 },
+  { id: 'boramae_noodle', at: [[-592, 6712], [-584.7, 6736.5], [-581.8, 6746.5], [-588, 6687.9]], on: ON.noodle, show: 1100 },
+  { id: 'boramae_noodletower', at: [[-520, 6649], [-523, 6626.8]], on: ON.tower, show: 1200 },
+  { id: 'boramae_square', at: [[-604, 6661]], on: ON.square, show: 500 },
+  { id: 'boramae_middle', at: [[-885, 6122]], on: ON.middle, show: 900 },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [];
