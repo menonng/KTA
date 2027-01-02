@@ -5,18 +5,18 @@
 // the lantern low between them; at the foot a skin of quilted metal under a bright sloping band, washed blue after dark.
 // Measures: the outline of the map (72 m across), 555 m and 123 storeys as published; the curve, the heights of the dark rows,
 // the seam and the prongs taken off the photographs (docs/districts/jamsil.md).
-import { rgb, type Kit, type Look, type RGB, type V2, type V3 } from '../../kit';
+import { Face, rgb, type Kit, type Look, type RGB, type V2, type V3 } from '../../kit';
 
 const C: V2 = [15635.5, 4948.3], E: V2 = [0.909, -0.416], N: V2 = [0.416, 0.909];
 /** u along the sides with the seams, v out of them. */
 const W = (u: number, v: number, y: number): V3 => [C[0] + E[0] * u + N[0] * v, y, C[1] + E[1] * u + N[1] * v];
-const H = 555, TOP = 516, FH = 4.22, POD = 42;
-/** Half the width at a height: 35 at the foot, 36 at 67 m, 13.6 where the prongs begin, 11 at their tops. */
+const H = 555, TOP = 500, FH = 4.22, POD = 40, LOBBY = 14;
+/** Half the width at a height: 35 at the foot, 36 at 67 m, 14.6 where the prongs begin, 11 at their tops. */
 export const half = (y: number) => { const t = y / H; return t < 0.12 ? 36 - ((0.12 - t) / 0.12) ** 2 : 36 - 25 * ((t - 0.12) / 0.88) ** 1.3; };
-const seam = (y: number) => 4 + 4.5 * Math.min(1, y / TOP) ** 1.5;
-const GLASS = rgb(170, 180, 186), WHITE = rgb(198, 200, 198), DARK = rgb(84, 94, 102), BRIGHT = rgb(204, 210, 212), QUILT = rgb(150, 154, 158);
+const seam = (y: number) => 4 + 5 * Math.min(1, y / TOP) ** 2;
+const GLASS = rgb(160, 176, 188), WHITE = rgb(198, 200, 198), DARK = rgb(84, 94, 102), BRIGHT = rgb(204, 210, 212), QUILT = rgb(150, 154, 158);
 /** Rows of dark panels (plant and refuge floors): from, to. */
-const ROWS: V2[] = [[208, 218], [328, 338], [414, 423], [470, 478]];
+const ROWS: V2[] = [[204, 213], [322, 331], [404, 412], [456, 464]];
 
 type Pt = { u: number; v: number; k: 0 | 1 | 2 };
 const P = 5.5, sq = (r: number, t: number): V2 => { const c = Math.cos(t), s = Math.sin(t), q = r / (Math.abs(c) ** P + Math.abs(s) ** P) ** (1 / P); return [q * c, q * s]; };
@@ -60,17 +60,28 @@ export function tower(k: Kit) {
   for (const y of cut.slice(1, -1)) { const R = ring(y); for (let i = 0; i < R.length; i++) { if (R[i].k) continue; const q = (i + 1) % R.length, g = (p: Pt, out: number, yy: number) => { const l = Math.hypot(p.u, p.v); return W(p.u * (1 + out / l), p.v * (1 + out / l), yy); }; k.quad('metal', g(R[i], 0.22, y - 0.35), g(R[q], 0.22, y - 0.35), g(R[q], 0.22, y + 0.35), g(R[i], 0.22, y + 0.35), metal(WHITE, 0, 0)); } }
   // ---- the foot: a skin of quilted metal standing a little proud, a band of tall glass at the pavement, the bright slope over it
   const skin = (y: number, out: number) => Array.from({ length: 44 }, (_, i) => { const [u, v] = sq(half(y) + out, -(i / 44) * Math.PI * 2); return W(u, v, y); });
-  const L = [skin(0, 3.2), skin(8, 3.1), skin(POD - 7, 2.4), skin(POD, 0.05)];
+  const L = [skin(0, 3.2), skin(LOBBY, 3.1), skin(POD - 7, 2.4), skin(POD, 0.05)];
   for (let i = 0; i < 44; i++) {
     const q = (i + 1) % 44, door = i % 11 === 5 || i % 11 === 6;
-    glass(k, L[0][i], L[0][q], L[1][q], L[1][i], rgb(118, 136, 144), door ? 2.2 : 3.2, 8, 2, 0.12, 0.2);
+    // (the lobby: three storeys of clear glass in a grid of pale mullions, warm light behind it all night)
+    glass(k, L[0][i], L[0][q], L[1][q], L[1][i], rgb(176, 158, 120), door ? 1.1 : 1.6, LOBBY / 3, 3, 0.1, 0.16);
     k.quad('metal', L[1][i], L[1][q], L[2][q], L[2][i], metal(QUILT, 2.4, 2.4));
     k.quad('metal', L[2][i], L[2][q], L[3][q], L[3][i], { col: rgb(214, 218, 220), aux: [2.4, 0, 0] });
     // the quilt's seams, both ways across each piece: dull by day, blue light after dark (a colour of our own)
     for (let m = 0; m < 3; m++) { const f = (R0: V3[], R1: V3[], t: number, e: number): V3 => { const q0 = R0[e], q1 = R1[e]; return [q0[0] + (q1[0] - q0[0]) * t, q0[1] + (q1[1] - q0[1]) * t, q0[2] + (q1[2] - q0[2]) * t]; }, l: Look = { col: rgb(52, 56, 150), aux: [0.12, 2.4, 0] }; k.bar('face', f(L[1], L[2], m / 3, i), f(L[1], L[2], (m + 1) / 3, q), 0.22, 0.12, l), k.bar('face', f(L[1], L[2], m / 3, q), f(L[1], L[2], (m + 1) / 3, i), 0.22, 0.12, l); }
   }
-  // canopies over the doors on the two flanks
-  for (const s of [-1, 1]) { const r = half(5) + 3.2; k.quad('metal', W(s * r, -s * 12, 5.6), W(s * (r + 7), -s * 12, 6), W(s * (r + 7), s * 12, 6), W(s * r, s * 12, 5.6), metal(WHITE, 2, 2)), k.quad('metal', W(s * r, s * 12, 5.3), W(s * (r + 7), s * 12, 5.7), W(s * (r + 7), -s * 12, 5.7), W(s * r, -s * 12, 5.3), metal(rgb(150, 152, 150), 2, 2)); for (const v of [-11, 11]) k.bar('metal', W(s * (r + 6.4), v, 0), W(s * (r + 6.4), v, 5.7), 0.5, 0.5, metal(WHITE, 0, 0)); }
+  // over the doors on the two flanks: a ring of canopy whose coffered underside is one sheet of light, the name on its edge
+  for (const sd of [-1, 1]) {
+    const r0 = half(5) + 3.2, at = (o: number, v: number, y: number) => W(sd * (r0 + o), v, y), lit: Look = { col: rgb(250, 244, 226), aux: [0.75, 2.2, 0] };
+    k.quad('metal', at(0, -sd * 15, 6.9), at(8, -sd * 15, 7.2), at(8, sd * 15, 7.2), at(0, sd * 15, 6.9), metal(WHITE, 2, 2));
+    k.quad('face', at(0, sd * 15, 6.3), at(8, sd * 15, 6.5), at(8, -sd * 15, 6.5), at(0, -sd * 15, 6.3), lit);
+    k.quad('metal', at(8, -sd * 15, 6.5), at(8, sd * 15, 6.5), at(8, sd * 15, 7.2), at(8, -sd * 15, 7.2), metal(rgb(168, 170, 168), 0, 0));
+    for (let c = -6; c <= 6; c++) k.bar('metal', at(0.1, c * 2.5, 6.28), at(7.9, c * 2.5, 6.48), 0.16, 0.1, metal(rgb(150, 152, 150), 0, 0));
+    for (const o of [2.7, 5.3]) k.bar('metal', at(o, -15, 6.36), at(o, 15, 6.36), 0.16, 0.1, metal(rgb(150, 152, 150), 0, 0));
+    for (const v of [-13.5, -4.5, 4.5, 13.5]) k.bar('metal', at(7.2, v, 0), at(7.2, v, 6.4), 0.45, 0.45, metal(WHITE, 0, 0));
+    const a = at(8.02, sd * 15, 0), b = at(8.02, -sd * 15, 0), f = new Face(k, [a[0], a[2]], [b[0], b[2]]);
+    f.letters('jamsil_tower', f.len / 2, 6.62, 0.42, { col: rgb(40, 42, 46), d: 0.02, t: 0.02, day: 0, night: 0 });
+  }
   // the warm line of light up each edge of the seams
   for (let j = 0; j + 1 < cut.length; j++) for (const sv of [1, -1]) for (const su of [1, -1]) { const a = cut[j], b = cut[j + 1]; k.bar('face', W(su * seam(a) / 2, sv * (half(a) + 0.05), a), W(su * seam(b) / 2, sv * (half(b) + 0.05), b), 0.35, 0.35, { col: rgb(250, 236, 200), aux: [0.5, 2, 0] }); }
   k.detail(() => {
@@ -86,10 +97,12 @@ export function tower(k: Kit) {
   });
 }
 
-/** One prong's outline at a height: the flank on side s, from the seam round to the seam. */
-const prong = (s: number, y: number): V3[] => ring(y).filter((p) => p.k !== 2 && p.u * s > 0 && Math.abs(p.v) > 0).filter((p, i, a) => i === 0 || Math.hypot(p.u - a[i - 1].u, p.v - a[i - 1].v) > 0.01).map((p) => W(p.u, p.v, y));
+/** One prong's outline at a height: the flank on side s, from the seam round to the seam; seen from the side it is drawn in to
+ *  a narrow head, seen from the seam's side it keeps its width (the two photographs from the river; the close view from the air). */
+const thin = (y: number) => 1 - 0.8 * Math.max(0, (y - TOP) / (H - TOP)) ** 1.25;
+const prong = (s: number, y: number): V3[] => ring(y).filter((p) => p.k !== 2 && p.u * s > 0).filter((p, i, a) => i === 0 || Math.hypot(p.u - a[i - 1].u, p.v - a[i - 1].v) > 0.01).map((p) => W(p.u, p.v * thin(y), y));
 export function crown(k: Kit) {
-  const n = 6, lat: Look = { col: rgb(210, 212, 210), aux: [0, 0, 0] }, ys = Array.from({ length: n + 1 }, (_, j) => TOP + ((H - TOP) * j) / n);
+  const n = 8, lat: Look = { col: rgb(210, 212, 210), aux: [0, 0, 0] }, ys = Array.from({ length: n + 1 }, (_, j) => TOP + ((H - TOP) * j) / n);
   for (const s of [1, -1]) {
     const L = ys.map((y) => prong(s, y));
     for (let j = 0; j < n; j++) {
@@ -113,5 +126,6 @@ export function crown(k: Kit) {
     k.cap('metal', Q.map((p) => [p[0], p[2]] as V2), y1, metal(WHITE, 2, 2));
   };
   k.cap('metal', ring(TOP).map((p) => { const q = W(p.u, p.v, 0); return [q[0], q[2]] as V2; }), TOP, metal(rgb(150, 154, 156), 3, 3));
-  box(g, r - 2.4, TOP, TOP + 13, BRIGHT, 3);
+  // (the bridge of glass where one looks out, low between the prongs; a second, smaller, over it)
+  box(g, (r - 2.4) * thin(TOP + 16), TOP, TOP + 16, BRIGHT, 3), box(g, (r - 2.4) * thin(TOP + 30) * 0.7, TOP + 22, TOP + 28, BRIGHT, 3);
 }
