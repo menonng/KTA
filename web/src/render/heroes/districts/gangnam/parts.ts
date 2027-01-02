@@ -74,7 +74,7 @@ export function lobby(k: Kit, f: Face, o: Lobby) {
   if (o.name) f.letters(o.name, mid, y1 + 0.32, 0.62, { col: rgb(224, 226, 226), d: 0.14, t: 0.08, day: 0.12, night: 1.5 });
   k.detail(() => {
     if (o.sub) f.letters(o.sub, mid - 9.5, 1.5, 0.3, { col: rgb(60, 62, 66), d: 0.72, t: 0.03 }), f.box('stone', mid - 11.6, mid - 7.4, 0, 2.2, 0.5, 0.7, L(rgb(120, 118, 112), 1.2, 0.55), true);
-    if (o.board) f.pic('gn_board', mid + 8, mid + 9.2, 0.6, 2.8, 0.55, 0.5), f.box('metal', mid + 7.9, mid + 9.3, 0, 2.9, 0.4, 0.54, L(DARK), true);
+    if (o.board) f.pic('gn_board', mid + 8, mid + 9.2, 0.6, 2.8, 0.55, 0.5, 0, 'sign'), f.box('metal', mid + 7.9, mid + 9.3, 0, 2.9, 0.4, 0.54, L(DARK), true);
     bollards(k, f.xz(mid - 6, 5.4), f.xz(mid + 6, 5.4), 7);
   });
 }

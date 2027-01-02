@@ -6,6 +6,7 @@ import { monaca } from './monaco';
 import { waveTower } from './wave';
 import { hive, lifeBrick } from './north';
 import { financeTower } from './gfc';
+import { street } from './street';
 import { elecPodium, elecTower, lifeTower, tradeTower } from './town';
 
 export { glyphs, names };
@@ -19,4 +20,5 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   gangnam_lifebrick: lifeBrick,
   gangnam_hive: hive,
   gangnam_finance: financeTower,
+  gangnam_street: street,
 };
