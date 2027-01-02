@@ -2,7 +2,7 @@
 // up to the café, its five ways in. All of it from storefloors.ts, as the builders draw it.
 import { boxAt, levelBox, type HeroWalk, type Plan } from '../../walk';
 import { A0, A5, B6, BANKS, BAYS, BAYS6, CAFE, CARTS, CORES, deepAt, ENDS, F6, FL, GREAT, holes, LIFTS, LOBBY, MID, outline, ov, pieces, PIERS, POOLS, RAMPS, S, SIX, STANDS, VOIDS, WAY, Z0, ZB } from './storefloors';
-import { BEDS, CARTS1, COLD, DECK, DEEP, DELI, DESK, EDGE, FOOD, FRESH, GREEN, LONG, LOW, MARKET, PASS, PILLARS, POPS, RACKS, SCREENS, SHAFTS, SHELF, SLAB, STAND, THINGS, TILLS, TRUCKS, WC, WELLS, WINE, YB, YOUNG, type Front } from './storebase';
+import { BEDS, CARTS1, COLD, DECK, DEEP, DELI, DESK, EDGE, FOOD, FRESH, GATE, GREEN, LONG, LOW, MARKET, PASS, PILLARS, POPS, RACKS, SCREENS, SHAFTS, SHELF, SLAB, STAND, THINGS, TILLS, TRUCKS, WC, WELLS, WINE, YB, YOUNG, type Front } from './storebase';
 import { uv, V0, V1, W0, W1, X0, X1, type P2 } from './storeplan';
 
 const plans: Plan[] = [], walls: number[] = [], upper: number[] = [], M = (p: P2[]) => p.map(([o, v]) => ov(o, v));
@@ -130,7 +130,7 @@ function front([ax, pos, dir, q0, q1, deep, back]: Front, y: number) {
 }
 {
   const y = YB[0], put = (l: readonly (readonly number[])[], h: number) => { for (const [o, v, a, b] of l) block(o - a, o + a, v - b, v + b, y, y + h); };
-  put(DELI, 1.3), put(LONG, 0.76), put(SHELF, 1.75), put(COLD, 2.3), put(FRESH, 1.3), put(STAND, 1.2), put(TILLS, 1), put(RACKS, 2.1), put([DESK], 1.1);
+  put(DELI, 1.3), put(GATE, 1.2), put(LONG, 0.76), put(SHELF, 1.75), put(COLD, 2.3), put(FRESH, 1.3), put(STAND, 1.2), put(TILLS, 1), put(RACKS, 2.1), put([DESK], 1.1);
   for (const [o, v, t] of TRUCKS) { const s = t % 2 ? [1.1, 2.7] : [2.7, 1.1]; block(o - s[0], o + s[0], v - s[1], v + s[1], y, y + 2.6); }
   for (const [o, v, a, b, h] of BEDS) block(o - a, o + a, v - b, v + b, y, y + h);
   for (const [a, b] of MARKET) wall([-18, a], [-18, b], y, y + 1.1, 0.3);

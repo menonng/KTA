@@ -39,6 +39,8 @@ export const STAND: [number, number, number, number][] = [[-22.6, 13.4, 1.3, 0.7
 export const TILLS: [number, number, number, number][] = [-32, -28.4, -24.8, -21.2].map((o) => [o, 37.4, 0.45, 1.5]);
 /** The market's side towards the aisle: low walls of crates with gaps (v0, v1) at o = -18. */
 export const MARKET: P2[] = [[-29.8, -10], [-5, -3.4], [0.2, 8], [14, 16.4], [23.6, 26], [33, 35.6]];
+/** What stands before its gate: the tricycle and the pails, the barrels, two racks of crates (o, v, half sizes). */
+export const GATE: [number, number, number, number][] = [[-17.1, 16.9, 0.5, 1.5], [-17, 23.4, 0.5, 1.1], [-17.1, 26, 0.4, 0.7], [-17.1, 13.6, 0.4, 0.7]];
 /** Pillars of B1 and B2. */
 export const PILLARS: P2[][] = [
   [...[-1, 1].flatMap((s) => [-10.2, 10, 28, 57, 76, 93.5].map((v): P2 => [s * 17.9, v])), ...[-13, 6, 33, 66, 84].map((v): P2 => [-33.4, v]), [-33.4, 112.6], [-18, 112.6], [18, 112.6], [18, 120], [30, 112.6]],

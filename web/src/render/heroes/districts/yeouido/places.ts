@@ -10,7 +10,7 @@ const STORE_ON: [number, number] = [180, 3480];
 const BESIDE: [number, number][] = [uv(53, -34), ...[-20, 4, 26, 44, 60, 78, 100, 124].flatMap((v) => [uv(-1.5, v), uv(107, v)]), uv(53, 133.5)];
 
 /** Points over the parts of the food hall (o, v of storebase.ts). */
-const UNDER: [number, number][][] = [-32, 1, 33].flatMap((o) => [[-14, 24], [64, 92, 118]].map((l) => l.map((v): [number, number] => [o, v])));
+const UNDER: [number, number][][] = [-32, 1, 33].flatMap((o) => (o > 9 ? [[-14, 8], [30, 54], [80, 116]] : [[-14, 24], [64, 92, 118]]).map((l) => l.map((v): [number, number] => [o, v])));
 const YOUNGER: [number, number][][] = [-22, 1, 22].flatMap((o) => [[-4, 22], o < -9 ? [52, 90] : [58, 92]].map((l, i) => [...l.map((v): [number, number] => [o, v]), ...(o < -9 && i ? [[-56, 52] as [number, number]] : [])]));
 
 export const HEROES: HeroPlace[] = [
@@ -34,7 +34,7 @@ export const HEROES: HeroPlace[] = [
   // what stands in its storeys: only while one is in it or before its doors
   ...['f1', 'f2', 'f3', 'f4', 'f5', 'f6'].flatMap((f) => [{ id: `yeouido_store_${f}a`, at: BESIDE.slice(0, 9), on: STORE_ON, show: 72 }, { id: `yeouido_store_${f}b`, at: BESIDE.slice(9), on: STORE_ON, show: 72 }]),
   // and in the two under the street (storebase.ts): each part about its own middle
-  ...['s', ...'abcdef'].map((f, i) => ({ id: `yeouido_store_b1${f}`, at: i ? UNDER[i - 1].map(([o, v]) => uv(53.5 + o, v)) : [uv(53.5, -17), uv(53.5, 51.6), uv(53.5, 107)], on: STORE_ON, show: 105 })),
+  ...['s', ...'abcdefg'].map((f, i) => ({ id: `yeouido_store_b1${f}`, at: i ? UNDER[i - 1].map(([o, v]) => uv(53.5 + o, v)) : [uv(53.5, -17), uv(53.5, 51.6), uv(53.5, 107)], on: STORE_ON, show: 105 })),
   ...['s', ...'abcdef'].map((f, i) => ({ id: `yeouido_store_b2${f}`, at: i ? YOUNGER[i - 1].map(([o, v]) => uv(53.5 + o, v)) : [uv(53.5, 51.6), uv(53.5, 107)], on: STORE_ON, show: 105 })),
   { id: 'yeouido_store_fall', at: BESIDE, on: STORE_ON, show: 160 },
   { id: 'yeouido_store_garden', at: BESIDE, on: STORE_ON, show: 250 },

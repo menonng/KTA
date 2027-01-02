@@ -47,7 +47,7 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   yeouido_store_in: storeInside,
   ...Object.fromEntries([floor1, floor2, floor3, floor4, floor5, floor6].flatMap((f, i) => [[`yeouido_store_f${i + 1}a`, half(f, false)], [`yeouido_store_f${i + 1}b`, half(f, true)]])),
   yeouido_store_b1s: stairs1,
-  ...Object.fromEntries(PARTS1.map((_, i) => [`yeouido_store_b1${'abcdef'[i]}`, foodHall(i)])),
+  ...Object.fromEntries(PARTS1.map((_, i) => [`yeouido_store_b1${'abcdefg'[i]}`, foodHall(i)])),
   yeouido_store_b2s: stairs2,
   ...Object.fromEntries(PARTS2.map((_, i) => [`yeouido_store_b2${'abcdef'[i]}`, youngFloor(i)])),
   yeouido_store_fall: storeFall,

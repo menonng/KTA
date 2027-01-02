@@ -13,16 +13,16 @@ export const FOODS: Eat[] = [
   // the towers' end: presents, rice cakes, tea
   ...eat('gift', '명인의 장독'), ...eat('gift', '쌀과 떡'), ...eat('tea', '잎과 물'), ...eat('gift', '홍삼정원'), ...eat('sweet', '한과담'), ...eat('gift', '참기름집'),
   // beside the cores
-  ...eat('sweet', '금옥정'), ...eat('fry', 'LE PREAK'), ...eat('bun', '탐강'), ...eat('bread', '태극제과점'), ...eat('coffee', 'MILBON'), ...eat('grill', '꼬치명가'), ...eat('bread', 'ARTISTE PAIN'), ...eat('sushi', '김밥의 정석'), ...eat('sweet', '캔디정거장'), ...eat('tea', '콤부차바'),
+  ...eat('sweet', '금옥정'), ...eat('fry', 'LE PREAK'), ...eat('bun', '탐강'), ...eat('bread', '태극제과점'), ...eat('coffee', 'MILBONG'), ...eat('grill', '꼬치명가'), ...eat('bread', 'ARTISTE PAIN'), ...eat('sushi', '김밥의 공식'), ...eat('sweet', '캔디정거장'), ...eat('tea', '콤부차바'),
 ];
 export const DELIS: Eat[] = [...eat('bread', 'PARIS CRUST'), ...eat('sweet', '금옥정 양갱'), ...eat('fry', '고로케 1번지'), ...eat('rice', '반찬마당'), ...eat('bun', '찐빵연구소'), ...eat('sweet', 'MACARON BOX'), ...eat('sushi', '도시락 정원'), ...eat('bread', 'BAGUETTE 7'), ...eat('sweet', 'GELATO SEO')];
 /** What is written in lights over the trucks and on their sides. */
-export const TRUCKS8: [string, string][] = [['Oh my yummy', 'Gourmand'], ["Let's Delish", '한솔냉국수'], ['Enjoy your bite', 'GOOD MOOD'], ['So Delicious', '돌장각'], ['Hungry Alley', 'ROLL ON'], ['Night Snack', '전주선빔'], ['Yum Yum', '리앙롤'], ['One More Dish', '샤부미담']];
+export const TRUCKS8: [string, string][] = [['Oh my yummy', 'Gourmand'], ["Let's Delish", '한술냉국수'], ['Enjoy your bite', 'GOOD MOOD'], ['So Delicious', '돌장각'], ['Hungry Alley', 'ROLL ON'], ['Night Snack', '전주비빔차'], ['Yum Yum', '리옹롤'], ['One More Dish', '샤부마당']];
 export const YOUNGS: [string, Kind][] = [
   ['MATTIN', 'wear'], ['EMISS', 'bag'], ['THATNEVER', 'men'], ['INSILENT', 'men'], ['COOR DAY', 'men'], ['ROCKPISH', 'shoes'],
   ['STEEL BOOKS', 'books'], ['POINT OF YOU', 'books'], ['UNIFORM B', 'men'], ['STAND OYL', 'bag'],
-  ['NIKKE RUSH', 'sport'], ['ADIDAD COURT', 'sport'], ['ARKAT', 'wear'], ['ARKAT HOME', 'kitchen'], ['CASE TEEFY', 'tech'], ['CROCO', 'shoes'], ['MARITHE S', 'wear'], ['O.I.SEA', 'men'], ['30CM GALLERY', 'wear'], ['GLOW YEON', 'wear'], ['VANS DAY', 'shoes'], ['FILM ROLL', 'art'], ['SOUND DONGNE', 'audio'], ['HALF MOON', 'wear'],
-  ['COVERNOT', 'men'], ['LEE DENIM', 'wear'], ['LMOOD', 'men'], ['GARDEN OF MIND', 'wear'], ['CAP LAB', 'bag'],
+  ['NIKKE RUSH', 'sport'], ['ADIDAD COURT', 'sport'], ['ARKAT', 'wear'], ['ARKAT HOME', 'kitchen'], ['CASE TEEFY', 'tech'], ['CROCO', 'shoes'], ['MARITHE S', 'wear'], ['O.I.SEA', 'men'], ['30CM GALLERY', 'wear'], ['GLOW YEON', 'wear'], ['BANS DAY', 'shoes'], ['FILM ROLL', 'art'], ['SOUND DONGNE', 'audio'], ['HALF MOON', 'wear'],
+  ['COVERNOT', 'men'], ['REE DENIM', 'wear'], ['ELMUD', 'men'], ['GARDEN OF MIND', 'wear'], ['CAP LAB', 'bag'],
   ['DRINK SHOP', 'cafe'], ['FOLT BURGER', 'burger'],
   ['SOCK SHOP', 'wear'], ['RING BAR', 'jewel'], ['GLASSES LAB', 'watch'], ['SCENT ROOM', 'lamp'], ['BEANIE', 'wear'], ['CHARM BAR', 'jewel'],
 ];

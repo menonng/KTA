@@ -285,7 +285,7 @@ export class Heroes {
     // (the goods of an inside: his own storey's and the next ones', up and down)
     const y = high + terrainT(x, z);
     // (where there are floors under the street, one sees another storey through the wells of the stairs only: what of it is near)
-    const deep = terrainT(x, z) - 2, far = (s: Site) => Math.min(y, s.span[0]) < deep && (y > s.span[1] - 0.3 || y < s.span[0] - 2) && s.h.at.every((q) => Math.hypot(q[0] - x, q[1] - z) > 26);
+    const deep = terrainT(x, z) - 2, far = (s: Site) => Math.min(y, s.span[0]) < deep && (y > s.span[1] - 0.3 || y < s.span[0] - 4.5) && s.h.at.every((q) => Math.hypot(q[0] - x, q[1] - z) > 34);
     for (const s of this.up.values()) s.fine.visible = this.fineNear(s.h) && ((s.h.show ?? HERO_SHOW) >= 120 || (y > s.span[0] - 11.5 && y < s.span[1] + 4.5 && !far(s)));
     if (!this.busy && Math.hypot(x - this.last[0], z - this.last[1]) > 40) (this.last = [x, z]), void this.work();
   }
