@@ -3208,6 +3208,21 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       env.cloudOverride = cover ? { cover, k } : null;
     },
     programs: () => (renderer.info.programs ?? []).map((p) => `${p.name}|${p.cacheKey}`),
+    /** Debug: the texture samplers each program really uses (those the linker kept), and how many of them its vertex stage names (a stage takes 16 on most graphics cards). */
+    samplers: () => {
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      return ((renderer.info.programs ?? []) as unknown as { name: string; program: WebGLProgram; vertexShader: WebGLShader; cacheKey: string }[]).map((p) => {
+        const vs = gl.getShaderSource(p.vertexShader) ?? ''; let all = 0, vert = 0; const names: string[] = [];
+        for (let i = 0, n = gl.getProgramParameter(p.program, gl.ACTIVE_UNIFORMS) as number; i < n; i++) {
+          const u = gl.getActiveUniform(p.program, i);
+          if (!u || !([gl.SAMPLER_2D, gl.SAMPLER_CUBE, gl.SAMPLER_3D, gl.SAMPLER_2D_ARRAY, gl.SAMPLER_2D_SHADOW, gl.SAMPLER_2D_ARRAY_SHADOW, gl.SAMPLER_CUBE_SHADOW, gl.INT_SAMPLER_2D, gl.UNSIGNED_INT_SAMPLER_2D] as number[]).includes(u.type)) continue;
+          const base = u.name.replace(/\[0\]$/, '');
+          (all += u.size), names.push(`${base}${u.size > 1 ? `x${u.size}` : ''}`);
+          if (new RegExp(`\\b${base}\\b`).test(vs.replace(/^\s*uniform[^;]*;/gm, ''))) vert += u.size;
+        }
+        return [p.name || p.cacheKey.slice(0, 40), all, vert, names.join(' ')] as const;
+      });
+    },
     nearestPeds: (n = 5) => {
       const out: { i: number; still: boolean; x: number; z: number; yaw: number; d: number }[] = [];
       const inf = life.info();

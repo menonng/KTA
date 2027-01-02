@@ -411,10 +411,13 @@ const STUFF = /* glsl */ `
 // polished stone underfoot, stippled plaster on walls, pinholed boards overhead. Each has a grain for the hand's distance (under a
 // centimetre), one for a room's (centimetres to a hand's breadth) and one for a hall's (a metre), so that it is not one tone from anywhere.
 // q: metres on the face; returns what the paint is multiplied by.
-vec3 hkStuff(vec3 c, vec3 p, vec3 n, float seams, out float shine) {
+// (no screen derivative in here: it is called under a condition, and Direct3D's compiler then unrolls every branch, which can
+// take it so long that the browser gives the graphics card up. The caller measures q and its width before any condition.)
+vec2 hkStuffQ(vec3 p, vec3 n) {
   vec2 h = normalize(n.xz + vec2(1e-4, 0.0));
-  vec2 q = abs(n.y) > 0.5 ? p.xz : vec2(p.x * h.y - p.z * h.x, p.y);
-  vec2 w = fwidth(q) + 1e-5;
+  return abs(n.y) > 0.5 ? p.xz : vec2(p.x * h.y - p.z * h.x, p.y);
+}
+vec3 hkStuff(vec3 c, vec2 q, vec2 w, vec3 n, float seams, out float shine) {
   float px = max(w.x, w.y), fine = 1.0 - smoothstep(0.002, 0.012, px), mid = 1.0 - smoothstep(0.02, 0.14, px);
   float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), sat = (mx - mn) / max(mx, 0.02), lum = dot(c, vec3(0.3, 0.55, 0.15));
   float big = hkN(q * 0.9 + 11.0) * 0.6 + hkN(q * 2.7 + 5.0) * 0.4;
@@ -484,6 +487,7 @@ const indoors = (key: string, map: THREE.Texture | null) =>
         // what the room is made of (indoors.ts room): boards or tiles underfoot, a skirting, a laid ceiling
         float part = floor(vHkT.x / 1000.0 + 0.5), shine = 0.35;
         vec2 iq = vHkT - vec2(part * 1000.0, 0.0), iw = fwidth(iq) + 1e-5;
+        ${map ? '' : 'vec2 skQ = hkStuffQ(vHkP, n), skW = fwidth(skQ) + 1e-5;'}
         if (part == 1.0) {
           bool wood = diffuseColor.b < diffuseColor.r * 0.7;
           vec2 sz = wood ? vec2(1.3, 0.14) : vec2(0.6), g = iq / sz;
@@ -504,7 +508,7 @@ const indoors = (key: string, map: THREE.Texture | null) =>
           diffuseColor.rgb *= 1.0 - 0.2 * max(l.x, l.y);
         }
         vec3 stuff = vec3(1.0);
-        ${map ? '' : 'if (vAux.x < 1.25 && !(part == 1.0 && diffuseColor.b < diffuseColor.r * 0.7)) { float sh; stuff = hkStuff(diffuseColor.rgb, vHkP, n, part == 0.0 ? 1.0 : 0.0, sh); if (part == 0.0) shine = sh; }'}
+        ${map ? '' : 'if (vAux.x < 1.25 && !(part == 1.0 && diffuseColor.b < diffuseColor.r * 0.7)) { float sh; stuff = hkStuff(diffuseColor.rgb, skQ, skW, n, part == 0.0 ? 1.0 : 0.0, sh); if (part == 0.0) shine = sh; }'}
         lit *= n.y > 0.4 ? 0.8 + 0.2 * hkN(vHkP.xz * 0.9) : 1.0;
         diffuseColor.rgb += step(0.4, n.y) * graze * shine;
         float day = 0.5 * exp(-max(vAux.y, 0.0) / 1.8) * (1.0 - uHeroNight) * clamp(0.55 + 0.45 * n.y, 0.2, 1.0);
