@@ -31,7 +31,7 @@ def point(p):
 dump, note, *want = sys.argv[1:]
 W = {}
 for w in want:
-    m = re.match(r'(-?\d+_-?\d+)#(\d+)(?:=([\d.]+))?$', w); W[(f'seoul_{m[1]}.bin', int(m[2]))] = float(m[3]) if m[3] else None
+    m = re.match(r'((?:[a-z]+_)?-?\d+_-?\d+)#(\d+)(?:=([\d.]+))?$', w); W[(f'seoul_{m[1]}.bin', int(m[2]))] = float(m[3]) if m[3] else None
 H, G = [], []
 for l in open(dump):
     if '"t":"b"' not in l: continue
