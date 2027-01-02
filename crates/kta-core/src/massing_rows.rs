@@ -226,6 +226,7 @@ pub const ROWS: &[([f32; 2], f32, &[f32])] = &[
 /// of 2024-09 and in its owner's figures.)
 #[rustfmt::skip]
 pub const HEIGHTS: &[([f32; 2], f32, f32, u8)] = &[
+    ([-3231.6, 3630.4], 4.0, 49.0, 14), // 문래·양평·구로디지털단지 (2027-01-02): 손으로 지은 건물 밑의 옛 윤곽, 높이
     ([-747.7, 5794.1], 35.8, 32.1, 9), ([-801.1, 5785.4], 15.1, 11.5, 3), ([-883.9, 5940.9], 11.9, 14.6, 4), ([165.0, 4957.5], 10.5, 28.2, 8), // 보라매·대방동 (2027-01-02): 스페이스살림 자리의 옛 건물, 손으로 지은 건물의 높이
     ([-2616.6, 4318.8], 27.7, 29.0, 8), ([-2994.5, 3453.3], 50.1, 47.0, 13), ([1778.4, 829.3], 27.2, 23.2, 6), // 합정·마포·당산: boxes round 절두산 that are no houses, a scrap in the arts centre's yard; heights after photographs
     ([4024.1, -457.2], 107.0, 9.0, 2), ([4951.5, -470.4], 7.2, 3.0, 1), ([4969.2, -439.7], 7.2, 3.0, 1), ([5171.7, -1077.0], 13.8, 9.2, 3), // 종각·신문로·회현: ways down to the arcade, a slip 79 m high, the palace gate one walks through, an awning
@@ -313,6 +314,7 @@ pub const TREELESS: &[[f32; 4]] = &[
 /// plots under a new building that has walls of its own): a point inside. They leave the map.
 #[rustfmt::skip]
 pub const GONE: &[[f32; 2]] = &[
+    [-3470.8, 3982.7], [-3466.2, 3966.6], [-3197.4, 3633.8], [-3498.6, 3996.9], [-3474.1, 4001.5], // 문래·양평·구로디지털단지 (2027-01-02): 손으로 지은 건물 밑의 옛 윤곽, 높이
     [134.5, 4926.9], [134.4, 4975.3], [150.8, 4935.7], [140.6, 4964.8], [95.5, 4987.8], [104.2, 4945.4], // 보라매·대방동 (2027-01-02): 스페이스살림 자리의 옛 건물, 손으로 지은 건물의 높이
     [-1221.0, 1435.7], [-1178.6, 1474.4], [-1174.1, 1430.2], [1755.9, 777.2], // 합정·마포·당산: boxes round 절두산 that are no houses, a scrap in the arts centre's yard; heights after photographs
     [3817.4, -613.1], [3897.6, -1354.8], [5002.1, -1009.1], // 종각·신문로·회현: ways down to the arcade, a slip 79 m high, the palace gate one walks through, an awning
