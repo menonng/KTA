@@ -5,7 +5,7 @@
 import { Face, rng, type Kit, type Look, type RGB, type V2, type V3 } from '../../kit';
 import { tree } from '../itaewon/extras';
 import { land, P, P3, slab, sq, W } from './land';
-import { DARK, hedge, L, louvres, people, plant, poster, railing, rgb, shops, SOOT, STEEL } from './parts';
+import { DARK, hedge, L, louvres, plant, poster, railing, rgb, shops, SOOT, STEEL } from './parts';
 import { parasol } from './steps';
 
 const WARM = L(183, 179, 168, 3, 1.2), PALE = L(188, 189, 185, 2.4, 1.2), CONC = L(158, 156, 148, 4, 0), COPE = L(166, 168, 167), ROOF = L(128, 130, 128, 0, 0), BLUE = L(58, 84, 116, 3, 0), SEDUM = L(126, 104, 78), GREYROOF = L(142, 146, 148, 0.9, 0), NAVY = rgb(38, 66, 98);
@@ -85,7 +85,6 @@ export function south(k: Kit) {
   k.detail(() => {
     for (let i = 0; i < 9; i++) { const p = P(-139 + (i % 3) * 6, -8 + Math.floor(i / 3) * 4.2); k.box('conc', p[0], y, p[1], 0.7, 0.7, 0.7, 0.74, L(104, 88, 72)), k.shrub(p[0], y + 0.65, p[1], 0.75, 300 + i); }
     for (const t of [-76, -60, -40]) tree(k, ...xyz(-94, y, t), 3.4, 320 + t, 1.3);
-    people(k, [[...P(-146, -6), 1], [...P(-145, -5), 4], [...P(-165, -45), 2], [...P(-162, -52), 5], [...P(-170, 8), 1], [...P(-163, 14), 3], [...P(-140, 14), 0.4], [...P(-132, 11), 2.8], [...P(-130, -42), 5]], y + 0.08);
     railing(k, [P(-176.4, -83.4), P(-92.6, -83.4)], y + 0.8, 1);
   });
   // the stair tower at the south corner
@@ -145,7 +144,6 @@ export function garden(k: Kit) {
     railing(k, [P(-38.3, 34), P(-38.3, -62)], y + 0.9, 1.1);
     // the red gates at the near end, over the walk to the link
     for (const [s, t] of [[-61.8, 33.4], [-47, 35.6]]) { const g = W(k, s - 4.5, t, s + 4.5, t), r = L(150, 46, 44); for (const u of [0.3, 3.2, 5.9, 8.7]) g.box('metal', u - 0.16, u + 0.16, y, y + 3.4, -0.2, 0.2, r, true); g.box('metal', -0.2, 9.2, y + 2.9, y + 3.3, -0.25, 0.25, r, true), g.box('metal', -0.5, 9.5, y + 3.6, y + 4, -0.35, 0.35, r, true); }
-    people(k, [[...P(-64, 8), 1], [...P(-63, 9), 4], [...P(-55, -2), 2], [...P(-70, -18), 5], [...P(-66, 30), 0.5], [...P(-52, 32), 3], [...P(-47, -22), 1.2], [...P(-60, -46), 2.6], [...P(-75, 2), 0.2], [...P(-79, -14), 1.7]], y + 0.06);
   });
   for (const f2 of [W(k, -69, 41, -54.2, 41)]) railing(k, [f2.xz(0), f2.xz(f2.len)], y, 1.2);
 }

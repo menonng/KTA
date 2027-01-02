@@ -3,7 +3,7 @@ import { disc, I } from '../indoors';
 import { Face, inset, rgb, type Kit, type V2, type V3 } from '../kit';
 import { plant } from '../station';
 import { fitOut } from '../trades';
-import { aBoard, BLACK, cables, camera, condenser, doors, drain, G, gas, L, meters, put, STEEL } from './parts';
+import { aBoard, BLACK, cables, camera, condenser, doors, drain, G, gas, L, meters, STEEL } from './parts';
 
 /**
  * Measured on two street photographs of 2019 at once (2 px off on the average): the front 24.7 m wide, its left half
@@ -120,7 +120,6 @@ export function stripeTower(k: Kit) {
     }
     for (const [u, id] of [[1.5, 'ad_face1'], [5.9, 'ad_face3'], [20.2, 'ad_face2']] as const) f.pic(id, u, u + 1.05, 0.9, 2.5, -0.33, 0.25, 0, 'sign');
     f.box('face', 9.2, 9.75, 0.9, 3.7, -0.32, -0.26, G(rgb(196, 152, 62), 0.15, 0.9)); // (the tall gold word in the window)
-    const q = put(k, f, 0.12, -0.35); for (const [u, v, t] of [[3.3, 1.3, 2.9], [7.7, 1.6, 0.4], [21.8, 1.5, 3.3]] as V3[]) q.who(u, v, t, false, 0, u);
   });
   // brown troughs of green under the canopy, a board, bins for umbrellas
   for (const u of [2.2, 8.2, 11.2, 20.8]) { f.box('metal', u, u + 1.5, 0, 0.62, 0.45, 0.95, L(rgb(96, 62, 46), 0.25, 0)), k.detail(() => { f.box('conc', u + 0.04, u + 1.46, 0.62, 0.63, 0.49, 0.91, L(rgb(52, 44, 36))); for (let i = 0; i < 3; i++) k.shrub(...f.at(u + 0.28 + i * 0.47, 0.6, 0.7), 0.36, Math.round(u * 10) + i); }); }

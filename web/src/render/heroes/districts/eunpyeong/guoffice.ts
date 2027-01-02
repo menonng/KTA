@@ -2,7 +2,7 @@
 import { ball } from '../../indoors';
 import { Face, rgb, rng, shade, type Hole, type Kit, type Look, type V2, type V3 } from '../../kit';
 import { fitOut } from '../../trades';
-import { bench, cctv, chair, chamber, cooler, DARK, flag, In, L, landOf, louvre, notice, pipe, plant, rack, rail, roofGear, row, strip, who, windows } from './parts';
+import { bench, cctv, chair, chamber, cooler, DARK, flag, In, L, landOf, louvre, notice, pipe, plant, rack, rail, roofGear, row, strip, windows } from './parts';
 
 /** The ground of the yard over the floor point (the game's land). */
 const land = landOf(300, -5040, [[-0.18, 0.33, 0.79, 1.19, 1.51], [-0.34, 0.05, 0.45, 0.77, 1.03], [-0.44, -0.08, 0.25, 0.53, 0.75], [-0.46, -0.12, 0.17, 0.43, 0.65], [-0.36, -0.06, 0.17, 0.41, 0.63]]);
@@ -47,20 +47,19 @@ export function office(k: Kit) {
     chamber(k, s, U0, U1, F, C, D0, D1, cream, rgb(168, 152, 122), rgb(226, 218, 202));
     // ceiling: sunk fields of wood with lamps in them
     for (let i = 0; i < 6; i++) { const u = U0 + 2.2 + i * 6.6, y = C - 0.012, q = (a: number, b: number, c: number, d: number, l: Look, v = y) => k.quad('inn', s.at(a, v, d), s.at(b, v, d), s.at(b, v, c), s.at(a, v, c), l); q(u, u + 4.4, -1.6, -4.8, In(rgb(150, 110, 70), 2)); for (const e of [0.8, 2.2, 3.6]) for (const d of [-2.4, -4]) q(u + e - 0.11, u + e + 0.11, d + 0.11, d - 0.11, In(rgb(255, 236, 204), 2, 2.6), y - 0.01); strip(k, s.at(u, C - 0.05, -6.9), s.at(u + 5, C - 0.05, -6.9), 0.14), strip(k, s.at(u, C - 0.05, -8.8), s.at(u + 5, C - 0.05, -8.8), 0.14); }
-    // the long counter of slats, its white band of window names above, square posts, clerks behind and people before
+    // the long counter of slats, its white band of window names above, square posts
     const A = 6.2, B = 40.2, K = -6;
     s.box('inn', A, B, F, F + 1.02, K - 0.6, K, In(shade(oak, 0.82), 4)); for (let i = 0; i < 6; i++) s.box('inn', A, B, F + 0.12 + i * 0.15, F + 0.2 + i * 0.15, K, K + 0.03, In(oak, 4));
     s.box('inn', A - 0.05, B + 0.05, F + 1.02, F + 1.08, K - 0.7, K + 0.12, In(rgb(226, 222, 212), 4)), s.box('inn', A, B, F + 2.7, F + 3.32, K - 0.15, K, In(rgb(226, 230, 226), 4)), s.rect('inn', A, B, F + 3.32, C, K - 0.05, In(rgb(222, 212, 192), 4));
     for (let i = 0; i < 8; i++) s.pic('eunpyeong_desk', A + 0.15 + i * 4.24, A + 4.1 + i * 4.24, F + 2.76, F + 3.26, K + 0.01, 0.55, 4);
     for (let i = 0; i <= 5; i++) { const u = A + ((B - A) * i) / 5; s.box('inn', u - 0.3, u + 0.3, F, C, K - 1.2, K - 0.6, In(rgb(206, 182, 140), 4)); }
-    for (let i = 0; i < 11; i++) { const u = 7.6 + i * 3.05; s.box('inn', u + 0.35, u + 0.85, F + 1.15, F + 1.5, K - 0.5, K - 0.46, In(rgb(46, 48, 52), 4)), s.box('inn', u - 0.3, u + 0.1, F + 1.08, F + 1.12, K - 0.3, K - 0.05, In(rgb(240, 240, 236), 4)); if (i % 3 !== 2) who(k, s, u, F, K - 1.05 - 0.5 * (i % 2), 0.1 * (i % 3) - 0.1, i % 3 === 0, 5); if (i % 4 === 1) plant(k, s.at(u + 1.3, F + 1.08, K - 0.3), 0.5, 800 + i, 7, 2); }
-    for (const [u, sit] of [[7.4, 1], [16.9, 0], [26, 1], [32.1, 0]] as const) { if (sit) chair(k, s, u, F, K + 0.85, Math.PI, rgb(206, 166, 78), 4); who(k, s, u, F, K + (sit ? 0.85 : 0.5), Math.PI, !!sit, 4); }
+    for (let i = 0; i < 11; i++) { const u = 7.6 + i * 3.05; s.box('inn', u + 0.35, u + 0.85, F + 1.15, F + 1.5, K - 0.5, K - 0.46, In(rgb(46, 48, 52), 4)), s.box('inn', u - 0.3, u + 0.1, F + 1.08, F + 1.12, K - 0.3, K - 0.05, In(rgb(240, 240, 236), 4)); if (i % 4 === 1) plant(k, s.at(u + 1.3, F + 1.08, K - 0.3), 0.5, 800 + i, 7, 2); }
+    for (const [u, sit] of [[7.4, 1], [16.9, 0], [26, 1], [32.1, 0]] as const) { if (sit) chair(k, s, u, F, K + 0.85, Math.PI, rgb(206, 166, 78), 4); }
     for (const u of [13.6, 29.4]) s.pic('eunpyeong_call', u - 0.55, u + 0.55, F + 1.75, F + 1.75 + 1.1 / k.page.at('eunpyeong_call').w, K - 0.1, 0.9, 4);
     s.box('inn', 11.1, 11.6, F, F + 1.25, -3.4, -3, In(rgb(70, 92, 110), 2)), s.box('inn', 11.14, 11.56, F + 0.85, F + 1.15, -3, -2.97, In(rgb(206, 226, 232), 2, 0.9));
-    // a tub of flowers in the middle, planting and a long seat below the windows with people waiting
+    // a tub of flowers in the middle, planting and a long seat below the windows
     { const p = s.at(17.4, F, -3.3); k.tube('inn', p[0], p[2], 0.42, p[1], p[1] + 0.62, In(rgb(196, 176, 138), 2), 14), ball(k, 'inn', [p[0], p[1] + 0.62, p[2]], 0.5, In(rgb(84, 108, 66), 2), 10, 0.45); for (let i = 0; i < 16; i++) { const a = i * 2.4, q = 0.12 + 0.34 * ((i % 4) / 4); ball(k, 'inn', [p[0] + Math.cos(a) * q, p[1] + 0.87 - q * 0.22, p[2] + Math.sin(a) * q], 0.07, In([rgb(172, 118, 142), rgb(206, 178, 188), rgb(150, 92, 120)][i % 3], 2), 5); } }
     s.box('inn', 23.4, U1 - 0.3, F, F + 0.44, -1.75, -1.3, In(oak, 1)), s.box('inn', 23.4, U1 - 0.3, F, F + 0.62, -1.3, -0.75, In(rgb(190, 166, 122), 1)); for (let i = 0; i < 11; i++) plant(k, s.at(24.2 + i * 1.75, F + 0.6, -1), 0.75 + 0.3 * (i % 3), 830 + i, 9, 2);
-    for (const u of [25.4, 28.2, 35.4]) who(k, s, u, F, -1.55, Math.PI, true, 1.4); who(k, s, 20.6, F, -2.6, -1.2, false, 2);
     for (const [id, u, w] of [['eunpyeong_hours', 7.2, 0.7], ['eunpyeong_event', 20.9, 0.7]] as const) { const q = k.page.at(id); s.pic(id, u - w / 2, u + w / 2, F + 1, F + 1 + w / q.w, -0.33, 0.05, 0.1, 'sign'); }
   });
   // the fan of a glass canopy on thin masts, broad steps, a ramp along the wall with its rails
@@ -140,10 +139,9 @@ export function office(k: Kit) {
     // umbrellas of pale cloth under the ceiling, a line of light between them
     for (let i = 0; i < 22; i++) { const u = 1.4 + (i % 11) * 1.8 + R() * 0.3, d = i < 11 ? -1.5 : -3.5, h = 4.3 + R() * 0.25, c = [rgb(188, 196, 138), rgb(150, 184, 182), rgb(206, 196, 128), rgb(176, 200, 196)][i % 4], P2 = (a: number, rr: number, yy: number) => f.at(u + Math.cos(a) * rr, yy, d + Math.sin(a) * rr); if (u > N - 0.8) continue; for (let j = 0; j < 8; j++) { const a = (j * 6.2832) / 8, b = a + 0.7854; k.tri('inn', P2(a, 0.55, h), P2(b, 0.55, h), f.at(u, h + 0.3, d), In(shade(c, 0.86 + 0.14 * (j % 2)), 2, 0.15)), k.tri('inn', P2(b, 0.55, h), P2(a, 0.55, h), f.at(u, h + 0.28, d), In(shade(c, 0.8 + 0.14 * (j % 2)), 2, 0.15)); } }
     strip(k, f.at(1, 5.1, -2.5), f.at(N - 0.4, 5.1, -2.5), 0.12);
-    // a corner framed in blue-green steel, tables, people
+    // a corner framed in blue-green steel, tables
     for (const u of [14.2, 17.6, N - 0.3]) f.box('inn', u - 0.05, u + 0.05, y, 3.1, -3.2, -3.1, In(teal, 2)); f.box('inn', 14.2, N - 0.3, 3, 3.1, -3.2, -3.1, In(teal, 2)), f.rect('inn', 14.2, N - 0.1, y, 3, Q + 0.03, In(rgb(170, 112, 68), 4)), f.letters('eunpyeong_rest', 15.9, 2.55, 0.34, { col: rgb(250, 248, 240), d: -3.08, t: 0.03, day: 0.5, night: 0.9 });
-    for (const [u, d] of [[14.9, -4.2], [18.6, -4.2], [13.2, -2], [16.6, -1.7], [19.8, -1.8]]) { f.box('inn', u - 0.45, u + 0.45, y + 0.7, y + 0.74, d - 0.35, d + 0.35, In(rgb(214, 196, 150), 2)), f.box('inn', u - 0.04, u + 0.04, y, y + 0.7, d - 0.04, d + 0.04, In(rgb(80, 82, 84), 2)); for (const q of [-0.75, 0.75]) chair(k, f, u + q, y, d, q < 0 ? 1.57 : -1.57, rgb(196, 158, 62), 2); if (u !== 13.2 && u !== 19.8) who(k, f, u - 0.75, y, d, 1.57, true, 2); }
-    who(k, f, 8.6, y, -2.9, 1.2, false, 2);
+    for (const [u, d] of [[14.9, -4.2], [18.6, -4.2], [13.2, -2], [16.6, -1.7], [19.8, -1.8]]) { f.box('inn', u - 0.45, u + 0.45, y + 0.7, y + 0.74, d - 0.35, d + 0.35, In(rgb(214, 196, 150), 2)), f.box('inn', u - 0.04, u + 0.04, y, y + 0.7, d - 0.04, d + 0.04, In(rgb(80, 82, 84), 2)); for (const q of [-0.75, 0.75]) chair(k, f, u + q, y, d, q < 0 ? 1.57 : -1.57, rgb(196, 158, 62), 2); }
     for (const q of [f0, f1]) pipe(k, q, q.len - 0.5, -0.5, T, L(rgb(146, 146, 140))), cctv(q, q.len - 1.4, 4.6);
     louvre(f1, f1.len - 4.2, f1.len - 2.6, 3.6, 4.5, L(rgb(120, 120, 114)));
     { const a = f1.len - 3.4; f1.box('metal', a - 0.55, a + 0.55, 0, 2.3, 0, 0.04, L(rgb(92, 98, 98))), f1.box('metal', a + 0.35, a + 0.42, 0.95, 1.1, 0.04, 0.1, L(rgb(176, 178, 178))), f1.box('stone', a - 0.8, a + 0.8, 2.5, 2.62, 0, 0.8, S, true); }

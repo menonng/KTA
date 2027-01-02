@@ -1,9 +1,9 @@
 // 양화로 172: the concrete block of clinics next to the cinema, a letter in each of its windows.
-import { Face, inset, rgb, shade, type Hole, type Kit, type V2, type V3 } from '../kit';
+import { Face, inset, rgb, shade, type Hole, type Kit, type V2 } from '../kit';
 import type { NameId } from '../letters';
 import { plant } from '../station';
 import { fitOut } from '../trades';
-import { aBoard, BLACK, cables, camera, doors, drain, G, gas, L, meters, put, roofUnit, sash, STEEL, tub } from './parts';
+import { aBoard, BLACK, cables, camera, doors, drain, G, gas, L, meters, roofUnit, sash, STEEL, tub } from './parts';
 
 /**
  * After a street photograph of 2026 (seoulpi.io) that shows its whole front: eight bays on the map's 28.5 m, five floors of wide windows deep in
@@ -70,7 +70,6 @@ export function squareGrid(k: Kit) {
     f.box('metal', g1, W, 4.2, base, -0.5, 0.14, L(rgb(178, 176, 170), 2.2, 0), true), f.letters('hippo', (g1 + W) / 2, 4.42, 0.6, { col: rgb(206, 206, 200), side: rgb(90, 90, 92), d: 0.16, t: 0.14, day: 0.2, night: 1.3, fit: 5.8 });
     k.detail(() => {
       for (const [a, b, y] of [[0.5, g0 - 0.4, 3.55], [g1 + 0.3, W - 0.5, 4.2]]) { const m = Math.round((b - a) / 2); for (let i = 0; i <= m; i++) f.box('metal', a + ((b - a) * i) / m - 0.04, a + ((b - a) * i) / m + 0.04, 0.12, y, -0.52, -0.38, IR); for (const h of [0.16, 2.7, y - 0.04]) f.box('metal', a, b, h - 0.035, h + 0.035, -0.52, -0.4, IR); }
-      const r = put(k, f, 0.12, -0.5); for (const [u, v, t] of [[2.4, 1.2, 2.9], [15, 1, 0.3], [25.2, 1.1, 3.3]] as V3[]) r.who(u, v, t, false, 0, u);
       for (let i = 0; i < 10; i++) f.box('lamp', 1.4 + i * 1.6, 1.55 + i * 1.6, 3.53, 3.55, -0.2, -0.05, L(rgb(255, 236, 206)));
     });
     doors(f, 4.45, 6.35, 0.12, 2.5, -0.48), doors(f, 12.2, 14.1, 0.12, 2.5, -0.48), doors(f, 23.6, 25.5, 0.12, 2.5, -0.48);

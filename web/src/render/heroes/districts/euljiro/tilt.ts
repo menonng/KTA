@@ -91,7 +91,7 @@ export function tiltTower(k: Kit) {
   k.cap('stone', [s.xz(-0.6, 1.6), s.xz(LEN, 1.6), s.xz(LEN, back - 0.3), s.xz(-0.6, back - 0.3)], 0.055, L(rgb(118, 119, 120), 1.2, 0.6));
   s.box('inn', 0.35, U0, 4.9, MEZ, D - 13, D - 0.3, I(rgb(150, 152, 150), 1)), s.box('inn', U0, LEN - 0.3, MEZ, MEZ + 0.3, back - 9, back - 0.06, I(rgb(150, 152, 150), 1));
 
-  // what stands in it: gilded mesh before the walls with lift doors in their lit niches, a stone desk, gates, benches, people; the escalator
+  // what stands in it: gilded mesh before the walls with lift doors in their lit niches, a stone desk, gates, benches; the escalator
   const q = inside(k, s, 0.06, D, 650), b2 = inside(k, s, 0.06, back, 651), m2 = inside(k, s, MEZ, D, 652), m3 = inside(k, s, MEZ + 0.3, back, 653);
   const wallOf = (o: typeof q, a: number, b: number, v: number, H: number, lifts: number[]) => {
     for (let u = a; u < b - 0.2; u += 2) for (let y = 0; y < H - 0.3; y += 1.9) { const g = shade(gold, 0.86 + o.R() * 0.3); o.box(u + 0.012, Math.min(b, u + 1.988), y + 0.012, Math.min(H, y + 1.888), v - 0.06, v - 0.03, g, 0.16); }
@@ -101,25 +101,22 @@ export function tiltTower(k: Kit) {
     wallOf(q, 0.4, U0 - 0.1, 12.9, 4.8, [3, 6.4, 9.8, 13.2, 16.6]), wallOf(b2, U0 + 0.1, LEN - 0.4, 8.9, 5.6, [26, 29.4, 32.8, 46, 49.4]);
     // (a band of pictures runs along the ceiling to the back)
     k.quad('inn', s.at(8.4, 4.86, D - 0.5), s.at(8.4, 4.86, D - 12.8), s.at(9.8, 4.86, D - 12.8), s.at(9.8, 4.86, D - 0.5), I(rgb(176, 132, 140), 2, 1.1));
-    q.box(2.2, 6.6, 0, 1.08, 8.4, 9.2, rgb(74, 74, 76)), q.box(2.1, 6.7, 1.08, 1.13, 8.3, 9.3, rgb(196, 192, 184)), q.who(3.6, 9.9), q.who(5.2, 9.9), q.who(4.4, 7.5, false, 3.14);
+    q.box(2.2, 6.6, 0, 1.08, 8.4, 9.2, rgb(74, 74, 76)), q.box(2.1, 6.7, 1.08, 1.13, 8.3, 9.3, rgb(196, 192, 184));
     for (let i = 0; i < 6; i++) q.box(9.2 + i * 0.95, 9.44 + i * 0.95, 0, 1, 9.2, 10.6, rgb(150, 154, 156)), q.box(9.25 + i * 0.95, 9.39 + i * 0.95, 1, 1.02, 9.3, 9.5, rgb(96, 190, 140), 1);
-    for (const [u, v, t] of [[1.6, 2.4, 0.4], [7.4, 4.2, 2.4], [8.2, 4.6, 5.4], [11, 6.8, 3.1], [14.6, 7.8, 1]]) q.who(u, v, false, t);
     // the escalator climbs beside the steel band: two flights between walls of glass, their steps, rails and lit skirts
     for (const v of [1.1, 2.9]) {
       const a: V2 = [8.6, 0], z: V2 = [18, 5.7], N0 = 26, at = (t: number, h: number, e: number): V3 => [a[0] + (z[0] - a[0]) * t, h + (z[1] - a[1]) * t, e];
       for (let i = 0; i < N0; i++) { const u = a[0] + ((z[0] - a[0]) * i) / N0, y = (z[1] * i) / N0; q.box(u, u + (z[0] - a[0]) / N0 + 0.01, Math.max(0, y - 0.3), y + 0.12, v + 0.14, v + 1.06, rgb(64, 66, 68)); }
       for (const g of [v, v + 1.12]) q.bar(at(0, 0.1, g + 0.04), at(1, 0.1, g + 0.04), 0.3, rgb(176, 180, 182)), q.bar(at(-0.04, 1.02, g + 0.04), at(1.02, 1.02, g + 0.04), 0.09, rgb(30, 31, 33)), k.quad('pane', q.at(...at(0, 0.2, g)), q.at(...at(1, 0.2, g)), q.at(...at(1, 1, g)), q.at(...at(0, 1, g)), { col: [1, 1, 1], aux: [0.1, 0.5, 0] });
-      for (const t of v < 2 ? [0.28, 0.62] : [0.45]) { const p = at(t, 0.14, v + 0.6); p[1] += 0; const f = inside(k, s, p[1] + 0.06, D, 700 + Math.round(t * 99)); f.who(p[0], p[2], false, v < 2 ? 1.57 : -1.57); }
+      for (const t of v < 2 ? [0.28, 0.62] : [0.45]) { const p = at(t, 0.14, v + 0.6); p[1] += 0;  }
     }
-    // the mezzanine: a rail of glass, tables and lamps, people at the window; offices on over the porch
+    // the mezzanine: a rail of glass, tables and lamps; offices on over the porch
     m2.box(0.5, U0 - 3, 1.02, 1.07, 1.5, 1.56, rgb(176, 180, 182));
-    for (let i = 0; i < 6; i++) { const u = 1.6 + i * 2.4, v = 3 + (i % 2) * 1.3; m2.box(u - 0.5, u + 0.5, 0.7, 0.74, v, v + 0.9, rgb(186, 160, 124)), m2.box(u - 0.04, u + 0.04, 0, 0.7, v + 0.4, v + 0.48, DARK); if (i % 3 === 1) m2.who(u - 0.75, v + 0.45, true, 1.57); m2.box(u - 0.95, u - 0.55, 0.4, 0.46, v + 0.2, v + 0.65, rgb(60, 70, 84)), m2.box(u + 0.55, u + 0.95, 0.4, 0.46, v + 0.2, v + 0.65, rgb(60, 70, 84)); }
-    m2.who(13.4, 1.9, false, 0.2), m2.who(15.2, 2.1, false, -0.4);
-    for (let u = U0 + 1.4; u < LEN - 2; u += 3.1) { m3.box(u - 1.1, u + 1.1, 0.7, 0.74, 1.3, 2, rgb(196, 192, 182)), m3.box(u - 1.1, u + 1.1, 0.74, 1.15, 2, 2.04, rgb(110, 124, 134)), m3.box(u - 0.6, u - 0.1, 0.85, 1.18, 1.8, 1.83, DARK), m3.box(u + 0.3, u + 0.8, 0.85, 1.18, 1.8, 1.83, DARK); if (m3.R() < 0.25) m3.who(u - 0.3, 2.6, true, 0); m3.box(u - 1, u + 0.9, 0, 1.7, 8.3, 8.8, rgb(160, 164, 164)); }
+    for (let i = 0; i < 6; i++) { const u = 1.6 + i * 2.4, v = 3 + (i % 2) * 1.3; m2.box(u - 0.5, u + 0.5, 0.7, 0.74, v, v + 0.9, rgb(186, 160, 124)), m2.box(u - 0.04, u + 0.04, 0, 0.7, v + 0.4, v + 0.48, DARK); m2.box(u - 0.95, u - 0.55, 0.4, 0.46, v + 0.2, v + 0.65, rgb(60, 70, 84)), m2.box(u + 0.55, u + 0.95, 0.4, 0.46, v + 0.2, v + 0.65, rgb(60, 70, 84)); }
+    for (let u = U0 + 1.4; u < LEN - 2; u += 3.1) { m3.box(u - 1.1, u + 1.1, 0.7, 0.74, 1.3, 2, rgb(196, 192, 182)), m3.box(u - 1.1, u + 1.1, 0.74, 1.15, 2, 2.04, rgb(110, 124, 134)), m3.box(u - 0.6, u - 0.1, 0.85, 1.18, 1.8, 1.83, DARK), m3.box(u + 0.3, u + 0.8, 0.85, 1.18, 1.8, 1.83, DARK); m3.box(u - 1, u + 0.9, 0, 1.7, 8.3, 8.8, rgb(160, 164, 164)); }
     // the hall beyond: benches, planters, a stand of phones under lamps, who waits for the lift
-    for (const u of [24.5, 37, 42, 55.5, 60]) b2.box(u - 1.1, u + 1.1, 0.14, 0.44, 2.6, 3.2, rgb(70, 72, 76)), b2.R() < 0.8 && b2.who(u + 0.4, 2.9, true, 0), b2.R() < 0.5 && b2.who(u - 0.5, 2.9, true, 0.3);
-    for (const u of [34.5, 39.5, 52.5]) { b2.box(u - 0.9, u + 0.9, 0, 0.9, 4.6, 5.3, rgb(206, 206, 202)), b2.box(u - 0.95, u + 0.95, 0.9, 0.94, 4.55, 5.35, rgb(226, 226, 222), 0.3); for (let i = 0; i < 5; i++) b2.box(u - 0.72 + i * 0.34, u - 0.62 + i * 0.34, 0.94, 1.12, 4.8, 4.84, rgb(40, 42, 48)); b2.who(u + 0.3, 3.9, false, 3.14); }
-    for (const u of [27.8, 31, 47.8]) b2.who(u, 7.6, false, 3.14);
+    for (const u of [24.5, 37, 42, 55.5, 60]) b2.box(u - 1.1, u + 1.1, 0.14, 0.44, 2.6, 3.2, rgb(70, 72, 76));
+    for (const u of [34.5, 39.5, 52.5]) { b2.box(u - 0.9, u + 0.9, 0, 0.9, 4.6, 5.3, rgb(206, 206, 202)), b2.box(u - 0.95, u + 0.95, 0.9, 0.94, 4.55, 5.35, rgb(226, 226, 222), 0.3); for (let i = 0; i < 5; i++) b2.box(u - 0.72 + i * 0.34, u - 0.62 + i * 0.34, 0.94, 1.12, 4.8, 4.84, rgb(40, 42, 48)); }
   });
   // the turning door by the corner, two plain ones, mats; names and notices on the glass
   turning(k, s, 5.4, D + 0.2);

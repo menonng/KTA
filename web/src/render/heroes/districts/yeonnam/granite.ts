@@ -33,7 +33,7 @@ export function graniteCafe(k: Kit) {
     const q = inside(k, f, y0, -0.35), T = rng(seed);
     for (const [j, v] of rows.entries()) for (let u = a + 0.9 + j * 0.5; u < b - 0.6; u += step) {
       q.table(u, v, 0.36, 0.73, rgb(150, 116, 80)), q.box(u - 0.1, u - 0.02, 0.73, 0.83, v, v + 0.08, rgb(200, 194, 184)), q.drop(u, H0 - 1.05, v, H0, 0.13, rgb(255, 220, 164), 3.4);
-      for (const s of [-1, 1]) { chair(q, u + s * 0.62, v, s < 0 ? 2 : 3, rgb(64, 54, 48)); if (T() < 0.45) q.who(u + s * 0.6, v, -s * 1.57, true, 0.44, Math.floor(T() * 9)); }
+      for (const s of [-1, 1]) { chair(q, u + s * 0.62, v, s < 0 ? 2 : 3, rgb(64, 54, 48)); }
       if (T() < 0.7) q.box(u + 0.06, u + 0.3, 0.73, 0.745, v - 0.12, v + 0.06, rgb(46, 50, 58));
     }
   });
@@ -106,7 +106,6 @@ export function graniteCafe(k: Kit) {
       const q = inside(k, f, 0.05, -1.56), w = door.u1 - door.u0;
       for (let i = 0; i < 9; i++) q.box(door.u0 + w * 0.5, door.u1 - 0.05, i * 0.17, (i + 1) * 0.17, 1.5 + i * 0.28, 4.4, rgb(130, 126, 122));
       for (let i = 0; i < 3; i++) q.box(door.u0 + 0.02, door.u0 + 0.05, 1.1, 1.9, 0.7 + i * 0.9, 1.3 + i * 0.9, [rgb(150, 74, 90), rgb(76, 84, 130), rgb(190, 150, 80)][i], 0.6);
-      q.who(door.u0 + 0.6, 1.9, 0.4);
       f.box('lamp', door.u0 + 0.2, door.u1 - 0.2, 3.17, 3.19, -1.1, -0.7, { col: rgb(255, 240, 214) }, true);
       for (let i = 0; i < 2; i++) f.box('stone', door.u0, door.u1, 0, 0.05 + i * 0.02, -1.5 + i, -0.5 + i * 0.5, L(rgb(104, 104, 102), 0.6, 0.3));
     });

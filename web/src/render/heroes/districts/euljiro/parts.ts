@@ -135,7 +135,6 @@ export function atmRoom(k: Kit, f: Face, u0: number, u1: number, y0: number, y1:
       q.box(u - 0.25, u + 0.1, 1.03, 1.35, v - 0.175, v - 0.16, rgb(70, 124, 168), 1), q.box(u - 0.2, u + 0.06, 1.23, 1.3, v - 0.182, v - 0.175, rgb(222, 228, 232), 1), q.box(u + 0.17, u + 0.3, 1.2, 1.25, v - 0.18, v - 0.16, DARK), q.box(u + 0.17, u + 0.3, 1.02, 1.12, v - 0.18, v - 0.16, DARK);
       for (let p = 0; p < 9; p++) q.box(u - 0.06 + (p % 3) * 0.045, u - 0.025 + (p % 3) * 0.045, 0.9, 0.912, v - 0.44 + Math.floor(p / 3) * 0.05, v - 0.41 + Math.floor(p / 3) * 0.05, rgb(186, 190, 192));
       q.box(u - w / 2 - 0.015, u - w / 2 + 0.015, 0.5, 1.95, v - 0.8, v, rgb(168, 184, 188), 0.1);
-      if (q.R() < 0.45) q.who(u, v - 1, false, 3.14);
     }
     q.box(u1 - 0.4, u1 - 0.12, 0, 0.72, 0.5, 0.78, DARK), q.box(u0 + 0.1, u0 + 0.7, 1.0, 1.05, 0.4, 0.8, rgb(150, 120, 88)), q.box(u0 + 0.36, u0 + 0.44, 0, 1, 0.56, 0.64, DARK);
     q.box(u0 + w, u0 + w + 0.16, H - 0.16, H, 1, 1.16, rgb(40, 42, 44));
@@ -186,7 +185,7 @@ export interface Foyer { floor: RGB; wall: RGB; ceil: RGB; /** the cladding of i
  * on carpets, screens, plants, people about. Its glass is `curtain`'s.
  */
 export function foyer(k: Kit, f: Face, u0: number, u1: number, H: number, d: number, deep: number, o: Foyer, seed: number) {
-  const q = inside(k, f, 0.06, d, seed), R = q.R, w = u1 - u0, V = deep - 0.05, many = o.crowd ?? 1;
+  const q = inside(k, f, 0.06, d, seed), R = q.R, w = u1 - u0, V = deep - 0.05;
   room(k, f, u0, u1, 0.06, H, d - 0.05, deep, { floor: o.floor, wall: o.wall, ceil: o.ceil, lamps: 'none' });
   k.detail(() => {
     const top = H - 0.15, step = o.ribs ? 0.6 : 2.4;
@@ -199,9 +198,8 @@ export function foyer(k: Kit, f: Face, u0: number, u1: number, H: number, d: num
       // the desk, the board behind it, lifts to one side with gates before them
       if (s > 8) {
         q.box(c - wide / 2, c + wide / 2, 0, 1.06, V - 3.2, V - 2.4, o.desk), q.box(c - wide / 2 - 0.1, c + wide / 2 + 0.1, 1.06, 1.12, V - 3.3, V - 2.3, rgb(206, 204, 196), 0.15), q.box(c - wide / 2 - 0.4, c + wide / 2 + 0.4, 0, Math.min(4.2, top), V - 0.3, V - 0.12, shade(o.desk, 1.25), 0.06);
-        for (const e of [-0.25, 0.25]) { if (e < 0 ? many > 0.1 : many > 0.6) q.who(c + e * wide, V - 1.7); q.box(c + e * wide - 0.5, c + e * wide - 0.05, 1.12, 1.42, V - 2.7, V - 2.67, DARK); }
+        for (const e of [-0.25, 0.25]) { q.box(c + e * wide - 0.5, c + e * wide - 0.05, 1.12, 1.42, V - 2.7, V - 2.67, DARK); }
         if (o.name) f.letters(nameOf(o.name), c, Math.min(3.1, top - 0.8), 0.5, { col: rgb(226, 226, 220), d: d - V + 0.31, t: 0.04, day: 0.6, night: 8, m: 'inn', ms: 'inn' });
-        if (many > 0.4) q.who(c + 0.6, V - 4.2, false, 3.1);
         for (let j = 0; j < 3; j++) { const u = c + wide / 2 + 1.6 + j * 2.2; if (u > u1 - 1) break; q.box(u - 0.8, u + 0.8, 0, 2.6, V - 0.16, V - 0.1, rgb(160, 162, 162), 0.2), q.box(u - 0.01, u + 0.01, 0, 2.6, V - 0.17, V - 0.16, DARK), q.box(u - 0.18, u + 0.18, 2.72, 2.84, V - 0.16, V - 0.1, rgb(206, 110, 66), 1.6); }
         for (let j = 0; j < 6; j++) { const u = c + wide / 2 + 0.9 + j * 1.05; if (u > u1 - 0.5) break; q.box(u, u + 0.22, 0, 1, V - 4, V - 2.6, rgb(150, 154, 156)), q.box(u + 0.03, u + 0.19, 1, 1.02, V - 3.9, V - 2.7, rgb(90, 170, 130), 0.9); }
       }
@@ -209,11 +207,11 @@ export function foyer(k: Kit, f: Face, u0: number, u1: number, H: number, d: num
       for (const g of [-0.34, 0.33]) {
         const u = c + g * s; if (w < 5 && g > 0) continue;
         q.box(u - 2, u + 2, 0, 0.012, 1.4, 4.6, shade(o.seat, 0.8));
-        for (const [v, t] of [[1.9, 1], [4, 0]] as const) { q.box(u - 1.1, u + 1.1, 0.12, 0.43, v - 0.38, v + 0.38, o.seat), q.box(u - 1.1, u + 1.1, 0.43, 0.8, t ? v - 0.4 : v + 0.26, t ? v - 0.26 : v + 0.4, shade(o.seat, 0.9)); if (R() < 0.55 * many) q.who(u + (R() - 0.5) * 1.2, v, true, t ? 3.14 : 0); }
+        for (const [v, t] of [[1.9, 1], [4, 0]] as const) { q.box(u - 1.1, u + 1.1, 0.12, 0.43, v - 0.38, v + 0.38, o.seat), q.box(u - 1.1, u + 1.1, 0.43, 0.8, t ? v - 0.4 : v + 0.26, t ? v - 0.26 : v + 0.4, shade(o.seat, 0.9)); }
         q.box(u - 0.55, u + 0.55, 0.34, 0.39, 2.65, 3.25, rgb(150, 148, 142)), q.box(u - 0.4, u + 0.4, 0, 0.34, 2.8, 3.1, DARK);
         const p = q.at(u + 1.8, 0, 2); k.tube('inn', p[0], p[2], 0.28, 0.06, 0.6, I(rgb(176, 174, 166), 2), 10), k.shrub(p[0], 0.55, p[2], 0.55, seed + i * 7 + Math.round(g * 10));
       }
-      if (s > 12) { const u = c - s * 0.16; q.box(u - 0.5, u + 0.5, 0.2, 2, 2.2, 2.3, rgb(34, 36, 38)), q.box(u - 0.44, u + 0.44, 0.3, 1.92, 2.17, 2.2, rgb(120, 146, 164), 0.9); if (many > 0.2) q.who(c + s * 0.14, 2.4, false, R() * 6); }
+      if (s > 12) { const u = c - s * 0.16; q.box(u - 0.5, u + 0.5, 0.2, 2, 2.2, 2.3, rgb(34, 36, 38)), q.box(u - 0.44, u + 0.44, 0.3, 1.92, 2.17, 2.2, rgb(120, 146, 164), 0.9); }
     }
   });
 }
@@ -252,14 +250,14 @@ export function quiet(k: Kit, g: Face, u0: number, u1: number, H: number, kinds:
       for (const v of [1.2, 3, 4.8]) q.box(a + 0.5, b - 0.5, H - y0 - 0.12, H - y0 - 0.06, v, v + 0.14, rgb(255, 242, 214), 2.6);
       q.box(a + 0.1, b - 0.1, 2.5, 3.5, deep - 0.14, deep - 0.06, shade(wall, 0.55), 0.05);
       if (t === 'eat') {
-        q.box(a + w * 0.45, b - 0.3, 0, 1.06, 4.4, 5, wood), q.box(a + w * 0.45 - 0.05, b - 0.25, 1.06, 1.11, 4.34, 5.05, rgb(196, 190, 178)), g.pic('menu', a + w * 0.5, b - 0.5, y0 + 2.54, y0 + 3.34, -deep + 0.16, 0.9, deep), R() < 0.7 && q.who(a + w * 0.7, 5.5);
-        for (let j = 0; j < Math.floor(w / 2.5); j++) { const u = a + 1.3 + j * 2.5, v = 1.3 + (j % 2) * 1.5; q.box(u - 0.4, u + 0.4, 0.7, 0.74, v - 0.36, v + 0.36, rgb(170, 136, 98)), q.box(u - 0.04, u + 0.04, 0, 0.7, v - 0.04, v + 0.04, DARK); for (const s of [-0.72, 0.72]) q.box(u + s - 0.2, u + s + 0.2, 0.4, 0.45, v - 0.2, v + 0.2, DARK), q.box(u + s * 1.24 - 0.02, u + s * 1.24 + 0.02, 0, 0.84, v - 0.2, v + 0.2, DARK); if (R() < 0.14) q.who(u - 0.72, v, true, -1.57); }
+        q.box(a + w * 0.45, b - 0.3, 0, 1.06, 4.4, 5, wood), q.box(a + w * 0.45 - 0.05, b - 0.25, 1.06, 1.11, 4.34, 5.05, rgb(196, 190, 178)), g.pic('menu', a + w * 0.5, b - 0.5, y0 + 2.54, y0 + 3.34, -deep + 0.16, 0.9, deep);
+        for (let j = 0; j < Math.floor(w / 2.5); j++) { const u = a + 1.3 + j * 2.5, v = 1.3 + (j % 2) * 1.5; q.box(u - 0.4, u + 0.4, 0.7, 0.74, v - 0.36, v + 0.36, rgb(170, 136, 98)), q.box(u - 0.04, u + 0.04, 0, 0.7, v - 0.04, v + 0.04, DARK); for (const s of [-0.72, 0.72]) q.box(u + s - 0.2, u + s + 0.2, 0.4, 0.45, v - 0.2, v + 0.2, DARK), q.box(u + s * 1.24 - 0.02, u + s * 1.24 + 0.02, 0, 0.84, v - 0.2, v + 0.2, DARK); }
       } else if (t === 'desk') {
         for (const v of [1.5, 4]) for (let u = a + 0.9; u + 1.5 < b; u += 2.3) { q.box(u, u + 1.5, 0.7, 0.74, v, v + 0.7, rgb(176, 170, 158)), q.box(u, u + 1.5, 0.3, 1.15, v + 0.7, v + 0.73, rgb(104, 114, 120)), q.box(u + 0.45, u + 1, 0.88, 1.2, v + 0.45, v + 0.48, DARK), q.box(u + 0.5, u + 0.96, 0.4, 0.95, v - 0.55, v - 0.45, rgb(50, 54, 60)); }
-        if (R() < 0.6) q.who(a + 1.63, 1.1, true, 0), q.box(a + 1.4, a + 1.86, 0.38, 0.44, 0.95, 1.4, rgb(50, 54, 60)), q.box(a + 1.6, a + 1.66, 0, 0.38, 1.1, 1.16, DARK);
+        if (R() < 0.6) q.box(a + 1.4, a + 1.86, 0.38, 0.44, 0.95, 1.4, rgb(50, 54, 60)), q.box(a + 1.6, a + 1.66, 0, 0.38, 1.1, 1.16, DARK);
         q.box(b - 1.5, b - 0.2, 0, 2, deep - 0.6, deep - 0.15, rgb(150, 152, 150));
       } else {
-        shelves(k, g, a + 0.3, b - 0.3, y0 + 0.24, y0 + 2.34, -deep + 0.12, 4, 'g_game', seed + i, rgb(170, 168, 160), 0.25, deep), q.box(b - 2.2, b - 0.5, 0, 1, 1.6, 2.2, rgb(150, 146, 138)), R() < 0.6 && q.who(b - 1.3, 2.7);
+        shelves(k, g, a + 0.3, b - 0.3, y0 + 0.24, y0 + 2.34, -deep + 0.12, 4, 'g_game', seed + i, rgb(170, 168, 160), 0.25, deep), q.box(b - 2.2, b - 0.5, 0, 1, 1.6, 2.2, rgb(150, 146, 138));
         for (let j = 0; j < 2; j++) { const u = a + 0.6 + j * 2.4; q.box(u, u + 1.9, 0.1, 1.3, 2.9, 3.5, rgb(140, 138, 132)); for (let h = 0; h < 3; h++) for (let m = 0; m < 3; m++) q.box(u + 0.08 + m * 0.6, u + 0.62 + m * 0.6, 0.2 + h * 0.4, 0.42 + h * 0.4, 2.8, 2.9, shade([rgb(150, 66, 50), rgb(70, 96, 120), rgb(170, 140, 80)][(h + m) % 3], 0.7 + R() * 0.4)); }
       }
     });

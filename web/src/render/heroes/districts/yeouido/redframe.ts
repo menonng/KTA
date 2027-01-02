@@ -1,6 +1,5 @@
 // The two towers with red columns outside their glass and the hotel at the far end of the department store (store*.ts).
 import { rgb, shade, type Face, type Kit, type RGB, type V2, type V3 } from '../../kit';
-import { guest } from '../../indoors';
 import { cap3, DARK, door, L, Plan, roofKit, skin, STEEL } from './parts';
 import { HOTEL_A, HOTEL_B } from './storeplan';
 import { bed, bench, bollards, camera, canopy, crane, hall, paving, ribs } from './street';
@@ -245,7 +244,6 @@ const south = f.n[0] * p.t[1] - f.n[1] * p.t[0] < 0, m = l / 2;
     for (const u of [l / 2 - 6.6, l / 2 - 2.9, l / 2 + 3, l / 2 + 6.6, 2.4, l - 2.4]) { const c = f.xz(u, 0.2); k.tube('stone', c[0], c[1], 0.34, 0, 0.55, L(rgb(64, 62, 60), 0.5, 0), 14), k.shrub(c[0], 0.5, c[1], 0.5, Math.round(u * 9)); }
     bollards(k, f.xz(2, 8.4), f.xz(l - 2, 8.4), 12, 0.07, 0.75, true);
     const s = f.xz(l / 2 + 4.6, 1.4); k.box('metal', s[0], 0, s[1], 0.35, 1.15, 0.25, p.yaw, L(rgb(70, 52, 40))), k.box('metal', s[0], 1.15, s[1], 0.4, 0.05, 0.3, p.yaw, L(rgb(168, 140, 92)));
-    for (const [u, e] of [[l / 2 + 4.9, 0.9], [l / 2 - 8, 4.6], [6, 3.5]]) { const c = f.xz(u, e); guest(k, c[0], 0.03, c[1], u, false, rgb(44, 44, 54), rgb(26, 23, 21), -1); }
   });
   paving(k, [f.xz(-5, -2.6), f.xz(-5, 8.7), f.xz(l + 5, 8.7), f.xz(l + 5, -2.6)], rgb(120, 117, 113), 0.6, { lines: Array.from({ length: 9 }, (_, i) => [f.xz(i * 6.4, -2.4), f.xz(i * 6.4, 7)] as [V2, V2]).concat([[f.xz(-5, 7.1), f.xz(l + 5, 7.1)]]), col: rgb(164, 160, 152), w: 0.26 });
   for (const u of [-3.4, l + 3.4]) for (const [a, b, c, d, h] of [[-0.5, 0, 0.25, 0.3, 6.4], [0.35, -0.3, -0.1, 0.4, 5.4]]) k.bar('metal', f.at(u + a, 0, 6.6 + b), f.at(u + c, h, 6.6 + d), 0.16, 0.16, L(RED));

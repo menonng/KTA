@@ -2,7 +2,7 @@
 // floor. Over a thin roof and a strip of glass stand three tall storeys, seven low ones, seven rows of close louvres over the plant,
 // and open fins for a crown. 56.6 m (the map says 57.9). Under it a tall dark hall behind granite piers. Ledges read off a panorama
 // of 2023-12-03 (529223962837016) at the north-east corner: 7.4, 8.9, 13.9, 19.7, 25.4 m, then 2.6 m apart (docs/districts/gwanghwamun.md).
-import { guest, room } from '../../indoors';
+import { room } from '../../indoors';
 import { Face, rgb, rng, shade, type Kit, type V2 } from '../../kit';
 import type { NameId } from '../../letters';
 import { chair, coffee, inside } from '../itaewon/rooms';
@@ -58,15 +58,14 @@ export function insurer(k: Kit) {
       const n = Math.round((a1 - a0) / 1.45);
       for (let i = 0; i <= n; i++) { const u = a0 + ((a1 - a0) * i) / n; if (u > O2[0] && u < O2[1]) f.box('metal', u - 0.03, u + 0.03, 2.9, H, -0.05, 0.12, L(BLACK)); else f.box('metal', u - 0.03, u + 0.03, F0, H, -0.05, 0.12, L(BLACK)); }
       for (const y of [F0, 2.9, 5.1]) f.box('metal', a0, a1, y, y + 0.07, -0.05, 0.1, L(BLACK));
-      // a wall of slats with the way to the lifts through it, a long desk, gates, seats about low tables, somebody waiting
+      // a wall of slats with the way to the lifts through it, a long desk, gates, seats about low tables
       for (let u = a0 + 0.2; u < a1 - 0.2; u += 0.36) if (Math.abs(u - mid) > 2.6) q.box(u, u + 0.16, 0, 6.6, 7.55, 7.8, shade(rgb(92, 76, 62), 0.85 + R() * 0.3));
       for (const e of [-1.2, 0.2]) q.box(mid + e, mid + e + 1, 0, 2.2, 7.8, 7.9, rgb(150, 152, 154), 0.06);
       q.box(mid - 2.6, mid + 2.6, 2.5, 6.7, 7.6, 7.85, rgb(70, 74, 78)), q.box(mid - 1.9, mid + 1.9, 3.4, 5.6, 7.55, 7.6, rgb(84, 118, 130), 0.5);
       for (let i = 0; i < 6; i++) q.box(mid - 1.7 + i * 0.6, mid - 1.3 + i * 0.6, 3.6 + (i % 3) * 0.35, 4.3 + ((i * 5) % 4) * 0.3, 7.53, 7.55, [rgb(160, 176, 168), rgb(190, 166, 120), rgb(110, 140, 150)][i % 3], 0.5);
       for (let i = 0; i < 5; i++) q.box(mid - 2.4 + i * 1.15, mid - 2.18 + i * 1.15, 0, 1, 4.9, 6.2, rgb(150, 154, 156), 0.03), q.box(mid - 2.34 + i * 1.15, mid - 2.24 + i * 1.15, 1, 1.02, 5, 5.2, rgb(90, 160, 120), 1.2);
-      const d0 = a0 + (mid - a0) * 0.3; q.box(d0, d0 + 4, 0, 1.06, 5.4, 6.1, rgb(92, 88, 82)), q.box(d0 - 0.05, d0 + 4.05, 1.06, 1.12, 5.35, 6.15, rgb(196, 190, 178)), q.who(d0 + 1, 6.6, 0.1), q.who(d0 + 2.9, 6.6, -0.2, false, 0.44, 2), q.who(d0 + 2, 4.7, 3.1, false, 0.44, 4);
-      for (const c of [mid + (a1 - mid) * 0.4, mid + (a1 - mid) * 0.78]) { q.table(c, 3, 0.5, 0.42, rgb(150, 120, 88)); for (const [u, v, t] of [[-1.1, 3, 2], [1.1, 3, 3], [0, 4.1, 0]] as const) chair(q, c + u, v, t, rgb(74, 82, 84), 0.42), q.box(c + u - 0.3, c + u + 0.3, 0.3, 0.44, v - 0.3, v + 0.3, rgb(74, 82, 84)); q.who(c - 1.08, 3, 1.57, true, 0.44, Math.round(c)); }
-      q.who(mid + 0.4, 3.2, 0.3, false, 0.44, 3), q.who(mid - 0.8, 4.2, 3.2, false, 0.44, 5);
+      const d0 = a0 + (mid - a0) * 0.3; q.box(d0, d0 + 4, 0, 1.06, 5.4, 6.1, rgb(92, 88, 82)), q.box(d0 - 0.05, d0 + 4.05, 1.06, 1.12, 5.35, 6.15, rgb(196, 190, 178));
+      for (const c of [mid + (a1 - mid) * 0.4, mid + (a1 - mid) * 0.78]) { q.table(c, 3, 0.5, 0.42, rgb(150, 120, 88)); for (const [u, v, t] of [[-1.1, 3, 2], [1.1, 3, 3], [0, 4.1, 0]] as const) chair(q, c + u, v, t, rgb(74, 82, 84), 0.42), q.box(c + u - 0.3, c + u + 0.3, 0.3, 0.44, v - 0.3, v + 0.3, rgb(74, 82, 84)); }
       for (let u = a0 + 1.6; u < a1 - 1; u += 2.9) if (Math.abs(u - mid) > 2) q.drop(u, 4.1 + (Math.round(u) % 3) * 0.35, 3, H - F0, 0.2, rgb(255, 232, 196), 1.8);
     });
     revolver(f, mid, F0, 2.6, 0.35, 1.3, rgb(70, 72, 74)), front(f, O2[0] - 1.9, O2[0], F0, 2.97, 0, { doors: [O2[0] - 1.9], dw: 1.85, transom: 2.4, step: 2 });
@@ -91,7 +90,6 @@ export function insurer(k: Kit) {
   box(f, 1.5, 9, 2.2, 810), box(f, 25.5, 33.8, 2.2, 830), box(n2, 21, 28, 2, 850);
   k.detail(() => {
     for (const u of [10.3, 23.2]) { const g = f.part(u, u + 1.9, 2.4); for (let i = 0; i < 5; i++) g.box('conc', 0, 1.9, 0.4, 0.45, i * 0.1, i * 0.1 + 0.08, L(rgb(120, 96, 72)), true); for (const a of [0.15, 1.6]) g.box('metal', a, a + 0.1, 0, 0.4, 0, 0.5, L(rgb(70, 72, 74)), true); }
-    const p = f.at(20.6, 0.1, 1.6), q = f.at(13.4, 0.1, 2.9); guest(k, p[0], p[1], p[2], 1.5, false, rgb(54, 60, 72), rgb(26, 23, 22), 0.4), guest(k, q[0], q[1], q[2], 4.4, false, rgb(100, 90, 80), rgb(26, 23, 22), 0.4);
   });
   bollards(f, [12.9, 14.6, 16.3, 18, 19.7, 21.4], 4);
   const w = facing(k, hall, 0, 1); for (let i = 0; i < 4; i++) condenser(w, 7 + i * 1.3, 0.2, 0.02, true);

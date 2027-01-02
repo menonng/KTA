@@ -1,7 +1,6 @@
 // The rust-red corner house on the steps of 신흥로25길 (docs/districts/itaewon.md 1-4): old brick below, two
 // glazed floors between steel bands, a spiral stair outside. Plans and elevations are the architects'.
 import { Face, rgb, shade, type Kit, type V2, type V3 } from '../../kit';
-import { guest } from '../../indoors';
 import { bench, cable, camera, door, grille, meters, notice, number, pipe, planter, pot, sconce, unit } from './extras';
 import { DARK, flight, L, sheet, skin } from './parts';
 import { chair, inside, storeyOf } from './rooms';
@@ -56,34 +55,32 @@ export function spiralHouse(k: Kit) {
       for (const v of [0.5, 2.6, 4.4]) q.box(0.2, 5.5, H - 0.2, H, v - 0.07, v + 0.07, st);
       for (const u of [1.1, 2.9, 4.4]) q.box(u - 0.03, u + 0.03, H - 0.3, H - 0.25, 0.7, u > 4 ? 3.9 : 6, rgb(255, 236, 204), 2.6);
     }
-    { // the shop: rails of clothes, a long table of folded things and bottles, a desk, people
+    { // the shop: rails of clothes, a long table of folded things and bottles, a desk
       const q = inside(k, west, 4.62, 0), W = [rgb(96, 44, 36), rgb(190, 180, 162), rgb(60, 66, 74), rgb(132, 116, 92), rgb(40, 40, 44), rgb(150, 92, 62), rgb(108, 116, 100)];
       for (const [u, v0, v1] of [[5.35, 1.3, 3.8], [0.4, 1.3, 2.9]]) { q.box(u - 0.015, u + 0.015, 1.5, 1.53, v0, v1, rgb(34, 32, 32)); for (const v of [v0, v1]) q.box(u - 0.015, u + 0.015, 0, 1.53, v - 0.015, v + 0.015, rgb(34, 32, 32)); for (let v = v0 + 0.08, i = 0; v < v1 - 0.06; v += 0.085, i++) q.box(u - 0.22, u + 0.22, 1.46 - 0.66 - ((i * 7) % 5) * 0.06, 1.46, v, v + 0.055, W[(i * 3 + Math.floor(i / 4)) % 7]); }
       q.box(2.3, 3.5, 0.72, 0.78, 1.5, 3.7, pale); for (const u of [2.36, 3.38]) for (const v of [1.56, 3.58]) q.box(u, u + 0.06, 0, 0.72, v, v + 0.06, rgb(44, 40, 38));
       for (let i = 0; i < 10; i++) q.box(2.38 + (i % 2) * 0.55, 2.8 + (i % 2) * 0.55, 0.78, 0.84 + ((i * 5) % 4) * 0.035, 1.6 + Math.floor(i / 2) * 0.41, 1.9 + Math.floor(i / 2) * 0.41, W[(i * 2) % 7]);
       q.box(1.2, 2.6, 0, 1.0, 5.2, 5.75, wood), q.box(1.15, 2.65, 1.0, 1.05, 5.15, 5.8, rgb(190, 184, 172)), q.box(1.5, 1.85, 1.05, 1.3, 5.45, 5.48, rgb(32, 34, 38));
-      q.who(1.9, 6.15, 0), q.who(3.9, 2.4, 1.9), q.who(1.55, 3.2, 4.4);
-      { const p = q.at(4.35, 0.12, 0.6); q.box(4.05, 4.65, 0, 0.12, 0.3, 0.9, rgb(190, 186, 178)); guest(k, p[0], p[1], p[2], Math.atan2(west.n[0], west.n[1]), false, W[0], rgb(210, 200, 188), 0.6); }
+      {  q.box(4.05, 4.65, 0, 0.12, 0.3, 0.9, rgb(190, 186, 178)); }
       for (let i = 0; i < 3; i++) q.box(0.9 + i * 0.5, 1.2 + i * 0.5, 0.0, 0.34 + i * 0.16, 0.45, 0.75, rgb(174, 168, 156)), q.box(0.97 + i * 0.5, 1.13 + i * 0.5, 0.34 + i * 0.16, 0.52 + i * 0.16, 0.52, 0.68, W[i * 2]);
     }
     { // the workshop: a long table under the lamps, stools, shelves with rolls and boxes
       const q = inside(k, west, 7.27, 0);
       q.box(1.7, 2.9, 0.72, 0.77, 1.1, 4.6, wood); for (const v of [1.3, 2.9, 4.35]) q.box(1.8, 2.8, 0, 0.72, v, v + 0.06, rgb(44, 40, 38));
-      for (const [u, v, s] of [[1.35, 1.7, 2], [1.35, 2.8, 2], [3.25, 2.1, 3], [3.25, 3.4, 3]]) chair(q, u, v, s, rgb(70, 52, 42)), (u < 2 || v < 3) && q.who(u, v, s === 2 ? -1.57 : 1.57, true);
+      for (const [u, v, s] of [[1.35, 1.7, 2], [1.35, 2.8, 2], [3.25, 2.1, 3], [3.25, 3.4, 3]]) chair(q, u, v, s, rgb(70, 52, 42));
       for (let i = 0; i < 9; i++) q.box(1.85 + ((i * 5) % 7) * 0.12, 2.1 + ((i * 5) % 7) * 0.12, 0.77, 0.79 + ((i * 3) % 4) * 0.05, 1.2 + i * 0.36, 1.42 + i * 0.36, [rgb(196, 190, 176), rgb(60, 70, 84), rgb(160, 110, 72)][i % 3]);
       for (const y of [0.3, 0.75, 1.2, 1.65]) { q.box(5.1, 5.5, y, y + 0.03, 0.9, 3.9, wood); for (let v = 0.95, i = 0; v < 3.8; v += 0.2, i++) if ((i * 7 + Math.round(y * 9)) % 5) q.box(5.16, 5.44, y + 0.03, y + 0.14 + ((i * 3) % 5) * 0.05, v, v + 0.15, [rgb(188, 176, 154), rgb(104, 76, 56), rgb(74, 84, 86), rgb(156, 84, 60)][(i * 3) % 4]); }
-      q.who(4.3, 3.0, 2.4), q.drop(2.3, 1.45, 2.1, 2.12, 0.15), q.drop(2.3, 1.45, 3.6, 2.12, 0.15);
+      q.drop(2.3, 1.45, 2.1, 2.12, 0.15), q.drop(2.3, 1.45, 3.6, 2.12, 0.15);
     }
     { // the old rooms: records and a counter behind the lower windows
       const q = inside(k, face([0.65, 0], SW), 2.13, -0.15);
       q.box(0.5, 4.4, 0, 1.0, 2.2, 2.7, rgb(84, 58, 42)), q.box(0.45, 4.45, 1.0, 1.05, 2.15, 2.75, rgb(168, 150, 126));
       for (const y of [1.1, 1.5]) { q.box(0.5, 4.8, y, y + 0.03, 3.7, 3.95, rgb(84, 58, 42)); for (let u = 0.55, i = 0; u < 4.7; u += 0.115, i++) q.box(u, u + 0.08, y + 0.03, y + 0.2 + ((i * 7) % 4) * 0.04, 3.75, 3.85, [rgb(70, 92, 70), rgb(140, 92, 48), rgb(190, 176, 150), rgb(64, 46, 40), rgb(112, 40, 36)][(i * 3) % 5], 0.06); }
-      for (let u = 0.9; u < 4.5; u += 0.75) q.box(u - 0.15, u + 0.15, 0.68, 0.72, 1.6, 1.9, rgb(54, 42, 36)), q.box(u - 0.02, u + 0.02, 0, 0.68, 1.73, 1.77, rgb(54, 42, 36)), Math.round(u * 4) % 3 && q.who(u, 1.75, 3.14, true, 0.72);
-      q.who(2.2, 3.1), q.who(3.6, 3.15, 0.4);
+      for (let u = 0.9; u < 4.5; u += 0.75) q.box(u - 0.15, u + 0.15, 0.68, 0.72, 1.6, 1.9, rgb(54, 42, 36)), q.box(u - 0.02, u + 0.02, 0, 0.68, 1.73, 1.77, rgb(54, 42, 36));
       for (let u = 1.1; u < 5; u += 1.2) q.drop(u, 1.55, 2.3, 1.98, 0.09, rgb(255, 202, 128), 3);
       const b = inside(k, face([0.65, 0], SW), 0.03, -0.15);
       for (let i = 0; i < 6; i++) b.box(0.3 + i * 0.85, 1.05 + i * 0.85, 0, 1.45 - (i % 3) * 0.25, 2.6, 3, [rgb(122, 92, 62), rgb(150, 126, 92)][i % 2]), b.box(0.36 + i * 0.85, 0.99 + i * 0.85, 0.7, 0.76, 2.55, 2.6, rgb(210, 190, 150));
-      b.box(0.8, 4.2, 1.7, 1.76, 1.2, 1.28, rgb(255, 214, 150), 2.4), b.who(2.0, 1.7, 2.6), b.who(3.9, 1.5, 0.4);
+      b.box(0.8, 4.2, 1.7, 1.76, 1.2, 1.28, rgb(255, 214, 150), 2.4);
     }
   });
   // the bands, a lamp line on top of each

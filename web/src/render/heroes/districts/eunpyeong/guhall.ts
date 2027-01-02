@@ -1,6 +1,6 @@
 // 은평: the district council's hall across the yard of the district office: a white sheet folded over black glass.
 import { Face, rgb, shade, type Kit, type Look, type V2, type V3 } from '../../kit';
-import { cctv, chair, chamber, cutWall, In, L, landOf, louvre, notice, pipe, plant, rail, row, strip, who, windows } from './parts';
+import { cctv, chair, chamber, cutWall, In, L, landOf, louvre, notice, pipe, plant, rail, row, strip, windows } from './parts';
 
 const white = rgb(158, 160, 160), W = L(white, 1.2, 0.6), WI = L(shade(white, 0.65)), black = rgb(34, 54, 58), roofG = L(rgb(50, 86, 72)), blue = rgb(44, 72, 92);
 /** The ground before it over its floor point (the game's land). */
@@ -39,9 +39,9 @@ export function guHall(k: Kit) {
     chamber(k, s, 2.9, Ls - 0.4, F, 4.4, -5.1, D, rgb(198, 190, 174), rgb(140, 134, 124), rgb(222, 220, 212));
     for (let i = 0; i < 44; i++) s.box('inn', 7.6 + i * 0.16, 7.69 + i * 0.16, F, 3.9, D + 0.02, D + 0.08, In(oak, 6));
     s.letters('eunpyeong_council', 12.2, 2.75, 0.5, { col: rgb(232, 226, 210), d: D + 0.1, t: 0.05, day: 0.4, night: 0.9 });
-    s.box('inn', 9.2, 13, F, F + 1.05, D + 1.5, D + 2, In(rgb(112, 82, 56), 5)), s.box('inn', 9.1, 13.1, F + 1.05, F + 1.1, D + 1.4, D + 2.1, In(rgb(220, 216, 206), 5)), who(k, s, 10.3, F, D + 1.1, 0.1, false, 5), who(k, s, 12, F, D + 1.1, -0.2, false, 5), who(k, s, 11.2, F, D + 2.7, Math.PI, false, 4);
+    s.box('inn', 9.2, 13, F, F + 1.05, D + 1.5, D + 2, In(rgb(112, 82, 56), 5)), s.box('inn', 9.1, 13.1, F + 1.05, F + 1.1, D + 1.4, D + 2.1, In(rgb(220, 216, 206), 5));
     for (const u of [16, 17.9]) s.box('inn', u - 0.75, u + 0.75, F, F + 2.4, D + 0.02, D + 0.06, In(rgb(84, 86, 88), 6)), s.box('inn', u - 0.6, u - 0.01, F, F + 2.2, D + 0.06, D + 0.08, In(rgb(160, 162, 162), 6)), s.box('inn', u + 0.01, u + 0.6, F, F + 2.2, D + 0.06, D + 0.08, In(rgb(160, 162, 162), 6));
-    for (const [u, t] of [[4.2, 1], [5.2, 1], [6.2, 0], [18.4, 1], [19.4, 0]] as const) { chair(k, s, u, F, -6.6, 0.1, rgb(74, 86, 104), 2); if (t) who(k, s, u, F, -6.6, 0.1, true, 2); }
+    for (const [u] of [[4.2, 1], [5.2, 1], [6.2, 0], [18.4, 1], [19.4, 0]] as const) { chair(k, s, u, F, -6.6, 0.1, rgb(74, 86, 104), 2); }
     for (const u of [3.4, 7.2, 15, 20.6]) { const p = s.at(u, F, -6.1); k.tube('inn', p[0], p[2], 0.24, p[1], p[1] + 0.5, In(rgb(186, 180, 168), 1), 12), plant(k, [p[0], p[1] + 0.45, p[2]], 1.3, 400 + u * 3, 11, 2); }
     for (let i = 0; i < 5; i++) strip(k, s.at(3.6 + i * 4, 4.35, -5.6), s.at(3.6 + i * 4, 4.35, D + 0.4), 0.12);
     for (const u of [5, 9, 13, 17, 20.5]) for (const d of [-1.4, -3.6]) k.quad('inn', s.at(u - 0.12, Y0 - 0.012, d - 0.12), s.at(u + 0.12, Y0 - 0.012, d - 0.12), s.at(u + 0.12, Y0 - 0.012, d + 0.12), s.at(u - 0.12, Y0 - 0.012, d + 0.12), In(rgb(255, 240, 214), 1, 2.4));
@@ -91,7 +91,7 @@ export function guHall(k: Kit) {
     for (let i = 0; i <= 4; i++) { const u = (dr.len * i) / 4; dr.box('metal', u - 0.03, u + 0.03, G, 3.9, -0.05, 0.06, fr); } for (const y of [G + 0.03, 2.6, 3.87]) dr.box('metal', 0, dr.len, y - 0.03, y + 0.03, -0.05, 0.06, fr);
     for (const u of [dr.len / 2 - 0.12, dr.len / 2 + 0.12]) dr.box('metal', u - 0.014, u + 0.014, G + 0.7, G + 1.6, 0.06, 0.11, L(rgb(180, 182, 182)));
     chamber(k, dr, 0.1, dr.len - 0.1, G, 3.9, -0.1, -5.4, rgb(196, 190, 178), rgb(126, 122, 114), rgb(220, 218, 212)), strip(k, dr.at(1, 3.85, -0.8), dr.at(1, 3.85, -5), 0.1), strip(k, dr.at(dr.len - 1, 3.85, -0.8), dr.at(dr.len - 1, 3.85, -5), 0.1);
-    dr.box('inn', 0.5, 2, G, G + 2.3, -5.38, -5.3, In(rgb(150, 152, 152), 4)), dr.pic('eunpyeong_plan', 2.5, 3.5, G + 1, G + 1 + 1 / k.page.at('eunpyeong_plan').w, -5.36, 0.3, 4), who(k, dr, 1.3, G, -3.4, 0.3, false, 3), who(k, dr, 3.2, G, -2.2, 2.9, false, 2);
+    dr.box('inn', 0.5, 2, G, G + 2.3, -5.38, -5.3, In(rgb(150, 152, 152), 4)), dr.pic('eunpyeong_plan', 2.5, 3.5, G + 1, G + 1 + 1 / k.page.at('eunpyeong_plan').w, -5.36, 0.3, 4);
     for (const u of [1.6, 4.2, 6.6]) { const p = cv.at(u, u > 6 ? 3.35 : 3.8, 1.2); k.box('lamp', p[0], p[1], p[2], 0.2, 0.05, 0.2, 0, { col: rgb(255, 236, 206), aux: [0.2, 1.8, 0] }); }
     for (const u of [-1.3, m.len + 1.6]) { const p = m.xz(u, 1.5), y = land(p[0], p[1]); k.box('metal', p[0], y - 0.1, p[1], 0.8, 0.65, 0.8, 0, L(rgb(96, 84, 70))), plant(k, [p[0], y + 0.5, p[1]], 1.2, 540 + u, 12); }
     // the yard before it: paving, a low bed with shrubs and two pines, a lamp, seats

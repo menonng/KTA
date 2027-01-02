@@ -1,7 +1,6 @@
 // The stepped white tower on the avenue before 용산역: ribbons of dark glass between white panels, its shoulders stepping
 // up to a house-shaped crown with raked glazing, and at its foot a white block hung over the drive.
 import { Face, type Kit, type Look, type RGB, type V2, type V3 } from '../../kit';
-import { guest } from '../../indoors';
 import { fitOut } from '../../trades';
 import { DARK, hedge, inset, L, plant, railing, rgb, SOOT, STEEL } from './parts';
 import { between } from './towers';
@@ -97,11 +96,10 @@ export function stepped(k: Kit) {
     for (const t0 of [0.7, -1.9]) for (let i = 0; i < 4; i++) { const e = at(1.33, up + t0 + i * 0.3), g = at(1.33, up + t0 + (i + 1) * 0.3); k.quad('pane', [e[0], 0.08, e[1]], [g[0], 0.08, g[1]], [g[0], 2.42, g[1]], [e[0], 2.42, e[1]], { col: [1, 1, 1], aux: [0.12, 0.6, 0] }); }
     q.letters('yongsan_mirae', c, 2.98, 0.34, { col: rgb(206, 208, 208), side: rgb(120, 122, 126), d: 0.42 + 1.02, t: 0.04, day: 0.15, night: 1 });
     for (let i = 0; i < 9; i++) for (const d of [0.4, -2.6]) { const u = a + 1.6 + (i * (b - a - 3.2)) / 8; west.box('lamp', u - 0.13, u + 0.13, Y - 0.04, Y + 0.01, d - 0.13, d + 0.13, { col: rgb(255, 236, 206) }); }
-    // cameras under it, bollards along the drive, planters beside the doors, people
+    // cameras under it, bollards along the drive, planters beside the doors
     for (const u of [a + 0.6, b - 0.6]) { const p = west.xz(u, 1); k.box('metal', p[0], Y - 0.22, p[1], 0.07, 0.14, 0.14, 0.4, L(196, 198, 198)); }
     for (let i = 0; i < 11; i++) { const p = west.xz(a + 2.2 + i * 2.15, 1.9); if (i % 5 !== 2) k.tube('metal', p[0], p[1], 0.085, 0, 0.9, L(150, 152, 153), 10), k.tube('metal', p[0], p[1], 0.09, 0.66, 0.76, L(70, 72, 74), 10); }
     for (const u of [c - 9.4, c + 9.4]) { const p = q.xz(u, 1); k.box('conc', p[0], 0.06, p[1], 1.5, 0.6, 0.5, Math.atan2(-q.t[1], q.t[0]), L(104, 104, 102)); for (const e of [-0.9, 0, 0.9]) { const g = q.xz(u + e, 1); k.shrub(g[0], 0.55, g[1], 0.48, 820 + Math.round(u + e)); } }
-    for (const [u, d, t, sit] of [[a + 7, -1.4, 0.4, 0], [a + 7.9, -1.1, 3.4, 0], [b - 5.4, 0, 1.2, 0]] as const) { const p = west.xz(u, d); guest(k, p[0], 0.07, p[1], Math.atan2(q.n[0], q.n[1]) + t, !!sit, rgb(58, 64, 76), rgb(26, 22, 20), 0.5); }
   });
   west.part(0, west.len, back).wash(a, b, 0.1, Y, 0.03, rgb(150, 132, 104));
   west.wash(a, b, Y, B, 1.52, rgb(96, 100, 106));

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { ball, disc, table } from '../../indoors';
 import { Face, rgb, rng, shade, type Kit, type Look, type RGB, type V2, type V3 } from '../../kit';
-import { books, cctv, chair, DARK, frosted, In, inWall, L, landOf, louvre, meadow, notice, picket, pipe, slimTree, strip, who } from './parts';
+import { books, cctv, chair, DARK, frosted, In, inWall, L, landOf, louvre, meadow, notice, picket, pipe, slimTree, strip } from './parts';
 
 /** The hill over the street before the door (the game's land). */
 const land = landOf(-1600, -3860, [[6.12, 9.24, 11.6, 14.44, 21.1, 25.26, 25.38], [4.46, 5.12, 6.74, 11.54, 15.46, 17.82, 19.5], [3.42, 4.02, 4.08, 5.64, 9.5, 12.32, 16.14], [2.32, 2.52, 2.06, 1.84, 4.26, 7.28, 11.76], [1.22, 0.7, -0.12, -0.56, 0.28, 2.2, 6], [0.54, -0.46, -0.96, -1.08, -1.46, -1.54, -0.2]]);
@@ -97,7 +97,7 @@ export function hillLibrary(k: Kit) {
     const e = slope(P(0.64, 0.5), P(0.2, 1), COURT, Y(0.5), Y(1), 'conc', C), w = slope(P(0.64, 1), P(0.64, 0.5), COURT, Y(1), Y(0.5), 'conc', L(rgb(132, 112, 88), 0.12, 0));
     k.detail(() => { for (let u = 0.4; u < w.len - 3.5; u += 0.16) { const y = Y(1 - (0.5 * u) / w.len) - 0.35; if (y > COURT + 0.15) w.box('metal', u, u + 0.07, COURT + 0.05, y, 0, 0.07, L(shade(rgb(158, 138, 108), 0.9 + 0.2 * R()))); } });
     for (const [f, a, b, n] of [[e, 0.5, 6.4, 4], [w, w.len - 3.4, w.len - 0.4, 2]] as const) {
-      // (the quiet room on the upper floor: bean bags, books, somebody reading)
+      // (the quiet room on the upper floor: bean bags, books)
       f.pane(a, b, COURT + 0.05, COURT + 2.5, 0.03, 0.15, 1.1);
       inWall(k, f, a, b, COURT, COURT + 2.55, 0.012, rgb(206, 203, 194), 2);
       k.detail(() => { books(k, f, a + 0.3, b - 0.3, COURT + 0.06, 5, 0.014, 2, 5, rgb(226, 224, 216), 0.36, 0.006); for (let i = 0; i <= n; i++) { const u = a + ((b - a) * i) / n; f.box('metal', u - 0.03, u + 0.03, COURT, COURT + 2.55, 0, 0.1, L(DARK)); } f.box('metal', a, b, COURT + 2.5, COURT + 2.58, 0, 0.12, L(DARK)), f.box('metal', a + (b - a) / n - 0.12, a + (b - a) / n - 0.08, COURT + 0.8, COURT + 1.6, 0.06, 0.1, steel); });
@@ -152,11 +152,9 @@ k.quad('metal', q(0.69, a + 0.0015, y + 0.006), q(0.92, a + 0.0015, y + 0.006), 
         for (let i = 0, n = 5; i < n; i++) { const q = (t: number): V2 => [c[0] + Math.cos(t) * r, c[1] + Math.sin(t) * r], a = a0 + ((a1 - a0) * i) / n, b = a0 + ((a1 - a0) * (i + 1)) / n, f = new Face(k, q(b), q(a)); books(k, f, 0, f.len, y, 3, -0.3, 3.5, sd * 7 + i, pale, 0.36, 0.28); f.box('inn', -0.02, f.len + 0.02, y + 1.16, y + 1.2, -0.34, 0.02, In(oak, 3)); const g = new Face(k, q(a), q(b)); inWall(k, g, 0, g.len, y, y + 1.18, 0.31, pale, 3.5); }
       for (const f of [gf, ge]) {
         f.box('inn', 0.5, f.len - 0.5, y + 0.7, y + 0.745, -0.85, -0.25, In(oak, 1)), f.box('inn', 0.5, f.len - 0.5, y, y + 0.7, -0.3, -0.26, In(shade(oak, 0.85), 1));
-        for (let i = 0, n = Math.floor(f.len / 1.15); i < n; i++) { const u = 1 + i * 1.15; chair(k, f, u, y, -1.15, 0, lime, 1.6); if ((i * 5) % 7 < 2) who(k, f, u, y, -1.12, 0, true, 1.6); else if (i % 3 === 0) f.box('inn', u - 0.16, u + 0.16, y + 0.745, y + 0.78, -0.7, -0.48, In([rgb(150, 70, 58), rgb(70, 96, 128), rgb(196, 170, 96)][i % 3], 1)); }
+        for (let i = 0, n = Math.floor(f.len / 1.15); i < n; i++) { const u = 1 + i * 1.15; chair(k, f, u, y, -1.15, 0, lime, 1.6); if (!((i * 5) % 7 < 2)) if (i % 3 === 0) f.box('inn', u - 0.16, u + 0.16, y + 0.745, y + 0.78, -0.7, -0.48, In([rgb(150, 70, 58), rgb(70, 96, 128), rgb(196, 170, 96)][i % 3], 1)); }
       }
-      for (const [u, d, t] of [[5, -3.4, 2.6], [9.6, -2.6, 0.6], [12.6, -4, 4]]) who(k, gf, u, y, d, t, false, -d);
-      for (const [u, d, t] of [[6, -2.9, 1.6], [12, -3.6, 3], [19.5, -2.6, 5]]) who(k, ge, u, y, d, t, false, -d);
-      for (const [f, u, d] of [[gf, 3.2, -2.4], [ge, 16, -2.9], [ge, 22, -3]] as const) { const p = f.at(u, y, d); table(k, p[0], y, p[2], 0.7, 0.72, oak, -d); for (let j = 0; j < 3; j++) { const a = j * 2.1 + 0.4; chair(k, f, u + Math.sin(a) * 1.05, y, d + Math.cos(a) * 1.05, a + 3.14, lime, -d); } who(k, f, u + Math.sin(0.4) * 1.05, y, d + Math.cos(0.4) * 1.05, 3.54, true, -d); }
+      for (const [f, u, d] of [[gf, 3.2, -2.4], [ge, 16, -2.9], [ge, 22, -3]] as const) { const p = f.at(u, y, d); table(k, p[0], y, p[2], 0.7, 0.72, oak, -d); for (let j = 0; j < 3; j++) { const a = j * 2.1 + 0.4; chair(k, f, u + Math.sin(a) * 1.05, y, d + Math.cos(a) * 1.05, a + 3.14, lime, -d); } }
       for (const d of [-0.9, -2.7, -4.5]) strip(k, gf.at(0.8, G0 - 0.06, d), gf.at(gf.len - 0.8 + d * 0.3, G0 - 0.06, d)), strip(k, ge.at(1.2, G0 - 0.06, d), ge.at(ge.len - 0.8, G0 - 0.06, d));
       for (const [s, v] of [[0.8, 0.2], [0.5, 0.2], [0.8, 0.45], [0.8, 0.72]]) { const p = P(s, v); k.tube('inn', p[0], p[1], 0.3, BASE, G0, In(rgb(228, 226, 218), 3), 16); }
     }); }
@@ -179,11 +177,11 @@ k.quad('metal', q(0.69, a + 0.0015, y + 0.006), q(0.92, a + 0.0015, y + 0.006), 
       bf.plate('conc', [[a + 0.1, 0.5], [a + 0.1, 2.85], [a + 0.5, 2.85], [a + 2.7, 1.5], [a + 2.7, 0.5]], D0 + 0.02, D0 + 1.3, L(rgb(118, 117, 113), 1.2, 0), L(rgb(128, 127, 122)));
       bf.box('metal', b - 1.3, b - 0.3, 0.5, 2.5, D0, D0 + 0.05, steel), bf.box('metal', b - 0.81, b - 0.79, 0.5, 2.5, D0 + 0.05, D0 + 0.06, L(DARK));
       const e = new Face(k, bf.xz(b, D0), bf.xz(b, 0)); notice(k, e, 'eunpyeong_hours', 5.4, 1.1, 0.75), louvre(e, 3.3, 4.3, 0.75, 1.35, L(rgb(150, 152, 150)));
-      // the lobby behind the glazed door: a mat, a stand of leaflets, somebody at the desk
+      // the lobby behind the glazed door: a mat, a stand of leaflets
       bf.pane(dr.u0, dr.u1, 0.06, dr.y1, -0.3, 0.15, 1.1), inWall(k, bf, dr.u0, dr.u1, 0.2, H, -3.6, rgb(206, 202, 192), 3);
       const l = new Face(k, bf.xz(dr.u0, 0), bf.xz(dr.u0, -3.6)), y = 0.42; inWall(k, l, 0, 3.6, 0, H, 0, rgb(206, 202, 192), 2), inWall(k, new Face(k, bf.xz(dr.u1 - 0.02, -3.6), bf.xz(dr.u1 - 0.02, 0)), 0, 3.6, 0, H, 0, rgb(206, 202, 192), 2);
       k.quad('inn', bf.at(dr.u0, 0.2, -0.3), bf.at(dr.u1, 0.2, -0.3), bf.at(dr.u1, y + 0.1, -3.6), bf.at(dr.u0, y + 0.1, -3.6), In(rgb(150, 148, 142), 2)), k.quad('inn', bf.at(dr.u0, H, -3.6), bf.at(dr.u1, H, -3.6), bf.at(dr.u1, H, -0.3), bf.at(dr.u0, H, -0.3), In(rgb(224, 222, 214), 2));
-      bf.box('inn', dr.u0 + 0.15, dr.u1 - 0.3, y, y + 1.05, -3.1, -2.5, In(rgb(188, 150, 104), 2.6)), who(k, bf, dr.u0 + 0.8, y, -3.3, 0, false, 3), strip(k, bf.at(dr.u0 + 0.9, H - 0.05, -0.6), bf.at(dr.u0 + 0.9, H - 0.05, -3.2)), bf.pic('eunpyeong_event', dr.u0 + 1.1, dr.u0 + 1.6, 1.5, 2.2, -3.58, 0.2, 3);
+      bf.box('inn', dr.u0 + 0.15, dr.u1 - 0.3, y, y + 1.05, -3.1, -2.5, In(rgb(188, 150, 104), 2.6)), strip(k, bf.at(dr.u0 + 0.9, H - 0.05, -0.6), bf.at(dr.u0 + 0.9, H - 0.05, -3.2)), bf.pic('eunpyeong_event', dr.u0 + 1.1, dr.u0 + 1.6, 1.5, 2.2, -3.58, 0.2, 3);
       for (const u of [dr.u0 + 0.03, dr.u0 + 0.9, dr.u1 - 0.03]) bf.box('metal', u - 0.03, u + 0.03, 0.04, dr.y1, -0.33, -0.24, L(DARK));
       for (const h of [0.08, 2.2, dr.y1 - 0.04]) bf.box('metal', dr.u0, dr.u1, h - 0.035, h + 0.035, -0.33, -0.24, L(DARK));
       for (const u of [dr.u0 + 0.82, dr.u0 + 0.98]) bf.box('metal', u - 0.015, u + 0.015, 0.8, 1.5, -0.24, -0.18, steel);
@@ -282,11 +280,10 @@ k.quad('metal', q(0.69, a + 0.0015, y + 0.006), q(0.92, a + 0.0015, y + 0.006), 
       // white shelves bending through the room, tall ones on the wall, faces of books on a sloping stand
       books(k, F, 2.6, 8.6, FL, 6, di + 0.02, 6.5, 51, pale), books(k, F, 0.2, 2.4, FL, 4, di + 0.02, 6.5, 52, pale);
       for (let i = 0, N = 7; i < N; i++) { const q = (t: number): V2 => F.xz(5.6 + Math.sin(t) * 3.4, -7.6 + Math.cos(t) * 2.9), a = -1.15 + (2.3 * i) / N, b = -1.15 + (2.3 * (i + 1)) / N, f = new Face(k, q(a), q(b)); books(k, f, 0, f.len, FL, 3, -0.3, 3.2, 60 + i, oak, 0.36, 0.28), f.box('inn', -0.03, f.len + 0.03, FL + 1.15, FL + 1.19, -0.32, 0.02, In(oak, 3)); }
-      // an oak board along the glass with green chairs, children's poufs and bags of beans, people
+      // an oak board along the glass with green chairs, children's poufs and bags of beans
       F.box('inn', 1.4, uB - 0.3, FL + 0.62, FL + 0.665, dG - 0.72, dG - 0.16, In(oak, 0.8)); for (let u = 1.5; u < uB; u += 1.9) F.box('inn', u, u + 0.04, FL, FL + 0.62, dG - 0.66, dG - 0.2, In(shade(oak, 0.86), 0.8));
-      for (let i = 0; i < 7; i++) { const u = 2 + i * 1.02; chair(k, F, u, FL, dG - 1.05, 0, lime, 1.2); if (i === 1 || i === 4) who(k, F, u, FL, dG - 1, 0, true, 1.2); }
+      for (let i = 0; i < 7; i++) { const u = 2 + i * 1.02; chair(k, F, u, FL, dG - 1.05, 0, lime, 1.2); }
       for (const [u, d, r] of [[0.2, -3.6, 0.5], [0.9, -5, 0.46], [3.5, -5.4, 0.5]]) { const p = F.at(u, FL + r * 0.55, d); ball(k, 'inn', p, r, In(rgb(156, 154, 152), -d - 1.6), 12, 0.62); }
-      who(k, F, 0.2, FL + 0.12, -3.5, 0.4, true, 2), who(k, F, 6.6, FL, -5.6, 2.4, false, 4), who(k, F, 4.3, FL, -3.9, 3.4, false, 2.4), who(k, F, 8.3, FL, -4, 1.2, false, 2.4);
       // the black sign that hangs in the glass, notices on it
       F.box('metal', 3.2, 3.95, FL + 1.42, FL + 1.68, dG + 0.05, dG + 0.08, L(DARK)), F.letters('eunpyeong_kids', 3.575, FL + 1.47, 0.14, { col: rgb(206, 206, 198), d: dG + 0.085, t: 0, day: 0.1, night: 0.6 });
       for (const [id, u] of [['eunpyeong_rules', 7.1], ['eunpyeong_event', 7.7]] as const) { const s = k.page.at(id); void s; F.pic(id, u - 0.2, u + 0.2, FL + 1.1, FL + 1.1 + 0.4 / s.w, dG + 0.065, 0.1, 0.3, 'sign'); }

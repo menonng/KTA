@@ -1,6 +1,6 @@
 // The entertainment company's two houses by the river road (희우정로1길): the silver shell of 2020 and the
 // bare concrete one of 2010 beside it (docs/districts/hapjeong.md 1, 2).
-import { guest, I, room } from '../../indoors';
+import { I, room } from '../../indoors';
 import { Face, rgb, shade, type Kit, type Look, type V2, type V3 } from '../../kit';
 import { DARK, G, L, line, mix, pine, sheet, skin } from './parts';
 import { ALU, bed, bench, bin, bollard, cable, caged, camera, can, fit, grate, guard, INK, leaf, louvre, manhole, pipe, pot, power, sheetOf, shopfront, spots, vent } from './street';
@@ -446,5 +446,4 @@ export function soundOld(k: Kit) {
   for (const u of [0.3, 2, 8.4]) bollard(k, ...f.xz(u, 2.6));
   grate(k, ...f.xz(5.7, 2.2), Math.atan2(-f.t[1], f.t[0]), 4.4), manhole(k, ...f.xz(1.4, 2)), bin(k, ...f.xz(9.2, 0.2), 0.05);
   bed(k, f, 0.2, 3, 0.95, 1.7, 0.45, 67);
-  k.detail(() => { const p = f.xz(7.6, -2.5); guest(k, p[0], 0.15, p[1], 0.4, false, rgb(60, 64, 70), rgb(24, 21, 20), 0.5); });
 }

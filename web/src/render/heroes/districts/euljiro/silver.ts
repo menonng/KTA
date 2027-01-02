@@ -81,16 +81,15 @@ export function silverSlab(k: Kit) {
   k.detail(() => {
     const fr = L(rgb(42, 54, 51));
     for (const [f, m] of [[g, Math.round(D / 2.9)], [h, 6]] as [Face, number][]) { const l = f === h ? 12 : D; for (let i = 0; i <= m; i++) f.box('metal', (i * l) / m - 0.035, (i * l) / m + 0.035, 0.06, HALL, -0.12, 0.06, fr); for (const y of [0.1, 2.75, 5.4]) f.box('metal', 0, l, y - 0.03, y + 0.03, -0.1, 0.06, fr); for (let i = 0; i < m; i++) f.box('metal', ((i + 0.5) * l) / m - 0.01, ((i + 0.5) * l) / m + 0.01, 0.06, HALL, 0, 0.02, fr); }
-    // pillars of green stone just behind the glass, beams on them; lamps in rows, a bright desk before a wall of wood, gates, seats, people
+    // pillars of green stone just behind the glass, beams on them; lamps in rows, a bright desk before a wall of wood, gates, seats
     for (let u = 4; u < D; u += 7.8) q.box(u - 0.55, u + 0.55, 0, HALL - 0.1, 0.8, 1.9, green), q.box(u - 0.57, u + 0.57, 0, 0.3, 0.78, 1.92, rgb(40, 52, 48));
     q.box(u0, D - 0.1, HALL - 0.5, HALL - 0.1, 0.9, 1.8, rgb(96, 112, 104));
     for (let u = 3; u < D; u += 2.6) for (const v of [3, 5.6, 8.4]) disc(k, g.at(u, HALL - 0.03, -v), 0.16, I(rgb(255, 242, 214), 9, 2.8), 8);
     q.box(20, 31, 0, 5.4, 11.6, 11.9, rgb(104, 76, 54)); for (let u = 20.5; u < 31; u += 1) q.box(u, u + 0.03, 0, 5.4, 11.56, 11.6, rgb(64, 46, 34));
-    q.box(22.5, 28.5, 0, 1.06, 8.6, 9.4, rgb(92, 104, 98)), q.box(22.4, 28.6, 1.06, 1.12, 8.5, 9.5, rgb(206, 204, 196), 0.2), q.who(24, 10), q.who(26.8, 10), q.who(25.4, 7.8, false, 3.14);
+    q.box(22.5, 28.5, 0, 1.06, 8.6, 9.4, rgb(92, 104, 98)), q.box(22.4, 28.6, 1.06, 1.12, 8.5, 9.5, rgb(206, 204, 196), 0.2);
     for (const u of [34, 37.4, 40.8]) q.box(u - 0.75, u + 0.75, 0, 2.5, 11.78, 11.95, rgb(164, 168, 168), 0.15), q.box(u - 0.01, u + 0.01, 0, 2.5, 11.76, 11.78, DARK), q.box(u - 0.2, u + 0.2, 2.6, 2.72, 11.8, 11.95, rgb(206, 104, 62), 1.6);
     for (let i = 0; i < 7; i++) q.box(33 + i * 1.3, 33.25 + i * 1.3, 0, 1, 8.2, 9.7, rgb(150, 154, 154)), q.box(33.04 + i * 1.3, 33.21 + i * 1.3, 1, 1.02, 8.3, 9.6, rgb(96, 176, 130), 0.9);
-    for (const [u, v] of [[6, 4.6], [10.4, 5.4], [14.6, 4.6], [45, 5], [48.6, 6]]) { q.box(u - 1, u + 1, 0.12, 0.44, v, v + 0.75, rgb(62, 66, 70)), q.box(u - 1, u + 1, 0.44, 0.82, v + 0.62, v + 0.75, rgb(62, 66, 70)), q.box(u - 0.45, u + 0.45, 0.32, 0.37, v - 1.1, v - 0.5, rgb(150, 150, 144)); if (R() < 0.75) q.who(u - 0.4, v + 0.3, true, 0); if (R() < 0.4) q.who(u + 0.5, v + 0.3, true, 0.2); }
-    for (const [u, v, t] of [[17.6, 3.4, 0.4], [18.4, 3.7, 3.6], [30, 4.2, 1.4], [35.2, 7.2, 3], [43, 3.1, 0]]) q.who(u, v, false, t);
+    for (const [u, v] of [[6, 4.6], [10.4, 5.4], [14.6, 4.6], [45, 5], [48.6, 6]]) { q.box(u - 1, u + 1, 0.12, 0.44, v, v + 0.75, rgb(62, 66, 70)), q.box(u - 1, u + 1, 0.44, 0.82, v + 0.62, v + 0.75, rgb(62, 66, 70)), q.box(u - 0.45, u + 0.45, 0.32, 0.37, v - 1.1, v - 0.5, rgb(150, 150, 144)); }
     for (const [u, v] of [[8.4, 2.6], [32, 2.6], [46.8, 2.6]]) { const p = q.at(u, 0, v); k.tube('inn', p[0], p[2], 0.32, 0.06, 0.66, I(rgb(170, 168, 158), v), 12), k.shrub(p[0], 0.62, p[2], 0.62, 870 + Math.round(u)); }
     q.box(12, 16.5, 2.4, 4.9, 11.8, 11.9, rgb(24, 26, 28)), q.box(12.1, 16.4, 2.5, 4.8, 11.76, 11.8, rgb(120, 148, 156), 0.8);
   });

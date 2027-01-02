@@ -1,7 +1,7 @@
 // 구파발역: what stands before the big houses by the station: the twin-topped office block over its dark arcade, the forecourts of the hospital and of the shopping
 // mall (docs/districts/eunpyeong.md, 8; photographs of 2016, 2019, 2025 and the builder's picture of the offices, whose roof frame a photograph of 2026 shows).
 import { fitOut, type Trade } from '../../trades';
-import { disc, guest, I, room } from '../../indoors';
+import { disc, I, room } from '../../indoors';
 import { Face, rgb, rng, shade, type Kit, type Look, type RGB, type V2 } from '../../kit';
 import { bollard, door, notice } from '../itaewon/extras';
 import { bench, cctv, DARK, G, L, lightbox, rack, rail, roofGear, slimTree } from './parts';
@@ -23,7 +23,7 @@ export function plainShop(k: Kit, f: Face, a: number, b: number, y0: number, y1:
   room(k, f, a, b, y0, y1, d, 6, { floor: q[0], wall: q[1], ceil: rgb(198, 196, 190), lamps: 'lines' }), f.pane(a, b, y0, y1, d + 0.05, 0.1, 1.15);
   k.detail(() => {
     const box = (e0: number, e1: number, v0: number, v1: number, d0: number, d1: number, l: RGB, g = 0) => f.box('inn', e0, e1, y0 + v0, y0 + v1, d - d1, d - d0, I(l, d0, g));
-    for (let u = a + 0.4; u < b - 3; u += 5.2) { const e = Math.min(b - 0.4, u + 4.4); box(u, e, 0, 1.05, 3.6, 4.3, rgb(90, 70, 54)), box(u, e, 1.05, 1.1, 3.5, 4.35, rgb(190, 186, 176)); for (let j = 0; j < 4; j++) box(u, e, 0.6 + j * 0.6, 0.65 + j * 0.6, 5.5, 5.95, rgb(150, 134, 112)), box(u + R(), e - R() * 1.5, 0.65 + j * 0.6, 0.9 + j * 0.6, 5.55, 5.9, rgb(90 + R() * 90, 80 + R() * 80, 70 + R() * 80)); box(u + 0.6, e - 0.6, 2.5, 3.1, 5.9, 5.97, rgb(150, 170, 176), 0.8); if (R() < 0.4) { const p = f.at(u + 1 + R() * 2.5, y0, d - 2.2); guest(k, p[0], p[1], p[2], R() * 6.3, false, rgb(70 + R() * 80, 70 + R() * 70, 74 + R() * 70), rgb(28, 24, 22), 2.5); } }
+    for (let u = a + 0.4; u < b - 3; u += 5.2) { const e = Math.min(b - 0.4, u + 4.4); box(u, e, 0, 1.05, 3.6, 4.3, rgb(90, 70, 54)), box(u, e, 1.05, 1.1, 3.5, 4.35, rgb(190, 186, 176)); for (let j = 0; j < 4; j++) box(u, e, 0.6 + j * 0.6, 0.65 + j * 0.6, 5.5, 5.95, rgb(150, 134, 112)), box(u + R(), e - R() * 1.5, 0.65 + j * 0.6, 0.9 + j * 0.6, 5.55, 5.9, rgb(90 + R() * 90, 80 + R() * 80, 70 + R() * 80)); box(u + 0.6, e - 0.6, 2.5, 3.1, 5.9, 5.97, rgb(150, 170, 176), 0.8); }
   });
 }
 export function twintop(k: Kit) {
@@ -111,8 +111,7 @@ export function hospitalFront(k: Kit) {
   k.detail(() => {
     const box = (a: number, b: number, y0: number, y1: number, v0: number, v1: number, c: RGB, g = 0): void => f.box('inn', a, b, y0, y1, -1.15 - v1, -1.15 - v0, I(c, v0, g));
     box(11, 26, 0.08, 1.15, 7.2, 7.9, rgb(206, 200, 188)), box(10.9, 26.1, 1.15, 1.22, 7.1, 8, rgb(120, 92, 66)), box(11, 26, 2.5, 3.1, 9.6, 9.75, rgb(70, 110, 112), 0.5);
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) { const u = 8 + i * 6; box(u, u + 2.6, 0.42, 0.5, 2.6 + j * 1.8, 3.1 + j * 1.8, rgb(64, 96, 104)), box(u, u + 2.6, 0.5, 0.95, 3.1 + j * 1.8, 3.16 + j * 1.8, rgb(64, 96, 104)); for (let q = 0; q < 3; q++) if (R() < 0.5) { const p = f.at(u + 0.45 + q * 0.85, 0.5, -1.15 - 2.85 - j * 1.8); guest(k, p[0], p[1], p[2], Math.atan2(f.n[0], f.n[1]), true, rgb(80 + R() * 70, 84 + R() * 60, 90 + R() * 60), rgb(30, 27, 25), 3); } }
-    for (let i = 0; i < 6; i++) { const p = f.at(12 + i * 2.6, 0.08, -1.15 - 8.6); guest(k, p[0], p[1], p[2], Math.atan2(f.n[0], f.n[1]), false, rgb(196, 200, 200), rgb(28, 25, 23), 8); }
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) { const u = 8 + i * 6; box(u, u + 2.6, 0.42, 0.5, 2.6 + j * 1.8, 3.1 + j * 1.8, rgb(64, 96, 104)), box(u, u + 2.6, 0.5, 0.95, 3.1 + j * 1.8, 3.16 + j * 1.8, rgb(64, 96, 104)); }
     for (let u = 5; u <= 32.01; u += 1.8) f.box('metal', u - 0.04, u + 0.04, 0.06, 4.9, -0.86, -0.76, L(DARK));
     for (const y of [2.7, 4.85]) f.box('metal', 5, 32, y, y + 0.1, -0.86, -0.7, L(DARK));
     for (const u of [9.5, 25.2]) door(k, f, u, u + 2, 0.06, 2.65, -0.7, { leaves: 2, col: DARK, mat: true });

@@ -5,7 +5,6 @@
 // floor; the street here lies 3.4 m under it.
 //
 // The frame: `a` metres up the stairs from their foot (north-east), `s` metres across them from the ramp towards the glass wing.
-import { guest } from '../../indoors';
 import { Face, rgb, rng, shade, type Kit, type Look, type V2, type V3 } from '../../kit';
 import { ashtray, bench, bollard, camera, door, notice, pipe, planter, pot, tree } from '../itaewon/extras';
 import { condenser } from '../ydp/fittings';
@@ -159,7 +158,7 @@ function deck(k: Kit) {
     k.detail(() => { f.box('face', 0.1, f.len - 0.2, h - 0.35, h - 0.1, 0.3, 0.45, { col: rgb(196, 156, 58), aux: [0.1, 0.5, 0] }, true); for (const u of [1.6, 3.4]) f.box('lamp', u - 0.5, u + 0.5, h - 0.06, h - 0.01, 0.02, 0.2, { col: rgb(255, 244, 220) }, true); });
   }
   // along the edge north of the stairs: beds of azaleas and small trees, lamps, a bench
-  const R = rng(77), e = new Face(k, Q(30, 5.4), Q(6, 5.4));
+  const e = new Face(k, Q(30, 5.4), Q(6, 5.4));
   planter(k, e, 0.5, 9.5, 1, 1.9, FLOOR, 0.5, L(rgb(150, 148, 142), 1.2, 0), 640, { r: 0.45 });
   for (const t of [22, 28]) { const p = Q(t, 6.9); k.detail(() => tree(k, p[0], FLOOR + 0.4, p[1], 3.4, Math.round(t) + 60, 1.1, 2)); }
   bench(k, e, 11, 13.4, 1.3, FLOOR), bench(k, e, 14.6, 17, 1.3, FLOOR);
@@ -177,10 +176,6 @@ function deck(k: Kit) {
     for (const s of [1, -1]) { const q = [f.at(u0, Y + 0.6, 6.2), f.at(u1, Y + 0.6, 6.2), f.at(u1, Y + 0.25, 0.1), f.at(u0, Y + 0.25, 0.1)]; if (s < 0) q.reverse(); k.quad('pane', q[0], q[1], q[2], q[3], { col: [1, 1, 1], aux: [0.32, 1.2, 0] }); }
     f.wash(u0 + 1, u1 - 1, y + 3.4, y, 1.5, rgb(120, 110, 90)), camera(k, f, u1 + 0.5, y + 3.4), notice(k, f, u0 - 1.2, y + 1.2, 0.9, 1.2, 0.1);
   }
-  k.detail(() => { // (people on the deck and the stairs)
-    const C = [rgb(40, 44, 54), rgb(120, 104, 88), rgb(196, 190, 180), rgb(54, 72, 110), rgb(90, 100, 84)], who: V3[] = [[26, 4.6, 0], [26.5, 8.2, 0], [30, 7, 0], [bends[3][0] + 0.8, 4.2, 1], [bends[1][0] + 0.9, 8.6, 1], [25.4, 10.2, 0]];
-    who.forEach(([a, s, on], i) => { const p = P(a, s); guest(k, p[0], on ? nose(a) : FLOOR, p[1], R() * 6.28, false, C[i % 5], rgb(28, 24, 22), 1.5); });
-  });
 }
 
 /** The cars' ramp between its fences, and the planted bank under the tall wall. */

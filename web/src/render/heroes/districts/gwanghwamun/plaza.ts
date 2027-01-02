@@ -3,7 +3,7 @@
 // square on 2023-12-03 (docs/districts/gwanghwamun.md): lengths are the map's, all else was read off in metres.
 import type { NameId } from '../../letters';
 import { Face, rgb, rng, shade, type Hole, type Kit, type RGB, type V2 } from '../../kit';
-import { ball, guest } from '../../indoors';
+import { ball } from '../../indoors';
 import { fitOut } from '../../trades';
 import { rail } from '../itaewon/parts';
 import { coffee, gallery, jars } from '../itaewon/rooms';
@@ -95,8 +95,6 @@ export function govSlab(k: Kit) {
   k.detail(() => {
     // in the hall: the gates one passes with a card, and who watches them
     for (let i = 0; i < 5; i++) hall.box('inn', mid - 2.4 + i * 1.1, mid - 2.18 + i * 1.1, Z, Z + 1, -4.6, -3.2, { col: rgb(150, 154, 156), aux: [0.03, 3.3, 1] }), hall.box('inn', mid - 2.34 + i * 1.1, mid - 2.24 + i * 1.1, Z + 1, Z + 1.02, -3.5, -3.3, { col: rgb(90, 160, 120), aux: [1.2, 3.3, 1] });
-    const g = hall.at(mid + 2.3, Z, -2.4);
-    guest(k, g[0], g[1], g[2], Math.atan2(hall.n[0], hall.n[1]), false, rgb(38, 44, 60), rgb(24, 22, 22), 2.4);
   });
   // steps the width of the porch, a ramp beside them with its rails
   for (let i = 0; i < 3; i++) east.box('stone', P0 + 0.6, P1 - 0.6, 0, Z - i * 0.15, -4.25, -2.2 + i * 0.34, L(rgb(138, 134, 126), 1.5, 0), true);
@@ -290,9 +288,8 @@ export function museum(k: Kit) {
     f.box('metal', 9.3, 10.6, 3.4, 7.0, -3.1, -3.06, L(rgb(150, 148, 140)), true), f.pic('ban_b', 9.33, 10.57, 3.43, 6.97, -3.05, 0, 0.3, 'sign');
     f.box('metal', 11.5, 12.9, 4.6, 7.5, -4.1, -4.06, L(rgb(150, 148, 140)), true), f.pic('ban_a', 11.53, 12.87, 4.63, 7.47, -4.05, 0, 0.3, 'sign');
     for (const [u, d] of [[9.4, -3.08], [10.5, -3.08], [11.6, -4.08], [12.8, -4.08]]) f.wire('metal', [[u, 7, d], [u, 11.2, d]], 0.015, L(STEEL));
-    // two rails up the stairs, people on them and in the court, a board of what is on, glass doors at the head
+    // two rails up the stairs, a board of what is on, glass doors at the head
     for (const u of [4.2, 8.9, 12.6]) rail(k, f, [[u, 0.05, -6.9], [u, 2.04, -11.1], [u, 2.04, -13]], 0.92, L(rgb(176, 178, 176)), 2, 1.2);
-    for (const [u, y, d, a] of [[6.1, 0.85, -8.6, 3.0], [6.9, 0.85, -8.7, 3.2], [10.2, 0.12, -4.8, 0.4], [5.2, 2.04, -13.4, 0.2], [11.3, 1.53, -10.1, 0.1], [4.1, 0.12, -3.2, 2.5]]) { const q = f.at(u, y, d); guest(k, q[0], q[1], q[2], Math.atan2(f.n[0], f.n[1]) + a, false, rgb(60, 64, 74), rgb(26, 23, 22), 1.5); }
     f.box('metal', 5.0, 6.9, 0.12, 2.1, -3.5, -3.36, L(rgb(58, 62, 66)), true), f.pic('ban_shop', 5.06, 6.0, 0.5, 2.04, -3.35, 0, 0.3, 'sign'), notice(f, 6.1, 0.7, 0.72, 1.25, -3.37);
     for (const [u, w] of [[4.6, 2], [7, 2], [9.4, 2]]) { f.frame({ u0: u, u1: u + w, y0: 2.04, y1: 4.4 }, -21.98, 0.08, 0.1, L(rgb(150, 154, 154)), { u: [u + w / 2] }); }
     for (let d = -3; d > -20; d -= 3) for (const u of [4.8, 9.6]) f.box('lamp', u, u + 0.9, 11.12, 11.18, d - 0.2, d, L(rgb(240, 228, 200)), true);
@@ -701,7 +698,6 @@ export function phoneEast(k: Kit) {
     for (let i = 0; i < 60; i++) { const u = (i % 2 ? 34.8 : 0.8) + G() * 13.8, d = 6.2 + G() * 1.9, p = west.xz(u, d), q = 0.16 + G() * 0.34; lathe(k, 'stone', p[0], p[1], [[q, 0], [q * 1.05, q * 0.35], [q * 0.7, q * 0.72], [0.01, q * 0.82]], L(shade(rgb(150, 142, 130), 0.8 + G() * 0.35)), 7); }
     for (let i = 0; i < 44; i++) { const u = (i % 2 ? 34.8 : 0.8) + G() * 13.8, p = west.xz(u, (i % 3 ? 7.9 : 5.9) + G() * 0.5); k.shrub(p[0], 0, p[1], 0.3 + G() * 0.32, 1300 + i); }
     for (let i = 0; i < 12; i++) { const p = west.xz(-3.4 + (i % 6) * 1.1, 2.6 + Math.floor(i / 6) * 1.5 + (i % 2) * 0.5); k.shrub(p[0], 0, p[1], 0.95 + (i % 4) * 0.1, 1400 + i); }
-    for (const [u, d, a] of [[22, 2.4, 0.3], [18.6, 3.2, 3.4], [28.4, 1.4, 1.7]]) { const p = west.at(u, 0.1, d); guest(k, p[0], p[1], p[2], a, false, rgb(66, 70, 82), rgb(26, 23, 22), 0.4); }
   });
   bench(west, 16.4, 18.4, 5.4), bench(west, 31, 33, 5.4), bollards(west, [19.5, 21.2, 22.9, 24.6, 26.3, 28], 6.4);
   for (const g of k.faces(ring)) if (g !== west && g !== east) { camera(g, 2, y0 - 0.3, 0); }

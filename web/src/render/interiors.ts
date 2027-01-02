@@ -88,9 +88,8 @@ export interface Interior {
   seats: Seat[];
   /** Where the customer stands to be served (E). */
   counter: { x: number; z: number } | null;
-  /** Staff behind the counter (or at a chair), and where standing customers browse. */
+  /** Staff behind the counter (or at a chair). */
   staff: Spot[];
-  browse: Spot[];
   tris: number;
 }
 
@@ -127,7 +126,6 @@ export class Builder {
   readonly solids: Surface[] = [];
   readonly seats: Seat[] = [];
   readonly staff: Spot[] = [];
-  readonly browse: Spot[] = [];
   counter: { x: number; z: number } | null = null;
   readonly r: () => number;
   readonly M = new THREE.Matrix4();
@@ -607,7 +605,6 @@ const LAYOUTS: Record<Kind, Layout> = {
       B.quad('clothesRack', u, 1.0, (v0 + v1) / 2, v1 - v0, 1.2, q < 0 ? Math.PI / 2 : -Math.PI / 2);
       B.quad('clothesRack', u - q * 0.02, 1.0, (v0 + v1) / 2, v1 - v0, 1.2, q < 0 ? -Math.PI / 2 : Math.PI / 2);
       B.solid(u, (v0 + v1) / 2, 0.3, (v1 - v0) / 2, 1.6);
-      B.spot(B.browse, u - q * 0.7, (v0 + v1) / 2, q < 0 ? -Math.PI / 2 : Math.PI / 2);
     }
     if (2 * hw > 4.4) {
       B.box('woodTop', 0, 0, R.d / 2, 1.2, 0.8, 0.8);
@@ -730,5 +727,5 @@ export function* buildInteriorSteps(R: Room): Generator<void, Interior> {
     const g = (o as THREE.Mesh).geometry;
     if (g) tris += g.getAttribute('position').count / 3;
   });
-  return { group, solids: B.solids, glass, seats: B.seats, counter: B.counter, staff: B.staff, browse: B.browse, tris };
+  return { group, solids: B.solids, glass, seats: B.seats, counter: B.counter, staff: B.staff, tris };
 }

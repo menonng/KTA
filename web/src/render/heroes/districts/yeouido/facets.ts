@@ -1,6 +1,6 @@
 // The business federation's tower, every storey of it folded like a bellows, and the glass egg beside it.
 import { inset, outward, rgb, shade, type Kit, type RGB, type V2, type V3 } from '../../kit';
-import { guest, I } from '../../indoors';
+import { I } from '../../indoors';
 import { BLACK, cap3, DARK, L, lobby, Plan, roofKit, skin } from './parts';
 import { bed, bench, bollards, camera, hall, paving, post } from './street';
 
@@ -141,7 +141,7 @@ export function egg(k: Kit) {
   for (let i = 0; i < M; i += 2) seam(i, 0.13);
   for (const j of [2, 4]) level(j, 0.1);
   k.detail(() => { for (let i = 1; i < M; i += 2) seam(i, 0.08); for (const j of [1, 3, 5, 6, 7]) level(j, 0.08); });
-  // inside: a shell of warm boards round the hall, two galleries with rails before it, people on the stairs' side
+  // inside: a shell of warm boards round the hall, two galleries with rails before it
   const IN = (i: number, e: number, y: number): V3 => p.p(Math.max(-17.4, R[i % M][0] * S(y) * e), y, R[i % M][1] * S(y) * e), wood = rgb(164, 142, 114), slab = rgb(196, 190, 178);
   for (let i = 0; i < M; i++) {
     const t: V2[] = [[i * 3 + 3, 0], [i * 3, 0], [i * 3, 12], [i * 3 + 3, 12]], A = IN(i, 0.6, 0), B = IN(i + 1, 0.6, 0), up = (q: V3, y: number): V3 => [q[0], y, q[2]];
@@ -164,7 +164,6 @@ export function egg(k: Kit) {
       k.detail(() => { k.bar('inn', w(e, 1.05), w(d, 1.05), 0.05, 0.06, I(rgb(120, 122, 122), 1)); k.bar('inn', w(e, 0), w(e, 1.05), 0.04, 0.04, I(rgb(120, 122, 122), 1)); if (i % 2) { const m = IN(i, 0.75, y); k.box('inn', m[0], y - 0.44, m[2], 0.5, 0.03, 0.06, i, I(rgb(255, 240, 214), 9, 3)); } });
     }
   }
-  k.detail(() => { for (const [i, e, y] of [[3, 0.8, 0.06], [7, 0.82, 4.6], [10, 0.78, 0.06], [13, 0.8, 9], [33, 0.82, 0.06], [36, 0.8, 4.6], [39, 0.82, 9], [42, 0.8, 0.06], [45, 0.8, 4.6], [5, 0.8, 0.06]]) { const q = IN(i, e, y); guest(k, q[0], y, q[2], i * 1.7, false, [rgb(44, 48, 60), rgb(150, 144, 134), rgb(96, 62, 54)][i % 3], rgb(26, 23, 21), 2); } });
   // the mouth: a wall of glass across the egg, three floors behind it
   const f0 = p.face(cut + 3, 20, cut + 3, -20), f = f0.n[0] * p.t[0] + f0.n[1] * p.t[1] < 0 ? f0 : p.face(cut + 3, -20, cut + 3, 20);
   const wAt = (y: number) => {

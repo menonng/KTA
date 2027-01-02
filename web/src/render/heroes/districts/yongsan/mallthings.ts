@@ -1,6 +1,6 @@
 // What stands in the mall over 용산역: rails of clothes, shelves, tables of goods, counters with clerks, beds, machines full of dolls, each
 // on the rectangle the walker is kept out of (mallplan.ts). Few shapes, used over and over.
-import { ball, guest, I, shelves } from '../../indoors';
+import { ball, I, shelves } from '../../indoors';
 import { Face, rgb, rng, shade, type Kit, type RGB, type V2, type V3 } from '../../kit';
 import { P } from './land';
 import { along, board, bush, card, DYE, flat, furnish, hung, lying, leaning, manne, pair, pile, shoe, shown, type Ware } from './mallgoods';
@@ -17,14 +17,11 @@ export function front(k: Kit, [s0, t0, s1, t1]: R4, o: Way): Face {
   return new Face(k, a, b);
 }
 export const deepOf = ([s0, t0, s1, t1]: R4, o: Way) => (o[0] === 't' ? t1 - t0 : s1 - s0);
-/** Somebody at (s, t) who looks along `way` (radians off the front of `o`). */
-export function someone(k: Kit, p: V2, y: number, yaw: number, sits = false, coat = 0, doll = false) { guest(k, p[0], y, p[1], yaw, sits, doll ? WEAR[coat % 8] : COATS[coat % 6], doll ? DOLL : HAIR, 6); }
 const yawOf = (f: Face) => Math.atan2(f.n[0], f.n[1]);
 
 export function thing(k: Kit, q: Thing, y: number, seed: number) {
   const f = front(k, q.r, q.o), W = f.len, D = deepOf(q.r, q.o), R = rng(seed * 97 + 5), h = q.h;
   const box = (u0: number, u1: number, y0: number, y1: number, v0: number, v1: number, c: RGB, glow = 0, back = true) => f.box('inn', u0, u1, y + y0, y + y1, -v1, -v0, In(c, glow), back);
-  const who = (u: number, v: number, turn: number, sits = false, up = 0, doll = false) => someone(k, f.xz(u, -v), y + up, yawOf(f) + turn, sits, Math.floor(R() * 8), doll);
   switch (q.k) {
     case 'rail': {
       const two = D > 1, wall = h > 1.55, top = wall ? h + 0.12 : h;
@@ -72,14 +69,12 @@ export function thing(k: Kit, q: Thing, y: number, seed: number) {
       else for (let u = 0.9; u < W - 0.3; u += 0.9) box(u - 0.008, u + 0.008, 0.08, lo - 0.06, 0.02, 0.03, rgb(168, 144, 96), 0, false);
       box(0.04, W - 0.04, lo, lo + 0.01, 0.04, D - 0.04, rgb(204, 202, 196), 0.5, false); for (const e of k.faces([f.xz(0, 0), f.xz(W, 0), f.xz(W, -D), f.xz(0, -D)])) e.pane(0, e.len, y + lo, y + h, 0, 0.05, 0.7), e.box('inn', 0, e.len, y + h - 0.02, y + h, -0.02, 0, In(STEEL)), e.box('inn', -0.012, 0.012, y + lo, y + h, -0.012, 0.012, In(STEEL));
       if (q.g) { for (let u = 0.3, i = 0; u < W - 0.2; u += 0.42, i++) if (i % 3 === 1) robot(k, f.at(u, y + lo + 0.02, -D * 0.36), yawOf(f) + (R() - 0.5), 0.46 + R() * 0.08, [[rgb(186, 188, 190), rgb(48, 78, 140)], [rgb(150, 44, 42), rgb(60, 60, 64)], [rgb(60, 74, 104), rgb(184, 152, 72)]][Math.floor(R() * 3)] as [RGB, RGB]); for (const v of [0.2, 0.62, 0.84]) along(f, 'figs', Math.round(v * 10) % 2, 0.06, W - 0.06, y + lo + 0.02, y + lo + 0.36, -D * v, 2.6, (seed % 11) / 11 + v, 0.12); box(0.04, W - 0.04, h - 0.045, h - 0.025, D / 2 - 0.02, D / 2 + 0.02, rgb(240, 240, 232), 2); if (W > 3) for (const u of [W / 2]) for (const v of [0, D]) box(u - 0.012, u + 0.012, lo, h, v - 0.012, v + 0.012, STEEL); }
-      else { for (let u = 0.15; u < W - 0.1; u += 0.27) for (const v of [D * 0.25, D * 0.55]) { const e = 0.028 + R() * 0.02, p = f.xz(u, -v), m = [rgb(190, 160, 146), rgb(150, 70, 78), rgb(186, 182, 176), rgb(96, 114, 132), rgb(182, 150, 92)][Math.floor(R() * 5)]; R() < 0.5 ? k.tube('inn', p[0], p[1], e, y + lo + 0.01, y + lo + 0.07 + R() * 0.1, In(m, 0.12), 6) : box(u - e, u + e, lo + 0.01, lo + 0.06 + R() * 0.12, v - e, v + e, m, 0.12, false); } box(0.03, W - 0.03, h, h + 0.02, D * 0.72, D - 0.03, rgb(170, 176, 176)); const p = W * 0.7; box(p, p + 0.4, h + 0.02, h + 0.5, D * 0.78, D * 0.82, BLACK), flat(f, 'post', (seed + 3) % 6, p + 0.03, p + 0.37, y + h + 0.03, y + h + 0.49, -D * 0.78 + 0.006, 0.7); for (let u = W * 0.12; u < W * 0.5; u += 0.3) box(u, u + 0.08, h + 0.02, h + 0.14 + R() * 0.1, D * 0.78, D * 0.86, [rgb(186, 156, 142), rgb(176, 172, 164), rgb(100, 120, 134)][Math.floor(R() * 3)], 0.1, false); }
-      if (!q.g && R() < 0.18) who(W * (0.3 + R() * 0.4), D + 0.45, 0); break;
+      else { for (let u = 0.15; u < W - 0.1; u += 0.27) for (const v of [D * 0.25, D * 0.55]) { const e = 0.028 + R() * 0.02, p = f.xz(u, -v), m = [rgb(190, 160, 146), rgb(150, 70, 78), rgb(186, 182, 176), rgb(96, 114, 132), rgb(182, 150, 92)][Math.floor(R() * 5)]; R() < 0.5 ? k.tube('inn', p[0], p[1], e, y + lo + 0.01, y + lo + 0.07 + R() * 0.1, In(m, 0.12), 6) : box(u - e, u + e, lo + 0.01, lo + 0.06 + R() * 0.12, v - e, v + e, m, 0.12, false); } box(0.03, W - 0.03, h, h + 0.02, D * 0.72, D - 0.03, rgb(170, 176, 176)); const p = W * 0.7; box(p, p + 0.4, h + 0.02, h + 0.5, D * 0.78, D * 0.82, BLACK), flat(f, 'post', (seed + 3) % 6, p + 0.03, p + 0.37, y + h + 0.03, y + h + 0.49, -D * 0.78 + 0.006, 0.7); for (let u = W * 0.12; u < W * 0.5; u += 0.3) box(u, u + 0.08, h + 0.02, h + 0.14 + R() * 0.1, D * 0.78, D * 0.86, [rgb(186, 156, 142), rgb(176, 172, 164), rgb(100, 120, 134)][Math.floor(R() * 3)], 0.1, false); } break;
     }
     case 'counter': {
       box(0, W, 0, h - 0.06, 0.06, D, shade(WOOD, 0.75)), box(0, W, h - 0.06, h, 0, D, WHITE), box(0.1, W - 0.1, 0.1, 0.14, 0.02, 0.06, WARM, 1.2);
       for (let u = 0.7; u < W - 0.5; u += 2.4) box(u, u + 0.34, h + 0.08, h + 0.34, D * 0.4, D * 0.4 + 0.03, BLACK), box(u + 0.14, u + 0.2, h, h + 0.1, D * 0.4, D * 0.4 + 0.05, BLACK);
       box(W * 0.45, W * 0.45 + Math.min(1.6, W * 0.35), h, h + 0.34, 0.1, D - 0.1, rgb(190, 170, 130), 0.5); for (let u = W * 0.46; u < W * 0.45 + Math.min(1.5, W * 0.33); u += 0.2) box(u, u + 0.13, h + 0.36, h + 0.44, 0.15, 0.4, rgb(176, 124, 70), 0.1);
-      who(W * 0.25, D + 0.45, 0), W > 6 && who(W * 0.72, D + 0.45, 0);
       break;
     }
     case 'pod': { box(0, W, 0, h, 0, D, WHITE), box(0.02, W - 0.02, 0.02, 0.05, -0.02, 0, WARM, 1.4); const n = Math.max(2, Math.round(W / 0.75)); for (let i = 0; i < n; i++) manne(k, f.xz((W * (i + 0.5)) / n, -D * (0.35 + 0.3 * (i % 2))), y + h, yawOf(f) + (R() - 0.5) * 0.9, seed * 5 + i); const u = W - 0.3; box(u - 0.14, u + 0.14, h, h + 0.3, D * 0.7, D * 0.7 + 0.02, BLACK), flat(f, 'sale', 0, u - 0.12, u + 0.12, y + h + 0.02, y + h + 0.28, -D * 0.7 + 0.006, 0.4); break; }
@@ -89,8 +84,7 @@ export function thing(k: Kit, q: Thing, y: number, seed: number) {
     }
     case 'sofa': {
       const c = [rgb(116, 108, 98), rgb(132, 130, 124), rgb(78, 86, 86), rgb(140, 124, 106)][Math.floor(R() * 4)], n = Math.max(1, Math.round(W / 0.9)); box(0, W, 0.1, 0.34, 0, D, shade(c, 0.8)), box(0, W, 0.34, h, D - 0.25, D, c), box(0, 0.2, 0.34, 0.6, 0, D, c), box(W - 0.2, W, 0.34, 0.6, 0, D, c);
-      for (let i = 0; i < n; i++) { const a = 0.22 + ((W - 0.44) * i) / n, b = a + (W - 0.44) / n - 0.03; box(a, b, 0.34, 0.46, 0.02, D - 0.26, shade(c, 1.1)), box(a + 0.06, b - 0.06, 0.48, h + 0.05, D - 0.4, D - 0.26, shade(c, 1.15)); }
-      if (R() < 0.5) who(W * 0.35, D * 0.42, 0, true, 0.46); break;
+      for (let i = 0; i < n; i++) { const a = 0.22 + ((W - 0.44) * i) / n, b = a + (W - 0.44) / n - 0.03; box(a, b, 0.34, 0.46, 0.02, D - 0.26, shade(c, 1.1)), box(a + 0.06, b - 0.06, 0.48, h + 0.05, D - 0.4, D - 0.26, shade(c, 1.15)); } break;
     }
     case 'claw': {
       const n = Math.max(1, Math.round(W / 0.95)), w = W / n, C = [rgb(182, 84, 116), rgb(190, 190, 192), rgb(76, 118, 168), rgb(190, 190, 192)];
@@ -100,15 +94,14 @@ export function thing(k: Kit, q: Thing, y: number, seed: number) {
         for (const u of [a, b - 0.04]) { box(u, u + 0.04, 0.9, 1.62, 0, 0.04, neon, 1.3, false), box(u, u + 0.04, 0.9, 1.62, D - 0.05, D, STEEL, 0, false); }
         f.pane(a, b, y + 0.9, y + 1.62, -0.01, 0.05, 0.8); for (const [v, e, s] of [[0.16, 0.3, 1], [0.34, 0.36, 0.9], [0.52, 0.42, 0.8]]) flat(f, 'plush', 0, a + 0.05, b - 0.05, y + 0.94 + (e - 0.3) * 0.7, y + 1.1 + e * 0.7 - 0.08, -v * D, 0.2, [s, s, s], ((i + Math.round(v * 9)) % 3) / 6, ((i + Math.round(v * 9)) % 3) / 6 + 0.5);
         k.bar('inn', f.at(m, y + 1.6, -D * 0.4), f.at(m, y + 1.38, -D * 0.4), 0.03, 0.03, In(STEEL)); for (const e of [-1, 1]) k.bar('inn', f.at(m, y + 1.38, -D * 0.4), f.at(m + e * 0.09, y + 1.27, -D * 0.4), 0.02, 0.02, In(STEEL));
-      }
-      if (R() < 0.7) who(W * 0.4, -0.55, Math.PI); break;
+      } break;
     }
     case 'seats': {
       const nu = Math.max(1, Math.floor(W / 2)), nv = Math.max(1, Math.floor(D / 1.45));
       for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
         const u = ((i + 0.5) * W) / nu, v = ((j + 0.5) * D) / nv, p = f.xz(u, -v); box(u - 0.36, u + 0.36, h - 0.04, h, v - 0.33, v + 0.33, rgb(172, 142, 104)), k.tube('inn', p[0], p[1], 0.03, y, y + h - 0.04, In(BLACK), 6), k.tube('inn', p[0], p[1], 0.24, y, y + 0.025, In(BLACK), 10);
         for (const e of [-1, 1]) { const a = u + e * 0.66, c = [rgb(74, 62, 54), rgb(96, 112, 96), rgb(150, 112, 74)][(i * 2 + j + (e > 0 ? 1 : 0)) % 3], L = In(shade(c, 0.7)); box(a - 0.2, a + 0.2, 0.43, 0.46, v - 0.2, v + 0.2, c); k.quad('inn', f.at(a + e * 0.18, y + 0.58, -v - 0.2), f.at(a + e * 0.18, y + 0.58, -v + 0.2), f.at(a + e * 0.24, y + 0.84, -v + 0.18), f.at(a + e * 0.24, y + 0.84, -v - 0.18), In(c)), k.quad('inn', f.at(a + e * 0.2, y + 0.58, -v + 0.2), f.at(a + e * 0.2, y + 0.58, -v - 0.2), f.at(a + e * 0.26, y + 0.84, -v - 0.18), f.at(a + e * 0.26, y + 0.84, -v + 0.18), In(c)); for (const g of [-0.17, 0.17]) k.bar('inn', f.at(a - e * 0.17, y, -v + g), f.at(a - e * 0.16, y + 0.43, -v + g), 0.03, 0.03, L), k.bar('inn', f.at(a + e * 0.2, y, -v + g), f.at(a + e * 0.2, y + 0.66, -v + g), 0.03, 0.03, L);
-          const sit = R() < 0.14; if (sit) who(a, v, e * -1.57, true, 0.46); if (sit || R() < 0.22) { const s = f.at(u + e * 0.17, y + h, -v); k.box('inn', s[0], s[1], s[2], 0.14, 0.015, 0.19, yawOf(f), In(rgb(128, 52, 46))), card(k, [f.at(u + e * 0.17 - 0.1, y + h + 0.04, -v + 0.1), f.at(u + e * 0.17 + 0.1, y + h + 0.04, -v + 0.1), f.at(u + e * 0.17 + 0.1, y + h + 0.04, -v - 0.1), f.at(u + e * 0.17 - 0.1, y + h + 0.04, -v - 0.1)], 'dish', Math.floor(R() * 5), 0.1); } }
+          const sit = R() < 0.14; if (sit || R() < 0.22) { const s = f.at(u + e * 0.17, y + h, -v); k.box('inn', s[0], s[1], s[2], 0.14, 0.015, 0.19, yawOf(f), In(rgb(128, 52, 46))), card(k, [f.at(u + e * 0.17 - 0.1, y + h + 0.04, -v + 0.1), f.at(u + e * 0.17 + 0.1, y + h + 0.04, -v + 0.1), f.at(u + e * 0.17 + 0.1, y + h + 0.04, -v - 0.1), f.at(u + e * 0.17 - 0.1, y + h + 0.04, -v - 0.1)], 'dish', Math.floor(R() * 5), 0.1); } }
         if (R() < 0.6) { const s = f.xz(u + 0.02, -v + 0.25); k.tube('inn', s[0], s[1], 0.036, y + h, y + h + 0.11, In(R() < 0.5 ? rgb(190, 186, 176) : rgb(120, 84, 60)), 7); } box(u - 0.06, u + 0.02, h, h + 0.1, v + 0.24, v + 0.3, BLACK, 0, false);
       }
       break;
@@ -130,11 +123,10 @@ export function thing(k: Kit, q: Thing, y: number, seed: number) {
       turn(0.5, 0, 0.5, 2.9, q.g ? rgb(70, 100, 130) : rgb(140, 138, 132), 0.1); // the post within, the lit crown over it
       turn(1.1, 2.3, 1.1, 2.5, glow, g1), turn(1.1, 2.5, 1.3, 2.9, q.g ? rgb(90, 110, 130) : rgb(186, 184, 178)), turn(1.4, 2.62, 1.4, 2.72, glow, g1);
       for (let i = 0; i < 5; i++) { const p = at(i * 5.6 + 1, r - 0.35, h); k.box('inn', p[0], p[1], p[2], 0.17, 0.3, 0.02, (-i * 5.6 - 1) * 0.2244 + 1.57, In(BLACK)); }
-      if (q.g) for (let i = 0; i < 12; i++) { const a = i * 2.33 + 0.5, p = at(a, r - 0.14, h), yaw = Math.atan2(Math.cos((a / n) * 6.2832), Math.sin((a / n) * 6.2832)), F = new Face(k, [p[0], p[2]], [p[0] + Math.cos(yaw), p[2] - Math.sin(yaw)]); i % 3 === 0 ? flat(F, 'sale', 0, -0.11, 0.11, p[1], p[1] + 0.26, 0, 0.5) : (flat(F, 'boxes', i % 2, -0.16, 0.16, p[1], p[1] + 0.22, 0, 0.12, undefined, (i % 5) * 0.2, (i % 5) * 0.2 + 0.196), k.quad('inn', F.at(-0.16, p[1] + 0.22, 0), F.at(0.16, p[1] + 0.22, 0), F.at(0.16, p[1] + 0.22, -0.1), F.at(-0.16, p[1] + 0.22, -0.1), In(rgb(140, 146, 152)))); }
-      for (const a of q.g ? [4, 15] : [4, 13, 22]) { const p = at(a, r - 1, 0); someone(k, [p[0], p[2]], y, Math.atan2(Math.cos((a / n) * 6.2832), Math.sin((a / n) * 6.2832)), false, 5); } break;
+      if (q.g) for (let i = 0; i < 12; i++) { const a = i * 2.33 + 0.5, p = at(a, r - 0.14, h), yaw = Math.atan2(Math.cos((a / n) * 6.2832), Math.sin((a / n) * 6.2832)), F = new Face(k, [p[0], p[2]], [p[0] + Math.cos(yaw), p[2] - Math.sin(yaw)]); i % 3 === 0 ? flat(F, 'sale', 0, -0.11, 0.11, p[1], p[1] + 0.26, 0, 0.5) : (flat(F, 'boxes', i % 2, -0.16, 0.16, p[1], p[1] + 0.22, 0, 0.12, undefined, (i % 5) * 0.2, (i % 5) * 0.2 + 0.196), k.quad('inn', F.at(-0.16, p[1] + 0.22, 0), F.at(0.16, p[1] + 0.22, 0), F.at(0.16, p[1] + 0.22, -0.1), F.at(-0.16, p[1] + 0.22, -0.1), In(rgb(140, 146, 152)))); } break;
     }
-    case 'stage': furnish(q.k, f, W, D, h, y, 0, seed, who), robot(k, f.at(W * 0.62, y + 0.28, -D * 0.52), yawOf(f) - 0.15, 2.45, [rgb(196, 197, 196), rgb(54, 82, 142)]); break;
-    default: furnish(q.k, f, W, D, h, y, q.g ?? 0, seed, (u, v, turn, sits, up) => who(u, v, turn, sits, up)); break;
+    case 'stage': furnish(q.k, f, W, D, h, y, 0, seed), robot(k, f.at(W * 0.62, y + 0.28, -D * 0.52), yawOf(f) - 0.15, 2.45, [rgb(196, 197, 196), rgb(54, 82, 142)]); break;
+    default: furnish(q.k, f, W, D, h, y, q.g ?? 0, seed); break;
     case 'plant': { const p = f.xz(W / 2, -D / 2); k.tube('inn', p[0], p[1], W * 0.42, y, y + 0.55, In(rgb(150, 146, 138)), 12); bush(k, p[0], y + 0.5, p[1], 0.75, seed), bush(k, p[0], y + 1.1, p[1], 0.6, seed + 1); break; }
     case 'desk': {
       if (q.g && W < 1.5) { box(0.1, W - 0.1, 0, h + 0.25, 0.3, D - 0.3, rgb(150, 44, 42), 0.15), flat(f, 'tap', 0, 0.18, W - 0.18, y + 0.8, y + h + 0.15, -0.29, 1), flat(f, 'post', seed % 6, 0.3, W - 0.3, y + 0.1, y + 0.72, -0.29, 0.3), box(W - 0.3, W - 0.14, h * 0.5, h * 0.62, 0.24, 0.3, BLACK); break; }
@@ -144,7 +136,7 @@ export function thing(k: Kit, q: Thing, y: number, seed: number) {
       break;
     }
     case 'screen': for (let i = 0, n = Math.max(1, Math.round(W / 2.6)), w = W / n; i < n; i++) { const c = [[150, 44, 42], [36, 84, 160], [120, 60, 130], [40, 120, 110]][(i + seed) % 4]; f.box('inn', i * w + 0.1, (i + 1) * w - 0.1, y + 0.7, y + h, -D, -D + 0.1, In(BLACK)), f.rect('inn', i * w + 0.16, (i + 1) * w - 0.16, y + 0.76, y + h - 0.06, -D + 0.11, In(rgb(c[0], c[1], c[2]), 1)), f.plate('inn', [[i * w + 0.16, y + 0.76], [i * w + w * 0.55, y + 0.76], [i * w + w * 0.8, y + h - 0.06], [i * w + w * 0.4, y + h - 0.06]], -D + 0.12, -D + 0.12, In(rgb(c[0] * 1.3, c[1] * 1.3, c[2] * 1.2), 1.1)); } break;
-    case 'bench': { const c = rgb(150, 122, 92), a = W > D; box(0, W, h - 0.1, h, 0, D, c); for (const e of [0.12, 0.88]) a ? box(W * e - 0.06, W * e + 0.06, 0, h - 0.1, 0.08, D - 0.08, STEEL) : box(0.08, W - 0.08, 0, h - 0.1, D * e - 0.06, D * e + 0.06, STEEL); if (R() < 0.55) who(a ? W * 0.3 : W / 2, a ? D / 2 : D * 0.3, 0, true, h); break; }
+    case 'bench': { const c = rgb(150, 122, 92), a = W > D; box(0, W, h - 0.1, h, 0, D, c); for (const e of [0.12, 0.88]) a ? box(W * e - 0.06, W * e + 0.06, 0, h - 0.1, 0.08, D - 0.08, STEEL) : box(0.08, W - 0.08, 0, h - 0.1, D * e - 0.06, D * e + 0.06, STEEL); break; }
     case 'board': { box(0, W, 0, h, 0.05, D, BLACK); for (const e of [f, new Face(k, f.xz(W, -D), f.xz(0, -D))]) e.pic('yongsan_i_guide', W * 0.06, W * 0.94, y + 0.35, y + h - 0.12, 0.01, 1, 6); break; }
     case 'house': {
       // a cottage of yellow walls between brown timbers, a striped awning over its window, a steep roof

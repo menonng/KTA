@@ -2,7 +2,7 @@
 // glass roofs over the ways down to the lower floors and the passage to the station, beds under trees, clipped hedges along the
 // kerb, banner posts in red; round the corner the leaning red masts, curved seats, the long wall with the pine, the silver drop,
 // the three red air pipes; on the apartments' side the cars' ramp under its flat roof and the avenue of trees.
-import { disc, guest, I } from '../../indoors';
+import { disc, I } from '../../indoors';
 import { Face, rgb, rng, shade, type Kit, type V2, type V3 } from '../../kit';
 import { bike, tree } from '../itaewon/extras';
 import { DARK, L, Plan } from './parts';
@@ -65,7 +65,7 @@ function wayDown(k: Kit, p: Plan, u0: number, u1: number, v0: number, s: 1 | -1,
 }
 
 export function storeYard(k: Kit) {
-  const p = plan(k), R = rng(88), yaw = p.yaw;
+  const p = plan(k), yaw = p.yaw;
   // ---- the ground: warm grey slabs by the wall, pale strips, the walk before the kerb is the map's
   quilt(k, p, -23.4, 2.4, -14, 124, 7, 520);
   // ---- the sunk square: a kerb of dark stone, waves in black and white on its floor, glass round it (u -14 .. -3.6, v 45 .. 59)
@@ -78,7 +78,6 @@ export function storeYard(k: Kit) {
         for (let t = 0; t < 18; t++) { const w = (0.16 + 0.14 * Math.sin(j + t * 0.4)) * 1.3; q3(k, 'stone', at(t / 18, -w), at((t + 1) / 18, -w), at((t + 1) / 18, w), at(t / 18, w), [0, 1, 0], L(rgb(46, 46, 48))); }
       }
       bench(k, p.xz(-5, 47.5), p.xz(-5, 56.5), { col: rgb(188, 186, 180), w: 0.6, h: 0.42 });
-      for (let j = 0; j < 4; j++) guest(k, ...p.p(-7 - j * 1.6, 0.05, 48.5 + R() * 7), R() * 6.28, false, rgb(80 + R() * 100, 76 + R() * 90, 80 + R() * 80), rgb(28, 24, 22), -1);
     });
     const q = o.map(([u, v]) => p.p(u, 0.5, v)); glassRail(k, [p.p(-8.2, 0.5, 46.1), q[0], q[1], q[2], q[3], p.p(-11, 0.5, 46.6)], 1.05, rgb(70, 74, 76));
   }
@@ -106,7 +105,6 @@ export function storeYard(k: Kit) {
     // a stand of bicycles, the bins, the walkers
     for (let i = 0; i < 7; i++) bike(k, ...p.p(-18.4, 0.03, 87.5 + i * 0.62), yaw + 0.05, [rgb(70, 120, 84), rgb(150, 152, 150), rgb(60, 66, 76)][i % 3]);
     for (const v of [44.2, 60]) { const q = p.xz(-15.6, v); k.box('metal', q[0], 0, q[1], 0.28, 0.95, 0.24, yaw, L(rgb(96, 100, 102))), k.box('metal', q[0], 0.7, q[1], 0.29, 0.14, 0.12, yaw, L(DARK)); }
-    for (let i = 0; i < 9; i++) guest(k, ...p.p(i % 2 ? -0.4 + R() * 1.5 : -18 + R() * 1.2, 0.03, -10 + i * 14 + R() * 5), R() * 6.28, false, rgb(60 + R() * 120, 60 + R() * 100, 66 + R() * 90), rgb(28, 24, 22), -1);
     bollards(k, p.xz(-19.8, 45), p.xz(-19.8, 59), 9, 0.07, 0.8);
   });
 }
@@ -162,7 +160,7 @@ export function storePlaza(k: Kit) {
   for (const [a, b, c, d] of [[110.9, 111.5, -12, 134], [104.9, 110.9, 51.7, 52.3]]) k.cap('stone', p.rect(a, b, c, d), 0.045, L(rgb(178, 146, 66), 0.3, 0.3));
   for (const v of [-4, 22, 48, 112]) { const q = p.xz(112.2, v); post(k, q[0], q[1], 6.2, yaw, { col: rgb(74, 78, 82) }); } for (const [u, v] of [[97.5, 149], [104.5, 166], [-5, 148.5], [-17, 135.5]]) { const q = p.xz(u, v); post(k, q[0], q[1], 5.2, yaw + 0.8, { col: rgb(74, 78, 82), twin: true }); }
   k.detail(() => {
-    for (const [u, v] of [[107.5, 156.5], [95, 163.5], [118, 158]]) bench(k, p.xz(u, v), p.xz(u + 1.6, v + 1), { wood: true }); for (let i = 0; i < 12; i++) guest(k, ...p.p(i < 6 ? 84 + R() * 20 : -12 + R() * 22, 0.03, i < 6 ? 138 + R() * 14 : 132 + R() * 8), R() * 6.28, false, rgb(60 + R() * 120, 60 + R() * 100, 66 + R() * 90), rgb(28, 24, 22), -1);
+    for (const [u, v] of [[107.5, 156.5], [95, 163.5], [118, 158]]) bench(k, p.xz(u, v), p.xz(u + 1.6, v + 1), { wood: true });
     for (let v = -6; v < 130; v += 15) { bollards(k, p.xz(112.6, v), p.xz(112.6, v + 3), 3, 0.06, 0.8); }
   });
 }

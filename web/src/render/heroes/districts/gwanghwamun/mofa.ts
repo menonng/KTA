@@ -2,7 +2,6 @@
 // its green columns and the great screen, the covered bridge to the government's main building, the gate with its guards, walls and railings,
 // the park's edge, the substation's wall; over the street the main building's white wall and gate. Plans from OpenStreetMap and a satellite
 // picture; the rest from a drive along 사직로8길 (July 2018) and from panoramas taken on the square (December 2023).
-import { guest } from '../../indoors';
 import { Face, rgb, rng, shade, type Kit, type V2, type V3 } from '../../kit';
 import { bench as seat, tree } from '../itaewon/extras';
 import { rail } from '../itaewon/parts';
@@ -12,7 +11,7 @@ import { landFrom } from './ground';
 import { ANNEX_ON, BRIDGE_ON, COURT_ON, WALL_ON } from './pavements';
 
 type Land = (x: number, z: number) => number;
-const GRAN = L(rgb(166, 161, 152), 1.3, 0.62), GREY = L(rgb(138, 137, 132), 1.3, 0.6), CAPS = L(rgb(150, 147, 140), 1.3, 0), INOX = L(rgb(172, 176, 178)), IRON = L(rgb(44, 47, 50)), GREEN = L(rgb(74, 128, 112)), HAIR = rgb(26, 23, 22), BLUE = rgb(40, 50, 74), YEL = rgb(184, 134, 52);
+const GRAN = L(rgb(166, 161, 152), 1.3, 0.62), GREY = L(rgb(138, 137, 132), 1.3, 0.6), CAPS = L(rgb(150, 147, 140), 1.3, 0), INOX = L(rgb(172, 176, 178)), IRON = L(rgb(44, 47, 50)), GREEN = L(rgb(74, 128, 112)), YEL = rgb(184, 134, 52);
 
 /** The state's round mark on a rail: white, half red, half blue. */
 function mark(f: Face, u: number, y: number, d: number, r = 0.17) {
@@ -49,7 +48,6 @@ function booth(k: Kit, p: V2, y: number, man = -1, h = 2.55, r = 0.62) {
     k.quad('glass', P(i + 1, y + 0.22), P(i, y + 0.22), P(i, y + 1.3), P(i + 1, y + 1.3), l), k.quad('pane', P(i + 1, y + 1.3), P(i, y + 1.3), P(i, y + h), P(i + 1, y + h), { col: [1, 1, 1], aux: [0.35, 1, 0] });
     k.detail(() => { if (i % 2 === 0) k.bar('metal', P(i, y + 0.2), P(i, y + h), 0.05, 0.05, INOX); k.bar('metal', P(i, y + 1.3), P(i + 1, y + 1.3), 0.04, 0.05, INOX); });
   }
-  if (man >= 0) k.detail(() => guest(k, p[0], y + 0.22, p[1], man, false, BLUE, HAIR, 0.3));
 }
 
 /**
@@ -140,7 +138,6 @@ export function annex(k: Kit) {
     for (let u = 1; u < 33; u += 3.1) { if (u > 9 && u < 13) continue; const c = h.xz(u), y = T(c[0], c[1]); h.box('metal', u, u + 2.5, y + 0.3, y + 1.75, -0.45, 0.1, L(rgb(92, 94, 92), 0, 0.16), true); }
     for (const [x, z] of [[4347, -1847.5], [4358.5, -1849.4], [4344.2, -1838], [4345.2, -1822]] as V2[]) { const y = T(x, z); k.tube('metal', x, z, 0.06, y, y + 4, L(rgb(110, 110, 106)), 8), k.tube('face', x, z, 0.2, y + 4, y + 4.5, G(rgb(208, 204, 188), 0.1, 1.5), 10), k.tube('metal', x, z, 0.24, y + 4.5, y + 4.62, L(rgb(110, 110, 106)), 10); }
     { const c: V2 = [4395.8, -1852.9], y = T(...c), red = L(rgb(150, 52, 44)); k.tube('metal', c[0], c[1], 0.11, y, y + 0.72, red, 10), k.tube('metal', c[0], c[1], 0.15, y + 0.45, y + 0.56, red, 10), k.tube('metal', c[0], c[1], 0.07, y + 0.72, y + 0.84, red, 8); }
-    for (const [x, z, a] of [[4399.3, -1850.9, 3.1], [4398, -1850.4, 2.6]]) guest(k, x, T(x, z), z, a, false, BLUE, HAIR, 0.3);
   });
   // (the garden between the glass and the street's corner)
   const R = rng(1120);
@@ -191,7 +188,6 @@ export function court(k: Kit) {
     for (let i = 0; i < 4; i++) k.bar('metal', [4406.6 + i * 1.2, T(4406, -1848) + 1, -1847.99], [4407.1 + i * 1.2, T(4406, -1848) + 1, -1847.99], 0.1, 0.1, L(rgb(150, 54, 46)));
     // the police's yellow barrier before the name
     const b = e.f, y = e.y; for (const u of [1.1, 2.9]) for (const d of [0.45, 1.05]) b.box('metal', u - 0.05, u + 0.05, y, y + 0.95, d - 0.05, d + 0.05, L(YEL), true); for (const d of [0.45, 1.05]) b.box('metal', 1.05, 2.95, y + 0.7, y + 0.95, d - 0.03, d + 0.03, L(YEL), true), b.letters('mo_line', 2, y + 0.77, 0.1, { col: rgb(40, 38, 34), d: d + 0.03, t: 0.004, day: 0, night: 0.1 });
-    for (const [x, z, a] of [[4406.3, -1850.6, 3.1], [4410.6, -1850.2, 3.4]]) guest(k, x, T(x, z), z, a, false, BLUE, HAIR, 0.3);
   });
   e.f.letters('gov2', 1.85, e.y + 1.95, 0.36, { col: rgb(66, 66, 66), side: rgb(50, 50, 50), d: 0.02, t: 0.06, track: 0.5, day: 0, night: 0.5 }), e.f.letters('mofa_en', 1.85, e.y + 1.68, 0.115, { col: rgb(66, 66, 66), d: 0.02, t: 0.03, day: 0, night: 0.4 });
   for (const u of [0.8, 2, 3.2]) e.f.wash(u - 0.7, u + 0.7, e.y + 0.1, e.y + 2.4, 0.02, rgb(44, 42, 34));
@@ -272,5 +268,5 @@ export function wall(k: Kit) {
   // flags on high staffs inside, masts with lamps and cameras, guards
   for (const [u, id] of [[30.5, 'taegeuk'], [43.5, 'gb_gov']] as const) { const p = f.xz(u, -34), z = T(...p); k.tube('metal', p[0], p[1], 0.11, z, z + 15, L(rgb(190, 192, 192)), 8); k.detail(() => { f.pic(id, u + 0.12, u + 3.1, z + 12.8, z + 14.8, -34, 0, 0, 'sign'), new Face(k, f.xz(u + 3.1, -34), f.xz(u + 0.12, -34)).pic(id, 0, 2.98, z + 12.8, z + 14.8, 0.01, 0, 0, 'sign'); }); }
   for (const u of [3, 20.2, 52.5]) { const p = f.xz(u, -1.4), z = T(...p); k.tube('metal', p[0], p[1], 0.08, z, z + 6.4, L(rgb(120, 124, 126)), 8); k.detail(() => { f.box('metal', u - 0.7, u + 0.7, z + 6, z + 6.1, -1.45, -1.35, L(rgb(120, 124, 126)), true); for (const s of [-0.6, 0.6]) f.box('metal', u + s - 0.14, u + s + 0.14, z + 5.7, z + 5.95, -1.6, -1.1, L(rgb(196, 198, 196)), true); }); }
-  k.detail(() => { for (const [u, d] of [[27.2, 1.2], [39, 1.1], [46.9, 1.4]]) { const p = f.at(u, 0, d); guest(k, p[0], T(p[0], p[2]), p[2], 1.57, false, BLUE, HAIR, 0.3); } void BLACK; void GREY; });
+  k.detail(() => { void BLACK; void GREY; });
 }

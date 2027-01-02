@@ -1,7 +1,7 @@
 // 은평: the public library on the hill of 불광공원, terraces of bare concrete facing the evening sun.
-import { guest, table } from '../../indoors';
+import { table } from '../../indoors';
 import { Face, rgb, rng, shade, type Hole, type Kit, type Look, type V2, type V3 } from '../../kit';
-import { bench, books, cctv, chair, DARK, flag, hanging, In, inWall, ivyPost, L, landOf, louvre, notice, picket, pipe, rack, rail, roofGear, row, strip, who, windows } from './parts';
+import { bench, books, cctv, chair, DARK, flag, hanging, In, inWall, ivyPost, L, landOf, louvre, notice, picket, pipe, rack, rail, roofGear, row, strip, windows } from './parts';
 
 /** The hill over the floor of its hall (the game's land). */
 const land = landOf(180, -6880, [[-6.56, -5.04, -0.68, 3.34, 4.18, 6, 11.34], [-6.48, -4.3, -0.74, 2.82, 4.18, 11.12, 18.14], [-7.56, -4.18, -0.9, 0.38, 2.42, 11.58, 19.26], [-8.96, -4.14, -0.18, 0.36, 1.2, 7.74, 16.2], [-9.84, -5.96, -0.56, 1.38, 2.88, 8.36, 15.82], [-9.78, -7.18, -1.9, 2.14, 5.08, 10.02, 17.78], [-9.52, -5.72, -1.34, 2.5, 5.54, 10.5, 19.24]]);
@@ -61,15 +61,14 @@ export function library(k: Kit) {
     for (let i = 0; i < n; i++) k.quad('conc', f.at(i * s + 0.06, y1 + 0.02, 0), f.at((i + 1) * s - 0.36, y1 + 0.02, 0), f.at((i + 1) * s - 0.36, y1 + 0.02, -1.5), f.at(i * s + 0.06, y1 + 0.02, -1.5), roof);
   };
   for (const u of [0, W - 13.1]) H.forEach((h, i) => bays(u, T[i], i ? H[i - 1] : 0, h, !i));
-  // ---- reading rooms behind the lowest windows: books on the back wall, tables, people
+  // ---- reading rooms behind the lowest windows: books on the back wall, tables
   k.detail(() => {
     for (const u0 of [0, W - 13.1]) {
       const b = F(u0, u0 + 13.1, 1.5), y = 0.08, top = 3, wd = rgb(176, 132, 84), D = -5.6;
       k.quad('inn', b.at(0.1, y, -0.16), b.at(13, y, -0.16), b.at(13, y, D), b.at(0.1, y, D), In(rgb(150, 128, 98), 3), [[1000, 0], [1013, 0], [1013, 5.4], [1000, 5.4]]), k.quad('inn', b.at(0.1, top, D), b.at(13, top, D), b.at(13, top, -0.16), b.at(0.1, top, -0.16), In(rgb(224, 220, 210), 3), [[3000, 0], [3013, 0], [3013, 5.4], [3000, 5.4]]);
       inWall(k, b, 0.1, 13, y, top, D, rgb(214, 206, 190), 5), inWall(k, new Face(k, b.xz(0.1, -0.16), b.xz(0.1, D)), 0, 5.4, y, top, 0, rgb(214, 206, 190), 3), inWall(k, new Face(k, b.xz(13, D), b.xz(13, -0.16)), 0, 5.4, y, top, 0, rgb(206, 180, 120), 3);
       books(k, b, 0.5, 6.4, y, 6, D + 0.02, 5, 21 + u0, wd), books(k, b, 7, 12.6, y, 6, D + 0.02, 5, 23 + u0, wd);
-      for (let i = 0; i < 4; i++) { const u = 1.9 + i * 3.1; b.box('inn', u - 0.95, u + 0.95, y + 0.7, y + 0.74, -2.5, -1.3, In(wd, 1.8)), b.box('inn', u - 0.9, u - 0.84, y, y + 0.7, -2.4, -1.4, In(shade(wd, 0.7), 1.8)), b.box('inn', u + 0.84, u + 0.9, y, y + 0.7, -2.4, -1.4, In(shade(wd, 0.7), 1.8)); for (const q of [-0.45, 0.45]) { chair(k, b, u + q, y, -2.85, 0, rgb(70, 84, 92)), chair(k, b, u + q, y, -0.95, Math.PI, rgb(70, 84, 92), 1); if ((i * 2 + (q > 0 ? 1 : 0) + (u0 ? 1 : 0)) % 3 === 0) who(k, b, u + q, y, -2.8, 0, true, 2.5); } }
-      who(k, b, 4.6, y, -4.6, 2.7, false, 4.5), who(k, b, 9.7, y, -4.3, 3.4, false, 4.2);
+      for (let i = 0; i < 4; i++) { const u = 1.9 + i * 3.1; b.box('inn', u - 0.95, u + 0.95, y + 0.7, y + 0.74, -2.5, -1.3, In(wd, 1.8)), b.box('inn', u - 0.9, u - 0.84, y, y + 0.7, -2.4, -1.4, In(shade(wd, 0.7), 1.8)), b.box('inn', u + 0.84, u + 0.9, y, y + 0.7, -2.4, -1.4, In(shade(wd, 0.7), 1.8)); for (const q of [-0.45, 0.45]) { chair(k, b, u + q, y, -2.85, 0, rgb(70, 84, 92)), chair(k, b, u + q, y, -0.95, Math.PI, rgb(70, 84, 92), 1); } }
       for (const d of [-1.4, -3.4]) strip(k, b.at(0.5, top - 0.06, d), b.at(12.6, top - 0.06, d), 0.12);
     }
   });
@@ -112,7 +111,7 @@ export function library(k: Kit) {
   for (let i = 0; i <= NU; i++) k.bar('metal', q(i * pu, i > 1 && i < 7 ? V : 0, 0.05), q(i * pu, 1, 0.05), 0.09, 0.14, mul);
   k.detail(() => { for (let j = 0; j <= NV; j++) for (const [a, b] of j < 3 ? [[0, pu], [8.6 - pu, 8.6]] : [[0, 8.6]]) k.bar('metal', q(a, j / NV, 0.05), q(b, j / NV, 0.05), 0.06, 0.1, mul); for (let j = 1; j < NV; j += 2) for (let i = 0; i < NU; i += 1) if (R() < 0.12) k.bar('metal', q(i * pu + 0.1, j / NV + 0.02, 0.09), q((i + 1) * pu - 0.1, j / NV + 0.02, 0.09), 0.04, 0.05, steel); });
   [[0, pu], [8.6 - pu, 8.6]].forEach(([a, b]) => F(17.1, 25.7, T0).box('conc', a, b, DN, YB, -0.4, 0.06, C)), flat(17.1, 25.7, 16.6, 20.6, L2, roof), F(17.1, 25.7, 16.6).box('conc', 0, 8.6, YT - 0.1, L2 + 0.12, -0.5, 0.2, C, true);
-  // ---- the door in its glazed porch, the hall within: a desk, shelves of new books, people
+  // ---- the door in its glazed porch, the hall within: a desk, shelves of new books
   { const d = F(18.6, 24.2, 4.2), w = 5.6, h = 2.95;
     d.box('metal', -0.1, w + 0.1, h, h + 0.32, -2.9, 0.6, L(rgb(70, 76, 76)), true);
     for (const [a, b] of [[new Face(k, P(18.6, 7), P(18.6, 4.2)), 0], [new Face(k, P(24.2, 4.2), P(24.2, 7)), 0]] as const) a.pane(0.1, 2.75, 0.05, h, b, 0.2, 1.1), [0.03, 1.4, 2.77].forEach((u) => a.box('metal', u - 0.03, u + 0.03, 0, h, -0.05, 0.05, dk));
@@ -122,8 +121,8 @@ export function library(k: Kit) {
       k.quad('inn', d.at(0, y, 0), d.at(w, y, 0), d.at(w, y, -2.8), d.at(0, y, -2.8), In(rgb(150, 146, 138), 2)), k.quad('inn', d.at(lo, y, -2.8), d.at(hi, y, -2.8), d.at(hi, y, D), d.at(lo, y, D), In(rgb(160, 154, 144), 5)), k.quad('inn', d.at(lo, 3.6, D), d.at(hi, 3.6, D), d.at(hi, 3.6, -2.8), d.at(lo, 3.6, -2.8), In(rgb(226, 222, 212), 5));
       inWall(k, d, lo, hi, 0, 3.6, D, rgb(212, 204, 190), 7), inWall(k, new Face(k, d.xz(lo, -2.8), d.xz(lo, D)), 0, 6.2, 0, 3.6, 0, rgb(212, 204, 190), 5), inWall(k, new Face(k, d.xz(hi, D), d.xz(hi, -2.8)), 0, 6.2, 0, 3.6, 0, rgb(206, 186, 140), 5);
       books(k, d, lo + 0.2, 1.6, y, 6, D + 0.02, 8, 61, oak), books(k, d, 4.2, hi - 0.2, y, 6, D + 0.02, 8, 62, oak);
-      d.box('inn', 1.9, 4, y, y + 1.05, -8, -7.3, In(oak, 7)), d.box('inn', 1.8, 4.1, y + 1.05, y + 1.1, -8.05, -7.2, In(rgb(226, 222, 212), 7)), who(k, d, 2.5, y, -8.3, 0, false, 7), who(k, d, 3.5, y, -8.3, 0.3, false, 7), who(k, d, 3.1, y, -6.5, 3, false, 6), who(k, d, 0.9, y, -4.4, 1.2, false, 4), who(k, d, 4.9, y, -5.4, 5.4, false, 5);
-      const tp = d.xz(0.4, -5.6); table(k, tp[0], y, tp[1], 0.6, 0.72, oak, 5), guest(k, tp[0] + 0.8, 0.45, tp[1], 1.9, true, rgb(70, 86, 74), rgb(24, 21, 20), 5);
+      d.box('inn', 1.9, 4, y, y + 1.05, -8, -7.3, In(oak, 7)), d.box('inn', 1.8, 4.1, y + 1.05, y + 1.1, -8.05, -7.2, In(rgb(226, 222, 212), 7));
+      const tp = d.xz(0.4, -5.6); table(k, tp[0], y, tp[1], 0.6, 0.72, oak, 5);
       for (const u of [0.6, 2.8, 5]) strip(k, d.at(u, 3.54, -3), d.at(u, 3.54, D + 0.4), 0.12);
       // leaves of the door with bars to push, a mat, notices on the glass, pots
       for (let i = 0; i <= 5; i++) d.box('metal', (w * i) / 5 - 0.03, (w * i) / 5 + 0.03, 0, h, -0.05, 0.05, dk);

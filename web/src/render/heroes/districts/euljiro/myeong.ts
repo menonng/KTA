@@ -160,7 +160,7 @@ export function theatre(k: Kit) {
       for (const [x, z] of arc(c, R + 1, 2.3, -0.7, 14)) k.box('lamp', x, y - 0.04, z, 0.12, 0.05, 0.12, 0, L(rgb(255, 226, 170)), true);
     });
   }
-  // ---- the foyer: one room behind the round of doors, a box office of dark wood, lit bills, a lamp of many drops, people with their tickets
+  // ---- the foyer: one room behind the round of doors, a box office of dark wood, lit bills, a lamp of many drops
   const pt = (a: number, q: number): V2 => [c[0] + Math.cos(a) * q, c[1] + Math.sin(a) * q], A0 = 2.25, A1 = -0.55, Q = new Face(k, pt(A0, R - 1), pt(A1, R - 1)), FH = 3.7, bend = arc(c, R - 1, A0, A1, 10), warm = rgb(150, 118, 76);
   room(k, Q, 0.02, Q.len - 0.02, 0.06, FH, 0, 8.5, { floor: rgb(140, 120, 98), wall: warm, ceil: rgb(190, 170, 136), lamps: 'none' });
   k.cap('inn', bend, 0.06, I(rgb(140, 120, 98), 0.6)), k.cap('inn', bend, FH, I(rgb(190, 170, 136), 0.8), true);
@@ -178,8 +178,7 @@ export function theatre(k: Kit) {
   k.detail(() => {
     const m = Q.len / 2;
     q9.box(m - 2.6, m + 2.6, 0, 1.05, 6.2, 6.9, dark9), q9.box(m - 2.7, m + 2.7, 1.05, 1.1, 6.1, 7, rgb(206, 190, 160)), q9.box(m - 2.6, m + 2.6, 2.5, 3, 6.3, 6.5, dark9), Q.letters(nameOf('theatre'), m, 2.68, 0.24, { col: rgb(236, 206, 140), d: -6.28, t: 0.03, day: 0.6, night: 6.3, m: 'inn', ms: 'inn' });
-    for (const u of [m - 1.3, m + 1.3]) q9.who(u, 7.5), q9.box(u - 0.04 - 0.5, u - 0.5, 1.1, 2.1, 6.2, 6.9, rgb(190, 200, 196), 0.1);
-    for (const [u, v, t] of [[m - 1.2, 5, 3.1], [m + 0.9, 4.6, 2.8], [m + 2.4, 2.4, 0.6], [m - 2.6, 2, 1.2]]) q9.who(u, v, false, t);
+    for (const u of [m - 1.3, m + 1.3]) q9.box(u - 0.04 - 0.5, u - 0.5, 1.1, 2.1, 6.2, 6.9, rgb(190, 200, 196), 0.1);
     for (const s9 of [-1, 1]) for (const v of [2.2, 4.4]) { const u = s9 < 0 ? 0.06 : Q.len - 0.06; q9.box(Math.min(u, u - s9 * 0.05), Math.max(u, u - s9 * 0.05), 0.9, 2.5, v - 0.55, v + 0.55, v < 3 ? rgb(186, 170, 70) : rgb(96, 112, 128), 0.7); }
     for (let i = 0; i < 30; i++) { const a = i * 2.4, e = 0.9 * Math.sqrt(i / 30), h = 2.75 - 0.5 * (1 - e) + (i % 3) * 0.12; ball(k, 'inn', q9.at(m + Math.cos(a) * e, h, 3.2 + Math.sin(a) * e), 0.06, I(rgb(255, 222, 160), 3, 3.4), 4), q9.bar([m + Math.cos(a) * e, h, 3.2 + Math.sin(a) * e], [m + Math.cos(a) * e, 3.6, 3.2 + Math.sin(a) * e], 0.006, DARK); }
     k.cap('conc', [pt(1.5, R + 0.2), pt(0.3, R + 0.2), pt(0.3, R - 0.8), pt(1.5, R - 0.8)], 0.065, L(rgb(86, 44, 40), 0.06, 0));
@@ -394,9 +393,8 @@ function toys(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: number, s
       const m = u0 + ((c + 0.5) * w) / Math.max(1, Math.floor(w / 3.4));
       q.box(m - 0.9, m + 0.9, 0, 0.5, 2.3, 3.7, pale), q.box(m - 0.55, m + 0.55, 0.5, 0.86, 2.6, 3.4, pale);
       for (let i = 0; i < 9; i++) one(m - 0.75 + (i % 5) * 0.37, i < 5 ? 0.5 : 0.86, i < 5 ? 2.44 : 2.85, 0.1 + R() * 0.03, C[(i + c + seed) % 7]);
-      if (R() < 0.6) q.who(m + 1.15, 2.2, false, -1.3);
     }
     one(u0 + 0.75, 0.16, 0.75, 0.34, C[seed % 7], 10), q.box(u0 + 0.25, u0 + 1.25, 0, 0.16, 0.3, 1.2, rgb(206, 196, 188)), one(u1 - 0.7, 0.16, 0.8, 0.28, C[(seed + 3) % 7], 10), q.box(u1 - 1.15, u1 - 0.25, 0, 0.16, 0.35, 1.25, rgb(206, 196, 188));
-    q.box(u1 - 1.9, u1 - 0.5, 0, 1, 4.4, 4.9, rgb(186, 150, 146)), q.box(u1 - 1.95, u1 - 0.45, 1, 1.05, 4.35, 4.95, rgb(224, 216, 208)), q.box(u1 - 1.3, u1 - 1, 1.05, 1.32, 4.6, 4.64, DARK), q.who(u1 - 1.1, 5.25);
+    q.box(u1 - 1.9, u1 - 0.5, 0, 1, 4.4, 4.9, rgb(186, 150, 146)), q.box(u1 - 1.95, u1 - 0.45, 1, 1.05, 4.35, 4.95, rgb(224, 216, 208)), q.box(u1 - 1.3, u1 - 1, 1.05, 1.32, 4.6, 4.64, DARK);
   });
 }

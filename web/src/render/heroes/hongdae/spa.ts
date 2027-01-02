@@ -234,15 +234,14 @@ export function leaningSpa(k: Kit) {
     q.drop(c + 0.25, 2.05, V - 0.12, 2.44, 0.11, rgb(255, 226, 180), 3);
     for (let i = 0; i < 16; i++) q.box(N1 + 0.1 + i * 0.07, N1 + 0.16 + i * 0.07, 0.02, HH - 0.25, V + 0.1 + (i % 2) * 0.05, V + 0.16 + (i % 2) * 0.05, rgb(104, 90, 80));
     q.box(N1, N1 + 1.4, HH - 0.25, HH, V, V + 0.3, SAND), q.box(N1 + 0.05, N1 + 1.35, HH - 0.28, HH - 0.25, V + 0.05, V + 0.1, rgb(255, 214, 150), 1.6);
-    // the desk before it, a screen and a vase on it, somebody behind, somebody asking
+    // the desk before it, a screen and a vase on it
     q.box(4.3, 6.1, 0, 0.98, V - 1.5, V - 0.95, rgb(176, 166, 150)), q.box(4.25, 6.15, 0.98, 1.03, V - 1.55, V - 0.9, rgb(198, 192, 180)), q.box(5.3, 5.75, 1.08, 1.36, V - 1.2, V - 1.17, rgb(34, 36, 40)), q.box(4.5, 4.58, 1.03, 1.25, V - 1.3, V - 1.22, rgb(110, 120, 108));
     for (let i = 0; i < 7; i++) q.box(4.5 + Math.sin(i) * 0.1, 4.52 + Math.sin(i) * 0.1, 1.2, 1.5 + (i % 3) * 0.06, V - 1.27 + Math.cos(i) * 0.1, V - 1.25 + Math.cos(i) * 0.1, rgb(86, 104, 74));
-    q.who(5.2, V - 0.55, 0), q.who(5.6, V - 2.1, Math.PI - 0.3, false, 0, 3), q.who(8.9, 2.2, 0.6, false, 0, 1);
     // the lift in its block, the basin by the corner window, the raised seat along the glass of the east side
     q.box(-1.0, 2.9, 0, HH, 5.9, 8.5, rgb(150, 142, 130)), q.box(2.9, 2.93, 0, 2.15, 6.5, 7.6, rgb(150, 152, 152)), q.box(2.93, 2.94, 0, 2.15, 7.03, 7.05, rgb(60, 62, 64)), q.box(2.9, 2.94, 1.0, 1.25, 7.75, 7.87, rgb(60, 62, 64));
     q.box(1.4, 3.3, 0, 0.85, 0.85, 1.4, rgb(146, 136, 120)), q.box(1.37, 3.33, 0.85, 0.9, 0.82, 1.43, rgb(206, 204, 196)); for (const u of [1.9, 2.8]) q.bar([u, 0.9, 1.3], [u, 1.12, 1.3], 0.025, rgb(140, 118, 80)), q.bar([u, 1.12, 1.3], [u, 1.1, 1.14], 0.025, rgb(140, 118, 80));
     for (const u of [1.9, 2.4, 2.9]) q.box(u - 0.005, u + 0.005, 0.05, 0.8, 0.84, 0.85, rgb(96, 88, 78));
-    q.box(0.0, 2.2, 0, 0.3, 2.4, 5.2, rgb(146, 136, 120)), q.box(0.9, 2.6, 0.3, 0.33, 2.45, 2.95, rgb(168, 156, 138)), q.table(1.5, 3.9, 0.42, 0.5, rgb(166, 152, 132)), q.who(1.3, 3.3, 2.4, true, 0.46);
+    q.box(0.0, 2.2, 0, 0.3, 2.4, 5.2, rgb(146, 136, 120)), q.box(0.9, 2.6, 0.3, 0.33, 2.45, 2.95, rgb(168, 156, 138)), q.table(1.5, 3.9, 0.42, 0.5, rgb(166, 152, 132));
     for (const [u, v] of [[3.9, 2.0], [12.2, 2.0]]) q.box(u - 0.35, u + 0.35, 0, HH, v, v + 0.55, rgb(140, 138, 132));
     // the stairs up along the lane's side, their rail of uprights
     for (let i = 0; i < 13; i++) q.box(11.6, 12.9, i * 0.18, (i + 1) * 0.18, 3.6 + i * 0.27, 3.87 + i * 0.27, rgb(150, 146, 138));

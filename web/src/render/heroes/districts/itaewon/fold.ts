@@ -43,11 +43,10 @@ export function fold(k: Kit) {
     for (const [u, v] of [[3.5, 2.2], [8.5, 2.6], [14, 2.2], [20, 2.5]]) {
       q.box(u - 0.9, u + 0.9, 0.66, 0.7, v - 0.45, v + 0.45, oak); for (const a of [-0.85, 0.8]) for (const b of [-0.4, 0.35]) q.box(u + a, u + a + 0.05, 0, 0.66, v + b, v + b + 0.05, rgb(70, 72, 76));
       for (let i = 0; i < 5; i++) q.box(u - 0.7 + i * 0.3, u - 0.5 + i * 0.3, 0.7, 0.72 + (i % 3) * 0.05, v - 0.2 + (i % 2) * 0.2, v + (i % 2) * 0.2, ink[i % 4]);
-      for (const a of [-0.5, 0.5]) chair(q, u + a, v + 0.75, 0, ink[Math.round(u + a + 9) % 4]), q.who(u + a, v + 0.75, 0, true, 0.44, a + 3);
+      for (const a of [-0.5, 0.5]) chair(q, u + a, v + 0.75, 0, ink[Math.round(u + a + 9) % 4]);
     }
     for (let u = 1; u < s.len - 2; u += 2.6) q.box(u, u + 1.9, 0.9, 1.9, 8.9, 8.95, rgb(206, 202, 192)), q.box(u + 0.15, u + 0.8, 1.05, 1.75, 8.86, 8.9, ink[Math.round(u) % 4]), q.box(u + 0.95, u + 1.75, 1.15, 1.7, 8.86, 8.9, ink[(Math.round(u) + 2) % 4]);
-    q.who(6, 4.2, 2.2), q.who(11.5, 1.3, 3.0), q.who(17, 3.4, 4);
-    const t = new Face(k, g1[4], g1[6]), p = inside(k, t, 6.77, 0); for (let u = 0.8; u < t.len; u += 2.4) p.box(u - 0.04, u + 0.04, 2.5, 2.54, 0.6, 7, rgb(255, 246, 228), 2.6); p.who(2.5, 1.4, 3), p.who(7, 2, 2.4);
+    const t = new Face(k, g1[4], g1[6]), p = inside(k, t, 6.77, 0); for (let u = 0.8; u < t.len; u += 2.4) p.box(u - 0.04, u + 0.04, 2.5, 2.54, 0.6, 7, rgb(255, 246, 228), 2.6);
   });
   // ---- the hall: one tall white room behind glass on the street and the terrace; the black box askew in it, the ramp and stair beneath
   const hw = { floor: rgb(132, 96, 70), wall: rgb(188, 188, 182), ceil: rgb(198, 198, 194), lit: 1.25 };
@@ -76,11 +75,9 @@ export function fold(k: Kit) {
     h.pane(4.2, 20, 0.06, 1.1, -3.1, 0.1, 1), h.wire('metal', [[4.2, 1.1, -3.1], [20, 1.1, -3.1]], 0.05, L(rgb(140, 142, 144)));
     // a long wooden bench by the glass, the ticket desk, a screen on the far wall, a hanging lamp, visitors
     q.box(14.5, 19.5, 0.36, 0.46, 0.7, 1.25, oak); for (const u of [14.8, 17, 19.1]) q.box(u, u + 0.1, 0, 0.36, 0.75, 1.2, rgb(50, 46, 44));
-    q.box(1.0, 1.8, 0, 1.05, 1.4, 4.6, rgb(186, 184, 178)), q.box(0.95, 1.85, 1.05, 1.1, 1.35, 4.65, oak), q.who(0.6, 2.4, 1.57), q.who(0.6, 3.8, 1.57), q.box(1.2, 1.24, 1.15, 1.45, 2.2, 2.6, rgb(28, 30, 34));
-    for (let i = 0; i < 9; i++) q.who(2.6 + ((i * 7.3) % 20), 1.4 + ((i * 2.9) % 1.5), i * 1.3);
-    q.who(15.4, 0.98, Math.PI, true, 0.46), q.who(16.2, 0.98, 0, true, 0.46), q.who(10.5, 7.2, 2), q.who(20.6, 5.5, 4);
+    q.box(1.0, 1.8, 0, 1.05, 1.4, 4.6, rgb(186, 184, 178)), q.box(0.95, 1.85, 1.05, 1.1, 1.35, 4.65, oak), q.box(1.2, 1.24, 1.15, 1.45, 2.2, 2.6, rgb(28, 30, 34));
     for (let u = 1.5; u < h.len; u += 2.1) for (const v of [1.2, 3.1]) ball(k, 'inn', q.at(u, 5.27, v), 0.1, I(rgb(255, 244, 222), v, 3), 8, 0.35);
-    const st = new Face(k, g0[3], g0[6]), p = inside(k, st, 0.06, 0); for (let i = 0; i < 4; i++) p.who(1.5 + i * 2.6, 1.3 + (i % 2), i * 1.9); for (let u = 1; u < st.len; u += 2.1) ball(k, 'inn', p.at(u, 5.27, 1.4), 0.1, I(rgb(255, 244, 222), 1.4, 3), 8, 0.35);
+    const st = new Face(k, g0[3], g0[6]), p = inside(k, st, 0.06, 0); for (let u = 1; u < st.len; u += 2.1) ball(k, 'inn', p.at(u, 5.27, 1.4), 0.1, I(rgb(255, 244, 222), 1.4, 3), 8, 0.35);
   });
   door(k, h, 9.95, 13.15, 0.07, 2.42, 0.04, { leaves: 2, col: rgb(84, 88, 92), w: 0.07, bar: 'long' });
   k.detail(() => {
@@ -96,14 +93,13 @@ export function fold(k: Kit) {
     } };
     glow(h, 5.385, 0.05, 5.1, [0.42, 0.31, 0.15]), glow(new Face(k, g1[10], g1[11]), 9.335, 0.05, 2.8, [0.3, 0.27, 0.2]);
     for (let i = 0; i < 10; i++) glow(new Face(k, g0[i], g0[i + 1]), 5.385, 0.05, 1.5, [0.3, 0.23, 0.12]), glow(new Face(k, g1[i], g1[i + 1]), 9.335, 0.05, 0.95, [0.25, 0.22, 0.16]);
-    // along the street side: white screens with drawings (our own), benches, a case or two, people going round
+    // along the street side: white screens with drawings (our own), benches, a case or two
     const ink = [rgb(150, 76, 58), rgb(70, 92, 110), rgb(190, 156, 84), rgb(96, 118, 92), rgb(52, 54, 60)];
     for (let i = 1; i < 9; i++) {
       const t = new Face(k, g0[i], g0[i + 1]), p = inside(k, t, 0.06, 0), m = t.len / 2;
       p.box(m - 1.9, m + 1.9, 0, 3.4, 3.4, 3.6, rgb(190, 188, 180));
       for (let j = 0; j < 3; j++) { const u = m - 1.25 + j * 1.25, a = 0.34 + ((i * 3 + j) % 3) * 0.07; p.box(u - a, u + a, 1.15, 2.2 - (j % 2) * 0.2, 3.35, 3.4, rgb(60, 56, 52)), p.box(u - a + 0.05, u + a - 0.05, 1.2, 2.15 - (j % 2) * 0.2, 3.34, 3.36, ink[(i + j) % 5], 0.15), p.box(u - a * 0.5, u + a * 0.2, 1.4, 1.75, 3.33, 3.345, ink[(i * 2 + j + 1) % 5], 0.2), p.box(u - 0.06, u + 0.06, 3.5, 3.6, 3.1, 3.2, rgb(255, 240, 212), 3); }
-      if (i % 3 === 0) p.box(m - 0.8, m + 0.8, 0.38, 0.45, 1.5, 1.95, rgb(132, 92, 64)), p.box(m - 0.7, m - 0.62, 0, 0.38, 1.55, 1.9, rgb(50, 46, 44)), p.box(m + 0.62, m + 0.7, 0, 0.38, 1.55, 1.9, rgb(50, 46, 44)), p.who(m - 0.3, 1.72, Math.PI, true, 0.45, i);
-      else p.who(m - 1 + (i % 3) * 0.8, 2.3, Math.PI + (i % 2) * 0.5, false, 0, i);
+      if (i % 3 === 0) p.box(m - 0.8, m + 0.8, 0.38, 0.45, 1.5, 1.95, rgb(132, 92, 64)), p.box(m - 0.7, m - 0.62, 0, 0.38, 1.55, 1.9, rgb(50, 46, 44)), p.box(m + 0.62, m + 0.7, 0, 0.38, 1.55, 1.9, rgb(50, 46, 44));
       for (let u = 0.8; u < t.len; u += 2.1) ball(k, 'inn', p.at(u, 5.27, 2.4), 0.1, I(rgb(255, 244, 222), 2.4, 3), 8, 0.35);
     }
   });

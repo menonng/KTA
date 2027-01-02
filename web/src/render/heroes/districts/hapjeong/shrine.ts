@@ -1,5 +1,5 @@
 // 절두산 순교성지: the museum and round chapel of 1967 on the rock over the river (docs/districts/hapjeong.md).
-import { guest, I, room } from '../../indoors';
+import { I, room } from '../../indoors';
 import { Face, rgb, shade, type Hole, type Kit, type V2, type V3 } from '../../kit';
 import { DARK, L, sheet } from './parts';
 import { aboard, ALU, bed, bench, bin, camera, can, fit, grate, guard, INK, IRON, leaf, louvre, OAK, pipe, pot, sheetOf, spots, tree, vent } from './street';
@@ -49,7 +49,7 @@ export function shrine(k: Kit) {
       room(k, f, u, u + w, Y + 0.03, E, -0.16, deep, { floor: rgb(132, 104, 78), wall: rgb(204, 200, 188), ceil: rgb(172, 168, 158), lamps: 'spots' });
       k.detail(() => {
         for (let j = 0; j < 4; j++) { const c = u + (w * (j + 0.5)) / 4, h = 0.9 + ((i + j) % 3) * 0.25; f.box('inn', c - 0.5, c + 0.5, Y + 1.3, Y + 1.3 + h, -deep - 0.1, -deep - 0.04, I(rgb(74, 56, 42), 4)), f.rect('inn', c - 0.43, c + 0.43, Y + 1.37, Y + 1.23 + h, -deep - 0.03, I([rgb(150, 126, 88), rgb(96, 104, 98), rgb(138, 92, 72), rgb(172, 164, 142)][(i + j + q) % 4], 4, 0.3)); }
-        for (const t of [0.3, 0.72]) { const c = u + w * t; f.box('inn', c - 0.6, c + 0.6, Y + 0.03, Y + 0.85, -2.7, -2.1, I(rgb(92, 72, 54), 2)), f.box('inn', c - 0.58, c + 0.58, Y + 0.85, Y + 0.88, -2.68, -2.12, I(rgb(255, 238, 206), 2, 1.5)), f.box('inn', c - 0.2, c + 0.2, Y + 0.88, Y + 1.05, -2.5, -2.3, I(rgb(148, 118, 76), 2, 0.3)); const p = f.at(c + 0.9, Y + 0.03, -2.9); if ((i + q) % 2 || t > 0.5) guest(k, p[0], p[1], p[2], i * 1.9 + t * 4, false, [rgb(92, 84, 78), rgb(104, 108, 112)][i % 2], rgb(44, 33, 28), 2.8); }
+        for (const t of [0.3, 0.72]) { const c = u + w * t; f.box('inn', c - 0.6, c + 0.6, Y + 0.03, Y + 0.85, -2.7, -2.1, I(rgb(92, 72, 54), 2)), f.box('inn', c - 0.58, c + 0.58, Y + 0.85, Y + 0.88, -2.68, -2.12, I(rgb(255, 238, 206), 2, 1.5)), f.box('inn', c - 0.2, c + 0.2, Y + 0.88, Y + 1.05, -2.5, -2.3, I(rgb(148, 118, 76), 2, 0.3));  }
       });
     }
     for (const h of hh) {
@@ -157,7 +157,6 @@ export function shrine(k: Kit) {
   k.bar('conc', N.at(u0 + 1, 2.0 + rise, -0.58), N.at(top, Y + 1.5, -0.58), 0.16, 0.14, K), k.bar('conc', N.at(u0 + 1, 2.0 + rise, 2.28), N.at(top, Y + 1.5, 2.28), 0.16, 0.14, K);
   k.block('conc', [N.xz(top - 0.02, 2.36), N.xz(top + 2.6, 2.36), N.xz(top + 2.6, -1.5), N.xz(top - 0.02, -1.5)], Y - 0.55, Y + 0.0, K, true, pave), k.ring('conc', [N.xz(top + 0.1, 2.2), N.xz(top + 2.5, 2.2), N.xz(top + 2.5, 1.9), N.xz(top + 0.1, 1.9)], 0, Y - 0.5, K);
   N.box('conc', top, top + 2.6, Y, Y + 1.05, 2.2, 2.36, K, true), new Face(k, N.xz(top + 2.6, 2.36), N.xz(top + 2.6, -1.2)).box('conc', 0, 3.56, Y, Y + 1.05, -0.16, 0, K, true);
-  k.detail(() => { const p = N.at(top + 1.4, Y, 1), q = N.at(u0 + 3.7, 9.5 * rise, 0.9); guest(k, p[0], p[1], p[2], Math.atan2(N.n[0], N.n[1]), false, rgb(104, 92, 84), rgb(44, 33, 28), 0.5), guest(k, q[0], q[1], q[2], Math.atan2(N.t[0], N.t[1]), false, rgb(70, 78, 86), rgb(24, 21, 20), 0.5); });
 
   // the walk beside the nave: tiles of dark brick, a low white wall winding along its edge, stones and green below it
   const F = new Face(k, C, B), fy = Math.atan2(F.n[0], F.n[1]), nf = k.faces(nave).find((f) => f.len > 18)!;
@@ -184,7 +183,6 @@ export function shrine(k: Kit) {
   aboard(k, ...F.xz(13.4, 1.2), fy + 0.3, 'hj_p1', OAK, 1, 0.07), grate(k, ...F.xz(15.95, -1.9), Math.atan2(-F.t[1], F.t[0]), 6.6, 0.24, 0.07);
   spots(k, [4, 8, 12, 16, 20, 24, 28].flatMap((u) => [F.at(u, Y - 0.56, -3.4), F.at(u, E - 0.01, -3.2)]), 0.08);
   tree(k, ...F.xz(-0.9, 3.2), 6.5, 3), tree(k, ...F.xz(32.4, 2.6), 7, 9);
-  k.detail(() => { const p = F.xz(14.2, 1.6), q = F.xz(15.4, 2.2); guest(k, p[0], 0.07, p[1], fy + 2.6, false, rgb(84, 92, 84), rgb(44, 33, 28), 0.5), guest(k, q[0], 0.07, q[1], fy + 0.4, false, rgb(128, 108, 96), rgb(24, 21, 20), 0.5); });
 
   // the drum: joints in its brim, a door, ribs under the hat, a rail over the walk; roofs: gear, a hatch, lightning rods
   for (let i = 0; i < 24; i++) { const a = ((i + 0.5) / 24) * 6.28319, q = (r: number, y: number): V3 => [c[0] + Math.cos(a) * r, y, c[1] + Math.sin(a) * r]; k.bar('conc', q(8, 6.3), q(10.5, 6.88), 0.16, 0.3, S, [0, 1, 0]); }

@@ -1,9 +1,8 @@
 // The electronics quarter north-west of the station: the two white blocks of small shops with their windows in rows, the long brick
 // halls that have been shut, the lots already cleared, the grey-panelled store with its drum and the footbridge over the avenue.
-import { guest } from '../../indoors';
 import { Face, rgb, rng, shade, type Hole, type Kit, type V2, type V3 } from '../../kit';
 import { shut } from '../ydp/fittings';
-import { C, camera, cable, deckRoof, drape, fitHall, folk, gpoly, ground, hall, INK, LEAD, pipe, print, punched, stand, tree, unit, ZINC, type T2 } from './more';
+import { C, camera, cable, deckRoof, drape, fitHall, gpoly, ground, hall, INK, LEAD, pipe, print, punched, stand, tree, unit, ZINC, type T2 } from './more';
 
 export const SUNIN_ON: V2 = [3466, 2745], NAJIN_ON: V2 = [3520, 2607], MARU_ON: V2 = [3090, 2669];
 // prettier-ignore
@@ -25,7 +24,6 @@ function stalls(k: Kit, f: Face, T: T2, u0: number, u1: number, y1: number, seed
     if (i % 3) f.pane(a + 0.12, b - 0.12, y0, t, 0, 0.12, 1.1);
     k.detail(() => {
       for (const q of [a + 0.12, (a + b) / 2, b - 0.12]) f.box('metal', q - 0.03, q + 0.03, y0, t, -0.05, 0.05, C(ZINC)); f.box('inn', a + 0.5, a + w * 0.55, y0, y0 + 0.95, -1.4, -0.9, { col: rgb(120, 110, 96), aux: [0.1, 1, 1] });
-      if (i % 2) { const g = f.at(a + w * 0.3, y0, -1.55); guest(k, g[0], g[1], g[2], Math.atan2(f.n[0], f.n[1]), false, rgb(70 + R() * 90, 74 + R() * 60, 90), rgb(26, 22, 20), 1.4); }
       if (o.awn !== false && i % 4 !== 2) { const c = C(A[(i + seed) % 4]), P = (u: number, y: number, d: number) => f.at(u, y, d); for (const q of [[P(a + 0.1, t - 0.5, 1.3), P(b - 0.1, t - 0.5, 1.3), P(b - 0.1, t, 0.1), P(a + 0.1, t, 0.1)], [P(a + 0.1, t, 0.1), P(b - 0.1, t, 0.1), P(b - 0.1, t - 0.5, 1.3), P(a + 0.1, t - 0.5, 1.3)], [P(a + 0.1, t - 0.72, 1.3), P(b - 0.1, t - 0.72, 1.3), P(b - 0.1, t - 0.5, 1.3), P(a + 0.1, t - 0.5, 1.3)]] as [V3, V3, V3, V3][]) k.quad('metal', ...q, c); }
       for (let e = 0; e < 3; e++) { const u = a + 0.4 + R() * (w - 1.2), h = 0.3 + R() * 0.3; f.box('conc', u, u + 0.5, y0, y0 + h, 0.1, 0.55, C([rgb(150, 122, 90), rgb(160, 134, 100), rgb(60, 90, 130)][e])), R() < 0.5 && f.box('conc', u + 0.05, u + 0.45, y0 + h, y0 + h + 0.28, 0.15, 0.5, C(rgb(156, 128, 94))); }
     });
@@ -71,7 +69,6 @@ export function sunin21(k: Kit) {
     k.detail(() => { for (let i = 0; i < 9; i++) { const x = 3530 + i * 11 + R() * 5, z = 2650 - (i * 11) * 0.14 + R() * 12, y = T(x, z), r = 1.6 + R() * 1.6; for (let j = 0; j < 9; j++) { const a = (j / 9) * 6.28, b = ((j + 1) / 9) * 6.28; k.tri('conc', [x + Math.cos(b) * r, y, z + Math.sin(b) * r], [x + Math.cos(a) * r, y, z + Math.sin(a) * r], [x, y + r * 0.55, z], C(shade(rgb(134, 110, 82), 0.85 + R() * 0.2))); } } }); }
   for (const [x, z] of [[3452, 2735], [3470, 2748], [3486, 2761]] as V2[]) tree(k, x, T(x, z), z, 7, Math.round(x), 1.8);
   k.detail(() => { let o = S1.at(-2, 7, 6); for (let u = 20; u <= 62; u += 21) { const q = S1.at(u, 7.2, 6); for (const s of [0, 0.35, 0.7]) cable(k, [o[0], o[1] + s, o[2]], [q[0], q[1] + s, q[2]], 0.5); o = q; } });
-  folk(k, T, [[...S1.xz(9, 2.2), 2], [...S1.xz(23, 2), 0.6], [...S1.xz(24, 2.3), 3.8], [...S1.xz(40, 2.4), 2.5], [...S2.xz(12, 2.2), 0.4]] as [number, number, number][], 21);
 }
 
 /** Number 22, by the tracks: seven storeys of the same white tile, eight at its head, the board on its roof turned to the trains. */
@@ -84,7 +81,7 @@ export function sunin22(k: Kit) {
   { const f = new Face(k, [3556.3, 2767.4], [3565.2, 2758.7]), y = TOP + 3.4; f.box('metal', 0, f.len, y, y + 5, -0.4, 0, C(rgb(196, 200, 200), 2.5, 2.5), true), f.box('metal', 0, f.len, y, y + 0.9, 0, 0.03, C(rgb(70, 122, 116))); const ink = { col: rgb(54, 66, 110), d: 0.03, t: 0.08, day: 0.05, night: 1.2 }; f.letters('yongsan_sun', f.len / 2, y + 1.6, 1.7, { ...ink, fit: f.len * 0.82 }), f.letters('yongsan_pcis', f.len / 2, y + 3.9, 0.5, { ...ink, fit: f.len * 0.74 }); k.detail(() => { for (let u = 0.5; u < f.len; u += 1.8) k.bar('metal', f.at(u, y - 1, -0.2), f.at(u, y, -0.2), 0.12, 0.12, C(LEAD)), k.bar('metal', f.at(u, y - 1, -3), f.at(u, y + 4, -0.4), 0.09, 0.09, C(LEAD)); for (let u = 1; u < f.len; u += 2.6) { const q = f.at(u, y + 5.3, 1.2); k.bar('metal', f.at(u, y + 5, 0), q, 0.05, 0.05, C(LEAD)), k.box('lamp', q[0], q[1] - 0.08, q[2], 0.2, 0.08, 0.1, 0.75, { col: rgb(255, 244, 220) }, true); } }); }
   const Tr = F[2]; names(F[1], 'yongsan_22', 27, TOP - 1.15, 0.95, rgb(64, 66, 74)), names(Tr, 'yongsan_sunn', 15.5, TOP - 0.1, 1.7, rgb(54, 62, 120)), names(Tr, 'yongsan_sun', 31, TOP - 0.1, 1.7, rgb(66, 68, 76), 0.9), names(F[4], 'yongsan_sunn', 50, TOP - 1.15, 1, rgb(54, 62, 120)), names(F[4], 'yongsan_sun', 62, TOP - 1.15, 1, rgb(66, 68, 76), 0.3);
   k.detail(() => { for (let i = 0; i < 14; i++) k.shrub(3574 + i * 3.1 + Math.sin(i) * 0.6, TOP - 1, 2743 - i * 2.9, 0.8 + 0.4 * Math.abs(Math.sin(i * 2)), 70 + i); k.tube('metal', 3584, 2733, 0.07, TOP - 1, TOP + 6, C(LEAD), 6); for (const y of [3, 4, 5]) k.bar('metal', [3583, TOP + y, 2733], [3585, TOP + y, 2733], 0.04, 0.04, C(LEAD)); });
-  tree(k, 3577, T(3577, 2757), 2757, 9, 5, 2.6), tree(k, 3598, T(3598, 2738), 2738, 8, 6, 2.4); folk(k, T, [[...F[4].xz(20, 2.2), 1], [...F[4].xz(48, 2.3), 4]] as [number, number, number][], 22);
+  tree(k, 3577, T(3577, 2757), 2757, 9, 5, 2.6), tree(k, 3598, T(3598, 2738), 2738, 8, 6, 2.4);
 }
 
 /** Numbers 17 and 18: two hundred and thirty metres of brown brick in three storeys, shut since the summer: shutters down, boards faded, the arched front in the east. */
@@ -154,9 +151,8 @@ export function maru(k: Kit) {
   // ---- the footbridge: a deck of concrete on two pairs of columns, rails of steel, a board towards the traffic
   { const a: V2 = [3141, 2651.6], b: V2 = [3145.2, 2692.6], w = 8.2, f = new Face(k, a, b), lo = 5.9, hi = 6.9, q = [f.xz(0, 0), f.xz(f.len, 0), f.xz(f.len, -w), f.xz(0, -w)], cc = C(rgb(160, 156, 146), 3, 0); k.block('conc', q, lo, hi, cc, true, C(rgb(160, 120, 96), 0.3, 0.3)); const g = new Face(k, f.xz(f.len, -w), f.xz(0, -w));
     for (const s of [f, g]) { s.box('conc', 0, s.len, hi, hi + 0.25, -0.25, 0.08, cc, true); k.detail(() => { for (const h of [0.5, 0.8, 1.1]) s.box('metal', 0, s.len, hi + 0.25 + h - 0.03, hi + 0.25 + h + 0.03, -0.16, -0.1, C(ZINC), true); for (let u = 0; u <= s.len; u += 1.6) s.box('metal', u - 0.03, u + 0.03, hi + 0.25, hi + 1.35, -0.16, -0.1, C(ZINC), true); }); s.box('metal', s.len / 2 - 9, s.len / 2 + 9, hi - 0.9, hi + 0.5, 0.08, 0.2, C(rgb(60, 86, 124))), s.letters('yongsan_town', s.len / 2, hi - 0.55, 0.7, { col: rgb(210, 214, 216), d: 0.2, t: 0.04, day: 0.05, night: 1 }); }
-    for (const u of [2.4, 27.8, f.len - 2]) for (const d of [-1.4, -w + 1.4]) { const p = f.xz(u, d), y = T(...p); k.tube('conc', p[0], p[1], 0.5, y - 1, lo, C(rgb(158, 156, 148), 0, 1.4), 14); } k.detail(() => { const s = new Face(k, f.xz(27.5, 3.4), f.xz(40, 3.4)); for (let i = 0; i < 36; i++) { const t = i / 36; s.box('conc', t * 12.4, t * 12.4 + 0.36, 0.1 + (hi * (i + 1)) / 36 - 0.35, 0.1 + (hi * (i + 1)) / 36 - 0.1, 0, 2, C(rgb(150, 148, 140)), true); } for (const d of [0, 2]) k.bar('metal', s.at(0, 1, d), s.at(12.4, hi + 1, d), 0.06, 0.06, C(ZINC)), k.bar('conc', s.at(0, -0.1, d), s.at(12.4, hi - 0.35, d), 0.16, 0.4, C(rgb(150, 148, 140))); }); folk(k, () => hi, [[3139, 2668, 0.1], [3141, 2677, 3.2], [3138, 2679, 3]], 14); }
+    for (const u of [2.4, 27.8, f.len - 2]) for (const d of [-1.4, -w + 1.4]) { const p = f.xz(u, d), y = T(...p); k.tube('conc', p[0], p[1], 0.5, y - 1, lo, C(rgb(158, 156, 148), 0, 1.4), 14); } k.detail(() => { const s = new Face(k, f.xz(27.5, 3.4), f.xz(40, 3.4)); for (let i = 0; i < 36; i++) { const t = i / 36; s.box('conc', t * 12.4, t * 12.4 + 0.36, 0.1 + (hi * (i + 1)) / 36 - 0.35, 0.1 + (hi * (i + 1)) / 36 - 0.1, 0, 2, C(rgb(150, 148, 140)), true); } for (const d of [0, 2]) k.bar('metal', s.at(0, 1, d), s.at(12.4, hi + 1, d), 0.06, 0.06, C(ZINC)), k.bar('conc', s.at(0, -0.1, d), s.at(12.4, hi - 0.35, d), 0.16, 0.4, C(rgb(150, 148, 140))); }); }
   // banners of a sale, a pole of the overhead lines, small trees
   k.detail(() => { for (let i = 0; i < 3; i++) { const p: V2 = [3139 - i * 2.4 + 12, 2687.5 - i * 0.4]; const y = T(...p); k.tube('metal', p[0], p[1], 0.04, y, y + 4, C(ZINC), 6), k.box('metal', p[0], y, p[1], 0.35, 0.08, 0.35, 0, C(INK)); const f = new Face(k, [p[0] + 0.95, p[1] + 0.03], [p[0] + 0.05, p[1] - 0.03]), g = new Face(k, f.b, f.a); for (const s of [f, g]) s.rect('metal', 0, s.len, y + 1, y + 3.9, 0.01, C(i % 2 ? rgb(176, 168, 190) : rgb(196, 196, 194))), s.letters('yongsan_open', s.len / 2, y + 3.2, 0.3, { col: rgb(120, 62, 96), d: 0.012, t: 0, day: 0, night: 0.1, down: 1.3 }); } });
   for (const [x, z] of [[3072, 2668.6], [3096, 2671.6], [3118, 2674.4], [3000, 2677.6], [2980, 2683.6]] as V2[]) tree(k, x, T(x, z), z, 7, Math.round(x), 1.7);
-  folk(k, T, [[3104, 2673.2, 1.8], [3082, 2670.4, 4.6], [3083, 2670.6, 1.5], [3040, 2671, 1.2]], 15);
 }

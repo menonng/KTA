@@ -1,7 +1,7 @@
 // 은평: the museum of the district and of the 한옥, at the foot of the hill beside the 한옥 village.
 import { ball } from '../../indoors';
 import { Face, rgb, rng, shade, type Hole, type Kit, type Look, type V2, type V3 } from '../../kit';
-import { bench, books, card, cctv, chair, DARK, In, inWall, L, landOf, louvre, meadow, notice, picket, pipe, rail, roofGear, row, slimTree, strip, who } from './parts';
+import { bench, books, card, cctv, chair, DARK, In, inWall, L, landOf, louvre, meadow, notice, picket, pipe, rail, roofGear, row, slimTree, strip } from './parts';
 
 /** The hill over its floor (the game's land). */
 const land = landOf(1060, -9240, [[-1.74, -2.18, -2.7, -4.4, -5.7, -6.38], [-1.24, -1.78, -2.24, -4.86, -6.14, -6.32], [-0.12, 2.5, 6.16, 2, -4.7, -5.96], [2.04, 6.7, 7.98, 6.44, -2.64, -5.08], [6.2, 10.3, 8.94, 6.04, -1.46, -3.76], [11.56, 13.68, 11.62, 6.6, -0.22, -2.68]]);
@@ -44,7 +44,7 @@ export function museum(k: Kit) {
       T.pane(win.u0, win.u1, y, win.y1, -0.22, 0.12, 1.1);
       k.quad('inn', T.at(win.u0, y - 0.3, -0.25), T.at(win.u1, y - 0.3, -0.25), T.at(win.u1, y - 0.3, -2.8), T.at(win.u0, y - 0.3, -2.8), In(rgb(120, 112, 100), 2)), k.quad('inn', T.at(win.u0, win.y1 + 0.1, -2.8), T.at(win.u1, win.y1 + 0.1, -2.8), T.at(win.u1, win.y1 + 0.1, -0.25), T.at(win.u0, win.y1 + 0.1, -0.25), In(rgb(224, 220, 210), 2));
       inWall(k, T, win.u0, win.u1, y - 0.3, win.y1 + 0.1, -2.8, rgb(206, 198, 180), 3), inWall(k, new Face(k, T.xz(win.u0, -0.25), T.xz(win.u0, -2.8)), 0, 2.55, y - 0.3, win.y1 + 0.1, 0, rgb(206, 198, 180), 1.5), inWall(k, new Face(k, T.xz(win.u1, -2.8), T.xz(win.u1, -0.25)), 0, 2.55, y - 0.3, win.y1 + 0.1, 0, rgb(206, 198, 180), 1.5);
-      T.box('inn', win.u0, win.u1, y - 0.02, y + 0.03, -0.9, -0.26, In(oak, 1)), who(k, T, n - 5, y - 0.72, -1.2, 0, false, 1.2), who(k, T, n - 3.3, y - 0.72, -1.4, 0.4, false, 1.4), T.box('inn', n - 4.6, n - 4.1, y + 0.05, y + 0.4, -0.85, -0.8, In(rgb(40, 42, 46), 0.9)), strip(k, T.at(win.u0 + 0.3, win.y1 + 0.05, -1), T.at(win.u1 - 0.3, win.y1 + 0.05, -1), 0.14), T.pic('eunpyeong_show', win.u0 + 0.3, win.u0 + 1, y + 0.1, y + 1.1, -2.77, 0.2, 2.8);
+      T.box('inn', win.u0, win.u1, y - 0.02, y + 0.03, -0.9, -0.26, In(oak, 1)), T.box('inn', n - 4.6, n - 4.1, y + 0.05, y + 0.4, -0.85, -0.8, In(rgb(40, 42, 46), 0.9)), strip(k, T.at(win.u0 + 0.3, win.y1 + 0.05, -1), T.at(win.u1 - 0.3, win.y1 + 0.05, -1), 0.14), T.pic('eunpyeong_show', win.u0 + 0.3, win.u0 + 1, y + 0.1, y + 1.1, -2.77, 0.2, 2.8);
       for (let i = 0; i <= 3; i++) { const u = win.u0 + ((win.u1 - win.u0) * i) / 3; T.box('metal', u - 0.03, u + 0.03, y, win.y1, -0.27, -0.16, dk); }
       T.box('metal', win.u0 - 0.1, win.u1 + 0.1, y - 0.07, y, -0.05, 0.3, cope), T.letters('eunpyeong_ticket', n - 4.2, 3.05, 0.42, { col: white, d: 0.02, t: 0.05, day: 0.03, night: 0.8 });
       notice(k, T, 'eunpyeong_fees', n - 1.15, 1.3, 1.05, 0.05, 0.15), notice(k, T, 'eunpyeong_plan', n - 7.3, 1.1, 1, 0.05, 0.1), cctv(T, n - 0.5, 4.4);
@@ -75,9 +75,8 @@ export function museum(k: Kit) {
     const top = Math.max(y(0, D), y(GU, D), y(GU / 2, D)); books(k, A, 0.5, 6.4, top, 4, D + 0.02, 4, 31, oak), books(k, A, 9.2, GU - 0.4, top, 4, D + 0.02, 4, 32, oak);
     for (const [id, u] of [['eunpyeong_show', 7.1], ['eunpyeong_show2', 8.4]] as const) { const s = k.page.at(id), w = id === 'eunpyeong_show' ? 1 : 0.55; A.pic(id, u - w / 2, u + w / 2, top + 0.15, top + 0.15 + w / s.w, D + 0.05, 0.3, 4); }
     const v1 = Math.max(y(0, GD - ds), y(GU, GD - ds), y(GU / 2, GD - ds)), v2 = Math.max(y(0, GD - 2 * ds), y(GU, GD - 2 * ds), y(GU / 2, GD - 2 * ds));
-    A.box('inn', 8.6, 11.6, v1, v1 + 1, GD - 0.8, GD - 0.35, In(oak, 1)), A.box('inn', 8.5, 11.7, v1 + 1, v1 + 1.05, GD - 0.85, GD - 0.3, In(rgb(222, 218, 208), 1)), who(k, A, 9.3, v2, GD - 1.3, 0, false, 1.4), who(k, A, 10.8, v2, GD - 1.3, 0.3, false, 1.4);
-    for (const u of [1.6, 3.7, 5.8]) { A.box('inn', u - 0.55, u + 0.55, v1 + 0.7, v1 + 0.74, GD - 0.75, GD - 0.2, In(oak, 0.7)), A.box('inn', u - 0.04, u + 0.04, v1, v1 + 0.7, GD - 0.5, GD - 0.44, In(rgb(60, 60, 62), 0.7)), chair(k, A, u, v2, GD - 1.25, 0, rgb(120, 82, 58), 1.2); if (u > 2) who(k, A, u, v2, GD - 1.22, 0, true, 1.2); }
-    who(k, A, 7.4, v2, GD - 1.5, 2.6, false, 1.6);
+    A.box('inn', 8.6, 11.6, v1, v1 + 1, GD - 0.8, GD - 0.35, In(oak, 1)), A.box('inn', 8.5, 11.7, v1 + 1, v1 + 1.05, GD - 0.85, GD - 0.3, In(rgb(222, 218, 208), 1));
+    for (const u of [1.6, 3.7, 5.8]) { A.box('inn', u - 0.55, u + 0.55, v1 + 0.7, v1 + 0.74, GD - 0.75, GD - 0.2, In(oak, 0.7)), A.box('inn', u - 0.04, u + 0.04, v1, v1 + 0.7, GD - 0.5, GD - 0.44, In(rgb(60, 60, 62), 0.7)), chair(k, A, u, v2, GD - 1.25, 0, rgb(120, 82, 58), 1.2); }
     for (const u of [1, 3.6, 6.2, 8.8, 11.4]) strip(k, A.at(u, 4.44, GD - 0.3), A.at(u, 4.44, D + 0.5), 0.1);
     // doors: a frame of steel, bars, the word over it, notices on the glass, a mat, a fire brigade's box
     for (const u of [7.1, 8.05]) A.box('metal', u - 0.014, u + 0.014, y0(u) + 0.8, y0(u) + 1.5, GD + 0.06, GD + 0.1, steel);

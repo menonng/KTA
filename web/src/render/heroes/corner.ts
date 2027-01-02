@@ -2,7 +2,7 @@
 // the building's own lines (tools/photo/README.md), and every height, bay and depth below was read off
 // the photograph with it, in metres. People in the pictures come out at 1.65-1.7 m.
 import { Face, inset, rgb, rng, shade, type Hole, type Kit, type Look, type RGB, type V2, type V3 } from './kit';
-import { ball, disc, guest, I, room, shelves, table } from './indoors';
+import { ball, disc, I, room, shelves, table } from './indoors';
 import { plant } from './station';
 import { aBoard, bicycle, cables, camera, condenser, doors, drain, gas, meters, roofUnit, sash, tub } from './hongdae/parts';
 import { landOf } from './hongdae/land';
@@ -304,7 +304,7 @@ export function coffeeHall(k: Kit) {
   });
 
   // the café: a long room, dark, with a lit counter at the back
-  const R = rng(77), wood = rgb(96, 66, 44);
+  const wood = rgb(96, 66, 44);
   room(k, f, U + 0.3, E1, 0.36, 3.7, gd - 0.05, 8.2, { floor: rgb(92, 78, 66), wall: rgb(96, 72, 58), ceil: rgb(40, 38, 38), lamps: 'spots', lamp: rgb(255, 220, 168) });
   k.detail(() => {
     // the counter with its case of cakes, the menu over it
@@ -319,7 +319,7 @@ export function coffeeHall(k: Kit) {
       k.bar('inn', f.at(u, 3.7, d), f.at(u, 2.75, d), 0.012, 0.012, I(BLACK, 2));
       ball(k, 'inn', f.at(u, 2.68, d), 0.085, I(rgb(255, 206, 130), 2, 3.2), 8);
     }
-    // tables, chairs, people
+    // tables, chairs
     const seats: [number, number, number][] = [[1.7, -2.0, 0], [3.5, -2.1, 1], [5.6, -2.0, 0], [7.2, -2.2, 1], [2.6, -4.2, 0], [5.0, -4.3, 1], [9.6, -3.2, 0], [12.4, -3.4, 1]];
     for (const [u, d, w] of seats) {
       const [x, , z] = f.at(U + u, 0, d);
@@ -329,7 +329,6 @@ export function coffeeHall(k: Kit) {
         k.box('inn', p[0], 0.78, p[2], 0.2, 0.04, 0.2, yaw, I(rgb(44, 40, 38), -d));
         k.box('inn', p[0] - Math.sin(yaw) * 0.2, 0.82, p[2] - Math.cos(yaw) * 0.2, 0.19, 0.42, 0.02, yaw, I(rgb(44, 40, 38), -d));
         for (const q of [-0.16, 0.16]) k.box('inn', p[0] + q * f.t[0], 0.36, p[2] + q * f.t[1], 0.012, 0.42, 0.012, yaw, I(BLACK, -d));
-        if (R() < 0.62) guest(k, p[0], 0.82, p[2], yaw, true, [rgb(222, 220, 214), rgb(60, 66, 80), rgb(150, 130, 112), rgb(36, 36, 40), rgb(120, 140, 156)][Math.floor(R() * 5)], [rgb(26, 22, 20), rgb(48, 34, 26)][Math.floor(R() * 2)], -d);
       }
     }
     // the bench backs along the window, on their steel legs
@@ -593,10 +592,6 @@ export function ilex(k: Kit) {
       for (let j = 0; j < 7; j++) f.rect('inn', u + j * 0.13, u + j * 0.13 + 0.1, 1.85, 2.9, dl - 0.6 - (j % 2) * 0.05, I(shade(c, 0.8 + R() * 0.4), 3.6, 0.7));
       shelves(k, f, u, u + 0.96, 0.1, 1.8, dl - 0.75, 4, 'g_game', 40 + i, rgb(240, 230, 210), 0.9, 4);
     }
-    for (const [u, d, c] of [[9.8, -4.4, rgb(60, 60, 70)], [11.9, -5.0, rgb(196, 188, 176)], [6.6, -4.8, rgb(90, 40, 50)], [12.8, -3.7, rgb(40, 40, 44)]] as const) {
-      const p = P(u, 0.03, d);
-      guest(k, p[0], 0.03, p[2], u, false, c, rgb(28, 24, 22), -d + HD);
-    }
   });
   // the cinema's name: seven boxes, a letter each
   const m0 = post + 0.32, mw = (q1 - 0.75 - m0) / 7, vio = rgb(44, 30, 104);
@@ -640,7 +635,6 @@ export function ilex(k: Kit) {
       const u = c0 + 0.4 + ((len - c0 - 0.8) * i) / (m - 1), x = Math.abs(i / (m - 1) - 0.5) * 2, y1 = 7.0 + 0.5 * Math.cos(i * 0.5), y0 = 5.4 - 3.2 * x * x + 0.2 * Math.sin(i * 1.7), d = -0.7 - 0.5 * ((i * 7) % 3);
       for (let j = 0; j < 3; j++) f.box('inn', u - 0.035, u + 0.035, y1 - ((y1 - y0) * (j + 1)) / 3, y1 - ((y1 - y0) * j) / 3, d - 0.07, d, I(x > 0.55 && j ? col[1] : col[j], 1, 1.6));
     }
-    for (const [u, d, t] of [[c0 + 2.2, -2.2, 2.9], [c0 + 4.4, -4.2, 0.4], [c0 + 7.9, -1.9, 3.5], [c0 + 8.6, -4.6, 0.1]]) { const p = P(u, 0.06, d); guest(k, p[0], p[1], p[2], Math.atan2(f.n[0], f.n[1]) + t, false, rgb(66, 62, 70), rgb(28, 24, 22), -d); }
     // upright panels of light at the front, cubes with goods
     for (const [i, c] of [rgb(250, 236, 226), rgb(160, 60, 98), rgb(84, 150, 144), rgb(240, 190, 90)].entries()) f.box('inn', c0 + 0.5 + i * 0.75, c0 + 0.8 + i * 0.75, 0.1, 2.5, -1.1, -1.0, I(c, 1, 1.1));
     for (let i = 0; i < 6; i++) f.box('inn', c0 + 0.6 + i * 1.5, c0 + 1.3 + i * 1.5, 0.06, 0.8 + (i % 2) * 0.25, -3.4, -2.7, I(rgb(230, 224, 222), 3, 0.2));

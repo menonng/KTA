@@ -1,5 +1,5 @@
 // The small architect-built houses of 합정동, 당인동 and 상수 (docs/districts/hapjeong.md).
-import { ball, guest, I, room, shelves, table } from '../../indoors';
+import { ball, I, room, shelves, table } from '../../indoors';
 import { Face, inset, rgb, shade, type Hole, type Kit, type Look, type V2, type V3 } from '../../kit';
 import { DARK, L, mix, rail, sheet, cooler } from './parts';
 import { aboard, ALU, bamboo, bed, bench, bike, bollard, cable, camera, can, chair, fit, gas, grate, guard, hoops, INK, IRON, leaf, louvre, manhole, OAK, pipe, pot, power, sheetOf, shopfront, spots, stand, tree, vent } from './street';
@@ -80,10 +80,10 @@ export function stuccoCorner(k: Kit) {
   const cafe = { u0: 2.75 * q, u1: 7.2 * q, y0: 0.12, y1: 2.42 };
   shopfront(k, W, cafe, { trades: ['cafe'], seed: 5, d: -0.25, lining: IN, posts: [5.95 * q], doors: [[6.02 * q, 7.14 * q, 'r']], tint: rgb(196, 176, 150) });
   k.detail(() => {
-    // the long pale table at the window, people at it, a tube of light over it, an orange column behind
+    // the long pale table at the window, a tube of light over it, an orange column behind
     W.box('inn', 2.95 * q, 5.6 * q, 0.84, 0.88, -1.15, -0.62, I(rgb(214, 218, 210), 0.9));
     for (const u of [3.0, 4.3, 5.52]) for (const v of [-1.1, -0.68]) W.box('inn', u * q - 0.015, u * q + 0.015, 0.12, 0.84, v, v + 0.03, I(rgb(196, 200, 194), 0.9));
-    for (const [u, t] of [[3.5, 3.1], [5.0, 2.9]]) { const p = W.at(u * q, 0.56, -1.6); guest(k, p[0], p[1], p[2], Math.atan2(W.n[0], W.n[1]), true, rgb(120, 104, 88), rgb(44, 33, 28), 1.4); W.box('inn', u * q - 0.18, u * q + 0.18, 0.52, 0.56, -1.75, -1.42, I(rgb(150, 112, 76), 1.4)); W.box('inn', u * q - 0.03, u * q + 0.03, 0.12, 0.52, -1.62, -1.56, I(rgb(50, 50, 50), 1.4)); void t; }
+    for (const [u, t] of [[3.5, 3.1], [5.0, 2.9]]) {  W.box('inn', u * q - 0.18, u * q + 0.18, 0.52, 0.56, -1.75, -1.42, I(rgb(150, 112, 76), 1.4)); W.box('inn', u * q - 0.03, u * q + 0.03, 0.12, 0.52, -1.62, -1.56, I(rgb(50, 50, 50), 1.4)); void t; }
     W.box('inn', 2.95 * q, 5.4 * q, 2.2, 2.235, -1.2, -1.165, I(rgb(255, 214, 150), 0.6, 3.2)), W.box('inn', 4.55 * q, 4.8 * q, 0.12, 2.4, -2.6, -2.35, I(rgb(178, 88, 44), 2.2));
     W.letters('hapjeong_gam', 4.15 * q, 0.5, 0.28, { col: rgb(214, 212, 206), d: -0.235, t: 0, day: 0.12, night: 0.5 });
     sheetOf(k, W, 'hj_hours', 5.35 * q, 1.35, 0.62, -0.235, { rim: null, night: 0.25 });
@@ -251,7 +251,6 @@ export function blackBrick(k: Kit) {
     N.frame(slot, -0.32, 0.04, 0.08, OAK, {}, 'conc');
     const t = N.at(1.2, 0, -1.15);
     table(k, t[0], 0, t[2], 0.4, 0.74, rgb(150, 104, 66), 1.4);
-    for (const s of [-0.7, 0.7]) { const p = N.at(1.2 + s, 0.45, -1.15); guest(k, p[0], p[1], p[2], yaw - Math.sign(s) * 1.57, true, rgb(90, 84, 80), rgb(24, 21, 20), 1.4); }
   });
   sheetOf(k, N, 'hj_notice', 0.15, 1.4, 0.5, -0.19, { rim: null }), sheetOf(k, N, 'hj_p2', 2.45, 1.2, 0.85, -0.19, { rim: OAK });
   N.box('lamp', 0.0, 3.2, 3.04, 3.085, -0.16, -0.1, L(rgb(255, 200, 126)), true), N.wash(-0.1, 3.3, 3.03, 0.7, -0.188, rgb(150, 98, 46));
@@ -263,8 +262,7 @@ export function blackBrick(k: Kit) {
   shelves(k, N, gr.u0 + 0.2, gu - 0.2, 1.1, 2.5, -3.35, 4, 'g_bakery', 91, rgb(104, 72, 48), 0.25, 2.2);
   N.box('inn', gr.u0 + 0.2, gu - 0.5, gr.y0, 1.08, -2.75, -2.3, I(rgb(122, 82, 52), 1.5)), N.box('inn', gr.u0 + 0.15, gu - 0.45, 1.08, 1.13, -2.8, -2.2, I(rgb(70, 52, 40), 1.4));
   k.detail(() => {
-    for (const u of [3.75, 4.6]) { const p = N.at(u, 0.6, -1.75), b = N.at(u, 2.05, -2.5); guest(k, p[0], p[1], p[2], yaw + 3.14, true, u < 4 ? rgb(84, 92, 84) : rgb(128, 108, 96), rgb(24, 21, 20), 1); N.box('inn', u - 0.16, u + 0.16, 0.56, 0.6, -1.9, -1.6, I(rgb(140, 96, 60), 1)), N.box('inn', u - 0.02, u + 0.02, 0.05, 0.56, -1.77, -1.73, I(rgb(50, 46, 42), 1)); ball(k, 'inn', b, 0.11, I(rgb(255, 214, 150), 1.5, 3), 8), k.bar('inn', b, [b[0], 3, b[2]], 0.01, 0.01, I(rgb(40, 36, 32), 1.5)); }
-    const w = N.at(4.2, 0.05, -3.05); guest(k, w[0], w[1], w[2], yaw, false, rgb(60, 56, 54), rgb(24, 21, 20), 2);
+    for (const u of [3.75, 4.6]) { const b = N.at(u, 2.05, -2.5); N.box('inn', u - 0.16, u + 0.16, 0.56, 0.6, -1.9, -1.6, I(rgb(140, 96, 60), 1)), N.box('inn', u - 0.02, u + 0.02, 0.05, 0.56, -1.77, -1.73, I(rgb(50, 46, 42), 1)); ball(k, 'inn', b, 0.11, I(rgb(255, 214, 150), 1.5, 3), 8), k.bar('inn', b, [b[0], 3, b[2]], 0.01, 0.01, I(rgb(40, 36, 32), 1.5)); }
   });
   k.detail(() => N.frame(gr, -1.1, 0.07, 0.1, OAK, { u: [4.25], y: [2.4] }, 'conc')), leaf(k, N, 4.25, N.len - 0.05, 0.05, 2.35, -1.1, OAK);
   // tables in the yard, boards on the pavement, a low wall and a hedge
@@ -309,8 +307,8 @@ export function wedgeHouse(k: Kit) {
     shelves(k, SW, h.u0, h.u1 - 0.3, h.y0 + 0.2, h.y1 + 0.2, -3.8, 4, i ? 'g_game' : 'g_bakery', 60 + i, rgb(196, 186, 168), 0.2, 3.5);
     k.detail(() => {
       SW.frame(h, -0.25, 0.05, 0.09, dk, { u: [(h.u0 + h.u1) / 2] });
-      const y = h.y0 - (i ? 0 : 0.6), p = SW.at(3.3, y + 0.46, -1.5), q = SW.at(4.5, y, -2);
-      SW.box('inn', 2.5, 5, y + 0.7, y + 0.74, -1.05, -0.45, I(rgb(178, 150, 112), 0.8)), SW.box('inn', 3.1, 3.5, y + 0.95, y + 1.22, -0.75, -0.72, I(rgb(58, 62, 66), 0.8, 0.2)), guest(k, p[0], p[1], p[2], Math.atan2(SW.n[0], SW.n[1]), true, rgb(104, 108, 112), rgb(24, 21, 20), 1.5), guest(k, q[0], q[1], q[2], 2, false, rgb(120, 104, 88), rgb(44, 33, 28), 2);
+      const y = h.y0 - (i ? 0 : 0.6);
+      SW.box('inn', 2.5, 5, y + 0.7, y + 0.74, -1.05, -0.45, I(rgb(178, 150, 112), 0.8)), SW.box('inn', 3.1, 3.5, y + 0.95, y + 1.22, -0.75, -0.72, I(rgb(58, 62, 66), 0.8, 0.2));
     });
   });
   const wh: Hole[] = [{ u0: 1.1, u1: 1.7, y0: 7, y1: 7.9 }, { u0: 0.7, u1: 1.3, y0: 1, y1: 1.7 }];
@@ -325,8 +323,6 @@ export function wedgeHouse(k: Kit) {
     F9.reveal('conc', h, 0.15, D), room(k, F9, 0.02, F9.len - 0.02, h.y0 - 0.02, h.y1 + 0.1, -0.16, 3.2, white), F9.pane(h.u0, h.u1, h.y0, h.y1, -0.15, 0.14, 1.1);
     leaf(k, F9, h.u0 + 0.4, h.u1, h.y0, h.y1, -0.15, dk, 'r'), k.detail(() => {
       F9.frame({ u0: h.u0, u1: h.u0 + 0.4, y0: h.y0, y1: h.y1 }, -0.15, 0.05, 0.1, dk);
-      const p = F9.at(0.7 + i * 0.5, h.y0, -1.6 - i * 0.5);
-      guest(k, p[0], p[1], p[2], i * 2.1, false, rgb(90, 96, 104), rgb(44, 33, 28), 2.4);
       shelves(k, F9, 0.2, 1.9, h.y0 + 0.5, h.y1 - 0.2, -3.34, 4, i === 1 ? 'g_bakery' : 'g_game', 70 + i, rgb(196, 186, 168), 0.2, 3.2);
     });
   });
@@ -352,8 +348,8 @@ export function wedgeHouse(k: Kit) {
     k.quad('inn', q(0.1, 7.9, -4.5), q(1.75, 4.1, -4.5), q(1.75, 3.55, -4.5), q(0.1, 7.35, -4.5), w);
     k.detail(() => {
       for (const [u, y, d] of [[0.9, 7.6, -1.6], [0.7, 6.9, -2.2], [1.1, 6.5, -1.3], [0.8, 4.9, -3]] as V3[]) ball(k, 'inn', q(u, y, d), 0.07, I(rgb(255, 238, 206), 1.5, 3.4), 8), k.bar('inn', q(u, y, d), q(u, 8.5, d), 0.01, 0.01, I(rgb(60, 60, 60), 1.5));
-      const p = q(1.15, 3.55, -2.3), t = q(0.65, 3.55, -1.5);
-      guest(k, p[0], p[1], p[2], Math.atan2(END.n[0], END.n[1]) + 0.7, false, rgb(70, 80, 88), rgb(24, 21, 20), 2), table(k, t[0], t[1], t[2], 0.28, 0.72, rgb(178, 150, 112), 1.2);
+      const t = q(0.65, 3.55, -1.5);
+      table(k, t[0], t[1], t[2], 0.28, 0.72, rgb(178, 150, 112), 1.2);
     }); }
   k.detail(() => END.frame(eye, -0.42, 0.05, 0.09, dk, { u: [eye.u0 + 0.14], y: [6.2] }));
   ties(k, END, 0, END.len, 3.1, T, [eye]), ties(k, NE, 0.4, 13, 0.3, T, nh), ties(k, SW, 0, 9, 0.3, T, sh), ties(k, NW, 0, NW.len, 0.3, T, wh), ties(k, IN, 0, 4, 3.1, T);
@@ -379,10 +375,10 @@ export function wedgeHouse(k: Kit) {
   for (const t of [[0, 1, 2], [0, 2, 3]]) k.tri('pane', ...(t.map((i) => Fw.at(...inner[i], -0.9)) as [V3, V3, V3]), { col: [1, 1, 1], aux: [0.16, 1.2, 0] });
   k.detail(() => {
     { const lo = Math.min(...inner.map((p) => p[0])), hi = Math.max(...inner.map((p) => p[0])); Fw.box('inn', lo, hi, T - 0.12, T, -4.38, -1.3, I(rgb(150, 116, 80), 2, 0.1), true); }
-    const c = Fw.at(0.95, 11.5, -2.4), t = Fw.at(1.1, T, -2.4), p = Fw.at(1.7, T, -3);
+    const c = Fw.at(0.95, 11.5, -2.4), t = Fw.at(1.1, T, -2.4);
     k.bar('inn', c, [c[0], 14.4, c[2]], 0.012, 0.012, I(rgb(40, 36, 32), 2));
     for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.1 + (i % 3) * 0.1, q: V3 = [c[0] + Math.cos(a) * r, c[1] - 0.05 + (i % 4) * 0.09, c[2] + Math.sin(a) * r]; ball(k, 'inn', q, 0.035, I(rgb(255, 226, 172), 2, 4), 6), k.bar('inn', c, q, 0.008, 0.008, I(rgb(150, 120, 70), 2)); }
-    table(k, t[0], T, t[2], 0.5, 0.72, rgb(160, 116, 74), 2), guest(k, p[0], T, p[2], 2.2, false, rgb(120, 104, 88), rgb(44, 33, 28), 2.5);
+    table(k, t[0], T, t[2], 0.5, 0.72, rgb(160, 116, 74), 2);
   });
   k.detail(() => {
     for (const y of [10.6, 13]) Fw.box('metal', 0.26, 0.26 + (2.2 * (TOP - y)) / 8, y, y + 0.06, -0.9, -0.84, dk);

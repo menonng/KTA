@@ -1,6 +1,5 @@
 // 은평: what several of its buildings have in common (after ../yeonnam/parts.ts).
 import * as THREE from 'three';
-import { guest } from '../../indoors';
 import { Face, rgb, rng, shade, type Hole, type Kit, type Look, type Mat, type RGB, type V2, type V3 } from '../../kit';
 
 export const L = (col: RGB, x = 0, y = 0, z = 0): Look => ({ col, aux: [x, y, z] });
@@ -194,12 +193,6 @@ export function books(k: Kit, f: Face, u0: number, u1: number, y0: number, rows:
     const a = u0 + (w * j) / n + 0.02, b = u0 + (w * (j + 1)) / n - 0.02, v = Math.floor(R() * 4), q = (b - a) / 2.4, e = R() * (1 - q), y = y0 + 0.085 + i * rh, U = (x: number) => s.u0 + (s.u1 - s.u0) * x, V = (x: number) => s.v0 + (s.v1 - s.v0) * x;
     k.quad('pic', f.at(a, y, d + t * 0.72), f.at(b, y, d + t * 0.72), f.at(b, y + rh * 0.86, d + t * 0.72), f.at(a, y + rh * 0.86, d + t * 0.72), { col: [1, 1, 1], aux: [0.05, deep, 1] }, [[U(e), V(v / 4 + 0.004)], [U(e + q), V(v / 4 + 0.004)], [U(e + q), V((v + 0.94) / 4)], [U(e), V((v + 0.94) / 4)]]);
   }
-}
-const COATS: RGB[] = [rgb(52, 58, 72), rgb(128, 112, 94), rgb(76, 92, 80), rgb(186, 180, 168), rgb(104, 56, 54), rgb(64, 82, 116)];
-/** Somebody of the crowd at u along the wall, d out of it; `turn` 0 looks out of it. */
-export function who(k: Kit, f: Face, u: number, y: number, d: number, turn: number, sits = false, deep = 3) {
-  const p = f.at(u, y + (sits ? 0.45 : 0), d), i = Math.abs(Math.floor(p[0] * 13 + p[2] * 7));
-  guest(k, p[0], p[1], p[2], Math.atan2(f.n[0], f.n[1]) + turn, sits, COATS[i % COATS.length], rgb(26, 23, 21), deep);
 }
 /** A chair with a shell of one colour on thin steel legs; `turn` as `who`. */
 export function chair(k: Kit, f: Face, u: number, y: number, d: number, turn: number, col: RGB, deep = 2) {

@@ -1,6 +1,5 @@
 // The rooms one looks into from the street: a real floor, ceiling, back wall and things standing about,
 // lit by their own lamps (mats.ts `inn`). What each shop holds is what its photographs show.
-import guestsUrl from './guests.bin?url';
 import { Face, inset, outward, rgb, rng, shade, type Kit, type Look, type RGB, type V2, type V3 } from './kit';
 
 /** Something indoors: colour, its own glow, how far in from the glass, share of the light. */
@@ -64,67 +63,6 @@ export function ball(k: Kit, m: 'inn' | 'metal' | 'glass' | 'lamp' | 'face' | 'c
       if (j > 0) k.tri(m, at(a), at(b), at(d), l, undefined, [a, b, d]);
       if (j < n / 2 - 1) k.tri(m, at(a), at(d), at(e), l, undefined, [a, d, e]);
     }
-}
-
-/** Bodies of the crowd in poses of theirs, a colour a corner (tools/heroes/guests.entry.ts): corners, triangles;
- * the first `STAND` stand, the others sit with their seat at 0. What a corner is of: 1 skin, 2 hair, 0 clothes. */
-interface Body {
-  p: Int16Array;
-  n: Int8Array;
-  c: Uint8Array;
-  of: Uint8Array;
-  t: Uint16Array;
-}
-const STAND = 12;
-let bodies: Body[] | null = null;
-let asked: Promise<void> | null = null;
-/** Before the first building is put together (without them the plain figures below stand in). */
-export const loadGuests = () =>
-  (asked ??= fetch(guestsUrl)
-    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`guests ${r.status}`))))
-    .then((b) => {
-      const d = new DataView(b), out: Body[] = [];
-      for (let i = 0, o = 4; i < d.getUint32(0, true); i++) {
-        const n = d.getUint32(o, true), m = d.getUint32(o + 4, true), at = (q: number, l: number) => b.slice(o + 8 + q, o + 8 + q + l), e = n * 13 + (n % 2);
-        out.push({ p: new Int16Array(at(0, n * 6)), n: new Int8Array(at(n * 6, n * 3)), c: new Uint8Array(at(n * 9, n * 3)), of: new Uint8Array(at(n * 12, n)), t: new Uint16Array(at(e, m * 2)) });
-        o += 8 + e + m * 2;
-      }
-      bodies = out;
-    })
-    .catch((e) => console.warn('heroes', e)));
-
-/** Somebody in there, sitting (on a seat at y) or standing on y, turned by yaw. A pale head of hair makes it a figure in a shop window. */
-export function guest(k: Kit, x: number, y: number, z: number, yaw: number, sits: boolean, coat: RGB, hair: RGB, deep: number) {
-  if (bodies) {
-    const h = Math.abs(Math.floor(x * 37.1 + z * 91.7 + y * 13.3)), doll = hair[0] > 0.5, B = bodies[sits ? STAND + (h % (bodies.length - STAND)) : doll ? 11 : h % STAND], C = Math.cos(yaw), S = Math.sin(yaw), g = 0.95 + 0.08 * ((h >> 3) % 9) / 9;
-    const V = (i: number): V3 => [x + (B.p[i * 3] * C + B.p[i * 3 + 2] * S) * 1e-4 * g, y + B.p[i * 3 + 1] * 1e-4 * g, z + (B.p[i * 3 + 2] * C - B.p[i * 3] * S) * 1e-4 * g];
-    const N = (i: number): V3 => [(B.n[i * 3] * C + B.n[i * 3 + 2] * S) / 127, B.n[i * 3 + 1] / 127, (B.n[i * 3 + 2] * C - B.n[i * 3] * S) / 127];
-    // (what they wear, a good deal quieter than the crowd's own dyes: indoors nothing shades it)
-    const wear = (i: number): RGB => { const q = [B.c[i * 3], B.c[i * 3 + 1], B.c[i * 3 + 2]], m = (q[0] + q[1] + q[2]) / 3, t = Math.min(1, 176 / Math.max(...q, 1)); return rgb(...(q.map((v) => (m + (v - m) * 0.6) * t) as [number, number, number])); };
-    const col = (i: number): RGB => (doll && B.of[i] ? hair : B.of[i] ? rgb(B.c[i * 3], B.c[i * 3 + 1], B.c[i * 3 + 2]) : wear(i)), b = k.buf('inn');
-    for (const i of B.t) b.vert([V(i)[0] - k.cx, V(i)[1], V(i)[2] - k.cz], N(i), [0, 0], col(i), [0, deep, 1]);
-    return;
-  }
-  const c = Math.cos(yaw), s = Math.sin(yaw), at = (a: number, h: number, b: number): V3 => [x + a * c + b * s, y + h, z - a * s + b * c];
-  const S = I(coat, deep), H = I(hair, deep), K = I(rgb(214, 170, 146), deep), T = I(rgb(38, 40, 48), deep), up = sits ? 0 : 0.86;
-  const slab = (a: number, b: number, h0: number, h1: number, w0: number, w1: number, t: number, l: Look, lean = 0) => {
-    const q = (i: number, h: number, w: number, j: number) => at(a + i * w, h, b + j * t + (h - h0) * lean);
-    const R = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-    for (let i = 0; i < 4; i++) {
-      const [p0, p1] = R[i], [r0, r1] = R[(i + 1) % 4];
-      k.quad('inn', q(r0, h0, w0, r1), q(p0, h0, w0, p1), q(p0, h1, w1, p1), q(r0, h1, w1, r1), l);
-    }
-    k.quad('inn', q(-1, h1, w1, 1), q(1, h1, w1, 1), q(1, h1, w1, -1), q(-1, h1, w1, -1), l);
-  };
-  if (sits) {
-    for (const a of [-0.1, 0.1]) k.bar('inn', at(a, 0.1, 0), at(a, 0.1, 0.42), 0.15, 0.14, T), k.bar('inn', at(a, 0.1, 0.42), at(a, -0.38, 0.4), 0.12, 0.12, T);
-  } else for (const a of [-0.09, 0.09]) k.bar('inn', at(a, 0, 0), at(a, up, 0), 0.15, 0.17, T);
-  slab(0, 0, up, up + 0.56, 0.17, 0.21, 0.11, S, sits ? 0.12 : 0);
-  const b = sits ? 0.07 : 0;
-  for (const a of [-0.25, 0.25]) k.bar('inn', at(a, up + 0.52, b), at(a * 0.96, up + 0.24, b + 0.05), 0.09, 0.1, S), k.bar('inn', at(a * 0.96, up + 0.24, b + 0.05), at(a * 0.5, up + 0.2, b + 0.3), 0.08, 0.08, S);
-  k.bar('inn', at(0, up + 0.54, b), at(0, up + 0.64, b), 0.1, 0.1, K);
-  ball(k, 'inn', at(0, up + 0.74, b + 0.02), 0.1, K, 8, 1.18);
-  ball(k, 'inn', at(0, up + 0.77, b - 0.015), 0.115, H, 8, 1.1);
 }
 
 /** Shelves of small goods against a wall: boards that are there, on each a row of goods from the page of signs. */

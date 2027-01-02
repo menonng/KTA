@@ -65,7 +65,7 @@ export function marketCorner(k: Kit) {
     room(k, f, 0.02, f.len - 0.02, 7.9, 10.75, -0.24, deep, { floor: rgb(88, 74, 64), wall: rgb(150, 168, 164), ceil: rgb(196, 200, 196), lamps: 'lines' });
     const q = inside(k, f, 7.9, -0.24, 11 + s);
     k.detail(() => {
-      for (let u = 1.7; u + 1.3 < f.len; u += 3.4) { q.box(u - 1.3, u + 1.3, 0.62, 0.84, 1.6, 3, rgb(96, 58, 40)), q.box(u - 1.18, u + 1.18, 0.84, 0.85, 1.72, 2.88, rgb(42, 112, 92), 0.15); for (const e of [-1.1, 1]) for (const v of [1.7, 2.75]) q.box(u + e, u + e + 0.12, 0, 0.62, v, v + 0.12, rgb(70, 44, 32)); q.box(u - 1, u + 1, 2.1, 2.16, 2.2, 2.4, rgb(240, 240, 226), 2.2); for (const [a, b, c] of [[-0.5, 2.1, 0], [0.3, 2.5, 1], [0.7, 2.2, 3]]) q.box(u + a, u + a + 0.07, 0.85, 0.92, b, b + 0.07, BALLS[c]); q.who(u + (s % 2 ? 1.5 : -1.5), 1.3, false, 2.4); }
+      for (let u = 1.7; u + 1.3 < f.len; u += 3.4) { q.box(u - 1.3, u + 1.3, 0.62, 0.84, 1.6, 3, rgb(96, 58, 40)), q.box(u - 1.18, u + 1.18, 0.84, 0.85, 1.72, 2.88, rgb(42, 112, 92), 0.15); for (const e of [-1.1, 1]) for (const v of [1.7, 2.75]) q.box(u + e, u + e + 0.12, 0, 0.62, v, v + 0.12, rgb(70, 44, 32)); q.box(u - 1, u + 1, 2.1, 2.16, 2.2, 2.4, rgb(240, 240, 226), 2.2); for (const [a, b, c] of [[-0.5, 2.1, 0], [0.3, 2.5, 1], [0.7, 2.2, 3]]) q.box(u + a, u + a + 0.07, 0.85, 0.92, b, b + 0.07, BALLS[c]); }
     });
     H.forEach((h, i) => {
       const white = (i + s) % 2 === 1, d = -0.16, u = (h.u0 + h.u1) / 2, w = h.u1 - h.u0;

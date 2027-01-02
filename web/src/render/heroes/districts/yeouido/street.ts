@@ -1,6 +1,6 @@
-// What stands at the foot of the island's towers: tall halls one looks into (desk, gates, lifts, people), doors that turn,
+// What stands at the foot of the island's towers: tall halls one looks into (desk, gates, lifts), doors that turn,
 // canopies, beds of pines and clipped shrubs in stone kerbs, benches, lamps; and the ribs that stand out of a curtain wall.
-import { disc, guest, I } from '../../indoors';
+import { disc, I } from '../../indoors';
 import { Face, inset, rgb, rng, shade, type Kit, type Look, type Mat, type RGB, type V2, type V3 } from '../../kit';
 import { BLACK, DARK, door, L, STEEL } from './parts';
 
@@ -66,7 +66,6 @@ export interface Hall {
   mirror?: number;
   piers?: number;
 }
-const COAT: RGB[] = [rgb(38, 42, 52), rgb(70, 72, 80), rgb(120, 110, 98), rgb(196, 192, 184), rgb(52, 60, 84), rgb(92, 66, 58)], HAIR: RGB[] = [rgb(24, 21, 20), rgb(40, 32, 28)];
 
 /** The entrance hall of an office tower behind its glass front: stone floor and walls with light between the slabs. */
 export function hall(f: Face, u0: number, u1: number, y0: number, y1: number, o: Hall = {}) {
@@ -82,7 +81,6 @@ export function hall(f: Face, u0: number, u1: number, y0: number, y1: number, o:
   // (the back wall stops where the halls of the next faces cross it)
   const b0 = open[0] ? u0 + deep : u0, b1 = open[1] ? u1 - deep : u1, B = b1 - b0;
   if (B > 0.5) k.quad('inn', P(b0, y0, deep), P(b1, y0, deep), P(b1, y1, deep), P(b0, y1, deep), I(shade(wall, 0.7), deep, 0, -1), T(2000, [b0, 0], [b1, 0], [b1, H], [b0, H]));
-  const who = (u: number, e: number, sits: boolean, yaw: number, seat = 0.44) => { const p = P(u, y0 + (sits ? seat : 0.01), e); guest(k, p[0], p[1], p[2], Math.atan2(f.n[0], f.n[1]) + yaw, sits, COAT[Math.floor(R() * COAT.length)], HAIR[R() < 0.7 ? 0 : 1], e); };
   const lamp = rgb(255, 242, 220), desk = o.desk ?? (B > 9 ? (b0 + b1) / 2 : NaN), nl = o.lifts ?? (B > 14 ? 3 : 0), lift0 = nl ? (desk - b0 > b1 - desk ? b0 + 1.2 : b1 - 1.2 - nl * 2.3) : 0;
   k.detail(() => {
     // slabs of stone on the back wall, light in the joints every few of them, a lit cove along its head
@@ -109,9 +107,8 @@ export function hall(f: Face, u0: number, u1: number, y0: number, y1: number, o:
     if (desk === desk) {
       const w = Math.min(2.6, B * 0.2), e = deep - 2.6;
       box(desk - w, desk + w, 0, 1.06, e, e + 0.7, rgb(66, 62, 58)), box(desk - w - 0.06, desk + w + 0.06, 1.06, 1.12, e - 0.08, e + 0.76, rgb(214, 208, 198)), box(desk - w, desk + w, 0.06, 0.1, e - 0.03, e, lamp, 2);
-      for (const q of [-0.5, 0.45]) box(desk + w * q - 0.26, desk + w * q + 0.26, 1.16, 1.48, e + 0.42, e + 0.45, rgb(26, 28, 32)), who(desk + w * q, e + 1.15, true, 0, 0.5);
+      for (const q of [-0.5, 0.45]) box(desk + w * q - 0.26, desk + w * q + 0.26, 1.16, 1.48, e + 0.42, e + 0.45, rgb(26, 28, 32));
       box(desk + w * 0.84 - 0.09, desk + w * 0.84 + 0.09, 1.12, 1.38, e + 0.1, e + 0.28, rgb(120, 126, 122)); for (let i = 0; i < 7; i++) { const a = i * 2.4, c = P(desk + w * 0.84 + Math.cos(a) * 0.12, y0 + 1.5 + 0.06 * (i % 3), e + 0.19 + Math.sin(a) * 0.12); k.bar('inn', c, [c[0], c[1] + 0.13, c[2]], 0.12, 0.12, I(i % 3 ? rgb(70, 96, 60) : rgb(222, 214, 206), e)); }
-      who(desk - 0.6, e - 0.7, false, 3.1);
     }
     // gates of glass and steel before the lifts
     const ng = o.gates ?? (nl ? 5 : 0);
@@ -121,14 +118,14 @@ export function hall(f: Face, u0: number, u1: number, y0: number, y1: number, o:
       if (i < ng) for (const s of [0.12, 0.47]) box(u + s, u + s + 0.27, 0.25, 0.9, e + 0.74, e + 0.755, rgb(176, 200, 200), 0.1);
     }
     for (const s of o.seats ?? []) {
-      // two low sofas and a table, somebody waiting
-      for (const [e, q] of [[1.7, 1], [3.9, -1]] as const) { box(s - 0.95, s + 0.95, 0.1, 0.42, e - 0.36, e + 0.36, rgb(112, 104, 94)), box(s - 0.95, s + 0.95, 0.42, 0.78, e - 0.36 * q - 0.07, e - 0.36 * q + 0.07, rgb(112, 104, 94)); if (R() < 0.75) who(s + (R() - 0.5), e, true, q > 0 ? 3.14 : 0); }
+      // two low sofas and a table
+      for (const [e, q] of [[1.7, 1], [3.9, -1]] as const) { box(s - 0.95, s + 0.95, 0.1, 0.42, e - 0.36, e + 0.36, rgb(112, 104, 94)), box(s - 0.95, s + 0.95, 0.42, 0.78, e - 0.36 * q - 0.07, e - 0.36 * q + 0.07, rgb(112, 104, 94)); }
       box(s - 0.5, s + 0.5, 0.3, 0.36, 2.5, 3.1, rgb(62, 50, 40)), box(s - 0.06, s + 0.06, 0, 0.3, 2.74, 2.86, rgb(40, 40, 42));
       box(s + 1.25, s + 1.65, 0, 0.5, 2.6, 3, rgb(90, 88, 84)), k.shrub(...P(s + 1.45, y0 + 0.45, 2.8), 0.5, Math.floor(s * 13) + 7);
     }
     if (o.screen) { const [id, u] = o.screen; box(u - 2.1, u + 2.1, 1.9, 4.35, deep - 0.24, deep - 0.14, rgb(20, 22, 26)), f.pic(id, u - 2, u + 2, y0 + 2, y0 + 4.25, d - 0.06 - deep + 0.25, 1.1, deep); }
     // (each about some errand, none of them in another)
-    for (let i = 0, m = o.people ?? Math.min(7, Math.round(W / 6)); i < m; i++) { const u = u0 + ((i + 0.25 + 0.5 * R()) * W) / m, e = 1.3 + R() * (deep - 6.2 > 0 ? deep - 6.2 : 0.6); if ((o.seats ?? []).some((s) => Math.abs(s - u) < 2)) continue; who(u, e, false, R() * 6.28); }
+    for (let i = 0, m = o.people ?? Math.min(7, Math.round(W / 6)); i < m; i++) { const u = u0 + ((i + 0.25 + 0.5 * R()) * W) / m; if ((o.seats ?? []).some((s) => Math.abs(s - u) < 2)) continue; }
   });
   f.pane(u0, u1, y0, y1, d, 0.1, o.mirror ?? 1.1);
   const c = L(o.col ?? DARK), np = Math.max(1, Math.round(W / (o.pane ?? 1.8))), at = [...(o.doors ?? []), ...(o.turn ?? [])];

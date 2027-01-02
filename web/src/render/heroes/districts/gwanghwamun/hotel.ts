@@ -1,7 +1,6 @@
 // The hotel by 새문안로 (97): two slabs of glass behind close upright blades, a dark slot between them, a crown of open grid. The
 // south slab stands over a box of pale glass that is set back under a splayed soffit; the north one comes down to the pavement.
 // Panoramas of 2023-12 (docs/districts/gwanghwamun.md); the map holds seven scraps of old houses here instead.
-import { guest } from '../../indoors';
 import { type Face, rgb, rng, type Kit, type V2 } from '../../kit';
 import type { NameId } from '../../letters';
 import { coffee } from '../itaewon/rooms';
@@ -80,7 +79,6 @@ export function hotel(k: Kit) {
     for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 0.08 + 0.055 * (i % 7), p = s.at(17 + Math.cos(a) * r, 1.3 + ((i * 5) % 9) * 0.055, -3.6 + Math.sin(a) * r); k.box('inn', p[0], p[1], p[2], 0.06, 0.1, 0.06, a, { col: [rgb(206, 196, 184), rgb(178, 110, 112), rgb(84, 112, 70)][i % 3], aux: [0.05, 3.5, 1] }); }
     const cart = (u: number, d: number) => { const g = s.part(u, u + 1.1, d); g.box('metal', 0, 1.1, 0.16, 0.24, -0.55, 0, BR, true); for (const a of [0.03, 1.07]) g.wire('metal', [[a, 0.2, -0.27], [a, 1.6, -0.27], [0.55, 1.85, -0.27]], 0.035, L(rgb(170, 142, 84))); g.box('conc', 0.1, 0.7, 0.24, 0.72, -0.48, -0.1, L(rgb(62, 50, 44)), true), g.box('conc', 0.2, 0.95, 0.72, 1.0, -0.46, -0.12, L(rgb(54, 70, 84)), true); for (const a of [0.15, 0.95]) for (const b of [-0.45, -0.1]) { const p = g.xz(a, b); k.tube('metal', p[0], p[1], 0.07, 0.02, 0.16, L(DARK), 8); } };
     cart(21.2, 2.6);
-    for (const [u, d, a, c] of [[12.9, 1.5, 0.2, 1], [21, 1.5, -0.3, 1], [17.2, 2.5, 3.3, 0], [22.6, 2.9, 1.9, 0]]) { const p = s.at(u, 0.06, d); guest(k, p[0], p[1], p[2], Math.atan2(s.n[0], s.n[1]) + a, false, c ? rgb(40, 42, 50) : rgb(110, 96, 82), rgb(26, 23, 22), 0.4); }
     // tubs of clipped green at the doors, a dark mat with a pale edge
     for (const u of [12.4, 17, 21.6]) { const g = s.part(u - 0.45, u + 0.45, 1.3); g.box('stone', 0, 0.9, 0.06, 0.66, -0.45, 0.4, L(rgb(84, 80, 76), 0.45, 0), true); const p = s.xz(u, 1.28); k.shrub(p[0], 0.6, p[1], 0.62, 900 + Math.round(u)); }
     s.box('conc', 13.4, 20.6, 0.05, 0.075, 1.9, 4.4, L(rgb(70, 56, 46))), s.box('conc', 13.3, 20.7, 0.05, 0.07, 1.8, 4.5, L(rgb(150, 136, 110)));

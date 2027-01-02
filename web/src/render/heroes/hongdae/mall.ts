@@ -4,7 +4,7 @@ import { Face, inset, rgb, shade, type Hole, type Kit, type Look, type V2, type 
 import { plant } from '../station';
 import { fitOut, type Trade } from '../trades';
 import { landOf } from './land';
-import { BLACK, cables, camera, doors, drain, G, gas, L, meters, put, roofUnit, sash, STEEL, tub } from './parts';
+import { BLACK, cables, camera, doors, drain, G, gas, L, meters, roofUnit, sash, STEEL, tub } from './parts';
 
 /**
  * 양화로 176, the mall with the cinema on its top floors. The wall to the south-west, the strip of blue glass by the corner and the
@@ -78,7 +78,6 @@ export function cinemaMall(k: Kit) {
         for (let i = 0; i < 28; i++) for (const [a, b] of [[28.2, 29.7], [30.3, 31.8]]) f.box('metal', X(b), X(a), 0.06 + i * 0.188, 0.06 + (i + 1) * 0.188, IN - 0.6 - (i + 1) * 0.21, IN - 0.6 - i * 0.21, L(i % 2 ? rgb(92, 96, 98) : rgb(104, 108, 110))); // escalators
         for (const u of [28.1, 29.8, 30.2, 31.9]) k.bar('metal', f.at(X(u), 1.05, IN - 0.5), f.at(X(u), 6.3, IN - 6.5), 0.09, 0.09, L(BLACK)), k.bar('pane', f.at(X(u), 0.6, IN - 0.5), f.at(X(u), 5.85, IN - 6.5), 0.02, 0.75, { col: [1, 1, 1], aux: [0.12, 0.6, 0] });
         for (let i = 0; i < 3; i++) f.box('inn', X(31.6), X(28.4), sf - 0.5, sf - 0.42, IN - 1.5 - i * 2, IN - 1.3 - i * 2, I(rgb(255, 246, 230), 2, 2.4));
-        const q = put(k, f, 0.06, IN); for (const [u, v, t] of [[28.9, 0.9, 3.1], [31, 1.3, 0.2], [30, 0.3, 2.9]] as V3[]) q.who(X(u), v, t, false, 0, u);
         f.box('metal', X(27.3), X(26.1), 1.0, 2.6, IN + 1.05, IN + 1.12, L(rgb(44, 46, 50))); for (let i = 0; i < 9; i++) f.rect('face', X(27.2), X(26.7) + (i % 3) * 0.12, 2.4 - i * 0.15, 2.46 - i * 0.15, IN + 1.125, G(rgb(190, 192, 188), 0.15, 0.6));
         // a board for a vertical bill on the pier by the gap, a black blade at the east end
       });

@@ -1,7 +1,6 @@
 // The square before 서울역: the round roof of glass over the subway's stairs, the clock, paving, trees, signs, the taxi islands
 // beside it; and the bus station on the long islands in the middle of 한강대로. Plan from the map's platforms (OpenStreetMap) and a
 // satellite picture, heights from street photographs (docs/districts/seoulstn.md 8). Everything stands on the land's own height.
-import { guest } from '../../indoors';
 import { Face, rgb, rng, type Kit, type V2, type V3 } from '../../kit';
 import { ashtray, bench, pot, tree } from '../itaewon/extras';
 import { landFrom } from './land';
@@ -9,7 +8,7 @@ import { BUS_ON, KTX_ON, TAXI_ON } from './pavements';
 import { DARK, L, STEEL, every } from './parts';
 
 type Land = (x: number, z: number) => number;
-const GRAN = L(rgb(136, 135, 129), 0.6, 0.6), KERB = L(rgb(142, 141, 136), 1, 0), YEL = L(rgb(172, 138, 62), 0.3, 0.3), BLACK = L(rgb(36, 38, 41)), TAR = L(rgb(58, 59, 61)), WHITE = L(rgb(190, 190, 184)), INOX = L(rgb(178, 182, 184)), COATS = [rgb(40, 44, 54), rgb(120, 104, 88), rgb(186, 180, 170), rgb(96, 44, 48), rgb(54, 72, 110)], HAIR = [rgb(26, 22, 21), rgb(44, 33, 28)];
+const GRAN = L(rgb(136, 135, 129), 0.6, 0.6), KERB = L(rgb(142, 141, 136), 1, 0), YEL = L(rgb(172, 138, 62), 0.3, 0.3), BLACK = L(rgb(36, 38, 41)), TAR = L(rgb(58, 59, 61)), WHITE = L(rgb(190, 190, 184)), INOX = L(rgb(178, 182, 184));
 
 /** Something flat lying on the land `up` over it: a strip from a to b, w wide, cut so that it follows the slope. */
 function lay(k: Kit, T: Land, a: V2, b: V2, w: number, up: number, l: ReturnType<typeof L>, m: 'stone' | 'conc' = 'stone', cut = 5) {
@@ -46,11 +45,9 @@ function lamp(k: Kit, T: Land, x: number, z: number, h: number, arms: number, di
     for (let i = 0; i < arms; i++) { const s = i ? -1 : 1, e: V3 = [x + dir[0] * 2.3 * s, y + h + 0.35 + i * 0.3, z + dir[1] * 2.3 * s]; k.bar('metal', [x, y + h - 0.2, z], e, 0.07, 0.07, l), k.bar('metal', e, [e[0] + dir[0] * 0.8 * s, e[1] + 0.08, e[2] + dir[1] * 0.8 * s], 0.3, 0.1, L(rgb(70, 74, 76))), k.bar('lamp', [e[0], e[1] - 0.06, e[2]], [e[0] + dir[0] * 0.7 * s, e[1] + 0.02, e[2] + dir[1] * 0.7 * s], 0.22, 0.04, { col: rgb(255, 236, 200) }); }
   });
 }
-/** People waiting. */
-const wait = (k: Kit, T: Land, p: V2, up: number, yaw: number, i: number) => k.detail(() => guest(k, p[0], T(...p) + up, p[1], yaw, false, COATS[i % 5], HAIR[i % 2], 0.2));
 
 export function square(k: Kit) {
-  const T = landFrom(KTX_ON), R = rng(1250), c: V2 = [4077.3, 247.1], y0 = T(...c);
+  const T = landFrom(KTX_ON), c: V2 = [4077.3, 247.1], y0 = T(...c);
   // pale granite round the round roof, bands of it through the tar of the square, the yellow way for the blind
   for (let z = 236; z < 266; z += 6) lay(k, T, [4066, z + 3], [4093, z + 3], 6, 0.035, GRAN);
   for (const [a, b] of [[[4096, 214], [4096, 266]], [[4084, 213.4], [4100, 213.4]], [[4101.5, 282], [4101.5, 299]]] as [V2, V2][]) lay(k, T, a, b, 0.9, 0.035, L(rgb(112, 108, 100), 0.3, 0.3));
@@ -109,7 +106,7 @@ export function square(k: Kit) {
     for (const [x, z] of [[4088, 219], [4101.8, 262], [4087, 269]] as V2[]) { const y = T(x, z); k.tube('metal', x, z, 0.07, y, y + 5, INOX, 8), k.tube('lamp', x, z, 0.19, y + 5, y + 5.4, { col: rgb(255, 238, 206) }, 10), k.tube('metal', x, z, 0.28, y + 5.4, y + 5.47, INOX, 10); for (const s of [1, -1]) for (const g of [0, 1]) { const a: V2 = [x + s * 0.12, z], b: V2 = [x + s * 0.72, z], f = g ? new Face(k, a, b) : new Face(k, b, a); f.plate('metal', [[0, y + 2.6], [0.3, y + 2.2], [0.6, y + 2.6], [0.6, y + 4.3], [0, y + 4.3]], 0, 0.01, L(rgb(150, 50, 52))); } }
     for (let i = 0; i < 7; i++) pot(k, 4074 + i * 1.9, T(4080, 212.4), 212.4, 0.3, 0.5, 40 + i, { col: rgb(186, 186, 180), tall: 1.1 }); // (thujas in white pots before the old station's wing)
   });
-  // ---- towards the taxis: trees in boxes of boards, benches, bins, a board with the way, parcels of people
+  // ---- towards the taxis: trees in boxes of boards, benches, bins, a board with the way
   const E = new Face(k, [4101.3, 299], [4101.3, 200]);
   for (const [i, z] of [206, 219, 242, 253, 288].entries()) {
     const x = 4101.2, y = T(x, z); tree(k, x, y + 0.5, z, 6.4 + (i % 3) * 0.7, 90 + i, 2.3);
@@ -118,7 +115,6 @@ export function square(k: Kit) {
   }
   k.detail(() => {
     const f = new Face(k, [4100.6, 268.6], [4100.6, 266.2]), y = T(4100.6, 267); for (const s of [0, 1]) { const g = s ? new Face(k, f.b, f.a) : f; g.rect('metal', 0, 2.4, y + 0.7, y + 2.3, 0.03, L(rgb(206, 206, 200))), g.rect('face', 0.1, 2.3, y + 0.8, y + 2.2, 0.035, { col: rgb(106, 142, 170), aux: [0.1, 0.6, 0] }), g.rect('metal', 0.5, 1.9, y + 1.1, y + 1.8, 0.04, L(rgb(190, 186, 168))); } for (const u of [0.05, 2.35]) { const p = f.xz(u); k.tube('metal', p[0], p[1], 0.05, y, y + 2.4, INOX, 8); }
-    for (let i = 0; i < 12; i++) wait(k, T, [4086 + R() * 13, 216 + R() * 46], 0, R() * 6.3, i);
   });
 }
 
@@ -160,12 +156,12 @@ export function taxiIslands(k: Kit) {
   for (const [a, b] of [[[4131.9, 274], [4130.7, 177]], [[4136.9, 274], [4135.8, 177]]] as [V2, V2][]) for (const [s, e] of [[0, 0.155], [0.2, 0.96]]) fence(k, T, [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s], [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e], 0.16);
   for (const z of [184, 212, 240, 248]) lamp(k, T, 4134.6, z, 9.6, 2);
   // dry grass and low shrubs on the bed
-  k.detail(() => { const R = rng(77); for (let i = 0; i < 60; i++) { const z = 179 + R() * 90; if ([258, 219.7, 204.2, 194.3].some((q) => Math.abs(z - q) < 5.5)) continue; k.shrub(4134 - (275 - z) * 0.011 + (R() - 0.5) * 3.6, T(4134, z) + 0.1, z, 0.28 + R() * 0.22, 900 + i); } for (let i = 0; i < 9; i++) wait(k, T, [i < 4 ? 4109.5 : i < 6 ? 4119.3 : 4125.8, 240 + ((i * 11) % 33) + (i < 4 ? 15 : 0)], 0.17, 1.57, i); });
+  k.detail(() => { const R = rng(77); for (let i = 0; i < 60; i++) { const z = 179 + R() * 90; if ([258, 219.7, 204.2, 194.3].some((q) => Math.abs(z - q) < 5.5)) continue; k.shrub(4134 - (275 - z) * 0.011 + (R() - 0.5) * 3.6, T(4134, z) + 0.1, z, 0.28 + R() * 0.22, 900 + i); } });
 }
 
 /** 서울역버스환승센터: platforms 4 to 7 and the lanes between them. */
 export function busStation(k: Kit) {
-  const T = landFrom(BUS_ON), R = rng(2009), PL: [string, V2, V2, number, [number, number][], number][] = [
+  const T = landFrom(BUS_ON), PL: [string, V2, V2, number, [number, number][], number][] = [
     // (number, from, to, width, where its roofs stand: metres from the south end, which side the buses stop at)
     ['seoulstn_bus_4', [4153.6, 256.5], [4152.9, 160], 2.9, [[16, 30], [39, 53], [62, 76]], 1],
     ['seoulstn_bus_5', [4160.6, 243], [4159.7, 161], 2.9, [[4, 18], [28.5, 42.5], [53, 67]], 1],
@@ -191,7 +187,6 @@ export function busStation(k: Kit) {
     for (let u = 9; u < f.len; u += 25) { const p = f.xz(u, e * 0.7); lamp(k, T, p[0], p[1], 8.6, 2); }
     for (const [i, u] of [56].entries()) { const p = f.xz(u, e * 0.35); tree(k, p[0], T(...p) + 0.18, p[1], 5.2, 300 + i + Math.round(a[0]), 1.5), k.detail(() => k.box('stone', p[0], T(...p) + 0.16, p[1], 0.55, 0.34, 0.55, 0, L(rgb(128, 124, 116)))); }
     k.detail(() => {
-      for (let i = 0; i < 4; i++) { const p = f.xz(roofs[i % 3][0] + 2 + R() * 10, side > 0 ? w / 2 - 0.5 : -(w / 2 - 0.5)); guest(k, p[0], T(...p) + 0.18, p[1], side > 0 ? 1.57 : -1.57, false, COATS[i % 5], HAIR[i % 2], 0.2); }
       for (const s of [0.3, f.len - 0.3]) for (const d of [-w * 0.32, w * 0.32]) { const p = f.xz(s, d); k.tube('metal', p[0], p[1], 0.06, T(...p) + 0.17, T(...p) + 0.95, L(rgb(150, 62, 48)), 8), k.tube('metal', p[0], p[1], 0.063, T(...p) + 0.6, T(...p) + 0.75, WHITE, 8); }
     });
   }

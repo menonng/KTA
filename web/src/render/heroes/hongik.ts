@@ -437,7 +437,7 @@ export function brickHotel(k: Kit) {
     k.detail(() => {
       for (let i = 0; i < 4; i++) { const v = 0.9 + i * 1.5; for (let j = 0; j < 8; j++) { const t0 = (Math.PI * j) / 8, t1 = (Math.PI * (j + 1)) / 8; k.quad('inn', P(a + 0.01, 1.5, v + 0.5), P(a + 0.01, 1.5 + Math.sin(t0) * 0.5, v + 0.5 - Math.cos(t0) * 0.5 - 0), P(a + 0.01, 1.5 + Math.sin(t1) * 0.5, v + 0.5 - Math.cos(t1) * 0.5), P(a + 0.01, 1.5, v + 0.5), I(rgb(44, 34, 28), v)); } q.box(a, a + 0.03, 0.2, 1.45, v, v + 1, rgb(40, 32, 28)); q.box(a + 0.03, a + 0.09, 1.3, 1.42, v + 1.2, v + 1.26, rgb(255, 214, 150), 3); }
       for (const v of [1.5, 4.0]) { for (const [n, r, h] of [[12, 0.42, 2.2], [8, 0.24, 2.38]]) for (let i = 0; i < n; i++) { const t = (i / n) * 6.2832, p = q.at(m + Math.cos(t) * r, h, v + Math.sin(t) * r); k.box('inn', p[0], p[1], p[2], 0.018, 0.09, 0.018, 0, I(rgb(255, 210, 140), v, 3.4)); const o = q.at(m + Math.cos(t + 6.2832 / n) * r, h - 0.03, v + Math.sin(t + 6.2832 / n) * r); k.bar('inn', [p[0], p[1] - 0.03, p[2]], o, 0.025, 0.03, I(rgb(96, 72, 44), v)); } q.bar([m, 2.4, v], [m, 2.9, v], 0.03, rgb(70, 54, 36)); }
-      q.box(b - 1.5, b - 0.9, 0, 1.05, 2.0, 5.0, rgb(58, 42, 34)), q.box(b - 1.55, b - 0.85, 1.05, 1.1, 1.95, 5.05, rgb(120, 92, 66)), q.box(b - 1.4, b - 1.0, 1.15, 1.45, 2.5, 2.54, rgb(90, 150, 170), 1.2), q.who(b - 0.55, 3.4, -1.57), q.who(b - 1.95, 3.0, 1.57, false, 0, 2), q.who(a + 1.1, 1.6, 2.6, false, 0, 4);
+      q.box(b - 1.5, b - 0.9, 0, 1.05, 2.0, 5.0, rgb(58, 42, 34)), q.box(b - 1.55, b - 0.85, 1.05, 1.1, 1.95, 5.05, rgb(120, 92, 66)), q.box(b - 1.4, b - 1.0, 1.15, 1.45, 2.5, 2.54, rgb(90, 150, 170), 1.2);
       q.box(a + 0.2, a + 0.9, 0, 0.42, 3.2, 4.6, rgb(74, 44, 34)), q.box(a + 0.2, a + 0.4, 0.42, 0.85, 3.2, 4.6, rgb(74, 44, 34));
     });
     f.pane(a + 0.05, b - 0.05, 0.05, 3.0, back + 0.16, 0.1);
@@ -751,7 +751,6 @@ function bare(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: number, s
     for (let v = 0.9; v < deep; v += 1.5) q.box(u0 + 0.3, u1 - 0.3, H - 0.34, H - 0.29, v, v + 0.06, rgb(255, 244, 222), 2.8);
     for (const v of [0.45, 2.1]) q.box(u0, u1, H - 0.16, H - 0.1, v, v + 0.06, v < 1 ? rgb(124, 48, 42) : rgb(150, 152, 150));
     if (w > 3) q.box(u0 + w * 0.5 - 0.42, u0 + w * 0.5 + 0.42, H - 0.3, H - 0.24, 2.6, 3.4, rgb(190, 192, 188)), q.box(u0 + 0.5 + R() * 0.4, u0 + 2.3, 0.7, 0.75, 1.3, 2.0, rgb(150, 116, 82)), q.box(u0 + 1.1, u0 + 1.6, 0.85, 1.15, 1.6, 1.63, rgb(34, 36, 40)), q.box(u0 + 0.7, u0 + 0.75, 0, 0.7, 1.35, 1.95, rgb(44, 44, 46)), q.box(u0 + 2.1, u0 + 2.15, 0, 0.7, 1.35, 1.95, rgb(44, 44, 46));
-    if (people && w > 3) q.who(u0 + 1.4, 2.35, 0, true), R() < 0.5 && q.who(u1 - 1.3, 1.1 + R(), 2.6 + R(), false, 0, seed);
   });
 }
 
@@ -1048,14 +1047,12 @@ export function braceTower(k: Kit) {
         const c = f.len * 0.48, wd = rgb(112, 76, 54), ch = rgb(54, 52, 52);
         q.box(c - 1.1, c + 1.1, 0.7, 0.75, 1.1, 1.9, wd); for (const u of [c - 1, c + 0.94]) for (const v of [1.15, 1.8]) q.box(u, u + 0.06, 0, 0.7, v, v + 0.05, BLACK);
         for (const u of [c - 0.7, c, c + 0.7]) for (const [v, s] of [[0.78, 1], [2.2, 0]] as V2[]) seatIn(q, u, v, s, ch);
-        q.who(c + 0.7, s2(seed), 3.1, true, 0.44, seed), q.who(f.len - 0.6, 2.5, 1.2, false, 0, seed + 3);
         for (let i = 0; i < 9; i++) q.box(0.05 + i * 0.1, 0.13 + i * 0.1, 0.03, H - 0.36, 0.1 + (i % 2) * 0.05, 0.17 + (i % 2) * 0.05, rgb(140, 140, 140));
         const p = q.at(f.len - 0.45, 0, 0.5); k.tube('inn', p[0], p[2], 0.17, y0, y0 + 0.36, I(rgb(196, 194, 188), 0.5)), k.shrub(p[0], y0 + 0.35, p[2], 0.55, 600 + seed);
       }
     });
     f.pane(0, f.len, y0, y1, 0, 0.08, 1.05);
   };
-  const s2 = (seed: number) => (seed % 4 === 1 ? 2.2 : 0.78);
   const glaze = (p: V2, q: V2, y0: number, y1: number, n: number, kind: Parameters<typeof fitOut>[7], seed: number) => {
     const f = new Face(k, p, q);
     if (kind[0] === 'cafe' && f.len > 3) coffee(k, f, [0, f.len, y0, Math.min(y1, y0 + 4.2)], 0, seed, { deep: 3.4, wall: rgb(196, 194, 188), floor: rgb(186, 180, 170), ceil: rgb(150, 150, 146), wood: rgb(122, 96, 76) }), f.pane(0, f.len, y0, y1, 0, 0.08, 1.05);

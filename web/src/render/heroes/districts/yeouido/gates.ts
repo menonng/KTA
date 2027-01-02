@@ -1,6 +1,6 @@
 // The two glass gates of YFC MALL: faceted halls of clear glass on leaning steel tubes, a doorway of stainless steel
 // standing out of each, moving stairs down to the mall inside, the lawn and the paved ways before them.
-import { disc, guest, I } from '../../indoors';
+import { disc, I } from '../../indoors';
 import { Face, rgb, rng, shade, type Kit, type Look, type RGB, type V2, type V3 } from '../../kit';
 import { BLACK, DARK, door, L, Plan, STEEL } from './parts';
 import { bench, bollards, camera, paving, post } from './street';
@@ -64,7 +64,7 @@ function well(k: Kit, p: Plan, u0: number, u1: number, v0: number, v1: number, s
     balustrade(k, q(u0, v0), q(u1, v0)), balustrade(k, q(u1, v0), q(u1, v1)), balustrade(k, q(u1, v1), q(u0, v1));
     balustrade(k, q(u0, v0), q(u0, vs - 1.75)), balustrade(k, q(u0, vs + 1.75), q(u0, v1));
     // two moving stairs side by side: landing, comb, treads going under, glass sides with black hands
-    for (const [e, dn] of [[-0.85, 1], [0.85, 0]]) {
+    for (const [e] of [[-0.85, 1], [0.85, 0]]) {
       const v = vs + e;
       rect(u0 - 1.1, u0 + 0.5, v - 0.5, v + 0.5, 0.075, inn(rgb(136, 140, 140))), rect(u0 + 0.5, u0 + 0.62, v - 0.5, v + 0.5, 0.078, inn(rgb(176, 146, 74)));
       for (let i = 0; i < 9; i++) rect(u0 + 0.64 + i * 0.4, u0 + 1 + i * 0.4, v - 0.48, v + 0.48, 0.076, inn(shade(rgb(120, 124, 124), 0.95 - i * 0.07), 0.05));
@@ -73,7 +73,6 @@ function well(k: Kit, p: Plan, u0: number, u1: number, v0: number, v1: number, s
         for (let i = 0; i < 2; i++) { const [x0, y0] = S[i], [x1, y1] = S[i + 1]; for (const r of [0, 1]) { const A = P(u0 + (r ? x1 : x0), r ? y1 : y0, v + g), B = P(u0 + (r ? x0 : x1), r ? y0 : y1, v + g); k.quad('pane', [A[0], 0.08, A[2]], [B[0], 0.08, B[2]], B, A, { col: [1, 1, 1], aux: [0.12, 1.2, 0] }); } k.bar('inn', P(u0 + x0, y0 + 0.03, v + g), P(u0 + x1, y1 + 0.03, v + g), 0.09, 0.07, inn(rgb(26, 27, 29), 0)); }
         k.bar('inn', P(u0 - 1.2, 1.02, v + g), P(u0 - 1.2, 0.1, v + g), 0.09, 0.1, inn(rgb(26, 27, 29), 0)), k.bar('inn', P(u0 - 1.2, 0.16, v + g), P(u0 + 2.2, 0.16, v + g), 0.14, 0.2, inn(rgb(150, 154, 154)));
       }
-      for (const [x, y] of dn ? [[1.5, -0.42], [2.5, -1.02]] : [[1.9, -0.66]]) { const c = P(u0 + x, y, v); guest(k, c[0], c[1], c[2], p.yaw + (dn ? 1.57 : -1.57), false, [rgb(44, 50, 62), rgb(164, 152, 138), rgb(96, 60, 54)][Math.floor(x) % 3], rgb(26, 22, 21), 3); }
     }
   });
 }
@@ -103,13 +102,7 @@ function portal(f: Face, u: number, w: number, h: number, d0: number, d1: number
     k.cap('stone', [f.xz(A, e - 0.3), f.xz(B, e - 0.3), f.xz(B, e + 1.5), f.xz(A, e + 1.5)], 0.055, L(rgb(50, 50, 50), 0.12, 0));
     f.wash(A, B, H, 0.1, e + 0.12, rgb(96, 82, 58));
     f.box('metal', a + 0.5, a + 0.9, 1.35, 1.62, d1, d1 + 0.02, L(BLACK)), camera(f, b - 0.5, h - 0.5, d1 - 0.1);
-    for (const [x, y] of [[0.24, 2.4], [0.43, 3.3], [0.66, 2.1]] as V2[]) { const c = at(A + (B - A) * x, 0.04, e + y); guest(k, c[0], c[1], c[2], Math.atan2(f.n[0], f.n[1]) + (x > 0.5 ? 3.1 : 0.2), false, [rgb(60, 66, 78), rgb(176, 168, 154), rgb(88, 46, 44)][Math.round(x * 4) % 3], rgb(26, 22, 21), 0.2); }
   });
-}
-/** People about the hall. */
-function folk(k: Kit, pts: V2[], seed: number) {
-  const R = rng(seed), C = [rgb(40, 46, 58), rgb(170, 160, 144), rgb(110, 60, 52), rgb(70, 84, 72), rgb(198, 194, 186), rgb(84, 88, 102)];
-  k.detail(() => { for (const [x, z] of pts) guest(k, x, 0.07, z, R() * 6.28, false, C[Math.floor(R() * C.length)], R() < 0.7 ? rgb(24, 21, 20) : rgb(52, 38, 30), 2); });
 }
 /** A dark pylon with the list of floors, lit. */
 function pylon(f: Face, u: number, d: number) {
@@ -148,7 +141,6 @@ export function gateNorth(k: Kit) {
   k.cap('inn', p.rect(0.5, l - 0.3, 0.3, 23), 0.05, { col: rgb(172, 160, 140), aux: [0.05, 2, 0.8] });
   k.detail(() => { const R = rng(4); for (let i = 0; i < 22; i++) { const q = p.xz(l * 0.5 + R() * l * 0.46, 1.5 + R() * 20); disc(k, [q[0], 0.06, q[1]], 0.1, I(rgb(120, 120, 116), 2, 0.1), 9); } });
   well(k, p, l * 0.16, l * 0.47, 6, 18.5, 3), well(k, p, l * 0.66, l * 0.93, 7, 19, 8);
-  folk(k, [[l * 0.55, 6], [l * 0.53, 12], [l * 0.57, 14], [l * 0.3, 3.6], [l * 0.33, 3.8], [l * 0.62, 17], [l * 0.75, 4.4], [l * 0.86, 4.6], [l * 0.5, 20], [l * 0.22, 4]].map(([u, v]) => p.xz(u, v)), 17);
   const U = (gap[0] + gap[1]) / 2, X = flip ? l - U : U;
   portal(out, X, 9.4, 3.7, -0.6, 1.9, 'yeouido_mall', 0.5, 0.2);
   // ---- before it (out of the front is -v): the paved axis with its pale strips, the lawns, long low seats of black stone, low green
@@ -165,7 +157,6 @@ export function gateNorth(k: Kit) {
     bollards(k, N(U - 3.9, edge(U) + 1.2), N(U + 3.9, edge(U) + 1.2), 5, 0.09, 0.85, true);
     for (const u of [U - 5.6, U + 5.6]) { const q = N(u, -11); post(k, q[0], q[1], 4.6, p.yaw + (u < U ? 0 : 3.1416)); }
     for (const u of [U - 9, U + 9]) { const q = N(u, -8.4); k.box('metal', q[0], 0.1, q[1], 0.1, 0.12, 0.1, 0, L(DARK)); }
-    folk(k, [N(U - 1.5, -9), N(U + 1.2, -12.5), N(U - 2.8, -6)], 23);
   });
   k.pine(...p.p(3.5, 0.1, -8), 5.4, 71), k.pine(...p.p(7.4, 0.1, -10.5), 4.6, 72), k.pine(...p.p(l - 3, 0.1, -5.5), 5, 73);
   pylon(out, X + 6.4, 1.1);
@@ -186,7 +177,6 @@ export function gateSouth(k: Kit) {
   legs(k, (s) => p.p(22 - s * 1, 0.05, -3 - s * 25), (s) => low(mid(p.p(27.6, 13.6, 0), p.p(22.8, 6.5, D + 0.5), s)), 6, 0.32);
   k.cap('inn', p.rect(3.6, 23, D + 0.5, -1.4), 0.05, { col: rgb(172, 160, 140), aux: [0.05, 2, 0.8] });
   well(k, p, 6, 20.5, -25.5, -12, 5);
-  folk(k, [[7, -8], [9.5, -9.2], [14, -8.4], [14.7, -8.9], [18, -7.6], [21.4, -14], [5, -18], [12, -27.4], [17, -27]].map(([u, v]) => p.xz(u, v)), 31);
   // (the doorway reaches in through the leaning glass: a case of steel over it)
   k.block('metal', p.rect(3, 20, -4.9, -0.5), 3.6, 3.95, L(rgb(150, 148, 144), 1.5, 0));
   portal(f, 10.6, 17, 4, -2, 1.4, 'yeouido_mall', 0.62, 0);
@@ -202,7 +192,6 @@ export function gateSouth(k: Kit) {
     for (let n = 0; n < 10; n++) { const q = N(26 + n * 0.52, -4.4); k.shrub(q[0], 0.62, q[1], 0.52, 520 + n); }
     bollards(k, N(18.5, 11.6), N(28.6, 13.1), 6, 0.09, 0.85, true);
     const q = N(28.4, 6.5); post(k, q[0], q[1], 5.2, p.yaw + 3.1416);
-    folk(k, [N(7.5, 3), N(16, 6), N(22, 7), N(22.8, 7.3)], 37);
   });
   pylon(f, 24.9 - 3, 1);
 }

@@ -163,16 +163,12 @@ export function oliveCorner(k: Kit) {
       }
     }
     // a word drawn in white neon on the second floor's glass
-    // people: some at the shelves, two at the till, a few up each flight; the till's wall lit green with the name on it
+    // the till's wall lit green with the name on it
     for (const { f, near } of strips) {
       const s = (v: number) => (near > 0 ? v : f.len - v);
-      for (const [y, l] of [[0.1, [[2.2, 1.7, 0.4], [4.4, 1.9, 3.3], [6.9, 2.0, 2.6], [8.8, 2.1, 3.4], [10.6, 1.4, 1]]], [y3 + 0.05, [[1.8, 1.6, 3], [3.9, 1.2, 2.7], [7.4, 1.5, 3.5], [10.1, 1.3, 0.5]]], [y5 + 0.03, [[2.6, 1.3, 2.9], [5.9, 1.5, 0.6], [9.4, 1.6, 3.2]]]] as [number, V3[]][]) {
-        const q = put(k, f, y, 0); l.forEach(([u, v, t], i) => q.who(s(u), v, t, false, 0, i + (near > 0 ? 0 : 3)));
-      }
       const q = put(k, f, 0.1, 0);
       q.box(Math.min(s(2.2), s(5.2)), Math.max(s(2.2), s(5.2)), 0, 0.95, 4.2, 4.8, rgb(52, 120, 84)), q.box(Math.min(s(2.1), s(5.3)), Math.max(s(2.1), s(5.3)), 0.95, 1.0, 4.15, 4.85, rgb(190, 192, 190));
       q.box(Math.min(s(1.6), s(5.8)), Math.max(s(1.6), s(5.8)), 1.45, 2.1, 5.86, 5.95, green, 0.9);
-      for (const v of [3, 4.2]) q.who(s(v), 5.3, 0, false, 0, Math.round(v));
       f.letters('olive_a', s(3.7) - 0.5, 1.72, 0.26, { col: rgb(206, 214, 208), d: -5.85, t: 0.02, day: 1, night: 5.8, m: 'inn', ms: 'inn', lean: 0.12 }), f.letters('olive_b', s(3.7) + 0.55, 1.72, 0.26, { col: rgb(206, 214, 208), d: -5.85, t: 0.02, day: 1, night: 5.8, m: 'inn', ms: 'inn', lean: 0.12 });
       // broad sheets of light over the tills, rails of spots, goods piled on low stands
       for (let i = 0; i < 2; i++) { const [a, b] = [s(2 + i * 4.4), s(5.6 + i * 4.4)].sort((x, y) => x - y); k.quad('inn', f.at(a, y2 + 0.3, -4.9), f.at(b, y2 + 0.3, -4.9), f.at(b, y2 + 0.3, -3.3), f.at(a, y2 + 0.3, -3.3), I(rgb(255, 250, 236), 9, 1.5)); }

@@ -1,7 +1,7 @@
 // The cancer hospital at the university's southern gate: a bow of wards framed in cream, all blue glass with pale lines, over a stone
 // storey of louvres; gardens on the roofs under it, the glass tower of its hall to the left, the long front of straw-coloured
 // printed glass with a slanting field of clear blue in it, the drive under its eastern end.
-import { disc, guest, I } from '../../indoors';
+import { disc, I } from '../../indoors';
 import { Face, outward, rgb, rng, type Kit, type RGB, type V2 } from '../../kit';
 import { fitOut } from '../../trades';
 import { bollard, door } from '../itaewon/extras';
@@ -56,8 +56,8 @@ export function cancer(k: Kit) {
   // ---- gardens on both roofs: maples and shrubs behind glass rails
   k.detail(() => { for (let i = 0; i < 52; i++) { const a = 19 + R() * 46, b = 24 + R() * 9, p = C(a, b); k.shrub(p[0], SLAB + 0.1, p[1], 0.5 + 0.5 * R(), 40 + i); } for (let i = 0; i < 20; i++) { const p = C(4.5 + R() * 12, 3 + R() * 26); k.shrub(p[0], HALL + 0.1, p[1], 0.5 + 0.5 * R(), 140 + i); } for (const f of [A, F]) { const y = f === A ? HALL + 1 : SLAB + 0.9; f.pane(0, f.len, y, y + 0.9, -0.2, 0.05, 0.8), f.box('metal', 0, f.len, y + 0.9, y + 0.95, -0.24, -0.16, L(STEEL)); } });
   grow(k, () => SLAB, [...Array(7)].map((_, i) => { const p = C(24 + i * 6, 28 + (i % 2) * 2.6); return [p[0], p[1], 3.2 + (i % 3) * 0.6] as [number, number, number]; }), 260, 0.36);
-  // ---- the court: paving, pines on a grassy bank towards the crossing, flags, people
+  // ---- the court: paving, pines on a grassy bank towards the crossing, flags
   drape(k, G, C(4, -9), C(21, -9), C(21, 0.8), C(4, 0.8), L(rgb(146, 142, 132), 0.6, 0.6), 0.06, 4), drape(k, G, C(20, 8), C(40, 14), C(54, 24), C(20, 24), L(rgb(146, 142, 132), 0.6, 0.6), 0.06, 4);
   { const b: V2[] = [C(40, 15), C(56.2, 15), C(56.2, 20.5), C(43, 20.5)]; for (let i = 0; i < 4; i++) terraceWall(k, G, b[i], b[(i + 1) % 4], 0.45, 0.3, L(rgb(160, 156, 146), 1.2, 0)); drape(k, G, b[0], b[1], b[2], b[3], L(rgb(78, 86, 46)), 0.34, 4, 'conc'); [[42.5, 17], [46.4, 18.4], [50.2, 16.6], [54, 18.2]].forEach(([a, c], i) => { const p = C(a, c); k.pine(p[0], G(...p) + 0.3, p[1], 8 + (i % 3) * 1.4, 70 + i); }); k.detail(() => { for (let i = 0; i < 26; i++) { const p = C(42.5 + R() * 13, 15.6 + R() * 4.4); k.shrub(p[0], G(...p) + 0.3, p[1], 0.35 + R() * 0.3, 240 + i); } }); }
-  k.detail(() => { for (let i = 0; i < 8; i++) { const p = C(22.5 + i * 2.6, 9 + i * 1.6); bollard(k, p[0], G(...p), p[1], { h: 0.8, col: rgb(150, 152, 150) }); } for (let i = 0; i < 12; i++) { const p = C(6 + R() * 40, -5 + R() * 5 + i * 1.9); guest(k, p[0], G(...p) + 0.06, p[1], R() * 6.3, false, rgb(70 + R() * 120, 74 + R() * 100, 80 + R() * 90), rgb(26, 24, 22), -1); } });
+  k.detail(() => { for (let i = 0; i < 8; i++) { const p = C(22.5 + i * 2.6, 9 + i * 1.6); bollard(k, p[0], G(...p), p[1], { h: 0.8, col: rgb(150, 152, 150) }); } });
 }

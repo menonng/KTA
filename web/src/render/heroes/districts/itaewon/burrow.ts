@@ -118,7 +118,7 @@ export function burrow(k: Kit) {
   w.wire('metal', [[0, 1.55, -0.06], [w.len, 1.55, -0.06]], 0.045, L(rgb(70, 74, 80)));
   k.detail(() => { for (let u = 0.1; u <= w.len; u += (w.len - 0.2) / 3) w.box('metal', u - 0.02, u + 0.02, 1.2, 1.55, -0.08, -0.04, L(rgb(70, 74, 80))); });
   k.detail(() => {
-    // the nosings of the black stair, small lamps in its cheeks, somebody on the first step, pots in the lee of the wall
+    // the nosings of the black stair, small lamps in its cheeks, pots in the lee of the wall
     for (let i = 0; i < 9; i++) f.box('metal', 3.82, 4.84, 0.53 + i * 0.18, 0.56 + i * 0.18, -1.47 - i * 0.26, -1.43 - i * 0.26, L(rgb(120, 112, 100)), true);
     for (const i of [1, 4, 7]) f.box('lamp', 3.81, 3.83, 0.9 + i * 0.18, 0.96 + i * 0.18, -1.6 - i * 0.26, -1.5 - i * 0.26, { col: rgb(255, 222, 170) });
     for (const [u, d, h] of [[0.5, 0.2, 0], [1.0, -0.25, 1.0], [0.55, -1.1, 0]]) { const q = f.xz(u, d); pot(k, q[0], 0.13, q[1], 0.18, 0.36, Math.round(u * 77 + h), { col: rgb(104, 70, 54), tall: h, green: 0.32 }); }
@@ -229,16 +229,14 @@ function rooms(k: Kit, f: Face) {
       for (const v of [1.1, 2.7]) q.box(5.6, W - 0.8, H - 0.3, H - 0.26, v - 0.02, v + 0.02, rgb(255, 238, 208), 2.4);
     }
     { const q = inside(k, f, 3.2, 0); // the studio: benches of work, screens, rolls, racks along the back
-      for (const u of [6.2, 9.0]) { q.box(u, u + 1.9, 0.71, 0.75, 1.3, 2.2, ply), q.box(u + 0.05, u + 0.1, 0, 0.71, 1.35, 2.15, steel), q.box(u + 1.8, u + 1.85, 0, 0.71, 1.35, 2.15, steel), q.box(u + 0.3, u + 0.9, 0.85, 1.2, 1.9, 1.93, rgb(28, 30, 34)), q.box(u + 1.1, u + 1.6, 0.75, 0.79, 1.5, 1.85, rgb(196, 192, 182)), chair(q, u + 0.6, 1.1, 1, steel), q.who(u + 0.6, 1.1, Math.PI, true); q.drop(u + 0.95, 1.7, 1.75, 2.85, 0.16); }
-      for (const y of [0.4, 0.9, 1.4, 1.9]) { q.box(1, W - 1.5, y, y + 0.03, 6.9, 7.25, ply); for (let u = 1.1, i = 0; u < W - 1.7; u += 0.26, i++) if ((i * 5 + Math.round(y * 10)) % 4) q.box(u, u + 0.2, y + 0.03, y + 0.18 + ((i * 3) % 4) * 0.06, 6.95, 7.2, [rgb(186, 176, 156), rgb(108, 78, 58), rgb(86, 98, 100), rgb(160, 100, 72), rgb(200, 196, 186)][(i * 3) % 5]); }
-      q.who(7.9, 3.7, 2.3), q.who(4.0, 4.8, 3.3); flight(f, 5.9, 8.6, 3.2, 6.05, -5.6, -4.8, 'inn', I(rgb(160, 158, 152), 5));
+      for (const u of [6.2, 9.0]) { q.box(u, u + 1.9, 0.71, 0.75, 1.3, 2.2, ply), q.box(u + 0.05, u + 0.1, 0, 0.71, 1.35, 2.15, steel), q.box(u + 1.8, u + 1.85, 0, 0.71, 1.35, 2.15, steel), q.box(u + 0.3, u + 0.9, 0.85, 1.2, 1.9, 1.93, rgb(28, 30, 34)), q.box(u + 1.1, u + 1.6, 0.75, 0.79, 1.5, 1.85, rgb(196, 192, 182)), chair(q, u + 0.6, 1.1, 1, steel); q.drop(u + 0.95, 1.7, 1.75, 2.85, 0.16); }
+      for (const y of [0.4, 0.9, 1.4, 1.9]) { q.box(1, W - 1.5, y, y + 0.03, 6.9, 7.25, ply); for (let u = 1.1, i = 0; u < W - 1.7; u += 0.26, i++) if ((i * 5 + Math.round(y * 10)) % 4) q.box(u, u + 0.2, y + 0.03, y + 0.18 + ((i * 3) % 4) * 0.06, 6.95, 7.2, [rgb(186, 176, 156), rgb(108, 78, 58), rgb(86, 98, 100), rgb(160, 100, 72), rgb(200, 196, 186)][(i * 3) % 5]); } flight(f, 5.9, 8.6, 3.2, 6.05, -5.6, -4.8, 'inn', I(rgb(160, 158, 152), 5));
     }
     { const q = inside(k, f, 6.33, 0); // the showroom: figures, rails of coats, plinths, a bench
       const C = [rgb(150, 92, 66), rgb(190, 182, 166), rgb(58, 62, 70), rgb(118, 124, 108), rgb(96, 60, 52)];
       for (const [a, b, v] of [[0.8, 3.3, 2.1], [4.3, 6.6, 3.4]]) { q.box(a, b, 1.55, 1.58, v - 0.015, v + 0.015, steel); for (const u of [a, b]) q.box(u - 0.015, u + 0.015, 0, 1.58, v - 0.015, v + 0.015, steel); for (let u = a + 0.1, i = 0; u < b - 0.1; u += 0.1, i++) q.box(u, u + 0.06, 1.5 - 0.7 - ((i * 7) % 5) * 0.07, 1.5, v - 0.2, v + 0.2, C[(i * 2 + Math.floor(i / 5)) % 5]); }
       for (const [u, h] of [[3.9, 0.5], [4.6, 0.75], [7.2, 0.6]]) q.box(u - 0.22, u + 0.22, 0, h, 0.7, 1.14, rgb(190, 186, 178)), q.box(u - 0.12, u + 0.12, h, h + 0.22, 0.82, 1.02, C[Math.round(u) % 5]);
       q.box(6.9, 8.4, 0.36, 0.44, 2.2, 2.7, ply), q.box(7.0, 7.1, 0, 0.36, 2.25, 2.65, steel), q.box(8.2, 8.3, 0, 0.36, 2.25, 2.65, steel);
-      q.who(2.2, 1.3, 0.4), q.who(5.6, 1.6, 2.6), q.who(7.4, 2.4, 0, true, 0.4);
     }
   });
 }

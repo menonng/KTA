@@ -1,7 +1,6 @@
 // Two offices towards the river: the white-banded slab on the bridge road, 24 floors on a foot of plain blue glass, and the house of
 // dark stone over 강변북로 that frames its roof terrace (docs/districts/hapjeong.md section 8).
 import { fitOut } from '../../trades';
-import { guest } from '../../indoors';
 import { Face, inset, rgb, shade, type Kit, type V2 } from '../../kit';
 import { bed, bench, bollards, camera, canopy, crane, hall, paving, post, racks } from '../yeouido/street';
 import { curtain, pad } from '../yeouido/blocks';
@@ -36,7 +35,7 @@ export function bandedSlab(k: Kit) {
   k.cap('conc', ring, FOOT - 0.3, L(rgb(112, 118, 108))); k.cap('conc', [A, s(0.2), e(0.1), D, E], FOOT - 7, L(rgb(110, 124, 96)));
   // the forecourt on the road: slabs, two beds of pines, seats, posts, bicycles
   const f = new Face(k, D, C); paving(k, [f.xz(1, 0.3), f.xz(f.len - 1, 0.3), f.xz(f.len - 1, 5.5), f.xz(1, 5.5)], rgb(150, 148, 142), 1); bed(k, [f.xz(3, 2.6), f.xz(18, 2.6), f.xz(18, 4.6), f.xz(3, 4.6)], { seed: 3150, h: 0.5, pines: [6, 5.2, 6.6], dense: 0.9 }), bed(k, [f.xz(46, 2.6), f.xz(61, 2.6), f.xz(61, 4.6), f.xz(46, 4.6)], { seed: 3151, h: 0.5, pines: [5.4, 6.2], dense: 0.9 });
-  k.detail(() => { bench(k, f.xz(22, 3), f.xz(24.6, 3)), bench(k, f.xz(39, 3), f.xz(41.6, 3)), racks(k, f.xz(63, 3), f.xz(63.8, 3), 2), bollards(k, f.xz(26, 5.3), f.xz(38, 5.3), 7, 0.08, 0.85, true); for (const u of [20, 44]) { const c = f.xz(u, 4.8); post(k, c[0], c[1], 5, 0.3); } const c = f.xz(33, 3.4); guest(k, c[0], 0.03, c[1], 2.2, false, rgb(56, 60, 72), rgb(26, 22, 20), 0.3); });
+  k.detail(() => { bench(k, f.xz(22, 3), f.xz(24.6, 3)), bench(k, f.xz(39, 3), f.xz(41.6, 3)), racks(k, f.xz(63, 3), f.xz(63.8, 3), 2), bollards(k, f.xz(26, 5.3), f.xz(38, 5.3), 7, 0.08, 0.85, true); for (const u of [20, 44]) { const c = f.xz(u, 4.8); post(k, c[0], c[1], 5, 0.3); }  });
 }
 
 /** The dark stone house by the river road: five floors of glass in a frame that rises over a terrace on its roof, nine floors behind it under a black head. Measured against the corners in the photograph of 2023. */
@@ -56,7 +55,7 @@ export function terraceHouse(k: Kit) {
   rib(S, sj, SL0, 11.6, 22, 3.5), S.box('metal', sj, SL0 + 0.1, 22, 22.5, -0.2, 0.35, L(SL)), rib(S, 0, sj, 11.6, HIGH - 5.6, 3.45);
   // the frame over the terrace: a beam of stone on slim posts all along the edge, glass rails under it
   const fr = (f: Face, u0: number, u1: number) => { f.box('stone', u0, u1, LOW - 1.5, LOW, -1.9, 0.35, L(BR, 1.3, 0), true); k.detail(() => { f.pane(u0, u1, 22.5, 24, 0.1, 0.1, 1), f.box('metal', u0, u1, 23.96, 24.04, 0.06, 0.14, L(STEEL)); }); for (let u = u0 + 0.5; u < u1; u += 4.6) { const c = f.xz(u, -0.7); k.tube('metal', c[0], c[1], 0.17, 22, LOW - 1.5, L(rgb(186, 190, 192)), 10); } };
-  fr(S, sj, SL0), fr(E, 0, EW - 3.9); const deck: V2[] = [SE, sAt(tS), nAt(tS), NE]; k.cap('conc', deck, 22, L(rgb(136, 104, 78), 0.16, 0)); k.detail(() => { for (let i = 0; i < 3; i++) { const c = S.xz(SL0 - 4 - i * 5.4, -4); k.box('metal', c[0], 22.7, c[1], 0.6, 0.05, 0.6, 0.2, L(rgb(150, 120, 90))), k.box('metal', c[0], 22, c[1], 0.05, 0.7, 0.05, 0, L(DARK)); const p = S.xz(SL0 - 4.9 - i * 5.4, -4); guest(k, p[0], 22.44, p[1], i * 2, true, [rgb(70, 78, 92), rgb(160, 140, 118), rgb(96, 72, 66)][i], rgb(28, 24, 22), 0.3); } for (let i = 0; i < 9; i++) { const c = E.xz(1 + i * 1.1, -1.2); k.shrub(c[0], 22, c[1], 0.5, 3200 + i); } });
+  fr(S, sj, SL0), fr(E, 0, EW - 3.9); const deck: V2[] = [SE, sAt(tS), nAt(tS), NE]; k.cap('conc', deck, 22, L(rgb(136, 104, 78), 0.16, 0)); k.detail(() => { for (let i = 0; i < 3; i++) { const c = S.xz(SL0 - 4 - i * 5.4, -4); k.box('metal', c[0], 22.7, c[1], 0.6, 0.05, 0.6, 0.2, L(rgb(150, 120, 90))), k.box('metal', c[0], 22, c[1], 0.05, 0.7, 0.05, 0, L(DARK));  } for (let i = 0; i < 9; i++) { const c = E.xz(1 + i * 1.1, -1.2); k.shrub(c[0], 22, c[1], 0.5, 3200 + i); } });
   // north side: stone, slits; the service door and the way to the cars
   const N = new Face(k, NE, NW), NL = N.len; N.rect('stone', 0, NL * 0.5, -1, LOW, 0, st), N.rect('stone', NL * 0.5, NL, -1, HIGH, 0, st); for (let j = 0; j < 9; j++) { const y = 2 + j * 4.4; if (y > 22) N.glass(NL * 0.56, NL - 3, y, y + 1.9, 0.02, { nu: 10, nv: 1, col: GL }); else N.glass(4, NL - 4, y, y + 1.9, 0.02, { nu: 26, nv: 1, col: GL }); } k.detail(() => { N.box('metal', 6, 12, 0, 3.6, 0, 0.1, L(rgb(140, 142, 142), 0, 0.16)), hall(N, 16, 24, 0.05, 3.4, { d: 0.12, deep: 5, doors: [20], lifts: 2, gates: 0, desk: NaN, people: 2, floor: rgb(140, 134, 124), wall: rgb(150, 136, 114), ceil: rgb(200, 196, 188), lights: 'discs', col: rgb(56, 54, 52), seed: 3210 }), canopy(N, 15.4, 24.6, 3.5, 2, BR, { d: 0.1 }), N.letters('hapjeong_audio', 20, 3.95, 0.5, { col: rgb(206, 208, 200), d: 2.14, t: 0.06, day: 0.15, night: 1.5 }), meters(N, 28, 1.2, 3, 0), N.box('metal', 32, 37, 2.2, 4, 0, 0.14, L(DARK)), N.wash(1, NL - 1, 0, 5, 0.05, rgb(70, 60, 46)), camera(N, 14, 3.4, 0.05); });
   // the high part: its east side over the terrace has glass and a black head, a lid that runs out to the north

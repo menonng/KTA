@@ -116,7 +116,7 @@ export function boneTowers(k: Kit) {
     k.detail(() => {
       for (const [u, v, t, c] of [[a + 3.4, 2.7, 0.22, rgb(150, 154, 158)], [a + 9.6, 3.1, -0.2, rgb(52, 62, 74)], [a + 16, 2.8, 0.26, rgb(168, 160, 142)]] as [number, number, number, RGB][]) { const p = gW.xz(u, -v); car(k, p[0], p[1], Math.atan2(gW.t[1], gW.t[0]) + t, c, v), q.box(u - 2.7, u + 2.7, 0, 0.05, v - 1.4, v + 1.4, rgb(60, 60, 62)); }
       for (let u = a + 0.3; u < b - 0.4; u += 1.15) q.box(u, u + 0.9, 0.2, M0 - 0.3, deep - 0.16, deep - 0.08, rgb(104, 84, 62), 0.04);
-      q.box(a + 11, a + 15, 1.3, 3.2, deep - 0.3, deep - 0.2, rgb(104, 128, 142), 0.9), q.box(a + 12.2, a + 16.4, 0, 1.05, 6.4, 7.1, rgb(206, 204, 198)), q.who(a + 13.2, 7.6), q.who(a + 12.6, 2, false, 2), q.who(a + 13.3, 2.3, false, -1.4);
+      q.box(a + 11, a + 15, 1.3, 3.2, deep - 0.3, deep - 0.2, rgb(104, 128, 142), 0.9), q.box(a + 12.2, a + 16.4, 0, 1.05, 6.4, 7.1, rgb(206, 204, 198));
       q.box(a + 17.4, a + 19.6, 0.1, 0.44, 6.6, 7.4, rgb(70, 72, 76)), q.box(a + 17.4, a + 19.6, 0.44, 0.85, 7.3, 7.45, rgb(70, 72, 76));
     });
     curtain(k, gW, SHOW, gW.len, M0, 0, { bay: 2.9, col: rgb(56, 58, 60), dark: 0.05, mirror: 1, gates: [SHOW + 1.6] });

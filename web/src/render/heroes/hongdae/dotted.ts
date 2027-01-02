@@ -1,14 +1,14 @@
 // 양화로 171: the electronics hall behind its veil of dots.
 import { lampHall } from '../halls';
-import { disc, guest, I, room, shelves } from '../indoors';
-import { Face, inset, rgb, rng, shade, type Kit, type RGB, type V2 } from '../kit';
+import { disc, I, room, shelves } from '../indoors';
+import { Face, inset, rgb, shade, type Kit, type RGB, type V2 } from '../kit';
 import { plant } from '../station';
 import { BLACK, cables, camera, condenser, doors, drain, G, gas, L, meters, put, rail, roofUnit, spots, STEEL, tub } from './parts';
 
 const WHITE = rgb(200, 201, 197);
 /** An upper floor of the shop seen through clear glass: honey walls, small lamps all over the ceiling, white tables of telephones. */
 function upstairs(k: Kit, f: Face, a: number, b: number, y0: number, y1: number, d: number, seed: number) {
-  const deep = 7, H = y1 - y0, R = rng(seed), q = put(k, f, y0, d), w = b - a;
+  const deep = 7, H = y1 - y0, q = put(k, f, y0, d), w = b - a;
   room(k, f, a, b, y0, y1, d - 0.05, deep, { floor: rgb(176, 160, 134), wall: rgb(196, 172, 122), ceil: rgb(206, 184, 138), lamps: 'none' });
   f.pane(a, b, y0, y1, d, 0.06, 1);
   k.detail(() => {
@@ -17,7 +17,6 @@ function upstairs(k: Kit, f: Face, a: number, b: number, y0: number, y1: number,
     for (let u = a + 1.3, i = 0; u < b - 0.9; u += 2.7, i++) for (const v of [1.3, 3.6]) {
       q.box(u - 0.9, u + 0.9, 0.82, 0.88, v - 0.35, v + 0.35, rgb(214, 210, 200)); for (const s of [-0.8, 0.76]) q.box(u + s, u + s + 0.05, 0, 0.82, v - 0.3, v + 0.3, rgb(190, 184, 172));
       for (let j = 0; j < 5; j++) q.box(u - 0.72 + j * 0.34, u - 0.63 + j * 0.34, 0.9, 1.06, v - 0.06, v - 0.045, [rgb(40, 44, 60), rgb(150, 140, 170), rgb(190, 190, 186)][(i + j) % 3]), q.box(u - 0.71 + j * 0.34, u - 0.64 + j * 0.34, 0.92, 1.04, v - 0.064, v - 0.06, rgb(130, 170, 200), 1.1);
-      if (R() < 0.65) { const p = q.at(u + (R() - 0.5), 0, v + (v < 2 ? 0.75 : -0.75)); guest(k, p[0], p[1], p[2], Math.atan2(f.n[0], f.n[1]) + (v < 2 ? 0 : 3.14) + R() - 0.5, false, rgb(60, 66, 80), rgb(26, 22, 20), v); }
     }
   });
 }
@@ -69,7 +68,7 @@ export function dottedBox(k: Kit) {
     if (isF) {
       const a = (n - 4) * w, b = (n - 2) * w + 0.12;
       lampHall(k, f, a, b - 0.12, 5.93);
-      // the two floors over it behind clear glass: things on tables under the same small lamps, people trying them
+      // the two floors over it behind clear glass: things on tables under the same small lamps
       upstairs(k, f, (n - 4) * w + 0.05, f.len - 0.05, rows[1] + 0.05, rows[2] - 0.05, 0, 21), upstairs(k, f, (n - 3) * w + 0.05, f.len - 0.05, rows[2] + 0.05, rows[3] - 0.05, 0, 22);
       // glass doors at the back of the porch, a mat, a stand of leaflets, the hours on the jamb; benches and tubs under the veil
       doors(f, b + 3.3, b + 5.0, 0.1, 2.5, -2.48, L(STEEL)), spots(f, [b + 1, b + 2.6, b + 4.2], 5.4, -1.3, 0.1), camera(f, b + 0.4, 5.1, -0.1);

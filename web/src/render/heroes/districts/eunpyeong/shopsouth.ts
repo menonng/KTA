@@ -1,7 +1,7 @@
 // 응암·불광·연신내: the big store in tan ribbed boards, the department store of green glass with its porch of leaning beams, the market at the crossing
 // (docs/districts/eunpyeong.md, 8: photographs of the tourist office and of the city's magazine).
 import { fitOut, type Trade } from '../../trades';
-import { ball, I, room, guest } from '../../indoors';
+import { ball, I, room } from '../../indoors';
 import { Face, inset, rgb, rng, shade, type Hole, type Kit, type RGB, type V2, type V3 } from '../../kit';
 import { bollard, door, notice } from '../itaewon/extras';
 import { facing, leaf } from './hanok';
@@ -121,7 +121,6 @@ export function deptStore(k: Kit) {
     f.box('metal', g0, g1, 3.6, 3.75, 0, 3.5, L(rgb(190, 192, 190)), true), f.box('metal', g0, g1, 2.6, 2.7, 3.4, 3.5, L(rgb(190, 192, 190)));
     for (const [p, q] of [[a + 0.6, a + 7.5], [b - 8, b - 1]] as const) { f.box('metal', p, q, 0.5, 4, -0.2, 0.1, L(rgb(52, 54, 56)), true); for (let j = 0; j < 3; j++) leaf(f, 'eunpyeong_fashion', p + 0.15 + (j * (q - p)) / 3, p - 0.1 + ((j + 1) * (q - p)) / 3, 0.7, 3.8, 0.12, 0.5); }
     lightbox(f, W - 6.4, W - 3, 4.4, 5.8, 0.1, 0.35, rgb(186, 184, 178)), f.letters('eunpyeong_nuri', W - 4.7, 4.75, 0.72, { col: rgb(122, 46, 48), d: 0.37, t: 0.05, day: 0.05, night: 0.6 });
-    for (let i = 0; i < 12; i++) { const p = f.at(a + 2 + i * ((b - a - 4) / 11), 0.1, -3 - (i % 3) * 1.6); guest(k, p[0], p[1], p[2], i * 1.7, false, rgb(70 + (i * 37) % 80, 74 + (i * 23) % 70, 80 + (i * 51) % 60), rgb(28, 25, 23), 3); }
     for (let i = 0; i < 5; i++) { const u0 = a + 3 + i * 8; f.box('inn', u0, u0 + 2.4, 0.1, 1.1, -6.4, -5.6, I(rgb(206, 202, 194), 5)), f.box('inn', u0 + 0.1, u0 + 2.3, 1.1, 1.14, -6.4, -5.6, I(rgb(236, 232, 224), 5, 0.3)); for (let j = 0; j < 8; j++) f.box('inn', u0 + 0.15 + j * 0.28, u0 + 0.3 + j * 0.28, 1.14, 1.3, -6.2, -6, I([rgb(168, 80, 88), rgb(190, 160, 120), rgb(96, 130, 124)][j % 3], 5, 0.1)); }
     for (let i = 0; i < 9; i++) { const p = f.xz(a + i * 5, 9.4); bollard(k, p[0], 0, p[1], { h: 0.85 }); }
   });
@@ -136,7 +135,6 @@ export function yeonseo(k: Kit, part: 0 | 1) {
     k.detail(() => {
       for (let d = 0; d < 2; d++) for (let u = a + 0.3; u < b - 0.9; u += 1.02) { const y = 0.45 + d * 0.22, c = goods[Math.floor(Q() * 6)], z = 0.45 - d * 0.75; f.box('metal', u, u + 0.78, 0.05, y, z - 0.6, z, L([rgb(150, 110, 50), rgb(60, 92, 120), rgb(140, 140, 134)][Math.floor(Q() * 3)], 0.1, 0.1), true); for (let i = 0; i < 4; i++) ball(k, 'conc', [f.at(u + 0.2 + (i % 2) * 0.36, 0, z - 0.16 - Math.floor(i / 2) * 0.27)[0], y + 0.05, f.at(u + 0.2 + (i % 2) * 0.36, 0, z - 0.16 - Math.floor(i / 2) * 0.27)[2]], 0.15, L(shade(c, 0.8 + Q() * 0.35)), 4, 0.8); }
       for (let i = 0; i < Math.round((b - a) / 1.9); i++) { const p = f.at(a + 0.6 + i * 1.9, h - 0.75, 0.3 - (i % 2)); ball(k, 'inn', p, 0.09, I(rgb(255, 232, 180), 0.5, 3), 6), k.bar('conc', p, [p[0], h, p[2]], 0.012, 0.012, L(DARK)); }
-      for (let i = 0; i < (Q() < 0.5 ? 1 : 0); i++) { const p = f.at(a + 1 + Q() * (b - a - 2), 0.05, -2 - Q()); guest(k, p[0], p[1], p[2], Math.atan2(f.n[0], f.n[1]) + (Q() - 0.5), false, rgb(80 + Q() * 90, 60 + Q() * 70, 60 + Q() * 60), rgb(34, 30, 28), 1.5); }
     });
   };
   /** A canvas awning from y down to y - drop, its ragged skirt. */
@@ -169,7 +167,7 @@ export function yeonseo(k: Kit, part: 0 | 1) {
       const a = i * q, mid = w && i === 1;
       if (mid) { // the way in: the lane of stalls that runs on behind
         room(k, f, a + 0.2, a + q - 0.2, 0.05, 3.4, -0.05, 10, { floor: rgb(104, 100, 94), wall: rgb(120, 110, 96), ceil: rgb(90, 86, 80), lamps: 'lines' });
-        k.detail(() => { for (let j = 0; j < 5; j++) for (const e of [0, 1]) { const u = e ? a + q - 1.1 : a + 0.3; f.box('inn', u, u + 0.8, 0.05, 0.85, -2.6 - j * 1.8, -1.2 - j * 1.8, I(goods[(j + e * 2) % 6], 1.5 + j)), f.box('inn', u, u + 0.8, 2.2, 2.7, -2 - j * 1.8, -1.9 - j * 1.8, I(goods[(j * 2 + e) % 6], 1.5 + j, 1)); } const p = f.at(a + q / 2, 0.05, -3); guest(k, p[0], p[1], p[2], 0.4, false, rgb(70, 78, 96), rgb(30, 26, 24), 3); });
+        k.detail(() => { for (let j = 0; j < 5; j++) for (const e of [0, 1]) { const u = e ? a + q - 1.1 : a + 0.3; f.box('inn', u, u + 0.8, 0.05, 0.85, -2.6 - j * 1.8, -1.2 - j * 1.8, I(goods[(j + e * 2) % 6], 1.5 + j)), f.box('inn', u, u + 0.8, 2.2, 2.7, -2 - j * 1.8, -1.9 - j * 1.8, I(goods[(j * 2 + e) % 6], 1.5 + j, 1)); }  });
         f.box('metal', a + 0.1, a + q - 0.1, 3.7, 6.7, 0.02, 0.3, L(rgb(156, 66, 52)), true), leaf(f, 'eunpyeong_yeonseo', a + 0.25, a + q - 0.25, 3.8, 6.6, 0.31, 0.6);
       } else { stall(f, a + 0.15, a + q - 0.15, 3, 60 + i * 7 + Math.round(f.len)); f.rect('metal', a, a + q, 3, 3.5, 0.02, L(rgb(70, 70, 72))), sign(f, ['eunpyeong_mk_bread', 'eunpyeong_mk_mandu', 'eunpyeong_mk_raw', 'eunpyeong_mk_grill'][(i + (w ? 0 : 2)) % 4], a + q / 2, 3.1, 0.75, [rgb(40, 56, 92), rgb(184, 150, 72), rgb(78, 132, 150), rgb(150, 62, 48)][(i + (w ? 0 : 2)) % 4], rgb(206, 204, 194), q - 0.5), awning(f, a + 0.1, a + q - 0.1, 3.05, 0.6, 1.5, [rgb(40, 56, 92), rgb(46, 98, 132), rgb(142, 48, 40)][(i + (w ? 0 : 1)) % 3]); f.glass(a + 0.8, a + q - 0.8, 4.5, 6.3, 0.02, { nu: 3, nv: 1, col: rgb(78, 92, 98), line: 0.05, use: 0, dark: false }), k.detail(() => { if (R() < 0.6) notice(k, f, a + q - 0.8, 4.6, 0.7, 1.4, 0.03); }); }
       f.box('conc', a - 0.12, a + 0.12, 0, 3.5, -0.1, 0.08, L(rgb(130, 126, 118)));

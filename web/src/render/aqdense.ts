@@ -422,10 +422,8 @@ export function* dress(B: Builder, R: Room, q: { kind: string; open?: boolean },
       }
       cell(B, 'aqHang', 4, 4, i * 7 + (s > 0 ? 2 : 9), u, 0.34, v - 0.316, 0.62, 0.31, PI);
       B.solid(u, v, 0.74, 0.34, 0.8);
-      if (g.mid !== 'capsule') B.spot(B.browse, u + s * 0.3, 0.32, 0);
     }
     // more people along the shelves
-    for (const s of [-1, 1]) for (let v = 2.3; v < d - 2.6; v += 2.3) B.spot(B.browse, s * (hw - 0.95), v + B.r() * 0.6, (s * PI) / 2 + (B.r() - 0.5) * 0.6);
   }
   yield;
   // the till: bags hung on it, the card reader, bills; a mat before it
@@ -435,8 +433,6 @@ export function* dress(B: Builder, R: Room, q: { kind: string; open?: boolean },
     B.box('blackMetal', tu + 0.05, 1.0, tv + 0.12, 0.09, 0.05, 0.16, 0.3);
     for (let k = 0; k < 5; k++) pack(B, tu + 0.78, 1.0 + k * 0.045, tv + 0.3, 0.26, 0.04, 0.34, (B.r() - 0.5) * 0.2);
     B.box('vinylBlack', tu, 0.021, tv - 0.55, 1.4, 0.008, 0.6);
-    B.spot(B.browse, tu, tv - 0.5, 0);
-    B.spot(B.browse, tu + (i % 2 ? 0.2 : -0.2), tv - 1.25, 0);
   }
   if (!g) {
     // a place that serves: the running words over its front, the machine that takes orders, the
@@ -448,8 +444,6 @@ export function* dress(B: Builder, R: Room, q: { kind: string; open?: boolean },
     B.box('blackMetal', u, 0.95, 0.42, 0.44, 0.72, 0.08);
     B.quad('aqKiosk', u, 1.32, 0.378, 0.38, 0.64, PI);
     B.solid(u, 0.42, 0.26, 0.16, 1.7);
-    B.spot(B.browse, u - s * 0.05, -0.28, 0);
-    B.spot(B.browse, u - s * 0.1, -0.95, 0);
   }
   // the front's bills, a banner opposite what is put out
   for (const s of [-1, 1]) cell(B, 'aqBill', 4, 4, i * 2 + (s > 0 ? 7 : 0), s * hw, 1.5, -0.112, 0.17, 0.17, PI);
@@ -473,7 +467,6 @@ function cart(B: Builder, u: number, i: number, v = 0) {
     B.add('aqAwn', g);
     cell(B, 'aqHang', 4, 4, i * 3 + (q > 0 ? 1 : 8), u, 1.98, v + q * 0.43, 0.7, 0.2, q > 0 ? 0 : PI);
     for (let k = 0; k < 7; k++) shown(B, m, u - 0.66 + k * 0.22, 0.81, v + q * 0.26, false);
-    B.spot(B.browse, u + q * 0.35, v + q * 0.74, q > 0 ? PI : 0);
   }
   for (let k = 0; k < 5; k++) shown(B, m, u - 0.56 + k * 0.28, 1.01, v, false);
   B.solid(u, v, 0.84, 0.4, 2.2);
@@ -814,16 +807,3 @@ defineTex('aqTicker', 768, 64, (g, _r, w, h) => {
   for (let x = 0; x < w; x += 4) g.fillRect(x, 0, 1, h);
   for (let y = 0; y < h; y += 4) g.fillRect(0, y, w, 1);
 }, false, { glow: 0.9 });
-
-/** People standing about before the doors: in pairs, looking at a telephone, waiting (u, v, heading). */
-export const OUTSIDE: [number, number, number][] = [
-  [-39.6, 6.4, 1.2], [-38.9, 7.0, -2.0], [-41.2, -4.6, 0.6], [-40.5, -3.9, -2.5], [-46.4, 1.2, 1.8], [-52.5, 1.0, -1.4], [-51.7, 0.4, 1.7], [-58.4, -6.0, 0.4], [-57.8, -5.2, -2.7], [-60.5, 7.2, -1.6],
-  [-55.0, -2.2, 0.8], [-54.3, -1.5, -2.3], [-59.2, 1.2, 2.2], [-61.4, 11.2, 1.4], [-60.7, 11.8, -2.0], [-56.8, 13.9, 0.3], [-47.0, -9.6, 1.0], [-46.3, -9.0, -2.1], [-43.0, 0.8, -1.5],
-  [-44.2, 13.7, PI], [-37.8, 14.9, PI], [14.2, 13.7, 0.4], [22.2, 13.4, -0.6], [22.9, 13.9, -2.2], [-19.4, 15.3, PI], [-11.6, 15.3, PI], [28.4, 15.3, PI],
-  [55.6, -4.0, 1.4], [56.6, 1.9, -1.0], [57.0, 1.2, 0.2], [56.0, -9.0, 1.9], [55.9, -11.0, 1.2], [59.3, 7.6, -1.6], [59.1, 8.4, -2.6],
-];
-export const outsideSpots = (): Spot[] =>
-  OUTSIDE.map(([u, v, a]) => {
-    const [x, z] = aqWorld(u, v), [ux, uz] = aqWorld(1, 0), [ox, oz] = aqWorld(0, 0), [vx, vz] = aqWorld(0, 1), s = Math.sin(a), c = Math.cos(a);
-    return { x, z, yaw: Math.atan2((ux - ox) * s + (vx - ox) * c, (uz - oz) * s + (vz - oz) * c) };
-  });

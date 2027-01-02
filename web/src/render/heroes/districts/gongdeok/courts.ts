@@ -74,7 +74,7 @@ export function court(k: Kit) {
     fitOut(k, g, 11.56, l - 11.56, y + 0.05, H, 0, ['lobby', 'lobby'], 0);
     k.detail(() => { // metal detector arches, a belt with its box, red running letters over the doors
       for (const u of [mid - 2.6, mid + 1.6]) q.box(u, u + 0.12, 0, 2.15, 1.5, 2.1, rgb(176, 180, 182)), q.box(u + 0.88, u + 1, 0, 2.15, 1.5, 2.1, rgb(176, 180, 182)), q.box(u, u + 1, 2.05, 2.3, 1.5, 2.1, rgb(66, 70, 76));
-      q.box(mid - 1.3, mid + 1.2, 0.4, 0.62, 1.6, 2.2, rgb(70, 74, 80)), q.box(mid - 0.6, mid + 0.5, 0.62, 1.35, 1.5, 2.3, rgb(172, 174, 170)), q.who(mid - 2.9, 2.4, false, 0.4), q.who(mid + 2.2, 0.9, false, 3);
+      q.box(mid - 1.3, mid + 1.2, 0.4, 0.62, 1.6, 2.2, rgb(70, 74, 80)), q.box(mid - 0.6, mid + 0.5, 0.62, 1.35, 1.5, 2.3, rgb(172, 174, 170));
       for (const [a, b] of [[mid - 7.2, mid - 2.4], [mid + 2.4, mid + 7.2]]) g.box('metal', a, b, 3.2, 3.85, 0.3, 0.45, L(rgb(28, 26, 28)), true), g.letters(N('led'), (a + b) / 2, 3.38, 0.3, { col: rgb(214, 74, 52), d: 0.46, t: 0, day: 0.5, night: 1.3, track: 0.3 });
       for (let u = 0; u <= l + 0.01; u += l / 24) g.box('metal', Math.max(0, u - 0.035), Math.min(l, u + 0.035), y, H + 0.15, -0.02, 0.1, iron);
       for (const e of [y + 0.05, y + 2.5, H]) g.box('metal', 0, l, e, e + 0.07, -0.02, 0.09, iron);

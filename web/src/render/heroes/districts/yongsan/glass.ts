@@ -1,7 +1,7 @@
 // The two glass towers on either side of the avenue south of the station: the blue hexagon with its white fins, and the
 // dark one whose panes answer the sky, cut in two by a slit.
 import { Face, rng, type Kit, type Look, type RGB, type V2, type V3 } from '../../kit';
-import { bed, curtain, DARK, front, inset, L, louvres, people, plant, railing, rgb, STEEL } from './parts';
+import { bed, curtain, DARK, front, inset, L, louvres, plant, railing, rgb, STEEL } from './parts';
 
 /** Some lower lights of a curtain wall hung open, tipped out at their feet. */
 function open(k: Kit, f: Face, u0: number, u1: number, y0: number, s: number, rows: number, band: number, bay: number, n: number, seed: number, col: RGB) {
@@ -117,8 +117,6 @@ export function blue(k: Kit) {
   const W = F.find((f) => f.n[0] < -0.95)!;
   for (const [u, v, e] of [[11, 15.6, 941], [16.6, 20.4, 942]] as const) bed(k, [W.xz(u, 2.2), W.xz(v, 2.2), W.xz(v, 3.9), W.xz(u, 3.9)], 0.45, e, 0.55);
   for (const [u, h, e] of [[13, 7.4, 943], [18.6, 6.4, 944]] as const) { const p = W.xz(u, 3.05); k.pine(p[0], 0.4, p[1], h, e); }
-  const p = sw.xz(3.4, 2.8), q = sw.xz(6.9, 1.9), r = W.xz(7, 2.4);
-  people(k, [[p[0], p[1], 2.4], [q[0], q[1], -0.6], [r[0], r[1], 1.4]]);
 }
 
 const GLASS: V2[] = [[3546.75, 3300.95], [3527.35, 3327.15], [3492.45, 3301.6], [3511.85, 3275.4]];
@@ -168,8 +166,6 @@ export function darkglass(k: Kit) {
         for (let i = 0; i < 7; i++) { const p = f.xz(17.6 + i * 1.33, 4.2); if (i !== 3) k.tube('metal', p[0], p[1], 0.08, 0, 0.85, STEEL, 8); }
       });
       for (const [a, b, e] of [[10, 16.4, 981], [26.8, 32, 982]] as const) bed(k, [f.xz(a, 2), f.xz(b, 2), f.xz(b, 3.4), f.xz(a, 3.4)], 0.45, e, 0.5);
-      const p = f.xz(19.8, 2.2), r = f.xz(23.4, 1.6), o = f.xz(12, 1.2);
-      people(k, [[p[0], p[1], 0.8], [r[0], r[1], 2.2], [o[0], o[1], -1.2]]);
     }
   });
   k.cap('metal', GLASS, 36, DARK, true), k.cap('metal', GLASS, 4.4, L(120, 122, 124, 1.4, 1.4), true);

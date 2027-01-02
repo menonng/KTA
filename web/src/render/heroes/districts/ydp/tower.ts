@@ -63,19 +63,18 @@ export function officeNorth(k: Kit) {
     f.rect('stone', 0, a0, 0.1, top, back, L(rgb(112, 106, 100), 1.5, 0.8)), f.rect('stone', a1, W, 0.1, top, back, L(rgb(112, 106, 100), 1.5, 0.8));
     chamber(k, f, a0, a1, 0.12, top, d - 0.05, 11, { floor: rgb(158, 152, 140), wall: stone, ceil: rgb(204, 202, 196), lamps: 'spots' });
     k.detail(() => {
-      // a wall of timber slats behind the desk, the mall's name on it, two people at the desk
+      // a wall of timber slats behind the desk, the mall's name on it
       q.box(m - 5.2, m + 1.4, 0, 3.6, 7.6, 7.75, shade(wood, 0.6)); for (let u = m - 5.15; u < m + 1.35; u += 0.24) q.box(u, u + 0.12, 0, 3.6, 7.5, 7.6, wood);
       q.box(m - 5.3, m + 1.5, 3.6, 3.68, 7.3, 7.6, rgb(255, 224, 170), 1.3), f.letters('ydp_mall', m - 1.9, 2.55, 0.5, { col: rgb(232, 226, 210), d: d - 7.5, t: 0.04, m: 'inn', ms: 'inn', day: 0.7, night: 7.4, fit: 5 });
       q.box(m - 4.3, m + 0.5, 0, 1.05, 5.3, 5.9, rgb(66, 62, 60)), q.box(m - 4.4, m + 0.6, 1.05, 1.1, 5.2, 6.1, rgb(206, 202, 194)), q.box(m - 4.2, m + 0.4, 0.2, 0.26, 5.28, 5.3, rgb(255, 216, 150), 1.6);
-      for (const u of [m - 3.2, m - 0.8]) q.who(u, 6.6, false, 0.1), q.box(u + 0.3, u + 0.8, 1.12, 1.44, 5.75, 5.79, dark);
+      for (const u of [m - 3.2, m - 0.8]) q.box(u + 0.3, u + 0.8, 1.12, 1.44, 5.75, 5.79, dark);
       // the gates to the lifts at the right, a screen over them, lift doors down the end wall
       for (let i = 0; i < 5; i++) { const u = a1 - 5.4 + i * 1.05; q.box(u - 0.09, u + 0.09, 0, 1, 5, 6.5, rgb(176, 180, 182)), q.box(u - 0.06, u + 0.06, 1, 1.02, 5.1, 6.4, dark), q.box(u - 0.03, u + 0.03, 0.85, 0.9, 4.98, 5, i % 2 ? rgb(120, 200, 150) : rgb(210, 110, 80), 1.5); if (i < 4) for (const s of [0.1, 0.57]) q.box(u + s, u + s + 0.38, 0.2, 0.95, 5.7, 5.72, rgb(150, 176, 182), 0.15); }
       for (let i = 0; i < 3; i++) { const u = a1 - 5.2 + i * 1.75; q.box(u, u + 1.35, 0, 2.5, 10.88, 10.97, rgb(140, 136, 128)), q.box(u + 0.1, u + 1.25, 0, 2.38, 10.84, 10.88, rgb(182, 180, 174)), q.box(u + 0.67, u + 0.69, 0, 2.38, 10.82, 10.84, dark), q.box(u + 0.45, u + 0.9, 2.62, 2.8, 10.86, 10.95, rgb(206, 120, 70), 1.4); }
       q.box(a1 - 5.5, a1 - 1.1, 3.0, 3.9, 5.1, 5.2, dark), q.box(a1 - 5.3, a1 - 1.3, 3.1, 3.8, 5.08, 5.1, rgb(70, 110, 150), 0.9); for (const u of [a1 - 5.2, a1 - 1.4]) q.bar([u, 3.9, 5.15], [u, 5.05, 5.15], 0.03, rgb(120, 122, 124));
-      // sofas round a low table at the left, plants, people crossing the floor
+      // sofas round a low table at the left, plants
       for (const [u, v, w, e] of [[a0 + 0.6, 3.2, 2.2, 0.85], [a0 + 0.6, 6, 2.2, 0.85]]) q.box(u, u + w, 0.12, 0.42, v, v + e, rgb(104, 96, 86)), q.box(u, u + w, 0.42, 0.8, v < 4 ? v : v + e - 0.2, v < 4 ? v + 0.2 : v + e, rgb(92, 84, 76));
-      q.box(a0 + 1, a0 + 2.4, 0.32, 0.38, 4.5, 5.3, rgb(190, 184, 172)), q.box(a0 + 1.1, a0 + 2.3, 0, 0.32, 4.6, 5.2, dark), q.who(a0 + 1.2, 6.4, true, 0), q.who(a0 + 2.2, 6.4, true, 0.2);
-      for (const [u, v, t] of [[m + 2.4, 3.6, 2.6], [m + 3.1, 3.3, 3.4], [a1 - 3.8, 4.1, 3.14], [a1 - 2.2, 7.9, 0.2], [m - 2, 3, 3], [m + 1.2, 1.4, 0.4]]) q.who(u, v, false, t);
+      q.box(a0 + 1, a0 + 2.4, 0.32, 0.38, 4.5, 5.3, rgb(190, 184, 172)), q.box(a0 + 1.1, a0 + 2.3, 0, 0.32, 4.6, 5.2, dark);
       for (const u of [a0 + 0.5, a1 - 0.5, m + 2.2]) { const p = q.at(u, 0, u === m + 2.2 ? 6.8 : 1); k.tube('inn', p[0], p[2], 0.3, 0.12, 0.75, I(rgb(70, 68, 66), 1), 14), k.shrub(p[0], 0.7, p[2], 0.75, 500 + Math.round(u)); }
       for (const u of [m - 4.8, m + 3.2]) { const p = q.at(u, 0, 4.4); k.tube('inn', p[0], p[2], 0.36, 0.12, top, I(rgb(188, 184, 174), 4), 16); }
     });

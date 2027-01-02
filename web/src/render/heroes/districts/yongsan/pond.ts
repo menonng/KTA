@@ -1,7 +1,7 @@
 // Before the national museum: the eight-sided pavilion with its celadon tiles on the islet of the mirror pond, the tea house on the bank,
 // the tall lights of the gate on 서빙고로 and the pillars along the way from 이촌역.
 import { Face, rgb, rng, shade, type Kit, type V2, type V3 } from '../../kit';
-import { bollards, bowl, C, fitHall, folk, glassRail, ground, hall, hedgeT, INK, LEAD, pines, stand, terraceWall, tree, wood } from './more';
+import { bollards, bowl, C, fitHall, glassRail, ground, hall, hedgeT, INK, LEAD, pines, stand, terraceWall, tree, wood } from './more';
 
 export const POND_ON: V2 = [4772, 3866], GATE_ON: V2 = [4718, 3990], TEA_ON: V2 = [4822, 3806];
 // prettier-ignore
@@ -52,7 +52,6 @@ export function gateLights(k: Kit) {
   { const p: V2 = [4712, 3972], y = T(...p); stand(k, p[0], y, p[1], 2.7, 2.2, 2.3, rgb(70, 74, 76), (f) => { f.box('face', 0.15, 2.05, y + 0.8, y + 2.15, 0, 0.012, { col: rgb(186, 190, 182), aux: [0.03, 0.5, 0] }), f.box('face', 0.5, 1.5, y + 1.1, y + 1.7, 0.012, 0.018, { col: rgb(118, 152, 136), aux: [0.03, 0.4, 0] }), f.letters('yongsan_nmk', 1.1, y + 1.9, 0.16, { col: rgb(50, 54, 56), d: 0.014, t: 0.01, day: 0, night: 0.2 }); }); }
   for (const [x, z] of [[4716, 3962], [4720, 3963.5], [4724, 3965]] as V2[]) bowl(k, x, T(x, z) - 0.05, z, 0.85, Math.round(x));
   wood(k, T, [[4690, 3964, 8], [4700, 3958, 9], [4750, 3974, 9], [4752, 3986, 8], [4640, 3838, 7], [4662, 3842, 7], [4684, 3846, 7], [4650, 3852, 7]], 170, 0.3), pines(k, T, [[4686, 3960, 10], [4696, 3952, 11], [4752, 3966, 11], [4756, 3980, 10], [4672, 3880, 10], [4690, 3892, 11], [4650, 3874, 9]], 190, 4);
-  folk(k, T, [[4722, 3984, 0.3], [4723, 3984.3, 3.3], [4730, 3952, 2.8], [4716, 3930, 0.2], [4744, 3888, 1.6], [4746, 3888.4, 4.4], [4700, 3862, 5]], 24);
 }
 
 /** The tea house on the north-east bank: a low wedge dug into the slope, white roof edges, planks towards the water, a skylight down its wing. */
@@ -65,6 +64,5 @@ export function teaHouse(k: Kit) {
   for (const [x, z] of [[4842, 3783], [4850, 3781], [4838, 3790]]) k.box('metal', x, TOP + 0.5, z, 2, 1.3, 1.2, 0, C(rgb(160, 164, 160), 1, 0)); k.detail(() => { for (let i = 0; i < 4; i++) k.tube('metal', 4840 + i * 4, 3786.6, 0.4, TOP + 0.5, TOP + 1.1, C(LEAD), 12); });
   // the terrace on the water: a wall of planks, granite kerb, rail of glass, tables; steps
   const Q: V2[] = [[4803.4, 3789.4], [4819.4, 3814.6], [4834.2, 3808.2], [4829, 3805.8], [4811, 3781]], t = new Face(k, Q[0], Q[1]), e = new Face(k, Q[1], Q[2]), dk = fl - 0.15; for (const f of [t, e]) f.rect('stone', 0, f.len, -3.4, dk - 0.2, 0, wood_), f.box('stone', 0, f.len, dk - 0.2, dk + 0.12, -0.5, 0.12, GRANITE); k.cap('stone', Q, dk, C(rgb(156, 150, 138), 0.9, 0.9)); const q0 = new Face(k, Q[4], Q[0]); q0.rect('stone', 0, q0.len, -1, dk, 0, GRANITE); glassRail(k, [t.at(0, dk + 0.1, -0.25), t.at(t.len, dk + 0.1, -0.25), e.at(e.len, dk + 0.1, -0.25)], 1);
-  k.detail(() => { for (let i = 0; i < 6; i++) { const p = t.xz(3.5 + i * 4.4, -2.4); k.tube('metal', p[0], p[1], 0.03, dk, dk + 0.72, C(INK), 6), k.tube('metal', p[0], p[1], 0.42, dk + 0.7, dk + 0.74, C(rgb(150, 112, 78)), 14); for (const a of [0.6, 3.7]) { const x = p[0] + Math.cos(a) * 0.8, z = p[1] + Math.sin(a) * 0.8; k.box('metal', x, dk + 0.43, z, 0.22, 0.04, 0.22, a, C(INK), true), k.box('metal', x + Math.cos(a) * 0.2, dk + 0.45, z + Math.sin(a) * 0.2, 0.03, 0.42, 0.2, -a, C(INK)); } } W.letters('yongsan_tea', 22, TOP + 0.12, 0.34, { col: rgb(74, 66, 56), d: 0.91, t: 0.05, day: 0, night: 1 }); for (let u = 2; u < t.len; u += 6) t.wash(u, u + 4, -1.6, dk, 0.04, rgb(110, 78, 48)); });
-  folk(k, () => dk, [[...t.xz(6, -1.2), 4.2], [...t.xz(15, -1), 4]] as [number, number, number][], 8), folk(k, T, [[4846, 3801, 2], [4838, 3808.6, 0.4]], 9); wood(k, T, [[4852, 3798, 7], [4862, 3794, 7], [4840, 3814, 7]], 220, 0.3); hedgeT(k, T, [4842, 3799.4], [4858, 3792.4], 0.6, 240);
+  k.detail(() => { for (let i = 0; i < 6; i++) { const p = t.xz(3.5 + i * 4.4, -2.4); k.tube('metal', p[0], p[1], 0.03, dk, dk + 0.72, C(INK), 6), k.tube('metal', p[0], p[1], 0.42, dk + 0.7, dk + 0.74, C(rgb(150, 112, 78)), 14); for (const a of [0.6, 3.7]) { const x = p[0] + Math.cos(a) * 0.8, z = p[1] + Math.sin(a) * 0.8; k.box('metal', x, dk + 0.43, z, 0.22, 0.04, 0.22, a, C(INK), true), k.box('metal', x + Math.cos(a) * 0.2, dk + 0.45, z + Math.sin(a) * 0.2, 0.03, 0.42, 0.2, -a, C(INK)); } } W.letters('yongsan_tea', 22, TOP + 0.12, 0.34, { col: rgb(74, 66, 56), d: 0.91, t: 0.05, day: 0, night: 1 }); for (let u = 2; u < t.len; u += 6) t.wash(u, u + 4, -1.6, dk, 0.04, rgb(110, 78, 48)); }); wood(k, T, [[4852, 3798, 7], [4862, 3794, 7], [4840, 3814, 7]], 220, 0.3); hedgeT(k, T, [4842, 3799.4], [4858, 3792.4], 0.6, 240);
 }

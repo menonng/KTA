@@ -1,6 +1,5 @@
 // The hospital's podium: the long wing of examination rooms at the back, the glass-roofed street behind it, the block towards 성산로
 // on round columns with its name over the road, its terrace under a cornice on posts, the dark plant storeys on top.
-import { guest } from '../../indoors';
 import { Face, rgb, rng, type Kit, type V2 } from '../../kit';
 import { fitOut } from '../../trades';
 import { door } from '../itaewon/extras';
@@ -63,7 +62,6 @@ export function podium(k: Kit) {
   k.detail(() => {
     for (const u of [11.5, 19, 40, 48, 55]) door(k, b, u, u + 1.8, g0, 4, 0.06, { leaves: 2 }); for (let u = 9; u < l - 3; u += 1.5) if (u < 23 || u > 36) b.box('metal', u - 0.03, u + 0.03, g0, 5.6, 0, 0.09, L(DARK)); b.box('metal', 9, 23, 4.1, 4.18, 0, 0.1, L(DARK)), b.box('metal', 36, l - 3, 4.1, 4.18, 0, 0.1, L(DARK));
     for (let u = 9; u < l - 2; u += 3.4) for (const d of [-0.9, -1.9]) { const p = f.at(u, S1 - 0.53, d); k.box('lamp', p[0], p[1], p[2], 0.16, 0.02, 0.16, 0, L(rgb(255, 240, 214)), true); } for (let u = 9; u < l - 4; u += 4.5) b.wash(u, u + 3.4, S1 - 0.6, 5.9, 0.02, rgb(110, 98, 76));
-    for (let i = 0; i < 9; i++) { const p = f.at(9 + R() * (l - 12), g0, 0.9 + R() * 1.1); guest(k, p[0], p[1] + 0.02, p[2], R() * 6.3, false, rgb(70 + R() * 110, 74 + R() * 100, 80 + R() * 90), rgb(26, 23, 22), -1); }
     for (const u of [13, 21, 42, 51]) { const p = f.xz(u, 1.4); k.box('conc', p[0], g0 + 0.42, p[1], 0.9, 0.06, 0.22, 0.741, L(rgb(128, 96, 68))), k.box('metal', p[0], g0, p[1], 0.06, 0.42, 0.2, 0.741, L(DARK)); }
   });
   // ---- the side over the forecourt (c0 to c1): a sharp corner, one row of hooded windows, the glazed hall below behind a canopy on columns

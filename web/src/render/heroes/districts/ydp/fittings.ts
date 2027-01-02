@@ -1,13 +1,13 @@
 // What the banks, ironworks and shops of 영등포 have standing in them and hung on their walls: a banking hall with its counters,
-// cash machines and people, workshops with lathes, press brakes, racks and steel, and the small gear of old street walls.
-import { ball, disc, guest, I, room, type Room } from '../../indoors';
+// cash machines, workshops with lathes, press brakes, racks and steel, and the small gear of old street walls.
+import { ball, disc, I, room, type Room } from '../../indoors';
 import { Face, rgb, rng, shade, type Kit, type Look, type Mat, type RGB, type V2, type V3 } from '../../kit';
 import type { NameId } from '../../letters';
 import { fitOut, type Trade } from '../../trades';
 
 const L = (col: RGB, x = 0, y = 0, z = 0): Look => ({ col, aux: [x, y, z] });
 export const RUST = rgb(98, 66, 50), IRON = rgb(86, 88, 92), ZINC = rgb(158, 163, 164), BLACK = rgb(30, 31, 34), BRIGHT = rgb(186, 190, 192);
-const WOOD = rgb(176, 138, 96), HAIR: RGB[] = [rgb(24, 21, 20), rgb(44, 33, 28), rgb(120, 116, 112)], COAT: RGB[] = [rgb(38, 42, 52), rgb(120, 104, 88), rgb(54, 72, 110), rgb(150, 144, 136)];
+const WOOD = rgb(176, 138, 96);
 
 /** A room behind a front (the shared `room`, by the name these files know it by). */
 export const chamber = room;
@@ -31,7 +31,6 @@ export function inside(k: Kit, f: Face, y0: number, d: number, seed: number, lit
     R, at, l,
     box: (a: number, b: number, h0: number, h1: number, v0: number, v1: number, c: RGB, g = 0) => f.box('inn', a, b, y0 + h0, y0 + h1, d - v1, d - v0, l(c, v0, g)),
     /** turn 0 faces the street, 3.14 away from it. */
-    who: (u: number, v: number, sits = false, turn = 0, seat = 0.44) => { const p = at(u, sits ? seat : 0, v); guest(k, p[0], p[1], p[2], Math.atan2(f.n[0], f.n[1]) + turn, sits, COAT[Math.floor(R() * 4)], HAIR[Math.floor(R() * 3)], v); },
     bar: (a: V3, b: V3, w: number, c: RGB, g = 0) => k.bar('inn', at(...a), at(...b), w, w, l(c, a[2], g)),
     rod: (a: V3, b: V3, r: number, c: RGB, seg = 8, g = 0) => roll(k, 'inn', at(...a), at(...b), r, l(c, a[2], g), seg),
     dial: (u: number, h: number, v: number, r: number, c: RGB, g = 0, t = 0.02) => f.plate('inn', Array.from({ length: 10 }, (_, i) => [u + Math.cos(i * 0.6283) * r, y0 + h + Math.sin(i * 0.6283) * r] as V2), d - v, d - v + t, l(c, v, g), l(shade(c, 0.6), v), 'inn'),
@@ -50,7 +49,7 @@ export interface Bank {
 }
 /** A banking hall: cash machines in a glazed room at one end, a counter of desks with their clerks, seats, a ticket stand. */
 export function bankHall(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: number, d: number, o: Bank) {
-  const H = y1 - y0, D = o.deep, { R, at, l, box, who, bar } = inside(k, f, y0, d, o.seed), pale = rgb(206, 206, 202), desk = rgb(196, 192, 182);
+  const H = y1 - y0, D = o.deep, { R, at, l, box, bar } = inside(k, f, y0, d, o.seed), pale = rgb(206, 206, 202), desk = rgb(196, 192, 182);
   chamber(k, f, u0, u1, y0, y1, d, D, { floor: rgb(172, 170, 164), wall: rgb(212, 210, 202), ceil: rgb(226, 226, 222), lamps: 'grid' });
   const a0 = o.right ? u1 - o.atm : u0, a1 = o.right ? u1 : u0 + o.atm, h0 = o.right ? u0 : a1, h1 = o.right ? a0 : u1, part = o.right ? a0 : a1;
   k.detail(() => {
@@ -64,14 +63,13 @@ export function bankHall(k: Kit, f: Face, u0: number, u1: number, y0: number, y1
       box(u + 0.16, u + 0.3, 1.2, 1.24, wv - 0.18, wv - 0.16, BLACK), box(u + 0.16, u + 0.3, 1.26, 1.275, wv - 0.18, wv - 0.16, rgb(120, 200, 140), 1.6), box(u + 0.16, u + 0.3, 1.02, 1.12, wv - 0.18, wv - 0.16, BLACK);
       for (let p = 0; p < 9; p++) box(u - 0.06 + (p % 3) * 0.045, u - 0.025 + (p % 3) * 0.045, 0.9, 0.912, wv - 0.44 + Math.floor(p / 3) * 0.05, wv - 0.41 + Math.floor(p / 3) * 0.05, BRIGHT);
       box(u - 0.34, u + 0.34, 1.72, 1.98, wv - 0.12, wv, shade(o.col, 1.1), 0.5), box(u - w / 2 - 0.015, u - w / 2 + 0.015, 0.5, 1.9, wv - 0.75, wv, rgb(176, 192, 196), 0.1);
-      if (i !== 1 && R() < 0.6) who(u, wv - 1, false, 3.14);
     }
     // the glazed partition, its door, a bin for slips
     box(part - 0.04, part + 0.04, 2.3, H, 0.1, 6, pale);
     for (const v of [0.1, 1.1, 2.2, 3.4]) box(part - 0.03, part + 0.03, 0, 2.3, v, v + 0.06, IRON);
     k.quad('pane', at(part, 0, 0.1), at(part, 0, 3.4), at(part, 2.3, 3.4), at(part, 2.3, 0.1), { col: [1, 1, 1], aux: [0.08, 0.5, 0] });
     box(part - 0.02, part + 0.02, 0, H, wv + 0.1, D, rgb(200, 198, 190)), box(a0 + 0.1, a0 + 0.36, 0, 0.7, 1.2, 1.5, IRON);
-    // ---- the counter: low desks with a screen between every two, a clerk behind, the number called over each
+    // ---- the counter: low desks with a screen between every two, the number called over each
     const cv = D - 2.5, m = Math.max(2, Math.round((h1 - h0 - 0.6) / 1.75)), c = (h1 - h0 - 0.6) / m;
     box(h0 + 0.3, h1 - 0.3, 0, 0.72, cv, cv + 0.1, WOOD), box(h0 + 0.3, h1 - 0.3, 0.72, 0.77, cv - 0.25, cv + 0.75, desk), box(h0 + 0.3, h1 - 0.3, 0.08, 0.13, cv - 0.01, cv, o.col, 0.35);
     for (let i = 0; i <= m; i++) { const u = h0 + 0.3 + i * c; box(u - 0.02, u + 0.02, 0, 1.45, cv - 0.25, cv + 0.75, rgb(190, 200, 202), 0.08); }
@@ -82,24 +80,23 @@ export function bankHall(k: Kit, f: Face, u0: number, u1: number, y0: number, y1
       // a board on two wires with the number called
       box(u - 0.3, u + 0.3, 2.0, 2.24, cv + 0.1, cv + 0.16, BLACK), box(u - 0.2, u + 0.06, 2.06, 2.18, cv + 0.094, cv + 0.1, rgb(226, 112, 62), 1.8), box(u + 0.12, u + 0.22, 2.06, 2.18, cv + 0.094, cv + 0.1, rgb(220, 224, 226), 0.9);
       for (const s of [-0.25, 0.25]) bar([u + s, 2.24, cv + 0.13], [u + s, H, cv + 0.13], 0.012, IRON);
-      if (R() < 0.85) who(u - 0.05, cv + 1.15, true, 0, 0.46), box(u - 0.27, u + 0.17, 0.4, 0.46, cv + 0.95, cv + 1.4, BLACK), box(u - 0.27, u + 0.17, 0.46, 1.02, cv + 1.4, cv + 1.44, BLACK);
-      // the customer's chair, somebody in some of them
+      if (R() < 0.85) box(u - 0.27, u + 0.17, 0.4, 0.46, cv + 0.95, cv + 1.4, BLACK), box(u - 0.27, u + 0.17, 0.46, 1.02, cv + 1.4, cv + 1.44, BLACK);
+      // the customer's chair
       box(u - 0.25, u + 0.25, 0.4, 0.46, cv - 0.95, cv - 0.5, shade(o.col, 0.8)), box(u - 0.25, u + 0.25, 0.5, 0.86, cv - 1, cv - 0.95, shade(o.col, 0.8));
       for (const s of [-0.2, 0.2]) box(u + s - 0.015, u + s + 0.015, 0, 0.4, cv - 0.75, cv - 0.7, IRON);
-      if (R() < 0.45) who(u, cv - 0.72, true, 3.14);
     }
     // behind: cupboards, the name in the bank's colour
     box(h0 + 0.1, h1 - 0.1, 0, 1.3, D - 0.45, D - 0.02, rgb(214, 208, 196)), box(h0 + 0.1, h1 - 0.1, 2.25, Math.min(2.8, H - 0.1), D - 0.12, D - 0.02, o.col, 0.35);
     for (let u = h0 + 0.9; u < h1 - 0.2; u += 0.8) box(u - 0.006, u + 0.006, 0.05, 1.28, D - 0.46, D - 0.45, shade(WOOD, 0.6));
     if (o.name) f.letters(o.name as NameId, (h0 + h1) / 2, y0 + 2.36, 0.3, { col: rgb(236, 236, 232), d: d - D + 0.13, t: 0.02, day: 0.7, night: D - 0.2, m: 'inn', ms: 'inn' });
-    // seats in rows of four facing the counter, a few people waiting
+    // seats in rows of four facing the counter
     for (let u = h0 + 1.9; u + 2.3 < h1 - 0.4; u += 3.1) {
       box(u, u + 2.24, 0.3, 0.34, 2.05, 2.12, IRON);
-      for (let i = 0; i < 4; i++) { const q = u + 0.28 + i * 0.56; box(q - 0.25, q + 0.25, 0.4, 0.46, 1.85, 2.3, rgb(66, 82, 104)), box(q - 0.25, q + 0.25, 0.48, 0.88, 1.8, 1.85, rgb(66, 82, 104)); if (R() < 0.36) who(q, 2.05, true, 3.14); }
+      for (let i = 0; i < 4; i++) { const q = u + 0.28 + i * 0.56; box(q - 0.25, q + 0.25, 0.4, 0.46, 1.85, 2.3, rgb(66, 82, 104)), box(q - 0.25, q + 0.25, 0.48, 0.88, 1.8, 1.85, rgb(66, 82, 104)); }
       for (const q of [u + 0.3, u + 1.9]) box(q, q + 0.05, 0, 0.4, 1.9, 2.25, BRIGHT);
     }
     // the ticket stand by the door, a writing desk with forms, a stand of leaflets, a screen on the wall
-    { const u = h0 + 0.85; box(u - 0.2, u + 0.2, 0, 1.15, 1.6, 1.9, rgb(218, 220, 220)), box(u - 0.15, u + 0.15, 0.95, 1.12, 1.57, 1.6, rgb(90, 150, 190), 1), who(u + 0.1, 1.05, false, 2.8); }
+    { const u = h0 + 0.85; box(u - 0.2, u + 0.2, 0, 1.15, 1.6, 1.9, rgb(218, 220, 220)), box(u - 0.15, u + 0.15, 0.95, 1.12, 1.57, 1.6, rgb(90, 150, 190), 1); }
     { const u = h1 - 1.1; box(u - 0.6, u + 0.6, 1.02, 1.06, 1.2, 1.7, desk), box(u - 0.04, u + 0.04, 0, 1.02, 1.42, 1.48, IRON); for (let i = 0; i < 5; i++) box(u - 0.5 + i * 0.22, u - 0.34 + i * 0.22, 1.06, 1.1 + R() * 0.03, 1.5, 1.66, [pale, rgb(206, 196, 150), rgb(170, 196, 206)][i % 3]); }
     { const u = h1 - 0.4; for (let j = 0; j < 4; j++) for (let i = 0; i < 2; i++) box(u - 0.3 + i * 0.24, u - 0.1 + i * 0.24, 0.5 + j * 0.3, 0.74 + j * 0.3, 2.9, 2.93, [o.col, rgb(196, 120, 84), rgb(112, 150, 112), rgb(206, 188, 120)][(i + j) % 4], 0.15); box(u - 0.33, u + 0.2, 0, 1.75, 2.93, 2.97, rgb(160, 160, 158)); }
     if (o.posters) o.posters.forEach((id, i) => { const u = i ? part + (o.right ? -0.95 : 0.3) : (h0 + h1) / 2; if (i) f.pic(id, u, u + 0.6, y0 + 1, y0 + 1.85, d - 2.35, 0.5, 2.2); else box(u - 0.72, u + 0.72, 1.4, 2.2, D - 0.16, D - 0.12, BLACK), f.pic(id, u - 0.68, u + 0.68, y0 + 1.44, y0 + 2.16, d - D + 0.17, 1, 4); });
@@ -125,7 +122,7 @@ export function doors(f: Face, u0: number, u1: number, y0: number, y1: number, d
 export type Work = 'lathe' | 'press' | 'stock' | 'weld' | 'parts';
 /** A workshop open to the street: oily floor, stained walls, its machines and who works them, steel in racks, tubes of light on chains. */
 export function workshop(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: number, d: number, deep: number, kind: Work, seed: number) {
-  const w = u1 - u0, H = y1 - y0, { R, at, l, box, who, bar, rod, dial } = inside(k, f, y0, d, seed, 0.8), flip = R() < 0.5;
+  const w = u1 - u0, H = y1 - y0, { R, at, l, box, bar, rod, dial } = inside(k, f, y0, d, seed, 0.8), flip = R() < 0.5;
   /** (the plan of half the rooms is the other way round) */
   const U = (q: number) => (flip ? u1 - q : u0 + q), B = (a: number, b: number, ...r: [number, number, number, number, RGB, number?]) => box(Math.min(U(a), U(b)), Math.max(U(a), U(b)), ...r);
   chamber(k, f, u0, u1, y0, y1, d, deep, { floor: rgb(84, 80, 76), wall: rgb(128, 124, 114), ceil: rgb(86, 84, 80), lamps: 'none', lit: 0.62 });
@@ -158,7 +155,6 @@ export function workshop(k: Kit, f: Face, u0: number, u1: number, y0: number, y1
       B(x(2.15), x(2.5), 0.75, 1.26, v + 0.14, v + 0.56, c), rod([U(x(1.92)), 1.1, v + 0.36], [U(x(2.2)), 1.1, v + 0.36], 0.045, BRIGHT, 8), rod([U(x(2.5)), 1.1, v + 0.36], [U(x(2.58)), 1.1, v + 0.36], 0.1, rgb(130, 134, 136), 10);
       B(x(0.72), x(2.3), 0.16, 0.2, v - 0.05, v + 0.7, shade(c, 0.5)); for (let i = 0; i < 26; i++) { const q = x(0.8 + R() * 1.4), e = v + R() * 0.6; B(q, q + 0.05, 0.2, 0.22 + R() * 0.05, e, e + 0.05, i % 3 ? BRIGHT : rgb(170, 130, 70)); }
       bar([U(x(1)), 1.34, v + 0.66], [U(x(1.25)), 1.8, v + 0.55], 0.022, BLACK), bar([U(x(1.25)), 1.8, v + 0.55], [U(x(1.45)), 1.62, v + 0.36], 0.022, BLACK), rod([U(x(1.42)), 1.66, v + 0.38], [U(x(1.47)), 1.56, v + 0.35], 0.06, rgb(255, 226, 170), 8, 2.6);
-      who(U(x(1.45)), v - 0.38, false, 3.14);
     };
     const press = (a: number, v: number, l0: number) => { // a press brake, table and ram the width of a sheet
       const g = rgb(74, 102, 90), x = (q: number) => a + q * l0;
@@ -167,7 +163,6 @@ export function workshop(k: Kit, f: Face, u0: number, u1: number, y0: number, y1
       for (let q = 0, i = 0; q < l0 - 0.1; q += 0.14, i++) B(a + q, a + q + 0.14, 0.68, 0.78, v, v + 0.02, i % 2 ? rgb(44, 42, 40) : rgb(190, 152, 62));
       B(x(0.1), x(0.66), 0.86, 0.875, v - 0.7, v + 0.1, ZINC), B(x(1) + 0.02, x(1) + 0.3, 1.0, 1.5, v + 0.1, v + 0.3, rgb(176, 178, 174)), dial(U(x(1) + 0.1), 1.38, v + 0.1, 0.03, rgb(150, 50, 40), 0.3), dial(U(x(1) + 0.2), 1.38, v + 0.1, 0.03, rgb(70, 140, 90), 0.5);
       rod([U(x(0.3)), 2.05, v + 0.3], [U(x(0.3)), 2.45, v + 0.3], 0.1, shade(g, 0.8), 10), rod([U(x(0.7)), 2.05, v + 0.3], [U(x(0.7)), 2.45, v + 0.3], 0.1, shade(g, 0.8), 10);
-      who(U(x(0.4)), v - 0.55, false, 3.14);
     };
     const bench = (a: number, b: number, v: number) => {
       B(a, b, 0.82, 0.88, v, v + 0.65, rgb(110, 84, 62)), B(a + 0.05, b - 0.05, 0.2, 0.24, v + 0.05, v + 0.6, IRON); for (const q of [a + 0.04, b - 0.1]) for (const e of [v + 0.03, v + 0.55]) B(q, q + 0.06, 0, 0.82, e, e + 0.06, IRON);
@@ -186,15 +181,15 @@ export function workshop(k: Kit, f: Face, u0: number, u1: number, y0: number, y1
       for (let j = 0; j < rows; j++) { B(a, b, 0.14 + j * 0.42, 0.17 + j * 0.42, v, v + 0.36, rgb(88, 100, 110)); for (let q = a + 0.06; q < b - 0.22; ) { const s = 0.13 + R() * 0.16; B(q, q + s, 0.17 + j * 0.42, 0.26 + j * 0.42 + R() * 0.16, v + 0.02, v + 0.32, [rgb(150, 120, 84), rgb(60, 86, 120), IRON, rgb(150, 64, 46), rgb(176, 148, 74), rgb(190, 188, 180)][Math.floor(R() * 6)]); q += s + 0.02; } }
     };
     // by what it does, filled from one side to the other
-    if (kind === 'stock') { rack(0.12, 5, 2.5); if (w > 3.4) rack(w - 1.05, 5, 2.5); plates(w * 0.5 - 0.65, 2.9, 16); if (w > 2.6) bench(w * 0.5 - 0.7, w * 0.5 + 0.7, deep - 0.75), who(U(w * 0.5), 1.5, false, flip ? 1.1 : -1.1); }
+    if (kind === 'stock') { rack(0.12, 5, 2.5); if (w > 3.4) rack(w - 1.05, 5, 2.5); plates(w * 0.5 - 0.65, 2.9, 16); if (w > 2.6) bench(w * 0.5 - 0.7, w * 0.5 + 0.7, deep - 0.75); }
     else if (kind === 'lathe') { if (w > 4) rack(0.1, 4, 2.2), lathe(1.45, 1.5, rgb(176, 178, 168)); else lathe(Math.max(0.1, (w - 2.7) / 2), 1.5, rgb(128, 148, 138)); bench(0.4, Math.min(w - 0.4, 2.3), deep - 1.1); if (w > 3.4) shelf(w - 1.4, w - 0.1, 5); }
     else if (kind === 'press') { press(Math.max(0.2, w - Math.min(2.6, w - 0.6) - 0.5), Math.min(2, deep - 1.45), Math.min(2.6, w - 0.8)), plates(0.25, 0.6, 22, Math.min(1.5, w * 0.5)), bottles(0.3, deep - 0.5); if (w > 4 && deep > 4) shelf(1.4, w - 0.3, 4); }
     else if (kind === 'weld') {
       bottles(0.35, 0.75), bench(w * 0.4, w - 0.3, 3), plates(w * 0.45, 0.5, 9, Math.min(1.4, w * 0.4)), shelf(0.3, Math.min(w - 0.3, 2.2), 5);
-      // somebody welding behind a screen of red strips; a little of its light
-      const u = U(w * 0.68); who(u, 4.1, false, 0), ball(k, 'inn', at(u, 0.96, 3.55), 0.035, l(rgb(214, 236, 255), 3, 9), 8), disc(k, at(u, 0.885, 3.4), 0.22, l(rgb(150, 180, 214), 3, 0.5), 10);
+      // a welder's screen of red strips; a little of the light
+      const u = U(w * 0.68); ball(k, 'inn', at(u, 0.96, 3.55), 0.035, l(rgb(214, 236, 255), 3, 9), 8), disc(k, at(u, 0.885, 3.4), 0.22, l(rgb(150, 180, 214), 3, 0.5), 10);
       for (let i = 0; i < 16; i++) { const a = i * 2.4, s = 0.1 + R() * 0.3; bar([u + Math.cos(a) * s, 0.95 - R() * 0.1, 3.5 + Math.sin(a) * s * 0.5], [u + Math.cos(a) * (s + 0.06), 0.9 - R() * 0.15, 3.5 + Math.sin(a) * (s + 0.05) * 0.5], 0.008, rgb(255, 190, 90), 5); }
-    } else { shelf(0.15, w - 0.15, 6), bench(0.2, Math.min(w - 0.9, 2.6), 1.5), who(U(0.9), 2.5, false, 0.2); for (let i = 0; i < 3; i++) { const c = [rgb(58, 86, 124), rgb(158, 62, 46), rgb(168, 148, 92)][i]; B(w - 0.75, w - 0.15, i * 0.34, 0.3 + i * 0.34, 0.5, 0.95, c), B(w - 0.77, w - 0.13, 0.28 + i * 0.34, 0.33 + i * 0.34, 0.48, 0.97, shade(c, 1.2)); } }
+    } else { shelf(0.15, w - 0.15, 6), bench(0.2, Math.min(w - 0.9, 2.6), 1.5); for (let i = 0; i < 3; i++) { const c = [rgb(58, 86, 124), rgb(158, 62, 46), rgb(168, 148, 92)][i]; B(w - 0.75, w - 0.15, i * 0.34, 0.3 + i * 0.34, 0.5, 0.95, c), B(w - 0.77, w - 0.13, 0.28 + i * 0.34, 0.33 + i * 0.34, 0.48, 0.97, shade(c, 1.2)); } }
     // the back wall: fuse box, tools on a board, a calendar from the steel dealer, a clock
     { const v = deep - 0.05, p = (q: number) => U(q), a = Math.min(p(w * 0.36), p(w * 0.36 + 1.1)); if (kind !== 'parts') f.pic('ydp_tools', a, a + 1.1, y0 + 1.5, y0 + 2.2, d - v + 0.01, 0.12, deep); const c = Math.min(p(w * 0.78), p(w * 0.78 + 0.5)); f.pic('ydp_cal', c, c + 0.42, y0 + 1.45, y0 + 2.05, d - v + 0.012, 0.15, deep);
       B(0.15, 0.55, 1.4, 1.95, v - 0.14, v, rgb(168, 170, 164)), B(0.3, 0.34, 1.95, H, v - 0.06, v, rgb(150, 152, 148)), dial(p(w * 0.64), 2.25, v - 0.02, 0.15, rgb(226, 224, 214), 0.2), dial(p(w * 0.64), 2.25, v, 0.17, BLACK); }

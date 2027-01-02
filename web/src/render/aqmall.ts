@@ -24,7 +24,7 @@ import { Builder, furnish, type Kind, type Room, type Seat, type Spot } from './
 import { glassMat, mat, nameTex } from './intex';
 import { padGeometry, terrainT } from './terrain';
 import './malltex';
-import { concourse, dress, outsideSpots } from './aqdense';
+import { concourse, dress } from './aqdense';
 import { GOODS, food, front, goods, lamps, leaves, pack, plush, shadeMat, shelves, underLamps, type Trade } from './aqgoods';
 
 export type Rect = [u0: number, u1: number, v0: number, v1: number];
@@ -212,9 +212,6 @@ export interface Built {
   floors: Surface[];
   seats: Seat[];
   staff: (Spot & { unit: string })[];
-  browse: Spot[];
-  /** Those standing on the paving round the tower (the first floor's). */
-  outside: Spot[];
   /** Height of the floor over the pad. */
   y: number;
   tris: number;
@@ -291,7 +288,7 @@ export function* buildFloor(k: number): Generator<void, Built> {
   const hotel = k === HOTEL_F, ground = k === 0;
   const y = hotel ? HOTEL_Y : FLOORS[k], pad = aqPad();
   const parts = new Map<string, THREE.BufferGeometry[]>();
-  const solids: Surface[] = [], seats: Seat[] = [], staff: Built['staff'] = [], browse: Spot[] = [];
+  const solids: Surface[] = [], seats: Seat[] = [], staff: Built['staff'] = [];
   const shades: THREE.BufferGeometry[] = [];
   /** A room's parts into the floor's lists, its solids up to the floor's height. */
   const take = function* (B: Slow, unit: string): Generator<void> {
@@ -315,7 +312,6 @@ export function* buildFloor(k: number): Generator<void, Built> {
     if (shades.length) parts.set('aqShade', [...(parts.get('aqShade') ?? []), ...shades.splice(0)]);
     seats.push(...B.seats);
     for (const s of B.staff) staff.push({ ...s, unit });
-    browse.push(...B.browse);
   };
   const B = new Slow(frame(y, 4000 + k * 97));
   const flat = (key: string, a: number, b: number, c: number, d: number, h: number, up: boolean, per: number) => {
@@ -517,8 +513,7 @@ export function* buildFloor(k: number): Generator<void, Built> {
   if (!ground) for (const r of hotel ? HOTEL : plates(k)) floors.push(rectSurface(r, y, pad));
   yield;
   // (nobody inside what stands there)
-  const clear = browse.filter((p) => !solids.some((s) => p.x > s.x0 - 0.2 && p.x < s.x1 + 0.2 && p.z > s.z0 - 0.2 && p.z < s.z1 + 0.2 && inOutline(s.pts, p.x, p.z, 0.2)));
-  return { k, group, solids, floors, seats, staff, browse: clear, outside: ground ? outsideSpots() : [], y, tris: Math.round(tris) };
+  return { k, group, solids, floors, seats, staff, y, tris: Math.round(tris) };
 }
 
 /** (x, z) in a convex outline of four corners, or within r of it. */

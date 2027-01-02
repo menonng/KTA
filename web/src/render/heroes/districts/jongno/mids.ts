@@ -1,6 +1,6 @@
 // The red brick memorial on the canal and the hotel tower west of the arcade (docs/districts/jongno.md).
 import { Face, inset, rgb, rng, shade, type Hole, type Kit, type RGB, type V2, type V3 } from '../../kit';
-import { ball, guest, room } from '../../indoors';
+import { ball, room } from '../../indoors';
 import { plant } from '../../station';
 import { fitOut } from '../../trades';
 import { L } from './parts';
@@ -59,7 +59,6 @@ export function letterHall(k: Kit) {
         // a wide sheet on the back wall: lines of brushed writing, no likeness
         it(a + 2.8, b - 6.2, 0.95, 2.4, 6.3, 6.42, rgb(150, 148, 142));
         for (let i = 0; i < 5; i++) it(a + 4.4, a + 6.4 + ((i * 3) % 4) * 0.25, 2.1 - i * 0.22, 2.16 - i * 0.22, 6.26, 6.3, rgb(52, 52, 54));
-        for (const [u, v, t, s] of [[a + 3.85, 3.7, 0.2, 1], [a + 6.9, 3.7, -0.4, 1], [a + 2, 2, 2.4, 0], [b - 6.9, 1.4, -2, 0]]) { const p = f.xz(u, z - v); guest(k, p[0], s ? 0.48 : 0.05, p[1], Math.atan2(f.n[0], f.n[1]) + t, !!s, rgb(92, 84, 76), rgb(28, 24, 22), v); }
         f.pane(a, b - 5.26, 0.05, 2.95, -0.6, 0.1, 1);
         for (let i = 0; i <= 10; i++) f.box('metal', g.u0 + 0.35 + i * 1.425 - 0.03, g.u0 + 0.35 + i * 1.425 + 0.03, 0.05, 2.95, -0.62, -0.5, FR);
         // the door at the west end: pulls, mat, a bell plate
@@ -87,8 +86,6 @@ export function letterHall(k: Kit) {
         // drain, tufts in the joints, a camera and lamps under the beam
         for (let i = 0; i < 9; i++) { const p = f.xz(b - 5 + i * 0.5, 0.14); k.shrub(p[0], 0, p[1], 0.09 + (i % 3) * 0.04, 70 + i); }
         for (let u = a + 1; u < b; u += 2.2) f.box('lamp', u - 0.08, u + 0.08, 2.9, 2.95, -0.4, -0.24, { col: rgb(255, 234, 204) });
-        const m = f.xz(1.4, 1.5), n = f.xz(a + 0.9, 1.9);
-        guest(k, m[0], 0.02, m[1], 1, false, rgb(70, 76, 88), rgb(28, 24, 22), 0.4), guest(k, n[0], 0.02, n[1], 2.9, false, rgb(128, 108, 86), rgb(28, 24, 22), 0.4);
       });
       f.letters('jongno_jeon0', 6.05, 2.98, 0.52, { col: rgb(52, 112, 158), d: 0.14, t: 0.1, day: 0.08, night: 1 });
       f.letters('jongno_jeon', 9.35, 2.98, 0.58, { col: rgb(204, 206, 206), d: 0.14, t: 0.1, day: 0.06, night: 1 });

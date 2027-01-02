@@ -1,9 +1,8 @@
 // The big rooms behind glass of the station's towers, each fitted out as its own photograph shows it.
-import { disc, guest, I, room, shelves } from './indoors';
+import { disc, I, room, shelves } from './indoors';
 import { Face, rgb, rng, shade, type Kit, type RGB, type V2, type V3 } from './kit';
 
 const OAK = rgb(206, 164, 112), CREAM = rgb(244, 238, 226), STEEL = rgb(176, 180, 184), BLACK = rgb(18, 19, 21);
-const COATS = [rgb(38, 42, 52), rgb(120, 104, 88), rgb(70, 86, 74), rgb(196, 190, 180), rgb(96, 44, 48), rgb(54, 72, 110)];
 
 /** The phone maker's store on the corner: one white room behind glass from floor to ceiling, black slits in
  * its ceiling, oak along the walls and in rows of tables, square white columns, a revolving door on the
@@ -82,11 +81,6 @@ export function oakStore(k: Kit, F: V2, A: V2, E: V2, edge: number, H: number, l
         block(s + x, t + y, 0.24, 0.24, 0.95, 0.97, BLACK, 0);
         if (R() < 0.6) block(s + x * 0.96, t + y * 0.9, along ? 0.3 : 0.03, along ? 0.03 : 0.3, 0.97, 1.16, [rgb(60, 110, 190), rgb(220, 224, 230), rgb(210, 90, 110)][i % 3], 1.1);
       }
-      if (R() < 0.8) {
-        const z = (along ? d : w) / 2 + 0.4, x = (R() - 0.5) * 1.8, p = along ? at(s + x, t + z) : at(s + z, t + x);
-        const c = at(s, t);
-        guest(k, p[0], y0, p[1], Math.atan2(c[0] - p[0], c[1] - p[1]), false, R() < 0.45 ? rgb(34, 64, 132) : COATS[Math.floor(R() * COATS.length)], R() < 0.7 ? rgb(24, 21, 20) : rgb(74, 52, 38), 4);
-      }
     };
     for (let s = 11; s < S1 - 2; s += 3.9) for (const t of [5.4, 11.2]) desk(s, t, true);
     for (let t = 12.5; t < T1 - 2; t += 3.9) for (const s of [5.4, 11.6]) desk(s, t, false);
@@ -140,14 +134,9 @@ export function lampHall(k: Kit, f: Face, a: number, b: number, H: number, at = 
     f.box('inn', a, b, 3.1, 3.5, -deep, -deep + 2.4, I(rgb(214, 176, 112), 8, 0.1));
     f.box('inn', a, b, 3.04, 3.1, -deep + 2.3, -deep + 2.42, I(rgb(255, 236, 190), 8, 3));
     shelves(k, f, a + 0.4, b - 0.4, 0.3, 2.6, -deep + 0.2, 5, 'g_game', 811, rgb(232, 214, 176), 0.5, 9);
-    // the desk, people at it
+    // the desk
     f.box('inn', a + 0.6, b - 1.6, 0.1, 1.05, -5.2, -4.4, I(rgb(216, 178, 122), 4.5, 0.05));
     f.box('inn', a + 0.5, b - 1.5, 1.05, 1.11, -5.3, -4.3, I(rgb(240, 236, 226), 4.5, 0.05));
-    const R = rng(83);
-    for (let i = 0; i < 7; i++) {
-      const u = a + 0.8 + R() * (b - a - 1.6), d = i < 3 ? 5.8 : 1.6 + R() * 2.2, p = f.at(u, 0.1, -d);
-      guest(k, p[0], p[1], p[2], Math.atan2(f.n[0], f.n[1]) + (i < 3 ? 0 : 3.14 * R()), false, COATS[i % COATS.length], rgb(26, 22, 20), d);
-    }
     for (const [u, id] of [[a + 0.9, 'dev_b'], [b - 1.1, 'dev_a']] as const) {
       f.box('inn', u - 0.5, u + 0.5, 0.1, 2.1, -1.35, -1.2, I(rgb(30, 32, 36), 1));
       f.pic(id, u - 0.46, u + 0.46, 0.5, 2.05, -1.19, 1, 1);

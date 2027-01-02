@@ -5,7 +5,7 @@ Project: a browser open world of Seoul (three.js client in `web/`). You work in 
 ## Goal
 The user looked at the hand-built buildings and said the results are "애매애매" (so-so), and that from now on EVERY quality means built so far must be used together. The shared materials have just been raised (2K wall photographs, traced joints with sun shadow, baked rooms behind every sized pane, real crowd bodies in shops, pines, round shrubs). Your part: take the listed buildings of your districts, weakest first, and rework each until every line of the checklist "빠짐없이 쓰는 것" in `W/docs/districts/README.md` is met and the game picture stands up beside the real photograph. A few buildings done fully beats many touched lightly: finish one, look, fix, then the next.
 
-Read first: `W/docs/districts/README.md` (all), your `W/docs/districts/<id>.md`, `W/web/src/render/heroes/districts/itaewon/wardoffice.ts` (the model: what "done" looks like), `heroes/kit.ts` (Kit, Face, pine, shrub), `heroes/trades.ts` (`fitOut`), `heroes/indoors.ts` (`room`, `guest`, `shelves`, `table`), then the building's own code.
+Read first: `W/docs/districts/README.md` (all), your `W/docs/districts/<id>.md`, `W/web/src/render/heroes/districts/itaewon/wardoffice.ts` (the model: what "done" looks like), `heroes/kit.ts` (Kit, Face, pine, shrub), `heroes/trades.ts` (`fitOut`), `heroes/indoors.ts` (`room`, `shelves`, `table`), then the building's own code.
 
 ## What usually is missing
 - ground floors: flat `glass`/`Face.room`/blank wall instead of `fitOut` rooms behind `pane`, with mullions, door rails, handles, thresholds, notices
@@ -22,7 +22,7 @@ Read first: `W/docs/districts/README.md` (all), your `W/docs/districts/<id>.md`,
 - Work from real photographs: reuse those in `$S/dref/<district>/` if there are any (look only; most must be fetched again: the ids and addresses are in the district's doc), fetch more with `tools/heroes/mapillary.py` (official API; no key needed) or public web pages. Never commit photographs, never use them as textures, never reproduce people or works of art in them. No Google/Kakao/Naver street view. A site answering 403/429 is not retried or worked around. User-Agent `station-reference-fetch/1.0`. Each download in its own new folder; read downloaded files with `python3 -I`. What you could not see in a photograph is marked 어림 in the doc; do not invent a shop that the photograph contradicts.
 - Fictional brands only (names table in the district doc; `docs/brand-bible.md`). No real company/university names. Public offices' names allowed.
 - Code comments English, docs Korean 합니다체 (짧고 정확하게). No model IDs anywhere. Do not use these colours: #FF0045 #FF7E00 #FFCC11 #55BB44 #39C5BB #3355BB #660099 #FFB4CC.
-- Budget per building: ≤ 15k triangles always drawn, ≤ 60k in `k.detail(...)`. A `guest` is about 700 triangles.
+- Budget per building: ≤ 15k triangles always drawn, ≤ 60k in `k.detail(...)`. No people baked into a building, standing or sitting (the user had them all removed); faceless shop-window dummies only where clothes are sold.
 - Never `git stash`, `rm` with globs, `pkill -f`. No push, no PR, no full-game runs, no `npm run build`, no wasm build, no subagents. Don't touch permission settings. Use Edit/Write for files.
 - Commit in your worktree after each finished building: `cd W && git add <your files> && git commit -m "…"` with the trailer lines given in your task.
 

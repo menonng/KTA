@@ -1,5 +1,5 @@
 // The red brick church of 1921 on 삼일대로 and the slab of 1970 behind it (docs/districts/jongno.md).
-import { ball, guest } from '../../indoors';
+import { ball } from '../../indoors';
 import { Face, inset, rgb, shade, type Hole, type Kit, type V2, type V3 } from '../../kit';
 import { plant } from '../../station';
 import { fitOut } from '../../trades';
@@ -338,7 +338,6 @@ export function slabHall(k: Kit) {
         // wall lamps of round glass, a hydrant's two heads, coolers under the tall glass
         for (const u of [1.1, g.len - 1.1]) g.box('metal', u - 0.03, u + 0.03, 2.5, 2.56, 0, 0.3, DKM), ball(k, 'lamp', g.at(u, 2.72, 0.3), 0.17, { col: rgb(244, 236, 216) });
         for (const u of [6.6, 7]) { const p = g.xz(u, 0.16); k.tube('metal', p[0], p[1], 0.06, 0.2, 0.75, L(rgb(146, 56, 46)), 8), k.tube('metal', p[0], p[1], 0.085, 0.75, 0.9, L(rgb(156, 130, 72)), 8); }
-        for (const [x, z, t] of [[c - 1.8, 3.2, 0.4], [c - 1, 3.5, -2.2], [c + 5, 2.4, 1.6]]) { const p = g.xz(x, z); guest(k, p[0], 0.02, p[1], t, false, rgb(70, 74, 82), rgb(28, 24, 22), 0.4); }
       });
       // a bed with a pine and clipped bushes to either side
       for (const [a, b, e] of [[1.2, 5.4, 320], [g.len - 5.6, g.len - 1.2, 330]] as const) {

@@ -1,6 +1,5 @@
 // By the crossing's south-east corner: the old newspaper hall, a museum of art now, and the post office that stands over its roof
 // with a long screen between the two. Panoramas of 2023-12-03 and a photograph of 2026-04-02 (docs/districts/gwanghwamun.md).
-import { guest } from '../../indoors';
 import { Face, rgb, rng, shade, type Hole, type Kit, type Look, type V2 } from '../../kit';
 import type { NameId } from '../../letters';
 import { glassRail, sheet } from '../itaewon/parts';
@@ -161,8 +160,6 @@ export function post(k: Kit) {
       for (const u of B) i.box('stone', u - 0.2, u + 0.2, 0, c1, -0.3, 0.2, granite);
       soffit(f, 1, f.len - 1, 5.49, -1.5, 18, { wall: D + 0.05, fall: 3.4, r: 0.11 });
       k.detail(() => {
-        // people in the walk, red letter boxes, mats
-        for (const [u, d, a] of [[6.2, -1.4, 1.7], [13.5, -1.2, 4.6], [27, -1.7, 0.4], [33.2, -1.3, 1.5], [46, -1.5, 3.2]]) { const q = f.at(u, 0.12, d); guest(k, q[0], q[1], q[2], a, false, rgb(70, 74, 84), rgb(26, 23, 22), 1.2); }
         for (const u of [19.9, 20.5]) f.box('metal', u - 0.24, u + 0.24, 0.12, 1.25, -2.5, -2.05, L(rgb(140, 52, 42)), true), f.box('metal', u - 0.16, u + 0.16, 0.98, 1.03, -2.05, -2.04, L(BLACK)), f.rect('metal', u - 0.14, u + 0.14, 0.5, 0.8, -2.045, L(rgb(196, 192, 182)));
       });
       bollards(f, Array.from({ length: 17 }, (_, i) => 1.2 + i * 3), 2.4);

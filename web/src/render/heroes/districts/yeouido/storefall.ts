@@ -1,9 +1,8 @@
 // The water garden of the store's first floor: a white pool in two steps, over it a lobed basin at the height of the second floor with three
 // slim trees, strings of water between them; beside it a disc on three posts with a tree of its own, from which water falls 12 m.
-import { guest } from '../../indoors';
 import { rgb, rng, type Kit, type Look, type V2, type V3 } from '../../kit';
 import { FL, ov, POOLS } from './storefloors';
-import { lit, P3, slim, WHITE, YAW } from './storein';
+import { lit, P3, slim, WHITE } from './storein';
 import { drum, qd } from './storeparts';
 
 const WATER: Look = { col: rgb(22, 27, 30), aux: [0.06, 0.5, 1] }, EARTH = lit(rgb(70, 60, 48), 0.8, 0.04);
@@ -38,9 +37,7 @@ export function storeFall(k: Kit) {
     for (let i = 0; i < 96; i++) { const w = 3.25 + (i / 95) * 2.9, e = (i % 2) * 0.12; string(P3(-6.6 + (6.3 - e) * Math.cos(w), B - 2.1, 98.6 + (4 - e) * Math.sin(w)), y + 0.75, 0.012, 176 + Math.floor(R() * 36)); }
     for (let i = 0; i < 40; i++) { const w = (i / 40) * 6.283; string(P3(9 + 1.5 * Math.cos(w), D - 1, 99 + 1.2 * Math.sin(w)), y + 0.6, 0.012, 176 + Math.floor(R() * 36)); }
     for (let i = 0; i < 24; i++) { const w = 3.3 + (i / 24) * 2.8, q = P3(-6.6 + 6.2 * Math.cos(w), y + 0.74, 98.6 + 3.9 * Math.sin(w)); k.box('inn', q[0], q[1], q[2], 0.09, 0.03 + 0.07 * R(), 0.09, R() * 3, lit(rgb(200, 206, 208), 0.6, 0.4)); }
-    // a line of light under both rims, people on the white step
+    // a line of light under both rims
     for (const [p, q, s, t, h] of [[o, v, a + 0.78, b + 0.78, y + 0.06], [-6.6, 99, 7.03, 3.93, B - 2.08]]) { const r = lobed(p, q, s, t); r.forEach((c, i) => { const e = r[(i + 1) % r.length]; k.bar('inn', [c[0], h, c[1]], [e[0], h, e[1]], 0.05, 0.05, lit(rgb(255, 236, 200), 1, 1.2)); }); }
-    for (const [i, w] of [3.6, 4.1, 4.7, 5.3, 1.2, 2.2].entries()) { const c = P3(o + (a + 0.35) * Math.cos(w), y + 0.45, v + (b + 0.35) * Math.sin(w)); guest(k, c[0], c[1], c[2], YAW + Math.atan2(Math.cos(w), Math.sin(w)), true, [rgb(40, 42, 48), rgb(190, 180, 164), rgb(96, 110, 126)][i % 3], rgb(30, 25, 22), 1); }
-    for (const [p, q, t] of [[-15, 90, 1], [-14, 103.3, 2.5], [1, 103.6, 4], [14, 101, 5], [3.5, 100, 3]]) guest(k, ...P3(p, y, q), t, false, rgb(70 + R() * 90, 70 + R() * 80, 74 + R() * 70), rgb(30, 25, 22), 1);
   });
 }

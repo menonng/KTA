@@ -3371,14 +3371,6 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   // ---- The crowd's clothes (render/garment/crowd.ts, play/clothes.ts): built after the start.
   // More faces and bodies first (not on the tier for weak machines), so their clothes are made too.
   const moreKinds = Q.minLod >= 2 || params.has('nomorekinds') ? Promise.resolve() : api.signsReady.then(() => loadMoreKinds(renderer, (k) => people.addKind(k))).catch((e) => console.warn('people_b', e));
-  // People behind the glass of the shops one cannot walk into (render/insiders.ts).
-  let insiders: import('./render/insiders').Insiders | null = null;
-  if (Q.minLod < 2 && !params.has('noinsiders'))
-    void moreKinds.then(() => import('./render/insiders')).then((m) => m.Insiders.make({ people, shops: () => openFronts(), hour: () => hours, paneAt: (x, y, z) => glass.paneAt(x, y, z), groundY: (x, z) => game.ground_y(x, z), night: env.night })).then((i) => {
-      if (!i) return;
-      scene.add((insiders = i).mesh);
-      Object.assign(api, { insiders });
-    });
   if (Q.minLod < 2 && !params.has('noextras'))
     void moreKinds.then(() => import('./render/extras')).then((m) => {
       extras = new m.Extras(people, { temp: () => weatherLife.dress.temp, dust: () => Math.max(climate.air.yellow, (climate.air.pm10 - 80) / 100), hour: () => hours });
@@ -4314,7 +4306,6 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     ridersOf(dt);
     carried.update();
     extras?.update();
-    if (!game.underground()) insiders?.update(pv[0], pv[2]);
     mark('traffic');
     const carsNow = people.pushers.length ? [...drawn, ...life.pushed()] : drawn;
     carsShown = () => (carLayer.update(px, pz, carsNow, env.night.value, camera), people.addWalkers(0, walkersNow, camera), ridersOf(0), carried.update(), extras?.update());

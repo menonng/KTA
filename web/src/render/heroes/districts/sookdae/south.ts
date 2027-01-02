@@ -1,7 +1,7 @@
 // The second campus across the road, in pale stone: the oval hall with its blank round wall and the tall windows towards the
 // plaza, two long halls under mansard roofs (the eastern one carries the university's name over its roof), the hall of the
 // hundredth year with three gables, the folded roof of the food institute.
-import { guest, I } from '../../indoors';
+import { I } from '../../indoors';
 import { Face, rgb, rng, shade, type Kit, type V2, type V3 } from '../../kit';
 import { door } from '../yeouido/parts';
 import { landFrom } from './land';
@@ -87,5 +87,5 @@ export function foodHall(k: Kit) {
   });
   const pk: V3 = [3526, 11.6, 1374], e = (q: V2, o = 1.1): V3 => { const dx = q[0] - 3530, dz = q[1] - 1380, m = Math.hypot(dx, dz); return [q[0] + (dx / m) * o, tops(q[0], q[1]) + 0.1, q[1] + (dz / m) * o]; }, rf = L(rgb(168, 172, 166), 0.5, 0);
   F.forEach((f) => { const a = e(f.a), b = e(f.b); k.tri('metal', a, b, pk, rf), k.tri('metal', b, a, pk, L(rgb(150, 146, 138))); k.bar('metal', [a[0], a[1] + 0.05, a[2]], pk, 0.3, 0.16, L(rgb(188, 192, 186))), k.bar('metal', a, b, 0.22, 0.34, L(rgb(140, 144, 140))); });
-  k.detail(() => { const R = rng(71); for (let i = 0; i < 7; i++) { const x = 3514 + i * 2.6, z = 1362 - i * 0.2 + R(); k.shrub(x, T(x, z) - 0.05, z, 0.5, 580 + i); } guest(k, 3525, T(3525, 1361.5) + 0.02, 1361.5, 2, false, rgb(120, 98, 92), rgb(28, 24, 22), -1); });
+  k.detail(() => { const R = rng(71); for (let i = 0; i < 7; i++) { const x = 3514 + i * 2.6, z = 1362 - i * 0.2 + R(); k.shrub(x, T(x, z) - 0.05, z, 0.5, 580 + i); } });
 }

@@ -1,10 +1,9 @@
 // 이태원·연남: rooms of its shops that the trades of ../../trades.ts do not have: a hair salon, a gallery, a ticket hall, a wine bar.
 // Each is a real room behind clear glass: d is the depth of the glass, `deep` the room's.
-import { ball, disc, guest, I, room, table } from '../../indoors';
+import { ball, disc, I, room, table } from '../../indoors';
 import { Face, outward, rgb, rng, shade, type Kit, type RGB, type V2, type V3 } from '../../kit';
 
 export const COAT: RGB[] = [rgb(38, 42, 52), rgb(120, 104, 88), rgb(70, 86, 74), rgb(168, 160, 148), rgb(96, 50, 50), rgb(54, 72, 104)];
-const HAIR = rgb(28, 24, 23);
 type R4 = [number, number, number, number];
 
 export { room };
@@ -14,7 +13,6 @@ export function inside(k: Kit, f: Face, y0: number, d: number) {
   const z = (v: number) => d - 0.06 - v;
   return {
     box: (u0: number, u1: number, h0: number, h1: number, v0: number, v1: number, c: RGB, glow = 0) => f.box('inn', u0, u1, y0 + h0, y0 + h1, z(v1), z(v0), I(c, v0, glow), true),
-    who: (u: number, v: number, turn = 0, sits = false, seat = 0.44, coat = 0) => { const p = f.at(u, y0 + (sits ? seat : 0), z(v)); guest(k, p[0], p[1], p[2], Math.atan2(f.n[0], f.n[1]) + turn, sits, COAT[Math.abs(Math.round(coat + u * 3 + v)) % 6], HAIR, v); },
     at: (u: number, h: number, v: number): V3 => f.at(u, y0 + h, z(v)),
     /** Something flat on the wall at the back (v: how far in). */
     flat: (u0: number, u1: number, h0: number, h1: number, v: number, c: RGB, glow = 0) => f.rect('inn', u0, u1, y0 + h0, y0 + h1, z(v), I(c, v, glow)),
@@ -44,16 +42,15 @@ export function salon(k: Kit, f: Face, [u0, u1, y0, y1]: R4, d: number, seed: nu
       for (const s of [-0.43, 0.43]) q.box(u + s - 0.02, u + s + 0.02, 0.95, 2.05, deep - 0.09, deep - 0.06, rgb(255, 240, 214), 1.8);
       q.box(u - 0.5, u + 0.5, 0.74, 0.8, deep - 0.4, deep - 0.06, rgb(176, 150, 118));
       for (let j = 0; j < 5; j++) q.box(u - 0.4 + j * 0.18, u - 0.34 + j * 0.18, 0.8, 0.92 + R() * 0.12, deep - 0.25, deep - 0.18, [rgb(190, 180, 160), rgb(80, 96, 104), rgb(150, 92, 76), rgb(44, 44, 46)][j % 4]);
-      // (the chair with its step and arms, somebody in it and somebody behind)
+      // (the chair with its step and arms)
       const v = deep - 1.25; q.box(u - 0.28, u + 0.28, 0.42, 0.54, v - 0.25, v + 0.25, rgb(44, 42, 44)), q.box(u - 0.28, u + 0.28, 0.54, 1.0, v - 0.33, v - 0.25, rgb(44, 42, 44)), q.box(u - 0.05, u + 0.05, 0.05, 0.42, v - 0.05, v + 0.05, rgb(150, 152, 154)), q.box(u - 0.25, u + 0.25, 0, 0.05, v - 0.25, v + 0.25, rgb(150, 152, 154));
       for (const s of [-0.31, 0.31]) q.box(u + s - 0.03, u + s + 0.03, 0.66, 0.72, v - 0.25, v + 0.2, rgb(44, 42, 44));
-      if (i % 2 === 0) q.who(u, v, Math.PI, true, 0.54), i % 4 === 0 && q.who(u - 0.35, v - 0.6, 3.5, false);
     }
-    q.box(u0 + 0.25, u0 + 1.5, 0, 1.05, deep - 1.6, deep - 1.0, rgb(92, 74, 60)), q.box(u0 + 0.2, u0 + 1.55, 1.05, 1.1, deep - 1.65, deep - 0.95, rgb(200, 196, 188)), q.box(u0 + 0.6, u0 + 1.0, 1.15, 1.42, deep - 1.3, deep - 1.27, rgb(30, 32, 36)), q.who(u0 + 0.85, deep - 0.6);
+    q.box(u0 + 0.25, u0 + 1.5, 0, 1.05, deep - 1.6, deep - 1.0, rgb(92, 74, 60)), q.box(u0 + 0.2, u0 + 1.55, 1.05, 1.1, deep - 1.65, deep - 0.95, rgb(200, 196, 188)), q.box(u0 + 0.6, u0 + 1.0, 1.15, 1.42, deep - 1.3, deep - 1.27, rgb(30, 32, 36));
     for (let y = 1.4; y < Math.min(2.3, H - 0.4); y += 0.35) { q.box(u0 + 0.25, u0 + 1.5, y, y + 0.03, deep - 0.28, deep - 0.02, rgb(120, 96, 74)); for (let i = 0; i < 9; i++) q.box(u0 + 0.3 + i * 0.13, u0 + 0.38 + i * 0.13, y + 0.03, y + 0.18 + R() * 0.08, deep - 0.2, deep - 0.1, [rgb(206, 196, 178), rgb(112, 130, 120), rgb(60, 58, 62), rgb(168, 110, 90)][Math.floor(R() * 4)]); }
     // seats by the window, magazines, a plant
     for (let i = 0; i < 3; i++) chair(q, u1 - 0.7 - i * 0.62, 0.9, 1, rgb(122, 96, 72));
-    q.who(u1 - 0.7, 0.95, Math.PI, true), q.table(u1 - 2.5, 1.0, 0.26, 0.45, rgb(160, 130, 96));
+    q.table(u1 - 2.5, 1.0, 0.26, 0.45, rgb(160, 130, 96));
     const p = q.at(u0 + 0.5, 0, 0.8); k.tube('inn', p[0], p[2], 0.17, p[1], p[1] + 0.4, I(rgb(170, 160, 146), 0.8), 10), k.shrub(p[0], p[1] + 0.4, p[2], 0.36, seed);
   });
 }
@@ -83,7 +80,6 @@ export function gallery(k: Kit, f: Face, [u0, u1, y0, y1]: R4, d: number, seed: 
       else for (let j = 0; j < 4; j++) q.box(u - 0.16 + j * 0.02, u + 0.16 - j * 0.04, 0.95 + j * 0.12, 1.05 + j * 0.12, v - 0.12 + j * 0.02, v + 0.12 - j * 0.02, shade(c, 0.8 + j * 0.12));
     }
     if (o.bench) q.box(u0 + w * 0.4, u0 + w * 0.6, 0.38, 0.45, deep * 0.5, deep * 0.5 + 0.45, rgb(150, 116, 82)), q.box(u0 + w * 0.42, u0 + w * 0.44, 0, 0.38, deep * 0.5, deep * 0.5 + 0.45, rgb(60, 50, 42)), q.box(u0 + w * 0.56, u0 + w * 0.58, 0, 0.38, deep * 0.5, deep * 0.5 + 0.45, rgb(60, 50, 42));
-    for (let i = 0; i < (o.people ?? 2); i++) q.who(u0 + w * (0.15 + 0.7 * R()), deep - 1.8 - R() * (deep - 3.2), R() < 0.7 ? Math.PI + (R() - 0.5) : R() * 6);
   });
 }
 
@@ -110,8 +106,6 @@ export function coffee(k: Kit, f: Face, [u0, u1, y0, y1]: R4, d: number, seed: n
       for (let u = b0 + 0.15; u < b0 + (b1 - b0) * 0.5 - 0.1; u += 0.1 + R() * 0.06) q.box(u, u + 0.075, y + 0.035, y + 0.14 + R() * 0.16, back - 0.2, back - 0.1, [rgb(196, 190, 178), rgb(70, 52, 40), rgb(104, 118, 104), rgb(168, 128, 84), rgb(52, 56, 62)][Math.floor(R() * 5)]);
     }
     f.pic('menu', b0 + (b1 - b0) * 0.55, b1 - 0.05, y0 + Math.min(1.6, H - 1.2), y0 + Math.min(2.4, H - 0.4), d - 0.06 - back + 0.01, 0.55, deep);
-    q.who(m + 0.3, deep - 0.75, 0), q.who(b1 - 0.5, deep - 0.8, 0.3);
-    if (R() < 0.8) q.who(b1 - 0.7, V - 0.5, Math.PI);
     for (let u = b0 + 0.5; u < b1; u += 1.1) q.drop(u, Math.min(2.15, H - 0.45), V + 0.2, H, 0.1, rgb(255, 222, 168), o.lamp ?? 3);
     // tables by the glass and along the free wall
     const spots: [number, number][] = [];
@@ -120,7 +114,7 @@ export function coffee(k: Kit, f: Face, [u0, u1, y0, y1]: R4, d: number, seed: n
     spots.forEach(([u, v], i) => {
       q.table(u, v, 0.33, 0.73, shade(wood, 1.25));
       q.box(u - 0.12, u - 0.05, 0.73, 0.82, v - 0.05, v + 0.02, rgb(206, 202, 194)), i % 2 === 0 && q.box(u + 0.05, u + 0.2, 0.73, 0.745, v, v + 0.1, rgb(44, 48, 56));
-      for (const s of [-1, 1]) { chair(q, u + s * 0.6, v, s < 0 ? 2 : 3, shade(wood, 0.55)); if (R() < (o.people ?? 0.5)) q.who(u + s * 0.58, v, -s * 1.57, true, 0.44, i); }
+      for (const s of [-1, 1]) { chair(q, u + s * 0.6, v, s < 0 ? 2 : 3, shade(wood, 0.55)); }
       if (i % 2 === 0) q.drop(u, Math.min(1.95, H - 0.5), v, H, 0.12, rgb(255, 222, 168), o.lamp ?? 3);
     });
   });
@@ -146,7 +140,7 @@ export function storeyOf(k: Kit, ring: V2[], y0: number, y1: number, open: reado
 
 /** A dark room of a museum: glass cases lit from inside with jars and bowls in them, a long case along the back, tracks of spots, visitors. */
 export function jars(k: Kit, f: Face, [u0, u1, y0, y1]: R4, d: number, seed: number, o: { deep?: number; floor?: RGB; wall?: RGB; ceil?: RGB; people?: number; step?: number; lit?: number } = {}) {
-  const R = rng(seed), deep = o.deep ?? 7, q = inside(k, f, y0, d), H = y1 - y0, w = u1 - u0, dark = rgb(46, 44, 46);
+  const R = rng(seed), deep = o.deep ?? 7, q = inside(k, f, y0, d), H = y1 - y0, dark = rgb(46, 44, 46);
   room(k, f, u0, u1, y0, y1, d - 0.06, deep, { floor: o.floor ?? rgb(118, 82, 58), wall: o.wall ?? rgb(104, 92, 82), ceil: o.ceil ?? rgb(96, 84, 74), lamps: 'none', lit: o.lit ?? 1 });
   k.detail(() => {
     const clay = [rgb(150, 166, 150), rgb(196, 192, 180), rgb(128, 148, 136), rgb(206, 202, 194), rgb(112, 84, 62)];
@@ -165,7 +159,6 @@ export function jars(k: Kit, f: Face, [u0, u1, y0, y1]: R4, d: number, seed: num
       jar(u, 0.95, v, 0.34 + R() * 0.18, clay[i % 5]);
     }
     for (const v of [1.1, deep - 1.9]) { q.box(u0 + 0.2, u1 - 0.2, H - 0.14, H - 0.1, v - 0.02, v + 0.02, rgb(30, 30, 32)); for (let u = u0 + 0.7; u < u1 - 0.3; u += 1.15) q.box(u - 0.035, u + 0.035, H - 0.3, H - 0.14, v - 0.04, v + 0.04, rgb(30, 30, 32)), disc(k, q.at(u, H - 0.31, v), 0.045, I(rgb(255, 234, 196), 8, 4), 8); }
-    for (let i = 0; i < (o.people ?? 2); i++) q.who(u0 + w * (0.12 + (0.76 * (i + 0.3 + R() * 0.4)) / (o.people ?? 2)), deep - 1.7 - R() * 0.9, Math.PI + (R() - 0.5) * 0.9, false, 0, i);
   });
 }
 
@@ -186,19 +179,16 @@ export function records(k: Kit, f: Face, [u0, u1, y0, y1]: R4, d: number, seed: 
       if (o.pallet !== false && r === 0 && Math.abs(u + 0.8 - (u0 + w * 0.42)) < 1.5) continue;
       q.box(u, u + 1.6, 0.55, 0.62, v, v + 0.7, iron); for (const a of [0.02, 1.53]) for (const b of [0.02, 0.63]) q.box(u + a, u + a + 0.05, 0, 0.62, v + b, v + b + 0.05, iron);
       for (let i = 0; i < 5; i++) { const c = u + 0.03 + i * 0.315; q.box(c, c + 0.29, 0.62, 0.86, v + 0.04, v + 0.66, ply); for (let j = 0; j < 4; j++) q.box(c + 0.01, c + 0.28, 0.72, 0.93 + j * 0.02, v + 0.1 + j * 0.14, v + 0.13 + j * 0.14, pick()); q.flat(c + 0.01, c + 0.28, 0.7, 0.9, v + 0.035, pick(), 0.05); }
-      if (R() < 0.55) q.who(u + 0.3 + R(), v - 0.35, R() < 0.5 ? 0 : 0.5);
     }
     if (o.pallet !== false) { // pallets stacked knee-high, a player and sleeves standing on them
       const c = u0 + w * 0.42; for (let j = 0; j < 4; j++) { for (let i = 0; i < 6; i++) q.box(c - 1 + i * 0.35, c - 0.74 + i * 0.35, 0.1 + j * 0.17, 0.125 + j * 0.17, 1.1, 2.1, shade(ply, 0.95 + R() * 0.25)); for (const a of [-0.98, -0.05, 0.9]) q.box(c + a, c + a + 0.1, 0.0 + j * 0.17, 0.1 + j * 0.17, 1.1, 2.1, shade(ply, 0.8)); }
       for (const [a, t] of [[-0.75, 0.36], [0.45, 0.36], [0.05, 0.42]] as V2[]) q.box(c + a, c + a + 0.32, 0.64, 0.64 + t, 1.45, 1.48, pick());
       q.box(c - 0.35, c + 0.02, 0.64, 0.74, 1.25, 1.6, rgb(112, 38, 36)), q.box(c - 0.35, c + 0.02, 0.74, 1.0, 1.58, 1.62, rgb(112, 38, 36)); const p = q.at(c - 0.17, 0.745, 1.42); disc(k, [p[0], p[1] + 0.005, p[2]], 0.14, I(rgb(20, 20, 22), 1.4), 14);
       q.box(c - 0.3, c + 0.35, 1.25, 1.6, 1.7, 1.73, rgb(196, 190, 176)), q.box(c - 0.24, c + 0.29, 1.4, 1.44, 1.695, 1.7, rgb(40, 40, 42)), q.box(c - 0.2, c + 0.15, 1.31, 1.35, 1.695, 1.7, rgb(40, 40, 42)), q.box(c, c + 0.03, 0.64, 1.25, 1.7, 1.73, iron);
-      q.who(c + 1.45, 1.3, 1.9);
     }
     // posts with sleeves on them, a listening bench with phones, the desk
     for (let u = u0 + 2.6; u < u1 - 1; u += 4.6) { q.box(u - 0.17, u + 0.17, 0, H, 3.25, 3.6, rgb(84, 86, 90)); for (const y of [1.2, 1.55, 1.9]) q.flat(u - 0.14, u + 0.14, y, y + 0.29, 3.24, pick(), 0.06); }
-    q.box(u1 - 2.6, u1 - 0.4, 0, 1.0, deep - 1.7, deep - 1.1, rgb(56, 58, 62)), q.box(u1 - 2.65, u1 - 0.35, 1.0, 1.05, deep - 1.75, deep - 1.05, ply), q.box(u1 - 1.8, u1 - 1.4, 1.1, 1.38, deep - 1.35, deep - 1.32, rgb(28, 30, 34)), q.who(u1 - 1.1, deep - 0.75, 0.2);
-    for (let i = 0; i < (o.people ?? 2); i++) q.who(u0 + w * (0.1 + 0.75 * R()), 0.9 + R() * 0.3, 2 + R() * 2);
+    q.box(u1 - 2.6, u1 - 0.4, 0, 1.0, deep - 1.7, deep - 1.1, rgb(56, 58, 62)), q.box(u1 - 2.65, u1 - 0.35, 1.0, 1.05, deep - 1.75, deep - 1.05, ply), q.box(u1 - 1.8, u1 - 1.4, 1.1, 1.38, deep - 1.35, deep - 1.32, rgb(28, 30, 34));
     for (let u = u0 + 1.0; u < u1 - 0.4; u += 1.9) for (const v of [1.3, 3.9]) if (v < deep - 1) { const p = q.at(u, Math.min(H - 0.35, 2.15), v); k.tube('inn', p[0], p[2], 0.19, p[1], p[1] + 0.05, I(rgb(56, 74, 66), v), 10), ball(k, 'inn', [p[0], p[1] - 0.02, p[2]], 0.07, I(rgb(255, 226, 170), v, 3.4), 8), k.bar('inn', [p[0], p[1] + 0.05, p[2]], [p[0], y0 + H, p[2]], 0.012, 0.012, I(iron, v)); }
     for (const v of [0.8, 2.6]) q.box(u0 + 0.2, u1 - 0.2, H - 0.12, H - 0.05, v, v + 0.07, rgb(96, 98, 102));
   });

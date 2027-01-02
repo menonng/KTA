@@ -2,11 +2,10 @@
 // planted edge, the row of white columns, the moving stairs under glass at their left, the doors of exit 1 under a golden ceiling.
 // The middle 15 m are the flight one walks up (stations/yongsan.json, exit 1); the rest is laid to the same steps.
 import { Face, rng, type Kit, type V2, type V3 } from '../../kit';
-import { guest } from '../../indoors';
 import { bench, tree } from '../itaewon/extras';
 import { COLS, MORE } from './lines';
 import { land, landAt, P, P3, slab, STN_ON, W } from './land';
-import { DARK, hedge, L, people, poster, railing, rgb, shade3, SOOT, STEEL } from './parts';
+import { DARK, hedge, L, poster, railing, rgb, shade3, SOOT, STEEL } from './parts';
 
 const GRAN = L(92, 95, 92, 1.2, 0), PALE = L(168, 168, 162, 1.2, 0.8), SKIN = L(178, 181, 181, 2.4, 0), COL = L(184, 183, 176);
 /** The flight's middle, its foot and head along t; the deck's two levels. */
@@ -21,7 +20,7 @@ export function stepAt(t: number) {
 const LEFT0: V2 = [-53.6, 41], LEFT1: V2 = [-43.2, 107.6], RIGHT1: V2 = [-23.6, 106.6];
 
 export function steps(k: Kit) {
-  const s0 = MID - 7.7, s1 = MID + 15.2, R = rng(5);
+  const s0 = MID - 7.7, s1 = MID + 15.2;
   // --- the steps, each run of them as the land lies
   let t = FOOT, y = 0;
   const at = (s: number, h: number, v: number): V3 => { const p = P(s, v); return [p[0], h + land(...p), p[1]]; };
@@ -35,15 +34,13 @@ export function steps(k: Kit) {
     t -= 7.05;
   }
   const head = HEAD - 0.1; k.quad('stone', at(s0, 8.712, head), at(s1, 8.712, head), at(s1, 8.712, 34.6), at(s0, 8.712, 34.6), L(108, 111, 107, 1.2, 1.2));
-  // a yellow strip of knobs before the lowest, benches of dark timber on the steps, people sitting about
+  // a yellow strip of knobs before the lowest, benches of dark timber on the steps
   k.detail(() => {
     k.quad('stone', at(s0, 0.022, FOOT + 1), at(s1, 0.022, FOOT + 1), at(s1, 0.022, FOOT + 0.6), at(s0, 0.022, FOOT + 0.6), L(170, 138, 62, 0.3, 0.3));
     for (const [s, v] of [[-45.4, 62.9], [-44.6, 55.8], [-38.4, 48.8], [-34.5, 62.9], [-31.4, 55.8], [-29.6, 48.8], [-46, 48.8]]) {
       const p = P(s, v), q = P(s + 2.6, v), b = stepAt(v) + land(...p), w = new Face(k, p, q);
       w.box('metal', 0, w.len, b, b + 0.34, -0.45, 0, L(44, 40, 38), true), w.box('metal', -0.05, w.len + 0.05, b + 0.34, b + 0.42, -0.5, 0.05, L(104, 82, 62));
-      if (R() < 0.8) for (const u of [0.5, 1.25, 2]) if (R() < 0.75) { const g = w.xz(u, -0.2); guest(k, g[0], b + 0.42, g[1], Math.atan2(w.n[0], w.n[1]) + (R() - 0.5), true, [rgb(58, 64, 76), rgb(150, 140, 128), rgb(112, 60, 58), rgb(86, 98, 88)][Math.floor(R() * 4)], rgb(26, 22, 20), 0.4); }
     }
-    for (let i = 0; i < 9; i++) { const v = [66.6, 59.6, 52.5][i % 3] - 0.3, s = s0 + 1.4 + (i * 5.3) % 19, p = P(s, v), b = stepAt(v - 0.4) + land(...p); if (Math.abs(s - MID) > 2.4) guest(k, p[0], b + 0.05, p[1], 0.74 + R() - 0.5, true, [rgb(70, 76, 90), rgb(128, 120, 110), rgb(66, 82, 74)][i % 3], rgb(26, 22, 20), 0.4); }
   });
   flank(k);
   ceiling(k);
@@ -114,9 +111,8 @@ function garden(k: Kit) {
     k.detail(() => { f.rect('conc', 0, 0.01, 0, 0.01, 0, box); for (let i = 0; i < n; i++) { const p = f.xz((f.len * (i + 0.5)) / n, -0.75); if (i % 3 === 1) k.shrub(p[0], D1 + 0.5, p[1], 0.9, 60 + i); else tree(k, p[0], D1 + 0.5, p[1], 3 + ((i * 5) % 4) * 0.45, 70 + i, 1.15); } });
   }
   k.detail(() => {
-    // parasols and tables where the deck widens, people along the rail
+    // parasols and tables where the deck widens
     for (const [s, t] of [[-41, 76], [-37, 80], [-42, 84], [-36, 72], [-40, 68]]) parasol(k, P(s, t), D1);
-    people(k, [[...P(-38, 88), 0.8], [...P(-36.8, 88.4), 3.6], [...P(-42, 95), 1], [...P(-33, 92), 2.2], [...P(-30.5, 97), 0.7], [...P(-39, 62), 4], [...P(-40, 56), 1.4]], D1 + 0.02);
   });
 }
 /** A white parasol over a round table and two chairs. */
@@ -163,7 +159,7 @@ function moving(k: Kit) {
   // the landing at their head, back to the doors: a slab, a rail over the steps
   slab(k, 'stone', -53.6, 41.2, -49.6, 57.4, 8.7 + YARD0 - 0.9, 8.7 + YARD0 - 0.005, L(150, 148, 142, 1.2, 1.2)), railing(k, [P(-49.65, 57.2), P(-49.65, 41.4)], 8.7 + YARD0, 1.1);
   // riders, and a yellow board at the foot
-  k.detail(() => { for (const [s, t] of [[-52.6, 72], [-52.6, 68.5], [-52.4, 64], [-50.6, 70.5], [-50.6, 65]]) { const p = P(s, t); guest(k, p[0], ((75.2 - t) / 15) * 8.7 + b(t) + 0.1, p[1], Math.atan2(-0.674, -0.7388) + (s > -51 ? Math.PI : 0), false, rgb(66, 72, 84), rgb(26, 22, 20), 0.4); }
+  k.detail(() => {
     const f = W(k, -49.9, 79.4, -49.2, 79.4), y = b(79); f.box('metal', 0, 0.6, y, y + 1, -0.04, 0, L(186, 150, 54), true); });
 }
 

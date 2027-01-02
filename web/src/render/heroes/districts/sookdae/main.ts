@@ -1,7 +1,7 @@
 // The main hall of the university at the head of its avenue: a long white front on tall piers with brown brick between, a white
 // tower of five more storeys over its middle, three openings four storeys high to go in by; the glass hall of the graduates
 // at its western end; the professors' wing with a round end behind; the stairs with stone balls before it all.
-import { disc, guest, I } from '../../indoors';
+import { disc, I } from '../../indoors';
 import { Face, rgb, rng, shade, type Kit, type V2, type V3 } from '../../kit';
 import { door } from '../yeouido/parts';
 import { landFrom } from './land';
@@ -58,8 +58,7 @@ export function mainHall(k: Kit) {
     for (let u = 0; u <= w + 0.01; u += w / 9) H.box('metal', u - 0.05, u + 0.05, my, y4 - 4.4, -1.42, -1.26, L(DARK)); for (const y of [my + 3, my + 5.8, my + 8.4]) H.box('metal', 0, w, y - 0.07, y + 0.07, -1.42, -1.24, L(DARK));
     for (const u of [b * 0.5, b * 1.5, b * 2.5]) door(H, u, my, -1.28, 2.2, 2.7); H.box('face', b * 1.5 - 1.1, b * 1.5 + 1.1, my + 3.15, my + 3.75, -1.25, -1.15, { col: rgb(36, 36, 36), aux: [0, 0.1, 0] }); H.letters('sd_main', b * 1.5, my + 3.28, 0.34, { col: rgb(206, 176, 104), d: -1.14, t: 0.04, day: 0.2, night: 1.3 });
     for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) disc(k, Q(1.6 + i * 3.1, y4 - 4.45, -2.6 - j * 2.6), 0.28, I(rgb(255, 242, 218), 3, 2.4), 12);
-    { const q = Q(w * 0.72, my, -7.6); k.box('inn', q[0], my, q[2], 1.9, 1.1, 0.45, 0.1, I(rgb(92, 72, 56), 5)), guest(k, q[0], my, q[2] - 0.9, 0, false, rgb(60, 66, 84), rgb(28, 24, 22), 5); } const R = rng(9); for (let i = 0; i < 6; i++) guest(k, ...Q(1 + R() * (w - 2), my, -2.6 - R() * 5), R() * 6.28, false, rgb(70 + R() * 120, 70 + R() * 100, 76 + R() * 90), rgb(28, 24, 22), 3);
-    H.wash(0.4, w - 0.4, my + 3.2, my + 11, -1.3, rgb(70, 62, 48));
+    { const q = Q(w * 0.72, my, -7.6); k.box('inn', q[0], my, q[2], 1.9, 1.1, 0.45, 0.1, I(rgb(92, 72, 56), 5)); }     H.wash(0.4, w - 0.4, my + 3.2, my + 11, -1.3, rgb(70, 62, 48));
   });
   H.letters('sd_name', w / 2, y4 - 2.5, 0.46, { col: rgb(214, 214, 208), d: -1.33, t: 0.08, day: 0.2, night: 1.6, fit: b - 1.75 });
   // ---- behind: the professors' wing with its round end and a garden on its roof, the lower eastern block

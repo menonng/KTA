@@ -8,7 +8,7 @@ import { bench, camera, coping, door, notice, pipe, planter, tree } from '../ita
 import { landFrom } from './land';
 import { KTX_ON } from './pavements';
 import { DARK, L, STEEL, every, rail } from './parts';
-import { onFloor, oval, person, ribs, rod, sh, trolleyCase, turned, g as ig } from './insides';
+import { onFloor, oval, ribs, rod, sh, trolleyCase, turned, g as ig } from './insides';
 import { P as GP, quad, TREES } from './inplan';
 import { bridge } from './trackside';
 import { slabs } from './upstairs';
@@ -218,8 +218,6 @@ export function ktx(k: Kit) {
       Q(w * 0.2 - 1.6, w * 0.2 + 1.6, 1.9, 3.1, I(rgb(186, 158, 52), 5, 0.1)), onFloor(f, '나오는 곳', 'extra', w * 0.2, Y + 0.032, 2.5, 0.62, I(rgb(38, 38, 36), 5, 0.02));
       Q(w * 0.8 - 1.6, w * 0.8 + 1.6, 1.9, 3.1, I(rgb(34, 56, 112), 5, 0.08)), onFloor(f, '타는 곳', 'extra', w * 0.8, Y + 0.032, 2.5, 0.62, I(rgb(196, 198, 200), 5, 0.1)), no(w * 0.22, 1.2), no(w * 0.9, 1.2), no(w * 0.12, 1.3);
     }
-    // people who wait and meet on the open floor, their cases beside them
-    const r = rng(417); for (const [i, t, n] of [[14.3, 0.62, 2], [13.2, 0.36, 1], [12.5, 0.6, 3], [11.5, 0.66, 1], [10.6, 0.5, 2], [8.9, 0.6, 1], [5.6, 0.6, 2], [4.2, 0.45, 1]]) { const c = GP(i, t), a0 = r() * 6.28; for (let j = 0; j < n; j++) { const a = a0 + (j * 6.2832) / Math.max(2, n), p: V3 = [c[0] + Math.sin(a) * 0.55, Y, c[1] + Math.cos(a) * 0.55]; person(k, p, n > 1 ? a + Math.PI : a, r); if (r() < 0.75) trolleyCase(k, [p[0] + Math.cos(a) * 0.48, Y, p[2] - Math.sin(a) * 0.48], a, r); } }
   });
   for (const i of [1, N - 1]) for (const s of [0, 1]) { const a = mix(gI[i], gO[i], 0.83), b = mix(gI[i], gO[i], 0.985), f = s ? new Face(k, a, b) : new Face(k, b, a); f.rect('inn', 0, f.len, Y, Y + 5.2, 0, wh, 2000); }
   for (let i = 1; i < N; i += 1) { const p = mix(gI[i], gO[i], 0.95); k.tube('inn', p[0], p[1], 0.27, FLOOR, 25.6, I(rgb(158, 160, 157), 4, 0.12), 10); }

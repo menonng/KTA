@@ -1,6 +1,6 @@
 // The rooms inside 서울역 (inplan.ts ROOMS) drawn: walls, ceiling and lamps, a front of glass or none, the name over it, and what stands
 // in them by trade: the same pieces that walk.ts makes one walk round.
-import { disc, guest, I, shelves } from '../../indoors';
+import { disc, I, shelves } from '../../indoors';
 import { cut, setText } from '../../letters';
 import { Face, rgb, rng, shade, type Kit, type Look, type RGB, type V2, type V3 } from '../../kit';
 import { DOOR, fit, inRoom, type Room } from './inplan';
@@ -12,10 +12,7 @@ const calm = (c: RGB, s: number, k: number): RGB => { const m = c[0] * 0.3 + c[1
 export const g = (c: RGB, glow = 0.2, deep = 4): Look => I(calm(c, 0.78, 0.66), deep, glow * 0.42);
 export const sh = (c: RGB, day = 0.45, night = 0.95): Look => ({ col: calm(c, 0.66, 0.84), aux: [day * 0.56, night * 0.85, 0] });
 export const WHITE = rgb(184, 184, 180), INK = rgb(34, 38, 48), WOOD = rgb(168, 130, 88), STEEL = rgb(164, 168, 170), DARK = rgb(44, 46, 50), BLUE = rgb(40, 64, 118), YELLOW = rgb(190, 150, 58);
-const COATS: RGB[] = [rgb(38, 42, 52), rgb(120, 104, 88), rgb(70, 86, 74), rgb(190, 184, 174), rgb(96, 44, 48), rgb(54, 72, 110)], HAIR: RGB[] = [rgb(24, 21, 20), rgb(44, 33, 28), rgb(74, 54, 40)];
 export const pick = <T,>(r: Rnd, l: readonly T[]) => l[Math.floor(r() * l.length) % l.length];
-/** Somebody there; of the seats only a part is taken (a figure is some 700 triangles). */
-export const person = (k: Kit, p: V3, yaw: number, r: Rnd, sits = false) => void ((!sits || r() < 0.55) && guest(k, p[0], p[1], p[2], yaw, sits, pick(r, COATS), pick(r, HAIR), 3));
 export const facing = (f: Face) => Math.atan2(f.n[0], f.n[1]);
 
 /** Floor, ceiling or wall pieces with the indoor material's tiles (1000), panels (2000), laid ceiling (3000). */
@@ -190,7 +187,6 @@ function dress(k: Kit, f: Face, r: Room, d: Dress, B: number, R: Rnd) {
 export function roomOf(k: Kit, r: Room, H: number, seed: number, o: { sign?: number; fascia?: number } = {}) {
   const R = rng(seed * 97 + 5), d = LOOK[r.name] ?? PLAIN, f = new Face(k, r.a, r.b), y = r.y, w = r.w, V = (u: number, v: number, h: number): V3 => { const p = inRoom(r, u, v); return [p[0], y + h, p[1]]; }, yaw = facing(f);
   const X = (u: number, v: number) => w / 2 + (u - w / 2) * (1 - v * r.q), bx = (u0: number, u1: number, v0: number, v1: number, h0: number, h1: number, c: RGB, glow = 0.2) => { const m = (v0 + v1) / 2; f.box('inn', X(u0, m), X(u1, m), y + h0, y + h1, -v1, -v0, g(c, glow, 2 + v0), true); };
-  const who = (u: number, v: number, turn: number, sits = false, seat = 0.47) => { const p = V(u, v, sits ? seat : 0); person(k, p, yaw + turn, R, sits); };
   // ---- the shell: floor, three walls, ceiling, lamps
   sheet(k, V(0, r.d, 0.012), V(0, 0, 0.012), V(w, 0, 0.012), V(w, r.d, 0.012), g(d.floor, 0.12), 1000), sheet(k, V(0, 0, H), V(0, r.d, H), V(w, r.d, H), V(w, 0, H), g(d.ceil, 0.16), 3000);
   sheet(k, V(0, r.d, 0), V(w, r.d, 0), V(w, r.d, H), V(0, r.d, H), g(d.wall, 0.2), 2000), sheet(k, V(0, 0, 0), V(0, r.d, 0), V(0, r.d, H), V(0, 0, H), g(shade(d.wall, 0.92), 0.18), 2000), sheet(k, V(w, r.d, 0), V(w, 0, 0), V(w, 0, H), V(w, r.d, H), g(shade(d.wall, 0.92), 0.18), 2000);
@@ -235,7 +231,7 @@ dress(k, f, r, d, B, R);
         if (r.kind === 'bakery') f.pane(X(u0, n), X(u1, n), y + h, y + h + 0.42, -v0, 0.04, 0.8);
       } else if (what === 'till' || what === 'bar') {
         bx(u0, u1, v0, v1, 0, h - 0.06, what === 'bar' ? shade(d.band, 1.25) : shade(d.top, 1.05)), bx(u0 - 0.05, u1 + 0.05, v0 - 0.06, v1 + 0.06, h - 0.06, h, rgb(196, 190, 180), 0.24);
-        for (let u = u0 + 0.7, q = 0; u < u1 - 0.3; u += 2.4, q++) { bx(u - 0.19, u + 0.19, n - 0.03, n + 0.03, h + 0.06, h + 0.36, INK), f.rect('face', X(u - 0.16, v0), X(u + 0.16, v0), y + h + 0.09, y + h + 0.33, -n + 0.045, sh(rgb(110, 150, 168))); (q + seed) % 3 === 1 && who(u + 0.3, v1 + 0.45, 0); }
+        for (let u = u0 + 0.7, q = 0; u < u1 - 0.3; u += 2.4, q++) { bx(u - 0.19, u + 0.19, n - 0.03, n + 0.03, h + 0.06, h + 0.36, INK), f.rect('face', X(u - 0.16, v0), X(u + 0.16, v0), y + h + 0.09, y + h + 0.33, -n + 0.045, sh(rgb(110, 150, 168))); }
         if (what === 'bar') { // the kitchen behind it under the lit bill of fare
           const B2 = -r.d + 0.03, a = X(u0, r.d), b = X(u1, r.d);
           if (r.kind === 'court') { const j = Math.round((m - 0.8) / ((w - 1.6) / 5) - 0.5); f.box('inn', a - 0.1, b + 0.1, y + 2.45, y + 3.05, -v1 - 0.1, -v0 + 0.1, g([rgb(146, 66, 50), rgb(190, 130, 60), rgb(120, 40, 40), rgb(74, 92, 70), rgb(60, 70, 92)][j] ?? d.band, 0.3), true), f.letters(`seoulstn_in_c${j + 1}`, X(m, v0), y + 2.6, 0.32, { col: rgb(224, 216, 200), d: -v0 + 0.11, t: 0.01, day: 0.5, night: 1.1 }); }
@@ -248,18 +244,17 @@ dress(k, f, r, d, B, R);
         }
       } else if (what === 'table') {
         const q = V(m, n, 0), four = r.kind === 'court'; bx(u0, u1, v0, v1, h - 0.04, h, d.top, 0.24), bx(m - 0.04, m + 0.04, n - 0.04, n + 0.04, 0, h - 0.04, DARK, 0.1), bx(m - 0.22, m + 0.22, n - 0.2, n + 0.2, 0, 0.03, DARK, 0.1);
-        for (const s of [-1, 1]) for (const e of four ? [-0.27, 0.27] : [0]) { const p = four ? V(m + e, n + s * 0.68, 0) : V(m + s * 0.68, n, 0), t = Math.atan2(q[0] - p[0], q[2] - p[2]), a = four ? yaw + (s > 0 ? 0 : Math.PI) : t; chair(k, p[0], y, p[2], a, d.seat); if (R() < 0.085) person(k, [p[0], y + 0.47, p[2]], a, R, true); }
+        for (const s of [-1, 1]) for (const e of four ? [-0.27, 0.27] : [0]) { const p = four ? V(m + e, n + s * 0.68, 0) : V(m + s * 0.68, n, 0), t = Math.atan2(q[0] - p[0], q[2] - p[2]), a = four ? yaw + (s > 0 ? 0 : Math.PI) : t; chair(k, p[0], y, p[2], a, d.seat); }
         if (R() < 0.6) bx(m - 0.14, m + 0.1, n - 0.1, n + 0.1, h, h + 0.04, rgb(206, 200, 188), 0.3);
         if (r.kind === 'dine' || r.kind === 'cafe') { const p = V(m, n, 2.15); k.bar('inn', p, [p[0], y + H, p[2]], 0.012, 0.012, g(DARK)), k.box('inn', p[0], p[1] - 0.1, p[2], 0.14, 0.14, 0.14, 0.6, I(rgb(255, 222, 166), 9, 2)); }
       } else if (what === 'sofa') { // oak frames with dark cushions, two and two
         bx(u0, u1, v0, v1, 0.06, 0.16, WOOD); for (const u of [u0, m, u1]) bx(u - 0.03, u + 0.03, v0, v1, 0, 0.6, WOOD, 0.24); for (const q of [0.3, 0.44, 0.58]) bx(u0, u1, v1 - 0.05, v1, q, q + 0.05, WOOD, 0.24);
-        for (const [a, b, c] of [[u0, m, rgb(70, 72, 78)], [m, u1, rgb(46, 66, 112)]] as [number, number, RGB][]) bx(a + 0.05, b - 0.05, v0 + 0.02, v1 - 0.08, 0.16, 0.42, c), bx(a + 0.05, b - 0.05, v1 - 0.24, v1 - 0.06, 0.42, 0.74, c); if (R() < 0.22) who(u0 + 0.45, n - 0.05, 0, true, 0.42);
+        for (const [a, b, c] of [[u0, m, rgb(70, 72, 78)], [m, u1, rgb(46, 66, 112)]] as [number, number, RGB][]) bx(a + 0.05, b - 0.05, v0 + 0.02, v1 - 0.08, 0.16, 0.42, c), bx(a + 0.05, b - 0.05, v1 - 0.24, v1 - 0.06, 0.42, 0.74, c);
       } else if (what === 'desk') {
-        bx(u0, u1, v0, v1, h - 0.07, h, rgb(206, 206, 200), 0.3), bx(u0, u0 + 0.12, v0, v1, 0, h, rgb(206, 206, 200), 0.3); for (let u = u0 + 0.7; u < u1 - 0.3; u += 0.95) { const p = V(u, v1 + 0.35, 0); chair(k, p[0], y, p[2], yaw, rgb(150, 116, 78)); if (R() < 0.5) person(k, [p[0], y + 0.47, p[2]], yaw, R, true); }
+        bx(u0, u1, v0, v1, h - 0.07, h, rgb(206, 206, 200), 0.3), bx(u0, u0 + 0.12, v0, v1, 0, h, rgb(206, 206, 200), 0.3); for (let u = u0 + 0.7; u < u1 - 0.3; u += 0.95) { const p = V(u, v1 + 0.35, 0); chair(k, p[0], y, p[2], yaw, rgb(150, 116, 78)); }
       }
     }
     if (r.kind === 'forces' || r.kind === 'travel') for (let i = 0; i < 3; i++) { const u = X(w * (0.2 + i * 0.3), r.d); f.box('inn', u - 0.95, u + 0.95, y + 1.9, y + 2.95, -r.d, -r.d + 0.06, g(INK)), f.rect('face', u - 0.9, u + 0.9, y + 1.95, y + 2.9, -r.d + 0.07, sh([rgb(54, 110, 74), rgb(48, 78, 140), rgb(40, 46, 62)][i], 0.5, 0.8)); for (let j = 0; j < 4; j++) f.rect('face', u - 0.7, u + 0.3 - j * 0.15, y + 2.05 + j * 0.2, y + 2.13 + j * 0.2, -r.d + 0.075, sh(rgb(206, 208, 200), 0.5, 0.8)); }
-    if (['gift', 'toys', 'goods', 'books', 'pharm', 'conv'].includes(r.kind)) for (let i = 0; i < 1; i++) who(w / 2 + (seed % 2 ? 0.9 : -1) * (0.3 + R() * 0.3), 1.2 + R() * (r.d - 4.4), R() * 6.28);
   });
   return f;
 }

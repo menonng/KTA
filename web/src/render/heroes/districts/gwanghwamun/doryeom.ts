@@ -1,7 +1,6 @@
 // 도렴동, over the street from the foreign ministry (docs/districts/gwanghwamun.md 8): the office house of pale piers, the tower of blue
 // glass beside it, the church behind them. Fronts were laid flat from panoramas taken on the square on 2023-12-03 and read off in metres;
 // what stands at the pavement comes from a drive along 사직로8길 in July 2018.
-import { guest } from '../../indoors';
 import { landFrom } from './ground';
 import { CHURCH_ON, DORY_ON, POINT_ON } from './pavements';
 import { Face, rgb, rng, shade, type Hole, type Kit, type V2 } from '../../kit';
@@ -88,7 +87,6 @@ export function doryeomHouse(k: Kit) {
       for (const u of [14, 27, 41, 58.2]) { const q = f.xz(u, 7.7), g0 = T0(q[0], q[1]); k.tube('metal', q[0], q[1], 0.06, g0 - 0.1, g0 + 3.3, L(rgb(70, 76, 74)), 8); k.detail(() => { const r = 0.24; for (let i = 0; i < 8; i++) for (let j = -2; j < 2; j++) { const P = (a: number, b: number): [number, number, number] => [q[0] + Math.cos(a) * Math.cos(b) * r, g0 + 3.5 + Math.sin(b) * r, q[1] + Math.sin(a) * Math.cos(b) * r], a = i * 0.7854, b = j * 0.7854; k.quad('face', P(a + 0.7854, b), P(a, b), P(a, b + 0.7854), P(a + 0.7854, b + 0.7854), G(rgb(214, 212, 198), 0.1, 1.5)); } }); }
       seat(k, f, 29, 31, 7.3, T0(...f.xz(30, 7.5))), seat(k, f, 44, 46, 7.3, T0(...f.xz(45, 7.5))), easel(f, U[1] - 1, 1.5, 'gb_cake');
       bollards(f, [32.5, 34.5, 36.5, 38.5, 40.5], 8.2);
-      k.detail(() => { for (const [u, d, a] of [[15, 2.4, 1.5], [26, 3.5, 4.4], [27, 3.6, 1.2], [47, 2.2, 3]]) { const q = f.at(u, 0, d); guest(k, q[0], q[1], q[2], a, false, rgb(70, 74, 84), rgb(26, 23, 22), 0.3); } });
     }
     for (let i = 0; i < n; i += 3) f.wash(U[i] + w, U[i] + w + 1.67, 0.3, 6, 0.02, rgb(46, 42, 32));
     camera(f, 0.6, 4, 0), camera(f, W - 0.6, 4, 0);
@@ -155,7 +153,6 @@ export function pointTower(k: Kit) {
       for (const [u, v] of [[4, 13], [33.5, 46]]) hedge(k, f, u, v, 0.5, 960 + u, { brick: false, h: 0.8, w: 0.95, kerb: 0.42, T: T0 });
       for (const u of [14.5, 31.8]) { const q = f.xz(u, 1); pot(k, q[0], 0, q[1], 0.45, 0.7, 980 + Math.round(u)); }
       bollards(f, [17, 19, 21, 23.6, 26, 28, 30], 1.6), easel(f, 15.5, 0.8, 'gb_choc');
-      k.detail(() => { for (const [u, d, t] of [[19, -1.8, 1.4], [25, 0.8, 4.3], [39, -1.9, 0.3]]) { const q = f.at(u, 0, d); guest(k, q[0], q[1], q[2], t, false, rgb(52, 62, 84), rgb(26, 23, 22), 0.3); } });
     } else { camera(g, a + 1, 3.8, 0.02), notice(g, a + 3, 1.3, 0.5, 0.7, 0.01), gas(g, z - 0.3, 1, 3, 0.02); }
   }
   k.ring('stone', ring, -1.2, 0.1, L(rgb(132, 131, 126), 0.9, 0)), k.cap('stone', ring, 0.1, L(rgb(132, 131, 126), 0.9, 0.9)), k.cap('metal', back(ring, 2.9), B - 0.5, L(rgb(150, 152, 150), 1.5, 1.5), true);

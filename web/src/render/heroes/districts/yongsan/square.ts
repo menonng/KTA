@@ -5,7 +5,7 @@
 import { Face, rng, type Kit, type Look, type V2, type V3 } from '../../kit';
 import { bike, bollard, tree } from '../itaewon/extras';
 import { land, P, W } from './land';
-import { DARK, L, people, poster, rgb, shops, STEEL } from './parts';
+import { DARK, L, poster, rgb, shops, STEEL } from './parts';
 
 const G = (p: V2) => land(p[0], p[1]), CONC = L(172, 169, 160, 1.5, 1.5);
 /** A flat shape laid on the land, cut small enough to follow it: a fan from its middle. */
@@ -52,7 +52,6 @@ export function squareOf(k: Kit) {
   k.detail(() => {
     for (let i = 0; i < 46; i++) { const e = i * 2.4, r = 6.6 + 6 * Math.sqrt((i * 0.618) % 1), p: V2 = [m[0] + Math.cos(e) * r, m[1] + Math.sin(e) * r]; if (Math.hypot(p[0] - m[0] - 3.4, p[1] - m[1] + 3.4) < 6.6 || (p[0] - m[0] > 6 && p[1] - m[1] < -2)) continue; k.shrub(p[0], G(p) + 0.28, p[1], 0.55 + R() * 0.55, 200 + i); }
     for (let i = 0; i < 12; i++) { const e = (i / 12) * 6.2832 + 0.2, p: V2 = [m[0] + 3.4 + Math.cos(e) * 4.6, m[1] - 3.4 + Math.sin(e) * 3.4]; if (Math.cos(e) > 0.5 && Math.sin(e) < 0.2) continue; k.box('stone', p[0], G(p) + 0.38, p[1], 0.7, 0.42, 0.25, -e + 1.57, L(118, 112, 102)); }
-    people(k, [[m[0] + 3, m[1] - 4, 1], [m[0] + 1, m[1] - 2, 3], [m[0] + 5, m[1] - 2.4, 5]], G(m) + 0.42);
   });
   // --- trees beside the cars' way down, the kiosk, the vents, the trees and the lawn by the taxis
   const bed: V2[] = [[3449.6, 3178.6], [3457.6, 3176.2], [3478.6, 3193.6], [3475.6, 3198.2]]; lay(k, 'conc', bed, 0.3, { col: rgb(88, 94, 56), aux: [0, 0, 0] }, 3), kerb(k, bed, 0.4, 0.34, stone);
@@ -68,7 +67,7 @@ export function squareOf(k: Kit) {
   k.detail(() => {
     for (let i = 0; i <= 5; i++) { const u = (bs.len * i) / 5; bs.box('metal', u - 0.05, u + 0.05, by, by + 2.75, -0.75, -0.65, STEEL); if (i < 5 && i !== 2) bs.pane(u, u + bs.len / 5, by + 0.3, by + 2.4, -0.7, 0.08, 0.8), new Face(k, bs.xz(u + bs.len / 5, -0.7), bs.xz(u, -0.7)).pane(0, bs.len / 5, by + 0.3, by + 2.4, 0, 0.08, 0.8); }
     for (const u of [2.2, 11]) bs.box('metal', u, u + 2, by + 0.42, by + 0.5, -0.55, -0.15, L(112, 92, 72), true);
-    bs.sign('yongsan_bus', 6.8, by + 1.5, 1.9, -0.6); people(k, [[...bs.xz(4.6, 0.2), 0.8], [...bs.xz(5.6, 0), 0.6], [...bs.xz(9, 0.3), 1.4], [...bs.xz(13.4, 0.1), 0.2]], by + 0.02);
+    bs.sign('yongsan_bus', 6.8, by + 1.5, 1.9, -0.6);
     const gs: V2[] = [[3525.2, 3168.6], [3528.6, 3163.4], [3530.2, 3158], [3530.2, 3152.8]];
     for (let i = 0; i < 3; i++) for (const [p, r] of [[gs[i], gs[i + 1]], [gs[i + 1], gs[i]]]) { const e = new Face(k, p, r), y = G(p); e.pane(0, e.len, y + 0.15, y + 2.1, 0.01, 0.12, 0.9); e.box('metal', -0.05, 0.05, y, y + 2.2, -0.05, 0.05, STEEL); e.box('metal', 0, e.len, y + 2.1, y + 2.18, -0.04, 0.04, STEEL); }
     const tx = new Face(k, [3530.6, 3152.4], [3533.4, 3149.2]); poster(tx, 'yongsan_taxi', 0.3, 3.3, G([3532, 3151]) + 2.3, G([3532, 3151]) + 3.7, 0.1, { night: 0.8 }); for (const u of [0.3, 3.3]) tx.box('metal', u - 0.06, u + 0.06, G([3532, 3151]), G([3532, 3151]) + 2.3, -0.1, 0.02, STEEL);
@@ -76,7 +75,6 @@ export function squareOf(k: Kit) {
     for (let i = 0; i < 11; i++) { const p = P(-98 + i * 0.75, 116.5 + i * 0.5); bike(k, p[0], G(p), p[1], 0.3, [rgb(60, 84, 110), rgb(140, 60, 54), rgb(70, 74, 76), rgb(96, 120, 84)][i % 4]); }
   });
   for (const [s, t] of [[-95, 84], [-66, 97], [-54, 82], [-12, 90], [12, 92], [40, 92], [-102, 97]]) { const p = P(s, t); lamp(k, p[0], p[1], G(p), 7.4, 0.74); }
-  k.detail(() => people(k, [[-70, 84], [-62, 86], [-58, 94], [-36, 100], [-30, 90], [-14, 96], [-4, 88], [6, 93], [22, 91], [34, 93], [50, 91], [-82, 86], [-88, 99], [-44, 84], [-20, 100]].map(([s, t], i) => [...P(s, t), i * 2.3] as [number, number, number]), 0.02 + G(P(-20, 92))));
   // --- the cars' way down beside the left block: striped cheeks, the height bar with its boards, a pay hut
   for (const [p, q2] of [[[3436.75, 3184.6], [3417.5, 3169]], [[3434.45, 3188.4], [3410.75, 3172.15]]] as [V2, V2][]) for (const e of [new Face(k, p, q2), new Face(k, q2, p)]) { const y = G(p); e.box('conc', 0, e.len, y - 0.4, y + 1.05, -0.15, 0.15, L(150, 146, 134, 3, 0)); k.detail(() => { for (let u = 0.3; u < e.len - 0.8; u += 1.6) e.rect('metal', u, u + 0.8, y + 0.55, y + 1, 0.16, L(178, 146, 52)); }); }
 }

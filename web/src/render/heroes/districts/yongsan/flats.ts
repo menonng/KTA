@@ -1,7 +1,7 @@
 // Two towers of flats by the avenue: the waving one of round bays and pale floor slabs behind the stepped tower, and the
 // stone one shaped like a cross opposite it.
 import { Face, type Kit, type Look, type V2 } from '../../kit';
-import { bed, DARK, front, inset, L, off, people, plant, railing, rgb, SOOT, STEEL } from './parts';
+import { bed, DARK, front, inset, L, off, plant, railing, rgb, SOOT, STEEL } from './parts';
 
 const WAVE: V2[] = [[3841.5, 3321], [3842.6, 3323.8], [3838.2, 3330.4], [3838.45, 3333.45], [3839.6, 3335.75], [3845.25, 3340.05], [3845.7, 3341.4], [3842.5, 3346.85], [3836.45, 3353.8], [3829.3, 3349.3], [3823.35, 3349.35], [3819.35, 3354.85], [3816.8, 3355.6], [3811.3, 3352.8], [3806.5, 3348.35], [3806.3, 3346.1], [3811.1, 3338.8], [3810.6, 3333.95], [3804.8, 3329], [3804.9, 3327.1], [3812.9, 3317.25], [3818.6, 3320.95], [3824.85, 3320.7], [3829.85, 3315.35], [3832.8, 3314.6], [3837.4, 3317.1]];
 
@@ -87,8 +87,6 @@ export function wave(k: Kit) {
   const w = B.find((f) => f.len > 12)!, q = B.find((f) => f.len > 7.5 && f.len < 7.7)!;
   for (const [f, u, v, e] of [[w, 0.3, 2, 861], [w, w.len - 2, w.len - 0.3, 862]] as const) bed(k, [f.xz(u, 0.4), f.xz(v, 0.4), f.xz(v, 1.6), f.xz(u, 1.6)], 0.5, e, 0.5);
   k.detail(() => { for (let i = 0; i < 6; i++) { const p = q.xz(0.4 + i * 1.4, 3); k.tube('metal', p[0], p[1], 0.07, 0, 0.85, STEEL, 8); } const p = w.xz(1.2, 0.25); k.tube('metal', p[0], p[1], 0.055, 0, 10, STEEL, 6); });
-  const o = w.xz(w.len / 2 + 1, 2.2), e = q.xz(3, 2);
-  people(k, [[o[0], o[1], 1], [o[0] - 0.9, o[1] + 0.3, -2], [e[0], e[1], 2.4]]);
 }
 
 const BEIGE: V2[] = [[3482.4, 3322.2], [3482.85, 3331], [3489.45, 3336.35], [3503.3, 3337.85], [3501.7, 3352.6], [3492.15, 3351.6], [3487.5, 3356.9], [3486.7, 3369.15], [3473.15, 3368.25], [3473.85, 3357.7], [3466.8, 3352.25], [3456.45, 3353.9], [3454.3, 3340.45], [3464.55, 3338.85], [3469.5, 3331.15], [3469.05, 3322.9]];
@@ -182,6 +180,4 @@ export function beige(k: Kit) {
     for (let i = 0; i < 6; i++) { const p = at(6 + i * 0.7, 7.4); k.tube('metal', p[0], p[1], 0.07, 0, 0.85, STEEL, 8); }
     for (let i = 0; i < 4; i++) { const a = at(12.2 + i * 0.7, 1.1), b = at(12.2 + i * 0.7, 1.9); k.bar('metal', [a[0], 0, a[1]], [a[0], 0.8, a[1]], 0.05, 0.05, STEEL), k.bar('metal', [b[0], 0, b[1]], [b[0], 0.8, b[1]], 0.05, 0.05, STEEL), k.bar('metal', [a[0], 0.8, a[1]], [b[0], 0.8, b[1]], 0.05, 0.05, STEEL); }
   });
-  const p = at(6.6, 2), q = at(7.5, 2.4);
-  people(k, [[p[0], p[1], 0.5], [q[0], q[1], -2.2]]);
 }

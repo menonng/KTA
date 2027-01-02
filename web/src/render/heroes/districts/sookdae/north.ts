@@ -1,7 +1,7 @@
 // The first campus round its avenue: the office hall in two wings under mansard roofs, the students' hall in white bands with a
 // round glass café at its corner, the western halls (bands of concrete that step out, a box of green glass), the small glass hall
 // for new firms by the lane.
-import { disc, guest, I } from '../../indoors';
+import { disc, I } from '../../indoors';
 import { fitOut } from '../../trades';
 import { Face, rgb, rng, shade, type Kit, type Look, type V2 } from '../../kit';
 import { door } from '../yeouido/parts';
@@ -52,8 +52,8 @@ export function unionHall(k: Kit) {
   const fan = Array.from({ length: N + 1 }, (_, i) => P(i, r - 0.1)); k.cap('conc', fan, yt + 0.8, L(rgb(150, 150, 146), 1.2, 1.2)), k.cap('inn', fan, yf + 0.01, I(rgb(150, 122, 92), 1.6, 0.1)), k.cap('inn', fan, yf + 3.35, I(rgb(214, 208, 196), 2, 0.3), true), k.cap('inn', fan, yf + 3.6, I(rgb(150, 122, 92), 1.6, 0.1)), k.cap('inn', fan, yt - 0.02, I(rgb(220, 216, 206), 2, 0.35), true);
   const bk = new Face(k, [c[0] - r, c[1] - 1.5], [c[0] + r, c[1] - 1.5]); bk.rect('inn', 0, bk.len, yf, yt, 0, I(rgb(206, 190, 164), 4, 0.25));
   k.detail(() => {
-    bk.box('inn', 3, 9.6, yf, yf + 1.1, 0.3, 1, I(rgb(98, 70, 50), 3)), bk.box('inn', 3, 9.6, yf + 2, yf + 2.9, 0.02, 0.1, I(rgb(40, 44, 48), 3, 0.2)); for (let i = 0; i < 5; i++) bk.box('inn', 3.3 + i * 1.26, 4.3 + i * 1.26, yf + 2.1, yf + 2.8, 0.1, 0.12, I(rgb(232, 222, 200), 3, 0.7)); guest(k, ...bk.at(5.4, yf, 0.1), 0, false, rgb(52, 60, 76), rgb(26, 22, 20), 3);
-    const R = rng(21); for (let i = 0; i < 9; i++) { const t = 0.3 + (i % 5) * 0.62, q = i < 5 ? 4.6 : 3, x = c[0] + q * Math.cos(t), z = c[1] + q * 0.78 * Math.sin(t), y = i % 2 ? yf : yf + 3.6; k.tube('inn', x, z, 0.36, y + 0.7, y + 0.74, I(rgb(176, 138, 96), 1), 10), k.tube('inn', x, z, 0.035, y, y + 0.7, I(rgb(40, 40, 42), 1), 6), guest(k, x + 0.62, y + 0.44, z, -1.57, true, rgb(90 + R() * 110, 84 + R() * 90, 84 + R() * 90), rgb(28, 24, 22), 1); }
+    bk.box('inn', 3, 9.6, yf, yf + 1.1, 0.3, 1, I(rgb(98, 70, 50), 3)), bk.box('inn', 3, 9.6, yf + 2, yf + 2.9, 0.02, 0.1, I(rgb(40, 44, 48), 3, 0.2)); for (let i = 0; i < 5; i++) bk.box('inn', 3.3 + i * 1.26, 4.3 + i * 1.26, yf + 2.1, yf + 2.8, 0.1, 0.12, I(rgb(232, 222, 200), 3, 0.7));
+ for (let i = 0; i < 9; i++) { const t = 0.3 + (i % 5) * 0.62, q = i < 5 ? 4.6 : 3, x = c[0] + q * Math.cos(t), z = c[1] + q * 0.78 * Math.sin(t), y = i % 2 ? yf : yf + 3.6; k.tube('inn', x, z, 0.36, y + 0.7, y + 0.74, I(rgb(176, 138, 96), 1), 10), k.tube('inn', x, z, 0.035, y, y + 0.7, I(rgb(40, 40, 42), 1), 6); }
   });
   // the shop beside it on the avenue and the door: real rooms under a canopy; the name over it
   const wf = F.find((f) => f.n[0] < -0.8)!, u0 = wf.len - 17, h = wf.part(u0, u0 + 13, 0.78), y = at(h, T, 4) + 0.1;
@@ -82,7 +82,7 @@ export function westHalls(k: Kit) {
     k.detail(() => { const m = Math.round(l / 2.7); for (let i = 1; i < m; i++) f.box('metal', (i * l) / m - 0.035, (i * l) / m + 0.035, y0 + fl, gt - 0.5, 0, 0.13, L(rgb(176, 184, 182))); });
     // the ground floor clear, a lobby behind
     f.rect('inn', 0.4, l - 0.4, a, y0 + fl - 0.2, -2.6, I(rgb(198, 186, 162), 3, 0.28)), k.quad('inn', f.at(0.4, a + 0.02, 0), f.at(l - 0.4, a + 0.02, 0), f.at(l - 0.4, a + 0.02, -2.6), f.at(0.4, a + 0.02, -2.6), I(rgb(150, 144, 134), 1)), k.quad('inn', f.at(0.4, y0 + fl - 0.2, -2.6), f.at(l - 0.4, y0 + fl - 0.2, -2.6), f.at(l - 0.4, y0 + fl - 0.2, 0), f.at(0.4, y0 + fl - 0.2, 0), I(rgb(216, 212, 202), 2, 0.35)), f.pane(0.4, l - 0.4, a, y0 + fl - 0.2, 0.01, 0.12, 1.15);
-    k.detail(() => { for (let u = 0.4; u < l; u += 2.02) f.box('metal', u - 0.04, u + 0.04, a, y0 + fl - 0.2, -0.05, 0.1, L(DARK)); for (let u = l * 0.5; u < l * 0.5 + 5; u += 2.6) door(f, u, a, 0.08, 2, 2.4); const R = rng(Math.round(l)); for (let u = 3; u < l - 2; u += 5) { const q = f.at(u, a + 0.02, -1.6); k.box('inn', q[0], a + 0.02, q[2], 0.9, 0.42, 0.34, 0.1, I(rgb(104, 122, 130), 1.5)), guest(k, q[0], a + 0.46, q[2], Math.atan2(f.n[0], f.n[1]), true, rgb(90 + R() * 110, 84 + R() * 90, 84 + R() * 90), rgb(28, 24, 22), 1.5); } });
+    k.detail(() => { for (let u = 0.4; u < l; u += 2.02) f.box('metal', u - 0.04, u + 0.04, a, y0 + fl - 0.2, -0.05, 0.1, L(DARK)); for (let u = l * 0.5; u < l * 0.5 + 5; u += 2.6) door(f, u, a, 0.08, 2, 2.4);  for (let u = 3; u < l - 2; u += 5) { const q = f.at(u, a + 0.02, -1.6); k.box('inn', q[0], a + 0.02, q[2], 0.9, 0.42, 0.34, 0.1, I(rgb(104, 122, 130), 1.5)); } });
   }
   k.cap('conc', S, gt - 0.4, L(rgb(150, 156, 156), 2, 2)); G.forEach((f) => f.box('metal', -0.4, f.len + 0.4, gt, gt + 0.4, -1.6, 1.5, L(rgb(168, 172, 170), 2.7, 0), true));
   gear(k, [[3370, 1300, 4, 3], [3372, 1318, 5, 3], [3382, 1326, 3, 3]], gt - 0.4, 0.09);

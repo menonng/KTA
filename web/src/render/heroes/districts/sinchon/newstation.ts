@@ -73,16 +73,16 @@ export function newStation(k: Kit) {
     board(6.2, 11.8, rgb(40, 66, 110), 'sc_toTrain', 0.5, rgb(212, 214, 212)), board(18, 24, rgb(38, 92, 76), 'sc_gg', 0.52, rgb(214, 214, 208)), board(28, 32.4, rgb(74, 52, 40), 'sc_coffee', 0.46, rgb(214, 200, 168));
     for (const [a, b] of all) f.wash(a, b, 5.3, 7, 0.012, rgb(40, 44, 48));
     camera(f, 15.45, 3.6), camera(f, 33.8, 3.6);
-    // ---- the waiting hall: benches, ticket machines, the list of trains, a lift, a window with its clerk
+    // ---- the waiting hall: benches, ticket machines, the list of trains, a lift, a ticket window
     const [a, b] = bays[0], q = inside(k, f, sill, d - 0.05, 41), dark = rgb(38, 40, 44);
     chamber(k, f, a, b, sill, hd, d - 0.05, 9, { floor: rgb(150, 148, 142), wall: rgb(184, 184, 178), ceil: rgb(206, 207, 204), lamps: 'grid' });
     k.detail(() => {
-      q.box(a + 0.3, a + 4.4, 0, 1.05, 7.4, 7.8, rgb(96, 100, 104)), q.box(a + 0.3, a + 4.4, 1.05, 1.1, 7.3, 7.85, rgb(206, 204, 196)), q.box(a + 0.3, a + 4.4, 1.1, 2.3, 7.58, 7.6, rgb(150, 176, 180), 0.2), q.box(a + 0.3, a + 4.4, 2.3, 2.75, 7.4, 7.8, rgb(44, 72, 116), 0.5), q.who(a + 1.4, 8.4, true, 0), q.who(a + 3.2, 8.4, true, 0), q.who(a + 1.5, 6.6, false, 3.1);
-      for (let i = 0; i < 3; i++) { const u = a + 5.3 + i * 1.05; q.box(u, u + 0.8, 0, 1.75, 8.2, 8.9, rgb(132, 140, 146)), q.box(u + 0.1, u + 0.7, 0.95, 1.45, 8.16, 8.2, rgb(70, 130, 176), 1.2), q.box(u, u + 0.8, 1.75, 2, 8.15, 8.9, rgb(44, 72, 116), 0.5); } q.who(a + 6.7, 7.5, false, 3.2);
+      q.box(a + 0.3, a + 4.4, 0, 1.05, 7.4, 7.8, rgb(96, 100, 104)), q.box(a + 0.3, a + 4.4, 1.05, 1.1, 7.3, 7.85, rgb(206, 204, 196)), q.box(a + 0.3, a + 4.4, 1.1, 2.3, 7.58, 7.6, rgb(150, 176, 180), 0.2), q.box(a + 0.3, a + 4.4, 2.3, 2.75, 7.4, 7.8, rgb(44, 72, 116), 0.5);
+      for (let i = 0; i < 3; i++) { const u = a + 5.3 + i * 1.05; q.box(u, u + 0.8, 0, 1.75, 8.2, 8.9, rgb(132, 140, 146)), q.box(u + 0.1, u + 0.7, 0.95, 1.45, 8.16, 8.2, rgb(70, 130, 176), 1.2), q.box(u, u + 0.8, 1.75, 2, 8.15, 8.9, rgb(44, 72, 116), 0.5); }
       q.box(b - 2.6, b - 0.9, 0, 2.5, 8.85, 8.97, rgb(150, 152, 150)), q.box(b - 2.45, b - 1.05, 0, 2.3, 8.82, 8.86, rgb(186, 188, 186)), q.box(b - 1.76, b - 1.74, 0, 2.3, 8.8, 8.82, dark), q.box(b - 2, b - 1.5, 2.6, 2.78, 8.84, 8.95, rgb(206, 120, 70), 1.4);
       q.box(a + 4.9, a + 8.3, 2.55, 3.25, 4.4, 4.5, dark); for (let i = 0; i < 4; i++) q.box(a + 5.05, a + 8.15 - (i % 2) * 0.7, 2.64 + i * 0.14, 2.7 + i * 0.14, 4.38, 4.4, i === 3 ? rgb(190, 206, 210) : rgb(214, 150, 70), 1.3); for (const u of [a + 5.2, a + 8]) q.bar([u, 3.25, 4.45], [u, hd - sill, 4.45], 0.03, dark);
-      for (const [u, v] of [[a + 1.2, 2.4], [b - 3.6, 2.4], [b - 3.6, 4.6]]) { q.box(u, u + 2.5, 0.4, 0.46, v, v + 0.5, rgb(150, 156, 160)), q.box(u, u + 2.5, 0.46, 0.85, v + 0.5, v + 0.54, rgb(150, 156, 160)); for (const e of [0.2, 2.25]) q.box(u + e, u + e + 0.06, 0, 0.4, v + 0.1, v + 0.45, dark); q.who(u + 0.5 + q.R() * 1.4, v + 0.25, true, 0); }
-      q.who(b - 1.6, 7.2, false, 3.1), q.who(a + 5.2, 3.2, false, 0.5), q.box(a + 5.6, a + 5.95, 0.05, 0.62, 3.1, 3.4, rgb(62, 78, 98)), q.box(a + 0.3, a + 1, 0, 1.9, 1, 1.8, rgb(150, 60, 52)), q.box(a + 1, a + 1.02, 0.8, 1.75, 1.05, 1.75, rgb(214, 214, 206), 0.9);
+      for (const [u, v] of [[a + 1.2, 2.4], [b - 3.6, 2.4], [b - 3.6, 4.6]]) { q.box(u, u + 2.5, 0.4, 0.46, v, v + 0.5, rgb(150, 156, 160)), q.box(u, u + 2.5, 0.46, 0.85, v + 0.5, v + 0.54, rgb(150, 156, 160)); for (const e of [0.2, 2.25]) q.box(u + e, u + e + 0.06, 0, 0.4, v + 0.1, v + 0.45, dark); }
+      q.box(a + 5.6, a + 5.95, 0.05, 0.62, 3.1, 3.4, rgb(62, 78, 98)), q.box(a + 0.3, a + 1, 0, 1.9, 1, 1.8, rgb(150, 60, 52)), q.box(a + 1, a + 1.02, 0.8, 1.75, 1.05, 1.75, rgb(214, 214, 206), 0.9);
     });
     shops(k, f, bays[1][0], bays[1][1], sill, hd, d - 0.05, ['market'], 12, rgb(196, 196, 192)), shops(k, f, bays[2][0], bays[2][1], sill, hd, d - 0.05, ['cafe'], 8, rgb(150, 112, 86));
     // goods: a shutter, a door, meters

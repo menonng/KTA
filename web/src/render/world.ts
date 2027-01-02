@@ -393,12 +393,6 @@ vec3 kRoom(vec2 cell, vec3 r, vec3 size, float seed, float kind, out float back)
     float wx = fpos < 0.5 ? W - 0.6 : 0.0;
     if (s3 > 0.35) KB(vec3(wx, 0.0, D * 0.35), vec3(wx + 0.6, 1.95, D * 0.35 + 1.0), 16.0);
   }
-  // Someone inside (a third of rooms): a standing figure partway in.
-  if (kH1(seed * 12.7) < 0.33) {
-    float px = W * (0.2 + 0.6 * kH1(seed * 13.3)), pz = 1.3 + (D - 2.5) * kH1(seed * 14.1);
-    KB(vec3(px - 0.22, 0.0, pz - 0.13), vec3(px + 0.22, 1.42, pz + 0.13), 17.0);
-    KB(vec3(px - 0.1, 1.42, pz - 0.1), vec3(px + 0.1, 1.66, pz + 0.1), 18.0);
-  }
   if (fid >= 0.0) {
     vec3 q = p + rr * ft;
     float g = kH2(floor(vec2(q.z / 0.22 + q.x * 3.0, q.y / 0.36)) + seed);
@@ -419,9 +413,7 @@ vec3 kRoom(vec2 cell, vec3 r, vec3 size, float seed, float kind, out float back)
       fid < 13.5 ? vec3(0.16, 0.17, 0.2) :                                                                              // office chairs
       fid < 14.5 ? mix(vec3(0.45, 0.47, 0.5), vec3(0.55, 0.4, 0.3), step(0.5, kH1(seed * 7.7))) :                       // sofa
       fid < 15.5 ? (q.y > 0.42 ? vec3(0.92, 0.9, 0.86) : vec3(0.5, 0.38, 0.28)) :                                       // bed
-      fid < 16.5 ? mix(vec3(0.82, 0.8, 0.76), vec3(0.55, 0.42, 0.3), step(0.5, s1)) :                                  // headboard / wardrobe
-      fid < 17.5 ? mix(vec3(0.15, 0.16, 0.2), vec3(0.6, 0.55, 0.48), step(0.6, kH1(seed * 15.7))) * mix(1.0, 0.55, step(q.y, 0.8)) : // person
-      vec3(0.08, 0.06, 0.05);                                                                                           // head (hair)
+      mix(vec3(0.82, 0.8, 0.76), vec3(0.55, 0.42, 0.3), step(0.5, s1));                                  // headboard / wardrobe
     if (fid > 6.5 && fid < 7.5) return fc;
     float sh = fn.y > 0.5 ? 1.0 : abs(fn.x) > 0.5 ? 0.72 : 0.86;
     c = fc * 0.95 * sh * mix(1.0, 0.6, q.z / size.z);

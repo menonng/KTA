@@ -1,7 +1,7 @@
 // 마포아트센터 in 대흥동: a long street wing of pale stone lifted off the plaza at its north end, a fan-shaped hall behind it with a
 // bowed front of glass under a steel visor, the glass foyer before that, and a second block whose stone upper half leans out over
 // three storeys of glass (docs/districts/gongdeok.md section 8). Measured in 360° photographs of 2025 and 2026.
-import { disc, guest, I } from '../../indoors';
+import { disc, I } from '../../indoors';
 import { Face, inset, rgb, shade, type Kit, type V2, type V3 } from '../../kit';
 import { curtain, punch, tree } from '../yeouido/blocks';
 import { Plan } from '../yeouido/parts';
@@ -135,7 +135,6 @@ export function artFoyer(k: Kit) {
     for (const q of [p.xz(4, 5), p.xz(18, 8), p.xz(30, 4)]) { post(k, q[0], q[1], 5.4, 0.4, { col: rgb(150, 154, 156) }), post(k, q[0], q[1], 5.2, 2.5, { col: rgb(150, 154, 156) }); }
     racks(k, [1781, 776.3], [1790, 775.1], 10); bollards(k, [1754.5, 776.4], [1772, 774.2], 9);
     bed(k, [[1774, 776.2], [1779, 775.6], [1779.3, 777.6], [1774.3, 778.2]], { seed: 9, h: 0.4, dense: 1.2 }); bench(k, [1783, 781.5], [1785.4, 781.1], { wood: true }), bench(k, [1787, 780.9], [1789.4, 780.5], { wood: true });
-    for (let i = 0; i < 4; i++) { const q = p.xz(8 + i * 7, 3.5 + (i % 3) * 2); guest(k, q[0], 0.03, q[1], i * 2, false, [rgb(70, 78, 92), rgb(186, 176, 160), rgb(60, 60, 64), rgb(120, 86, 74)][i], rgb(28, 24, 22), 0.3); }
   });
 }
 

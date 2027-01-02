@@ -82,7 +82,7 @@ export function cityTower(k: Kit) {
   g.box('metal', 10.2, 20.6, 3.5, 3.85, 0, 2.6, white, true), g.letters('seoulstn_city_bay' as any, 15.4, 3.9, 0.5, { col: rgb(206, 208, 206), d: 2.3, t: 0.08, night: 1.1, day: 0.1 });
   k.detail(() => { for (const u of [11.5, 13.5, 15.4, 17.3, 19.3]) g.box('lamp', u - 0.14, u + 0.14, 3.47, 3.5, 1.2, 1.48, { col: rgb(255, 234, 200) }, true); for (const u of [10.6, 20.2]) g.k.bar('metal', g.at(u, 5.2, 0), g.at(u, 3.85, 2.3), 0.06, 0.06, L(STEEL)); for (const y of [0.16, 0.32]) g.box('stone', 10.2, 20.6, y - 0.16, y, 0, y > 0.2 ? 0.01 : 0.02, stone); });
   kerb(k, g, 1.5, g.len - 1, 5, { beds: [[1.6, 5], [5.8, 9.4], [21.4, 25], [25.8, 29]], d: 0.35, post: 3.2, gap: 3 }), ashtray(k, ...g.at(9.8, 0, 1)), bench(k, g, 21.8, 24, 1.6);
-  // ---- round the bay: a coffee house in the whole curve behind bent glass, its floor, counter, tables and guests really there
+  // ---- round the bay: a coffee house in the whole curve behind bent glass, its floor, counter, tables
   { const r = inset(bay, 0.45), F = k.faces(r), open = F.map((_, i) => i).filter((i) => F[i].len < 9);
     storeyOf(k, r, 0.1, 4.7, open, { floor: rgb(122, 104, 86), wall: rgb(150, 134, 116), ceil: rgb(74, 72, 70), lit: 1 });
     for (const f of k.faces(bay)) if (f.len < 9) f.rect('stone', 0, f.len, 4.7, base, 0.1, stone), f.box('stone', 0, f.len, 4.55, 4.72, -0.5, 0.16, stone), f.box('stone', 0, f.len, 0, 0.35, -0.5, 0.04, stone);
@@ -90,9 +90,9 @@ export function cityTower(k: Kit) {
     // (looking in from the west)
     const s = new Face(k, [4263.7, 331], [4272.5, 345.6]), q = inside(k, s, 0.12, 0, 77), T = rgb(176, 136, 92);
     k.detail(() => {
-      q.box(4.5, 13.5, 0, 1.08, 7.2, 7.9, rgb(70, 62, 56)), q.box(4.4, 13.6, 1.08, 1.13, 7.1, 8, rgb(196, 190, 178)), q.box(6, 7, 1.13, 1.6, 7.3, 7.8, rgb(170, 172, 174)), q.box(8, 9.6, 1.13, 1.5, 7.3, 7.8, rgb(206, 176, 128), 0.5), q.who(7.6, 8.5), q.who(10.6, 8.4), q.who(9, 6.2, false, 3);
+      q.box(4.5, 13.5, 0, 1.08, 7.2, 7.9, rgb(70, 62, 56)), q.box(4.4, 13.6, 1.08, 1.13, 7.1, 8, rgb(196, 190, 178)), q.box(6, 7, 1.13, 1.6, 7.3, 7.8, rgb(170, 172, 174)), q.box(8, 9.6, 1.13, 1.5, 7.3, 7.8, rgb(206, 176, 128), 0.5);
       s.pic('menu', 6, 11.5, 2.5, 3.6, -9.4, 0.9, 6);
-      for (const [u, v] of [[2.5, 2.4], [5.5, 2], [8.5, 1.8], [11.5, 2], [14, 2.8], [3.5, 5], [11, 4.6], [6.8, 4.4]]) { q.box(u - 0.35, u + 0.35, 0.7, 0.74, v - 0.35, v + 0.35, T), q.box(u - 0.03, u + 0.03, 0, 0.7, v - 0.03, v + 0.03, rgb(40, 40, 42)); for (const e of [-0.75, 0.75]) q.box(u + e - 0.2, u + e + 0.2, 0.42, 0.46, v - 0.2, v + 0.2, rgb(60, 52, 46)), q.box(u + e * 1.25 - 0.02, u + e * 1.25 + 0.02, 0.46, 0.9, v - 0.2, v + 0.2, rgb(60, 52, 46)); if (q.R() < 0.7) q.who(u - 0.75, v, true, 1.57); if (q.R() < 0.5) q.who(u + 0.75, v, true, -1.57); q.bar([u, 4.5, v], [u, 2.6, v], 0.015, rgb(20, 20, 20)), q.box(u - 0.16, u + 0.16, 2.4, 2.6, v - 0.16, v + 0.16, rgb(255, 222, 170), 2.4); }
+      for (const [u, v] of [[2.5, 2.4], [5.5, 2], [8.5, 1.8], [11.5, 2], [14, 2.8], [3.5, 5], [11, 4.6], [6.8, 4.4]]) { q.box(u - 0.35, u + 0.35, 0.7, 0.74, v - 0.35, v + 0.35, T), q.box(u - 0.03, u + 0.03, 0, 0.7, v - 0.03, v + 0.03, rgb(40, 40, 42)); for (const e of [-0.75, 0.75]) q.box(u + e - 0.2, u + e + 0.2, 0.42, 0.46, v - 0.2, v + 0.2, rgb(60, 52, 46)), q.box(u + e * 1.25 - 0.02, u + e * 1.25 + 0.02, 0.46, 0.9, v - 0.2, v + 0.2, rgb(60, 52, 46)); q.bar([u, 4.5, v], [u, 2.6, v], 0.015, rgb(20, 20, 20)), q.box(u - 0.16, u + 0.16, 2.4, 2.6, v - 0.16, v + 0.16, rgb(255, 222, 170), 2.4); }
     });
     const e = F.find((f) => f.len > 3.3 && f.len < 9 && f.n[0] < -0.5)!; door(k, e, e.len / 2 - 0.9, e.len / 2 + 0.9, 0.1, 2.5, 0.02, { leaves: 2, col: DARK });
     { const m = new Face(k, bay[12], bay[9]).part(0, 9.6, 0.9); m.letters('seoulstn_city_cafe' as any, 5, 4.86, 0.5, { col: rgb(208, 206, 198), d: -0.05, t: 0.08, night: 1.2, day: 0.08 }); }

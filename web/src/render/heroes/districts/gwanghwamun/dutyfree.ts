@@ -1,7 +1,7 @@
 // The duty-free house (세종대로 149): a blue curtain wall whose edges are bitten by pale bands of uneven length on its front to the
 // square, bands all the way along the other sides, round corners, a blank frieze with the name. 85.3 m. At its foot one tall hall
 // behind dark glass and square stone columns, steps, globes of light, white tubs. Panoramas of 2023-12 (docs/districts/gwanghwamun.md).
-import { ball, guest, room, shelves } from '../../indoors';
+import { ball, room, shelves } from '../../indoors';
 import { Face, rgb, rng, shade, type Kit, type V2 } from '../../kit';
 import type { NameId } from '../../letters';
 import { rail } from '../itaewon/parts';
@@ -71,16 +71,14 @@ export function dutyFree(k: Kit) {
     k.detail(() => {
       for (let u = 0; u <= I + 0.01; u += I / 20) i.box('metal', Math.min(u, I - 0.05), Math.min(u + 0.05, I), F, H1, -0.03, 0.08, L(dark));
       for (const y of [F, 2.9, 5.0, 7.1, H1 - 0.06]) i.box('metal', 0, I, y, y + 0.06, -0.03, 0.07, L(dark));
-      // booths of scent and skin care along the back under a lit band, glass counters before them, people between
+      // booths of scent and skin care along the back under a lit band, glass counters before them
       for (let m = 0; m < 6; m++) {
         const a = 0.5 + (m * (I - 0.6)) / 6, z = a + (I - 0.6) / 6 - 0.4, col = [rgb(44, 42, 46), rgb(150, 126, 112), rgb(58, 76, 72), rgb(120, 48, 46), rgb(190, 184, 172), rgb(52, 62, 92)][m];
         shelves(k, i, a + 0.15, z - 0.15, F + 0.5, F + 2.5, -deep + 0.5, 5, 'g_beauty', 60 + m, rgb(196, 190, 180), 0.45, deep - 0.5);
         q.box(a, z, 2.6, 3.3, deep - 1, deep - 0.3, col), q.box(a + 0.4, z - 0.4, 2.8, 3.1, deep - 1.03, deep - 1, rgb(226, 216, 196), 1.1), q.box(a, a + 0.14, 0, 2.6, deep - 1, deep - 0.3, col), q.box(z - 0.14, z, 0, 2.6, deep - 1, deep - 0.3, col);
         q.box(a + 0.5, z - 0.5, 0, 0.62, deep - 3, deep - 2.5, shade(col, 0.9)), q.box(a + 0.5, z - 0.5, 0.62, 0.98, deep - 3, deep - 2.5, rgb(206, 196, 176), 0.3), q.box(a + 0.45, z - 0.45, 0.98, 1.02, deep - 3.05, deep - 2.45, rgb(200, 202, 200));
         for (let t = 0; t < 9; t++) q.box(a + 0.7 + t * 0.38, a + 0.78 + t * 0.38, 1.02, 1.1 + ((t * 7) % 4) * 0.05, deep - 2.9, deep - 2.8, [rgb(190, 150, 120), rgb(110, 130, 140), rgb(190, 180, 160)][t % 3]);
-        q.who((a + z) / 2, deep - 2, 0.1);
       }
-      for (const [u, v, t] of [[3.5, 3.8, 2.8], [7.1, 2.4, 1.2], [10.6, 4.4, 3.3], [17, 4.2, 0.4], [23.4, 3.1, 2.2], [28.6, 4.6, 3.1], [30.4, 2.2, 5]]) q.who(Math.min(u, I - 1), v, t, false, 0.44, u);
       // long cloths hung behind the glass
       for (const [u, c] of [[2.0, rgb(62, 92, 122)], [5.0, rgb(120, 132, 136)], [8.0, rgb(150, 140, 118)], [24.2, rgb(62, 92, 122)], [27.6, rgb(120, 96, 76)]] as const) if (u + 2 < I) { q.flat(u, u + 1.9, 1.2, 7.6, 0.6, c, 0.05), q.flat(u + 0.25, u + 1.65, 5.6, 6.3, 0.58, shade(c, 1.7), 0.1); for (let t = 0; t < 7; t++) q.flat(u + 0.3, u + 0.9 + ((t * 5) % 4) * 0.22, 3 + t * 0.3, 3.1 + t * 0.3, 0.58, shade(c, 1.9), 0.1); }
       for (let u = 4.4; u < I; u += 5.7) for (const v of [2.6, 6]) { const p = i.xz(u, -v); k.tube('inn', p[0], p[1], 0.32, F, H1, { col: rgb(170, 164, 154), aux: [0, v, 1] }, 12); }
@@ -103,7 +101,6 @@ export function dutyFree(k: Kit) {
       for (const [u, v] of [[15.2, 17], [20, 21.8], [32, 33.8]]) { f.box('conc', u, v, 0, 0.72, 3.9, 4.5, L(rgb(156, 153, 146), 0.9, 0), true); for (let a = u + 0.3; a < v; a += 0.55) { const p = f.xz(a, 4.2); k.shrub(p[0], 0.64, p[1], 0.34, Math.round(a * 31)); } }
       for (const u of [12, 26]) for (const [a, h] of [[0, 4.3], [1.26, 3.3], [2.51, 3.7], [3.77, 3.1], [5.03, 3.5]]) { const r = a ? 0.45 : 0, p = f.xz(u + Math.cos(a) * r, 3.4 + Math.sin(a) * r); k.tube('metal', p[0], p[1], 0.05, 0, h, L(rgb(180, 182, 180)), 8), ball(k, 'face', [p[0], h + 0.2, p[1]], 0.22, { col: rgb(214, 208, 192), aux: [0.12, 1.5, 0] }, 10); }
       f.box('metal', 2.2, 7.6, 2.6, 9.0, 0.12, 0.2, L(rgb(150, 142, 128)), true), f.pic('ban_shop', 2.28, 7.52, 2.68, 8.92, 0.21, 0, 0.25, 'sign');
-      const p = f.at(27.8, F, 0.1); guest(k, p[0], p[1], p[2], 1.2, false, rgb(40, 44, 56), rgb(24, 22, 22), 0.4);
     });
     notice(i, doorA - 1.2, F + 1.2, 0.5, 0.7, 0.02), camera(f, e - 0.6, 5, 0.12), camera(f, b + 0.6, 5, 0.12);
   }

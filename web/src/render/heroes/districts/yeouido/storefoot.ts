@@ -1,7 +1,7 @@
 // The store at the pavement: glass 10 m high with shops' windows in it and pleated cloth over them, the doors and their canopies,
 // and under every truss the white pier with its two red brackets, the tie between them and the small white house below.
 import { fitOut, type Trade } from '../../trades';
-import { disc, guest, I } from '../../indoors';
+import { disc, I } from '../../indoors';
 import { rgb, rng, shade, type Face, type Kit, type V3 } from '../../kit';
 import { DARK as BLACKISH, door, L } from './parts';
 import { bench, camera, turning } from './street';
@@ -15,7 +15,7 @@ function glazing(k: Kit, f: Face, a: number, b: number, trades: readonly Trade[]
   if (o.shops !== false) {
     // (the last stretch of a long front is one wide show window: a painted wall, blocks, figures)
     const m = b - a > 25 ? b - 13 : b - a > 14.5 ? b - 9 : b; fitOut(k, f, a, m, 0.12, T - 0.25, D, trades, seed, rgb(150, 138, 120)), f.pane(a, b, 0.12, T - 0.25, D + 0.02, 0.28, 0.7);
-    if (m < b) { const c = [rgb(126, 74, 62), rgb(70, 92, 100), rgb(150, 128, 88)][seed % 3]; f.rect('inn', m, b, 0.12, T - 0.25, D - 2.2, I(c, 2, 0.35)), q3(k, 'inn', f.at(m, 0.14, D - 2.2), f.at(b, 0.14, D - 2.2), f.at(b, 0.14, D), f.at(m, 0.14, D), [0, 1, 0], I(shade(c, 0.7), 1, 0.1)), q3(k, 'inn', f.at(m, T - 0.27, D - 2.2), f.at(b, T - 0.27, D - 2.2), f.at(b, T - 0.27, D), f.at(m, T - 0.27, D), [0, -1, 0], I(rgb(60, 58, 56), 2)); k.detail(() => { f.pic('store_post', m + 3.4, m + 5.6, 0.7, 4.2, D - 2.17, 0.5, 2); for (const [u, h] of [[1.3, 0.5], [2.5, 0.9], [6.6, 0.7], [7.8, 0.35], ...(b - m > 10 ? [[9.9, 0.55], [11.6, 0.9]] : [])]) { f.box('inn', m + u - 0.45, m + u + 0.45, 0.14, 0.14 + h, D - 1.5, D - 0.7, I(rgb(206, 198, 184), 1, 0.15)); if (h > 0.6) guest(k, ...f.at(m + u, 0.15 + h, D - 1.1), Math.atan2(f.n[0], f.n[1]) + (u - 4.5) * 0.12, false, rgb(150, 90, 70), rgb(226, 222, 214), 1); } for (let u = m + 0.8; u < b; u += 1.5) f.box('lamp', u - 0.06, u + 0.06, T - 0.42, T - 0.3, D - 0.6, D - 0.45, L(rgb(255, 236, 200)), true); }); }
+    if (m < b) { const c = [rgb(126, 74, 62), rgb(70, 92, 100), rgb(150, 128, 88)][seed % 3]; f.rect('inn', m, b, 0.12, T - 0.25, D - 2.2, I(c, 2, 0.35)), q3(k, 'inn', f.at(m, 0.14, D - 2.2), f.at(b, 0.14, D - 2.2), f.at(b, 0.14, D), f.at(m, 0.14, D), [0, 1, 0], I(shade(c, 0.7), 1, 0.1)), q3(k, 'inn', f.at(m, T - 0.27, D - 2.2), f.at(b, T - 0.27, D - 2.2), f.at(b, T - 0.27, D), f.at(m, T - 0.27, D), [0, -1, 0], I(rgb(60, 58, 56), 2)); k.detail(() => { f.pic('store_post', m + 3.4, m + 5.6, 0.7, 4.2, D - 2.17, 0.5, 2); for (const [u, h] of [[1.3, 0.5], [2.5, 0.9], [6.6, 0.7], [7.8, 0.35], ...(b - m > 10 ? [[9.9, 0.55], [11.6, 0.9]] : [])]) { f.box('inn', m + u - 0.45, m + u + 0.45, 0.14, 0.14 + h, D - 1.5, D - 0.7, I(rgb(206, 198, 184), 1, 0.15)); } for (let u = m + 0.8; u < b; u += 1.5) f.box('lamp', u - 0.06, u + 0.06, T - 0.42, T - 0.3, D - 0.6, D - 0.45, L(rgb(255, 236, 200)), true); }); }
   }
   // (by day it stands dark blue-green; after dark the cloth behind it glows)
   f.pane(a, b, T, Y1, D, 0.5, 1.5);
@@ -72,7 +72,7 @@ function foot(k: Kit, f: Face, c: number, o: number, shop: boolean) {
   if (shop) {
     f.box('metal', a, b, 3.1, 4.2, -2.6, d1, L(WHITE, 1.8, 1.05)), f.box('metal', a, a + 0.5, 0, 3.1, -2.6, d1, L(WHITE, 0, 1.05)), f.box('metal', b - 0.5, b, 0, 3.1, -2.6, d1, L(WHITE, 0, 1.05)), f.box('stone', a, b, 0, 0.35, d1 - 0.3, d1, L(rgb(96, 95, 93), 1.2, 0));
     const h = f.part(a + 0.5, b - 0.5, d1 - 0.12); h.rect('inn', 0, h.len, 0.3, 3.1, -1.9, I(rgb(232, 220, 196), 1.5, 0.5)), q3(k, 'inn', h.at(0, 0.36, -1.9), h.at(h.len, 0.36, -1.9), h.at(h.len, 0.36, 0), h.at(0, 0.36, 0), [0, 1, 0], I(rgb(150, 136, 118), 0.8)); h.pane(0, h.len, 0.35, 3.1, 0, 0.08, 1);
-    k.detail(() => { for (const u of [0.9, 2.2, 3.5]) { const q = h.at(u, 0.4, -0.9); k.box('inn', q[0], 0.36, q[2], 0.34, u > 2 && u < 3 ? 0.7 : 0.35, 0.34, 0, I(rgb(206, 200, 190), 1, 0.15)), guest(k, q[0], u > 2 && u < 3 ? 1.06 : 0.71, q[2], Math.atan2(f.n[0], f.n[1]) + (u - 2.2) * 0.4, false, [rgb(132, 60, 52), rgb(196, 188, 172), rgb(54, 66, 88)][Math.round((u - 0.9) / 1.3)], rgb(224, 220, 212), 1); } h.box('lamp', 0.3, h.len - 0.3, 3, 3.06, -0.5, -0.35, L(rgb(255, 238, 206)), true); for (const u of [0, h.len / 2, h.len]) h.box('metal', u - 0.03, u + 0.03, 0.35, 3.1, -0.05, 0.05, L(FRAME)); });
+    k.detail(() => { for (const u of [0.9, 2.2, 3.5]) { const q = h.at(u, 0.4, -0.9); k.box('inn', q[0], 0.36, q[2], 0.34, u > 2 && u < 3 ? 0.7 : 0.35, 0.34, 0, I(rgb(206, 200, 190), 1, 0.15)); } h.box('lamp', 0.3, h.len - 0.3, 3, 3.06, -0.5, -0.35, L(rgb(255, 238, 206)), true); for (const u of [0, h.len / 2, h.len]) h.box('metal', u - 0.03, u + 0.03, 0.35, 3.1, -0.05, 0.05, L(FRAME)); });
   } else {
     f.box('metal', a, b, 0, 4.2, -2.6, d1, L(WHITE, 1.8, 1.05));
     k.detail(() => { f.box('metal', a + 0.7, a + 1.7, 0.05, 2.25, d1, d1 + 0.04, L(rgb(164, 168, 170))), f.box('metal', a + 1.52, a + 1.58, 1, 1.25, d1 + 0.04, d1 + 0.1, L(DARK)), f.rect('metal', a + 2.4, b - 0.5, 0.4, 2.3, d1 + 0.02, L(rgb(74, 78, 80), 0, 0.14)); for (let y = 0.45; y < 2.25; y += 0.14) f.box('metal', a + 2.4, b - 0.5, y, y + 0.05, d1, d1 + 0.07, L(rgb(150, 154, 156))); f.box('metal', a + 0.95, a + 1.45, 2.5, 2.62, d1, d1 + 0.22, L(BLACKISH)), f.rect('lamp', a + 1, a + 1.4, 2.47, 2.5, d1 + 0.2, L(rgb(255, 238, 206))); });
@@ -90,7 +90,6 @@ function side(k: Kit, sd: Side, seed: number, street: boolean) {
     // tall screens in the glass beside the doors
     for (const u of [m - 8.6, m + 8.6]) f.box('metal', u - 0.75, u + 0.75, 0.25, 2.65, D + 0.3, D + 0.55, L(rgb(30, 32, 36)), true), f.pic('store_post', u - 0.66, u + 0.66, 0.4, 2.55, D + 0.56, 1, 0.1);
     for (const u of [c[0] + 9, c[1] - 9, c[2] + 9, c[3] - 9]) bench(k, f.xz(u - 1.1, 1.6), f.xz(u + 1.1, 1.6), { col: rgb(150, 148, 144), w: 0.55 });
-    const R = rng(seed + 60); for (let i = 0; i < (street ? 6 : 2); i++) { const q = f.xz(m - 8 + 3 * i + R(), 2.2 + R() * 2.4); guest(k, q[0], 0.03, q[1], R() * 6.28, false, rgb(60 + R() * 120, 60 + R() * 100, 66 + R() * 90), rgb(28, 24, 22), -1); }
   });
 }
 /** The front on 국제금융로. */

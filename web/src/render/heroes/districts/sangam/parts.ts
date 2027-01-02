@@ -1,6 +1,6 @@
 // What the buildings round the broadcasters' square share: curtain walls in storeys, louvred ends, lobbies behind glass,
 // paving laid on the land, metasequoias, street lamps and the other things of the street.
-import { guest, I, room } from '../../indoors';
+import { I, room } from '../../indoors';
 import { fitOut, type Trade } from '../../trades';
 import { Face, inset, outward, rgb, rng, shade, type Kit, type Look, type Mat, type RGB, type V2, type V3 } from '../../kit';
 import { bollard, camera, door, notice } from '../itaewon/extras';
@@ -78,7 +78,7 @@ export const within = (r: V2[], x: number, z: number) => {
 export function shops(k: Kit, f: Face, u0: number, u1: number, y1: number, trades: Trade[], seed: number, o: { d?: number; post?: number; col?: RGB; door?: number; foot?: RGB; y0?: number; full?: number } = {}) {
   const d = o.d ?? 0, y0 = o.y0 ?? 0, w = u1 - u0, n = Math.max(1, Math.round(w / (o.post ?? 1.6))), c = L(o.col ?? DARK);
   f.rect('stone', u0, u1, y0 - 1.6, y0 + 0.12, d, L(o.foot ?? FOOT, 1.2, 0));
-  // (each fourth one fitted out to the last cup; the others with a counter, a wall of shelves, lamps and now and then somebody)
+  // (each fourth one fitted out to the last cup; the others with a counter, a wall of shelves, lamps)
   const m = Math.max(1, Math.round(w / 7)), every4 = o.full ?? 4, R = rng(seed * 19 + 2);
   for (let i = 0; i < m; i++) {
     const a = u0 + (w * i) / m + (i ? 0.06 : 0), b = u0 + (w * (i + 1)) / m - (i < m - 1 ? 0.06 : 0), t = trades[(seed + i) % trades.length];
@@ -91,7 +91,6 @@ export function shops(k: Kit, f: Face, u0: number, u1: number, y1: number, trade
       for (let j = 0; j < 4; j++) box(a + 0.3, b - 0.3, 0.6 + j * 0.62, 0.66 + j * 0.62, 5.6, 5.95, rgb(150, 134, 112)), box(a + 0.5 + R(), b - 0.5 - R() * 2, 0.66 + j * 0.62, 0.9 + j * 0.62, 5.65, 5.9, rgb(90 + R() * 90, 80 + R() * 80, 70 + R() * 80));
       box(c - 1.1, c + 1.1, 2.6, 3.3, 5.9, 5.97, rgb(150, 170, 176), 0.8);
       for (const e of [-1.6, 1.6]) if (b - a > 5) box(c + e - 0.55, c + e + 0.55, 0.8, 0.86, 1.4, 2.5, rgb(140, 112, 84)), box(c + e - 0.06, c + e + 0.06, 0.12, 0.8, 1.9, 2, DARK), box(c + e - 1.1, c + e - 0.75, 0.12, 0.6, 1.7, 2.15, rgb(64, 68, 74)), box(c + e + 0.75, c + e + 1.1, 0.12, 0.6, 1.7, 2.15, rgb(64, 68, 74));
-      if (i % 2) { const p = f.xz(c + (R() - 0.5) * 3, s - 3); guest(k, p[0], y0 + 0.12, p[1], R() * 6.3, false, rgb(70 + R() * 80, 70 + R() * 70, 74 + R() * 70), rgb(28, 24, 22), 3); }
     });
   }
   k.detail(() => {
@@ -112,7 +111,6 @@ export function lobby(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: n
   k.detail(() => {
     const c = u0 + w * (0.3 + 0.4 * R());
     if (w > 8) f.box('inn', c - 2.2, c + 2.2, y0, y0 + 1.1, d - deep + 1.2, d - deep + 2, I(rgb(92, 76, 62), deep - 2)), f.box('inn', c - 2.6, c + 2.6, y0 + 1.9, y0 + 3.1, d - deep + 0.02, d - deep + 0.1, I(rgb(110, 138, 152), deep, 0.8));
-    for (let i = 0; i < (o.people ?? Math.round(w / 9)); i++) { const p = f.xz(u0 + 1 + R() * (w - 2), d - 1.5 - R() * (deep - 4)); guest(k, p[0], y0, p[1], R() * 6.3, false, rgb(60 + R() * 90, 62 + R() * 80, 70 + R() * 70), rgb(28, 24, 22), 3); }
     for (let u = u0 + 3; u < u1 - 2; u += 6) f.box('inn', u, u + 1.8, y0, y0 + 0.45, d - 3.4, d - 2.7, I(rgb(70, 74, 80), 3));
     for (const u of every(u0, u1, n)) f.box('metal', Math.max(u0, u - 0.05), Math.min(u1, u + 0.05), y0, y1, d, d + 0.16, L(o.col ?? DARK));
     for (const y of [y0 + 0.06, y0 + 2.75, y1 - 0.06]) f.box('metal', u0, u1, y - 0.05, y + 0.05, d, d + 0.12, L(o.col ?? DARK));

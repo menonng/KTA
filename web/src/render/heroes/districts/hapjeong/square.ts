@@ -1,6 +1,6 @@
 // The four pale apartment towers at the 합정 crossing and the shops under them (docs/districts/hapjeong.md).
 import { Face, inset, outward, rgb, rng, shade, type Kit, type V2 } from '../../kit';
-import { shop, person } from './court';
+import { shop } from './court';
 import { cooler, DARK, L, mix } from './parts';
 import { aboard, ALU, bed, bench, bike, bin, bollard, camera, can, caged, grate, guard, hoops, INK, IRON, louvre, manhole, pipe, sheetOf, spots, tree, vent } from './street';
 
@@ -150,7 +150,6 @@ export function squareNorth(k: Kit) {
   k.block('stone', [e.xz(-0.3, 3.4), e.xz(e.len + 0.3, 3.4), e.xz(e.len + 0.3, -0.9), e.xz(-0.3, -0.9)], 0, 0.04, L(rgb(140, 137, 130), 0.9, 0.45));
   aboard(k, ...e.xz(15.4, 1.1), avenue + 0.3, 'hj_lunch', undefined, 0.95, 0.04), aboard(k, ...e.xz(30.2, 1), avenue - 0.3, 'hj_cafe', undefined, 0.95, 0.04), bin(k, ...e.xz(29, 2.6), 0.04), grate(k, ...e.xz(16, 1.9), flat, 3, 0.22, 0.04), manhole(k, ...e.xz(3.5, 1.3), 0.33, 0.04);
   hoops(k, ...n.xz(14, 1.3), avenue, 4, 0.7), bike(k, ...n.xz(13.3, 1.3), Math.atan2(n.n[0], n.n[1]) + 1.57, rgb(64, 88, 96)), bike(k, ...n.xz(14.7, 1.3), Math.atan2(n.n[0], n.n[1]) + 1.57, rgb(128, 120, 104));
-  k.detail(() => { [[10, 1.4, 0.3], [17.2, 1.5, 3.2], [18, 1.6, 2.9], [24.5, 1.2, 1.5]].forEach(([u, d, a], i) => person(k, e.at(u, 0.04, d), avenue + a, i)); });
   for (const u of [0.6, 33]) bollard(k, ...e.xz(u, 3), 0.04);
   for (const f of k.faces(Q)) if (f.len > 12) f.glass(1.4, f.len - 1.4, 6, 11.4, 0.04, { nu: Math.round(f.len / 2), nv: 2, col: rgb(84, 100, 102), line: 0.05, use: 2 });
 }
@@ -179,7 +178,7 @@ export function squareSouth(k: Kit) {
     if (i % 2) bench(k, ...f.xz(m, 1.9), yaw, 1.8), bin(k, ...f.xz(m + 1.6, 1.9)), aboard(k, ...f.xz(m - 2.4, 1), yaw + 0.3, i % 4 > 1 ? 'hj_lunch' : 'hj_cafe');
     else bed(k, f, m - 1.5, m + 1.5, 1.5, 2.4, 0.45, 400 + i, { l: L(rgb(132, 130, 124), 1.2, 0), m: 'stone', r: 0.42 }), tree(k, ...f.xz(m, 1.95), 5.4, 90 + i, 0.35);
     camera(k, f, 0.5, 4.9), grate(k, ...f.xz(m, 0.5), Math.atan2(-f.t[1], f.t[0]), 2, 0.22, 0.01), f.wash(0.2, f.len - 0.2, 4.45, 6.5, 0.02, rgb(70, 52, 32));
-    k.detail(() => (person(k, f.at(m + 2.6, 0, 1.5), yaw + 1.4 + i, i), i % 4 === 1 ? person(k, f.at(m + 3.3, 0, 1.6), yaw - 1.9, i + 3) : 0));
+    k.detail(() => (!(i % 4 === 1) && (0)));
   });
   { const f = long[0]; for (let i = 0; i < 6; i++) caged(k, f, 1 + i * 1.6, 13.2, -8); hoops(k, ...f.xz(3, 1.5), Math.atan2(f.n[0], f.n[1]), 3), bike(k, ...f.xz(2.7, 1.5), Math.atan2(f.n[0], f.n[1]) + 1.57, rgb(112, 62, 54)), manhole(k, ...f.xz(6, 1.3), 0.33, 0.01), pipe(k, f, 0.4, 0, 13.6, -0.9), vent(k, f, 1.2, 5.6); }
   const q = k.faces(P).filter((f) => f.len > 14)[0];

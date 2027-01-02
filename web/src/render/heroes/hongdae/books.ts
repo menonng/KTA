@@ -1,5 +1,5 @@
 // 와우산로 177: the red corner with the second-hand bookshop.
-import { guest, I, room } from '../indoors';
+import { I, room } from '../indoors';
 import { Face, rgb, rng, shade, type Hole, type Kit, type RGB, type V2 } from '../kit';
 import { BLACK, boardLamp, cables, condenser, drain, G, gas, L, meters, roofUnit, sash } from './parts';
 
@@ -17,7 +17,6 @@ function stacked(k: Kit, f: Face, a: number, b: number, y0: number, y1: number, 
     } else {
       for (let r = 0; r < 7; r++) { const y = y0 + 0.1 + r * 0.36; f.box('inn', a, b, y - 0.02, y, d - deep + 0.02, d - deep + 0.3, I(rgb(104, 76, 52), deep)); for (let u = a + 0.03; u < b - 0.05; ) { const t = 0.022 + R() * 0.035; if (R() < 0.95) f.rect('inn', u, u + t, y, y + 0.2 + R() * 0.1, d - deep + 0.22, I(pick(), deep, 0.06)); u += t + 0.004; } }
       for (let u = a + 0.2; u < b - 0.6; u += 0.3) if (R() < 0.7) pile(u, u + 0.27, y0, y0 + 0.5 + R() * 0.7, 0.9 + R() * 0.25);
-      for (const q of [0.34, 0.8]) { const p = f.at(a + (b - a) * q, y0, d - 1.35); guest(k, p[0], p[1], p[2], Math.atan2(f.n[0], f.n[1]) + 2.6 * q, false, rgb(70, 76, 84), rgb(26, 22, 20), 1.3); }
     }
   });
 }

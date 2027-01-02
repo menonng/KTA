@@ -1,8 +1,7 @@
 // What the later buildings of 용산 and 한남동 share: walls and glass of any outline, tilted planes, steps, moving stairs, banks of
 // windows, name walls, hoardings; and the ground round them read into small tables.
 import * as THREE from 'three';
-import { guest } from '../../indoors';
-import { Face, rgb, rng, shade, type Hole, type Kit, type Look, type Mat, type RGB, type V2, type V3 } from '../../kit';
+import { Face, rgb, shade, type Hole, type Kit, type Look, type Mat, type RGB, type V2, type V3 } from '../../kit';
 import { liner, sheet, slab } from '../itaewon/parts';
 import { camera, cable, notice, pipe, tree, unit } from '../itaewon/extras';
 import { drape, terraceWall } from '../sookdae/parts';
@@ -61,7 +60,7 @@ export function slopeRail(k: Kit, a: V3, b: V3, l: Look, h = 0.95, n = 6) {
 }
 /** A moving stair from a (its foot) to b (its head), w wide, people on it. */
 export function escalator(k: Kit, a: V3, b: V3, w: number, seed: number, riders = 2) {
-  const l = Math.hypot(b[0] - a[0], b[2] - a[2]), t: V2 = [(b[0] - a[0]) / l, (b[2] - a[2]) / l], s: V2 = [-t[1], t[0]], P = (e: number, q: number, y: number): V3 => [a[0] + t[0] * e + s[0] * q, y, a[2] + t[1] * e + s[1] * q], Y = (e: number) => a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, (e - 1.6) / (l - 3.2))), R = rng(seed);
+  const l = Math.hypot(b[0] - a[0], b[2] - a[2]), t: V2 = [(b[0] - a[0]) / l, (b[2] - a[2]) / l], s: V2 = [-t[1], t[0]], P = (e: number, q: number, y: number): V3 => [a[0] + t[0] * e + s[0] * q, y, a[2] + t[1] * e + s[1] * q], Y = (e: number) => a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, (e - 1.6) / (l - 3.2)));
   const E = [0, 1.6, l - 1.6, l];
   for (let i = 0; i < 3; i++) {
     const p = E[i], q = E[i + 1];
@@ -76,7 +75,6 @@ export function escalator(k: Kit, a: V3, b: V3, w: number, seed: number, riders 
   }
   k.detail(() => {
     for (let e = 1.6; e < l - 1.6; e += 0.4) { const p = P(e, 0, 0); k.box('metal', p[0], Y(e) + 0.02, p[2], 0.02, 0.06, w / 2, Math.atan2(-t[1], t[0]), C(rgb(186, 176, 92))); }
-    for (let i = 0; i < riders; i++) { const e = 2.5 + R() * (l - 5), p = P(e, (i % 2 ? 1 : -1) * w * 0.2, 0); guest(k, p[0], Y(e) + 0.1, p[2], Math.atan2(t[0], t[1]), false, rgb(60 + R() * 110, 62 + R() * 90, 70 + R() * 80), rgb(26, 22, 20), 0.5); }
   });
 }
 export interface Wins { w: number; h: number; sill: number; nu?: number; nv?: number; deep?: number; use?: number; glass?: RGB; line?: number; dark?: boolean; side?: Look; sillL?: Look | null; skip?: (i: number, j: number) => boolean; m?: Mat }
@@ -90,8 +88,6 @@ export function punched(k: Kit, f: Face, u0: number, u1: number, ys: number[], b
   k.detail(() => { for (const h of H) { f.reveal(m, h, q, side, d); if (o.sillL !== null) f.box(m, h.u0 - 0.08, h.u1 + 0.08, h.y0 - 0.1, h.y0, d, d + 0.08, o.sillL ?? C(shade(l.col, 1.06))); } });
   return H;
 }
-/** A person standing or sitting on the ground T. */
-export const folk = (k: Kit, T: T2, at: [number, number, number, boolean?][], seed = 1, up = 0.02) => k.detail(() => { const R = rng(seed); for (const [x, z, a, sits] of at) guest(k, x, T(x, z) + (sits ? 0.45 : up), z, a, !!sits, rgb(54 + R() * 120, 56 + R() * 96, 62 + R() * 90), rgb(26, 22, 20), 0.4); });
 /** A bowl of stone with a shrub in it. */
 export function bowl(k: Kit, x: number, y: number, z: number, r: number, seed: number, col: RGB = rgb(160, 158, 152)) {
   const n = 14, at = (i: number, q: number, h: number): V3 => [x + Math.cos((i / n) * 6.2832) * q, y + h, z + Math.sin((i / n) * 6.2832) * q];

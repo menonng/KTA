@@ -102,18 +102,16 @@ export function netHouse(k: Kit) {
     const cove = (u: number) => 5.6 + 1.5 * Math.sin(u * 0.16), lit = I(rgb(255, 232, 190), 4, 2.4);
     for (let u = 0.5; u < Z - 0.6; u += 1) { const y = u < U - 1 ? 5.36 : 10.56; if (Math.abs(u - U) < 1) continue; k.quad('inn', s.at(u, y, D - cove(u)), s.at(u + 1, y, D - cove(u + 1)), s.at(u + 1, y, D - cove(u + 1) + 0.3), s.at(u, y, D - cove(u) + 0.3), lit); }
     for (let u = 1.5; u < Z; u += 2.4) for (const v of [2, 9]) disc(k, s.at(u, u < U ? 5.37 : 10.57, D - v), 0.12, I(rgb(255, 244, 226), 9, 2.6), 8);
-    // a gallery across the tall hall, its rail of glass, people on it
+    // a gallery across the tall hall, its rail of glass
     A.box(U + 0.1, Z - 0.2, 5.5, 5.95, 8.2, 11.7, rgb(206, 206, 202)), A.box(U + 0.1, Z - 0.2, 5.46, 5.5, 8.15, 8.3, rgb(255, 240, 214), 1.8), A.box(U + 0.1, Z - 0.2, 7, 7.05, 8.24, 8.3, rgb(170, 172, 172));
     k.quad('pane', A.at(U + 0.1, 5.95, 8.25), A.at(Z - 0.2, 5.95, 8.25), A.at(Z - 0.2, 7, 8.25), A.at(U + 0.1, 7, 8.25), { col: [1, 1, 1], aux: [0.08, 0.6, 0] });
-    const g = inside(k, s, 6.01, D, 861); for (const [u, t] of [[25, 0.2], [30.6, -0.5], [38.6, 0]]) g.who(u, 9, false, t);
     // the emblem, the desk of dark wood, gates with green lights, seats in a bend, a screen by the lifts
     A.dial(28.8, 3.9, 11.7, 1.05, rgb(176, 74, 40), 0.5, 0.06), A.dial(28.8, 3.9, 11.6, 0.72, rgb(200, 192, 180), 0.2, 0.07), A.dial(28.8, 3.9, 11.5, 0.46, rgb(176, 74, 40), 0.5, 0.08);
     s.letters(nameOf('hh'), 31.3, 3.7, 0.7, { col: rgb(210, 208, 204), d: D - 11.7, t: 0.05, day: 0.5, night: 11, m: 'inn', ms: 'inn' });
-    A.box(23.6, 28, 0, 1.06, 8.6, 9.4, rgb(70, 44, 36)), A.box(23.5, 28.1, 1.06, 1.11, 8.5, 9.5, rgb(206, 204, 198), 0.1), A.who(24.8, 10), A.who(26.6, 10), A.who(25.9, 7.7, false, 3.14);
+    A.box(23.6, 28, 0, 1.06, 8.6, 9.4, rgb(70, 44, 36)), A.box(23.5, 28.1, 1.06, 1.11, 8.5, 9.5, rgb(206, 204, 198), 0.1);
     for (let q = 0; q < 9; q++) { const u = 31.6 + q * 1.02; A.box(u, u + 0.26, 0, 1.02, 8.4, 10, rgb(66, 74, 72)), A.box(u + 0.03, u + 0.23, 1.02, 1.05, 8.5, 9.9, rgb(70, 160, 118), 0.9), A.box(u + 0.26, u + 0.6, 0.35, 1, 9.1, 9.13, rgb(140, 176, 170), 0.2); }
-    for (const [u, v, t] of [[33, 7.4, 3.1], [37.4, 5, 0.4], [41.2, 6.3, 4.4], [29.8, 2.4, 0.3], [9.6, 4.4, 1.5]]) A.who(u, v, false, t);
-    for (let q = 0; q < 3; q++) { const u = 43.6 + q * 2.1, v = 9.6 - q * 0.5; A.box(u, u + 1.8, 0.12, 0.44, v, v + 0.8, rgb(118, 62, 44)), A.box(u, u + 1.8, 0.44, 0.84, v + 0.66, v + 0.8, rgb(118, 62, 44)), q !== 1 && A.who(u + 0.9, v + 0.3, true, 0); }
-    for (const u of [2.6, 7.6, 11, 16.4]) { A.box(u, u + 1.9, 0.14, 0.44, 5.6, 6.3, rgb(96, 100, 102)), A.box(u + 0.5, u + 1.4, 0.3, 0.36, 4.4, 5, rgb(150, 112, 76)), A.R() < 0.5 && A.who(u + 0.5, 5.95, true, 0); }
+    for (let q = 0; q < 3; q++) { const u = 43.6 + q * 2.1, v = 9.6 - q * 0.5; A.box(u, u + 1.8, 0.12, 0.44, v, v + 0.8, rgb(118, 62, 44)), A.box(u, u + 1.8, 0.44, 0.84, v + 0.66, v + 0.8, rgb(118, 62, 44)); }
+    for (const u of [2.6, 7.6, 11, 16.4]) { A.box(u, u + 1.9, 0.14, 0.44, 5.6, 6.3, rgb(96, 100, 102)), A.box(u + 0.5, u + 1.4, 0.3, 0.36, 4.4, 5, rgb(150, 112, 76)); }
     A.box(12.2, 15.6, 1.3, 3.3, 11.6, 11.7, rgb(26, 28, 30)), A.box(12.3, 15.5, 1.4, 3.2, 11.56, 11.6, rgb(120, 142, 156), 0.8);
   });
   // its glass: tall panes on slim posts, the slanting end cut by the band

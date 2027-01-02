@@ -1,6 +1,6 @@
 // Between the two red towers, before the store: a roof of yellow steel on trees of struts over the drive, boards of pale wood
 // under it, a glass pavilion with turning doors, a box of glass on each side, the booth of the parking men, the crossing.
-import { disc, guest, I } from '../../indoors';
+import { disc, I } from '../../indoors';
 import { rgb, rng, shade, type Kit, type V2 } from '../../kit';
 import { L } from './parts';
 import { bollards, camera, paving, turning } from './street';
@@ -44,8 +44,7 @@ export function storeLink(k: Kit) {
   }
   for (const f of [p.face(g0, Z + 0.4, g0, GL), p.face(g1, GL, g1, Z + 0.4)]) { f.pane(0, f.len, 0.05, TOP, 0, 0.12, 1.1); k.detail(() => { for (let u = 0; u <= f.len + 0.01; u += f.len / 6) f.box('metal', u - 0.05, u + 0.05, 0, TOP, -0.08, 0.08, fr, true); for (const y of [0.1, 3, 4.9, 6.8]) f.box('metal', 0, f.len, y - 0.05, y + 0.05, -0.07, 0.07, fr, true); }); }
   k.detail(() => {
-    const d = p.p(M - 3.9, 0, -64); k.box('inn', d[0], 0.05, d[2], 0.5, 1.05, 1.6, yaw, I(rgb(84, 72, 60), 1, 0.1)), k.box('inn', d[0], 1.1, d[2], 0.56, 0.05, 1.66, yaw, I(rgb(214, 208, 196), 1, 0.2)), guest(k, ...p.p(M - 4.7, 0.05, -64), yaw + 1.57, false, rgb(44, 46, 56), rgb(26, 23, 21), 1);
-    for (let i = 0; i < 5; i++) guest(k, ...p.p(M - 2 + i * 1.1, 0.05, -56 - i * 2.3), R() * 6.28, false, rgb(70 + R() * 100, 70 + R() * 90, 76 + R() * 80), rgb(28, 24, 22), 1);
+    const d = p.p(M - 3.9, 0, -64); k.box('inn', d[0], 0.05, d[2], 0.5, 1.05, 1.6, yaw, I(rgb(84, 72, 60), 1, 0.1)), k.box('inn', d[0], 1.1, d[2], 0.56, 0.05, 1.66, yaw, I(rgb(214, 208, 196), 1, 0.2));
   });
   // the boxes of glass at both sides, white cloth behind their panes, doors of steel in the flank
   for (const s of [-1, 1]) {
@@ -61,6 +60,6 @@ export function storeLink(k: Kit) {
     k.detail(() => { for (let i = 0; i < 4; i++) { const q = p.p(s < 0 ? 46.3 : 62.7, 0, -44 - i * 2); k.shrub(q[0], 0, q[2], 0.45, 3100 + i + s); } });
   }
   // the booth: brown steel, a window, its name
-  { const q = p.p(50.9, 0, -51.3), r = p.rect(50.1, 52.1, -52.1, -50.5), bz = L(rgb(118, 84, 68)); k.block('metal', r, 0.05, 0.95, bz), k.block('metal', r, 2.05, 2.5, bz, true); for (const f of k.faces(r)) { f.pane(0.06, f.len - 0.06, 0.95, 2.05, -0.03, 0.15, 1.1); k.detail(() => { for (const u of [0.04, f.len - 0.04]) f.box('metal', u - 0.05, u + 0.05, 0.95, 2.05, -0.06, 0, bz, true); }); } k.detail(() => { guest(k, q[0], 0.05, q[2], yaw, false, rgb(60, 62, 70), rgb(26, 23, 21), 0.6); p.face(50.1, -50.5, 52.1, -50.5).letters('yeouido_valet', 1, 2.16, 0.2, { col: rgb(224, 218, 206), d: 0.02, t: 0.02, day: 0.3, night: 1.4 }); }); }
+  { const r = p.rect(50.1, 52.1, -52.1, -50.5), bz = L(rgb(118, 84, 68)); k.block('metal', r, 0.05, 0.95, bz), k.block('metal', r, 2.05, 2.5, bz, true); for (const f of k.faces(r)) { f.pane(0.06, f.len - 0.06, 0.95, 2.05, -0.03, 0.15, 1.1); k.detail(() => { for (const u of [0.04, f.len - 0.04]) f.box('metal', u - 0.05, u + 0.05, 0.95, 2.05, -0.06, 0, bz, true); }); } k.detail(() => { p.face(50.1, -50.5, 52.1, -50.5).letters('yeouido_valet', 1, 2.16, 0.2, { col: rgb(224, 218, 206), d: 0.02, t: 0.02, day: 0.3, night: 1.4 }); }); }
   k.detail(() => bollards(k, p.xz(48.4, -43), p.xz(60.6, -43), 7, 0.06, 0.8, true));
 }

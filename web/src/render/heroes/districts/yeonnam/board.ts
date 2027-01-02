@@ -28,11 +28,11 @@ export function boardHouse(k: Kit) {
   for (const [a, b] of strips) {
     f.reveal('metal', { u0: a, u1: b, y0: y1 + 0.1, y1: H - 0.9 }, 0.13, S, 0.12);
     f.rect('metal', a, b, y1 + 0.1, y1 + 1.0, 0.0, L(shade(wd, 0.5))), f.rect('metal', a, b, H - 1.6, H - 0.9, 0.0, L(shade(wd, 0.5)));
-    // the studio behind the slats: white, lamps, somebody at a table
+    // the studio behind the slats: white, lamps
     room(k, f, a - 0.3, b + 0.3, y1 + 0.35, H - 1.45, -0.06, 4.2, { floor: rgb(132, 108, 84), wall: rgb(176, 172, 164), ceil: rgb(184, 182, 176), lamps: 'lines', lit: 1.3 });
     f.pane(a, b, y1 + 1.0, H - 1.6, 0.0, 0.1, 0.7), k.detail(() => {
       f.frame({ u0: a, u1: b, y0: y1 + 1.0, y1: H - 1.6 }, 0.0, 0.05, 0.06, L(DARK), { u: [(a + b) / 2] });
-      const q = inside(k, f, y1 + 0.35, -0.06); q.box(a + 0.1, b - 0.1, 0.72, 0.76, 1.2, 1.9, rgb(160, 128, 92)), q.box(a + 0.15, a + 0.2, 0, 0.72, 1.25, 1.85, rgb(60, 60, 62)), q.box(b - 0.2, b - 0.15, 0, 0.72, 1.25, 1.85, rgb(60, 60, 62)), q.who((a + b) / 2, 2.2, 0, true, 0.44);
+      const q = inside(k, f, y1 + 0.35, -0.06); q.box(a + 0.1, b - 0.1, 0.72, 0.76, 1.2, 1.9, rgb(160, 128, 92)), q.box(a + 0.15, a + 0.2, 0, 0.72, 1.25, 1.85, rgb(60, 60, 62)), q.box(b - 0.2, b - 0.15, 0, 0.72, 1.25, 1.85, rgb(60, 60, 62));
       for (let y = 0.3; y < 2.4; y += 0.42) { q.box(a - 0.2, b + 0.2, y, y + 0.03, 3.9, 4.15, rgb(150, 118, 84)); for (let u = a - 0.1; u < b + 0.1; u += 0.13) q.box(u, u + 0.09, y + 0.03, y + 0.2 + ((u * 37) % 1) * 0.15, 3.95, 4.1, [rgb(150, 84, 66), rgb(84, 98, 116), rgb(190, 180, 156), rgb(120, 130, 104)][Math.floor(Math.abs(u * 23)) % 4]); }
     });
     for (let u = a + 0.05; u < b - 0.02; u += 0.15) f.box('metal', u, u + 0.05, y1 + 0.1, H - 0.9, 0.02, 0.13, S);
@@ -58,7 +58,7 @@ export function boardHouse(k: Kit) {
       const disc = (q: number, col: RGB, d: number) => f.plate('face', Array.from({ length: 20 }, (_, j) => [m + Math.cos(j * 0.314) * q, 1.55 + Math.sin(j * 0.314) * q] as V2), d, d + 0.003, G(col, 0.1, 0.5));
       disc(r * 1.12, shade(c, 1.12), -0.236);
       disc(r * 0.92, shade(c, 1.25), -0.231);
-      // a little room seen from above on a tilted floor: two walls, furniture, plants and people no taller than a thumb
+      // a little room seen from above on a tilted floor: two walls, furniture, plants
       const S0 = r * 0.5, P = (x: number, y: number, z: number): V2 => [m + (x - z) * 0.866 * S0, 1.28 + (x + z) * 0.5 * S0 + y * S0];
       let d = -0.226;
       const face = (q: V2[], col: RGB) => { d += 0.0006; f.plate('face', q, d, d + 0.0004, G(col, 0.05, 0.4)); };

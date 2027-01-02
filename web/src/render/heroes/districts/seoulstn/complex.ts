@@ -1,7 +1,6 @@
 // What stands round the station house of 서울역: the great roof over the platforms, the low glass wings towards 한강대로 and 청파로,
 // the mart over the tracks north of it, the railway's office of cast concrete. Roofs after a satellite picture, walls after street
 // photographs as far as there are any (docs/districts/seoulstn.md 8).
-import { guest } from '../../indoors';
 import { Face, rgb, rng, shade, type Kit, type V2, type V3 } from '../../kit';
 import { fitOut } from '../../trades';
 import { bench, camera, coping, door, grille, notice, pipe, planter, tree } from '../itaewon/extras';
@@ -52,7 +51,6 @@ export function tracks(k: Kit) {
       const f = new Face(k, [m, 560], [m, 388]);
       for (let j = 0; j < 3; j++) { bench(k, f, 20 + j * 38, 22.4 + j * 38, 0.6, 1.1), bench(k, f, 28 + j * 38, 30.4 + j * 38, -0.6, 1.1); }
       for (const z of [470, 530]) for (const s of [1, -1]) { const g = s > 0 ? new Face(k, [m - 1.6, z + 0.12], [m + 1.6, z + 0.12]) : new Face(k, [m + 1.6, z - 0.12], [m - 1.6, z - 0.12]); g.box('metal', 0, 3.2, 4.4, 5.4, -0.12, 0, BLACK), g.rect('face', 0.1, 1.1, 4.5, 5.3, 0.01, { col: rgb(44, 84, 150), aux: [0.2, 0.8, 0] }), g.rect('face', 1.3, 3, 4.95, 5.1, 0.01, { col: rgb(206, 190, 110), aux: [0.4, 0.9, 0] }), g.rect('face', 1.3, 2.6, 4.65, 4.8, 0.01, { col: rgb(110, 180, 120), aux: [0.4, 0.9, 0] }), k.bar('metal', [m - s * 1.2, 5.4, z], [m - s * 1.2, TOP - 0.6, z], 0.04, 0.04, BLACK); }
-      for (let i = 0; i < 4; i++) guest(k, x0 + 1.6 + R() * (x1 - x0 - 3.2), 1.1, 442 + R() * 100, R() * 6.3, false, [rgb(40, 44, 54), rgb(120, 104, 88), rgb(96, 44, 48), rgb(54, 72, 110)][i], rgb(30, 25, 23), 1);
     });
   }
   for (let j = 0; j < 12; j++) { const z = 393 + j * 13.6; k.bar('metal', [X0 + 0.5, TOP - 1, z], [X1 - 0.5, TOP - 1, z], 0.2, 0.7, BEAM); }

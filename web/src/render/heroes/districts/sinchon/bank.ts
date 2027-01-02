@@ -80,18 +80,17 @@ export function bankTower(k: Kit) {
       chamber(k, f, a, b, 0.15, top, d - 0.05, 9, i === 1 ? { floor: rgb(164, 160, 150), wall: rgb(176, 168, 154), ceil: rgb(206, 205, 200), lamps: 'spots' } : { floor: rgb(128, 98, 70), wall: rgb(150, 138, 120), ceil: rgb(70, 68, 66), lamps: 'spots' });
       k.detail(() => {
         if (i === 1) {
-          // the offices' lobby: a slab of stone with the desk before it, gates, lifts, somebody waiting
-          q.box(m - 4, m - 0.4, 0, H2 - 0.5, 6.6, 6.8, rgb(92, 104, 108)), q.box(m - 4.1, m - 0.3, H2 - 0.5, H2 - 0.44, 6.4, 6.6, rgb(255, 232, 190), 1.3), q.box(m - 3.6, m - 0.8, 0, 1.06, 4.7, 5.3, rgb(74, 66, 60)), q.box(m - 3.7, m - 0.7, 1.06, 1.11, 4.6, 5.45, rgb(206, 203, 196)), q.who(m - 2.2, 6, false, 0.1), q.box(m - 1.7, m - 1.2, 1.12, 1.44, 5.15, 5.19, dark);
+          // the offices' lobby: a slab of stone with the desk before it, gates, lifts
+          q.box(m - 4, m - 0.4, 0, H2 - 0.5, 6.6, 6.8, rgb(92, 104, 108)), q.box(m - 4.1, m - 0.3, H2 - 0.5, H2 - 0.44, 6.4, 6.6, rgb(255, 232, 190), 1.3), q.box(m - 3.6, m - 0.8, 0, 1.06, 4.7, 5.3, rgb(74, 66, 60)), q.box(m - 3.7, m - 0.7, 1.06, 1.11, 4.6, 5.45, rgb(206, 203, 196)), q.box(m - 1.7, m - 1.2, 1.12, 1.44, 5.15, 5.19, dark);
           f.letters('sd_bank', m - 2.2, 2.55, 0.42, { col: rgb(226, 226, 220), d: d - 6.62, t: 0.04, m: 'inn', ms: 'inn', day: 0.7, night: 6.5 });
           for (let j = 0; j < 4; j++) { const u = m + 0.9 + j * 1.05; q.box(u - 0.09, u + 0.09, 0, 1, 4.6, 6, rgb(178, 182, 184)), q.box(u - 0.03, u + 0.03, 0.86, 0.9, 4.58, 4.6, rgb(120, 200, 150), 1.5); if (j < 3) q.box(u + 0.12, u + 0.5, 0.2, 0.95, 5.2, 5.22, rgb(150, 176, 182), 0.15), q.box(u + 0.55, u + 0.93, 0.2, 0.95, 5.2, 5.22, rgb(150, 176, 182), 0.15); }
           for (let j = 0; j < 2; j++) { const u = m + 1.2 + j * 1.8; q.box(u, u + 1.3, 0, 2.5, 8.88, 8.97, rgb(140, 138, 132)), q.box(u + 0.1, u + 1.2, 0, 2.38, 8.84, 8.88, rgb(184, 184, 180)), q.box(u + 0.64, u + 0.66, 0, 2.38, 8.82, 8.84, dark), q.box(u + 0.45, u + 0.85, 2.62, 2.78, 8.86, 8.95, rgb(206, 120, 70), 1.4); }
-          q.who(m + 1.5, 3.6, false, 3), q.who(m + 3.2, 7.4, false, 3.2), q.who(m - 0.2, 2, false, 0.4), q.who(a + 1, 3.1, false, 1.2);
           for (const u of [a + 0.5, b - 0.5]) { const p = q.at(u, 0, 1); k.tube('inn', p[0], p[2], 0.28, 0.15, 0.75, I(rgb(70, 70, 70), 1), 14), k.shrub(p[0], 0.72, p[2], 0.72, 410 + Math.round(u)); }
         } else {
-          // a staff café: a counter with its machine and lit board, small tables, people
+          // a staff café: a counter with its machine and lit board, small tables
           q.box(a + 0.3, a + 4.2, 0, 1.05, 5.8, 6.4, rgb(112, 82, 58)), q.box(a + 0.2, a + 4.3, 1.05, 1.1, 5.7, 6.5, rgb(204, 200, 190)), q.box(a + 0.3, a + 4.2, 2.3, 3, 8.7, 8.8, dark), q.box(a + 0.5, a + 4, 2.4, 2.9, 8.67, 8.7, rgb(214, 206, 186), 0.9); for (let j = 0; j < 3; j++) q.box(a + 0.7 + j * 1.15, a + 1.5 + j * 1.15, 2.5, 2.54, 8.65, 8.67, rgb(90, 70, 52), 0.3), q.box(a + 0.7 + j * 1.15, a + 1.3 + j * 1.15, 2.66, 2.7, 8.65, 8.67, rgb(90, 70, 52), 0.3);
-          q.box(a + 2.6, a + 3.5, 1.1, 1.6, 6, 6.4, rgb(180, 184, 186)), q.box(a + 0.5, a + 1.5, 1.1, 1.42, 5.8, 6.3, rgb(190, 206, 206), 0.4), q.who(a + 1.9, 7.1, false, 0), q.who(a + 1.7, 4.9, false, 3.1);
-          for (const [u, v] of [[m + 0.4, 2], [m + 2.9, 2.2], [m + 1.6, 4.6], [b - 0.9, 5.6]]) { const p = q.at(u, 0, v); k.tube('inn', p[0], p[2], 0.36, 0.85, 0.89, I(rgb(196, 186, 168), v), 16), k.tube('inn', p[0], p[2], 0.03, 0.15, 0.85, I(dark, v), 8); for (const e of [-0.62, 0.62]) { q.box(u + e - 0.2, u + e + 0.2, 0.42, 0.46, v - 0.2, v + 0.2, rgb(70, 60, 52)), q.box(u + e - 0.02, u + e + 0.02, 0, 0.42, v - 0.02, v + 0.02, dark); if (Z() < 0.6) q.who(u + e, v, true, e < 0 ? -1.57 : 1.57); } q.bar([u, H2, v], [u, 2.5, v], 0.012, dark), q.box(u - 0.13, u + 0.13, 2.3, 2.5, v - 0.13, v + 0.13, rgb(255, 214, 150), 1.6); }
+          q.box(a + 2.6, a + 3.5, 1.1, 1.6, 6, 6.4, rgb(180, 184, 186)), q.box(a + 0.5, a + 1.5, 1.1, 1.42, 5.8, 6.3, rgb(190, 206, 206), 0.4);
+          for (const [u, v] of [[m + 0.4, 2], [m + 2.9, 2.2], [m + 1.6, 4.6], [b - 0.9, 5.6]]) { const p = q.at(u, 0, v); k.tube('inn', p[0], p[2], 0.36, 0.85, 0.89, I(rgb(196, 186, 168), v), 16), k.tube('inn', p[0], p[2], 0.03, 0.15, 0.85, I(dark, v), 8); for (const e of [-0.62, 0.62]) { q.box(u + e - 0.2, u + e + 0.2, 0.42, 0.46, v - 0.2, v + 0.2, rgb(70, 60, 52)), q.box(u + e - 0.02, u + e + 0.02, 0, 0.42, v - 0.02, v + 0.02, dark); } q.bar([u, H2, v], [u, 2.5, v], 0.012, dark), q.box(u - 0.13, u + 0.13, 2.3, 2.5, v - 0.13, v + 0.13, rgb(255, 214, 150), 1.6); }
         }
       });
       doors(f, D0 + 0.04, D1 - 0.04, 0.17, 2.6, d + 0.02);

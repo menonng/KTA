@@ -82,16 +82,15 @@ export function rust(k: Kit) {
     } else if (i > 1 && i < 5) for (const u of [3, 4.2, 5.4]) if (u < w - 1) unit(k, s, u + (i === 2 ? 18 : 0), 0.15), grille(k, s, 1, 2.2, 2.2, 2.9, 0, rgb(60, 56, 54));
     if (i === 3) pipe(k, s, w - 0.4, 0, 8.7, { col: rgb(52, 46, 44) }), door(k, s, 10, 11, 0.02, 2.2, 0.02, { col: rgb(58, 52, 50), bar: 'knob' });
   });
-  { // the lobby behind the middle glass: a desk, a rack of leaflets, a hanging in the black, people with tickets
+  { // the lobby behind the middle glass: a desk, a rack of leaflets, a hanging in the black
     const s = new Face(k, W[0], W[1]), q = inside(k, s, 0.15, -0.25), oak = rgb(132, 96, 66);
     jars(k, s, [12.9, 21.9, 0.15, 3.1], -0.25, 91, { deep: 8, people: 1, step: 5.5, wall: rgb(162, 154, 142), ceil: rgb(132, 126, 118), floor: rgb(126, 96, 70), lit: 1.7 });
     k.detail(() => {
       q.box(14.6, 18.2, 0, 1.0, 3.4, 4.1, rgb(48, 42, 40)), q.box(14.55, 18.25, 1.0, 1.05, 3.35, 4.15, oak);
-      for (const u of [15.1, 16.6]) q.box(u, u + 0.42, 1.12, 1.4, 3.75, 3.78, rgb(28, 30, 33)), q.who(u + 0.25, 4.6);
-      q.who(16.0, 2.7, 3.3), q.who(20.6, 2.2, 2.2), q.who(19.9, 1.9, 4.6);
+      for (const u of [15.1, 16.6]) q.box(u, u + 0.42, 1.12, 1.4, 3.75, 3.78, rgb(28, 30, 33));
       q.box(21.1, 21.7, 0, 1.6, 1.4, 1.7, rgb(60, 54, 50)); for (let i = 0; i < 12; i++) q.box(21.14 + (i % 3) * 0.18, 21.29 + (i % 3) * 0.18, 0.6 + Math.floor(i / 3) * 0.24, 0.8 + Math.floor(i / 3) * 0.24, 1.37, 1.4, [rgb(190, 180, 160), rgb(112, 70, 50), rgb(70, 88, 94)][(i * 2 + Math.floor(i / 3)) % 3]);
       for (const u of [14.9, 15.9, 16.9, 17.9]) q.drop(u, 2.0, 3.7, 2.9, 0.1);
-      q.box(13.1, 14.3, 0.36, 0.44, 1.2, 1.7, oak), q.box(13.2, 13.3, 0, 0.36, 1.25, 1.65, rgb(46, 42, 40)), q.box(14.1, 14.2, 0, 0.36, 1.25, 1.65, rgb(46, 42, 40)), q.who(13.7, 1.45, 0, true);
+      q.box(13.1, 14.3, 0.36, 0.44, 1.2, 1.7, oak), q.box(13.2, 13.3, 0, 0.36, 1.25, 1.65, rgb(46, 42, 40)), q.box(14.1, 14.2, 0, 0.36, 1.25, 1.65, rgb(46, 42, 40));
     });
   }
   k.detail(() => {

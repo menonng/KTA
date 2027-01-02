@@ -470,7 +470,6 @@ const FIT: Record<Mid, (B: Builder, u: number, v: number, i: number) => void> = 
     for (const q of [-1, 1]) for (let k = -1; k <= 1; k++) B.quad('aqCapsule', u + k * 0.62, 0.82, v + q * 0.28, 0.6, 1.5, q > 0 ? 0 : PI);
     B.box('laminate', u, 0, v, 1.9, 1.58, 0.54);
     B.solid(u, v, 0.95, 0.28, 1.6);
-    B.spot(B.browse, u, v + 0.95, PI);
   },
   art(B, u, v) {
     B.box('wallWhite', u, 0, v, 0.6, 1.0, 0.6, 0, 1.2);
@@ -478,14 +477,12 @@ const FIT: Record<Mid, (B: Builder, u: number, v: number, i: number) => void> = 
     if (B.r() < 0.5) mannequin(B, u, v, 1.0);
     else for (let k = 0; k < 3; k++) B.box(['aqMarble', 'steel', 'aqClothD'][k], u, 1.0 + k * 0.26, v, 0.34 - k * 0.06, 0.26, 0.34 - k * 0.06, k * 0.5, 0.6);
     B.box('glass', u, 1.0, v, 0.66, 1.1, 0.66);
-    B.spot(B.browse, u + 1.0, v, -PI / 2);
   },
   booth(B, u, v) {
     B.box('laminate', u, 0, v + 0.5, 1.7, 2.2, 1.5, 0, 1);
     B.quad('aqBooth', u, 1.12, v - 0.255, 1.5, 2.1, PI);
     for (const q of [-1, 1]) B.quad('aqBooth', u + q * 0.855, 1.12, v + 0.5, 1.3, 2.1, (q * PI) / 2);
     B.solid(u, v + 0.5, 0.85, 0.75, 2.2);
-    B.spot(B.browse, u + 0.3, v - 0.9, 0);
   },
   figure(B, u, v) {
     // a tall case lit from its top, three boards of figures
@@ -577,7 +574,6 @@ export function* goods(B: Builder, R: Room, g: Goods, open: boolean): Generator<
       // its lamp along the shelves' head
       if (g.lamp !== 'light') B.box(g.lamp, q * (hw - 0.34), 2.38, side0 + len / 2, 0.05, 0.03, len);
     }
-    B.spot(B.browse, q * (hw - 1.15), side0 + len * (0.25 + r() * 0.5), -a);
   }
   yield;
   const bv = d - 0.04;
@@ -612,7 +608,6 @@ export function* goods(B: Builder, R: Room, g: Goods, open: boolean): Generator<
   for (let v = 2.5; v < tv - 1.0; v += 2.4, i++)
     for (const [c, u] of cols.entries()) {
       FIT[g.mid](B, u, v, i + c * 2);
-      if (r() < 0.4 && g.mid !== 'capsule' && g.mid !== 'art' && g.mid !== 'booth') B.spot(B.browse, u, v + 1.0, PI);
       yield;
     }
   // the window either side of the way in

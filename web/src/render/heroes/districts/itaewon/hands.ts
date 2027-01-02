@@ -2,7 +2,7 @@
 // architects' plans, section and front elevation photograph.
 import { Face, rgb, shade, type Kit, type V2, type V3 } from '../../kit';
 import { DARK, G, hall, L, skin, slab, sheet, unit, rail } from './parts';
-import { ball, disc, guest, I, table } from '../../indoors';
+import { ball, disc, I, table } from '../../indoors';
 import { ashtray, bollard, camera, coping, door, easel, grille, notice, number, pipe, pot, roofKit, sconce, unit as cooler, win } from './extras';
 import { chair, COAT, inside, storeyOf } from './rooms';
 
@@ -91,15 +91,14 @@ export function whiteWave(k: Kit) {
         for (let u = a + 1.3, i = 0; u < b - 0.6; u += 2.15, i++) {
           disc(k, q.at(u, 3.42, 1.1 + (i % 2) * 1.5), 0.5 + (i % 3) * 0.14, I(rgb(255, 246, 224), 1.5, 2.2), 16);
           if (i % 4 === 3) { // somewhere to sit between the desks
-            q.table(u, 1.3, 0.4, 0.45, ply), q.box(u - 0.9, u + 0.9, 0.18, 0.44, 2.2, 2.9, COAT[(i + r) % 6]), q.box(u - 0.9, u + 0.9, 0.44, 0.8, 2.8, 2.95, COAT[(i + r) % 6]), q.who(u - 0.4, 2.45, 0, true, 0.44, i);
+            q.table(u, 1.3, 0.4, 0.45, ply), q.box(u - 0.9, u + 0.9, 0.18, 0.44, 2.2, 2.9, COAT[(i + r) % 6]), q.box(u - 0.9, u + 0.9, 0.44, 0.8, 2.8, 2.95, COAT[(i + r) % 6]);
             continue;
           }
           q.box(u - 0.75, u + 0.75, 0.7, 0.73, 1.0, 1.7, ply); for (const e of [-0.72, 0.68]) q.box(u + e, u + e + 0.04, 0, 0.7, 1.05, 1.65, rgb(60, 62, 66));
           q.box(u - 0.3, u + 0.3, 0.86, 1.2, 1.25, 1.28, rgb(30, 32, 36)), q.box(u - 0.04, u + 0.04, 0.73, 0.88, 1.26, 1.3, rgb(60, 62, 66)), q.box(u - 0.2, u + 0.2, 0.73, 0.745, 1.45, 1.58, rgb(176, 174, 168)), q.box(u + 0.42, u + 0.62, 0.73, 0.78 + (i % 3) * 0.04, 1.2, 1.45, [rgb(150, 86, 66), rgb(84, 98, 116), rgb(190, 180, 156)][i % 3]);
-          chair(q, u, 2.0, 0, rgb(58, 60, 66)); if ((i * 5 + r * 3) % 7 < 4) q.who(u, 2.02, 0, true, 0.45, i + r);
+          chair(q, u, 2.0, 0, rgb(58, 60, 66));
         }
         for (let u = a + 0.3; u < b - 1.4; u += 2.9) { q.box(u, u + 1.4, 0, 1.1, 3.5, 3.9, rgb(164, 160, 150)); for (let j = 0; j < 7; j++) q.box(u + 0.08 + j * 0.18, u + 0.2 + j * 0.18, 1.1, 1.34 + ((j * 3 + r) % 4) * 0.04, 3.6, 3.85, [rgb(150, 86, 66), rgb(84, 98, 116), rgb(190, 180, 156), rgb(70, 72, 76)][(j + r) % 4]); }
-        if ((r + (a > 20 ? 1 : 0)) % 2) q.who(a + 1.6, 0.7, Math.PI * 0.9, false, 0, r);
       });
       f.pane(a, b, y0, y1, -DEEP - 0.02, 0.1, 1.1);
       k.detail(() => {
@@ -157,7 +156,6 @@ export function whiteWave(k: Kit) {
     q.box(23.7, 23.87, 1.1, 1.58, b + 0.1, b + 0.3, rgb(40, 40, 42)), q.box(24.4, 25.7, 1.1, 1.13, b, b + 0.5, rgb(150, 116, 80)), q.box(24.4, 25.7, 1.5, 1.53, b, b + 0.5, rgb(150, 116, 80)), q.flat(24.42, 25.68, 1.13, 1.5, b + 0.49, rgb(226, 200, 156), 0.5);
     for (let i = 0; i < 7; i++) q.box(24.5 + i * 0.17, 24.6 + i * 0.17, 1.13, 1.2 + (i % 3) * 0.03, b + 0.15, b + 0.32, [rgb(120, 72, 50), rgb(206, 180, 130), rgb(150, 66, 60)][i % 3]);
     for (const y of [1.5, 1.95]) { q.box(26.8, 29.2, y, y + 0.03, 3.6, 3.9, rgb(140, 104, 72)); for (let u = 26.9; u < 29.1; u += 0.14) q.box(u, u + 0.09, y + 0.03, y + 0.15 + ((u * 31) % 1) * 0.14, 3.68, 3.8, [rgb(190, 184, 170), rgb(74, 54, 42), rgb(108, 120, 106), rgb(164, 124, 80)][Math.floor(u * 7) % 4]); }
-    q.who(23, 3.75, 0), q.who(25.2, 3.75, 0.2), q.who(24.2, 2.5, Math.PI), q.who(28.3, 1.2, 2.5);
     for (let u = 21; u < 29.4; u += 1.1) for (const v of [0.9, 2.6]) disc(k, q.at(u, 3.37, v), 0.06, I(rgb(255, 232, 190), v, 4), 6);
   });
   f.pane(20.5, 29.6, 0, 3.4, -DEEP - 0.08, 0.08, 1);
@@ -168,12 +166,10 @@ export function whiteWave(k: Kit) {
     f.box('inn', 20.9, 26.6, 1.06, 1.11, c - 0.05, c + 0.66, I(rgb(214, 206, 190), 3));
     f.pic('menu', 21.4, 26, 2.05, 2.9, c - 0.34, 0.8, 3.6);
     for (let i = 0; i < 5; i++) {
-      const u = 21.4 + i * 1.8, d = -DEEP - 1.1 - (i % 2) * 0.7, p = f.at(u, 0, d), yaw = Math.atan2(f.n[0], f.n[1]);
+      const u = 21.4 + i * 1.8, d = -DEEP - 1.1 - (i % 2) * 0.7, p = f.at(u, 0, d);
       table(k, p[0], 0, p[2], 0.34, 0.72, rgb(180, 144, 104), 1.5);
       for (const e of [-0.6, 0.6]) {
         f.box('inn', u + e - 0.2, u + e + 0.2, 0.4, 0.45, d - 0.2, d + 0.2, I(rgb(40, 38, 36), 1.5));
-        const q = f.at(u + e, 0.44, d);
-        if ((i * 7 + (e > 0 ? 2 : 0)) % 3) guest(k, q[0], q[1], q[2], yaw + (e < 0 ? 1.57 : -1.57), true, [rgb(74, 80, 92), rgb(168, 152, 132), rgb(96, 60, 58)][i % 3], rgb(30, 26, 24), 1.5);
       }
       ball(k, 'inn', f.at(u, 2.3, d), 0.12, I(rgb(255, 222, 168), 1.5, 3), 8);
     }

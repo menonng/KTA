@@ -336,12 +336,10 @@ export class Mall {
       f.people.push(w);
     };
     f.staff.forEach((p, i) => put(p, f.k * 997 + i * 7, 'clerk'));
-    f.browse.forEach((p, i) => rnd(f.k * 131 + i * 11) < 0.5 * busy && put(p, f.k * 503 + i * 5 + 90001, 'passenger'));
     const acts = [ACT.talk, ACT.text, ACT.none, ACT.read, ACT.coffee];
     f.seats.forEach((q, i) => {
       if (rnd(f.k * 77 + i * 3 + 5) < 0.6 * busy) f.taken.set(i, riderPose(1, acts[Math.floor(rnd(i * 9 + f.k) * acts.length)], rnd(i * 5 + 2) < 0.7 ? 0 : 4));
     });
-    f.outside.forEach((p, i) => rnd(i * 13 + 7) < 0.25 + 0.7 * busy && put(p, i * 23 + 70001, 'passenger'));
     // in from the square by the front doors and out again
     if (f.k === 0)
       for (let i = 0; i < 7; i++) {

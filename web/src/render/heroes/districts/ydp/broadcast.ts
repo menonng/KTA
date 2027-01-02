@@ -1,6 +1,6 @@
 // 선유도역 둘레: the home shopping broadcaster's head office, a slab of blue glass over a tall glass hall with striped walls curling
 // inside it, and the twin work towers of 당산 on their shared foot (docs/districts/ydp.md section 7).
-import { disc, guest, I } from '../../indoors';
+import { disc, I } from '../../indoors';
 import { fitOut, type Trade } from '../../trades';
 import { Face, rgb, shade, type Kit, type RGB, type V2 } from '../../kit';
 import { bed, bench, bollards, camera, canopy, crane, hall, paving, post, racks } from '../yeouido/street';
@@ -44,7 +44,6 @@ export function homeShop(k: Kit) {
   for (let j = 0; j < 9; j++) { const y = 2.4 + j * 1.1, red = j % 3 === 1, N = 12; for (let i = 0; i < N; i++) { const a = 12 + (26 * i) / N, b = 12 + (26 * (i + 1)) / N, l = red ? I(rgb(158, 50, 42), 6, 0.1) : I(rgb(214, 208, 196), 6, 0.12); k.quad('inn', front.at(a, y, -S(a)), front.at(b, y, -S(b)), front.at(b, y + (red ? 0.6 : 0.78), -S(b)), front.at(a, y + (red ? 0.6 : 0.78), -S(a)), l); } }
   k.detail(() => {
     for (let i = 0; i < 24; i++) front.box('inn', 38 + i * 0.34, 38.36 + i * 0.34, 0.1 + i * 0.18, 0.28 + i * 0.18, -8.4, -6.2, I(rgb(186, 178, 166), 6)); front.box('inn', 38, 46.4, 4.3, 4.8, -8.5, -8.3, I(rgb(158, 50, 42), 6, 0.1)); front.box('inn', 42, FL - 0.3, 4.4, 5.1, -11, -5.6, I(rgb(170, 54, 46), 6, 0.1));
-    for (let i = 0; i < 4; i++) { const g = front.at(44 + i * 1.9, 5.1, -6.6 - (i % 2)); guest(k, g[0], g[1], g[2], i * 1.7, false, [rgb(52, 56, 66), rgb(178, 168, 150), rgb(92, 66, 60), rgb(70, 86, 98)][i], rgb(26, 22, 20), 6); }
     for (let u = 1.5; u < FL; u += 3.1) for (const d of [-2, -5, -8]) disc(k, front.at(u, FOOT - 1.45, d), 0.13, I(rgb(255, 238, 206), 4, 4), 6);
   });
   for (const f of [front, side]) f.box('metal', f === side ? 0 : 0, f === side ? 9 : FL, FOOT - 1.4, FOOT, -0.3, 0.06, L(rgb(58, 92, 116), 2.35, 0)), f.box('metal', -0.1, f === side ? 9 : FL + 0.1, FOOT, FOOT + 0.25, -0.5, 0.2, L(rgb(120, 136, 148)));

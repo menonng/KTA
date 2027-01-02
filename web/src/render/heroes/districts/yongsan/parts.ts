@@ -1,6 +1,5 @@
 // What 용산's buildings share: shop fronts, louvres, railings, posters, planted edges.
 import { inset, outward, rgb, rng, type Face, type Kit, type Look, type Pane, type RGB, type V2, type V3 } from '../../kit';
-import { guest } from '../../indoors';
 import { fitOut } from '../../trades';
 import type { Trade } from '../../trades';
 
@@ -127,11 +126,6 @@ export function front(k: Kit, f: Face, u0: number, u1: number, y0: number, y1: n
     }
   });
   if (o.name) f.box('metal', u0, u1, t, y1, d, o.out ?? 0.12, o.fascia ?? DARK, true);
-}
-/** People standing about: x, z, the way they look, their coats. */
-export function people(k: Kit, at: [number, number, number][], y = 0.02) {
-  const C = [rgb(58, 64, 76), rgb(112, 98, 82), rgb(74, 82, 74), rgb(128, 124, 118), rgb(86, 58, 56)];
-  k.detail(() => at.forEach(([x, z, t], i) => guest(k, x, y, z, t, false, C[(i * 3 + Math.round(x)) % 5], rgb(26, 22, 20), 0.4)));
 }
 /** A raised bed: kerb, soil, shrubs along its middle. */
 export function bed(k: Kit, r: V2[], h: number, seed: number, size = 0.5, c: Look = L(126, 125, 121, 1, 0)) {

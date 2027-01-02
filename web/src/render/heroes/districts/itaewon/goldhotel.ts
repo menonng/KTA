@@ -1,6 +1,6 @@
 // The big hotel over 장문로: a pale tower of staggered windows on a podium wrapped in gold mesh
 // (docs/districts/itaewon.md 1-6). Widths from the map and the architects' floor plan, heights off the photographs.
-import { room, table, guest } from '../../indoors';
+import { room, table } from '../../indoors';
 import { Face, rgb, rng, type Kit, type V2, type V3 } from '../../kit';
 import { DARK, foot, L, slab } from './parts';
 
@@ -114,8 +114,6 @@ export function goldHotel(k: Kit) {
       const u = 5 + i * 3.9 + R(), d = back1 - 2.2 - R() * 3, c = f.xz(u, d), z = -d + back1;
       if (Math.abs(u - 18.3) < 2.6) continue;
       table(k, c[0], 0.1, c[1], 0.45, 0.5, rgb(76, 58, 48), z);
-      const g = f.xz(u + 0.8, d);
-      guest(k, g[0], 0.1, g[1], R() * 6, true, [rgb(70, 76, 88), rgb(136, 122, 104), rgb(58, 60, 58)][i % 3], rgb(30, 26, 24), z);
     }
     f.wash(6, 14, 5.4, 3, back1 - 8.9, rgb(120, 84, 48));
   });

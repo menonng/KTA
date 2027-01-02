@@ -153,7 +153,6 @@ interface Site {
   /** The hole its front leaves in the building's wall (render/openings.ts). */
   hole: Opening | null;
   staff: Clerk[];
-  browse: Walker[];
   /** Seats taken by customers this visit (indices), with their packed pose. */
   taken: Map<number, number>;
   trespass: boolean;
@@ -311,7 +310,7 @@ export class Walkin {
     for (const u of [-hw + 0.3, 0, hw - 0.3]) for (const v of [0.6, d / 2, d - 0.4]) y = Math.max(y, this.d.game.ground_y(ox + tx * u + nx * v, oz + tz * u + nz * v));
     const name = (text || KIND_NAME[kind]).replace(/\s+/g, ' ').trim().slice(0, 16) || KIND_NAME[kind];
     const room: Room = { kind, name: kind === 'outdoor' && !/아웃도어|OUTDOOR/i.test(name) ? `${name} 아웃도어` : name, hw, d, H: 2.75, du, door, seed, x: ox, z: oz, y: y + 0.06, nx, nz, tx, tz };
-    return { i, kind, name: room.name, room, week: sg.week, open: true, broken: [], built: null, hole: null, staff: [], browse: [], taken: new Map(), trespass: false, closedT: 0, greetT: 0 };
+    return { i, kind, name: room.name, room, week: sg.week, open: true, broken: [], built: null, hole: null, staff: [], taken: new Map(), trespass: false, closedT: 0, greetT: 0 };
   }
 
   // ------------------------------------------------------------------ build / drop
@@ -373,7 +372,6 @@ export class Walkin {
     s.built = null;
     s.hole = null;
     s.staff = [];
-    s.browse = [];
     s.taken.clear();
     this.stats.dropped++;
   }
@@ -381,7 +379,6 @@ export class Walkin {
   /** The staff and the customers of a shop just built (none while it is shut). */
   private people(s: Site) {
     s.staff = [];
-    s.browse = [];
     s.taken.clear();
     const I = s.built!;
     if (!s.open) return;
@@ -401,9 +398,6 @@ export class Walkin {
         const acts = s.kind === 'pc' ? [ACT.none] : s.kind === 'pub' ? [ACT.talk, ACT.none, ACT.text] : s.kind === 'cafe' ? [ACT.text, ACT.read, ACT.talk, ACT.coffee] : [ACT.talk, ACT.text, ACT.none];
         s.taken.set(k, riderPose(1, acts[Math.floor(r(k + 60) * acts.length)], r(k + 70) < 0.7 ? 0 : 4));
       }
-    });
-    I.browse.forEach((p, k) => {
-      if (r(k + 90) < 0.5) s.browse.push({ x: p.x, y: s.room.y, z: p.z, yaw: p.yaw, v: 0, u: r(k + 91), seed: r(k + 92), scale: 0.95 + r(k + 93) * 0.1, civ: true, role: 'passenger' });
     });
   }
 
@@ -746,7 +740,6 @@ export class Walkin {
     for (const s of this.sites) {
       if (!s.built || Math.abs(s.room.x - px) > 50 || Math.abs(s.room.z - pz) > 50) continue;
       for (const c of s.staff) if (!c.gone) out.push(c.w);
-      for (const w of s.browse) out.push(w);
     }
     return out;
   }

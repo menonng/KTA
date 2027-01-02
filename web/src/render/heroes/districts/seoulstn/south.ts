@@ -60,7 +60,7 @@ export function shell(k: Kit) {
   front(k, g, 0.5, P - 1.2, 0, 5.2, 2, 0.3, L(DARK), ['lobby', 'lobby'], 1, { d: -2.4, m: 'metal', door: [0, 1] });
   // the hall over the canopy: two storeys of clear glass, an ochre back wall washed with light, lamps in its ceiling
   room(k, g, 0, P, 5.9, base - 0.1, -2.26, 7, { floor: rgb(150, 146, 138), wall: rgb(168, 132, 78), ceil: rgb(206, 204, 196), lamps: 'discs' }), g.pane(0, P, 5.9, base - 0.1, -2.2, 0.16, 1.3);
-  { const q = inside(k, g, 5.9, -2.2, 9); k.detail(() => { q.box(0.2, P - 0.2, 0, 1.05, 0.9, 0.95, rgb(150, 160, 164), 0.1), q.who(3, 2.4), q.who(6.2, 3, false, 2); for (const u of [2, 5, 8]) q.box(u - 0.3, u + 0.3, 0, 6, 5.2, 5.8, rgb(184, 176, 160)); }); }
+  { const q = inside(k, g, 5.9, -2.2, 9); k.detail(() => { q.box(0.2, P - 0.2, 0, 1.05, 0.9, 0.95, rgb(150, 160, 164), 0.1); for (const u of [2, 5, 8]) q.box(u - 0.3, u + 0.3, 0, 6, 5.2, 5.8, rgb(184, 176, 160)); }); }
   // (the underside of the drum and the cheeks of the porch)
   k.cap('metal', [g.xz(-0.2, 1.1), g.xz(P + 0.2, 1.1), g.xz(P + 0.6, -4), g.xz(-0.5, -4)], base - 0.1, L(rgb(84, 92, 97), 1.2, 1.2), true);
   for (const [a, b] of [[g.xz(-0.2, -2.4), g.xz(-0.2, 0.4)], [g.xz(P + 0.1, 0.4), g.xz(P + 0.1, -2.4)]] as const) { const c = new Face(k, a, b); c.glass(0, c.len, 0.3, base - 0.1, 0, { nu: 2, nv: 6, col: rgb(50, 72, 90), line: 0.03, use: 0 }), c.rect('stone', 0, c.len, 0, 0.3, 0.01, L(rgb(110, 112, 112), 1.2, 0)); }

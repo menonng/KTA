@@ -1,14 +1,12 @@
 // The mall over 합정역 between its towers: the round court under its lattice and umbrellas, the pavilion with a lawn on its
 // back, the hall of dark timber slats, and the paved ground round them (docs/districts/hapjeong.md).
-import { ball, disc, guest, I, room, shelves, table } from '../../indoors';
+import { ball, disc, I, room, shelves, table } from '../../indoors';
 import { Face, inset, outward, rgb, rng, shade, type Kit, type Look, type RGB, type V2, type V3 } from '../../kit';
 import { DARK, L, mix } from './parts';
 import { garden, ribbon } from './mall';
 import { ALU, bed, bench, bin, bollard, camera, chair, grate, INK, IRON, leaf, manhole, OAK, sheetOf, spots, stand, tree } from './street';
 
 const TAN = rgb(172, 163, 148), STONE = L(TAN, 1.2, 0.6, 2), CAP = L(shade(TAN, 1.03), 1.2, 0.6), SOFFIT = L(rgb(66, 54, 46), 0.14, 0), PAVE = L(rgb(156, 149, 136), 0.9, 0.45), BLACK = L(rgb(52, 54, 56), 0.9, 0.45);
-const COATS = [rgb(92, 84, 78), rgb(70, 82, 92), rgb(140, 70, 62), rgb(150, 142, 128), rgb(64, 66, 70), rgb(98, 108, 84)], HAIR = [rgb(24, 21, 20), rgb(44, 33, 28)];
-export const person = (k: Kit, p: V3, yaw: number, i: number, deep = 0.5, sits = false) => guest(k, p[0], p[1], p[2], yaw, sits, COATS[i % 6], HAIR[i % 2], deep);
 
 /** A shop of the mall: a room as deep as there is room for, goods at its back, racks and tables, somebody; glass, doors, its lit name. */
 export function shop(k: Kit, f: Face, y0: number, y1: number, deep: number, seed: number, o: { u0?: number; u1?: number; name?: string; people?: boolean; l?: Look; lite?: boolean } = {}) {
@@ -39,7 +37,6 @@ export function shop(k: Kit, f: Face, y0: number, y1: number, deep: number, seed
       const p = f.at(u0 + w * t, y0, -deep * 0.5);
       table(k, p[0], y0, p[2], 0.38, 0.74, rgb(146, 104, 68), 1.5), ball(k, 'inn', [p[0], y0 + 2.1, p[2]], 0.12, I(rgb(255, 220, 160), 1.5, 3), 8), k.bar('inn', [p[0], y0 + 2.2, p[2]], [p[0], y1, p[2]], 0.012, 0.012, I(rgb(50, 48, 46), 1.5));
     }
-    if (o.people ?? true) { const p = f.at(u0 + w * (0.38 + R() * 0.24), y0, -deep * (0.35 + R() * 0.4)); person(k, p, R() * 6, seed, deep * 0.5); }
   });
 }
 /** An open umbrella hanging from a thread. */
@@ -64,7 +61,6 @@ function parasol(k: Kit, x: number, z: number, seed: number, y = 0.05, col = rgb
   for (let i = 0; i < 3; i++) {
     const a = seed + i * 2.1, px = x + Math.sin(a) * 0.78, pz = z + Math.cos(a) * 0.78;
     chair(k, px, pz, a + Math.PI, IRON, y);
-    if ((i + seed) % 3 !== 1 && (i || seed < 3)) k.detail(() => person(k, [px, y + 0.47, pz], a + Math.PI, seed + i, 0.5, true));
   }
 }
 /** A pair of moving stairs going up `rise` along their own x from (x, z): steps, glass sides with black rails, steel cladding. */
@@ -96,7 +92,6 @@ function escalators(k: Kit, x: number, y: number, z: number, yaw: number, rise: 
     });
     pane(b - 0.56), pane(b + 0.56);
   }
-  k.detail(() => { person(k, P(e0 + go * 7.5, (rise / n) * 8, -0.9), yaw + 1.57, 2), person(k, P(e0 + go * 14.5, (rise / n) * 15, -0.6), yaw + 1.57, 3); });
   return L1;
 }
 
@@ -154,7 +149,6 @@ export function mallCourt(k: Kit) {
   k.cap('stone', hole, 0.1, PAVE, false, [ring(8)]), k.cap('stone', ring(8), 0.1, BLACK, false, [ring(6.2)]), k.cap('stone', ring(6.2), 0.1, PAVE, false, [ring(4)]), k.cap('stone', ring(4), 0.1, BLACK);
   k.detail(() => {
     for (let a = 0; a < 5; a++) for (let b = 0; b < 3; b++) k.box('conc', c[0] - 2.4 + a * 1.2, 0.1, c[1] - 7.6 + b * 1.2, 0.6, 0.5, 0.6, 0, (a + b) % 2 ? L(rgb(172, 170, 164)) : L(rgb(48, 50, 54)));
-    for (let j = 0; j < 3; j++) { const a = 0.3 + j * 0.9, d = 2 + (j % 3) * 1.1; person(k, [c[0] + Math.cos(a) * d * 1.3, 0.1, c[1] + Math.sin(a) * d], 3.14 + (j % 5) * 0.1, j); }
   });
   for (let j = 0; j < 12; j++) {
     const a = ((j + 0.5) / 12) * 6.28319, x = c[0] + Math.cos(a) * 16.15, z = c[1] + Math.sin(a) * 16.15, wood = j % 3 === 0;
@@ -198,7 +192,6 @@ export function mallCourt(k: Kit) {
     const f = new Face(k, [-1026.7, 704.1], [-1027.7, 704.6]);
     f.box('metal', 0, 1.12, 0.05, 2.25, -0.16, 0, L(rgb(54, 58, 60)), true);
     for (const [x, z] of [[-1046.3, 699.6], [-1026.4, 720.4], [-1042.6, 723.2]]) k.tube('metal', x, z, 0.055, 0.05, 4.2, IRON, 8), k.box('metal', x, 4.2, z, 0.3, 0.08, 0.12, 0.6, IRON, true), k.box('lamp', x, 4.19, z, 0.26, 0.012, 0.09, 0.6, L(rgb(255, 228, 186)), true);
-    [[-1036, 702.6, 1, 0.4], [-1035.3, 702.9, 2, -2.2], [-1031.4, 704.4, 0, 2.8], [-1040.6, 704, 3, 1], [-1031.2, 719.8, 4, 3.3]].forEach(([x, z, n, y]) => person(k, [x, 0.05, z], y, n));
   });
   { const f = new Face(k, [-1026.7, 704.1], [-1027.7, 704.6]); sheetOf(k, f, 'hj_map', 0.56, 0.55, 1.55, 0.0, { night: 0.9 }); const g = new Face(k, [-1044.6, 700.6], [-1045.6, 700.2]); g.box('metal', 0.1, 0.94, 0.05, 1.9, -0.05, 0, IRON, true), sheetOf(k, g, 'hj_p1', 0.52, 0.55, 1.15, 0, { night: 0.5 }); }
   bin(k, -1045.2, 706.4, 0.05), bin(k, -1030.6, 723.6, 0.05), manhole(k, -1040.2, 701.8, 0.33, 0.05), manhole(k, -1027, 717.2, 0.33, 0.05);
@@ -227,12 +220,10 @@ export function mallHall(k: Kit) {
     let j = 0;
     for (const f of k.faces(inset(r, 3.3))) for (let u = 0.9; u < f.len; u += 1.9, j++) {
       disc(k, f.at(u, 4.47, 0), 0.11, I(rgb(255, 226, 176), 1, 3.4), 8), disc(k, f.at(u, 9.67, 0), 0.13, I(rgb(255, 226, 176), 1, 3.4), 8);
-      if (j % 3 === 0) person(k, f.at(u, 0.1, (j % 4) * 0.3 - 0.5), j * 1.7, j, 2);
-      if (j % 5 === 2) person(k, f.at(u, 4.75, -0.3), j * 2.3, j + 2, 2);
       if (j % 7 === 4) for (const t of [-0.5, 0, 0.5]) f.box('inn', u + t - 0.22, u + t + 0.22, 0.1, 0.52, -0.5, 0.1, I([rgb(112, 52, 44), rgb(92, 84, 76)][j % 2], 2)); // seats
     }
     // (the desk where tickets are torn, its screen)
-    for (const f of k.faces(core)) if (f.len > 3 && (near(f, [-969.5, 683]) || near(f, [-997, 687]))) f.box('inn', 0.4, f.len - 0.4, 0.1, 1.15, 0.7, 1.3, I(rgb(90, 62, 44), 2, 0.1)), f.box('inn', 0.35, f.len - 0.35, 1.15, 1.2, 0.65, 1.38, I(rgb(184, 176, 160), 2, 0.3)), f.box('inn', 0.5, f.len - 0.5, 2.3, 3.1, 0.06, 0.14, I(rgb(46, 52, 58), 2, 0.4)), f.letters('hapjeong_hall_ko', f.len / 2, 2.45, 0.45, { col: rgb(226, 214, 190), d: 0.15, t: 0, day: 0.5, night: 1 }), person(k, f.at(f.len / 2, 0.1, 0.4), Math.atan2(f.n[0], f.n[1]), 4, 2.5);
+    for (const f of k.faces(core)) if (f.len > 3 && (near(f, [-969.5, 683]) || near(f, [-997, 687]))) f.box('inn', 0.4, f.len - 0.4, 0.1, 1.15, 0.7, 1.3, I(rgb(90, 62, 44), 2, 0.1)), f.box('inn', 0.35, f.len - 0.35, 1.15, 1.2, 0.65, 1.38, I(rgb(184, 176, 160), 2, 0.3)), f.box('inn', 0.5, f.len - 0.5, 2.3, 3.1, 0.06, 0.14, I(rgb(46, 52, 58), 2, 0.4)), f.letters('hapjeong_hall_ko', f.len / 2, 2.45, 0.45, { col: rgb(226, 214, 190), d: 0.15, t: 0, day: 0.5, night: 1 });
   });
   // tall clear glass in dark frames behind the slats
   const post = L(rgb(42, 38, 35)), wood = L(rgb(60, 47, 39), 0, 0), wood2 = L(rgb(50, 40, 34), 0, 0);
@@ -242,7 +233,7 @@ export function mallHall(k: Kit) {
     k.detail(() => f.frame({ u0: 0, u1: f.len, y0: 0.1, y1: 9.7 }, -0.03, 0.05, 0.1, INK, { u: Array.from({ length: n - 1 }, (_, i) => ((i + 1) * f.len) / n), y: [3, 4.6, 7.2] }));
   }
   for (const f of k.faces(r)) {
-    const a = top(...f.a), b = top(...f.b), at = door(f), w = Math.atan2(f.n[0], f.n[1]);
+    const a = top(...f.a), b = top(...f.b), at = door(f);
     // slats: thick ones always, one between them near by (none across the two ways in)
     const row = (i: number) => { const t = i / 34; if (t * a < (at ? 3.55 : 1.15)) return; k.bar('metal', f.at(-0.06, a * t, (i % 4) * 0.03), f.at(f.len + 0.06, b * t, (i % 4) * 0.03), 0.17, 0.2, i % 3 ? wood : wood2); };
     for (let i = 0; i < 34; i += 2) row(i);
@@ -265,7 +256,6 @@ export function mallHall(k: Kit) {
       f.box('conc', m - 1.9, m + 1.9, 0.11, 0.13, -0.9, 0.5, L(rgb(54, 52, 50)));
       for (const [u, n] of [[0.35, 1], [f.len - 0.35, 3]]) f.box('metal', u - 0.42, u + 0.42, 0.11, 2.3, 0.18, 0.3, IRON, true), sheetOf(k, f, `hj_p${n}`, u, 0.85, 1.05, 0.3, { night: 0.9 });
       for (const u of [m - 1.1, m + 1.1]) { for (const d of [1.1, 2.5]) { const q = f.xz(u, d); k.tube('metal', q[0], q[1], 0.03, 0.12, 1.05, ALU, 8), k.tube('metal', q[0], q[1], 0.15, 0.11, 0.14, ALU, 12), ball(k, 'metal', [q[0], 1.08, q[1]], 0.045, ALU, 6); } const A = f.at(u, 1, 1.1), B = f.at(u, 1, 2.5); for (let i = 0; i < 6; i++) { const s = (v: number): V3 => [mix(A[0], B[0], v), 1 - 0.8 * v * (1 - v), mix(A[2], B[2], v)]; k.bar('conc', s(i / 6), s((i + 1) / 6), 0.035, 0.035, L(rgb(112, 46, 44))); } }
-      person(k, f.at(m - 0.4, 0.11, 1.5), w + 3.1, 1), person(k, f.at(m + 0.3, 0.11, 2.3), w + 2.7, 3), person(k, f.at(0.7, 0.11, 1.4), w + 0.4, 0);
     });
     camera(k, f, f.len - 0.1, 2.75, 0.1);
   }

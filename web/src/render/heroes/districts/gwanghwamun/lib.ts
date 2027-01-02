@@ -244,24 +244,21 @@ export function parlour(k: Kit, f: Face, R4: [number, number, number, number], d
     if (kind === 'soap') {
       shelves(k, f, u0 + 0.15, u1 - 0.15, y0 + 0.25, y0 + top, z, 6, 'g_beauty', seed, rgb(120, 128, 112), 0.4, deep);
       for (let u = u0 + 0.5, i = 0; u < u1 - 1.1; u += 1.9, i++) { const v = Math.min(1.1 + (i % 2) * 0.7, deep - 1.6); q.box(u, u + 1.1, 0, 0.82, v, v + 0.6, rgb(124, 98, 74)); for (let j = 0; j < 20; j++) q.box(u + 0.05 + (j % 10) * 0.105, u + 0.12 + (j % 10) * 0.105, 0.82, 0.95 + R() * 0.14, v + 0.06 + Math.floor(j / 10) * 0.26, v + 0.16 + Math.floor(j / 10) * 0.26, [rgb(150, 164, 120), rgb(190, 150, 130), rgb(206, 196, 170), rgb(110, 130, 138), rgb(170, 110, 96)][Math.floor(R() * 5)]); }
-      q.who(u1 - 0.9, deep - 0.9, 0.2), q.who(u0 + w * 0.35, Math.min(2.5, deep - 1), 2.7);
     } else if (kind === 'cakes' || kind === 'choc') {
       const dark = kind === 'choc', c0 = u0 + w * 0.25, V = deep - 1.7, gold = rgb(176, 146, 92);
       q.box(c0, u1 - 0.2, 0, 0.55, V, V + 0.65, dark ? rgb(58, 42, 34) : rgb(150, 122, 92)), q.box(c0, u1 - 0.2, 1.12, 1.18, V, V + 0.65, dark ? gold : rgb(200, 194, 182)), q.flat(c0 + 0.03, u1 - 0.23, 0.55, 1.12, V + 0.62, dark ? rgb(150, 116, 74) : rgb(222, 204, 170), 0.5);
       for (const y of [0.55, 0.82]) for (let u = c0 + 0.08; u < u1 - 0.4; u += 0.15) q.box(u, u + 0.11, y, y + 0.05 + R() * 0.06, V + 0.12, V + 0.4, dark ? [rgb(64, 38, 26), rgb(94, 58, 38), rgb(190, 166, 130), rgb(130, 82, 50)][Math.floor(R() * 4)] : [rgb(206, 190, 160), rgb(140, 158, 112), rgb(190, 130, 124), rgb(120, 88, 62)][Math.floor(R() * 4)]);
       for (let j = 0; j < 4; j++) { const y = 0.95 + j * 0.42; if (y > top - 0.2) break; q.box(u0 + 0.2, u1 - 0.2, y, y + 0.03, deep - 0.32, deep - 0.04, dark ? gold : rgb(120, 92, 66)); for (let u = u0 + 0.25; u < u1 - 0.45; u += 0.2 + R() * 0.16) q.box(u, u + 0.16, y + 0.03, y + 0.12 + R() * 0.2, deep - 0.26, deep - 0.08, dark ? [gold, rgb(112, 42, 40), rgb(66, 46, 36), rgb(196, 180, 150)][Math.floor(R() * 4)] : [rgb(206, 198, 180), rgb(150, 110, 84), rgb(110, 128, 110), rgb(186, 150, 130)][Math.floor(R() * 4)], 0.06); }
-      q.who((c0 + u1) / 2, deep - 0.75, 0), R() < 0.9 && q.who(c0 + 0.7, V - 0.5, 3.0);
-      if (deep > 3.4) for (let u = u0 + 0.9; u < u1 - 0.8; u += 2.1) { q.table(u, 1.1, 0.32, 0.73, dark ? rgb(96, 70, 52) : rgb(176, 146, 108)); for (const s of [-1, 1]) { chair(q, u + s * 0.58, 1.1, s < 0 ? 2 : 3, rgb(60, 50, 44)); if (R() < 0.5) q.who(u + s * 0.56, 1.1, -s * 1.57, true); } }
+      if (deep > 3.4) for (let u = u0 + 0.9; u < u1 - 0.8; u += 2.1) { q.table(u, 1.1, 0.32, 0.73, dark ? rgb(96, 70, 52) : rgb(176, 146, 108)); for (const s of [-1, 1]) { chair(q, u + s * 0.58, 1.1, s < 0 ? 2 : 3, rgb(60, 50, 44)); } }
       for (let u = c0 + 0.4; u < u1 - 0.3; u += 0.9) q.drop(u, Math.min(2.1, H - 0.5), V + 0.3, H, 0.09, dark ? rgb(255, 206, 140) : undefined, 2.6);
     } else if (kind === 'lobby') {
-      // lift doors in a stone wall, the guard's desk, a plant, somebody on the way out
+      // lift doors in a stone wall, the guard's desk, a plant
       const n = Math.max(1, Math.floor(w / 1.9));
       q.flat(u0 + 0.05, u1 - 0.05, 0, top + 0.15, deep - 0.02, rgb(118, 108, 96), 0.03);
       for (let i = 0; i < n; i++) { const u = u0 + ((i + 0.5) * w) / n; q.box(u - 0.6, u + 0.6, 0, 2.2, deep - 0.1, deep - 0.03, rgb(96, 98, 100)), q.box(u - 0.52, u - 0.01, 0, 2.12, deep - 0.13, deep - 0.1, rgb(160, 162, 164), 0.06), q.box(u + 0.01, u + 0.52, 0, 2.12, deep - 0.13, deep - 0.1, rgb(160, 162, 164), 0.06), q.box(u - 0.14, u + 0.14, 2.26, 2.36, deep - 0.12, deep - 0.1, rgb(190, 110, 60), 1.4), q.box(u + 0.68, u + 0.76, 1.0, 1.2, deep - 0.1, deep - 0.05, rgb(190, 190, 186), 0.2); }
-      if (deep > 3.4) { q.box(u0 + 0.3, u0 + Math.min(1.9, w * 0.45), 0, 1.05, deep * 0.5, deep * 0.5 + 0.6, rgb(92, 78, 66)), q.box(u0 + 0.25, u0 + Math.min(1.95, w * 0.45 + 0.05), 1.05, 1.1, deep * 0.5 - 0.05, deep * 0.5 + 0.65, rgb(196, 190, 180)), q.who(u0 + 1, deep * 0.5 + 0.9, 0.1); }
-      q.who(u0 + w * 0.66, deep * 0.55, 0.3);
+      if (deep > 3.4) { q.box(u0 + 0.3, u0 + Math.min(1.9, w * 0.45), 0, 1.05, deep * 0.5, deep * 0.5 + 0.6, rgb(92, 78, 66)), q.box(u0 + 0.25, u0 + Math.min(1.95, w * 0.45 + 0.05), 1.05, 1.1, deep * 0.5 - 0.05, deep * 0.5 + 0.65, rgb(196, 190, 180)); }
     } else {
-      q.box(u0 + 0.5, u1 - 0.5, 0.7, 0.75, deep - 2.1, deep - 1.3, rgb(176, 168, 152)), q.box(u0 + 0.5, u1 - 0.5, 0, 0.7, deep - 2.1, deep - 2.05, rgb(140, 134, 122)), q.box(u0 + 0.9, u0 + 1.45, 0.86, 1.2, deep - 1.6, deep - 1.57, rgb(30, 32, 36)), q.who(u0 + 1.3, deep - 0.9, 0, true);
+      q.box(u0 + 0.5, u1 - 0.5, 0.7, 0.75, deep - 2.1, deep - 1.3, rgb(176, 168, 152)), q.box(u0 + 0.5, u1 - 0.5, 0, 0.7, deep - 2.1, deep - 2.05, rgb(140, 134, 122)), q.box(u0 + 0.9, u0 + 1.45, 0.86, 1.2, deep - 1.6, deep - 1.57, rgb(30, 32, 36));
       q.box(u1 - 0.9, u1 - 0.2, 0, 1.9, deep - 0.5, deep - 0.08, rgb(150, 152, 150));
     }
   });

@@ -1,6 +1,5 @@
 // The store above its ground floor: five blocks a side hung between the eight trusses, each a screen of white blades (10 to 28 m), a
 // terrace of glass behind bars, a recess lit from above, a grey box with louvres; between them white walls, a glass lift at each head.
-import { guest } from '../../indoors';
 import { rgb, rng, shade, type Face, type Kit, type V3 } from '../../kit';
 import { L } from './parts';
 import { camera } from './street';
@@ -44,7 +43,7 @@ function terrace(k: Kit, f: Face, a: number, b: number, seed: number) {
     for (let u = a + 3, i = 0; u < b - 2; u += 5.2 + R() * 2, i++) {
       const p = f.at(u, Y2 + 0.06, -1.1), yaw = Math.atan2(f.n[0], f.n[1]);
       k.tube('metal', p[0], p[2], 0.42, p[1] + 0.7, p[1] + 0.74, L(rgb(150, 140, 122)), 12), k.tube('metal', p[0], p[2], 0.04, p[1], p[1] + 0.7, L(DARK), 6);
-      for (const s of [-1, 1]) { const q = f.at(u + s * 0.85, Y2 + 0.5, -1.1); k.box('metal', q[0], q[1] - 0.05, q[2], 0.22, 0.05, 0.22, yaw, L(rgb(96, 84, 70)), true), k.box('metal', q[0], Y2 + 0.06, q[2], 0.04, 0.4, 0.04, yaw, L(DARK)); if (R() < 0.12) guest(k, ...f.at(u + s * 0.85, Y2 + 0.5, -1.1), yaw - s * 1.57, true, rgb(70 + R() * 90, 72 + R() * 70, 80 + R() * 60), rgb(28, 24, 22), 0.4); }
+      for (const s of [-1, 1]) { const q = f.at(u + s * 0.85, Y2 + 0.5, -1.1); k.box('metal', q[0], q[1] - 0.05, q[2], 0.22, 0.05, 0.22, yaw, L(rgb(96, 84, 70)), true), k.box('metal', q[0], Y2 + 0.06, q[2], 0.04, 0.4, 0.04, yaw, L(DARK)); }
       if (i % 2) { const s = f.at(u + 2.4, Y2 + 0.06, -0.5); k.box('stone', s[0], s[1], s[2], 0.34, 0.5, 0.34, yaw, L(rgb(108, 106, 102))), k.shrub(s[0], s[1] + 0.45, s[2], 0.5, seed * 7 + i); }
     }
   });

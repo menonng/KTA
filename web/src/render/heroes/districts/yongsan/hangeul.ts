@@ -2,7 +2,7 @@
 // underside rising to the corner, two leaning columns under it, a glass band behind the cut in its long side.
 import { Face, rgb, type Kit, type V2, type V3 } from '../../kit';
 import { fitOut } from '../../trades';
-import { bowl, C, camera, deckRoof, escalator, folk, glassRail, gpoly, ground, hall, hedgeT, INK, liner, pines, pipe, sheet, slopeRail, stand, stepsIn, terraceWall, tree, under, ZINC } from './more';
+import { bowl, C, camera, deckRoof, escalator, glassRail, gpoly, ground, hall, hedgeT, INK, liner, pines, pipe, sheet, slopeRail, stand, stepsIn, terraceWall, tree, under, ZINC } from './more';
 
 export const ON: V2 = [4862, 3952];
 // prettier-ignore
@@ -83,7 +83,6 @@ export function hangeul(k: Kit) {
   k.detail(() => { for (const [x, z] of [[4847.4, 3972], [4846.8, 3975.4]]) { const y = T(x, z), c = C(rgb(126, 62, 44)); for (const s of [-1.1, 1.1]) for (const e of [-0.6, 0.6]) k.bar('metal', [x + e, y, z + s], [x, y + 2, z + s], 0.07, 0.07, c); k.bar('metal', [x, y + 2, z - 1.2], [x, y + 2, z + 1.2], 0.09, 0.09, c); k.box('metal', x, y + 0.42, z, 0.24, 0.05, 0.75, 0, c, true), k.box('metal', x + 0.24, y + 0.47, z, 0.03, 0.5, 0.75, 0, c, true); for (const s of [-0.7, 0.7]) k.bar('metal', [x, y + 0.5, z + s], [x, y + 2, z + s], 0.02, 0.02, C(INK)); } });
   { const x = 4834, z = 3938, y = T(x, z) - 0.3, c = C(rgb(136, 128, 112), 0, 1.9); k.box('conc', x, y, z, 1.25, 11.6, 1.05, 0.3, c); k.detail(() => { const cs = Math.cos(0.3), sn = Math.sin(0.3), p = (i: number, j: number): V2 => [x + i * 1.25 * cs + j * 1.05 * sn, z - i * 1.25 * sn + j * 1.05 * cs]; for (const f of [new Face(k, p(-1, 1), p(1, 1)), new Face(k, p(-1, -1), p(-1, 1))]) { for (let i = 0; i < 4; i++) { const h = { u0: f.len * 0.55, u1: f.len * 0.55 + 0.5, y0: y + 7.6 + i * 0.95, y1: y + 8.05 + i * 0.95 }; f.frame(h, 0, 0.08, 0.05, C(rgb(168, 164, 152))), f.glass(h.u0, h.u1, h.y0, h.y1, 0.01, { nu: 1, nv: 1, col: rgb(44, 52, 56), line: 0, use: -1 }); } for (let i = 0; i < 26; i++) { const u = ((i * 37) % 100) / 100, q = f.at(0.1 + u * (f.len - 0.2), y + ((i * 53) % 100) * 0.052, 0.02); k.shrub(q[0], q[1], q[2], 0.34, 400 + i); } } }); }
   pines(k, T, [[4830, 3946, 8], [4826, 3930, 9], [4850, 3922, 9], [4882, 3930, 8], [4838, 4004, 9], [4840, 4020, 10], [4862, 4036, 9], [4886, 4040, 9], [4934, 3998, 10], [4926, 4020, 10], [4936, 3978, 9]], 60, 4);
-  for (const [x, z, h] of [[4890, 3966, 7], [4826, 3960, 6.5]]) tree(k, x, T(x, z), z, h, Math.round(x), h * 0.3);
-  folk(k, T, [[4850, 3955, 2.6], [4851, 3955.6, -2.2], [4846.2, 3966, 1.4], [4868, 3953, 0.3], [4869, 3953.2, 0.5], [4841, 3960, 1.7]], 7); k.detail(() => { const p = F.at(Lf - 5.5, 1.35, -3.4), q = F.at(Lf - 12.4, 2.9, -8.4); folk(k, () => p[1], [[p[0], p[2], 0.15]], 3), folk(k, () => q[1], [[q[0], q[2], 3.2]], 4); camera(k, glassN, 3.4, 9.4, 0); });
+  for (const [x, z, h] of [[4890, 3966, 7], [4826, 3960, 6.5]]) tree(k, x, T(x, z), z, h, Math.round(x), h * 0.3); k.detail(() => { camera(k, glassN, 3.4, 9.4, 0); });
   for (let i = 0; i < 3; i++) W.wash(2 + i * 16, 18 + i * 16, 11.3, 21, 0.06, rgb(60, 58, 52));
 }
