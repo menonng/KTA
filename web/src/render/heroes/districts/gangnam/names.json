@@ -17,5 +17,7 @@
   "gn_lifetower": {"t": "생명보험타워", "f": "black"},
   "gn_hive": {"t": "CITY HIVE", "f": "jost"},
   "gn_books": {"t": "생명문고", "f": "black"},
-  "gn_books2": {"t": "BOOKS & STATIONERY", "f": "jost"}
+  "gn_books2": {"t": "BOOKS & STATIONERY", "f": "jost"},
+  "gn_gft": {"t": "강남금융타워", "f": "black"},
+  "gn_gft2": {"t": "GANGNAM FINANCE TOWER", "f": "jost"}
 }
