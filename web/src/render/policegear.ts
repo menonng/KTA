@@ -147,13 +147,9 @@ export class PoliceGear {
     // Searchlight under the nose (a spot and a faint visible beam).
     this.spot = new THREE.SpotLight(0xfff6e0, 0, 120, 0.2, 0.5, 1.2);
     this.spot.position.set(0, 0.6, 1.6);
-    // Shadowed: the light stops at roofs and awnings instead of shining through them.
-    this.spot.castShadow = true;
-    leanShadowMap(this.spot);
-    this.spot.shadow.mapSize.set(1024, 1024);
-    this.spot.shadow.camera.near = 5;
-    this.spot.shadow.camera.far = 140;
-    this.spot.shadow.bias = -0.0008;
+    // No shadow of its own (it shines through roofs and awnings): a shadowed spot gives every lit program one more texture, and the
+    // ground's and the walls' fragment stages already hold the 16 a graphics card takes under Direct3D. With it they did not link
+    // there (no ground, 'useProgram: program not valid'; 2027-01-02). Before it casts one again, a texture must go from those two.
     heli.add(this.spot, this.spot.target);
     this.beam = new THREE.Mesh(
       new THREE.ConeGeometry(4, 40, 24, 1, true).translate(0, -20, 0),
