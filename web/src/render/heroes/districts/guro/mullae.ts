@@ -4,7 +4,7 @@
 import { Face, inset, rgb, rng, shade, type Kit, type RGB, type V2 } from '../../kit';
 import { apron, awning, bench, bollards, camera, coping, DARK, down, drain, hall, hut, L, meters, on, pad, post, racks, rail, roofRow, service, shops, skin, slat, STEEL, strip, topGear, tree, bed, paving } from './parts';
 
-const MINT = rgb(76, 98, 98), WHITE = rgb(190, 194, 196), GRANITE = rgb(88, 86, 86), WOOD = rgb(112, 92, 62);
+const MINT = rgb(84, 101, 101), WHITE = rgb(190, 194, 196), GRANITE = rgb(88, 86, 86), WOOD = rgb(112, 92, 62);
 /** A roofed terrace along a wall top: posts of wood colour leaning out, a flat eave. */
 function terrace(k: Kit, f: Face, u0: number, u1: number, y: number, deep = 3.2) {
   f.box('metal', u0 - 0.4, u1 + 0.4, y + 2.7, y + 3.05, -deep, 1, L(WOOD, 2.4, 0), true); f.box('metal', u0 - 0.5, u1 + 0.5, y + 3.05, y + 3.2, -deep - 0.1, 1.1, L(shade(WOOD, 0.7)), true);
@@ -59,7 +59,7 @@ export function byukTower(k: Kit) {
   }
 }
 
-const SAND = rgb(158, 142, 122), SEA = rgb(66, 88, 86), BLUE = rgb(44, 72, 128);
+const SAND = rgb(158, 142, 122), SEA = rgb(70, 86, 85), BLUE = rgb(44, 72, 128);
 export function nsTower(k: Kit) {
   const Q: V2[] = [[-3468.9, 3959.4], [-3530.4, 3948.6], [-3537.5, 3990], [-3476.5, 4002.2]], Y = 23.4, H = 62, F5 = 4.55, G = 5.2;
   const q = (s: number, t: number) => on(Q, s, t), T: V2[] = [q(0.26, 0.02), q(0.985, 0.02), q(0.985, 0.975), q(0.26, 0.975)];

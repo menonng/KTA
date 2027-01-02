@@ -75,7 +75,7 @@ export function queenThree(k: Kit) {
       hall(f, a + 6, b - 1.5, 0.05, 4.3, { d: 0.1, deep: 9, turn: [a + 8, a + 10], doors: [b - 2.5], lifts: 4, gates: 0, desk: NaN, lights: 'discs', floor: rgb(150, 138, 122), wall: rgb(160, 144, 122), ceil: rgb(206, 200, 190), col: rgb(150, 116, 58), seed: 49, people: 0 }); f.box('metal', a + 6, b - 1.5, 4.2, 4.6, 0, 0.9, L(rgb(150, 116, 58), 2, 0)); f.letters('gu_queen3', (a + b) / 2 + 0.6, 10, 0.72, { col: rgb(58, 62, 76), d: 1.57, t: 0.09, day: 0.12, night: 1.6 });
       k.detail(() => { f.letters('gu_med', 8.6, 13.4, 0.8, { col: rgb(60, 62, 74), d: 0.1, t: 0.07, night: 1.3 }), f.letters('gu_dent', 42, 9.35, 0.8, { col: rgb(60, 62, 74), d: 0.1, t: 0.07, night: 1.3 }), f.letters('gu_print', 11, 9.35, 0.7, { col: rgb(140, 50, 44), d: 0.1, t: 0.07, night: 1.3 }); f.wash(a + 1, b - 1, 0.3, 8, 1.52, rgb(104, 92, 68)); f.pic('gu_let', 36, 39.4, 6.9, 7.9, -0.2, 0.1, 0, 'sign'); camera(f, a - 0.3, 5, 0.1); });
       apron(k, f, 6.5, rgb(148, 142, 132), 0.6); for (const [u, w] of [[2, 15], [36, 51]]) strip(k, f, u, w, 5, 6.3, 50 + u, { trees: 3, th: 5.6, h: 0.42 }); bollards(k, f.xz(21, 6), f.xz(33, 6), 7); racks(k, f.xz(15.6, 3.4), f.xz(18.6, 3.4), 4); k.detail(() => { const p = f.xz(34.6, 4.6); k.box('stone', p[0], 0, p[1], 0.45, 1.9, 0.16, 1.37, L(rgb(96, 92, 88), 0.9, 0.9)); });
-    } else if (north) shops(k, f, 0.4, e - 0.4, G - 0.5, 7, ['cafe', 'market', 'office', 'cafe', 'bakery', 'office', 'cafe'], ['gu_print', 'gu_soup', null, 'gu_hair', 'gu_lunch', 'gu_gg24', 'gu_bq'], 52, { look: l, board: [rgb(150, 140, 124), rgb(96, 50, 36), rgb(70, 72, 78)], top: 3.7, pier: 0.9 }), apron(k, f, 2.6, rgb(148, 142, 132), 0.6), rail(k, f.xz(2, 2.8), f.xz(e - 2, 2.8));
+    } else if (north) shops(k, f, 0.4, e - 0.4, G - 0.5, 7, ['cafe', 'market', 'office', 'cafe', 'bakery', 'office', 'cafe'], ['gu_print', 'gu_soup', null, 'gu_hair', 'gu_lunch', 'gu_gg24', 'gu_bq'], 52, { look: l, board: [rgb(150, 140, 124), rgb(96, 50, 36), rgb(70, 72, 78)], top: 3.7, pier: 0.9 }), apron(k, f, 1.5, rgb(148, 142, 132), 0.6);
     else f.rect('stone', 0, e, -1, G, 0, l), e > 14 && service(k, f, G, { at: 3, col: SANDST }); void seen;
   }
   k.cap('conc', R0, Y, L(rgb(118, 114, 108)));
@@ -91,11 +91,11 @@ export function queenThree(k: Kit) {
   const wf = k.faces(T1).find((f) => f.n[0] < -0.8)!; for (const u of [9, 22, 35]) hut(k, wf, u, -9.5, 5.6, 6, H, 3.4, L(rgb(138, 142, 144), 0.5, 0), 'metal'); pad(k, wf.xz(45, -9.5), 4.6, H + 1, 0.2); roofRow(k, k.faces(T2)[0], 3, 15, H - 3.4, -3, 66, { units: 7 }); k.detail(() => { for (let i = 0; i < 6; i++) { const p = q(8 + i * 7.6, 24 + (i % 2) * 3); if (i > 3) k.shrub(p[0], Y, p[1], 0.9, 70 + i); } });
 }
 
-const COBALT = rgb(40, 66, 88), SILVER = rgb(172, 180, 186), TEAL = rgb(62, 92, 88);
+const COBALT = rgb(40, 66, 88), SILVER = rgb(172, 180, 186), TEAL = rgb(72, 88, 87);
 export function innoplus(k: Kit) {
   // the long block north of 양산로: the south end stands forward on a low foot with the terrace
-  const q = frame([-3179.7, 3527.8], [-0.983, 0.183], [-0.183, -0.983]), H = 54, Y = 16.6, GF = 4.8, W = 17.6;
-  const TE = box4(q, 0, W, 0, 49.4), TW = box4(q, 10.2, W + 7.4, -3.6, 49), FOOT = box4(q, 8, W + 8.2, -8.6, 2), all: [V2[], number, number][] = [[TE, H, 31], [TW, H - 0.02, 33]];
+  const q = frame([-3179.7, 3527.8], [-0.983, -0.183], [0.183, -0.983]), H = 54, Y = 16.6, GF = 4.8, W = 17.6;
+  const TE = box4(q, 0, W, 0, 49.4), TW = box4(q, 10.2, 24.6, -3.6, 41), FOOT = box4(q, 8.2, 24.7, -9, 2), all: [V2[], number, number][] = [[TE, H, 31], [TW, H - 0.02, 33]];
   for (const [r, top, sd] of all) for (const f of k.faces(r)) {
     const e = f.len, n = 12, y0 = GF + 0.9, long = e > 30; if (r === TW && f.n[0] > 0.8) { const g = f.part(0, 3.6); skin(g, 0, g.len, y0, top, { n, glass: COBALT, w: 1.2, band: 0.8, col: SILVER, seed: sd }); continue; } if (r === TE && f.n[0] < -0.8) continue;
     const u0 = r === TE && f.n[1] > 0.8 ? e - 10.2 : 0, u1 = e;
@@ -108,7 +108,7 @@ export function innoplus(k: Kit) {
       const S = L(rgb(150, 148, 142), 1.2, 0.6); f.box('metal', 0, e, GF - 0.6, GF + 0.9, -0.3, 0.5, L(rgb(186, 190, 190), 3, 1.5)); shops(k, f, 0.4, 16, GF - 0.6, 3, ['office', 'cafe', 'market'], ['gu_realty', 'gu_lunch', 'gu_gg24'], 71, { look: S, board: [rgb(120, 62, 44), rgb(150, 138, 118), rgb(58, 60, 64)] }), shops(k, f, 27, 38, GF - 0.6, 2, ['bakery', 'office'], ['gu_cafe', 'gu_print'], 75, { look: S, board: [rgb(120, 62, 44), rgb(58, 60, 64)] });
       hall(f, 16.4, 26.6, 0.05, 3.9, { d: -0.8, deep: 7, doors: [20, 23], lifts: 3, gates: 0, desk: NaN, lights: 'lines', floor: rgb(146, 142, 134), wall: rgb(150, 144, 134), ceil: rgb(206, 204, 198), col: rgb(74, 80, 84), seed: 76, people: 0 }); awning(k, f, 17, 26, 3.7, 0.3, 2.4, L(DARK, 2, 0), 1.2); f.rect('stone', 38, e, -1, GF, 0, S); f.box('metal', 39.5, 45, 0, 3.6, 0.01, 0.06, L(rgb(36, 38, 40))); k.detail(() => { f.box('metal', 39.3, 45.2, 3.6, 3.9, 0, 0.5, L(rgb(170, 138, 52), 0.5, 0)), f.letters('gu_parcel', 42.2, 4.02, 0.4, { col: rgb(70, 74, 78), d: 0.05, t: 0.05 }), camera(f, 16.2, 3.8, 0.5), meters(f, 46.4, 1.2, 2); });
       apron(k, f, 3.6, rgb(134, 130, 124), 0.5), strip(k, f, 1, 14, 2.4, 3.5, 77, { h: 0.4, pines: [4.6, 5.2] }), strip(k, f, 27.5, 38, 2.4, 3.5, 78, { h: 0.4, pines: [5, 4.4] }), racks(k, f.xz(20, 3), f.xz(24, 3), 5);
-    } else { const S = L(rgb(150, 148, 142), 1.2, 0.6); f.rect('stone', u0, u1, -1, GF + 0.9, 0, S); if (e > 15 && f.n[1] < 0.5) service(k, f, GF, { at: 4, col: rgb(140, 142, 140) }); }
+    } else { const S = L(rgb(150, 148, 142), 1.2, 0.6); if (r === TE && f.n[1] > 0.8) { f.box('metal', u0, u1, GF - 0.6, GF + 0.9, -0.3, 0.5, L(rgb(186, 190, 190), 3, 1.5)), shops(k, f, u0 + 0.3, u1 - 0.3, GF - 0.6, 2, ['bakery', 'cafe'], ['gu_lunch', 'gu_hair'], 89, { look: S, board: [rgb(150, 132, 104), rgb(128, 58, 44)] }); continue; } f.rect('stone', u0, u1, -1, GF + 0.9, 0, S); if (e > 15 && f.n[1] < 0.5) service(k, f, GF, { at: 4, col: rgb(140, 142, 140) }); }
   }
   // the foot and its terrace: dotted sea-green glass under white bands, the name on a tilted board over it
   for (const f of k.faces(FOOT)) {
@@ -122,7 +122,7 @@ export function innoplus(k: Kit) {
   for (const [r, top] of [[TE, H], [TW, H - 0.02]] as const) k.cap('conc', r, top, L(rgb(114, 116, 116))); const ef = k.faces(TE).find((f) => f.n[0] > 0.8)!; hut(k, ef, 14, -9, 6, 4.4, H, 4.6, L(rgb(168, 170, 168), 2, 1)), topGear(k, [ef.xz(22, -3), ef.xz(46, -3), ef.xz(46, -18), ef.xz(22, -18)], H, 86, { h: 3.8 }), roofRow(k, ef, 2, 9, H, -3, 87, { units: 4, tank: 0 });
 }
 
-const SEAG = rgb(70, 108, 102), SHELL = rgb(188, 192, 192), CLAY = rgb(120, 104, 90);
+const SEAG = rgb(82, 103, 101), SHELL = rgb(188, 192, 192), CLAY = rgb(120, 104, 90);
 export function ebig(k: Kit) {
   const R0: V2[] = [[-3274.1, 3464.8], [-3276.6, 3481.8], [-3280.2, 3481.2], [-3282.8, 3496.4], [-3280, 3497.1], [-3283.6, 3514.6], [-3349.1, 3501.8], [-3345.5, 3484.1], [-3341.5, 3484.8], [-3338.4, 3470], [-3342.9, 3469.3], [-3339.1, 3451.4]], H = 55, GF = 5.4, N = 12, h = (H - GF) / N;
   /** White panels in courses with slits, a shaft standing out from the glass. */

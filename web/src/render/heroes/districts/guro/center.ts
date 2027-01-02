@@ -2,6 +2,7 @@
 // between them, a trellis of steel standing out along its head, and apart from it a shaft as high as the block with the name down it.
 import { inset, rgb, rng, shade, type Face, type Kit, type V2 } from '../../kit';
 import { apron, awning, bicycle, bollards, camera, coping, DARK, down, drain, front, hall, hut, L, meters, post, rail, roofRow, service, shops, skin, slat, STEEL, strip, topGear, turned } from './parts';
+import { shut } from '../ydp/fittings';
 
 const TILE = rgb(178, 180, 184), GLASS = rgb(38, 52, 51), BLACK = rgb(30, 34, 36), H = 53, GF = 5.2, N = 10, h = (H - GF) / N;
 /** A stretch of panel wall with a small window a floor, deep in it. */
@@ -51,17 +52,19 @@ export function centerBlock(k: Kit) {
     else { f.rect('stone', 0, l, -0.5, GF, 0, L(TILE, 1.8, 0.6)); if (l > 9) service(k, f, GF, { at: south ? 6 : 2, col: shade(TILE, 0.7) }); if (south) for (let i = 0; i < 4; i++) { const a = 18.5 + i * 4.6; f.glass(a, a + 3.4, 1.1, 3.9, -0.02, { nu: 3, nv: 1, col: GLASS }), k.detail(() => f.box('metal', a - 0.06, a + 3.46, 1, 1.1, 0, 0.12, L(shade(TILE, 0.7)))); } drain(f, l - 0.4, GF, H, 0, shade(TILE, 0.75)); }
   }
   // the roof: brown boards, the green court on the south-east, houses over the two lifts, the mast at the north-east corner
-  k.cap('conc', inset(P, 0.7), H - 1.3, L(rgb(128, 84, 56))), k.ring('conc', inset(P, 0.7).reverse(), H - 1.3, H, L(rgb(150, 152, 150), 2, 0));
+  k.cap('conc', inset(P, 0.7), H - 1.3, L(rgb(118, 88, 68))), k.ring('conc', inset(P, 0.7).reverse(), H - 1.3, H, L(rgb(150, 152, 150), 2, 0));
   const e = k.faces(P).find((f) => f.n[0] > 0.85 && f.len > 60)!; topGear(k, [e.xz(48, -5), e.xz(72, -5), e.xz(72, -23), e.xz(48, -23)], H - 1.3, 5, { h: 4.6, col: rgb(168, 170, 168) });
   const gq: V2[] = [e.xz(8, -3), e.xz(34, -3), e.xz(34, -13), e.xz(8, -13)]; k.cap('conc', gq, H - 1.24, L(rgb(62, 118, 88))), k.detail(() => { for (const f of k.faces(gq)) { f.rect('metal', 0, f.len, H - 1.2, H + 1.6, 0, L(rgb(80, 120, 96), 0.12, 0.12, 1)); for (let u = 0; u <= f.len; u += 3.2) f.box('metal', u - 0.04, u + 0.04, H - 1.2, H + 1.7, -0.05, 0.05, L(rgb(66, 96, 80))); } });
   hut(k, e, 24, -23, 5, 4, H - 1.3, 5.2, L(rgb(150, 154, 152), 2, 1)); roofRow(k, e, 28, 46, H - 1.3, -18, 61, { units: 8 });
   const mq = e.xz(e.len - 1, -1); k.tube('metal', mq[0], mq[1], 0.35, H, H + 5, L(STEEL), 10), k.tube('metal', mq[0], mq[1], 0.14, H + 5, H + 10.5, L(STEEL), 8);
   // the shaft with the name: panels in courses, pale bands every sixth, letters turned down it on its east and south sides
-  const E = e.len, s0 = e.xz(E - 4, 14.5), sh = turned(s0, 2.5, 4, Math.atan2(e.n[1], e.n[0])), SH = 57;
+  const E = e.len, s0 = e.xz(50.4, 18.2), sh = turned(s0, 3.7, 4.4, Math.atan2(e.n[1], e.n[0])), SH = 57;
   for (const f of k.faces(sh)) {
     f.rect('metal', 0, f.len, -0.5, SH, 0, L(rgb(160, 164, 172), 1.25, 0.95)); for (let y = 8; y < SH; y += 8.2) f.box('metal', -0.03, f.len + 0.03, y, y + 0.5, -0.1, 0.05, L(rgb(196, 198, 200))); f.box('metal', -0.05, f.len + 0.05, SH, SH + 0.2, -0.3, 0.08, L(rgb(120, 124, 130)));
     const wide = f.len > 6; down(k, f, 'gu_center', f.len * (wide ? 0.62 : 0.56), SH - 2, wide ? 2.5 : 2, rgb(52, 74, 104)), down(k, f, 'gu_center2', f.len * (wide ? 0.25 : 0.2), SH - 2, wide ? 1.15 : 0.95, rgb(52, 62, 78));
   }
   k.cap('conc', sh, SH, L(rgb(120, 122, 124)));
-  bollards(k, e.xz(E - 8.4, 11.4), e.xz(E - 8.4, 17.6), 4), rail(k, e.xz(E - 26, 19), e.xz(E + 1, 19)); { const p = e.xz(E - 10.5, 10); post(k, p[0], p[1], 5.2, 0.3); } strip(k, e, E - 30, E - 12, 15.2, 17.4, 33, { trees: 3, th: 6.4 });
+  bollards(k, e.xz(E - 8.4, 11.4), e.xz(E - 8.4, 17.6), 4), rail(k, e.xz(E - 26, 19), e.xz(E + 1, 19)); { const p = e.xz(E - 10.5, 10); post(k, p[0], p[1], 5.2, 0.3); } strip(k, e, E - 16, E - 1, 15.6, 17.6, 33, { trees: 3, th: 6.4 });
+  // the low store behind it, along the lane
+  const an: V2[] = [e.xz(33.6, 14.6), e.xz(45.9, 14.6), e.xz(45.9, 21.9), e.xz(33.6, 21.9)]; for (const f of k.faces(an)) { f.rect('metal', 0, f.len, -0.5, 4.2, 0, L(rgb(150, 154, 156), 0.9, 0)), f.box('metal', -0.1, f.len + 0.1, 4, 4.4, -0.3, 0.25, L(rgb(96, 102, 106))); if (f.n[0] < -0.8 && f.len > 9) { for (const u of [1, 5.2, 9]) shut(f, u, u + 3, 0, 3, 0.05, rgb(126, 132, 134), 5 + Math.round(u)); k.detail(() => f.letters('gu_print', f.len / 2, 3.25, 0.5, { col: rgb(70, 78, 92), d: 0.06, t: 0.05 })); } } k.cap('metal', an, 4.3, L(rgb(120, 126, 128), 0.5, 0));
 }
