@@ -49,7 +49,7 @@ export function tradeTower(k: Kit) {
   k.detail(() => { w.glass(V0 + 2, V1 - 2, 0.1, 5.4, 0.02, { nu: 4, nv: 2, col: rgb(40, 52, 58), use: 2 }); for (const a of [22, 44]) w.rect('metal', V0, V1, a * FL, (a + 2) * FL, -0.5, L(rgb(44, 48, 50), 0, 0.22)); });
   // the roof: a parapet, the coolers behind screens, a landing ring, the mast of red and white
   k.roof('stone', box4(q, 0, E[4], 0, W), H, 1.4, 0.5, tile); const rf = wall(k, q(0, W), q(E[4], W), q(10, 200));
-  topGear(k, box4(q, 3, 12, 4, W - 4), H - 1.4, 11, { h: 4.2, screen: rgb(150, 150, 144) }), k.detail(() => roofRow(k, rf, 14, 26, H - 1.4, -4, 12, { units: 6 })); pad(k, q(20, 12), 5, H + 1.2, 0.4);
+  k.detail(() => topGear(k, box4(q, 3, 12, 4, W - 4), H - 1.4, 11, { h: 4.2, screen: rgb(150, 150, 144) })), k.detail(() => roofRow(k, rf, 14, 26, H - 1.4, -4, 12, { units: 6 })); pad(k, q(20, 12), 5, H + 1.2, 0.4);
   const m = q(9, W / 2); lattice4(k, m[0], m[1], H + 2.8, H + 31, 1.9, 0.5, 10);
   // the slope of glass at the foot of the gorge: out over the doors, a stone fascia with the name, cream cheeks
   const f = wall(k, q(50, V0), q(50, V1), east), n = f.len, X = 11.4, Y0 = 8, Y1 = 46;
@@ -59,7 +59,7 @@ export function tradeTower(k: Kit) {
     c.plate('stone', [[U(50), 0], [U(56), 0], [U(56), 5], [U(50 + X), 5], [U(50 + X), Y0 + 0.6], [U(50), sl(50) + 0.6]], inner ? 0 : -0.5, inner ? 0.5 : 0, tile, tile, 'stone');
   }
   f.box('stone', 0, n, 5, Y0, X - 1, X + 0.1, tile); k.cap('metal', box4(q, 50, 50 + X, V0, V1), 5, L(rgb(168, 160, 144), 1.2, 1.2), true); downlights(f, 1, n - 1, 4.98, 1, X - 1, 2.2);
-  f.letters('ss_trade', n / 2, 5.9, 1.1, { col: rgb(214, 208, 192), d: X + 0.12, t: 0.12, day: 0.1, night: 1.5, fit: 10 });
+  k.detail(() => f.letters('ss_trade', n / 2, 5.9, 1.1, { col: rgb(214, 208, 192), d: X + 0.12, t: 0.12, day: 0.1, night: 1.5, fit: 10 }));
   hall(f, 0.4, n - 0.4, 0.05, 4.8, { deep: 12, doors: [n / 2 - 2.4, n / 2, n / 2 + 2.4], lifts: 6, gates: 4, desk: n - 3, lights: 'lines', floor: rgb(168, 160, 146), wall: rgb(176, 162, 138), ceil: rgb(190, 186, 176), col: rgb(84, 80, 72), seed: 31, people: 0 });
   // the piers' feet on the road side: dark stone to a man's height, then the tile
   for (const [a, b] of [[0, V0], [V1, W]]) { const p = wall(k, q(50, a), q(50, b), east); p.rect('stone', 0, p.len, 0, 1.4, 0.06, L(rgb(92, 88, 84), 1.2, 0.7)); k.detail(() => { p.wash(0.6, p.len - 0.6, 1.5, 12, 0.03, rgb(60, 54, 42)); camera(p, 1, 4.2, 0.02); }); }

@@ -1,3 +1,6 @@
 {
-  "ss_trade": {"t": "MUYEOK TOWER", "f": "extra"}
+  "ss_trade": {"t": "MUYEOK TOWER", "f": "extra"},
+  "ss_coex": {"t": "seoex", "f": "extra"},
+  "ss_mall": {"t": "SEOEX MALL", "f": "semi"},
+  "ss_artium": {"t": "SEOEX ARTIUM", "f": "semi"}
 }
