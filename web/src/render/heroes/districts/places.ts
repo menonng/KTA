@@ -19,6 +19,7 @@ import * as guro from './guro/places';
 import * as eunpyeong from './eunpyeong/places';
 import * as sangam from './sangam/places';
 import * as boramae from './boramae/places';
+import * as jamsil from './jamsil/places';
 
 export const PLACES: { id: string; heroes: HeroPlace[]; outside: number[] }[] = [
   { id: 'yeonnam', heroes: yeonnam.HEROES, outside: yeonnam.OUTSIDE }, // 연남·연희·홍대 나머지
@@ -39,4 +40,5 @@ export const PLACES: { id: string; heroes: HeroPlace[]; outside: number[] }[] = 
   { id: 'eunpyeong', heroes: eunpyeong.HEROES, outside: eunpyeong.OUTSIDE }, // 은평(불광·연신내·응암)
   { id: 'sangam', heroes: sangam.HEROES, outside: sangam.OUTSIDE }, // 상암 DMC
   { id: 'boramae', heroes: boramae.HEROES, outside: boramae.OUTSIDE }, // 보라매·대방동
+  { id: 'jamsil', heroes: jamsil.HEROES, outside: jamsil.OUTSIDE }, // 잠실
 ];

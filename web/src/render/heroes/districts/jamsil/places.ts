@@ -1,0 +1,10 @@
+// 잠실: where its hand-built buildings stand (docs/districts/jamsil.md: photographs and measures).
+import type { HeroPlace } from '../../places';
+import { ON } from './pavements';
+
+export const HEROES: HeroPlace[] = [
+  // (555 m: it stands over the whole east of the map)
+  { id: 'jamsil_tower', at: [[15636, 4947]], on: ON.tower, show: 7000 },
+  { id: 'jamsil_crown', at: [[15636, 4947]], on: ON.tower, show: 7000 },
+];
+export const OUTSIDE: number[] = [];
