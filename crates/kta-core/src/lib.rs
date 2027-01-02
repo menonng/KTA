@@ -63,6 +63,9 @@ pub const GROUND_KEEP: f32 = 900.0;
 /// crowd is drawn and recycled well inside it).
 pub const PED_BUILD_R: f32 = 400.0;
 
+/// A player's floor lower than this (m over the pavement) is a storey under the street.
+const BELOW: f32 = -1.5;
+
 pub struct World {
     pub map: MapData,
     /// Buildings standing over a through road, taken off the ground (`overroad::lift`).
@@ -115,6 +118,8 @@ pub struct World {
     /// client, see `climb`); his height follows it at once, the ground's kerbs eased as before.
     pub floor: f32,
     floor_was: f32,
+    /// No walls: what the street's are to somebody on a floor below it (a hand-built basement brings its own, web play/climb.ts).
+    nothing: SegGrid,
     /// Guardrails, concrete barriers and noise walls along expressways and raised roads.
     pub barriers: Vec<roadside::Barrier>,
     /// Walls, piers and deck collision of the roads off the ground (crate::roadlevel).
@@ -512,6 +517,7 @@ impl WorldBoot {
             driving: false,
             floor: 0.0,
             floor_was: 0.0,
+            nothing: SegGrid::from_segments(&[], &[], 50.0),
             lows: self.lows,
             complexes: Vec::new(),
             cx_index: None,
@@ -1482,7 +1488,9 @@ impl World {
         // pedestrians 0.24 m.
         const R: f32 = crate::sim::BODY_R;
         let mut p = [self.player.state[0], self.player.state[2]];
-        for b in self.movers.chunks(5) {
+        // (the street's cars and walls are over the head of whoever is on a floor below it)
+        let below = self.floor < BELOW;
+        for b in self.movers.chunks(5).filter(|_| !below) {
             let (sn, cs) = b[2].sin_cos();
             let d = [p[0] - b[0], p[1] - b[1]];
             // Local frame: x across, z along the car.
@@ -1513,7 +1521,7 @@ impl World {
         // (walls under the feet of a player up on a roof or over a jump do not push him)
         if self.on_level {
             self.off_grid(p, y).resolve(&mut p, R);
-        } else {
+        } else if !below {
             self.grid.resolve_above(&mut p, R, if self.player.lift > 0.05 { self.player.lift } else { f32::NEG_INFINITY });
         }
         self.player.state[0] = p[0];
@@ -1541,6 +1549,8 @@ impl World {
         } else if self.on_level && self.player.state[1] < -1.0 {
             // (down in a cutting or a tunnel: not the things on the street over it)
             self.off_grid([self.player.state[0], self.player.state[2]], self.player.state[1]).raycast(target, cam)
+        } else if self.floor < BELOW {
+            1.0
         } else {
             self.grid.raycast(target, cam)
         }
@@ -1737,17 +1747,18 @@ impl World {
                     }
                 }
             } else {
-                self.player.step(&self.grid, 0.0, h, bits, fwd);
+                let walls = if self.floor < BELOW { &self.nothing } else { &self.grid };
+                self.player.step(walls, 0.0, h, bits, fwd);
                 let p = [self.player.state[0], self.player.state[2]];
-                if self.floor < 0.5 && self.level_y(p, self.player.state[1], 0.45).is_some_and(|s| s.abs() > 0.14) {
+                if self.floor.abs() < 0.5 && self.level_y(p, self.player.state[1], 0.45).is_some_and(|s| s.abs() > 0.14) {
                     self.on_level = true;
-                } else if self.floor < 0.5 && !self.on_level && self.map.streams.as_ref().is_some_and(|c| c.void(p)) {
+                } else if self.floor.abs() < 0.5 && !self.on_level && self.map.streams.as_ref().is_some_and(|c| c.void(p)) {
                     // Over a parapet: down into the channel.
                     self.on_level = true;
                 }
             }
             // On to a street stair (or over an open one, where there is no street): in the station.
-            if !self.underground && self.under_enabled && self.floor < 0.5 && self.player.state[1].abs() < 1.2 {
+            if !self.underground && self.under_enabled && self.floor.abs() < 0.5 && self.player.state[1].abs() < 1.2 {
                 if let Some(f) = self.under.stair_entry([self.player.state[0], self.player.state[2]], self.player.state[1]) {
                     self.underground = true;
                     self.on_level = false;
@@ -1755,7 +1766,7 @@ impl World {
                 }
             }
             // (or in at an exit that opens on the deck or underpass he walks on)
-            if self.on_level && self.under_enabled && self.floor < 0.5 {
+            if self.on_level && self.under_enabled && self.floor.abs() < 0.5 {
                 if let Some(f) = self.under.road_entry([self.player.state[0], self.player.state[2]], self.player.state[1]) {
                     self.underground = true;
                     self.on_level = false;

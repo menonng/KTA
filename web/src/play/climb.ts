@@ -223,7 +223,7 @@ export class Climb {
   /** The player is up on something (or hauling himself up): street vehicles under him are not in the way. */
   above(c: CarInst) {
     if (this.haul?.target.car === c || this.on?.car === c) return true;
-    return this.feet > (carTop(c) || 1.5) - 0.1;
+    return this.feet > (carTop(c) || 1.5) - 0.1 || this.feet < -2;
   }
 
   /** The roofs fetched from the core near the player (render/rooftops.ts picks from them). */
@@ -270,7 +270,9 @@ export class Climb {
 
   /** The highest top under (x, z) at most `reach` above `feet` (0: the pavement), and what it is. */
   support(x: number, z: number, feet: number, reach = STEP): { top: number; s: Surface | null } {
-    let best = 0, bs: Surface | null = null;
+    // (under the street, or over a well that leads down there, the pavement does not carry him)
+    const open = feet + reach < 0 || this.pits.some((p) => p(x, z));
+    let best = open ? -Infinity : 0, bs: Surface | null = null;
     const cand = this.cand;
     cand.length = 0;
     for (const s of this.all) {
@@ -293,8 +295,11 @@ export class Climb {
     // Two flights meet at a landing: the one not just come along (up the next, or down the last).
     if (bs?.slope && bs === this.prevSlope)
       for (const s of cand) if (s !== bs && s.slope && topAt(s, x, z) > best - 0.12) return { top: topAt(s, x, z), s };
-    return { top: best, s: bs };
+    // (nothing at all down there: he stays where he is)
+    return best === -Infinity ? { top: this.floor, s: this.on } : { top: best, s: bs };
   }
+  /** Wells in the ground (play/herowalk.ts). */
+  readonly pits: ((x: number, z: number) => boolean)[] = [];
   private cand: Surface[] = [];
   /** The stair flight stood on last (at a landing, the other flight is the way on). */
   private prevSlope: Surface | null = null;
@@ -326,7 +331,7 @@ export class Climb {
     const x = pv[0], z = pv[2];
     const jumped = Number.isNaN(this.last[0]) || Math.hypot(x - this.last[0], z - this.last[1]) > 8;
     this.last = [x, z];
-    if (!this.hooks.free() || this.game.underground() || pv[1] < -1) {
+    if (!this.hooks.free() || this.game.underground() || (pv[1] < -1 && this.floor > -0.5)) {
       if (this.floor || this.on || this.haul) this.reset();
       return;
     }
@@ -472,7 +477,7 @@ export class Climb {
 
   /** Put at (x, z) by a save or a ride, `y` above the pavement: onto the deck or roof that is there (the core knows its own floors only), once it is known. */
   arrive(x: number, z: number, y: number) {
-    this.wish = y > 1.2 ? [x, z, y, 90] : null;
+    this.wish = y > 1.2 || y < -1.2 ? [x, z, y, 90] : null;
   }
   private wish: [number, number, number, number] | null = null;
 

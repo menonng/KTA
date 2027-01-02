@@ -17,11 +17,18 @@ export function openHeroes(game: Game) {
   }
 }
 
+/** The wells of their lower floors, for the ground's shader (render/world.ts setGroundHoles). */
+export const heroHoles = () => WALKS.flatMap((w) => (w.pits ?? []).map(([cx, cz, yaw, hx, hz]) => ({ cx, cz, yaw, hx, hz })));
+
 const near = (w: HeroWalk, x: number, z: number, m = 0) => x > w.box[0] - m && x < w.box[2] + m && z > w.box[1] - m && z < w.box[3] + m;
 
 export function walkHeroes(climb: Climb) {
   for (const w of WALKS) {
     let all: Surface[] | null = null;
+    for (const [cx, cz, yaw, hx, hz] of w.pits ?? []) {
+      const c = Math.cos(yaw), s = Math.sin(yaw);
+      climb.pits.push((x, z) => Math.abs((x - cx) * c - (z - cz) * s) < hx && Math.abs((x - cx) * s + (z - cz) * c) < hz);
+    }
     climb.providers.push((x, z) => {
       if (!near(w, x, z)) return [];
       if (!all) {

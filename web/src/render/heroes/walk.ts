@@ -21,6 +21,11 @@ export interface HeroWalk {
   /** A point in each of the map's buildings whose walls the player passes. */
   open: [number, number][];
   base: readonly [number, number];
+  /**
+   * Floors under the street (their `y` below 0): the wells one goes down by, each a rectangle (boxAt's first five numbers: middle, heading,
+   * half sizes). The map's ground is open there; everywhere else it lies over the lower floors, which have a ceiling of their own.
+   */
+  pits?: [x: number, z: number, yaw: number, hx: number, hz: number][];
   plans: Plan[];
   /** Walls and rails (boxAt's six numbers each). */
   walls: number[];

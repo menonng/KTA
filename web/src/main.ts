@@ -16,7 +16,7 @@ import { buildEntrances, entranceList, updateEntrances } from './render/entrance
 import { Turns } from './render/turns';
 import { loadWild } from './render/wildground';
 import { HERO_IN } from './render/heroes/walk';
-import { heroClear, heroDoors, openHeroes, walkHeroes } from './play/herowalk';
+import { heroClear, heroDoors, heroHoles, openHeroes, walkHeroes } from './play/herowalk';
 import { loadPuffs } from './render/skypano';
 import { lineUp, programLine } from './render/programline';
 import { standInProbes } from './render/standin';
@@ -541,7 +541,7 @@ async function boot() {
     stationReady = true;
     if (!station.group.parent) scene.add(station.group);
     if (station.solids.length && !station.solidsInCore) game.add_under_boxes(new Float32Array(station.solids));
-    setGroundHoles(station.holes);
+    setGroundHoles([...station.holes, ...heroHoles()]);
     game.set_under_enabled(true);
     stationMs = Math.round(performance.now() - t0);
   };
@@ -1894,7 +1894,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
   const saveNow = () => {
     if (BENCH || params.has('nosave')) return;
     const quiet = pv[1] > -0.3 && play.stars === 0 && play.state === 'play' && !bm.inside && !game.underground();
-    if (quiet || !Number.isFinite(safe.x)) Object.assign(safe, bm.inside ? { x: bm.inside.x + bm.inside.nx * 1.2, z: bm.inside.z + bm.inside.nz * 1.2, y: undefined, yaw: input.yaw } : { x: pv[0], y: level.place === 'deck' ? pv[1] : free.climb.floor > 1.2 ? free.climb.floor : undefined, z: pv[2], yaw: input.yaw });
+    if (quiet || !Number.isFinite(safe.x)) Object.assign(safe, bm.inside ? { x: bm.inside.x + bm.inside.nx * 1.2, z: bm.inside.z + bm.inside.nz * 1.2, y: undefined, yaw: input.yaw } : { x: pv[0], y: level.place === 'deck' ? pv[1] : Math.abs(free.climb.floor) > 1.2 ? free.climb.floor : undefined, z: pv[2], yaw: input.yaw });
     const a = play.arsenal;
     writeSave({
       v: 1,
@@ -1958,7 +1958,7 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
         ? { x: bm.inside.x + bm.inside.nx * 1.2, z: bm.inside.z + bm.inside.nz * 1.2 }
         : below
           ? { x: upAt.t ? upAt.x : m[0], z: upAt.t ? upAt.z : m[1], down: ride.inside ? null : { x: pv[0], y: pv[1], z: pv[2] } }
-          : { x: pv[0], z: pv[2], y: level.place === 'deck' || level.place === 'cutting' ? pv[1] : free.climb.floor > 1.2 ? free.climb.floor : 0 };
+          : { x: pv[0], z: pv[2], y: level.place === 'deck' || level.place === 'cutting' ? pv[1] : Math.abs(free.climb.floor) > 1.2 ? free.climb.floor : 0 };
       sessionStorage.setItem(RESUME_KEY, JSON.stringify({ ...at, yaw: input.yaw, hours, day: dayIndex, money: play.money, weather: env.weather, climate: climate.save() }));
     } catch {
       /* no session storage: start from the usual spot */

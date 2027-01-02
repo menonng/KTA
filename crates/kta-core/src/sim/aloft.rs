@@ -7,7 +7,7 @@ use super::*;
 const G: f32 = -99.0;
 
 pub struct Walk {
-    /// x, z, height over the pavement at `BASE`; how far to each side of it they walk (m).
+    /// x, z, height over the pavement at `BASE` (under 0: a floor below the street); how far to each side of it they walk (m).
     pts: &'static [[f32; 3]],
     half: f32,
 }
@@ -122,7 +122,7 @@ pub(super) fn walks(m: &MapData) -> Vec<(Vec<P2>, f32, Vec<f32>)> {
         .filter(|q| q.here(m))
         .flat_map(|q| {
             let base = land.at(q.base[0], q.base[1]);
-            q.walks.iter().map(move |w| (w.pts.iter().map(|p| [p[0], p[1]]).collect(), w.half, w.pts.iter().map(|p| if p[2] == G { 0.0 } else { (p[2] + base - land.at(p[0], p[1])).max(0.0) }).collect()))
+            q.walks.iter().map(move |w| (w.pts.iter().map(|p| [p[0], p[1]]).collect(), w.half, w.pts.iter().map(|p| if p[2] == G { 0.0 } else { { let y = p[2] + base - land.at(p[0], p[1]); if p[2] < 0.0 { y } else { y.max(0.0) } } }).collect()))
         })
         .collect()
 }
