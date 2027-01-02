@@ -21,6 +21,7 @@ import * as sangam from './sangam/places';
 import * as boramae from './boramae/places';
 import * as jamsil from './jamsil/places';
 import * as samsung from './samsung/places';
+import * as gangnam from './gangnam/places';
 
 export const PLACES: { id: string; heroes: HeroPlace[]; outside: number[] }[] = [
   { id: 'yeonnam', heroes: yeonnam.HEROES, outside: yeonnam.OUTSIDE }, // 연남·연희·홍대 나머지
@@ -43,4 +44,5 @@ export const PLACES: { id: string; heroes: HeroPlace[]; outside: number[] }[] = 
   { id: 'boramae', heroes: boramae.HEROES, outside: boramae.OUTSIDE }, // 보라매·대방동
   { id: 'jamsil', heroes: jamsil.HEROES, outside: jamsil.OUTSIDE }, // 잠실
   { id: 'samsung', heroes: samsung.HEROES, outside: samsung.OUTSIDE }, // 삼성역·테헤란로·봉은사
+  { id: 'gangnam', heroes: gangnam.HEROES, outside: gangnam.OUTSIDE }, // 강남역·강남대로·신논현·역삼
 ];

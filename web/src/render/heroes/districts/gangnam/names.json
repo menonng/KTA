@@ -1,0 +1,23 @@
+{
+  "gn_simsong": {"t": "SIMSONG", "f": "extra"},
+  "gn_elec": {"t": "심송전자", "f": "black"},
+  "gn_life": {"t": "심송생명", "f": "black"},
+  "gn_trade": {"t": "심송물산", "f": "black"},
+  "gn_dlight": {"t": "SIMSONG 체험관", "f": "extra"},
+  "gn_b1": {"t": "지하 아케이드 B1", "f": "semi"},
+  "gn_cafe": {"t": "HOLLOS COFFEE", "f": "jost"},
+  "gn_bank": {"t": "너희은행", "f": "black"},
+  "gn_gg24": {"t": "GG24", "f": "extra"},
+  "gn_park": {"t": "주차장 입구", "f": "semi"},
+  "gn_wave": {"t": "너울타워", "f": "black"},
+  "gn_wave2": {"t": "NEOUL", "f": "extra"},
+  "gn_salad": {"t": "샐러드 한그릇", "f": "semi"},
+  "gn_monaca": {"t": "부띠크 모나카", "f": "extra"},
+  "gn_monaca2": {"t": "MONACA ATELIER", "f": "jost"},
+  "gn_lifetower": {"t": "생명보험타워", "f": "black"},
+  "gn_hive": {"t": "CITY HIVE", "f": "jost"},
+  "gn_books": {"t": "생명문고", "f": "black"},
+  "gn_books2": {"t": "BOOKS & STATIONERY", "f": "jost"},
+  "gn_gft": {"t": "강남금융타워", "f": "black"},
+  "gn_gft2": {"t": "GANGNAM FINANCE TOWER", "f": "jost"}
+}
