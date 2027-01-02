@@ -614,5 +614,33 @@
  "yongsan_tea": {
   "t": "못가찻집",
   "f": "extra"
+ },
+ "yongsan_i_fashion": {
+  "t": "RAILPARK FASHION",
+  "f": "semi"
+ },
+ "yongsan_i_sneak": {
+  "t": "발소리상회",
+  "f": "black"
+ },
+ "yongsan_i_glow": {
+  "t": "윤슬화장품",
+  "f": "extra"
+ },
+ "yongsan_i_flora": {
+  "t": "꽃수레",
+  "f": "extra"
+ },
+ "yongsan_i_sound": {
+  "t": "소리상점",
+  "f": "black"
+ },
+ "yongsan_i_square": {
+  "t": "1F  말랑 한마당",
+  "f": "extra"
+ },
+ "yongsan_i_eat": {
+  "t": "1F  버거 · 빵 · 딤섬",
+  "f": "extra"
  }
 }

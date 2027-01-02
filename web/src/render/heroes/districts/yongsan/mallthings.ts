@@ -4,6 +4,7 @@ import { ball, I, shelves } from '../../indoors';
 import { Face, rgb, rng, shade, type Kit, type RGB, type V2, type V3 } from '../../kit';
 import { P } from './land';
 import { along, board, bush, card, DYE, flat, furnish, hung, lying, leaning, manne, pair, pile, shoe, shown, type Ware } from './mallgoods';
+import { pop } from './mallpop';
 import type { R4, Thing, Way } from './mallplan';
 
 export const COATS: RGB[] = [rgb(40, 44, 54), rgb(112, 98, 82), rgb(74, 82, 74), rgb(168, 160, 148), rgb(86, 58, 56), rgb(64, 78, 110)], HAIR = rgb(26, 22, 20), DOLL = rgb(214, 208, 200);
@@ -75,7 +76,11 @@ export function thing(k: Kit, q: Thing, y: number, seed: number) {
       box(0, W, 0, h - 0.06, 0.06, D, shade(WOOD, 0.75)), box(0, W, h - 0.06, h, 0, D, WHITE), box(0.1, W - 0.1, 0.1, 0.14, 0.02, 0.06, WARM, 1.2);
       for (let u = 0.7; u < W - 0.5; u += 2.4) box(u, u + 0.34, h + 0.08, h + 0.34, D * 0.4, D * 0.4 + 0.03, BLACK), box(u + 0.14, u + 0.2, h, h + 0.1, D * 0.4, D * 0.4 + 0.05, BLACK);
       box(W * 0.45, W * 0.45 + Math.min(1.6, W * 0.35), h, h + 0.34, 0.1, D - 0.1, rgb(190, 170, 130), 0.5); for (let u = W * 0.46; u < W * 0.45 + Math.min(1.5, W * 0.33); u += 0.2) box(u, u + 0.13, h + 0.36, h + 0.44, 0.15, 0.4, rgb(176, 124, 70), 0.1);
-      break;
+      { // what a counter is never without: cups in stacks, a machine with steam, a reader for cards, bills of fare, a jar, a plant, stools behind
+        const b = new Face(k, f.xz(W, -D), f.xz(0, -D)); for (let i = 0; i < 4; i++) { const p = f.xz(0.16 + i * 0.1, -D * 0.72); k.tube('inn', p[0], p[1], 0.042, y + h, y + h + 0.16 + 0.07 * (i % 3), In(i % 2 ? rgb(150, 108, 74) : rgb(196, 192, 182)), 7); } if (W > 3) { const a = W * 0.84; box(a - 0.34, a + 0.34, h, h + 0.44, D * 0.36, D - 0.08, STEEL), box(a - 0.34, a + 0.34, h + 0.44, h + 0.48, D * 0.34, D - 0.06, BLACK), b.box('inn', W - a - 0.3, W - a + 0.3, y + h + 0.24, y + h + 0.3, 0, 0.06, In(BLACK)), box(a - 0.3, a + 0.3, h + 0.06, h + 0.2, D * 0.36 - 0.006, D * 0.36, rgb(70, 72, 76)); for (let i = 0; i < 5; i++) { const p = f.xz(a - 0.26 + i * 0.13, -D * 0.6); k.tube('inn', p[0], p[1], 0.04, y + h + 0.48, y + h + 0.56, In(rgb(198, 194, 184)), 7); } }
+        for (const [u, i] of [[0.55, 3], [W * 0.4, 5]] as [number, number][]) if (u < W * 0.44) box(u, u + 0.2, h, h + 0.02, 0.1, 0.22, BLACK), flat(f, 'post', i, u + 0.01, u + 0.19, y + h + 0.02, y + h + 0.28, -0.16, 0.35); box(W * 0.34, W * 0.34 + 0.09, h, h + 0.05, 0.12, 0.28, BLACK), box(W * 0.36, W * 0.36 + 0.05, h + 0.05, h + 0.055, 0.14, 0.22, rgb(110, 160, 140), 1); const j = f.xz(W * 0.29, -0.2), q = f.xz(W - 0.2, -0.24); k.tube('inn', j[0], j[1], 0.055, y + h, y + h + 0.15, In(rgb(176, 146, 92), 0.1), 8), k.tube('inn', q[0], q[1], 0.08, y + h, y + h + 0.13, In(rgb(180, 174, 162)), 8), bush(k, q[0], y + h + 0.1, q[1], 0.2, seed);
+        for (let u = 0.3; u < W - 0.5; u += 0.9) box(u, u + 0.8, 0.18, h - 0.14, 0.03, 0.06, shade(WOOD, 0.9), 0, false);
+      } break;
     }
     case 'pod': { box(0, W, 0, h, 0, D, WHITE), box(0.02, W - 0.02, 0.02, 0.05, -0.02, 0, WARM, 1.4); const n = Math.max(2, Math.round(W / 0.75)); for (let i = 0; i < n; i++) manne(k, f.xz((W * (i + 0.5)) / n, -D * (0.35 + 0.3 * (i % 2))), y + h, yawOf(f) + (R() - 0.5) * 0.9, seed * 5 + i); const u = W - 0.3; box(u - 0.14, u + 0.14, h, h + 0.3, D * 0.7, D * 0.7 + 0.02, BLACK), flat(f, 'sale', 0, u - 0.12, u + 0.12, y + h + 0.02, y + h + 0.28, -D * 0.7 + 0.006, 0.4); break; }
     case 'bed': {
@@ -101,7 +106,7 @@ export function thing(k: Kit, q: Thing, y: number, seed: number) {
       for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
         const u = ((i + 0.5) * W) / nu, v = ((j + 0.5) * D) / nv, p = f.xz(u, -v); box(u - 0.36, u + 0.36, h - 0.04, h, v - 0.33, v + 0.33, rgb(172, 142, 104)), k.tube('inn', p[0], p[1], 0.03, y, y + h - 0.04, In(BLACK), 6), k.tube('inn', p[0], p[1], 0.24, y, y + 0.025, In(BLACK), 10);
         for (const e of [-1, 1]) { const a = u + e * 0.66, c = [rgb(74, 62, 54), rgb(96, 112, 96), rgb(150, 112, 74)][(i * 2 + j + (e > 0 ? 1 : 0)) % 3], L = In(shade(c, 0.7)); box(a - 0.2, a + 0.2, 0.43, 0.46, v - 0.2, v + 0.2, c); k.quad('inn', f.at(a + e * 0.18, y + 0.58, -v - 0.2), f.at(a + e * 0.18, y + 0.58, -v + 0.2), f.at(a + e * 0.24, y + 0.84, -v + 0.18), f.at(a + e * 0.24, y + 0.84, -v - 0.18), In(c)), k.quad('inn', f.at(a + e * 0.2, y + 0.58, -v + 0.2), f.at(a + e * 0.2, y + 0.58, -v - 0.2), f.at(a + e * 0.26, y + 0.84, -v - 0.18), f.at(a + e * 0.26, y + 0.84, -v + 0.18), In(c)); for (const g of [-0.17, 0.17]) k.bar('inn', f.at(a - e * 0.17, y, -v + g), f.at(a - e * 0.16, y + 0.43, -v + g), 0.03, 0.03, L), k.bar('inn', f.at(a + e * 0.2, y, -v + g), f.at(a + e * 0.2, y + 0.66, -v + g), 0.03, 0.03, L);
-          const sit = R() < 0.14; if (sit || R() < 0.22) { const s = f.at(u + e * 0.17, y + h, -v); k.box('inn', s[0], s[1], s[2], 0.14, 0.015, 0.19, yawOf(f), In(rgb(128, 52, 46))), card(k, [f.at(u + e * 0.17 - 0.1, y + h + 0.04, -v + 0.1), f.at(u + e * 0.17 + 0.1, y + h + 0.04, -v + 0.1), f.at(u + e * 0.17 + 0.1, y + h + 0.04, -v - 0.1), f.at(u + e * 0.17 - 0.1, y + h + 0.04, -v - 0.1)], 'dish', Math.floor(R() * 5), 0.1); } }
+          if (R() < 0.1) { const s = f.at(u + e * 0.17, y + h, -v); k.box('inn', s[0], s[1], s[2], 0.14, 0.015, 0.19, yawOf(f), In(rgb(128, 52, 46))), card(k, [f.at(u + e * 0.17 - 0.1, y + h + 0.04, -v + 0.1), f.at(u + e * 0.17 + 0.1, y + h + 0.04, -v + 0.1), f.at(u + e * 0.17 + 0.1, y + h + 0.04, -v - 0.1), f.at(u + e * 0.17 - 0.1, y + h + 0.04, -v - 0.1)], 'dish', Math.floor(R() * 5), 0.1); } }
         if (R() < 0.6) { const s = f.xz(u + 0.02, -v + 0.25); k.tube('inn', s[0], s[1], 0.036, y + h, y + h + 0.11, In(R() < 0.5 ? rgb(190, 186, 176) : rgb(120, 84, 60)), 7); } box(u - 0.06, u + 0.02, h, h + 0.1, v + 0.24, v + 0.3, BLACK, 0, false);
       }
       break;
@@ -126,7 +131,7 @@ export function thing(k: Kit, q: Thing, y: number, seed: number) {
       if (q.g) for (let i = 0; i < 12; i++) { const a = i * 2.33 + 0.5, p = at(a, r - 0.14, h), yaw = Math.atan2(Math.cos((a / n) * 6.2832), Math.sin((a / n) * 6.2832)), F = new Face(k, [p[0], p[2]], [p[0] + Math.cos(yaw), p[2] - Math.sin(yaw)]); i % 3 === 0 ? flat(F, 'sale', 0, -0.11, 0.11, p[1], p[1] + 0.26, 0, 0.5) : (flat(F, 'boxes', i % 2, -0.16, 0.16, p[1], p[1] + 0.22, 0, 0.12, undefined, (i % 5) * 0.2, (i % 5) * 0.2 + 0.196), k.quad('inn', F.at(-0.16, p[1] + 0.22, 0), F.at(0.16, p[1] + 0.22, 0), F.at(0.16, p[1] + 0.22, -0.1), F.at(-0.16, p[1] + 0.22, -0.1), In(rgb(140, 146, 152)))); } break;
     }
     case 'stage': furnish(q.k, f, W, D, h, y, 0, seed), robot(k, f.at(W * 0.62, y + 0.28, -D * 0.52), yawOf(f) - 0.15, 2.45, [rgb(196, 197, 196), rgb(54, 82, 142)]); break;
-    default: furnish(q.k, f, W, D, h, y, q.g ?? 0, seed); break;
+    default: pop(q.k, f, W, D, h, y, q.g ?? 0, seed) || furnish(q.k, f, W, D, h, y, q.g ?? 0, seed); break;
     case 'plant': { const p = f.xz(W / 2, -D / 2); k.tube('inn', p[0], p[1], W * 0.42, y, y + 0.55, In(rgb(150, 146, 138)), 12); bush(k, p[0], y + 0.5, p[1], 0.75, seed), bush(k, p[0], y + 1.1, p[1], 0.6, seed + 1); break; }
     case 'desk': {
       if (q.g && W < 1.5) { box(0.1, W - 0.1, 0, h + 0.25, 0.3, D - 0.3, rgb(150, 44, 42), 0.15), flat(f, 'tap', 0, 0.18, W - 0.18, y + 0.8, y + h + 0.15, -0.29, 1), flat(f, 'post', seed % 6, 0.3, W - 0.3, y + 0.1, y + 0.72, -0.29, 0.3), box(W - 0.3, W - 0.14, h * 0.5, h * 0.62, 0.24, 0.3, BLACK); break; }

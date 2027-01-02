@@ -11,7 +11,7 @@ import { hangeul } from './hangeul';
 import { oldClinic } from './oldclinic';
 import { hotels } from './hotels';
 import { mall } from './mall';
-import { inside } from './mallin';
+import { inside, overGround } from './mallin';
 import { FLOORS } from './mallplan';
 import { museum } from './museum';
 import names from './names.json';
@@ -37,6 +37,7 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   yongsan_west: west,
   yongsan_hall: hallIn,
   ...Object.fromEntries(FLOORS.map((f) => [`yongsan_in_${f.id}`, inside(f.id)])),
+  yongsan_in_e1top: overGround,
   yongsan_square: squareOf,
   yongsan_yardnorth: yardNorth,
   yongsan_yardsouth: yardSouth,
