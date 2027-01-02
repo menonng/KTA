@@ -15,6 +15,8 @@ export const HEROES: HeroPlace[] = [
   { id: 'boramae_navy', at: [[-846, 5913], [-880, 5950]], on: ON.navy, show: 900 },
   { id: 'boramae_navyoffice', at: [[-736, 5794], [-733, 5806]], on: ON.office, show: 1100 },
   { id: 'boramae_navychurch', at: [[-801, 5785]], on: ON.church2, show: 800 },
+  { id: 'boramae_corner', at: [[-585, 6318]], on: ON.corner, show: 800 },
+  { id: 'boramae_church', at: [[-925, 5848]], on: ON.church, show: 800 },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 export const OUTSIDE: number[] = [];

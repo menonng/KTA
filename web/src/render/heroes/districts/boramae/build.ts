@@ -8,6 +8,7 @@ import { navyChurch, navyHall, navyOffice } from './navy';
 import { noodle, noodleSquare, noodleTower } from './noodle';
 import { salim, salimTower, salimYard } from './salim';
 import { school } from './school';
+import { church, corner } from './street';
 
 export { glyphs, names };
 export const BUILD: Record<string, (k: Kit) => void> = {
@@ -23,4 +24,6 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   boramae_navy: navyHall,
   boramae_navyoffice: navyOffice,
   boramae_navychurch: navyChurch,
+  boramae_corner: corner,
+  boramae_church: church,
 };

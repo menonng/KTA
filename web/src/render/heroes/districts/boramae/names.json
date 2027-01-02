@@ -30,5 +30,41 @@
  "boramae_wed": {
   "t": "물결예식장",
   "f": "extra"
+ },
+ "boramae_store": {
+  "t": "GG24",
+  "f": "black"
+ },
+ "boramae_kimbap": {
+  "t": "둥근김밥",
+  "f": "extra"
+ },
+ "boramae_phone": {
+  "t": "손전화수리",
+  "f": "extra"
+ },
+ "boramae_tea": {
+  "t": "보리찻집",
+  "f": "extra"
+ },
+ "boramae_nail": {
+  "t": "손끝네일",
+  "f": "extra"
+ },
+ "boramae_eng": {
+  "t": "또박또박영어",
+  "f": "extra"
+ },
+ "boramae_pc": {
+  "t": "별똥PC",
+  "f": "extra"
+ },
+ "boramae_dent": {
+  "t": "튼튼치과",
+  "f": "extra"
+ },
+ "boramae_church": {
+  "t": "언덕길교회",
+  "f": "extra"
  }
 }

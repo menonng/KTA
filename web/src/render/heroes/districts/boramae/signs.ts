@@ -29,4 +29,6 @@ export function drawSigns(p: SignPage) {
   // 서울공고: the line on its porch, the round plate of registered heritage
   p.put('boramae_line', 600, 30, (g, w, h) => { fill(g, '#3a3c42', 0, 0, w, h), say(g, '빛나는 전통 속에 미래를 여는 학교', w / 2, h / 2 + 1, 22, '#e6e4dc', 900); });
   p.put('boramae_heritage', 90, 90, (g, w, h) => { fill(g, '#6a4438', 0, 0, w, h), (g.fillStyle = '#4c4a46'), g.beginPath(), g.arc(45, 45, 42, 0, 7), g.fill(), (g.strokeStyle = '#a8a294'), (g.lineWidth = 2), g.stroke(), say(g, '등록문화재', 45, 42, 14, '#d8d2c2', 900), say(g, '제13호', 45, 60, 9, '#c8c2b2', 600); });
+  // 보라매역 corner: the school of English's banner
+  p.put('boramae_ban', 360, 142, (g, w, h) => { fill(g, '#a33f3e', 0, 0, w, h), fill(g, '#dedad0', 8, 8, w - 16, h - 16), say(g, '또박또박 영어', w / 2, 32, 20, '#8f3434', 900), say(g, '새 학기 반 모집 · 초등 중등', w / 2, 70, 25, '#3c3836', 900), say(g, '소리 내어 읽고 제 손으로 씁니다', w / 2, 102, 14, '#5c5650', 600), fill(g, '#4a4644', w - 46, 92, 32, 32), fill(g, '#dedad0', w - 40, 98, 8, 8), fill(g, '#dedad0', w - 28, 106, 8, 10); });
 }

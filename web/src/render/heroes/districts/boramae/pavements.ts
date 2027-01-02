@@ -11,4 +11,6 @@ export const ON = {
   navy: [-828, 5901] as [number, number],
   office: [-733, 5818] as [number, number],
   church2: [-813.5, 5790] as [number, number],
+  corner: [-590, 6328] as [number, number],
+  church: [-908, 5849] as [number, number],
 };
