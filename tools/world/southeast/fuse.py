@@ -4,14 +4,14 @@ OpenStreetMap where tagged, else estimated from 3D-GloBFP (CC BY 4.0), the footp
 (소상공인시장진흥공단 상가정보) and the distance to a main road: a model fitted to the register of the old map and to what
 OpenStreetMap knows here."""
 import os
-REPO=os.environ.get('REPO','.')  # (run from the work folder: README.md)
+REPO = os.environ.get('REPO', '.')  # (run from the work folder: README.md)
 import csv, re, math, json, sys
 import xml.etree.ElementTree as ET
 import numpy as np, duckdb, shapely
 from shapely.strtree import STRtree
 from sklearn.ensemble import HistGradientBoostingRegressor as R, HistGradientBoostingClassifier as C
 K = 88250.0, 110574.0
-W = REPO+'/'
+W = REPO + '/'
 num = lambda s: float(re.match(r'\s*([\d.]+)', s).group(1)) if s and re.match(r'\s*\d', s) else None
 M = lambda g: shapely.transform(g, lambda a: a * np.array(K))
 # OpenStreetMap's own tags
