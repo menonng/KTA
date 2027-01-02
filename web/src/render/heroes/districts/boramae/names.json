@@ -22,5 +22,13 @@
  "boramae_middle": {
   "t": "신길중학교",
   "f": "extra"
+ },
+ "boramae_navy": {
+  "t": "해군회관",
+  "f": "extra"
+ },
+ "boramae_wed": {
+  "t": "물결예식장",
+  "f": "extra"
  }
 }

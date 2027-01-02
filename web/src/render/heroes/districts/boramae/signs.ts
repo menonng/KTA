@@ -26,4 +26,7 @@ export function drawSigns(p: SignPage) {
     for (let i = 0; i < 9; i++) { (g.fillStyle = i % 2 ? '#d8b25e' : '#c79a48'), g.beginPath(), g.ellipse(372 + (i % 3) * 34, 96 + Math.floor(i / 3) * 48, 32, 21, i * 0.8, 0, 7), g.fill(); }
   });
   for (const [i, c, t, r] of [[0, '#7c2f28', '면과 국물', ['매운라면 4,500', '사골곰탕면 5,000', '튀김우동 5,000', '김밥 3,500']], [1, '#2f4a3c', '오늘의 차', ['아메리카노 3,000', '카페라테 3,800', '보리차 2,500', '유자차 4,000']]] as [number, string, string, string[]][]) p.put(`boramae_menu${i}`, 130, 180, (g, w, h) => { fill(g, c, 0, 0, w, h), say(g, t, w / 2, 26, 20, '#f0e6d2', 900), fill(g, '#d8c6a0', 14, 42, w - 28, 2), r.forEach((s, j) => say(g, s, w / 2, 66 + j * 28, 12.5, '#ece4d4', 600)); });
+  // 서울공고: the line on its porch, the round plate of registered heritage
+  p.put('boramae_line', 600, 30, (g, w, h) => { fill(g, '#3a3c42', 0, 0, w, h), say(g, '빛나는 전통 속에 미래를 여는 학교', w / 2, h / 2 + 1, 22, '#e6e4dc', 900); });
+  p.put('boramae_heritage', 90, 90, (g, w, h) => { fill(g, '#6a4438', 0, 0, w, h), (g.fillStyle = '#4c4a46'), g.beginPath(), g.arc(45, 45, 42, 0, 7), g.fill(), (g.strokeStyle = '#a8a294'), (g.lineWidth = 2), g.stroke(), say(g, '등록문화재', 45, 42, 14, '#d8d2c2', 900), say(g, '제13호', 45, 60, 9, '#c8c2b2', 600); });
 }

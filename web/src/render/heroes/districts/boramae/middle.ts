@@ -9,7 +9,7 @@ import { landFrom } from './land';
 import { ON } from './pavements';
 import { DARK, flight, grid, L, lay, pickets, Plan, pole, punched, roomy, sapling, solar, spread, STEEL } from './parts';
 
-const BRICK = L(rgb(128, 72, 56), 0.2, 0.067, 2), WHITE = L(rgb(202, 202, 198), 0, 0), SLATE = L(rgb(92, 96, 98), 0.42, 0), LIGHT = L(rgb(176, 180, 180), 0.42, 0), RUBBLE = L(rgb(134, 124, 108), 0.5, 0.18, 2), BLACK = L(rgb(48, 50, 53), 0.5, 0), SLAB = L(rgb(206, 206, 202), 4.05, 0), PAVE = L(rgb(134, 74, 56), 0.2, 0.1, 2), GREEN = L(rgb(84, 100, 46)), PANE = rgb(52, 62, 66), MESH = L(rgb(112, 92, 70), 0.1, 0.1);
+const BRICK = L(rgb(108, 62, 50), 0.2, 0.067, 2), WHITE = L(rgb(202, 202, 198), 0, 0), SLATE = L(rgb(92, 96, 98), 0.42, 0), LIGHT = L(rgb(176, 180, 180), 0.42, 0), RUBBLE = L(rgb(134, 124, 108), 0.5, 0.18, 2), BLACK = L(rgb(48, 50, 53), 0.5, 0), SLAB = L(rgb(206, 206, 202), 4.05, 0), PAVE = L(rgb(112, 66, 52), 0.2, 0.1, 2), GREEN = L(rgb(66, 76, 40)), PANE = rgb(52, 62, 66), MESH = L(rgb(112, 92, 70), 0.1, 0.1);
 
 export function middle(k: Kit) {
   const P = new Plan(k, [-940.5, 6079], [-840.5, 6075.69]), land = landFrom(ON.middle), R = rng(77), F1 = 4.3;
@@ -52,7 +52,7 @@ export function middle(k: Kit) {
   const A0 = 56.4, A1 = 67.7, B0 = 39.8, B1 = 50.4, C0 = 22.2, C1 = 33;
   shelf(-0.3, 83.2, A0 - 0.6, A1 + 1.1, F1, 'S'), under(28, 82.6, A0, A1 - 0.5, 0, F1 - 0.75, 1), under(6, 15, A0, A1 - 0.5, 0, F1 - 0.75, 2, 'NEW');
   house(0, 8.1, A0, A1, F1, WHITE, LIGHT, 1), house(8.1, 16.2, A0, A1, F1, BRICK, SLATE, 2), garden(16.2, 24.3, A0, A1, F1, 1), house(27.2, 35.3, A0, A1, F1, BRICK, SLATE, 3), house(35.3, 43.4, A0, A1, F1, WHITE, LIGHT, 4), house(43.4, 51.5, A0, A1, F1, WHITE, LIGHT, 5), house(55.6, 63.7, A0, A1, F1, BRICK, SLATE, 6), garden(63.7, 82.9, A0, A1, F1, 2);
-  { const S = P.walls(0, 8.1, A0, A1)[2]; S.letters('boramae_middle', 4.05, F1 + 3.55, 0.5, { col: rgb(150, 122, 66), side: rgb(90, 72, 42), d: 0.05, t: 0.06, day: 0.08, night: 0.6, track: 0.12 }), S.plate('face', Array.from({ length: 14 }, (_, i): V2 => [4.05 + Math.cos(i * 0.4488) * 0.27, F1 + 4.62 + Math.sin(i * 0.4488) * 0.27]), 0.04, 0.09, { col: rgb(88, 92, 104), aux: [0.1, 0.4, 0] });
+  { const S = P.walls(0, 8.1, A0, A1)[2]; S.letters('boramae_middle', 4.05, F1 + 3.55, 0.5, { col: rgb(112, 88, 50), side: rgb(90, 72, 42), d: 0.05, t: 0.06, day: 0.08, night: 0.6, track: 0.12 }), S.plate('face', Array.from({ length: 14 }, (_, i): V2 => [4.05 + Math.cos(i * 0.4488) * 0.27, F1 + 4.62 + Math.sin(i * 0.4488) * 0.27]), 0.04, 0.09, { col: rgb(88, 92, 104), aux: [0.1, 0.4, 0] });
     // the way in under the shelf: round posts, glass doors deep inside, a hall
     const f = P.walls(15, 28, A0, A1 - 4)[2]; roomy(k, f, 0.2, f.len - 0.2, 0.05, F1 - 0.75, 0, 44, { kind: 'hall', deep: 9, wall: rgb(206, 204, 198) }); k.detail(() => { for (const u of spread(0.2, f.len - 0.2, 8)) f.box('metal', u - 0.03, u + 0.03, 0, F1 - 0.75, 0, 0.09, L(DARK)); f.box('metal', 0, f.len, 2.35, 2.43, 0, 0.1, L(DARK)); });
     for (const u of [0.8, 8.1, 16.2, 21, 26.4]) { const q = P.p(u, A1 - 0.2); k.tube('conc', q[0], q[1], 0.28, -4, F1 - 0.75, L(rgb(170, 168, 162), 0, 1.3), 14); }

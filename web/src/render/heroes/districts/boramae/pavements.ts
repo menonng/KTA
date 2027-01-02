@@ -7,4 +7,8 @@ export const ON = {
   tower: [-551, 6655] as [number, number],
   square: [-605, 6650] as [number, number],
   middle: [-918, 6149.5] as [number, number],
+  school: [-289, 6180] as [number, number],
+  navy: [-828, 5901] as [number, number],
+  office: [-733, 5818] as [number, number],
+  church2: [-813.5, 5790] as [number, number],
 };
