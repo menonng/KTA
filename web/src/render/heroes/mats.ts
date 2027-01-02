@@ -421,7 +421,8 @@ vec3 hkStuff(vec3 c, vec3 p, vec3 n, float seams, out float shine) {
   // (paint near white burns out under the lamps and shows nothing: taken down to a white that still has tones)
   float knee = min(1.0, 0.62 / max(lum, 0.3));
   shine = 0.3;
-  if (c.r > c.g * 1.05 && c.g > c.b * 1.08 && sat > 0.26 && sat < 0.82 && lum > 0.02 && lum < 0.5) {
+  // (underfoot a brown is a band of stone or a strip of studs: timber floors are a room's own, with boards laid)
+  if (n.y < 0.5 && c.r > c.g * 1.05 && c.g > c.b * 1.08 && sat > 0.26 && sat < 0.82 && lum > 0.02 && lum < 0.5) {
     // timber: boards 12 cm wide, each its own tone, rings drawn out along them, a dark joint
     float v = q.y / 0.12, row = floor(v), ro = hkH(vec2(row, 7.0)), u = q.x + ro * 3.0;
     float rings = hkN(vec2(u * 1.6, q.y * 42.0 + ro * 40.0)), streak = hkN(vec2(u * 11.0, q.y * 300.0));
@@ -441,7 +442,7 @@ vec3 hkStuff(vec3 c, vec3 p, vec3 n, float seams, out float shine) {
     shine = 0.62;
     return vec3((0.88 + 0.24 * mix(0.5, br, fine)) * (0.86 + 0.28 * mix(0.5, band, mid)) * (0.9 + 0.2 * big));
   }
-  if (sat >= 0.14) {
+  if (sat >= 0.14 && n.y < 0.5) {
     // cloth or a painted board: threads 3 mm apart both ways, ribs a finger apart, nap in patches
     float wv = sin(q.x * 2094.0) * sin(q.y * 2094.0), rib = sin(q.y * 314.0) * 0.5 + 0.5, nap = hkN(q * 21.0), slub = hkN(vec2(q.x * 5.0, q.y * 160.0));
     shine = 0.12;
