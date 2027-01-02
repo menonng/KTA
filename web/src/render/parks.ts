@@ -21,6 +21,7 @@
 // built; they stay for good, as the complexes' fences do. No light is added (the lamp heads glow).
 // Places other layers draw are left out offline: the Han's parks, school grounds, apartment
 // complexes, the plazas, 청계천, 덕수궁 and the start of the forest trail by 애겸타워 (render/aqsite.ts).
+import { openWells } from './world';
 import { HELIPADS } from '../sim/helipads';
 import * as THREE from 'three';
 import { clearOverStream, offStream, overStream } from './streamclear';
@@ -450,7 +451,7 @@ function netCanvas(g: CanvasRenderingContext2D) {
 const off = (k: number) => ({ polygonOffset: true, polygonOffsetFactor: -k, polygonOffsetUnits: -k });
 const repeat = (t: THREE.Texture) => ((t.wrapS = t.wrapT = THREE.RepeatWrapping), t);
 
-const grass = (m: THREE.MeshStandardMaterial, toGreen: number, toStraw: number) => (vegGround(m, toGreen, toStraw), m);
+const grass = (m: THREE.MeshStandardMaterial, toGreen: number, toStraw: number) => (vegGround(m, toGreen, toStraw), openWells(m));
 
 /** The woods' cards on the season (render/seasonveg.ts): left half an oak, right half a pine. */
 function forestMat() {
@@ -461,7 +462,7 @@ function forestMat() {
 
 const DRAW = [G.FOREST, G.LAWN, G.BED, G.DIRT, G.PAVE, G.COURT, G.PAD, G.RUBBER];
 function groundMats(): Record<number, THREE.Material> {
-  const bm = (k: string, id: BmTexId, tint: number) => sharedMat(`park.${k}`, () => bmMaterial(id, 1, 1, tint, off(3)));
+  const bm = (k: string, id: BmTexId, tint: number) => sharedMat(`park.${k}`, () => openWells(bmMaterial(id, 1, 1, tint, off(3))));
   return {
     // zoysia lawns are straw-coloured from November (the site photos of the forest trail in winter)
     // (greened in the growing season, render/seasonveg.ts; snow lies on all three)
