@@ -18,6 +18,7 @@
 | `docs/notes/land.md` | 땅 높이, 한강, 하천, 공원, 계절·날씨, 북아현 비탈 |
 | `docs/notes/places.md` | 종로·시청, 아파트 단지·주유소·쓰임새 시설, 대학 캠퍼스 |
 | `docs/notes/play.md` | 수영·보트·선로, 오르기·가게 출입·낙하산, 유리, 폭발·래그돌, 총, 암시장, 그 밖 |
+| `docs/notes/southeast.md` | 강남·잠실 쪽 지도(한강 남동쪽 타일 65개), 그 자료와 재는 방법, 손으로 지을 건물 목록 |
 | `docs/notes/browser.md` | 브라우저로 게임 띄우기, 메모리 주의 |
 | `docs/notes/old-sessions.md` | 사용자 PC(진짜 GPU)에서 재기, 지난 인수인계 |
 | `docs/districts/README.md` | 손으로 짓는 건물 |
