@@ -64,13 +64,13 @@ export function hallIn(k: Kit) {
   // --- the far end: food over two storeys, lit windows, names
   const e = W(k, -47, -87.4, 17, -87.4); room(k, e, 1, 20, Y + 5, Y + 8.2, 0.3, 0.9, { floor: rgb(120, 96, 76), wall: rgb(214, 160, 96), ceil: rgb(80, 66, 54), lamps: 'spots' }), room(k, e, 24, 62, Y + 5, Y + 8.2, 0.3, 0.9, { floor: rgb(120, 96, 76), wall: rgb(220, 176, 112), ceil: rgb(80, 66, 54), lamps: 'spots' });
   k.detail(() => { e.letters('yongsan_s2', 10, Y + 8.6, 0.8, { col: rgb(220, 224, 226), d: 0.3, t: 0.1, day: 0.6, night: 1, m: 'inn', ms: 'inn' }), e.letters('yongsan_s1', 42, Y + 8.6, 0.8, { col: rgb(226, 196, 120), d: 0.3, t: 0.1, day: 0.6, night: 1, m: 'inn', ms: 'inn' }); });
-  // --- seats in rows with travellers, bins, ticket machines, a stand of the mall, charging posts, plants
+  // --- seats in rows, bins, ticket machines, a stand of the mall, charging posts, plants
   k.detail(() => {
     for (let r = 0; r < 4; r++) for (const s0 of [-38, -4]) {
       const t = -31.4 + (r % 2) * 1.5 + Math.floor(r / 2) * 36, f = W(k, s0, t, s0 + 7, t);
       f.box('inn', 0, 7, Y + 0.4, Y + 0.47, -0.25, 0.25, IN(rgb(70, 76, 84)), true), f.box('inn', 0, 7, Y + 0.62, Y + 0.95, r % 2 ? -0.3 : 0.24, r % 2 ? -0.24 : 0.3, IN(rgb(70, 76, 84)), true);
       for (const u of [0.5, 3.5, 6.5]) f.box('inn', u - 0.05, u + 0.05, Y, Y + 0.4, -0.2, 0.2, IN(rgb(150, 154, 156)));
-      for (let i = 0; i < 9; i++) if (R() < 0.3) {  if (R() < 0.5) { const q = f.xz(0.9 + i * 0.75, r % 2 ? 0.75 : -0.75); k.box('inn', q[0], Y + 0.06, q[1], 0.2, 0.55, 0.13, R() * 3, IN([rgb(52, 60, 78), rgb(150, 60, 56), rgb(170, 168, 160)][Math.floor(R() * 3)])); } }
+      for (const u of [2, 5]) f.box('inn', u - 0.13, u + 0.13, Y + 0.47, Y + 0.54, -0.2, 0.2, IN(rgb(150, 154, 156)), true), f.box('inn', u - 0.03, u + 0.03, Y + 0.56, Y + 0.6, -0.04, 0.04, IN(rgb(96, 150, 120), 4, 1)); // (an arm between the places, a socket in it)
     }
     for (let i = 0; i < 7; i++) { const f = W(k, -46.6 + 0, -2 + i * 1.3, -46.6, -3 + i * 1.3), p = f.xz(0.5, 0); k.box('inn', p[0], Y, p[1], 0.42, 1.75, 0.34, 0.74, IN(rgb(60, 92, 138), 3, 0.1)); const q = new Face(k, P(-46.2, -2 + i * 1.3), P(-46.2, -3 + i * 1.3)); q.rect('inn', 0.2, 0.8, Y + 1, Y + 1.5, 0.05, IN(rgb(150, 190, 214), 3, 1.1)); }
     // a stand of toys with a pale screen wall, glass cases
