@@ -59,7 +59,8 @@ python3 -m venv $S/py && $S/py/bin/pip install fonttools brotli skia-pathops
   - [됨] 굳은 사람 모형을 모두 지웠습니다(`guest`, `insiders.ts`, 벽 셰이더의 사람, 가게의 제자리 손님). 다시 넣지 않습니다. 행인이 멈춰 있는지는 `examples/crowdstill`로 봅니다
   - [됨] 용산역 몰 1층, 문래·양평·구로디지털단지 13동(`guro`), 신길·대방·보라매역 11곳(`boramae`), 파크원 백화점 지하 1·2층(땅 밑 바닥: README '지하층')
   - [됨] 사용자 "새로 만든 곳들이 단색 도형을 쓰고 텍스쳐 질감을 전혀 안쓰는 문제 수정해줘. 무조건 텍스쳐를 입혀야 해": 실내 재질 `inn`이 색을 보고 질감을 입힙니다(`mats.ts` `hkStuff`). 바깥벽(`stone`·`conc`·`metal`)의 밝은 색이 하얗게 타 질감이 묻히는 것은 아직 손대지 않았습니다
-  - [하는 중] 강남·잠실 지도(`up/southeast`, 기록 `docs/notes/southeast.md`)
+  - [됨] 강남·잠실 지도 바탕(타일 65개 `seoul_se_*`, 기록 `docs/notes/southeast.md`). 이 타일은 다시 만들지 않습니다(번호가 바뀜)
+  - [하는 중] 강남역(`up/gangnam`), 삼성역·테헤란로(`up/samsung`), 잠실(`up/jamsil`), 종합운동장·고속터미널·압구정(`up/jamsil2`)의 이름난 건물을 손으로 짓기
   - 그다음: 강남역과 테헤란로, 삼성역, 잠실의 이름난 건물을 구역마다 손으로 짓기
 - 그다음: `docs/districts/gaps.md`의 순서대로(⑨ 안양천 건너·보라매·구로디지털단지)
 
