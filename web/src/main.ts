@@ -3208,6 +3208,14 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
       env.cloudOverride = cover ? { cover, k } : null;
     },
     programs: () => (renderer.info.programs ?? []).map((p) => `${p.name}|${p.cacheKey}`),
+    /** Debug: the programs that did not link on this graphics card, with what the driver says of each and of its two shaders. */
+    broken: () => {
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      return ((renderer.info.programs ?? []) as unknown as { name: string; program: WebGLProgram; cacheKey: string }[]).filter((p) => !gl.getProgramParameter(p.program, gl.LINK_STATUS)).map((p) => {
+        const sh = gl.getAttachedShaders(p.program) ?? [];
+        return { name: p.name, key: p.cacheKey.slice(0, 160), link: (gl.getProgramInfoLog(p.program) ?? '').slice(0, 1500), shaders: sh.map((x) => `${gl.getShaderParameter(x, gl.SHADER_TYPE) === gl.FRAGMENT_SHADER ? 'fragment' : 'vertex'} ${gl.getShaderParameter(x, gl.COMPILE_STATUS) ? 'ok' : 'FAILED'}: ${(gl.getShaderInfoLog(x) ?? '').slice(0, 1500)}`), samplers: [...(gl.getShaderSource(sh.find((x) => gl.getShaderParameter(x, gl.SHADER_TYPE) === gl.FRAGMENT_SHADER) ?? sh[0]) ?? '').matchAll(/^\s*uniform\s+(?:lowp |mediump |highp )?\w*sampler\w*\s+(\w+)/gm)].map((m) => m[1]).join(' ') };
+      });
+    },
     /** Debug: the texture samplers each program really uses (those the linker kept), and how many of them its vertex stage names (a stage takes 16 on most graphics cards). */
     samplers: () => {
       const gl = renderer.getContext() as WebGL2RenderingContext;
