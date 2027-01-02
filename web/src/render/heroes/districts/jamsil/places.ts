@@ -6,5 +6,8 @@ export const HEROES: HeroPlace[] = [
   // (555 m: it stands over the whole east of the map)
   { id: 'jamsil_tower', at: [[15636, 4947]], on: ON.tower, show: 7000 },
   { id: 'jamsil_crown', at: [[15636, 4947]], on: ON.tower, show: 7000 },
+  // (its two insides: only while one is in the tower or at its doors, each at its own height)
+  { id: 'jamsil_lobby', at: [[15636, 4947]], on: ON.tower, show: 110 },
+  { id: 'jamsil_deck', at: [[15636, 4947]], on: ON.tower, show: 110 },
 ];
 export const OUTSIDE: number[] = [];

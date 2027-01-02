@@ -5,6 +5,7 @@
 // over the foot; the halves stand on as two prongs of white lattice. The look of it after some sixty photographs, four of them the
 // user's own (docs/districts/jamsil.md): pale silvery glass under fine white upright lines, rows of dark panels at the plant floors.
 import { Face, outward, rgb, type Kit, type Look, type RGB, type V2, type V3 } from '../../kit';
+import { isDoor } from './inplan';
 import { BAY, FH, H, LAN, LOBBY, ring, slot, TOP, uv, type Pt } from './towerplan';
 import { HALL, HEADS, LANTERN } from './towershape';
 
@@ -40,6 +41,11 @@ export function tower(k: Kit) {
       // the seam's back: bright glass in short lengths, lit all night
       else if (p.k === 2) glass(k, a, b, c, d, BRIGHT, 2, FH * 3, 3, 0.12, 0.3);
       // the lobby: three storeys of clear glass in pale mullions, warm light behind it
+      else if (lobby && isDoor(p, q)) {
+        // a pair of doors: clear glass in a dark portal 3.1 m high (inside.ts has its leaves), the wall's glass over it
+        const t = 3.1 / LOBBY, e = [0, 1, 2].map((n) => a[n] + (d[n] - a[n]) * t) as V3, f = [0, 1, 2].map((n) => b[n] + (c[n] - b[n]) * t) as V3;
+        k.quad('pane', a, b, f, e, { col: [1, 1, 1], aux: [0.1, 1, 0] }), glass(k, e, f, c, d, rgb(176, 158, 120), 1.5, LOBBY / 3, 3, 0.1, 0.16);
+      }
       else if (lobby) glass(k, a, b, c, d, rgb(176, 158, 120), 1.5, LOBBY / 3, 3, 0.1, 0.16);
       // (the dark rows are not over the whole side: two panels in three, as the photographs have them)
       else if (row && i % 3 !== 1) glass(k, a, b, c, d, DARK, 0.75, FH, -1, 0.1, 0.03);

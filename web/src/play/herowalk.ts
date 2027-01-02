@@ -4,11 +4,12 @@ import { terrainT } from '../render/terrain';
 import { WALK as SEOULSTN } from '../render/heroes/districts/seoulstn/walk';
 import { WALK as YONGSAN } from '../render/heroes/districts/yongsan/walk';
 import { WALK as STORE } from '../render/heroes/districts/yeouido/walk';
+import { WALK as JAMSIL } from '../render/heroes/districts/jamsil/walk';
 import type { HeroWalk } from '../render/heroes/walk';
 import type { Game } from '../wasm/kta_wasm.js';
 import { polySurface, type Climb, type Surface } from './climb';
 
-const WALKS: HeroWalk[] = [SEOULSTN, YONGSAN, STORE];
+const WALKS: HeroWalk[] = [SEOULSTN, YONGSAN, STORE, JAMSIL];
 
 export function openHeroes(game: Game) {
   for (const w of WALKS) {
@@ -66,6 +67,23 @@ export function heroDoors(game: Game, climb: Climb, pv: Float32Array): boolean {
     }
   }
   return false;
+}
+
+/** E in a lift's car (HeroWalk.lifts): to its other floor. What it says, or null when he stands in none. */
+export function heroLift(game: Game, climb: Climb, x: number, z: number): string | null {
+  if (game.underground()) return null;
+  for (const w of WALKS) {
+    if (!w.lifts || !near(w, x, z)) continue;
+    const up = terrainT(...(w.base as [number, number])) - terrainT(x, z);
+    for (const l of w.lifts) {
+      if (Math.hypot(x - l.at[0], z - l.at[1]) > l.r) continue;
+      const i = l.y.findIndex((y) => Math.abs(climb.floor - y - up) < 1);
+      if (i < 0) continue;
+      climb.settle(x, z, l.y[1 - i] + up + 0.5);
+      return l.say[i];
+    }
+  }
+  return null;
 }
 
 /** The four corners of a box (boxAt's numbers from `i`). */

@@ -40,6 +40,8 @@ export interface HeroWalk {
    * it (the walker is stopped 0.27 m from a wall), with a plan from 0.4 m before the line on, and a gap in `upper`.
    */
   doors?: Door[];
+  /** Lifts: where one stands in the car (the same spot on both floors), how near, the two floors' heights over the pavement at `base`, what is said going up and down. */
+  lifts?: { at: [number, number]; r: number; y: [number, number]; say: [string, string] }[];
 }
 export interface Door {
   a: [number, number];

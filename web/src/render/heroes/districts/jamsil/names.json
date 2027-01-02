@@ -2,5 +2,25 @@
  "jamsil_tower": {
   "t": "LATTE WORLD TOWER",
   "f": "extra"
+ },
+ "jamsil_sky": {
+  "t": "LATTE SKY",
+  "f": "extra"
+ },
+ "jamsil_f117": {
+  "t": "117F 전망대",
+  "f": "extra"
+ },
+ "jamsil_shop": {
+  "t": "SKY SHOP",
+  "f": "semi"
+ },
+ "jamsil_high": {
+  "t": "지상 466 m",
+  "f": "extra"
+ },
+ "jamsil_ticket": {
+  "t": "전망대 매표소",
+  "f": "extra"
  }
 }

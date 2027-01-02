@@ -12,6 +12,7 @@ import type { Play } from './play';
 import type { CarInst, Traffic } from '../render/traffic';
 import type { BusRide } from '../sim/busride';
 import { Climb } from './climb';
+import { heroLift } from './herowalk';
 import type { Rooftops } from '../render/rooftops';
 import type { Stores } from './stores';
 import type { Shopping } from './shopping';
@@ -102,6 +103,8 @@ export function freedom(d: FreedomDeps) {
   const gaps = new WallGaps(game);
   // Every other shop, the tall buildings' lifts, the canopy: a little later still.
   let walkin: Walkin | null = null;
+  /** A hand-built place's lift (play/herowalk.ts). */
+  const lift = () => { const say = heroLift(game, climb, at[0], at[1]); if (say) d.toast(say, 2200), d.sound('psd_open', 0.35); return !!say; };
   let towers: Towers | null = null;
   // The mall inside 애겸타워 (render/aqmall.ts): loaded when he comes near it.
   let mall: Mall | null = null, loadingMall = false;
@@ -220,7 +223,7 @@ export function freedom(d: FreedomDeps) {
       climb.post(pv);
     },
     /** E on foot: the canopy in the air, a lift, a seat or a shop's counter (false: none here). */
-    interact: () => chute?.deploy() || towers?.interact(at[0], at[1]) || mall?.interact() || walkin?.interact(at[0], at[1]) || stores?.interact() || false,
+    interact: () => chute?.deploy() || lift() || towers?.interact(at[0], at[1]) || mall?.interact() || walkin?.interact(at[0], at[1]) || stores?.interact() || false,
     /** The shops' staff and customers, the lobbies' guards, for the people layer. */
     walkers: (): Walker[] => [...(stores?.walkers(at[0], at[1]) ?? []), ...(walkin?.walkers(at[0], at[1]) ?? []), ...(towers?.walkers(at[0], at[1]) ?? []), ...(mall?.walkers() ?? [])],
     /** The shop's room the player is in (audio/street.ts): 0 none, 1 a shop, 2 a convenience store. */
