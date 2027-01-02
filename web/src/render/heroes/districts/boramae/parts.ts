@@ -58,7 +58,7 @@ export const grid = (us: number[], w: number, rows: [number, number][]): Hole[] 
 export const spread = (a: number, b: number, n: number) => Array.from({ length: n }, (_, i) => a + ((b - a) * (i + 0.5)) / n);
 
 /** A rail of thin upright bars, as round every roof and gallery here: seen from both sides. */
-export function pickets(k: Kit, f: Face, u0: number, u1: number, y: number, d = 0, h = 1.15, gap = 0.2, l: Look = L(rgb(128, 131, 132))) {
+export function pickets(k: Kit, f: Face, u0: number, u1: number, y: number, d = 0, h = 1.15, gap = 0.24, l: Look = L(rgb(128, 131, 132))) {
   const w = u1 - u0;
   if (w < 0.1) return;
   k.detail(() => {

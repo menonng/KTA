@@ -31,12 +31,12 @@ export function middle(k: Kit) {
   /** A flat-roofed stretch of brick with a garden on it: lawn, a strip of red paving, rails. */
   const garden = (u0: number, u1: number, v0: number, v1: number, y: number, seed: number) => {
     const t = y + 3.9, n = Math.max(1, Math.round((u1 - u0) / 4.8));
-    P.walls(u0, u1, v0, v1).forEach((f, i) => { const q = i % 2 ? 2 : n; const H = grid(spread(0.4, f.len - 0.4, q), 3.4, [[y + 0.45, y + 2.75]]); f.wall('brick', 0, f.len, y, t, H, BRICK); for (const h of H) f.reveal('brick', h, 0.3, BRICK), f.rect('metal', h.u0, h.u1, h.y0, h.y0 + 0.85, -0.12, MESH), f.glass(h.u0, h.u1, h.y0 + 0.85, h.y1, -0.28, { nu: 3, nv: 1, col: PANE, line: 0.045 }); f.box('metal', -0.06, f.len + 0.06, t - 0.02, t + 0.1, -0.35, 0.07, L(rgb(94, 98, 100)), true), pickets(k, f, 0.1, f.len - 0.1, t + 0.05, -0.16, 1.3, 0.2, L(rgb(108, 112, 114))); });
+    P.walls(u0, u1, v0, v1).forEach((f, i) => { const q = i % 2 ? 2 : n; const H = grid(spread(0.4, f.len - 0.4, q), 3.4, [[y + 0.45, y + 2.75]]); f.wall('brick', 0, f.len, y, t, H, BRICK); for (const h of H) f.reveal('brick', h, 0.3, BRICK), f.rect('metal', h.u0, h.u1, h.y0, h.y0 + 0.85, -0.12, MESH), f.glass(h.u0, h.u1, h.y0 + 0.85, h.y1, -0.28, { nu: 3, nv: 1, col: PANE, line: 0.045 }); f.box('metal', -0.06, f.len + 0.06, t - 0.02, t + 0.1, -0.35, 0.07, L(rgb(94, 98, 100)), true), pickets(k, f, 0.1, f.len - 0.1, t + 0.05, -0.16, 1.3, 0.24, L(rgb(108, 112, 114))); });
     P.cap('stone', u0, u1, v0, v1, t, PAVE); const a = u0 + (u1 - u0) * (seed % 2 ? 0.28 : 0), b = seed % 2 ? u1 - 0.9 : u1 - (u1 - u0) * 0.28; P.block('conc', a + 0.9, b, v0 + 0.9, v1 - 0.9, t, t + 0.18, GREEN);
     k.detail(() => { for (let i = 0; i < 11; i++) { const q = P.p(a + 1.2 + R() * (b - a - 1.6), v0 + 1.2 + R() * (v1 - v0 - 2.4)); k.shrub(q[0], t + 0.12, q[1], 0.16 + R() * 0.2, seed * 50 + i); } });
   };
   /** The white shelf: what stands on it is a storey up; its edge runs all round. */
-  const shelf = (u0: number, u1: number, v0: number, v1: number, y: number, rails = '') => { P.block('conc', u0, u1, v0, v1, y - 0.75, y, SLAB, true, PAVE); const w = P.walls(u0, u1, v0, v1); [...'NESW'].forEach((c, i) => rails.includes(c) && pickets(k, w[i], 0.05, w[i].len - 0.05, y, -0.1, 1.3, 0.2, L(rgb(108, 112, 114)))); };
+  const shelf = (u0: number, u1: number, v0: number, v1: number, y: number, rails = '') => { P.block('conc', u0, u1, v0, v1, y - 0.75, y, SLAB, true, PAVE); const w = P.walls(u0, u1, v0, v1); [...'NESW'].forEach((c, i) => rails.includes(c) && pickets(k, w[i], 0.05, w[i].len - 0.05, y, -0.1, 1.3, 0.24, L(rgb(108, 112, 114)))); };
   /** A ground floor under it: piers of rubble stone and classrooms behind glass. */
   const under = (u0: number, u1: number, v0: number, v1: number, y: number, h: number, seed: number, sides = 'NESW') => {
     P.walls(u0, u1, v0, v1).forEach((f, j) => {
