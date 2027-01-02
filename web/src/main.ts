@@ -2826,6 +2826,8 @@ let bmSearch: ReturnType<typeof siteSearch> | null = null;
     /** The player's level (play/level.ts), and putting him on one: a deck, a hall, the street. */
     level,
     putAt: (x: number, z: number, y: number) => (station.ensure(x, z), game.spawn_at(x, z, y), free.climb.arrive(x, z, y)),
+    /** E on foot, as the key does it. */
+    use: () => free.interact(),
     placeUnder: (x: number, z: number, y: number) => (station.ensure(x, z), game.place_under(x, z, y)),
     /** Debug: the transfers between lines (core station_links.rs): figures and way (x, z, floor y) of each. */
     links: () => {
