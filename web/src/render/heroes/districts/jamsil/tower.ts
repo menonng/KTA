@@ -52,9 +52,12 @@ export function tower(k: Kit) {
       else if (A[i].k === 2) glass(k, a, b, c, d, BRIGHT, 2, FH * 3, 3, 0.12, 0.3);
       // (the dark rows are not over the whole side: two panels in three, as the photographs have them)
       else if (row && i % 3 !== 1) glass(k, a, b, c, d, DARK, 0.75, FH, -1, 0.1, 0.03);
-      else glass(k, a, b, c, d, GLASS, 0.75, FH, 0, 0.1, 0.03);
+      // (each length of wall a shade of its own, so that from the river it is not one sheet)
+      else glass(k, a, b, c, d, GLASS.map((v) => v * (0.9 + 0.16 * (((i * 7 + j * 13) % 5) / 4))) as RGB, 0.75, FH, 0, 0.1, 0.03);
     }
   }
+  // a white ledge round the tower at every cut
+  for (const y of cut.slice(1, -1)) { const R = ring(y); for (let i = 0; i < R.length; i++) { if (R[i].k) continue; const q = (i + 1) % R.length, g = (p: Pt, out: number, yy: number) => { const l = Math.hypot(p.u, p.v); return W(p.u * (1 + out / l), p.v * (1 + out / l), yy); }; k.quad('metal', g(R[i], 0.22, y - 0.35), g(R[q], 0.22, y - 0.35), g(R[q], 0.22, y + 0.35), g(R[i], 0.22, y + 0.35), metal(WHITE, 0, 0)); } }
   // ---- the foot: a skin of quilted metal standing a little proud, a band of tall glass at the pavement, the bright slope over it
   const skin = (y: number, out: number) => Array.from({ length: 44 }, (_, i) => { const [u, v] = sq(half(y) + out, -(i / 44) * Math.PI * 2); return W(u, v, y); });
   const L = [skin(0, 3.2), skin(8, 3.1), skin(POD - 7, 2.4), skin(POD, 0.05)];
@@ -63,8 +66,8 @@ export function tower(k: Kit) {
     glass(k, L[0][i], L[0][q], L[1][q], L[1][i], rgb(118, 136, 144), door ? 2.2 : 3.2, 8, 2, 0.12, 0.2);
     k.quad('metal', L[1][i], L[1][q], L[2][q], L[2][i], metal(QUILT, 2.4, 2.4));
     k.quad('metal', L[2][i], L[2][q], L[3][q], L[3][i], { col: rgb(214, 218, 220), aux: [2.4, 0, 0] });
-    // after dark: blue light up the quilt (a colour of our own)
-    k.quad('wash', L[1][i].map((v, a) => v + (a === 1 ? 0 : (L[1][i][a] - W(0, 0, 0)[a]) * 0.002)) as V3, L[1][q].map((v, a) => v + (a === 1 ? 0 : (L[1][q][a] - W(0, 0, 0)[a]) * 0.002)) as V3, L[2][q].map((v, a) => v + (a === 1 ? 0 : (L[2][q][a] - W(0, 0, 0)[a]) * 0.002)) as V3, L[2][i].map((v, a) => v + (a === 1 ? 0 : (L[2][i][a] - W(0, 0, 0)[a]) * 0.002)) as V3, { col: rgb(40, 36, 124) });
+    // the quilt's seams, both ways across each piece: dull by day, blue light after dark (a colour of our own)
+    for (let m = 0; m < 3; m++) { const f = (R0: V3[], R1: V3[], t: number, e: number): V3 => { const q0 = R0[e], q1 = R1[e]; return [q0[0] + (q1[0] - q0[0]) * t, q0[1] + (q1[1] - q0[1]) * t, q0[2] + (q1[2] - q0[2]) * t]; }, l: Look = { col: rgb(52, 56, 150), aux: [0.12, 2.4, 0] }; k.bar('face', f(L[1], L[2], m / 3, i), f(L[1], L[2], (m + 1) / 3, q), 0.22, 0.12, l), k.bar('face', f(L[1], L[2], m / 3, q), f(L[1], L[2], (m + 1) / 3, i), 0.22, 0.12, l); }
   }
   // canopies over the doors on the two flanks
   for (const s of [-1, 1]) { const r = half(5) + 3.2; k.quad('metal', W(s * r, -s * 12, 5.6), W(s * (r + 7), -s * 12, 6), W(s * (r + 7), s * 12, 6), W(s * r, s * 12, 5.6), metal(WHITE, 2, 2)), k.quad('metal', W(s * r, s * 12, 5.3), W(s * (r + 7), s * 12, 5.7), W(s * (r + 7), -s * 12, 5.7), W(s * r, -s * 12, 5.3), metal(rgb(150, 152, 150), 2, 2)); for (const v of [-11, 11]) k.bar('metal', W(s * (r + 6.4), v, 0), W(s * (r + 6.4), v, 5.7), 0.5, 0.5, metal(WHITE, 0, 0)); }
