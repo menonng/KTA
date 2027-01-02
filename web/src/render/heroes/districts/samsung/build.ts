@@ -5,6 +5,7 @@ import names from './names.json';
 import { coex, gate, plaza, south } from './coex';
 import { artium } from './media';
 import { asem, dv, gg, hotel, ipark, midEast, midWest, parnas, steelEast, steelWest } from './towers';
+import { beopwang, buddha, daeung, panjeon } from './temple';
 import { tradeTower } from './trade';
 
 export { glyphs, names };
@@ -25,4 +26,8 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   samsung_mid_e: midEast,
   samsung_mid_w: midWest,
   samsung_gg: gg,
+  samsung_bong_hall: daeung,
+  samsung_bong_loft: beopwang,
+  samsung_bong_panjeon: panjeon,
+  samsung_bong_buddha: buddha,
 };

@@ -70,7 +70,7 @@ export function hotel(k: Kit) {
 
 /** 철강센터: the east tower (31 storeys, 135.6 m) and the west (21, 95 m) of blue-green glass in a fine silver grid, corners cut in; the atrium between. */
 function steel(k: Kit, q: ReturnType<typeof frame>, u0: number, u1: number, v0: number, v1: number, H: number, n: number, seed: number, name: boolean) {
-  const FL = (H - 9) / (n - 2), G = rgb(52, 84, 92), R = notch(q, u0, u1, v0, v1, 3), st = rgb(156, 154, 150);
+  const FL = (H - 9) / (n - 2), G = rgb(38, 64, 72), R = notch(q, u0, u1, v0, v1, 3), st = rgb(156, 154, 150);
   shaft(k, R, 9, H, { fl: FL, glass: G, band: [0.28, 0.1, SILVER], fin: [1.5, 0.08, 0.16, rgb(176, 180, 182)], min: 6 });
   const nf = facing(k.faces(R), -q(0, 1)[0] + q(0, 0)[0], -q(0, 1)[1] + q(0, 0)[1], 20);
   for (const f of k.faces(R)) { if (f === nf) foot(k, f, 9, { name: name ? 'ss_steel' : undefined, stone: st, seed, hallW: 16, pines: true }); else if (f.len > 6) foot(k, f, 9, { plain: true, stone: st, seed: seed + 1, beds: false }); else f.rect('stone', 0, f.len, 0, 9, 0, L(st, 1.2, 0.6)); f.rect('metal', 0, f.len, H, H + 5, 0.1, L(rgb(150, 156, 158), 0, 0.3)); }
@@ -121,10 +121,10 @@ export const midWest = (k: Kit) => midfield(k, [[10239.6, 5979.75], [10258.55, 6
 
 /** GG타워: 38 storeys of green-blue glass between bands of pale granite; the arts hall in the low wing west of it. */
 export function gg(k: Kit) {
-  const T: V2[] = [[9885.8, 6097.35], [9875.25, 6069.5], [9902.9, 6056.65], [9925.9, 6115.85], [9897.05, 6127]], Wg: V2[] = [[9828.95, 6152.5], [9817.7, 6122.85], [9885.8, 6097.35], [9897.05, 6127]], H = 173, Y0 = 9.6, FL = (H - Y0) / 36, gr = rgb(176, 170, 158);
+  const T: V2[] = [[9885.8, 6097.35], [9875.25, 6069.5], [9902.9, 6056.65], [9925.9, 6115.85], [9897.05, 6127]], Wg: V2[] = [[9828.95, 6152.5], [9817.7, 6122.85], [9885.8, 6097.35], [9897.05, 6127]], H = 167, Y0 = 9.6, FL = (H - Y0) / 36, gr = rgb(176, 170, 158);
   shaft(k, T, Y0, H, { fl: FL, glass: rgb(54, 82, 86), band: [1.05, 0.22, gr, 'stone'], fin: [3, 0.14, 0.3, rgb(160, 164, 164)], min: 8 });
-  const F = k.faces(T), nf = facing(F, -0.36, -0.93, 12), ef = facing(F, 0.93, -0.36, 30);
-  for (const f of F) { for (const u of [0, f.len]) f.box('stone', u - 0.7, u + 0.7, 0, H + 3, -0.7, 0.45, L(gr, 1.2, 0.6)); f.box('stone', 0, f.len, H, H + 3, -0.5, 0.45, L(gr, 1.2, 0.6)); if (f === ef) foot(k, f, Y0, { name: 'ss_gg', stone: gr, seed: 91, hallW: 16, pines: true }); else if (f.len > 10) foot(k, f, Y0, { plain: true, stone: gr, seed: 92, beds: f === nf }); else f.rect('stone', 0, f.len, 0, Y0, 0, L(gr, 1.2, 0.6)); }
+  const F = k.faces(T), ef = facing(F, 0.93, -0.36, 30);
+  for (const f of F) { for (const u of [0, f.len]) f.box('stone', u - 0.7, u + 0.7, 0, H + 3, -0.7, 0.45, L(gr, 1.2, 0.6)); f.box('stone', 0, f.len, H, H + 3, -0.5, 0.45, L(gr, 1.2, 0.6)); if (f === ef) foot(k, f, Y0, { name: 'ss_gg', stone: gr, seed: 91, hallW: 16, beds: false }); else if (f.len > 10) foot(k, f, Y0, { plain: true, stone: gr, seed: 92 }); else f.rect('stone', 0, f.len, 0, Y0, 0, L(gr, 1.2, 0.6)); }
   crown(k, inset(T, 2), H + 2.6, gr, { m: 'stone', seed: 91, pad: true }); ef.letters('ss_gg', ef.len / 2, H - 4.2, 2.6, { col: rgb(214, 216, 212), d: 0.3, t: 0.22, day: 0.1, night: 1.7 });
   // the wing: stone below, a tall band of glass before the foyer, the hall's blank box above
   const WH = 26, sf = facing(k.faces(Wg), 0.36, 0.93, 30); for (const f of k.faces(Wg)) { const e = f.len; f.rect('stone', 0, e, 0, WH, 0, L(gr, 1.2, 0.6)); if (e > 20) { f.glass(3, e - 3, 0.5, 12, 0.04, { nu: Math.round(e / 2.5), nv: 3, col: rgb(46, 60, 64), use: 2 }); fins(f, 3, e - 3, 0.5, 12, 5, 0.3, 0.4, L(shade(gr, 0.9))); } }

@@ -14,5 +14,8 @@
   "ss_mide": {"t": "MIDFIELD EAST", "f": "semi"},
   "ss_midw": {"t": "MIDFIELD WEST", "f": "semi"},
   "ss_gg": {"t": "GG TOWER", "f": "extra"},
-  "ss_ggart": {"t": "GG 아트센터", "f": "semi"}
+  "ss_ggart": {"t": "GG 아트센터", "f": "semi"},
+  "ss_daeung": {"t": "大雄殿", "f": "serif"},
+  "ss_panjeon": {"t": "板殿", "f": "serif"},
+  "ss_beopwang": {"t": "法王樓", "f": "serif"}
 }
