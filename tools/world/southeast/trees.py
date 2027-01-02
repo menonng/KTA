@@ -3,6 +3,7 @@ register may not be changed or sold, 공공누리 4유형, so it is not used her
 올림픽로 as they are known for; the others by the city's shares. An estimate."""
 import os
 import sys; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+REPO=os.environ['REPO']
 from osm import *
 from shapely.strtree import STRtree
 import hashlib,re
@@ -28,8 +29,18 @@ def kind(s):
     for k,w in KIND:
         v-=w
         if v<0: return k
+# not on bridges, nor in the channels (tools/world/streams_geo.py)
+DECK=[l[2].buffer(l[3]+3.5) for l in L if l[1].get('bridge','no')!='no']; DT=STRtree(DECK)
+import json
+F=json.load(open(REPO+'/web/public/data/seoul.streams.json'))['flat']; CH=[]; k=1
+for _ in range(int(F[0])):
+    m=int(F[k+1]); k+=2; r=[F[k+i*13:k+i*13+13] for i in range(m)]; k+=m*13
+    CH+=[shapely.Polygon([(a[0]-a[2]*(a[4]+4),a[1]-a[3]*(a[4]+4)),(a[0]+a[2]*(a[5]+4),a[1]+a[3]*(a[5]+4)),(b[0]+b[2]*(b[5]+4),b[1]+b[3]*(b[5]+4)),(b[0]-b[2]*(b[4]+4),b[1]-b[3]*(b[4]+4))]).buffer(0) for a,b in zip(r,r[1:]) if a[0]>9000]
+CT=STRtree(CH)
 out=[]; have={}
 def put(x,z,k,street):
+    P=shapely.Point(x,z)
+    if len(DT.query(P,predicate='intersects')) or len(CT.query(P,predicate='intersects')): return
     c=(round(x/6),round(z/6))
     if any((a-x)**2+(b-z)**2<36 for i in(-1,0,1) for j in(-1,0,1) for a,b in have.get((c[0]+i,c[1]+j),())): return
     have.setdefault(c,[]).append((x,z)); out.append((x,z,k,street))

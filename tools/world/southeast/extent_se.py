@@ -4,7 +4,7 @@ import sys,json,pickle; sys.path.insert(0,os.path.dirname(os.path.abspath(__file
 from osm import *
 from shapely.geometry import box,Polygon
 g=pickle.load(open('river/g.pkl','rb'))
-old=json.load(open(REPO+'/web/public/data/seoul.river.json')); new=json.load(open('river/r18000.json'))
+old=json.loads(__import__('subprocess').check_output(['git','-C',REPO,'show','1d96b3ca:web/public/data/seoul.river.json'])); new=json.load(open('river/r18000.json'))
 P=lambda r:Polygon(r).buffer(0)
 w=unary_union([P(old['water']).intersection(box(-9000,-9000,8980,9000)), P(new['water']).intersection(box(8979,-9000,20000,9000)), g['up'].buffer(1)]).intersection(box(-5000,-12000,17000,9000))
 if w.geom_type!='Polygon': w=max(w.geoms,key=lambda p:p.area)
@@ -19,7 +19,7 @@ if (A(out)>0)!=(A(old['water'])>0): out=[out[0]]+out[:0:-1]
 print('old points kept',sum(p in s for p in out),'of',len(s),'total',len(out),'holes',len(w.interiors))
 json.dump(dict(_doc=old['_doc'].replace('relation 152336','relations 152336 and 3769500'),box=[-5000.0,-12000.0,17000.0,9000.0],water=[list(p) for p in out],islands=old['islands']),open('river/seoul.river.json','w',encoding='utf8'),ensure_ascii=False,separators=(',',':'))
 # what is built
-south=Polygon([xy(*p) for p in [(37.4868,126.9985),(37.4868,127.0695),(37.4955,127.0735),(37.4985,127.0800),(37.4985,127.1142),(37.5225,127.1142),(37.5300,127.1080),(37.520,127.060),(37.530,127.030),(37.522,127.005),(37.5125,126.985),(37.5035,126.985),(37.4985,126.9985)]])
+south=Polygon([xy(*p) for p in [(37.4860,126.9985),(37.4860,127.0695),(37.4955,127.0735),(37.4985,127.0800),(37.4985,127.1142),(37.5225,127.1142),(37.5300,127.1080),(37.520,127.060),(37.530,127.030),(37.522,127.005),(37.5125,126.985),(37.5035,126.985),(37.4985,126.9985)]])
 W=Polygon(out)
 riv=W.intersection(Polygon([xy(*p) for p in [(37.49,126.985),(37.515,126.985),(37.521,126.992),(37.55,127.0),(37.55,127.1100),(37.49,127.1142)]]))
 north=riv.buffer(150).intersection(box(6900,-500,xy(37.5,127.1095)[0],9000))
