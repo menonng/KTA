@@ -26,7 +26,8 @@ export async function open(wasm: BufferSource, tiles: Uint8Array, plans: string)
 /** From the first point to the last of `way` (x, z): where he got to, the heights on the way. */
 export function walk(S: Awaited<ReturnType<typeof open>>, way: [number, number][]) {
   const { game, climb, moves } = S, pv = () => new Float32Array((S.ex.memory as WebAssembly.Memory).buffer, game.player_ptr(), 6), dt = 1 / 30;
-  game.place_player(way[0][0], way[0][1], 0, 0);
+  // (by way of somewhere else: a start less than 8 m from where the last way ended, over or under it, would keep that floor)
+  game.place_player(way[0][0] + 60, way[0][1], 0, 0), climb.pre(dt, pv()), game.place_player(way[0][0], way[0][1], 0, 0);
   const log: [number, number, number][] = [];
   for (let k = 1; k < way.length; k++) {
     let t = 0, best = 1e9, since = 0;

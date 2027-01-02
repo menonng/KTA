@@ -15,6 +15,7 @@ import { twinEast, twinHall, twinWest } from './twins';
 import { pension, postTower, teachers } from './offices';
 import { redA, redB, redHotel } from './redframe';
 import { storeEast, storeFront } from './storefoot';
+import { foodHall, PARTS1, stairs1 } from './storefood';
 import { storeFall } from './storefall';
 import { storeGarden } from './storegarden';
 import { floor1, floor2, floor3, floor4, floor5, floor6, half } from './storegoods';
@@ -22,6 +23,7 @@ import { storeInside } from './storein';
 import { storeLink } from './storelink';
 import { storeRoof } from './storeroof';
 import { storeShell } from './storeshell';
+import { PARTS2, stairs2, youngFloor } from './storeyoung';
 import { storePlaza, storeYard } from './storeyard';
 import { exchange, exchangeNorth, exchangeTower, exchangeYard } from './exchange';
 import { golden, museum } from './golden';
@@ -44,6 +46,10 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   yeouido_store_roof: storeRoof,
   yeouido_store_in: storeInside,
   ...Object.fromEntries([floor1, floor2, floor3, floor4, floor5, floor6].flatMap((f, i) => [[`yeouido_store_f${i + 1}a`, half(f, false)], [`yeouido_store_f${i + 1}b`, half(f, true)]])),
+  yeouido_store_b1s: stairs1,
+  ...Object.fromEntries(PARTS1.map((_, i) => [`yeouido_store_b1${'abcdef'[i]}`, foodHall(i)])),
+  yeouido_store_b2s: stairs2,
+  ...Object.fromEntries(PARTS2.map((_, i) => [`yeouido_store_b2${'abcdef'[i]}`, youngFloor(i)])),
   yeouido_store_fall: storeFall,
   yeouido_store_garden: storeGarden,
   yeouido_store_front: storeFront,

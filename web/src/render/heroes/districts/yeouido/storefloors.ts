@@ -39,11 +39,11 @@ const side = (s: number, v0: number, v1: number): P2[] => {
   return soften(p, 2.4, [1, 2, 5, 6]);
 };
 /** The banks of moving stairs: each runs across, its foot at o = -8 and its head at o = 8; v0..v1 the opening, `lanes` their middles, floors served. */
-export interface Bank { v0: number; v1: number; lanes: number[]; from: number; to: number }
+export interface Bank { v0: number; v1: number; lanes: number[]; from: number; to: number; /** How many floors it goes down under the first. */ down: number }
 export const BANKS: Bank[] = [
-  { v0: 47.8, v1: 55.4, lanes: [48.8, 50.5, 52.7, 54.4], from: 0, to: 4 },
-  { v0: -18.8, v1: -15.2, lanes: [-17.85, -16.15], from: 0, to: 3 },
-  { v0: 105.4, v1: 109, lanes: [106.35, 108.05], from: 0, to: 5 },
+  { v0: 47.8, v1: 55.4, lanes: [48.8, 50.5, 52.7, 54.4], from: 0, to: 4, down: 2 },
+  { v0: -18.8, v1: -15.2, lanes: [-17.85, -16.15], from: 0, to: 3, down: 1 },
+  { v0: 105.4, v1: 109, lanes: [106.35, 108.05], from: 0, to: 5, down: 2 },
 ];
 /** The two up to the café's deck from the garden: o, v of their feet and heads. */
 export const CAFE = { o: [-7.3, -5.6], v0: 42.2, v1: 27.6, x0: -8.4, x1: -4.6 };
@@ -55,7 +55,7 @@ export const GREAT: P2[] = (() => {
 export const VOIDS: P2[][] = [...[-1, 1].flatMap((s) => [side(s, -12, 4.5), side(s, 10.5, 43), side(s, 61, 78)]), GREAT];
 const bankHole = (b: Bank): P2[] => [[-8, b.v0], [8, b.v0], [8, b.v1], [-8, b.v1]];
 /** What is open in floor i (0 the first). */
-export const holes = (i: number): P2[][] => (i === 0 || i === 5 ? [] : [...VOIDS, bankHole(BANKS[0]), ...(i < 4 ? [bankHole(BANKS[1])] : [])]);
+export const holes = (i: number): P2[][] => (i === 5 ? [] : i === 0 ? BANKS.map(bankHole) : [...VOIDS, bankHole(BANKS[0]), ...(i < 4 ? [bankHole(BANKS[1])] : [])]);
 /** The outline of floor i's mall alone, or with the shops. */
 export function outline(i: number, shops: boolean): P2[] {
   const v0 = i === 4 ? A5 : A0, e = (v: number) => S(v) + (shops ? deepAt(v) : 0), vs = [v0, ...(shops && i < 4 ? [-15.4, -14.99] : []), ...[-4, 9, 22, 35, 45.6, 58.6, 71, 84, 97, 108], ...(shops ? [113.99, 114.01] : []), Z0].filter((v) => v >= v0);

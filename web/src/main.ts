@@ -565,6 +565,8 @@ async function boot() {
     }
     return false;
   };
+  // (the wells of hand-built places need no station: open from the start)
+  setGroundHoles(heroHoles());
   const placeCull = new PlaceCull(scene, renderer, () => (station.doors.length ? [...station.holes, ...station.doors] : station.holes), () => (stationReady ? station.group : null), () => station.stops);
   if (params.has('nocull')) placeCull.enabled = false;
   markSurface(env.sky);

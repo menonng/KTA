@@ -2,6 +2,7 @@
 // up to the café, its five ways in. All of it from storefloors.ts, as the builders draw it.
 import { boxAt, levelBox, type HeroWalk, type Plan } from '../../walk';
 import { A0, A5, B6, BANKS, BAYS, BAYS6, CAFE, CARTS, CORES, deepAt, ENDS, F6, FL, GREAT, holes, LIFTS, LOBBY, MID, outline, ov, pieces, PIERS, POOLS, RAMPS, S, SIX, STANDS, VOIDS, WAY, Z0, ZB } from './storefloors';
+import { BEDS, CARTS1, COLD, DECK, DEEP, DELI, DESK, EDGE, FOOD, FRESH, GREEN, LONG, LOW, MARKET, PASS, PILLARS, POPS, RACKS, SCREENS, SHAFTS, SHELF, SLAB, STAND, THINGS, TILLS, TRUCKS, WC, WELLS, WINE, YB, YOUNG, type Front } from './storebase';
 import { uv, V0, V1, W0, W1, X0, X1, type P2 } from './storeplan';
 
 const plans: Plan[] = [], walls: number[] = [], upper: number[] = [], M = (p: P2[]) => p.map(([o, v]) => ov(o, v));
@@ -34,6 +35,9 @@ function lane(a: P2, b: P2, y0: number, y1: number, speed: number, w = 1.1) {
   }
 }
 for (const b of BANKS) for (let f = b.from; f < b.to; f++) b.lanes.forEach((v, i) => lane([-8, v], [8, v], FL[f], FL[f + 1], i % 2 ? -0.5 : 0.5));
+// (down under the street the same way: from the floor below up to this one)
+const FY = (f: number) => (f < 0 ? YB[-f - 1] : FL[f]);
+for (const b of BANKS) for (let f = -b.down; f < 0; f++) b.lanes.forEach((v, i) => lane([-8, v], [8, v], FY(f), FY(f + 1), i % 2 ? -0.5 : 0.5));
 CAFE.o.forEach((o, i) => lane([o, CAFE.v0], [o, CAFE.v1], FL[4], FL[5], i ? -0.5 : 0.5));
 
 // ---- rails round what is open: none where a stair comes up or goes down
@@ -103,5 +107,55 @@ for (const s of [-1, 1]) {
   wall([s * 18.4, 122.4], [s * 24.3, 129.4], 0, 7), wall([s * 24.3, 129.4], [s * 24.3, V1], 0, 7), wall([s * 18.5, 114.5], [s * 33.7, 129.5], 0, 7), wall([s * 33.7, 129.5], [s * 35.5, 131.3], 0, 7), wall([s * 35.5, 131.3], [s * 35.5, V1], 0, 7);
 }
 
+// ---- under the street: B1 and B2 (storebase.ts): floors with their wells, rails, outer walls, shops' backs and sides, what stands about
+const box4 = ([a, b, c, d]: readonly number[]): P2[] => [[a, c], [b, c], [b, d], [a, d]];
+for (const i of [0, 1]) {
+  const y = YB[i], top = SLAB[i], [o0, o1, v0, v1] = EDGE[i], low = WELLS[i + 1] ?? [];
+  for (const p of pieces(box4(EDGE[i]), low.map(box4))) flat(p, y);
+  // (its ceiling: the floor over it, and where that has none)
+  for (const p of pieces(box4(EDGE[i]), WELLS[i].map(box4))) plans.push({ poly: M(p), y: top + 0.6, roof: true });
+  for (const w of WELLS[i]) for (const v of [w[2], w[3]]) wall([w[0], v], [w[1], v], top - 0.6, (i ? YB[0] : FL[0]) + 1.12, 0.07);
+  const gate: P2[] = i ? [[PASS.v0, PASS.v1]] : [];
+  let v = v0; for (const [a, b] of [...gate, [v1, v1]]) { wall([o0, v], [o0, a], y, top, 0.2); v = b; }
+  wall([o1, v0], [o1, v1], y, top, 0.2), wall([o0, v0], [o1, v0], y, top, 0.2), wall([o0, v1], [o1, v1], y, top, 0.2);
+  for (const f of i ? YOUNG : [...FOOD, WINE]) front(f, y);
+  for (const [o, a, b] of DEEP) block(-o, o, a, b, y, top);
+  for (const [a, b, c, d] of SHAFTS[i]) block(a, b, c, d, y, top);
+  for (const [o, p] of PILLARS[i]) block(o - 0.5, o + 0.5, p - 0.5, p + 0.5, y, top);
+}
+/** A shop's back (or its counter) and its two sides. */
+function front([ax, pos, dir, q0, q1, deep, back]: Front, y: number) {
+  const P = (q: number, d: number): P2 => (ax ? [q, pos - dir * d] : [pos - dir * d, q]);
+  wall(P(q0, deep - back), P(q1, deep - back), y, y + (back > 1 ? 1.1 : 4), 0.12), wall(P(q0, 0.2), P(q0, deep), y, y + 4, 0.08), wall(P(q1, 0.2), P(q1, deep), y, y + 4, 0.08);
+}
+{
+  const y = YB[0], put = (l: readonly (readonly number[])[], h: number) => { for (const [o, v, a, b] of l) block(o - a, o + a, v - b, v + b, y, y + h); };
+  put(DELI, 1.3), put(LONG, 0.76), put(SHELF, 1.75), put(COLD, 2.3), put(FRESH, 1.3), put(STAND, 1.2), put(TILLS, 1), put(RACKS, 2.1), put([DESK], 1.1);
+  for (const [o, v, t] of TRUCKS) { const s = t % 2 ? [1.1, 2.7] : [2.7, 1.1]; block(o - s[0], o + s[0], v - s[1], v + s[1], y, y + 2.6); }
+  for (const [o, v, a, b, h] of BEDS) block(o - a, o + a, v - b, v + b, y, y + h);
+  for (const [a, b] of MARKET) wall([-18, a], [-18, b], y, y + 1.1, 0.3);
+  for (const [o, v] of GREEN) block(o - 0.75, o + 0.75, v - 0.75, v + 0.75, y, SLAB[0]);
+  put(CARTS1.map(([o, v]) => [o, v, 1, 0.6]), 1.1);
+  block(...WC, y, SLAB[0]), flat(box4(DECK), y + 0.3);
+}
+{
+  const y = YB[1];
+  for (const [, o, v, a, b, h] of THINGS) if (h) block(o - a, o + a, v - b, v + b, y, y + h);
+  for (const [o, v, p, q, h] of SCREENS) wall([o, v], [p, q], y, y + h, 0.12);
+  for (const [o, v, a, b, h] of LOW) block(o - a, o + a, v - b, v + b, y, y + h);
+  for (const [o, v] of POPS) block(o - 0.5, o + 0.5, v - 0.95, v + 0.95, y, y + 1.2);
+  // the passage to the station as far as its closed doors, its two moving walks
+  const { o0, o1, v0, v1, walks, w0, w1, h } = PASS;
+  const cuts = walks.map((v): P2[] => [[w0, v - 0.55], [w1, v - 0.55], [w1, v + 0.55], [w0, v + 0.55]]);
+  for (const p of pieces([[o0, v0], [o1, v0], [o1, v1], [o0, v1]], cuts)) flat(p, y);
+  walks.forEach((v, i) => { plans.push({ poly: M(cuts[i]), y, move: i ? 0.6 : -0.6, slope: { o: ov(w0, v), u: dir(1, 0), len: w1 - w0, rise: 0 } }); for (const g of [-0.7, 0.7]) wall([w0 + 0.3, v + g], [w1 - 0.3, v + g], y, y + 1, 0.1); });
+  plans.push({ poly: M([[o0, v0], [o1, v0], [o1, v1], [o0, v1]]), y: y + h + 0.5, roof: true });
+  wall([o0, v0], [o1, v0], y, y + 4, 0.2), wall([o0, v1], [o1, v1], y, y + 4, 0.2), wall([o0, v0], [o0, v1], y, y + 4, 0.2);
+}
+// (between two pairs of lanes one cannot step off into the well)
+for (const f of [0, 1, 2, 3, 4, -1]) for (const o of [-7.9, 7.9]) wall([o, 51.15], [o, 52.05], FY(f) - 0.3, FY(f) + 1.12, 0.07);
+/** The wells through the map's ground. */
+const pits = WELLS[0].map(([a, b, c, d]): [number, number, number, number, number] => boxAt(ov(a, (c + d) / 2), ov(b, (c + d) / 2), 0, b - a, -(d - c) / 2, (d - c) / 2, 0).slice(0, 5) as [number, number, number, number, number]);
+
 // (open: the store's block, what the map still has of its second half, the hotel whose corner lies over the way out: its own boxes stand)
-export const WALK: HeroWalk = { box: [140, 3350, 380, 3590], open: [uv(MID, 0), [349, 3491.5], [317.6, 3547.2]], base: [180, 3480], plans, walls, upper };
+export const WALK: HeroWalk = { box: [140, 3350, 380, 3590], open: [uv(MID, 0), [349, 3491.5], [317.6, 3547.2]], base: [180, 3480], pits, plans, walls, upper };
