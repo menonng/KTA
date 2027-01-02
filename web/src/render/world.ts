@@ -243,6 +243,7 @@ vec3 kCloth(float u) { return u < 0.22 ? vec3(0.12, 0.13, 0.15) : u < 0.4 ? vec3
 
 // Shop interior chosen from the shop's sign (setShopPlans): -1 = none (seeded pick).
 float kPlan = -1.0;
+uniform float uKtaFolk;
 vec3 kRoom(vec2 cell, vec3 r, vec3 size, float seed, float kind, out float back) {
 #if KTA_INTERIOR >= 1
   if (uRoomHQ > 0.5) return kRoomHQ(cell, r, size, seed, kind, kPlan, back); // 최상: baked rooms (render/interiors-ultra.ts)
@@ -393,6 +394,14 @@ vec3 kRoom(vec2 cell, vec3 r, vec3 size, float seed, float kind, out float back)
     float wx = fpos < 0.5 ? W - 0.6 : 0.0;
     if (s3 > 0.35) KB(vec3(wx, 0.0, D * 0.35), vec3(wx + 0.6, 1.95, D * 0.35 + 1.0), 16.0);
   }
+  // Nobody stands in the rooms (uKtaFolk is always 0). The shape and its two colours below stay in the program all the same: the
+  // deployment that took them out was the first to lose the graphics card on a real one under Direct3D, at the qualities that draw
+  // rooms only (2027-01-02, found by trying the deployments one after another); whether this program was why is being tried.
+  if (kH1(seed * 12.7) < uKtaFolk) {
+    float px = W * (0.2 + 0.6 * kH1(seed * 13.3)), pz = 1.3 + (D - 2.5) * kH1(seed * 14.1);
+    KB(vec3(px - 0.22, 0.0, pz - 0.13), vec3(px + 0.22, 1.42, pz + 0.13), 17.0);
+    KB(vec3(px - 0.1, 1.42, pz - 0.1), vec3(px + 0.1, 1.66, pz + 0.1), 18.0);
+  }
   if (fid >= 0.0) {
     vec3 q = p + rr * ft;
     float g = kH2(floor(vec2(q.z / 0.22 + q.x * 3.0, q.y / 0.36)) + seed);
@@ -413,7 +422,9 @@ vec3 kRoom(vec2 cell, vec3 r, vec3 size, float seed, float kind, out float back)
       fid < 13.5 ? vec3(0.16, 0.17, 0.2) :                                                                              // office chairs
       fid < 14.5 ? mix(vec3(0.45, 0.47, 0.5), vec3(0.55, 0.4, 0.3), step(0.5, kH1(seed * 7.7))) :                       // sofa
       fid < 15.5 ? (q.y > 0.42 ? vec3(0.92, 0.9, 0.86) : vec3(0.5, 0.38, 0.28)) :                                       // bed
-      mix(vec3(0.82, 0.8, 0.76), vec3(0.55, 0.42, 0.3), step(0.5, s1));                                  // headboard / wardrobe
+      fid < 16.5 ? mix(vec3(0.82, 0.8, 0.76), vec3(0.55, 0.42, 0.3), step(0.5, s1)) :                                  // headboard / wardrobe
+      fid < 17.5 ? mix(vec3(0.15, 0.16, 0.2), vec3(0.6, 0.55, 0.48), step(0.6, kH1(seed * 15.7))) * mix(1.0, 0.55, step(q.y, 0.8)) : // person
+      vec3(0.08, 0.06, 0.05);                                                                                           // head (hair)
     if (fid > 6.5 && fid < 7.5) return fc;
     float sh = fn.y > 0.5 ? 1.0 : abs(fn.x) > 0.5 ? 0.72 : 0.86;
     c = fc * 0.95 * sh * mix(1.0, 0.6, q.z / size.z);
@@ -2548,6 +2559,7 @@ export function createBuildingMaterial(night: { value: number }, tex: TextureSet
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.0 });
   m.onBeforeCompile = (s) => {
     s.uniforms.uNightMix = NIGHT_MIX; // night window lighting (render/nightlight.ts)
+    s.uniforms.uKtaFolk = { value: 0 };
     s.uniforms.uNight = night;
     s.uniforms.uShopMap = SHOP_PLANS.map;
     s.uniforms.uShopRect = SHOP_PLANS.rect;
