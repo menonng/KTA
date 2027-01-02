@@ -2,5 +2,17 @@
   "ss_trade": {"t": "MUYEOK TOWER", "f": "extra"},
   "ss_coex": {"t": "seoex", "f": "extra"},
   "ss_mall": {"t": "SEOEX MALL", "f": "semi"},
-  "ss_artium": {"t": "SEOEX ARTIUM", "f": "semi"}
+  "ss_artium": {"t": "SEOEX ARTIUM", "f": "semi"},
+  "ss_asem": {"t": "ASEN TOWER", "f": "semi"},
+  "ss_upark": {"t": "U-PARK TOWER", "f": "semi"},
+  "ss_u": {"t": "U", "f": "black"},
+  "ss_helikon": {"t": "HELIKON TOWER", "f": "semi"},
+  "ss_grand": {"t": "GRAND HELIKON", "f": "semi"},
+  "ss_steel": {"t": "철강센터", "f": "extra"},
+  "ss_steel2": {"t": "STEEL", "f": "black"},
+  "ss_dv": {"t": "DV 금융센터", "f": "extra"},
+  "ss_mide": {"t": "MIDFIELD EAST", "f": "semi"},
+  "ss_midw": {"t": "MIDFIELD WEST", "f": "semi"},
+  "ss_gg": {"t": "GG TOWER", "f": "extra"},
+  "ss_ggart": {"t": "GG 아트센터", "f": "semi"}
 }

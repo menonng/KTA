@@ -4,6 +4,7 @@ import glyphs from './glyphs.json';
 import names from './names.json';
 import { coex, gate, plaza, south } from './coex';
 import { artium } from './media';
+import { asem, dv, gg, hotel, ipark, midEast, midWest, parnas, steelEast, steelWest } from './towers';
 import { tradeTower } from './trade';
 
 export { glyphs, names };
@@ -14,4 +15,14 @@ export const BUILD: Record<string, (k: Kit) => void> = {
   samsung_gate: gate,
   samsung_plaza: plaza,
   samsung_artium: artium,
+  samsung_asem: asem,
+  samsung_upark: ipark,
+  samsung_helikon: parnas,
+  samsung_grand: hotel,
+  samsung_steel_e: steelEast,
+  samsung_steel_w: steelWest,
+  samsung_dv: dv,
+  samsung_mid_e: midEast,
+  samsung_mid_w: midWest,
+  samsung_gg: gg,
 };

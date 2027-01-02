@@ -9,6 +9,16 @@ export const HEROES: HeroPlace[] = [
   { id: 'samsung_gate', at: [[11964, 5072]], on: [11985, 5080], show: 1500 },
   { id: 'samsung_plaza', at: [[11978, 5085]], on: [11985, 5080], show: 700 },
   { id: 'samsung_artium', at: [[11884.6, 5222.7]], on: [11915, 5262], show: 1500 },
+  { id: 'samsung_asem', at: [[11859.2, 4903.6]], on: [11905, 4880], show: 3000 },
+  { id: 'samsung_upark', at: [[11977.3, 4831.4]], on: [11958, 4840], show: 1800 },
+  { id: 'samsung_helikon', at: [[11989.1, 5295.9]], on: [12018, 5280], show: 3000 },
+  { id: 'samsung_grand', at: [[11933.6, 5332.2]], on: [11950, 5372], show: 2400 },
+  { id: 'samsung_steel_e', at: [[11571, 5690]], on: [11556, 5652], show: 2600 },
+  { id: 'samsung_steel_w', at: [[11508, 5705]], on: [11490, 5656], show: 2200 },
+  { id: 'samsung_dv', at: [[11409.5, 5686]], on: [11402, 5668], show: 2800 },
+  { id: 'samsung_mid_e', at: [[10245.4, 5941.5]], on: [10284, 5930], show: 2800 },
+  { id: 'samsung_mid_w', at: [[10224, 6020]], on: [10190, 6030], show: 2800 },
+  { id: 'samsung_gg', at: [[9891, 6094]], on: [9922, 6080], show: 3000 },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 const A: [number, number] = [11678.9, 4884.9], B: [number, number] = [11770.5, 4844.78];

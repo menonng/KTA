@@ -46,6 +46,51 @@ export function roundBed(k: Kit, c: V2, r: number, seed: number, o: { pine?: num
 export function downlights(f: Face, u0: number, u1: number, y: number, d0: number, d1: number, step = 2.4, col: RGB = rgb(255, 226, 180)) {
   f.k.detail(() => { for (let u = u0 + step / 2; u < u1; u += step) for (let d = d0 + step / 2; d < d1; d += step) f.k.quad('lamp', f.at(u + 0.12, y, d - 0.12), f.at(u - 0.12, y, d - 0.12), f.at(u - 0.12, y, d + 0.12), f.at(u + 0.12, y, d + 0.12), L(col, 1.6, 0, 0)); });
 }
+/** A rectangle of a plan with its corners rounded (r), as a ring. */
+export function rounded(q: At, u0: number, u1: number, v0: number, v1: number, r: number, n = 4): V2[] {
+  const o: V2[] = [];
+  for (const [cu, cv, a0] of [[u1 - r, v0 + r, -1.5708], [u1 - r, v1 - r, 0], [u0 + r, v1 - r, 1.5708], [u0 + r, v0 + r, 3.1416]]) for (let i = 0; i <= n; i++) { const a = a0 + (i / n) * 1.5708; o.push(q(cu + Math.cos(a) * r, cv + Math.sin(a) * r)); }
+  return o;
+}
+export interface Shaft { fl: number; w?: number; glass: RGB; rows?: number; band?: [number, number, RGB, Mat?]; fin?: [number, number, number, RGB]; use?: number; d?: number; min?: number; line?: number }
+/** The walls of a tower from y0 to y1: glass in storeys, a band at every floor, fins up it. */
+export function shaft(k: Kit, ring: V2[], y0: number, y1: number, o: Shaft) {
+  for (const f of k.faces(ring)) {
+    storeys(f, 0, f.len, y0, y1, o.fl, o.w ?? 1.5, o.glass, { rows: o.rows, use: o.use, d: o.d, line: o.line });
+    if (o.band) bands(f, 0, f.len, y0, y1, o.fl, o.band[0], o.band[1], L(o.band[2], 1.6, 0), o.band[3] ?? 'metal', o.d ?? 0);
+    if (o.fin && f.len > (o.min ?? 3)) fins(f, 0, f.len, y0, y1, o.fin[0], o.fin[1], o.fin[2], L(o.fin[3]), o.d ?? 0);
+  }
+}
+/** The foot of a tower on one face: stone piers, clear glass between them, the hall in the middle under a canopy with the name, slabs and beds before it. */
+export function foot(k: Kit, f: Face, y1: number, o: { plain?: boolean; name?: Name; stone: RGB; seed: number; bay?: number; hallW?: number; letter?: RGB; beds?: boolean; pave?: RGB; pines?: boolean; deep?: number }) {
+  const e = f.len, bay = o.bay ?? 8, n = Math.max(1, Math.round(e / bay)), w = e / n, st = L(o.stone, 1.2, 0.6), hw = Math.min(o.hallW ?? 14, e - 2), c = e / 2;
+  for (let i = 0; i <= n; i++) f.box('stone', Math.max(0, i * w - 0.6), Math.min(e, i * w + 0.6), 0, y1, -0.3, 0.3, st);
+  f.rect('stone', 0, e, y1 - 0.9, y1, 0.2, st); f.rect('stone', 0, e, 0, 0.35, 0.05, L(shade(o.stone, 0.6), 1.2, 0));
+  for (let i = 0; i < n; i++) { const a = i * w + 0.6, b = (i + 1) * w - 0.6; if (o.plain || b < c - hw / 2 || a > c + hw / 2) f.glass(a, b, 0.35, y1 - 0.9, -0.2, { nu: 3, nv: 2, col: rgb(40, 50, 56), use: 2 }); }
+  if (o.plain) return;
+  hall(f, c - hw / 2, c + hw / 2, 0.05, y1 - 1, { d: -0.2, deep: o.deep ?? 10, doors: [c - 2.2, c + 2.2], lifts: 4, gates: 3, desk: c + hw / 2 - 3, lights: 'lines', floor: rgb(166, 160, 150), wall: shade(o.stone, 0.95), ceil: rgb(192, 190, 184), col: rgb(80, 82, 86), seed: o.seed, people: 0 });
+  canopy(f, c - hw / 2 + 1, c + hw / 2 - 1, Math.min(4.2, y1 - 1.4), 3, rgb(104, 106, 110));
+  if (o.name) f.letters(o.name, c, y1 - 0.75, 0.55, { col: o.letter ?? rgb(58, 58, 62), d: 0.22, t: 0.08, day: 0.1, night: 1.6, fit: Math.min(hw, 9) });
+  k.detail(() => { camera(f, c - hw / 2 - 0.4, 3.6, 0.32); f.wash(0.5, e - 0.5, y1, y1 + 8, 0.03, rgb(54, 52, 46)); f.pic('ss_board', c + hw / 2 + 0.9, c + hw / 2 + 1.7, 1, 2.2, 0.32, 0.2, 0, 'sign'); });
+  if (o.beds === false) return;
+  apron(k, f, 5.6, o.pave ?? rgb(146, 142, 134), 0.8);
+  for (const [a, b] of [[1.5, c - hw / 2 - 1.5], [c + hw / 2 + 1.5, e - 1.5]]) if (b - a > 5) strip(k, f, a, b, 4, 5.4, o.seed * 3 + Math.round(a), { trees: o.pines ? 0 : Math.min(3, Math.floor((b - a) / 7)), th: 6.5, pines: o.pines ? [5.5, 6.2].slice(0, Math.max(1, Math.floor((b - a) / 9))) : undefined });
+  bollards(k, f.xz(c - 3, 5.8), f.xz(c + 3, 5.8), 5);
+}
+/** A four-sided shaft from a to b that thins from ra to rb (half widths). */
+export function taper(k: Kit, a: V3, b: V3, ra: number, rb: number, l: Look) {
+  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], n = Math.hypot(d[0], d[2]) || 1, s: V3 = [-d[2] / n, 0, d[0] / n], m = Math.hypot(d[0], d[1], d[2]), u: V3 = [(s[1] * d[2] - s[2] * d[1]) / m, (s[2] * d[0] - s[0] * d[2]) / m, (s[0] * d[1] - s[1] * d[0]) / m];
+  const c = (p: V3, r: number, i: number): V3 => { const e = [[-1, -1], [1, -1], [1, 1], [-1, 1]][i % 4]; return [p[0] + (s[0] * e[0] + u[0] * e[1]) * r, p[1] + (s[1] * e[0] + u[1] * e[1]) * r, p[2] + (s[2] * e[0] + u[2] * e[1]) * r]; }, mid: V3 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+  for (let i = 0; i < 4; i++) { const p: [V3, V3, V3, V3] = [c(a, ra, i), c(a, ra, i + 1), c(b, rb, i + 1), c(b, rb, i)], o: V3 = [p[0][0] + p[1][0] - mid[0], p[0][1] + p[2][1] - mid[1], p[0][2] + p[1][2] - mid[2]]; slab(k, 'metal', p, l, [mid[0] + (o[0] - mid[0]) * 50, mid[1], mid[2] + (o[2] - mid[2]) * 50]); }
+}
+/** A rectangle of a plan with its four corners cut in by c. */
+export const notch = (q: At, u0: number, u1: number, v0: number, v1: number, c: number): V2[] => ([[u0 + c, v0], [u1 - c, v0], [u1 - c, v0 + c], [u1, v0 + c], [u1, v1 - c], [u1 - c, v1 - c], [u1 - c, v1], [u0 + c, v1], [u0 + c, v1 - c], [u0, v1 - c], [u0, v0 + c], [u0 + c, v0 + c]] as V2[]).map(([u, v]) => q(u, v));
+/** A tower's top: a parapet, the deck, coolers behind a screen, a landing ring. */
+export function crown(k: Kit, ring: V2[], y: number, col: RGB, o: { m?: Mat; seed?: number; pad?: boolean; h?: number } = {}) {
+  k.roof(o.m ?? 'metal', ring, y, 1.2, 0.45, L(col, 1.6, 0)); const c: V2 = [ring.reduce((s, p) => s + p[0], 0) / ring.length, ring.reduce((s, p) => s + p[1], 0) / ring.length], g = ring.map((p): V2 => [c[0] + (p[0] - c[0]) * 0.55, c[1] + (p[1] - c[1]) * 0.55]);
+  k.block('metal', g, y - 1.2, y + (o.h ?? 3.4), L(shade(col, 0.82), 1.2, 0.5)); if (o.pad) pad(k, c, 4.6, y + (o.h ?? 3.4) + 0.5, 0.4);
+  k.detail(() => topGear(k, ring.map((p): V2 => [c[0] + (p[0] - c[0]) * 0.86, c[1] + (p[1] - c[1]) * 0.86]), y - 1.2, o.seed ?? 5, { h: 2.6 }));
+}
 export const CREAM = rgb(196, 188, 170), GRAN = rgb(150, 146, 140), void_ = 0;
 export { Face, rgb, rng, shade };
 export type { Kit, Look, Mat, RGB, V2, V3 };
