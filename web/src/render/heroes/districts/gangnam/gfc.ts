@@ -35,7 +35,7 @@ export function financeTower(k: Kit) {
     const w = side(P, f), l = f.len;
     for (const [u0, u1] of [[0, 7], [l - 7, l]]) f.rect('stone', u0, u1, 0, GY, 0, L(GRAN, 1.2, 0.6));
     f.box('stone', 0, l, GY - 2.4, GY, -0.6, 0.15, L(GRAN, 1.2, 0.6)); f.box('stone', 0, l, GY, GY + 0.9, -0.6, 0.15, L(shade(GRAN, 0.9), 1.2, 0), true);
-    lobby(k, f.part(7, l - 7), { seed: 251 + Math.round(l), door: w === 'n' || w === 'e', top: GY - 2.4, name: w === 'n' ? 'gn_gft' : w === 'e' ? 'gn_gft2' : undefined, board: w === 'n', stone: GRAN });
+    lobby(k, f.part(7, l - 7), { seed: 251 + Math.round(l), door: w === 'n', top: GY - 2.4, name: w === 'n' ? 'gn_gft' : undefined, sub: w === 'n' ? 'gn_gft2' : undefined, board: w === 'n', stone: GRAN });
     apron(k, f, 7, rgb(146, 142, 134), 0.6);
     if (w === 'n') { strip(k, f, 8, l * 0.36, 5, 6.6, 253, { trees: 3, th: 9 }), strip(k, f, l * 0.64, l - 14, 5, 6.6, 254, { trees: 2, th: 9 }); k.detail(() => { bench(k, f.xz(l * 0.4, 8), f.xz(l * 0.4 + 2.4, 8)); bollards(k, f.xz(l * 0.38, 9.4), f.xz(l * 0.62, 9.4), 8); }); }
     else if (w !== 's') strip(k, f, 8, l - 8, 5, 6.4, 255 + Math.round(l), { trees: 4, th: 8 });

@@ -3,7 +3,7 @@ import type { HeroPlace } from '../../places';
 import { BEDS, BINS, POLES, STOPS, TUBS } from './spots';
 
 export const HEROES: HeroPlace[] = [
-  { id: 'gangnam_elec', at: [[8962, 6742], [8950, 6712]], on: [8921, 6646], show: 2600 },
+  { id: 'gangnam_elec', at: [[8962, 6742]], on: [8921, 6646], show: 2600 },
   { id: 'gangnam_elecpod', at: [[8934, 6672]], on: [8921, 6646], show: 900 },
   { id: 'gangnam_life', at: [[8850, 6692], [8866, 6693]], on: [8836, 6658], show: 2200 },
   { id: 'gangnam_trade', at: [[8884, 6786]], on: [8876, 6762], show: 2200 },
@@ -13,7 +13,7 @@ export const HEROES: HeroPlace[] = [
   { id: 'gangnam_hive', at: [[8760, 5797]], on: [8766, 5816], show: 1200 },
   { id: 'gangnam_finance', at: [[9803, 6340]], on: [9790, 6296], show: 2600 },
   // (what stands along 강남대로's kerbs: no outline of the map is replaced)
-  { id: 'gangnam_street', at: POLES.map(([x, z]) => [x, z] as [number, number]), show: 420 },
+  { id: 'gangnam_street', at: POLES.map(([x, z]) => [x, z] as [number, number]), on: [POLES[0][0], POLES[0][1]], show: 420 },
 ];
 /** What of them stands outside the map's outlines at street level (../../places.ts boxAt). */
 /** A point in a site's own axes (parts.ts frame, with the streets' direction here). */

@@ -5,7 +5,7 @@ import { fitOut } from '../../trades';
 import { apron, bench, bollards, L, lobby, pad, strip, topGear, tree } from './parts';
 
 const Q: V2[] = [[8872.6, 6524.95], [8886.75, 6562.7], [8857.3, 6573.6], [8843.15, 6535.9]];
-const G = 10, H = 124, TOP = 130, N = 24, FL = (H - G) / N, GLASS = rgb(58, 86, 118), FIN = rgb(34, 38, 44), STONE = rgb(138, 138, 134);
+const G = 10, H = 124, TOP = 130, N = 24, FL = (H - G) / N, GLASS = rgb(42, 62, 92), FIN = rgb(34, 38, 44), STONE = rgb(138, 138, 134);
 const DG = (() => { const x = Q[2][0] - Q[0][0], z = Q[2][1] - Q[0][1], n = Math.hypot(x, z); return [x / n, z / n] as V2; })();
 /** How far a floor at y stands along the diagonal. */
 const sway = (y: number) => (y <= G ? 0 : 3 * Math.sin(((y - G) / 48) * 2 * Math.PI));
