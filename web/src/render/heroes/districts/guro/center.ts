@@ -60,7 +60,7 @@ export function centerBlock(k: Kit) {
   // the shaft with the name: panels in courses, pale bands every sixth, letters turned down it on its east and south sides
   const E = e.len, s0 = e.xz(50.4, 18.2), sh = turned(s0, 3.7, 4.4, Math.atan2(e.n[1], e.n[0])), SH = 57;
   for (const f of k.faces(sh)) {
-    f.rect('metal', 0, f.len, -0.5, SH, 0, L(rgb(160, 164, 172), 1.25, 0.95)); for (let y = 8; y < SH; y += 8.2) f.box('metal', -0.03, f.len + 0.03, y, y + 0.5, -0.1, 0.05, L(rgb(196, 198, 200))); f.box('metal', -0.05, f.len + 0.05, SH, SH + 0.2, -0.3, 0.08, L(rgb(120, 124, 130)));
+    f.rect('metal', 0, f.len, -0.5, SH, 0, L(rgb(182, 186, 194), 1.25, 0.95)); for (let y = 8; y < SH; y += 8.2) f.box('metal', -0.03, f.len + 0.03, y, y + 0.5, -0.1, 0.05, L(rgb(196, 198, 200))); f.box('metal', -0.05, f.len + 0.05, SH, SH + 0.2, -0.3, 0.08, L(rgb(120, 124, 130)));
     const wide = f.len > 6; down(k, f, 'gu_center', f.len * (wide ? 0.62 : 0.56), SH - 2, wide ? 2.5 : 2, rgb(52, 74, 104)), down(k, f, 'gu_center2', f.len * (wide ? 0.25 : 0.2), SH - 2, wide ? 1.15 : 0.95, rgb(52, 62, 78));
   }
   k.cap('conc', sh, SH, L(rgb(120, 122, 124)));

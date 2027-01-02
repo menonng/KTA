@@ -122,7 +122,7 @@ export function sqTower(k: Kit) {
     else if (south) { strata(k, f, 0, l, Y, top, N, 134); }
     else if (n[0] > 0.8 && l < 28) blades(k, f, 0, l, Y, top, N, 135);
     else if (n[1] < -0.8 && l < 24) { blades(k, f, 0, l * 0.44, Y, top, N, 136), blades(k, f, l * 0.56, l, Y, top, N, 137), f.glass(l * 0.44, l * 0.56, Y, top, -0.9, { nu: 2, nv: N * 2, col: shade(INK, 0.6) }); for (const u of [0.44, 0.56]) { const w = u < 0.5 ? new Face(k, f.xz(l * u, 0), f.xz(l * u, -0.9)) : new Face(k, f.xz(l * u, -0.9), f.xz(l * u, 0)); w.rect('metal', 0, 0.9, Y, top, 0, L(INK)); } }
-    else strata(k, f, 0, l, Y, top, N, 138 + Math.round(l), 1.5);
+    else strata(k, f, 0, l, Y, top, N, 138 + Math.round(l), n[1] < -0.8 ? 0.85 : 1.35);
     f.box('metal', -0.06, l + 0.06, top, top + 1.5, -0.5, 0.2, L(rgb(150, 156, 162), 2.1, 1.5)); coping(f, top + 1.5, L(rgb(110, 116, 122)), 0.55); if (south) f.letters('gu_sq', l - 8, top - 2.6, 1.5, { col: rgb(206, 96, 62), d: 0.2, t: 0.15, day: 0.15, night: 1.8, fit: 13 });
   }
   k.cap('conc', P, H, L(rgb(122, 116, 108))), k.cap('stone', foot, Y, L(rgb(132, 132, 128), 0.9, 0.9), false, [P]);
