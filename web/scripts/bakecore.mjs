@@ -113,6 +113,7 @@ export async function bakeCore({ web, id, map, plans }) {
   const game = boot.finish();
   game.set_terrain(head, t);
   game.settle_signs(new Float32Array(json('complexes.json').flat ?? []), new Float32Array(json('uses.json').restyle ?? []), new Float32Array(json('campus.json').flat ?? []));
+  const folded = game.fold(); // (walls the game writes again itself: src/corestate.ts)
   wipe(wasm);
   const mem = new Uint8Array(wasm.memory.buffer), jobs = [];
   for (let at = 0; at < mem.length; at += PIECE) {
@@ -122,5 +123,5 @@ export async function bakeCore({ web, id, map, plans }) {
     const plain = planes(words, null), steps = stepsOf(words);
     jobs.push(Promise.all([squeeze(plain, { level: 9 }), squeeze(planes(words, steps), { level: 9 })]).then(([p, z]) => [at / PIECE, p.length < z.length ? p : z]));
   }
-  return { ptr: game.__wbg_ptr >>> 0, bytes: mem.length, people: PEOPLE, pieces: await Promise.all(jobs) };
+  return { ptr: game.__wbg_ptr >>> 0, bytes: mem.length, people: PEOPLE, folded, pieces: await Promise.all(jobs) };
 }

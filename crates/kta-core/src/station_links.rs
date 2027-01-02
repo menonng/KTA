@@ -405,6 +405,24 @@ pub const STATION_LINKS: &[StationRow] = &[
     // (line 1 / 경의중앙 are surface stations in reality; their boxes here stand in for them)
     StationRow { name: "신도림", links: &[LinkRow { a: 1, b: 2, walk: 81.0, hw: 3.0, source: OD, ..LINK }], ..STATION },
     StationRow { name: "이촌", links: &[LinkRow { a: 4, b: 30, walk: 78.0, hw: 2.5, source: OD, ..LINK }], ..STATION },
+    // The south-east (docs/notes/southeast.md). Which lines meet where is real; the passages' places and lengths, and
+    // the floors of lines 9, 32 and 33, are estimates until someone has the stations' plans.
+    StationRow { name: "교대", links: &[LinkRow { a: 2, b: 3, hw: 4.0, esc: true, source: "추정", ..LINK }], ..STATION },
+    StationRow { name: "강남", links: &[LinkRow { a: 2, b: 32, hw: 4.0, mid: -16.4, esc: true, gates: true, source: "추정", ..LINK }], ..STATION },
+    StationRow { name: "신사", links: &[LinkRow { a: 3, b: 32, hw: 4.0, esc: true, gates: true, source: "추정", ..LINK }], ..STATION },
+    StationRow { name: "논현", links: &[LinkRow { a: 7, b: 32, hw: 4.0, esc: true, gates: true, source: "추정", ..LINK }], ..STATION },
+    StationRow { name: "신논현", links: &[LinkRow { a: 9, b: 32, hw: 4.0, esc: true, gates: true, source: "추정", ..LINK }], ..STATION },
+    StationRow {
+        name: "고속터미널",
+        links: &[LinkRow { a: 3, b: 7, hw: 4.0, esc: true, source: "추정", ..LINK }, LinkRow { a: 7, b: 9, hw: 4.0, esc: true, gates: true, source: "추정", ..LINK }, LinkRow { a: 3, b: 9, kind: Kind::Via, source: "추정", ..LINK }],
+        ..STATION
+    },
+    StationRow { name: "선릉", links: &[LinkRow { a: 2, b: 33, hw: 4.0, esc: true, source: "추정", ..LINK }], ..STATION },
+    StationRow { name: "선정릉", links: &[LinkRow { a: 9, b: 33, kind: Kind::Street, source: "추정", ..LINK }], ..STATION },
+    StationRow { name: "강남구청", links: &[LinkRow { a: 7, b: 33, hw: 4.0, esc: true, source: "추정", ..LINK }], ..STATION },
+    StationRow { name: "종합운동장", links: &[LinkRow { a: 2, b: 9, hw: 4.0, esc: true, source: "추정", ..LINK }], ..STATION },
+    StationRow { name: "잠실", links: &[LinkRow { a: 2, b: 8, hw: 4.0, esc: true, source: "추정", ..LINK }], ..STATION },
+    StationRow { name: "석촌", links: &[LinkRow { a: 8, b: 9, hw: 4.0, esc: true, source: "추정", ..LINK }], ..STATION },
     // (both at ground level under one concourse, its plan: no passage of its own)
     StationRow { name: "용산", links: &[LinkRow { a: 1, b: 30, kind: Kind::Via, walk: 9.0, source: OD, ..LINK }], ..STATION },
 ];

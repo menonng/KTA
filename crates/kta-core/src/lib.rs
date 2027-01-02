@@ -140,7 +140,7 @@ pub struct World {
     /// Ground classes of the site laid out last (`complex_layout`): x0, z0, cell, w, h, bytes.
     pub cx_grid: Option<complex::Grid>,
     /// The height field the screen lifts the world by (`set_terrain`; None: flat).
-    pub terrain: Option<terrain::Terrain>,
+    pub terrain: Option<std::sync::Arc<terrain::Terrain>>,
     /// Every building's pad: how far the screen lifts it, one height for all of it (`terrain`).
     pub pads: Vec<f32>,
     /// The buildings by the mean of their corners (`pad_of`), 1 m cells.
@@ -454,6 +454,7 @@ impl WorldBoot {
                     self.map.streams = Some(std::sync::Arc::new(c));
                 }
                 let props = self.props.as_mut().unwrap();
+                props.obstacles.reserve_exact(under.street.len());
                 props.obstacles.extend(under.street.iter().cloned());
                 self.grid = Some(SegGrid::with_obstacles(&self.map, 12.0, &props.obstacles));
                 self.under = Some(under);
@@ -761,6 +762,14 @@ impl World {
             }
         }
         order
+    }
+
+    /// See `sim::SegGrid::fold`; `unfold` undoes it.
+    pub fn fold(&mut self) -> bool {
+        self.grid.fold(&self.map, &self.props.obstacles)
+    }
+    pub fn unfold(&mut self) {
+        self.grid.unfold(&self.map, &self.props.obstacles);
     }
 
     /// See `sim::Crowd::keep`.
@@ -1127,7 +1136,8 @@ impl World {
                 }
             }
         }
-        self.terrain = Some(t);
+        // (the decks were laid over the same field: one copy)
+        self.terrain = Some(self.map.land.clone().filter(|l| **l == t).unwrap_or_else(|| std::sync::Arc::new(t)));
         self.prop_cell = None;
     }
 

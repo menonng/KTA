@@ -1247,6 +1247,15 @@ impl Game {
         self.w.crowd.pair_child(i as usize, l as usize)
     }
 
+    /// The walls the collision grid can tell again go out of the state a build keeps, and come back at the start
+    /// (kta_core::sim::SegGrid::fold). True: `unfold` must follow.
+    pub fn fold(&mut self) -> bool {
+        self.w.fold()
+    }
+    pub fn unfold(&mut self) {
+        self.w.unfold();
+    }
+
     /// Keep the first `n` people only (kta_core::sim::Crowd::keep), before the first step.
     pub fn keep_crowd(&mut self, n: u32) {
         self.w.keep_crowd(n as usize);

@@ -56,6 +56,19 @@ export const LINES: Record<number, LineDef> = {
     color: '#bdb092', badge: '9', ko: '9호선', en: 'Line 9', ends: ['개화', '중앙보훈병원'], endsEn: ['Gaehwa', 'VHS Medical Center'], dest: ['개화행', '중앙보훈병원행'],
     stops: ['개화', '김포공항', '마곡나루', '가양', '염창', '신목동', '선유도', '당산', '국회의사당', '여의도', '샛강', '노량진', '동작', '고속터미널', '신논현', '종합운동장', '올림픽공원', '중앙보훈병원'],
   },
+  8: {
+    color: '#e6186c', badge: '8', ko: '8호선', en: 'Line 8', ends: ['별내', '모란'], endsEn: ['Byeollae', 'Moran'], dest: ['별내행', '모란행'],
+    stops: ['별내', '다산', '구리', '암사역사공원', '암사', '천호', '강동구청', '몽촌토성', '잠실', '석촌', '송파', '가락시장', '문정', '장지', '복정', '산성', '단대오거리', '모란'],
+  },
+  // 신분당선 and 수인·분당선 (kta_core::data::rail_line: 32, 33).
+  32: {
+    color: '#d31145', badge: '신분당', ko: '신분당선', en: 'Shinbundang Line', ends: ['신사', '광교'], endsEn: ['Sinsa', 'Gwanggyo'], dest: ['신사행', '광교행'],
+    stops: ['신사', '논현', '신논현', '강남', '양재', '양재시민의숲', '청계산입구', '판교', '정자', '미금', '동천', '수지구청', '성복', '상현', '광교중앙', '광교'],
+  },
+  33: {
+    color: '#fabe00', badge: '수인분당', ko: '수인분당선', en: 'Suin-Bundang Line', ends: ['왕십리', '인천'], endsEn: ['Wangsimni', 'Incheon'], dest: ['왕십리행', '인천행'],
+    stops: ['왕십리', '서울숲', '압구정로데오', '강남구청', '선정릉', '선릉', '한티', '도곡', '수서', '복정', '모란', '야탑', '서현', '정자', '죽전', '기흥', '수원', '인천'],
+  },
   // The Sillim light rail line (the map data gives it no number: 0).
   0: {
     color: '#6789ca', badge: '신림', ko: '신림선', en: 'Sillim Line', ends: ['샛강', '관악산'], endsEn: ['Saetgang', 'Gwanaksan'], dest: ['샛강행', '관악산행'],
@@ -114,6 +127,59 @@ export const SUBNAME: Record<string, string> = { 충정로: '무악대 조양캠
 const S = (name: string, en: string, hanja: string, wall: WallKind, lines: StationLine[], around: StationDef['around'], note: string): StationDef => ({ name, en, hanja, wall, lines, around, note });
 
 export const STATIONS: Record<string, StationDef> = {
+  강남: S('강남', 'Gangnam', '江南', 'enamel', [
+    { n: 2, no: '222', prev: '역삼', next: '교대' },
+    { n: 32, no: 'D07', prev: '신논현', next: '양재' },
+  ], ['강남대로', '테헤란로', '서초대로', '역삼동 먹자골목'], '2호선·신분당선 환승역, 강남역 지하상가'),
+  신사: S('신사', 'Sinsa', '新沙', 'tile', [
+    { n: 3, no: '337', prev: '압구정', next: '잠원' },
+    { n: 32, no: 'D04', prev: '', next: '논현' },
+  ], ['가로수길', '도산대로', '한남대교', '잠원동 먹자골목'], '3호선·신분당선 환승역'),
+  고속터미널: S('고속터미널', 'Express Bus Terminal', '高速터미널', 'tile', [
+    { n: 3, no: '339', prev: '잠원', next: '교대' },
+    { n: 7, no: '734', prev: '반포', next: '내방' },
+    { n: 9, no: '923', prev: '신반포', next: '사평' },
+  ], ['서울고속버스터미널', '반포한강공원', '서래마을', '신반포로'], '3·7·9호선 환승역, 지하상가'),
+  교대: S('교대', 'Gyodae', '敎大', 'tile', [
+    { n: 2, no: '223', prev: '강남', next: '서초' },
+    { n: 3, no: '340', prev: '고속터미널', next: '남부터미널' },
+  ], ['서울중앙지방법원', '서초대로', '반포대로', '서초동'], '2·3호선 환승역'),
+  논현: S('논현', 'Nonhyeon', '論峴', 'stone', [
+    { n: 7, no: '732', prev: '학동', next: '반포' },
+    { n: 32, no: 'D05', prev: '신사', next: '신논현' },
+  ], ['가구거리', '영동시장', '학동로', '강남대로'], '7호선·신분당선 환승역'),
+  신논현: S('신논현', 'Sinnonhyeon', '新論峴', 'enamel', [
+    { n: 9, no: '925', prev: '사평', next: '언주' },
+    { n: 32, no: 'D06', prev: '논현', next: '강남' },
+  ], ['강남대로', '봉은사로', '사평대로', '신논현역사거리'], '9호선·신분당선 환승역'),
+  강남구청: S('강남구청', 'Gangnam-gu Office', '江南區廳', 'stone', [
+    { n: 7, no: '730', prev: '청담', next: '학동' },
+    { n: 33, no: 'K213', prev: '압구정로데오', next: '선정릉' },
+  ], ['강남구청', '학동로', '삼성동', '청담동'], '7호선·수인분당선 환승역'),
+  선정릉: S('선정릉', 'Seonjeongneung', '宣靖陵', 'enamel', [
+    { n: 9, no: '927', prev: '언주', next: '삼성중앙' },
+    { n: 33, no: 'K214', prev: '강남구청', next: '선릉' },
+  ], ['선릉과 정릉', '봉은사로', '선릉로', '삼성동'], '9호선·수인분당선 환승역'),
+  선릉: S('선릉', 'Seolleung', '宣陵', 'enamel', [
+    { n: 2, no: '220', prev: '삼성', next: '역삼' },
+    { n: 33, no: 'K215', prev: '선정릉', next: '한티' },
+  ], ['선릉과 정릉', '테헤란로', '선릉로', '대치동'], '2호선·수인분당선 환승역'),
+  도곡: S('도곡', 'Dogok', '道谷', 'tile', [
+    { n: 3, no: '344', prev: '매봉', next: '대치' },
+    { n: 33, no: 'K217', prev: '한티', next: '구룡' },
+  ], ['양재천', '남부순환로', '언주로', '도곡동'], '3호선·수인분당선 환승역'),
+  종합운동장: S('종합운동장', 'Sports Complex', '綜合運動場', 'enamel', [
+    { n: 2, no: '218', prev: '잠실새내', next: '삼성' },
+    { n: 9, no: '930', prev: '봉은사', next: '삼전' },
+  ], ['잠실종합운동장', '잠실야구장', '탄천', '올림픽로'], '2·9호선 환승역'),
+  잠실: S('잠실', 'Jamsil', '蠶室', 'enamel', [
+    { n: 2, no: '216', prev: '잠실나루', next: '잠실새내' },
+    { n: 8, no: '814', prev: '몽촌토성', next: '석촌' },
+  ], ['석촌호수', '올림픽로', '송파대로', '송파구청'], '2·8호선 환승역, 잠실역 지하상가'),
+  석촌: S('석촌', 'Seokchon', '石村', 'stone', [
+    { n: 8, no: '815', prev: '잠실', next: '송파' },
+    { n: 9, no: '933', prev: '석촌고분', next: '송파나루' },
+  ], ['석촌동 고분군', '석촌호수', '송리단길', '송파대로'], '8·9호선 환승역'),
   홍대입구: S('홍대입구', 'Hongdae-ipgu', '弘大入口', 'enamel', [
     { n: 2, no: '239', prev: '합정', next: '신촌', to: ['합정 · 당산', '신촌 · 시청'] },
     { n: 31, no: 'A03', prev: '공덕', next: '디지털미디어시티' },
@@ -160,17 +226,21 @@ export const LINE_LOOP: Record<number, string[]> = { 6: ['응암', '역촌', '�
 export const LINE_SEQ: Record<number, string[]> = {
   1: ['동대문', '종로5가', '종로3가', '종각', '시청', '서울역', '남영', '용산', '노량진', '대방', '신길', '영등포', '신도림', '구로'],
   // The circle, from its south-west round to the centre (towards the end: the inner circle's way).
-  2: ['신대방', '구로디지털단지', '대림', '신도림', '문래', '영등포구청', '당산', '합정', '홍대입구', '신촌', '이대', '아현', '충정로', '시청', '을지로입구', '을지로3가', '을지로4가'],
-  3: ['지축', '구파발', '연신내', '불광', '녹번', '홍제', '무악재', '독립문', '경복궁', '안국', '종로3가', '을지로3가', '충무로', '동대입구', '약수'],
+  2: ['신대방', '구로디지털단지', '대림', '신도림', '문래', '영등포구청', '당산', '합정', '홍대입구', '신촌', '이대', '아현', '충정로', '시청', '을지로입구', '을지로3가', '을지로4가',
+    '동대문역사문화공원', '신당', '상왕십리', '왕십리', '한양대', '뚝섬', '성수', '건대입구', '구의', '강변', '잠실나루', '잠실', '잠실새내', '종합운동장', '삼성', '선릉', '역삼', '강남', '교대', '서초', '방배', '사당', '낙성대', '서울대입구', '봉천', '신림'],
+  3: ['지축', '구파발', '연신내', '불광', '녹번', '홍제', '무악재', '독립문', '경복궁', '안국', '종로3가', '을지로3가', '충무로', '동대입구', '약수', '금호', '옥수', '압구정', '신사', '잠원', '고속터미널', '교대', '남부터미널', '양재', '매봉', '도곡', '대치', '학여울', '대청', '일원', '수서', '가락시장', '경찰병원', '오금'],
   4: ['혜화', '동대문', '동대문역사문화공원', '충무로', '명동', '회현', '서울역', '숙대입구', '삼각지', '신용산', '이촌', '동작'],
   5: ['오목교', '양평', '영등포구청', '영등포시장', '신길', '여의도', '여의나루', '마포', '공덕', '애오개', '충정로', '서대문', '광화문', '종로3가', '을지로4가', '동대문역사문화공원'],
   // The one-way loop at the Eungam end, laid out the way trains go round it (응암 → 역촌 → 불광 →
   // 독바위 → 연신내 → 구산) when read towards the start; a train then turns back at 구산 here,
   // where the real one runs on to 응암.
   6: ['구산', '연신내', '독바위', '불광', '역촌', '응암', '새절', '증산', '디지털미디어시티', '월드컵경기장', '마포구청', '망원', '합정', '상수', '광흥창', '대흥', '공덕', '효창공원앞', '삼각지', '녹사평', '이태원', '한강진', '버티고개', '약수'],
-  7: ['장승배기', '신대방삼거리', '보라매', '신풍', '대림', '남구로', '가산디지털단지'],
-  9: ['염창', '신목동', '선유도', '당산', '국회의사당', '여의도', '샛강', '노량진', '노들', '흑석', '동작'],
-  30: ['화전', '수색', '디지털미디어시티', '가좌', '홍대입구', '서강대', '공덕', '효창공원앞', '용산', '이촌', '서빙고', '한남', '옥수'],
+  7: ['건대입구', '자양', '청담', '강남구청', '학동', '논현', '반포', '고속터미널', '내방', '이수', '남성', '숭실대입구', '상도', '장승배기', '신대방삼거리', '보라매', '신풍', '대림', '남구로', '가산디지털단지'],
+  9: ['염창', '신목동', '선유도', '당산', '국회의사당', '여의도', '샛강', '노량진', '노들', '흑석', '동작', '구반포', '신반포', '고속터미널', '사평', '신논현', '언주', '선정릉', '삼성중앙', '봉은사', '종합운동장', '삼전', '석촌고분', '석촌', '송파나루', '한성백제', '올림픽공원', '둔촌오륜', '중앙보훈병원'],
+  8: ['암사역사공원', '암사', '천호', '강동구청', '몽촌토성', '잠실', '석촌', '송파', '가락시장', '문정', '장지', '복정', '남위례', '산성', '남한산성입구', '단대오거리', '신흥', '수진', '모란'],
+  32: ['신사', '논현', '신논현', '강남', '양재', '양재시민의숲', '청계산입구', '판교', '정자', '미금', '동천', '수지구청', '성복', '상현', '광교중앙', '광교'],
+  33: ['왕십리', '서울숲', '압구정로데오', '강남구청', '선정릉', '선릉', '한티', '도곡', '구룡', '개포동', '대모산입구', '수서', '복정', '가천대', '태평', '모란'],
+  30: ['화전', '수색', '디지털미디어시티', '가좌', '홍대입구', '서강대', '공덕', '효창공원앞', '용산', '이촌', '서빙고', '한남', '옥수', '응봉', '왕십리'],
   31: ['서울역', '공덕', '홍대입구', '디지털미디어시티', '마곡나루'],
   0: ['샛강', '대방', '서울지방병무청', '보라매', '보라매공원', '보라매병원', '당곡', '신림'],
 };
@@ -198,11 +268,15 @@ const EN: Record<string, string> = {
   새절: 'Saejeol', 월드컵경기장: 'World Cup Stadium', 디지털미디어시티: 'Digital Media City', 마포구청: 'Mapo-gu Office', 대흥: 'Daeheung', 효창공원앞: 'Hyochang Park',
   녹사평: 'Noksapyeong', 한강진: 'Hangangjin', 이태원: 'Itaewon', 버티고개: 'Beotigogae', 보라매: 'Boramae', 신풍: 'Sinpung', 국회의사당: 'National Assembly',
   선유도: 'Seonyudo', 신목동: 'Sinmokdong', 샛강: 'Saetgang', 대방: 'Daebang', 영등포: 'Yeongdeungpo', 용산: 'Yongsan', 서빙고: 'Seobinggo', 서울: 'Seoul Station', 한남: 'Hannam', 수색: 'Susaek', 남영: 'Namyeong', 노량진: 'Noryangjin',
+  강남: 'Gangnam', 역삼: 'Yeoksam', 선릉: 'Seolleung', 삼성: 'Samseong', 종합운동장: 'Sports Complex', 잠실새내: 'Jamsilsaenae', 잠실: 'Jamsil', 잠실나루: 'Jamsillaru', 교대: 'Gyodae', 서초: 'Seocho',
+  압구정: 'Apgujeong', 신사: 'Sinsa', 잠원: 'Jamwon', 고속터미널: 'Express Bus Terminal', 도곡: 'Dogok', 대치: 'Daechi', 학여울: 'Hangnyeoul', 청담: 'Cheongdam', 강남구청: 'Gangnam-gu Office', 학동: 'Hak-dong', 논현: 'Nonhyeon', 반포: 'Banpo', 자양: 'Jayang',
+  구반포: 'Gubanpo', 신반포: 'Sinbanpo', 사평: 'Sapyeong', 신논현: 'Sinnonhyeon', 언주: 'Eonju', 선정릉: 'Seonjeongneung', 삼성중앙: 'Samseong Jungang', 봉은사: 'Bongeunsa', 삼전: 'Samjeon', 석촌고분: 'Seokchon Gobun', 석촌: 'Seokchon', 송파나루: 'Songpanaru',
+  몽촌토성: 'Mongchontoseong', 송파: 'Songpa', 한티: 'Hanti', 압구정로데오: 'Apgujeong Rodeo', 대모산입구: 'Daemosan', 옥수: 'Oksu',
   서울지방병무청: 'Seoul Regional Military Manpower Office', 신촌: 'Sinchon', 서울역: 'Seoul Station', 홍대입구: 'Hongdae-ipgu', 합정: 'Hapjeong', 시청: 'City Hall',
 };
 
 /** The finish typical of the years a line was built (see the head of this file). */
-const WALL_OF: Record<number, WallKind> = { 1: 'tile', 3: 'tile', 4: 'tile', 5: 'stone', 6: 'stone', 7: 'stone', 9: 'enamel', 0: 'enamel' };
+const WALL_OF: Record<number, WallKind> = { 1: 'tile', 3: 'tile', 4: 'tile', 5: 'stone', 6: 'stone', 7: 'stone', 8: 'stone', 9: 'enamel', 32: 'enamel', 33: 'tile', 0: 'enamel' };
 
 /**
  * A station by the name on the map (with or without 역). Stations not described above get a

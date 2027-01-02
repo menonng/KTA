@@ -50,8 +50,8 @@ export const RIDE_VIEWS = ['내 뒤', '객차 끝에서', '창가', '열차 앞 
 export const CAB_VIEWS: { mode: number; name: string }[] = [{ mode: 6, name: '운전실' }, { mode: 5, name: '운전석' }, { mode: 3, name: '열차 앞 선로' }, { mode: 4, name: '열차 밖' }];
 const UP = new THREE.Vector3(0, 1, 0);
 
-/** Where the car's inside is simulated, off the map (the black market's room is at 9000, 9000). */
-export const RIDE_X = 9060, RIDE_Z = 9000;
+/** Where the car's inside is simulated, off the map (3 km south of its last street). */
+export const RIDE_X = 9060, RIDE_Z = 11000;
 /**
  * Speeds on the line (m/s): running out of and into a platform (the stations' timetable brakes
  * from this evenly over RUN m), the line speed (80 km/h), and the rate it speeds up and brakes

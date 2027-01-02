@@ -82,7 +82,7 @@ impl Streets {
 }
 
 /// A height field on a regular grid: point (i, j) at (x0 + i * step, z0 + j * step), row z.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Terrain {
     pub x0: f32,
     pub z0: f32,

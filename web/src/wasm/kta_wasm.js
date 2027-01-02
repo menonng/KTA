@@ -466,6 +466,15 @@ export class Game {
         return ret;
     }
     /**
+     * The walls the collision grid can tell again go out of the state a build keeps, and come back at the start
+     * (kta_core::sim::SegGrid::fold). True: `unfold` must follow.
+     * @returns {boolean}
+     */
+    fold() {
+        const ret = wasm.game_fold(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
      * Footways that go straight over an open cutting: from x, z, to x, z, half width.
      * @returns {Float32Array}
      */
@@ -2167,6 +2176,9 @@ export class Game {
     underground() {
         const ret = wasm.game_underground(this.__wbg_ptr);
         return ret !== 0;
+    }
+    unfold() {
+        wasm.game_unfold(this.__wbg_ptr);
     }
     /**
      * Exits of elevated stations, whose stairs climb (kta_core::subway, the station's own spaces
