@@ -144,6 +144,11 @@ impl Crowd {
         let t = a.t.clamp(0.0, 1.0);
         Some(y[a.seg] + (y[a.seg + 1] - y[a.seg]) * t)
     }
+    /// For the checks: what agent `i` is about, its speed and how long it will stand or wait on.
+    pub fn doing(&self, i: usize) -> String {
+        let a = &self.agents[i];
+        format!("mode {} why {} held {} speed {:.0} path {}", a.mode, a.why, a.held, a.speed * 10.0, if self.up(a.path) { a.path } else { 0 })
+    }
     /// Is the player on the same floor as `a`: in the street with him, or up where he is?
     pub(super) fn with_player(&self, a: &Agent) -> bool {
         self.height(a).map_or(!self.player_off, |h| (h - self.player_y).abs() < 1.6)
