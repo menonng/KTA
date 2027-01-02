@@ -13,5 +13,9 @@
   "gn_wave2": {"t": "NEOUL", "f": "extra"},
   "gn_salad": {"t": "샐러드 한그릇", "f": "semi"},
   "gn_monaca": {"t": "부띠크 모나카", "f": "extra"},
-  "gn_monaca2": {"t": "MONACA ATELIER", "f": "jost"}
+  "gn_monaca2": {"t": "MONACA ATELIER", "f": "jost"},
+  "gn_lifetower": {"t": "생명보험타워", "f": "black"},
+  "gn_hive": {"t": "CITY HIVE", "f": "jost"},
+  "gn_books": {"t": "생명문고", "f": "black"},
+  "gn_books2": {"t": "BOOKS & STATIONERY", "f": "jost"}
 }
